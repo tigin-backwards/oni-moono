@@ -7,14 +7,31 @@
 # What changes: no more Soaked Duplicants past the dryer.
 #
 # setup grants Sanitation Sciences and builds a Blow Dryer in the dug-out corridor west of the
-# printing pod. It shows in the Medicine menu; selected, its details screen is dumped.
+# printing pod, and a Duplicant (Nikola, not the Bionic one, whose prefab the mod leaves alone)
+# finishes a use of it: Fabulous Hair (GreatHair), and the sparkles the mod's script-built
+# ParticleSystem draws at the Duplicant's chest. The camera follows Nikola, and two world shots
+# at orthographic size 4 show the sparkles. The dryer then shows in the Medicine menu; selected,
+# its details screen is dumped.
 from: early-base
 mods: [3810837257]
 setup:
   - driver: {setup.call: {target: "Research.Instance", method: SetActiveResearch, args: [{"$": "Db.Get().Techs.Get(\"SanitationSciences\")"}, true]}}
   - driver: {setup.call: {target: "Research.Instance", method: CompleteQueue}}
   - driver: {setup.call: {target: "Assets.GetBuildingDef(\"BlowDryer\")", method: Build, args: [{"$": "Grid.XYToCell(113, 206)"}, Neutral, null, [Copper], 293.15, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "all:BlowDryer.BlowDryer+Work::[0]", method: CompleteWork, args: [{"$": "Components.LiveMinionIdentities.Items[1].GetComponent<WorkerBase>"}]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetFollowTarget, args: [{"$": "Components.LiveMinionIdentities.Items[1].transform"}]}}
 steps:
+  - expect_state:
+      "Components.LiveMinionIdentities.Items[1].GetComponent<Effects>.HasEffect(\"GreatHair\")": true
+      "type:BlowDryer.BlowDryerAssets::greatHairParticles.name": "== 'BlowDryerSparkles'"
+      "Components.LiveMinionIdentities.Items[1].GetComponent<BlowDryer.GreatHairSparkle>.sparkleFX.transform.parent.name": "== 'Nikola'"
+      "Components.LiveMinionIdentities.Items[1].GetComponent<BlowDryer.GreatHairSparkle>.sparkleFX.GetComponent<ParticleSystem>.isPlaying": true
+      "Components.LiveMinionIdentities.Items[1].GetComponent<BlowDryer.GreatHairSparkle>.sparkleFX.GetComponent<ParticleSystem>.textureSheetAnimation.numTilesX": "== original"
+      "Components.LiveMinionIdentities.Items[1].GetComponent<BlowDryer.GreatHairSparkle>.sparkleFX.GetComponent<ParticleSystemRenderer>.lengthScale": "== original"
+  - run: {seconds: 2, speed: 1}
+  - world_shot: {name: sparkles, ortho: 4, threshold: 1}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: sparkles2, ortho: 4, threshold: 1}
   - expect_state:
       "Db.Get().Techs.Get(\"SanitationSciences\").unlockedItemIDs": {contains: BlowDryer}
   - run: {seconds: 2}
