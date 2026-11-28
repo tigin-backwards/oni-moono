@@ -1,6 +1,6 @@
 # Moono
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md)
 
 An unofficial, super fast, super sussy replacement for the Unity layer of Oxygen Not Included,
 artisanally crafted by Claude. On a late-game colony the game runs at up to 13× the original's
