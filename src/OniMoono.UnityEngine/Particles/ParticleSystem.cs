@@ -147,7 +147,12 @@ namespace UnityEngine
 
             internal MainModule(ParticleSystem particleSystem) => m_ParticleSystem = particleSystem;
 
-            public float duration => m_ParticleSystem.Data.Config.Duration;
+            /// At least 0.05 s, as for a bundle's; it may be set while the system plays (measured).
+            public float duration
+            {
+                get => m_ParticleSystem.Data.Config.Duration;
+                set => m_ParticleSystem.Data.Config.Duration = System.Math.Max(0.05f, value);
+            }
 
             public bool loop
             {

@@ -95,3 +95,8 @@ UnityEngine.VideoModule	UnityEngine.Video.VideoSource	# the same mods' VideoPlay
 UnityEngine.VideoModule	UnityEngine.Video.VideoRenderMode	# as above
 UnityEngine.VideoModule	UnityEngine.Video.VideoTimeUpdateMode	# as above
 UnityEngine.CoreModule	UnityEngine.AudioType	# mods (Jlib, the PLib fork OniMcp loads beside it): a field of ModAssets.LoadAudio's iterator, without which its types do not load
+UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystem+TextureSheetAnimationModule	# mods (Blow Dryer Rework): ParticleSystem.textureSheetAnimation
+UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationMode	# TextureSheetAnimationModule.mode
+UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationType	# TextureSheetAnimationModule.animation
+UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationTimeMode	# TextureSheetAnimationModule.timeMode
+UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemShapeType	# mods (Blow Dryer Rework): ShapeModule.shapeType

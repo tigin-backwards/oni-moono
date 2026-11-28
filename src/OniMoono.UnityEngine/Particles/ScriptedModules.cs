@@ -1,3 +1,4 @@
+using OniMoono.Engine;
 using OniMoono.Engine.Particles;
 
 namespace UnityEngine
@@ -10,6 +11,7 @@ namespace UnityEngine
         public RotationOverLifetimeModule rotationOverLifetime => new(this);
         public SizeOverLifetimeModule sizeOverLifetime => new(this);
         public TrailModule trails => new(this);
+        public TextureSheetAnimationModule textureSheetAnimation => new(this);
 
         public partial struct MainModule
         {
@@ -31,6 +33,158 @@ namespace UnityEngine
             {
                 get => MinMaxCurve.FromData(m_ParticleSystem.Data.Config.StartSpeed);
                 set => m_ParticleSystem.Data.Config.StartSpeed = value.ToData();
+            }
+
+            /// The size on all axes (or x with startSize3D). A negative constant is kept as 0
+            /// (measured).
+            public MinMaxCurve startSize
+            {
+                get => MinMaxCurve.FromData(m_ParticleSystem.Data.Config.StartSizeX);
+                set
+                {
+                    var d = value.ToData();
+                    if (d.Mode == MinMaxCurveData.Constant) d.Scalar = System.Math.Max(0f, d.Scalar);
+                    m_ParticleSystem.Data.Config.StartSizeX = d;
+                }
+            }
+        }
+
+        public partial struct ShapeModule
+        {
+            ShapeData Shape => m_ParticleSystem.Data.Config.Shape;
+
+            public bool enabled
+            {
+                get => Shape.Enabled;
+                set => Shape.Enabled = value;
+            }
+
+            /// Every type reads back as set, the obsolete shell and edge ones too (measured). Types
+            /// the simulation does not implement emit from the origin, as a bundle's do.
+            public ParticleSystemShapeType shapeType
+            {
+                get => (ParticleSystemShapeType)Shape.Type;
+                set
+                {
+                    if (!ShapeKind.Simulated((int)value) && (int)value != Shape.Type)
+                        EngineLog.Engine($"particles: ParticleSystem on {m_ParticleSystem.name}: shape type {value} is not simulated (emitted from the origin)");
+                    Shape.Type = (int)value;
+                }
+            }
+
+            /// At least 0.0001 (measured).
+            public float radius
+            {
+                get => Shape.Radius;
+                set => Shape.Radius = System.Math.Max(0.0001f, value);
+            }
+
+            /// Degrees, kept within [0, 90] (measured).
+            public float angle
+            {
+                get => Shape.Angle;
+                set => Shape.Angle = Mathf.Clamp(value, 0f, 90f);
+            }
+        }
+
+        /// The sheet as a grid of tiles played over each particle's life. Frames are fractions of
+        /// the sheet (0 the first tile, 0.25 the second of four) and are kept at 0.9999 at most:
+        /// a script's startFrame of 3 is the last tile, not the fourth (measured, UnityProbe
+        /// particlesheet). Sprite mode, single-row animation and speed-driven time are kept for
+        /// scripts that read them back, but leave the module off (logged).
+        public partial struct TextureSheetAnimationModule
+        {
+            internal ParticleSystem m_ParticleSystem;
+
+            internal TextureSheetAnimationModule(ParticleSystem particleSystem) => m_ParticleSystem = particleSystem;
+
+            ParticleConfig Config => m_ParticleSystem.Data.Config;
+
+            /// Logs when a change leaves an enabled module with settings the simulation lacks.
+            void Set(System.Action<ParticleConfig> change)
+            {
+                var c = Config;
+                bool was = c.UvEnabled && !c.UvSupported;
+                change(c);
+                if (c.UvEnabled && !c.UvSupported && !was)
+                {
+                    string what = c.UvMode != 0 ? "sprite-mode texture sheet animation"
+                        : c.UvAnimation != 0 ? "single-row texture sheet animation"
+                        : "speed-driven texture sheet animation";
+                    EngineLog.Engine($"particles: ParticleSystem on {m_ParticleSystem.name}: {what} is not simulated (the module is off)");
+                }
+            }
+
+            static MinMaxCurveData Frame(MinMaxCurve value)
+            {
+                var d = value.ToData();
+                d.Scalar = System.Math.Min(d.Scalar, 0.9999f);
+                d.MinScalar = System.Math.Min(d.MinScalar, 0.9999f);
+                return d;
+            }
+
+            public bool enabled
+            {
+                get => Config.UvEnabled;
+                set => Set(c => c.UvEnabled = value);
+            }
+
+            public ParticleSystemAnimationMode mode
+            {
+                get => (ParticleSystemAnimationMode)Config.UvMode;
+                set => Set(c => c.UvMode = (int)value);
+            }
+
+            /// Kept within [1, 511] (measured).
+            public int numTilesX
+            {
+                get => Config.TilesX;
+                set => Config.TilesX = System.Math.Clamp(value, 1, 511);
+            }
+
+            public int numTilesY
+            {
+                get => Config.TilesY;
+                set => Config.TilesY = System.Math.Clamp(value, 1, 511);
+            }
+
+            public ParticleSystemAnimationType animation
+            {
+                get => (ParticleSystemAnimationType)Config.UvAnimation;
+                set => Set(c => c.UvAnimation = (int)value);
+            }
+
+            public ParticleSystemAnimationTimeMode timeMode
+            {
+                get => (ParticleSystemAnimationTimeMode)Config.UvTimeMode;
+                set => Set(c => c.UvTimeMode = (int)value);
+            }
+
+            /// Frames a second in FPS time mode (30 on a new component).
+            public float fps
+            {
+                get => Config.UvFps;
+                set => Config.UvFps = value;
+            }
+
+            public MinMaxCurve frameOverTime
+            {
+                get => MinMaxCurve.FromData(Config.FrameOverTime);
+                set => Config.FrameOverTime = Frame(value);
+            }
+
+            public MinMaxCurve startFrame
+            {
+                get => MinMaxCurve.FromData(Config.StartFrame);
+                set => Config.StartFrame = Frame(value);
+            }
+
+            /// Times the frames play over a particle's life; negative values are kept as 0
+            /// (measured).
+            public int cycleCount
+            {
+                get => (int)Config.Cycles;
+                set => Config.Cycles = System.Math.Max(0, value);
             }
         }
 
@@ -210,6 +364,13 @@ namespace UnityEngine
         {
             get => (ParticleSystemRenderMode)((ParticleSystemRendererNative)EngineStateOrThrow).RenderMode;
             set => ((ParticleSystemRendererNative)EngineStateOrThrow).RenderMode = (int)value;
+        }
+
+        /// How far stretched particles stretch, in sizes (2 on a new renderer; any value is kept).
+        public float lengthScale
+        {
+            get => ((ParticleSystemRendererNative)EngineStateOrThrow).LengthScale;
+            set => ((ParticleSystemRendererNative)EngineStateOrThrow).LengthScale = value;
         }
     }
 }

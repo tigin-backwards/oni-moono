@@ -488,6 +488,116 @@ namespace OniMoono.Tests
             Object.DestroyImmediate(m);
         }
 
+        /// The tile of each quad under a 4×1 sheet, as UnityProbe particlesheet reads BakeMesh's
+        /// UVs: the quad's least u times the columns.
+        static int[] SheetTiles(MeshNative mesh)
+        {
+            var tiles = new int[mesh.VertexCount / 4];
+            for (int q = 0; q < tiles.Length; q++)
+            {
+                float u = 1f;
+                for (int v = 0; v < 4; v++) u = Math.Min(u, mesh.Uvs[0][q * 4 + v].x);
+                tiles[q] = (int)MathF.Round(u * 4f);
+            }
+            return tiles;
+        }
+
+        static ParticleSystem Sheet(ParticleSystem.MinMaxCurve frameOverTime, ParticleSystem.MinMaxCurve startFrame, int cycles = 1)
+        {
+            var ps = Scripted();
+            var sheet = ps.textureSheetAnimation;
+            sheet.enabled = true;
+            sheet.numTilesX = 4;
+            sheet.numTilesY = 1;
+            sheet.frameOverTime = frameOverTime;
+            sheet.startFrame = startFrame;
+            sheet.cycleCount = cycles;
+            return ps;
+        }
+
+        /// One particle of lifetime 1 under a 4×1 sheet set by script, at an age: the tile the
+        /// original baked (particlesheet, j0010713). Frame values are fractions of the sheet, kept
+        /// at 0.9999 at most, so a start frame of 1 or more is the last tile, and start frame plus
+        /// frame over time wraps around the sheet.
+        [Theory]
+        [InlineData(0f, 0.25f, 0.1f, 1, 1)]
+        [InlineData(0f, 1f, 0.1f, 1, 3)]
+        [InlineData(0f, 3f, 0.1f, 1, 3)]
+        [InlineData(0f, 5f, 0.1f, 1, 3)]
+        [InlineData(0.25f, 0f, 0.1f, 1, 1)]
+        [InlineData(0.5f, 0f, 0.1f, 1, 2)]
+        [InlineData(0.99f, 0f, 0.1f, 1, 3)]
+        [InlineData(1f, 0f, 0.1f, 1, 3)]
+        [InlineData(1.5f, 0f, 0.1f, 1, 3)]
+        [InlineData(0.5f, 1f, 0.1f, 1, 1)]
+        [InlineData(0.5f, 3f, 0.1f, 1, 1)]
+        [InlineData(1f, 3f, 0.1f, 1, 3)]
+        [InlineData(-1f, 0f, 0.6f, 1, 2)] // -1: the linear curve 0 to 1
+        [InlineData(-1f, 0f, 0.6f, 2, 0)]
+        [InlineData(-1f, 0f, 0.9f, 2, 3)]
+        [InlineData(-2f, 0f, 0.3f, 1, 1)] // -2: the new component's frame over time
+        [InlineData(-2f, 0f, 0.8f, 1, 3)]
+        public void ScriptedSheetFramesAreFractionsOfTheSheet(float frameOverTime, float startFrame, float age, int cycles, int tile)
+        {
+            var overTime = frameOverTime switch
+            {
+                -1f => new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, 1f)),
+                -2f => new GameObject("defaults").AddComponent<ParticleSystem>().textureSheetAnimation.frameOverTime,
+                _ => new ParticleSystem.MinMaxCurve(frameOverTime),
+            };
+            var ps = Sheet(overTime, startFrame, cycles);
+            var e = One(Vector3.zero, size: 1f);
+            e.velocity = Vector3.zero;
+            e.startLifetime = 1f;
+            ps.Emit(e, 1);
+            ps.Simulate(age, true, false, false);
+            Assert.Equal([tile], SheetTiles(Build(ps)));
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
+        /// Blow Dryer Fixed's sparkles: frame over time between 1 and 0, start frame between 0
+        /// and 3, so every tile shows. (The original's 400 particles gave tiles 0 to 3 65, 117,
+        /// 125 and 93 times: its two random values are related, which ours are not.)
+        [Fact]
+        public void RandomSheetFramesReachEveryTile()
+        {
+            var ps = Sheet(new ParticleSystem.MinMaxCurve(1f, 0f), new ParticleSystem.MinMaxCurve(0f, 3f));
+            var main = ps.main;
+            main.maxParticles = 1000;
+            var e = One(Vector3.zero, size: 1f);
+            e.velocity = Vector3.zero;
+            e.startLifetime = 1f;
+            ps.Emit(e, 400);
+            ps.Simulate(0.1f, true, false, false);
+            var counts = SheetTiles(Build(ps)).GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count());
+            Assert.Equal([0, 1, 2, 3], counts.Keys.Order());
+            Assert.All(counts.Values, n => Assert.InRange(n, 50, 150));
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
+        /// Sprite mode, single-row animation and speed-driven time are not simulated: the module
+        /// is off and particles draw the whole texture, as for a bundle's.
+        [Theory]
+        [InlineData("mode")]
+        [InlineData("animation")]
+        [InlineData("timeMode")]
+        public void UnsimulatedSheetSettingsTurnTheSheetOff(string setting)
+        {
+            var ps = Sheet(new ParticleSystem.MinMaxCurve(0.5f), new ParticleSystem.MinMaxCurve(0f));
+            var sheet = ps.textureSheetAnimation;
+            if (setting == "mode") sheet.mode = ParticleSystemAnimationMode.Sprites;
+            else if (setting == "animation") sheet.animation = ParticleSystemAnimationType.SingleRow;
+            else sheet.timeMode = ParticleSystemAnimationTimeMode.Speed;
+            Assert.True(ps.textureSheetAnimation.enabled);
+            var e = One(new Vector3(1f, 2f, 0f));
+            e.velocity = Vector3.zero;
+            ps.Emit(e, 1);
+            var mesh = Build(ps);
+            Near(new Vector4(0f, 1f), mesh.Uvs[0][At(mesh, 0f, 3f)]);
+            Near(new Vector4(1f, 0f), mesh.Uvs[0][At(mesh, 2f, 1f)]);
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
         [Fact]
         public void MeshParticlesWithoutAMeshDrawNothing()
         {

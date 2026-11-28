@@ -599,6 +599,16 @@ time, isPlaying, isEmitting and particleCount every frame. It runs with
 `tests/e2e/probe-particleplay.yaml`. `ParticleTests.PlayOnAPlayingSystemStartsItsLoopOver` and
 `PlayRestartsANonLoopingSystem` encode the results.
 
+With `PROBE_SCENARIO=particlesheet` only the texture sheet probe runs (`ParticleSheet.cs`, lines
+`PSH …`, 10 s into the main menu, under a second): a system built by script as Blow Dryer Fixed
+(3810837257) builds its sparkles. It logs a new component's duration, start size, shape type,
+radius and angle, texture sheet settings and length scale; what those setters keep (out-of-range
+values, the obsolete shape types, duration while playing); and the tile `BakeMesh` gives particles
+under a 4x1 sheet for constant start frames and frames over time, a cycle count and the mod's
+random settings. It runs with `tests/e2e/probe-particlesheet.yaml`. `ParticleTests`
+(`SheetShapeAndSizeHaveUnityDefaults`, `SheetShapeAndSizeSettersKeepWhatUnityKeeps`) and
+`ParticleGeometryTests` (`ScriptedSheetFramesAreFractionsOfTheSheet`) encode the results.
+
 With `PROBE_SCENARIO=destroyflags` only the destroy-flags probe runs (`DestroyFlags.cs`, lines
 `DF …`, at the main menu): the active flags each component sees in its OnDisable and OnDestroy
 when a GameObject is destroyed (with Destroy and DestroyImmediate; active, inactive, under an

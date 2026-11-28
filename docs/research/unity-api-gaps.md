@@ -122,6 +122,7 @@ Performance Capture and God Tools.
 | `ParticleSystem.customData` (the custom data module, set in a bundle) | 4 | The Capsules 2.0, Portal Network, Spring Festival Pack, Portal Network+ | fixed (2026-11-27): Custom1 and Custom2 are the module's curves or gradient at the particle's normalized age |
 | `ParticleSystemRenderer.flip` | 3 | The Capsules 2.0, Portal Network, Portal Network+ | fixed (2026-11-27): that proportion of the particles mirrors its texture coordinates, or its mesh's x |
 | `ParticleSystemRenderer` mesh particles (`renderMode` Mesh, `mesh`) | 4 | The Capsules 2.0, Portal Network, Spring Festival Pack, Portal Network+ | fixed (2026-11-27): the mesh scaled, pivoted and turned per particle, View, Local and World alignment |
+| `ParticleSystem.textureSheetAnimation` (set by script), `ShapeModule.shapeType`/`radius`/`angle`, `MainModule.duration` (set) and `startSize`, `ParticleSystemRenderer.lengthScale` | 1 | Blow Dryer Fixed | fixed (2026-11-28): Unity's defaults and setter clamps (UnityProbe `particlesheet`); script frames are fractions of the sheet, kept at 0.9999 at most; Sprite mode, single-row animation, speed-driven time and unsimulated shape types read back as set and are logged (the sheet off, or emitted from the origin) |
 | `ParticleSystem.SetCustomParticleData` | 0 | none | open: custom data comes from the module only |
 | Mesh particles aligned to Facing or Velocity | 1 | The Capsules 2.0 (Velocity) | open: drawn world-aligned |
 | Mesh particles flipped on y or z | 0 | none | open: not drawn (logged) |

@@ -599,6 +599,148 @@ namespace OniMoono.Tests
             Object.DestroyImmediate(ps.gameObject);
         }
 
+        /// Measured in the original (tools/UnityProbe, particlesheet, j0010713): what a new
+        /// component has for the settings Blow Dryer Fixed's sparkles set by script.
+        [Fact]
+        public void SheetShapeAndSizeHaveUnityDefaults()
+        {
+            var ps = new GameObject("defaults").AddComponent<ParticleSystem>();
+            var main = ps.main;
+            Assert.Equal((5f, ParticleSystemCurveMode.Constant, 1f), (main.duration, main.startSize.mode, main.startSize.constant));
+            var shape = ps.shape;
+            Assert.Equal((true, ParticleSystemShapeType.Cone, 1f, 25f), (shape.enabled, shape.shapeType, shape.radius, shape.angle));
+            var sheet = ps.textureSheetAnimation;
+            Assert.Equal((false, ParticleSystemAnimationMode.Grid, 1, 1, ParticleSystemAnimationType.WholeSheet), (sheet.enabled, sheet.mode, sheet.numTilesX, sheet.numTilesY, sheet.animation));
+            Assert.Equal((ParticleSystemAnimationTimeMode.Lifetime, 30f, 1), (sheet.timeMode, sheet.fps, sheet.cycleCount));
+            var frames = sheet.frameOverTime;
+            Assert.Equal((ParticleSystemCurveMode.Curve, 0.9999f), (frames.mode, frames.curveMultiplier));
+            Assert.Equal([(0f, 0f, 0f, 1f), (1f, 1f, 1f, 0f)], frames.curve.keys.Select(k => (k.time, k.value, k.inTangent, k.outTangent)));
+            Assert.Equal((ParticleSystemCurveMode.Constant, 0f), (sheet.startFrame.mode, sheet.startFrame.constant));
+            Assert.Equal(2f, ps.GetComponent<ParticleSystemRenderer>().lengthScale);
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
+        /// Measured (particlesheet): the values these setters keep.
+        [Fact]
+        public void SheetShapeAndSizeSettersKeepWhatUnityKeeps()
+        {
+            var ps = new GameObject("setters").AddComponent<ParticleSystem>();
+            var main = ps.main;
+            // The duration may change while the system plays; it is at least 0.05 s.
+            Assert.True(ps.isPlaying);
+            main.duration = 3f;
+            Assert.Equal(3f, ps.main.duration);
+            foreach (var (set, kept) in new[] { (0f, 0.05f), (0.01f, 0.05f), (-1f, 0.05f), (100000f, 100000f) })
+            {
+                main.duration = set;
+                Assert.Equal(kept, ps.main.duration);
+            }
+            main.startSize = 2f;
+            Assert.Equal((ParticleSystemCurveMode.Constant, 2f, 0f), (ps.main.startSize.mode, ps.main.startSize.constant, ps.main.startSize.constantMin));
+            main.startSize = new ParticleSystem.MinMaxCurve(1f, 3f);
+            Assert.Equal((ParticleSystemCurveMode.TwoConstants, 1f, 3f), (ps.main.startSize.mode, ps.main.startSize.constantMin, ps.main.startSize.constantMax));
+            main.startSize = -1f;
+            Assert.Equal(0f, ps.main.startSize.constant);
+
+            var shape = ps.shape;
+            foreach (ParticleSystemShapeType type in Enum.GetValues(typeof(ParticleSystemShapeType)))
+            {
+                shape.shapeType = type;
+                Assert.Equal(type, ps.shape.shapeType);
+            }
+            foreach (var (set, kept) in new[] { (0.2f, 0.2f), (0f, 0.0001f), (-1f, 0.0001f) })
+            {
+                shape.radius = set;
+                Assert.Equal(kept, ps.shape.radius);
+            }
+            foreach (var (set, kept) in new[] { (25f, 25f), (0f, 0f), (90f, 90f), (100f, 90f), (-5f, 0f) })
+            {
+                shape.angle = set;
+                Assert.Equal(kept, ps.shape.angle);
+            }
+
+            var sheet = ps.textureSheetAnimation;
+            foreach (var (set, tiles, cycles) in new[] { (0, 1, 0), (-1, 1, 0), (70000, 511, 70000) })
+            {
+                sheet.numTilesX = sheet.numTilesY = sheet.cycleCount = set;
+                Assert.Equal((tiles, tiles, cycles), (ps.textureSheetAnimation.numTilesX, ps.textureSheetAnimation.numTilesY, ps.textureSheetAnimation.cycleCount));
+            }
+            // Frames are fractions of the sheet, kept at 0.9999 at most.
+            sheet.startFrame = 3f;
+            Assert.Equal(0.9999f, ps.textureSheetAnimation.startFrame.constant);
+            sheet.startFrame = 0.25f;
+            Assert.Equal(0.25f, ps.textureSheetAnimation.startFrame.constant);
+            sheet.frameOverTime = 2f;
+            Assert.Equal(0.9999f, ps.textureSheetAnimation.frameOverTime.constant);
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(1f, 0f);
+            Assert.Equal((ParticleSystemCurveMode.TwoConstants, 0.9999f, 0f), (ps.textureSheetAnimation.frameOverTime.mode, ps.textureSheetAnimation.frameOverTime.constantMin, ps.textureSheetAnimation.frameOverTime.constantMax));
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, 1f));
+            Assert.Equal(0.9999f, ps.textureSheetAnimation.frameOverTime.curveMultiplier);
+            // Settings the simulation lacks read back as set.
+            sheet.timeMode = ParticleSystemAnimationTimeMode.Speed;
+            sheet.animation = ParticleSystemAnimationType.SingleRow;
+            sheet.mode = ParticleSystemAnimationMode.Sprites;
+            Assert.Equal((ParticleSystemAnimationTimeMode.Speed, ParticleSystemAnimationType.SingleRow, ParticleSystemAnimationMode.Sprites),
+                (ps.textureSheetAnimation.timeMode, ps.textureSheetAnimation.animation, ps.textureSheetAnimation.mode));
+
+            var renderer = ps.GetComponent<ParticleSystemRenderer>();
+            foreach (float set in new[] { 2f, 0f, -1f })
+            {
+                renderer.lengthScale = set;
+                Assert.Equal(set, renderer.lengthScale);
+            }
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
+        /// The modules are views of the system: a setter on any copy changes the system, and a
+        /// clone carries the values.
+        [Fact]
+        public void ModuleCopiesWriteThroughToTheSystem()
+        {
+            var ps = new GameObject("through").AddComponent<ParticleSystem>();
+            var main = ps.main;
+            var shape = ps.shape;
+            var sheet = ps.textureSheetAnimation;
+            var copy = sheet;
+            main.duration = 2f;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.radius = 0.2f;
+            copy.enabled = true;
+            copy.numTilesX = 4;
+            Assert.Equal((2f, ParticleSystemShapeType.Box, 0.2f), (ps.main.duration, ps.shape.shapeType, ps.shape.radius));
+            Assert.Equal((true, 4), (sheet.enabled, sheet.numTilesX));
+            Assert.Equal((true, 4), (ps.textureSheetAnimation.enabled, ps.textureSheetAnimation.numTilesX));
+            var clone = Object.Instantiate(ps.gameObject).GetComponent<ParticleSystem>();
+            Assert.Equal((2f, ParticleSystemShapeType.Box, true, 4), (clone.main.duration, clone.shape.shapeType, clone.textureSheetAnimation.enabled, clone.textureSheetAnimation.numTilesX));
+            var cloneSheet = clone.textureSheetAnimation;
+            cloneSheet.numTilesX = 2;
+            Assert.Equal(4, ps.textureSheetAnimation.numTilesX);
+            Object.DestroyImmediate(clone.gameObject);
+            Object.DestroyImmediate(ps.gameObject);
+        }
+
+        /// Shape types the simulation does not implement emit from the origin along +Z, as a
+        /// bundle's do.
+        [Fact]
+        public void UnsimulatedShapeTypesEmitFromTheOrigin()
+        {
+            var ps = Make(c =>
+            {
+                c.StartSpeed = MinMaxCurveData.Const(1f);
+                c.RateOverTime = MinMaxCurveData.Const(100f);
+            });
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Donut;
+            Frames(10);
+            Assert.True(ps.particleCount > 5);
+            foreach (var p in ps.Data.Particles)
+            {
+                Assert.Equal(0f, p.Position.x, 4);
+                Assert.Equal(0f, p.Position.y, 4);
+                Assert.Equal(Vector3.forward, p.Velocity.normalized);
+            }
+        }
+
         /// Measured: Emit(EmitParams) makes its particles at once, the set values as given (a
         /// position without the shape, in simulation space), the rest from the modules.
         [Fact]

@@ -12,6 +12,8 @@ namespace OniMoono.Engine.Particles
     internal static class ShapeKind
     {
         public const int Sphere = 0, Cone = 4, Box = 5, Circle = 10, MeshRenderer = 13;
+
+        public static bool Simulated(int type) => type is Sphere or Cone or Box or Circle or MeshRenderer;
     }
 
     /// A burst of the emission module: count particles at time (seconds into each loop),
@@ -158,15 +160,29 @@ namespace OniMoono.Engine.Particles
         public bool ForceInWorldSpace;
         public bool ForceRandomizePerFrame;
 
-        // Texture sheet animation (grid mode, whole sheet).
+        // Texture sheet animation (grid mode, whole sheet). A new component's values are
+        // measured ones (UnityProbe particlesheet): frames are fractions of the sheet, frame over
+        // time rising from 0 to 0.9999 over the lifetime.
         public bool UvEnabled;
-        /// ParticleSystemAnimationTimeMode: 0 Lifetime, 2 FPS.
+        /// ParticleSystemAnimationMode (0 Grid, 1 Sprites) and ParticleSystemAnimationType
+        /// (0 WholeSheet, 1 SingleRow), as a script set them; only Grid and WholeSheet are drawn.
+        public int UvMode, UvAnimation;
+        /// ParticleSystemAnimationTimeMode: 0 Lifetime, 1 Speed (not simulated), 2 FPS.
         public int UvTimeMode;
-        public float UvFps;
-        public MinMaxCurveData FrameOverTime;
-        public MinMaxCurveData StartFrame;
+        public float UvFps = 30f;
+        public MinMaxCurveData FrameOverTime = new()
+        {
+            Mode = MinMaxCurveData.Curve,
+            Scalar = 0.9999f,
+            MaxCurve = new AnimationCurve(new Keyframe(0f, 0f, 0f, 1f), new Keyframe(1f, 1f, 1f, 0f)),
+        };
+        public MinMaxCurveData StartFrame = MinMaxCurveData.Const(0f);
         public int TilesX = 1, TilesY = 1;
         public float Cycles = 1f;
+
+        /// The texture sheet settings the simulation implements (Grid mode, whole sheet, by
+        /// lifetime or FPS); scripts may set others, which leave the module off.
+        public bool UvSupported => UvMode == 0 && UvAnimation == 0 && UvTimeMode is 0 or 2;
 
         // Trails (per-particle mode, stretched texture).
         // A new component's values are measured ones.
@@ -358,6 +374,8 @@ namespace OniMoono.Engine.Particles
             c.TilesX = Math.Max(1, I(uv, "tilesX"));
             c.TilesY = Math.Max(1, I(uv, "tilesY"));
             c.Cycles = F(uv, "cycles");
+            c.UvMode = I(uv, "mode");
+            c.UvAnimation = I(uv, "animationType");
             if (c.UvEnabled)
             {
                 string unsupported = I(uv, "mode") != 0 ? "sprite-mode texture sheet animation"

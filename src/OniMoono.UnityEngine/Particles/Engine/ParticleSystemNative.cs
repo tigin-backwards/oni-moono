@@ -556,7 +556,8 @@ namespace OniMoono.Engine.Particles
             float R(uint salt) => ParticleRandom.Hash01(seed, salt);
             position = Vector3.zero;
             direction = Vector3.forward;
-            if (!s.Enabled || s.Type == ShapeKind.MeshRenderer) return;
+            // Types not simulated emit from the origin, as with the module off (logged when set).
+            if (!s.Enabled || s.Type == ShapeKind.MeshRenderer || !ShapeKind.Simulated(s.Type)) return;
 
             switch (s.Type)
             {
@@ -827,7 +828,7 @@ namespace OniMoono.Engine.Particles
             look.Rotation3 = new Vector3(p.Rotation.x, p.Rotation.y, look.Rotation);
             look.Uv = new Rect(0f, 0f, 1f, 1f);
             look.Uv2 = look.Uv;
-            if (c.UvEnabled)
+            if (c.UvEnabled && c.UvSupported)
             {
                 int tiles = c.TilesX * c.TilesY;
                 // Frame curves are stored normalized to the sheet (0..1 covers every tile).

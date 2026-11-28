@@ -1,0 +1,8 @@
+# UnityProbe's texture sheet probe (tools/UnityProbe/ParticleSheet.cs): a new ParticleSystem's
+# shape, main and texture sheet defaults, what their setters keep, and the tiles a 4x1 sheet
+# gives, as Blow Dryer Fixed builds its sparkles. Run with E2E_ONIMCP at a copy of OniMcp's mod
+# folder with SemanticsProbe.dll added and PROBE_SCENARIO=particlesheet in the original's
+# environment (tools/UnityProbe/README.md, "particlesheet").
+from: main-menu
+steps:
+  - ui_wait: {path: "**/ParticleSheetProbeDone", cond: exists, frames: 20000}
