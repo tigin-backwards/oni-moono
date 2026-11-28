@@ -436,6 +436,21 @@ Float arithmetic in game code rounds as .NET does, not as Unity's Mono (D25), ex
 worldgen under the `exact-worldgen` tweak. The engine's own math follows the original bit for
 bit where that was measured.
 
+## README translations
+
+`README.CODE.md` are translations of `README.md`; the docs stay English. A change to
+`README.md` updates every translation in the same commit, as a string change updates the
+`.po` files. Each translation's first line names the `README.md` it was translated from, by
+its git blob (`git hash-object README.md`):
+
+```text
+<!-- translated from README.md blob SHA -->
+```
+
+`scripts/lint.sh` (and so `scripts/check.sh` and CI) fails while any translation names
+another blob, and lists them; `git cat-file -p SHA | diff -u - README.md` shows what changed
+since. In-page links point to the translated heading's anchor.
+
 ## Documents
 
 - `docs/PLAN.md`: milestones, their exit criteria, and current status

@@ -63,4 +63,7 @@ else
     skip actionlint "$actionlint_bin"
 fi
 
+# The README translations, made from the current README.md (docs/DEVELOPMENT.md).
+run readme-translations "$root/scripts/check-readme-translations.sh"
+
 [ ${#failed[@]} -eq 0 ] || { echo "lint failed: ${failed[*]}"; exit 1; }
