@@ -62,6 +62,39 @@ Four variables stand in for it:
 - `ONI_MOONO_STEAM_OPENED`: the file the steam:// links go to instead of Steam.
 - `ONI_MOONO_CHOOSE_GAME`: the install to choose.
 
+## Direct launch (`--game`)
+
+Started with `--game "<folder>"` (and without Steam's `-- %command%`), Moono plays the game in
+that folder and doesn't look for it in Steam's libraries:
+
+- **A Steam copy** gets `SteamAppId=457140`, as a standalone start does, so the game's
+  `RestartAppIfNecessary(457140)` doesn't hand the start to Steam whatever the working folder
+  is. A Steam copy is a folder with `steam_appid.txt`, or with the game's `steam_api` plugin
+  (`OxygenNotIncluded_Data/Plugins/x86_64/steam_api64.dll` on Windows,
+  `libsteam_api.so` under `OxygenNotIncluded_Data/Plugins` on Linux).
+- **Steam** is started and waited for when it isn't running, as in a standalone start; a start
+  where it doesn't come up fails with the same message. Test and
+  tool runs don't start it: a stand-in `steam_api` (`--native-override steam_api=…`), a run home
+  (`--run-home`), made-up Steam installs (`ONI_MOONO_STEAM_ROOTS`), a process of
+  `scripts/contain.sh`, `--headless`, `--batchmode`, or a check or dump option.
+- **Any other copy**, such as Epic's (EOS plugins, no `steam_api`), starts as it is, without
+  `SteamAppId`.
+
+The log says which in one line, e.g.
+`launch: direct (--game): SteamAppId=457140 set (a Steam copy)`.
+
+### Starting from a shortcut
+
+A shortcut or `.bat` file can start Moono on a game folder from anywhere:
+
+```bat
+"C:\path\to\OniMoono.exe" --game "C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded"
+```
+
+- Steam must be running, logged in with an account that owns the game. When it isn't running,
+  Moono starts it and waits up to 90 seconds.
+- The game build in the folder must be the one the Moono release supports.
+
 ## Versioned install
 
 For a distribution that updates Moono in place, as the Steam Workshop would

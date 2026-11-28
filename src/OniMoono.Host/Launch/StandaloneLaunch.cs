@@ -26,9 +26,11 @@ namespace OniMoono.Host.Launch
     {
         public enum Mode { SteamCommand, Direct, Standalone, HandOff, Failed }
 
-        /// The outcome: the mode, the game folder to play (Standalone), the lines for the log, and
-        /// for HandOff and Failed what to tell the player.
-        public sealed record Plan(Mode Mode, string? GameDir, IReadOnlyList<string> Log, string? Message = null, string? Url = null, SteamLibrary.Root? Root = null);
+        /// The outcome: the mode, the game folder to play (Standalone), the lines for the log, for
+        /// HandOff and Failed what to tell the player, and whether SteamAppId=457140 is to be set
+        /// (Standalone, and Direct for a Steam copy).
+        public sealed record Plan(Mode Mode, string? GameDir, IReadOnlyList<string> Log, string? Message = null, string? Url = null, SteamLibrary.Root? Root = null,
+            bool SteamAppId = false);
 
         public const string GamePage = "steam://nav/games/details/" + SteamLibrary.AppId;
         /// Test runs: the install to choose (its index in GameInstalls' order) when there are several.
@@ -110,7 +112,38 @@ namespace OniMoono.Host.Launch
                 return new Plan(Mode.Failed, install.Dir, [.. log, "launch: standalone: Steam isn't running"],
                     StartText.Text(StartText.NoSteam));
             log.Add("started directly, not by Steam: Steam Cloud syncs on the next start from Steam");
-            return new Plan(Mode.Standalone, install.Dir, log, null, null, install.Root);
+            return new Plan(Mode.Standalone, install.Dir, log, null, null, install.Root, SteamAppId: true);
+        }
+
+        /// A `--game` start (Direct). A Steam copy of the game (IsSteamCopy) gets SteamAppId=457140,
+        /// as a standalone start does, so a shortcut or script started from any folder isn't
+        /// bounced to Steam by RestartAppIfNecessary; and Steam is started and waited for when it
+        /// isn't running, unless `noSteamStart` gives a reason not to (a test run, a stand-in
+        /// steam_api). Any other copy (Epic's: EOS and no steam_api) starts as it is.
+        public static Plan Direct(string gameDir, bool windows, string? noSteamStart, SteamLibrary library, SteamClient client, TimeSpan steamTimeout)
+        {
+            if (!IsSteamCopy(gameDir, windows))
+                return new Plan(Mode.Direct, gameDir, ["launch: direct (--game): not a Steam copy (no steam_api or steam_appid.txt); SteamAppId not set"]);
+            var log = new List<string>();
+            if (noSteamStart != null) log.Add($"launch: direct (--game): Steam not started or waited for ({noSteamStart})");
+            else
+            {
+                var root = library.GameInstalls().FirstOrDefault(i => SameDir(i.Dir, gameDir))?.Root ?? library.Roots().FirstOrDefault();
+                if (!client.EnsureRunning(root, steamTimeout))
+                    return new Plan(Mode.Failed, gameDir, [.. log, "launch: direct (--game): Steam isn't running"], StartText.Text(StartText.NoSteam));
+            }
+            log.Add($"launch: direct (--game): SteamAppId={SteamLibrary.AppId} set (a Steam copy)");
+            return new Plan(Mode.Direct, gameDir, log, SteamAppId: true);
+        }
+
+        /// A Steam copy of the game: steam_appid.txt in its folder, or the game's steam_api plugin
+        /// (steam_api64.dll in Plugins/x86_64 on Windows, libsteam_api.so under Plugins on Linux,
+        /// as GameLayout finds plugins). An Epic copy has neither: its plugins are EOS's.
+        public static bool IsSteamCopy(string gameDir, bool windows)
+        {
+            if (File.Exists(Path.Combine(gameDir, "steam_appid.txt"))) return true;
+            var layout = OniMoono.Engine.Platform.GameLayout.Find(gameDir);
+            return layout?.Plugin(windows ? "steam_api64" : "steam_api", windows) != null;
         }
 
         static bool SameDir(string a, string b) =>

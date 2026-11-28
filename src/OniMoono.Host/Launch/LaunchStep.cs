@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using OniMoono.Host.Install;
 
 namespace OniMoono.Host.Launch
@@ -29,7 +30,13 @@ namespace OniMoono.Host.Launch
             {
                 case StandaloneLaunch.Mode.Standalone:
                     options.GameDir = plan.GameDir!;
-                    StandaloneLaunch.SetAppId();
+                    break;
+                case StandaloneLaunch.Mode.Direct:
+                    clientLog.Clear();
+                    plan = StandaloneLaunch.Direct(options.GameDir, machine.Windows, NoSteamStart(options, library, machine.Env), library, client, TimeSpan.FromSeconds(90));
+                    Log.AddRange(clientLog);
+                    Log.AddRange(plan.Log);
+                    if (plan.Mode == StandaloneLaunch.Mode.Failed) goto case StandaloneLaunch.Mode.Failed;
                     break;
                 case StandaloneLaunch.Mode.HandOff:
                     client.Open(plan.Url!, plan.Root);
@@ -42,12 +49,31 @@ namespace OniMoono.Host.Launch
                     return 2;
             }
 
+            if (plan.SteamAppId) StandaloneLaunch.SetAppId();
+
             var installRoot = Environment.GetEnvironmentVariable(VersionedInstall.RootVariable) is { Length: > 0 } root ? root : null;
             if (installRoot != null && VersionedStart.Run(installRoot, options.GameDir, options.UseVersion, Log) is int exit)
             {
                 foreach (var line in Log) Console.Error.WriteLine(line);
                 return exit;
             }
+            return null;
+        }
+
+        /// Why a `--game` start doesn't start Steam (null: it does when Steam isn't running): a
+        /// stand-in steam_api (`--native-override steam_api=…`), or a test or tool run (a run home,
+        /// made-up Steam installs, a process of scripts/contain.sh, headless, a check or dump).
+        internal static string? NoSteamStart(Options options, SteamLibrary library, Func<string, string?> env)
+        {
+            if (options.NativeOverrides.Keys.FirstOrDefault(k => k.StartsWith("steam_api", StringComparison.Ordinal)) is { } name)
+                return $"--native-override {name}";
+            if (options.RunHome != null) return "a test run: --run-home";
+            if (library.IsTest) return "a test run: " + SteamLibrary.RootsVariable;
+            if (env("ONI_CONTAINED") is { Length: > 0 }) return "a test run: scripts/contain.sh";
+            if (options.Headless || options.BatchMode) return "a headless run";
+            if (options.CheckTypes || options.CheckTweaks != null || options.CheckAssets || options.CheckBind || options.CheckShaders || options.CheckNatives
+                || options.DumpShader != null || options.DumpScript != null)
+                return "a check run";
             return null;
         }
     }

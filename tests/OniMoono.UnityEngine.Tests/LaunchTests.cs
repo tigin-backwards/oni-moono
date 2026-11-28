@@ -86,6 +86,128 @@ namespace OniMoono.Tests
             Assert.Equal(StandaloneLaunch.Mode.Direct, Decide(gameGiven: true).Mode);
         }
 
+        /// A game folder named `name` with the plugin files `plugins` (paths under Plugins) and,
+        /// when `appIdFile`, steam_appid.txt.
+        string GameFolder(string name, string[] plugins, bool appIdFile = false)
+        {
+            var game = Path.Combine(dir, name);
+            var pluginsDir = Path.Combine(game, "OxygenNotIncluded_Data", "Plugins");
+            Directory.CreateDirectory(pluginsDir);
+            foreach (var plugin in plugins)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(pluginsDir, plugin))!);
+                File.WriteAllText(Path.Combine(pluginsDir, plugin), "");
+            }
+            if (appIdFile) File.WriteAllText(Path.Combine(game, "steam_appid.txt"), SteamLibrary.AppId);
+            return game;
+        }
+
+        StandaloneLaunch.Plan Direct(string game, bool windows, string? noSteamStart, List<string> clientLog)
+        {
+            var machine = Machine();
+            var library = new SteamLibrary(machine);
+            var client = new SteamClient(library, machine, clientLog.Add) { Sleep = _ => System.Threading.Thread.Sleep(20) };
+            return StandaloneLaunch.Direct(game, windows, noSteamStart, library, client, TimeSpan.FromSeconds(10));
+        }
+
+        [Fact]
+        public void DirectStartOfASteamCopySetsTheAppId()
+        {
+            var root = Steam("steam", [], null, null);
+            Running(root);
+            env[SteamLibrary.RootsVariable] = root;
+            // The Windows and Linux Steam builds' plugins (U60), and a folder with steam_appid.txt alone.
+            var windows = GameFolder("win", ["x86_64/steam_api64.dll", "ARM64/EOSSDK-Win64-Shippingarm64.dll"]);
+            var linux = GameFolder("linux", ["AnyCPU/libsteam_api.so"]);
+            var appIdFile = GameFolder("appid", [], appIdFile: true);
+            foreach (var (game, isWindows) in new[] { (windows, true), (linux, false), (appIdFile, false), (appIdFile, true) })
+            {
+                var log = new List<string>();
+                var plan = Direct(game, isWindows, null, log);
+                Assert.Equal(StandaloneLaunch.Mode.Direct, plan.Mode);
+                Assert.True(plan.SteamAppId, game);
+                Assert.Contains(plan.Log, l => l == "launch: direct (--game): SteamAppId=457140 set (a Steam copy)");
+                Assert.Empty(log); // Steam is running: nothing started
+            }
+        }
+
+        [Fact]
+        public void DirectStartOfANonSteamCopyLeavesTheAppIdAndSteamAlone()
+        {
+            env[SteamLibrary.RootsVariable] = Steam("steam", [], null, null);
+            var marker = Path.Combine(dir, "started");
+            env[SteamClient.StartVariable] = $"touch '{marker}'";
+            // An Epic copy: EOS's plugins, no steam_api; and the Linux library on a Windows start.
+            var epic = GameFolder("epic", ["x86_64/EOSSDK-Win64-Shipping.dll"]);
+            var linux = GameFolder("linux", ["AnyCPU/libsteam_api.so"]);
+            foreach (var (game, isWindows) in new[] { (epic, true), (epic, false), (linux, true) })
+            {
+                var log = new List<string>();
+                var plan = Direct(game, isWindows, null, log);
+                Assert.Equal(StandaloneLaunch.Mode.Direct, plan.Mode);
+                Assert.False(plan.SteamAppId);
+                Assert.Contains("not a Steam copy", Assert.Single(plan.Log));
+                Assert.Empty(log);
+            }
+            Assert.False(File.Exists(marker));
+        }
+
+        [Fact]
+        public void DirectStartStartsSteamUnlessATestRunOrAStandInSteamApi()
+        {
+            var root = Steam("steam", [], null, null);
+            env[SteamLibrary.RootsVariable] = root;
+            var game = GameFolder("game", ["AnyCPU/libsteam_api.so"]);
+            Directory.CreateDirectory(Path.Combine(dir, "later"));
+            Running(Path.Combine(dir, "later"));
+            var marker = Path.Combine(dir, "started");
+            env[SteamClient.StartVariable] = $"touch '{marker}'; sleep 0.2; cp '{Path.Combine(dir, "later", "registry.vdf")}' '{Path.Combine(root, "registry.vdf")}'";
+
+            // A reason not to: Steam is neither started nor waited for, and the app id is still set.
+            var log = new List<string>();
+            var plan = Direct(game, false, "--native-override steam_api", log);
+            Assert.Equal(StandaloneLaunch.Mode.Direct, plan.Mode);
+            Assert.True(plan.SteamAppId);
+            Assert.Contains(plan.Log, l => l == "launch: direct (--game): Steam not started or waited for (--native-override steam_api)");
+            Assert.Empty(log);
+            Assert.False(File.Exists(marker));
+
+            // No reason: Steam is started and waited for.
+            plan = Direct(game, false, null, log);
+            Assert.Equal(StandaloneLaunch.Mode.Direct, plan.Mode);
+            Assert.True(plan.SteamAppId);
+            Assert.Contains(log, l => l.Contains("starting it"));
+            Assert.Contains(log, l => l.Contains("Steam is up"));
+            Assert.True(File.Exists(marker));
+
+            // Steam that never comes up: the start fails as a standalone one does.
+            File.Delete(Path.Combine(root, "registry.vdf"));
+            env.Remove(SteamClient.StartVariable);
+            plan = Direct(game, false, null, new List<string>());
+            Assert.Equal(StandaloneLaunch.Mode.Failed, plan.Mode);
+            Assert.False(plan.SteamAppId);
+            Assert.Equal(StartText.Text(StartText.NoSteam), plan.Message);
+        }
+
+        [Fact]
+        public void TestRunsAndStandInSteamApisDoNotStartSteam()
+        {
+            var library = new SteamLibrary(Machine());
+            string? Reason(params string[] args) => LaunchStep.NoSteamStart(OniMoono.Host.Options.Parse(["--game", "/g", .. args])!, library, name => env.TryGetValue(name, out var v) ? v : null);
+            Assert.Null(Reason());
+            Assert.Equal("--native-override steam_api", Reason("--native-override", "steam_api=/stub/libsteam_api.so"));
+            Assert.Equal("--native-override steam_api64", Reason("--native-override", "steam_api64=C:/stub/steam_api64.dll"));
+            Assert.Null(Reason("--native-override", "SimDLL=/sim/libSimDLL.so"));
+            Assert.Equal("a test run: --run-home", Reason("--run-home", Path.Combine(dir, "home")));
+            Assert.Equal("a headless run", Reason("--headless"));
+            Assert.Equal("a check run", Reason("--check-natives"));
+            env["ONI_CONTAINED"] = "1";
+            Assert.Equal("a test run: scripts/contain.sh", Reason());
+            env.Remove("ONI_CONTAINED");
+            env[SteamLibrary.RootsVariable] = Path.Combine(dir, "none");
+            Assert.Equal("a test run: " + SteamLibrary.RootsVariable, Reason());
+        }
+
         [Fact]
         public void CompleteInstallInALibraryStartsStandalone()
         {
