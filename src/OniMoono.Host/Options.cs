@@ -106,8 +106,9 @@ namespace OniMoono.Host
         /// Diagnostics (--dxgi-fault WHAT): a made-up DXGI failure (DxgiSwapChain.Fault).
         public string? DxgiFault;
         /// --crash-dumps on|off|full: a minidump beside Player.log when the player crashes in
-        /// native code (Windows; NativeCrashes), the two newest kept. On by default; `full` adds
-        /// the process's memory (diagnostics: as large as the game's private memory).
+        /// native code or its window hangs (Windows; NativeCrashes), the two newest of each kind
+        /// kept. On by default; `full` adds the process's memory to a crash's (diagnostics: as
+        /// large as the game's private memory); a hang's stays small.
         /// ONI_CRASH_DUMPS=on|off|full, for test runs, takes the place of the option.
         public string CrashDumps = "on";
         /// --crash-dialog on|off: the crash window after a crash (Windows; NativeCrashes,

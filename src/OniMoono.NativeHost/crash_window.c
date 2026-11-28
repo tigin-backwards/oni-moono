@@ -1338,6 +1338,14 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         snprintf(r->error, sizeof r->error, "System.IO.FileLoadException in OniMoono.Host.Player.Run: Could not load file or assembly '%s'. "
                  "An Application Control policy has blocked this file. (0x800711C7)",
                  windows ? "C:\\Users\\Player\\AppData\\Local\\oni-moono\\player\\Brutal.Vulkan.dll" : "/home/player/.local/share/oni-moono/player/Brutal.Vulkan.dll");
+    else if (strcmp(sample, "hang") == 0 && windows)
+    {
+        /* #136's: Windows ended the game as not responding, with the dump the watcher wrote */
+        r->exit_code = 0xCFFFFFFF;
+        snprintf(r->error, sizeof r->error, "0xCFFFFFFF (ended by Windows as not responding (a hang))");
+        snprintf(r->dump_path, sizeof r->dump_path, "%shang-20261107-141455.dmp", folder);
+        r->dump_size = 5242880;
+    }
     else if (strcmp(sample, "fastfail") == 0)
         snprintf(r->error, sizeof r->error, windows ? "0xC0000409 (fast fail)" : "SIGABRT (abort): free(): double free detected in tcache 2");
     else return 0;

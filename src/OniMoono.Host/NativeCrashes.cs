@@ -24,6 +24,9 @@ namespace OniMoono.Host
         static delegate* unmanaged<uint, void> exiting;
         static delegate* unmanaged<char*, int> test;
         static delegate* unmanaged<char*, char*, void> describe;
+        /// crash.c's hang_slot_t (Windows): episodes, state, frame, reserved, then the line (UTF-8).
+        static int* hangSlot;
+        static int hangEpisodes;
 
         /// The crash window, from --crash-dialog: on unless the option says off, or the run has a
         /// run home of its own (a test run) and the option does not say on.
@@ -52,6 +55,8 @@ namespace OniMoono.Host
             test = (delegate* unmanaged<char*, int>)testAt;
             if (NativeLibrary.TryGetExport(exe, "moono_crash_describe", out var describeAt))
                 describe = (delegate* unmanaged<char*, char*, void>)describeAt;
+            if (NativeLibrary.TryGetExport(exe, "moono_crash_hang_slot", out var hangAt))
+                hangSlot = ((delegate* unmanaged<int*>)hangAt)();
             var prefixes = new StringBuilder();
             if (scrubber != null)
                 foreach (var (path, replacement) in HiddenFolders())
@@ -144,6 +149,22 @@ namespace OniMoono.Host
             }
         }
 
+        /// Once a frame, after it (Player.Run): the frame for the watcher's hang record, and the
+        /// watcher's line once a hang it saw is over (ARCHITECTURE §7, "Hangs"). The watcher may
+        /// not write the log while the game runs, so the game does. One store and one load.
+        public static void Frame(int frame)
+        {
+            if (hangSlot == null) return;
+            Volatile.Write(ref hangSlot[2], frame);
+            if (Volatile.Read(ref hangSlot[0]) != hangEpisodes) LogHang();
+        }
+
+        static void LogHang()
+        {
+            hangEpisodes = Volatile.Read(ref hangSlot[0]);
+            EngineLog.Engine(Marshal.PtrToStringUTF8((nint)(hangSlot + 4)) ?? "hang: (no record)");
+        }
+
         /// The player's own exit, with its exit code: not reported as a crash.
         public static void Exiting(int code)
         {
@@ -161,8 +182,10 @@ namespace OniMoono.Host
         /// FileLoadException .NET throws when Windows' application control (Smart App Control)
         /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux `main` and
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
-        /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's; `fastfail`, `gs` and
-        /// `terminate` are Windows'.
+        /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's; `fastfail`, `gs`,
+        /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
+        /// Windows' "Close the program") and `hang-recover` (a window that stops answering for
+        /// 9 s and goes on) are Windows'.
         public static void Test(string what)
         {
             EngineLog.Engine($"test native crash: {what}");
@@ -186,6 +209,11 @@ namespace OniMoono.Host
                     return;
                 case "main-stack-overflow":
                     Fault("recursion");
+                    return;
+                case "hang-recover":
+                    Fault(what);
+                    if (hangSlot != null && Volatile.Read(ref hangSlot[0]) != hangEpisodes) LogHang();
+                    else EngineLog.Engine("test native crash: the watcher ended no hang episode");
                     return;
                 case "worker":
                     var worker = new Thread(() => Fault("access-violation")) { Name = "Test worker" };

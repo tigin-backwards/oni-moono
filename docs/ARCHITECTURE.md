@@ -4430,10 +4430,50 @@ with the game.
   The unhandled-exception filter, set over the runtime's once it is up, notes a fault and calls
   the runtime's after.
 - **Dumps.** The watcher writes a dump only while the game is still there: when the game's
-  handlers ask for one (a fault nothing handled, a heap failure) or when the runtime's
-  `Fatal error.` text starts. A fault noted at first chance asks for none, as native code may
-  handle it, and once the game has ended its memory is gone, so an end no handler saw has no
-  dump.
+  handlers ask for one (a fault nothing handled, a heap failure), when the runtime's
+  `Fatal error.` text starts, or when Windows calls the game's window hung (Hangs, below). A
+  fault noted at first chance asks for none, as native code may handle it, and once the game
+  has ended its memory is gone, so an end no handler saw has no dump.
+- **Hangs** (#136). Windows calls a window hung when its thread has not taken its messages for
+  5 s. It then ghosts it as not responding, and the player's "Close the program" ends the game
+  with 0xCFFFFFFF. Once a second the watcher asks Windows the same question
+  (`IsHungAppWindow`, which sends the game nothing). It skips a window that is gone, hidden or
+  not the game's, a game under a debugger, and the quit (the player clears the window before
+  it hides it).
+  - **The dump.** On the first tick that sees the window hung, about 5-6 s after the last
+    message, the watcher writes one small dump, `hang-YYYYMMDD-hhmmss.dmp`, even with
+    `--crash-dumps full`, as a full one would suspend a colony for a long time. Its comment
+    stream names the main thread and the frame. One per episode (an episode ends after two
+    ticks not hung), at most 3 a session, the two newest kept apart from the crash dumps.
+  - **The game answers again.** The watcher may not write the log while the game runs, so it
+    leaves the line in the shared page and the game logs it after its next frame (one load a
+    frame):
+
+    ```
+    [engine] hang: the window did not answer Windows for 12 s (from 14:03:05, after frame 1234); a dump was written 5 s in: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\hang-20261128-140310.dmp (4870 KB; the game paused 811 ms for it)
+    ```
+  - **The game ends during a hang,** or up to 10 s after one: the record says so before the
+    end's line, and the hang dump is the crash's dump when it has none (the record's dump line,
+    the crash window and its zip):
+
+    ```
+    [engine] native crash: the window stopped answering Windows 10 s before the end (main thread 41228, after frame 300); a dump was written 5 s in (4870 KB; the game paused 811 ms for it)
+    [engine] native crash: the process ended with 0xCFFFFFFF (ended by Windows as not responding (a hang))
+    [engine] native crash dump: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\hang-20261128-135340.dmp (4870 KB)
+    ```
+  - **Ended from outside.** An end with 0xFFFFFFFF (`Stop-Process`, `Process.Kill`) shows no
+    crash window, unless a hang dump was written in that episode: then there is something to
+    report. `EndTask(window, FALSE, TRUE)` on a hung window, the call Task Manager's End task
+    was built on, ends the game with 0 (measured), an end without the player's own exit, which
+    shows the window as before. End task on a window that answers asks it to close instead.
+  - **False positives.** Any unpumped stretch over 5 s counts: native work in game code (FMOD
+    loading its banks) and long managed steps with no engine call (Window messages during long
+    frames, §3). Windows offers "Close the program" for those too, and their dump shows what
+    ran.
+  - **Cost.** One `IsHungAppWindow` call a second in the watcher; in the game one store and
+    one load a frame, and the suspension only while it is already hung.
+  - Linux has no hung state the system acts on (a compositor's "not responding" dialog ends
+    the game with SIGKILL, which the record names), so hangs are Windows-only.
 - **Formatting.** A note copies the fault into the shared page and a thread made at start
   formats it there (the faulting thread may have no stack left; nothing allocates; a structured
   exception handler covers a broken stack).
@@ -4448,20 +4488,38 @@ with the game.
   process Steam started.
 
 The dump is MiniDumpNormal with thread information, unloaded modules and indirectly referenced
-memory: about 0.6 MB at start-up, 4.6 MB at the main menu, 5.7 MB in a 200-Duplicant colony,
-written in under a second.
+memory, with the runtime's data for SOS: about 4.9 MB at the main menu, written in under a
+second (811 ms with the game suspended, 655 ms without the runtime's data). Before the runtime's
+data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in a
+200-Duplicant colony.
 
 - **What it holds.** The threads' registers and stacks, the module list with full paths and
   1 KB of memory around each value on a stack that points into memory, so the heap blocks and
   objects the threads were using are in it. For a heap corruption (0xC0000374) it also holds
   ntdll's record of the failure, which the exception points at, with 1 KB around the damaged
   block it names and the start of its heap.
+- **Managed stacks.** A small dump holds the threads' stacks but not the runtime's records of
+  them (its thread store, the methods' descriptions, the generated code's headers), so SOS
+  reads no managed stack from it ("Failed to request ThreadStore", measured on a hang dump).
+  dbghelp asks the runtime's data access library for that memory when the runtime is
+  registered under `MiniDumpAuxiliaryDlls`, which an installed .NET is and a self-contained
+  player is not. So the watcher asks it itself: it loads `mscordaccore.dll` from beside the
+  game's `coreclr.dll`, gives it a data target over `ReadProcessMemory`, and adds the regions
+  `ICLRDataEnumMemoryRegions::EnumMemoryRegions(..., CLRDATA_ENUM_MEM_MINI)` names (about
+  1 MB, 150 ms at the main menu) through the dump's memory callback, with
+  `MiniDumpWithoutAuxiliaryState` so dbghelp doesn't ask too. A full dump has that memory
+  already. `ONI_MOONO_DUMP_DAC=off` leaves it out and `=system` leaves it to dbghelp, for
+  comparing.
+- **Reading it.** `dotnet-dump analyze DUMP` then `clrthreads` and `clrstack -all` on Windows
+  (the data access library is Windows code). Frames in ReadyToRun code need the build's own
+  DLLs (`setsymbolserver -directory FOLDER`), which give the method names and source lines.
 - **Privacy.** These are small pieces of the game's memory, so the dump can hold whatever the
   game had in them: parts of file paths, names, text. The rest of the heap is left out. It is
-  written only on a crash and never sent anywhere. It is on by default, as a player sends it
-  only by attaching it to a report, and `--crash-dumps off` leaves it out.
-- **Kept dumps.** The watcher keeps the two newest dumps, full ones included: before it writes
-  one, it deletes all but the newest of the older `crash-*.dmp` files beside the log.
+  written only on a crash or a hang and never sent anywhere. It is on by default, as a player
+  sends it only by attaching it to a report, and `--crash-dumps off` leaves it out.
+- **Kept dumps.** The watcher keeps the two newest dumps of each kind, full ones included:
+  before it writes one, it deletes all but the newest of the older `crash-*.dmp` (or
+  `hang-*.dmp`) files beside the log.
 - Module paths in the crash line are hidden as the log's are (`--log-paths`).
 
 `--crash-dumps full` (or `ONI_CRASH_DUMPS=full`, which takes the place of the option for test

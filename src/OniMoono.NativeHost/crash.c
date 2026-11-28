@@ -26,7 +26,8 @@
  * went before), and the exit code. Writing after the end also keeps the lines from being written
  * over: the log's own writer writes at its own offset. The watcher writes the minidump from outside
  * while the game is suspended, when the game asks from its filter, or when the runtime starts its
- * "Fatal error." text, so a fault the native code handles never costs a dump.
+ * "Fatal error." text, so a fault the native code handles never costs a dump. It also writes a
+ * small dump when Windows calls the game's window hung (hang_tick, #136).
  *
  * In the crashing process nothing allocates: the fault is copied into the shared record and a
  * thread made at start formats it there (the faulting thread may have no stack left), behind a
@@ -40,6 +41,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <winevt.h>
+#include <psapi.h>
 #include "crash.h"
 #include "crash_common.h"
 #include "crash_dialog.h"
@@ -57,6 +59,18 @@
 #define STATUS_STACK_BUFFER_OVERRUN_CODE 0xC0000409u
 
 enum { SEEN_NONE, SEEN_FIRST_CHANCE, SEEN_UNHANDLED };
+enum { HANG_NONE, HANG_HUNG, HANG_RECOVERED };
+
+/* Hangs (ARCHITECTURE §7, "Hangs"): the watcher's record of the game's window not answering
+ * Windows, shared with the player (NativeCrashes.Frame), which logs `line` once `episodes` moves. */
+typedef struct
+{
+    volatile LONG episodes;          /* hang episodes over; moved after `line` is written */
+    volatile LONG state;             /* HANG_*: HANG_HUNG once the episode's dump is written or refused */
+    volatile LONG frame;             /* the player's: the last frame it started, -1 before the first */
+    LONG reserved;
+    char line[1536];                 /* the last episode's log line, UTF-8, without "[engine] " */
+} hang_slot_t;
 
 /* The record the game and the watcher share (a page-aligned view, so the CONTEXT is aligned). */
 typedef struct
@@ -83,6 +97,8 @@ typedef struct
     volatile LONG mods;              /* enabled mods; -1 unknown */
     volatile LONG dialog_off;        /* --crash-dialog off (or a run with --run-home) */
     volatile ULONG64 window;         /* the game's window (HWND), 0 before it opens */
+    DWORD main_thread;               /* the game's main thread, for the hang record */
+    hang_slot_t hang;                /* what the watcher saw of hangs (moono_crash_hang_slot) */
 } shared_t;
 
 /* ---- text into preallocated buffers ------------------------------------------------------- */
@@ -465,6 +481,7 @@ HANDLE crash_start(const wchar_t *exe)
     shared->pointers.ContextRecord = &shared->context;
     shared->pointers_in_game = (ULONG64)&shared->pointers;
     shared->mods = -1;
+    shared->hang.frame = -1;
     dump_wanted = CreateEventW(&inherit, FALSE, FALSE, NULL);
     dump_written = CreateEventW(&inherit, FALSE, FALSE, NULL);
     HANDLE self = NULL;
@@ -574,6 +591,7 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     if (!shared || installed) return 0;
     installed = 1;
     main_thread = main;
+    shared->main_thread = main;
     wcsncpy_s(shared->log_path, PATH_MOST, log_path, _TRUNCATE);
     for (int i = 0; prefixes && *prefixes && i < PREFIX_MOST; i++)
     {
@@ -609,6 +627,13 @@ __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_
     else if (wcscmp(key, L"mods") == 0) shared->mods = _wtoi(value);
     else if (wcscmp(key, L"window") == 0) shared->window = _wcstoui64(value, NULL, 16);
     else if (wcscmp(key, L"dialog") == 0) shared->dialog_off = wcscmp(value, L"off") == 0;
+}
+
+/* The hang record (hang_slot_t), for the player's per-frame check (NativeCrashes.Frame); NULL
+ * without the watcher. */
+__declspec(dllexport) hang_slot_t *moono_crash_hang_slot(void)
+{
+    return shared ? &shared->hang : NULL;
 }
 
 /* The player's own exit (Player.ProcessExit, AppDomain.ProcessExit), with its exit code. */
@@ -654,13 +679,61 @@ static DWORD WINAPI handled_overflow(void *unused)
     return 0;
 }
 
+/* The hang cases' window: a top-level one off every screen (-32000,-32000), never activated and
+ * not on the taskbar, so it never shows on the desktop or takes the focus; the watcher asks
+ * Windows about it as about the game's. */
+static LRESULT CALLBACK test_window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    return DefWindowProcW(window, message, w, l);
+}
+
+static HWND test_window(void)
+{
+    WNDCLASSW c = { 0 };
+    c.lpfnWndProc = test_window_proc;
+    c.hInstance = GetModuleHandleW(NULL);
+    c.lpszClassName = L"OniMoonoHangTest";
+    RegisterClassW(&c);
+    HWND window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, c.lpszClassName, L"Moono hang test", WS_POPUP,
+                                  -32000, -32000, 64, 64, NULL, NULL, c.hInstance, NULL);
+    if (!window) return NULL;
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+    shared->window = (ULONG64)(ULONG_PTR)window;
+    return window;
+}
+
+/* Takes the window's messages for `ms`, or until the watcher ends a hang episode (`until_episode`). */
+static void pump(DWORD ms, int until_episode)
+{
+    LONG episodes = shared->hang.episodes;
+    ULONGLONG until = GetTickCount64() + ms;
+    while (GetTickCount64() < until && !(until_episode && shared->hang.episodes != episodes))
+    {
+        MSG message;
+        while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+        MsgWaitForMultipleObjects(0, NULL, FALSE, 50, QS_ALLINPUT);
+    }
+}
+
+/* `hang`: as Windows ends a hung game once the player chooses "Close the program", once the
+ * watcher has seen the hang and written its dump (30 s at most). */
+static DWORD WINAPI hang_ender(void *unused)
+{
+    (void)unused;
+    for (int i = 0; i < 300 && shared->hang.state != HANG_HUNG; i++) Sleep(100);
+    TerminateProcess(GetCurrentProcess(), 0xCFFFFFFF);
+    return 0;
+}
+
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
  * calling thread, `thread` on a new native thread, `stack-overflow` there too, `fastfail`, `heap`,
  * `gs`, `abort`, `terminate`; `fastfail-reported` is `fastfail` with Windows Error Reporting on,
  * as in play (SEM_NOGPFAULTERRORBOX turns it off); `earlier-fault` a stack overflow a native
  * thread handles (noted at first chance), then TerminateProcess with 0xC0000005, an end with
- * another code than the noted fault's that no handler saw (#117).
- * Returns 0 for an unknown name. No error dialog either way. */
+ * another code than the noted fault's that no handler saw (#117); `hang` a window (test_window)
+ * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-recover` one
+ * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most).
+ * Returns 0 for an unknown name (or a hang case without the watcher). No error dialog either way. */
 __declspec(dllexport) int moono_crash_test(const wchar_t *what)
 {
     if (wcscmp(what, L"fastfail-reported") == 0) __fastfail(7 /* FAST_FAIL_FATAL_APP_EXIT */);
@@ -684,6 +757,23 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
     else if (wcscmp(what, L"gs") == 0) overrun(64);
     else if (wcscmp(what, L"abort") == 0) abort();
     else if (wcscmp(what, L"terminate") == 0) TerminateProcess(GetCurrentProcess(), 1);
+    else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0)
+    {
+        if (!shared) return 0;
+        HWND window = test_window();
+        if (!window) return 0;
+        pump(1000, 0);
+        if (what[4] == 0)
+        {
+            HANDLE ender = CreateThread(NULL, 0, hang_ender, NULL, 0, NULL);
+            if (ender) CloseHandle(ender);
+            Sleep(INFINITE);
+        }
+        Sleep(9000);
+        pump(25000, 1);
+        shared->window = 0;
+        DestroyWindow(window);
+    }
     else if (wcscmp(what, L"earlier-fault") == 0)
     {
         HANDLE thread = CreateThread(NULL, 0, handled_overflow, NULL, 0, NULL);
@@ -736,6 +826,303 @@ static void heap_failure_memory(void)
     }
 }
 
+/* ---- the runtime's data for SOS (the managed stacks) ---------------------------------------- */
+
+/* A small dump holds the threads' stacks, not the runtime's records of them (its thread store,
+ * the methods' descriptions, the generated code's headers), so SOS (dotnet-dump's clrstack) could
+ * read no managed stack from it. The runtime's own data access library (mscordaccore.dll, beside
+ * coreclr.dll) names the memory a minidump needs for that (ICLRDataEnumMemoryRegions, as
+ * dbghelp asks it when the runtime is registered in MiniDumpAuxiliaryDlls, which an installed
+ * .NET's is and a self-contained player's is not): asked here through a data target over
+ * ReadProcessMemory, its regions go to the dump through dump_callback. Interfaces from the
+ * runtime's clrdata.idl. ONI_MOONO_DUMP_DAC=off leaves it out, =system leaves it to dbghelp (for
+ * comparing). */
+typedef ULONG64 CLRDATA_ADDRESS;
+#define same_guid(a, b) (memcmp((a), (b), sizeof(GUID)) == 0)
+typedef struct dac_target dac_target;
+typedef struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(dac_target *, const GUID *, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(dac_target *);
+    ULONG (STDMETHODCALLTYPE *Release)(dac_target *);
+    HRESULT (STDMETHODCALLTYPE *GetMachineType)(dac_target *, ULONG32 *);
+    HRESULT (STDMETHODCALLTYPE *GetPointerSize)(dac_target *, ULONG32 *);
+    HRESULT (STDMETHODCALLTYPE *GetImageBase)(dac_target *, LPCWSTR, CLRDATA_ADDRESS *);
+    HRESULT (STDMETHODCALLTYPE *ReadVirtual)(dac_target *, CLRDATA_ADDRESS, BYTE *, ULONG32, ULONG32 *);
+    HRESULT (STDMETHODCALLTYPE *WriteVirtual)(dac_target *, CLRDATA_ADDRESS, BYTE *, ULONG32, ULONG32 *);
+    HRESULT (STDMETHODCALLTYPE *GetTLSValue)(dac_target *, ULONG32, ULONG32, CLRDATA_ADDRESS *);
+    HRESULT (STDMETHODCALLTYPE *SetTLSValue)(dac_target *, ULONG32, ULONG32, CLRDATA_ADDRESS);
+    HRESULT (STDMETHODCALLTYPE *GetCurrentThreadID)(dac_target *, ULONG32 *);
+    HRESULT (STDMETHODCALLTYPE *GetThreadContext)(dac_target *, ULONG32, ULONG32, ULONG32, BYTE *);
+    HRESULT (STDMETHODCALLTYPE *SetThreadContext)(dac_target *, ULONG32, ULONG32, BYTE *);
+    HRESULT (STDMETHODCALLTYPE *Request)(dac_target *, ULONG32, ULONG32, BYTE *, ULONG32, BYTE *);
+} dac_target_vtbl;
+struct dac_target { const dac_target_vtbl *v; };
+
+typedef struct dac_locator dac_locator;
+typedef struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(dac_locator *, const GUID *, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(dac_locator *);
+    ULONG (STDMETHODCALLTYPE *Release)(dac_locator *);
+    HRESULT (STDMETHODCALLTYPE *GetRuntimeBase)(dac_locator *, CLRDATA_ADDRESS *);
+} dac_locator_vtbl;
+struct dac_locator { const dac_locator_vtbl *v; };
+
+typedef struct dac_regions dac_regions;
+typedef struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(dac_regions *, const GUID *, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(dac_regions *);
+    ULONG (STDMETHODCALLTYPE *Release)(dac_regions *);
+    HRESULT (STDMETHODCALLTYPE *EnumMemoryRegion)(dac_regions *, CLRDATA_ADDRESS, ULONG32);
+} dac_regions_vtbl;
+struct dac_regions { const dac_regions_vtbl *v; };
+
+typedef struct dac_enum dac_enum;
+typedef struct
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(dac_enum *, const GUID *, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(dac_enum *);
+    ULONG (STDMETHODCALLTYPE *Release)(dac_enum *);
+    HRESULT (STDMETHODCALLTYPE *EnumMemoryRegions)(dac_enum *, dac_regions *, ULONG32, ULONG32);
+} dac_enum_vtbl;
+struct dac_enum { const dac_enum_vtbl *v; };
+
+typedef HRESULT (STDAPICALLTYPE *clr_data_create_instance_fn)(const GUID *, dac_target *, void **);
+
+static const GUID iid_unknown = { 0x00000000, 0x0000, 0x0000, { 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } };
+static const GUID iid_data_target = { 0x3E11CCEE, 0xD08B, 0x43e5, { 0xAF, 0x01, 0x32, 0x71, 0x7A, 0x64, 0xDA, 0x03 } };
+static const GUID iid_runtime_locator = { 0xb760bf44, 0x9377, 0x4597, { 0x8b, 0xe7, 0x58, 0x08, 0x3b, 0xdc, 0x51, 0x46 } };
+static const GUID iid_regions_callback = { 0xBCDD6908, 0xBA2D, 0x4ec5, { 0x96, 0xCF, 0xDF, 0x4D, 0x5C, 0xDC, 0xB4, 0xA4 } };
+static const GUID iid_enum_memory_regions = { 0x471c35b4, 0x7c2f, 0x4ef0, { 0xa9, 0x45, 0x00, 0xf8, 0xc3, 0x80, 0x56, 0xf1 } };
+
+#define DAC_REGIONS_MOST (1 << 20)
+#define DAC_BYTES_MOST (256ull << 20)
+#define CLRDATA_ENUM_MEM_MINI 0
+
+static struct { ULONG64 at; ULONG size; } *dac_found;
+static int dac_count, dac_next, dac_most;
+static ULONG64 dac_bytes;
+static ULONG64 dac_runtime_base;
+static wchar_t dac_runtime_path[PATH_MOST];
+
+/* The game's loaded module named `name` (a path, or a file name alone: matched on the file part),
+ * its base, and its path into `path` when given; 0 when none. */
+static ULONG64 game_module(const wchar_t *name, wchar_t *path)
+{
+    static HMODULE modules[1024];
+    static wchar_t file[PATH_MOST];
+    DWORD needed = 0;
+    if (!K32EnumProcessModulesEx(game, modules, sizeof modules, &needed, LIST_MODULES_ALL)) return 0;
+    int whole = wcschr(name, L'\\') != NULL || wcschr(name, L'/') != NULL;
+    for (DWORD i = 0; i < needed / sizeof(HMODULE) && i < _countof(modules); i++)
+    {
+        if (!K32GetModuleFileNameExW(game, modules[i], file, PATH_MOST)) continue;
+        const wchar_t *part = wcsrchr(file, L'\\');
+        part = part ? part + 1 : file;
+        if (_wcsicmp(whole ? file : part, name) == 0)
+        {
+            if (path) wcscpy_s(path, PATH_MOST, file);
+            return (ULONG64)(ULONG_PTR)modules[i];
+        }
+    }
+    return 0;
+}
+
+static HRESULT STDMETHODCALLTYPE dac_locator_query(dac_locator *self, const GUID *iid, void **out)
+{
+    if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_runtime_locator)) { *out = self; return S_OK; }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE dac_locator_ref(dac_locator *self) { (void)self; return 1; }
+static HRESULT STDMETHODCALLTYPE dac_locator_base(dac_locator *self, CLRDATA_ADDRESS *base)
+{
+    (void)self;
+    *base = dac_runtime_base;
+    return S_OK;
+}
+static const dac_locator_vtbl dac_locator_v = { dac_locator_query, dac_locator_ref, dac_locator_ref, dac_locator_base };
+static dac_locator dac_locator_object = { &dac_locator_v };
+
+static HRESULT STDMETHODCALLTYPE dac_target_query(dac_target *self, const GUID *iid, void **out)
+{
+    if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_data_target)) { *out = self; return S_OK; }
+    if (same_guid(iid, &iid_runtime_locator)) { *out = &dac_locator_object; return S_OK; }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE dac_target_ref(dac_target *self) { (void)self; return 1; }
+static HRESULT STDMETHODCALLTYPE dac_machine(dac_target *self, ULONG32 *machine) { (void)self; *machine = IMAGE_FILE_MACHINE_AMD64; return S_OK; }
+static HRESULT STDMETHODCALLTYPE dac_pointer_size(dac_target *self, ULONG32 *size) { (void)self; *size = 8; return S_OK; }
+static HRESULT STDMETHODCALLTYPE dac_image_base(dac_target *self, LPCWSTR name, CLRDATA_ADDRESS *base)
+{
+    (void)self;
+    *base = name ? game_module(name, NULL) : 0;
+    return *base ? S_OK : E_FAIL;
+}
+/* What can be read of [address, address + size): whole, else page by page up to the first page
+ * that cannot be. */
+static HRESULT STDMETHODCALLTYPE dac_read(dac_target *self, CLRDATA_ADDRESS address, BYTE *buffer, ULONG32 size, ULONG32 *read)
+{
+    (void)self;
+    SIZE_T got = 0;
+    *read = 0;
+    if (ReadProcessMemory(game, (void *)(ULONG_PTR)address, buffer, size, &got)) { *read = (ULONG32)got; return S_OK; }
+    ULONG32 done = 0;
+    while (done < size)
+    {
+        ULONG32 page = 0x1000 - (ULONG32)((address + done) & 0xFFF);
+        if (page > size - done) page = size - done;
+        if (!ReadProcessMemory(game, (void *)(ULONG_PTR)(address + done), buffer + done, page, &got) || got != page) break;
+        done += page;
+    }
+    *read = done;
+    return done ? S_OK : HRESULT_FROM_WIN32(ERROR_PARTIAL_COPY);
+}
+static HRESULT STDMETHODCALLTYPE dac_write(dac_target *self, CLRDATA_ADDRESS a, BYTE *b, ULONG32 s, ULONG32 *w)
+{
+    (void)self; (void)a; (void)b; (void)s; *w = 0;
+    return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE dac_get_tls(dac_target *self, ULONG32 t, ULONG32 i, CLRDATA_ADDRESS *v)
+{
+    (void)self; (void)t; (void)i; *v = 0;
+    return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE dac_set_tls(dac_target *self, ULONG32 t, ULONG32 i, CLRDATA_ADDRESS v)
+{
+    (void)self; (void)t; (void)i; (void)v;
+    return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE dac_current_thread(dac_target *self, ULONG32 *thread)
+{
+    (void)self;
+    *thread = shared->seen == SEEN_UNHANDLED ? shared->seen_thread : shared->main_thread;
+    return *thread ? S_OK : E_FAIL;
+}
+/* A thread of the game's (suspended meanwhile) only. */
+static HRESULT STDMETHODCALLTYPE dac_get_context(dac_target *self, ULONG32 thread, ULONG32 flags, ULONG32 size, BYTE *context)
+{
+    (void)self;
+    static __declspec(align(16)) CONTEXT c;
+    HANDLE handle = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread);
+    if (!handle) return HRESULT_FROM_WIN32(GetLastError());
+    HRESULT result = E_FAIL;
+    memset(&c, 0, sizeof c);
+    c.ContextFlags = flags;
+    if (GetProcessIdOfThread(handle) == GetProcessId(game) && GetThreadContext(handle, &c))
+    {
+        memcpy(context, &c, size < sizeof c ? size : sizeof c);
+        result = S_OK;
+    }
+    CloseHandle(handle);
+    return result;
+}
+static HRESULT STDMETHODCALLTYPE dac_set_context(dac_target *self, ULONG32 t, ULONG32 s, BYTE *c)
+{
+    (void)self; (void)t; (void)s; (void)c;
+    return E_NOTIMPL;
+}
+static HRESULT STDMETHODCALLTYPE dac_request(dac_target *self, ULONG32 code, ULONG32 in_size, BYTE *in, ULONG32 out_size, BYTE *out)
+{
+    (void)self; (void)code; (void)in_size; (void)in; (void)out_size; (void)out;
+    return E_NOTIMPL;
+}
+static const dac_target_vtbl dac_target_v = {
+    dac_target_query, dac_target_ref, dac_target_ref, dac_machine, dac_pointer_size, dac_image_base, dac_read, dac_write,
+    dac_get_tls, dac_set_tls, dac_current_thread, dac_get_context, dac_set_context, dac_request,
+};
+static dac_target dac_target_object = { &dac_target_v };
+
+static HRESULT STDMETHODCALLTYPE dac_regions_query(dac_regions *self, const GUID *iid, void **out)
+{
+    if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_regions_callback)) { *out = self; return S_OK; }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE dac_regions_ref(dac_regions *self) { (void)self; return 1; }
+static HRESULT STDMETHODCALLTYPE dac_region(dac_regions *self, CLRDATA_ADDRESS at, ULONG32 size)
+{
+    (void)self;
+    if (!size || dac_bytes + size > DAC_BYTES_MOST) return E_FAIL;
+    if (dac_count == dac_most)
+    {
+        int most = dac_most ? dac_most * 2 : 4096;
+        if (most > DAC_REGIONS_MOST) return E_OUTOFMEMORY;
+        void *grown = realloc(dac_found, (size_t)most * sizeof *dac_found);
+        if (!grown) return E_OUTOFMEMORY;
+        dac_found = grown;
+        dac_most = most;
+    }
+    dac_found[dac_count].at = at;
+    dac_found[dac_count++].size = size;
+    dac_bytes += size;
+    return S_OK;
+}
+static const dac_regions_vtbl dac_regions_v = { dac_regions_query, dac_regions_ref, dac_regions_ref, dac_region };
+static dac_regions dac_regions_object = { &dac_regions_v };
+
+static int region_order(const void *a, const void *b)
+{
+    ULONG64 x = ((const ULONG64 *)a)[0], y = ((const ULONG64 *)b)[0];
+    return x < y ? -1 : x > y;
+}
+
+/* "off", "system" or "" (ours), from ONI_MOONO_DUMP_DAC. */
+static const wchar_t *dac_mode(void)
+{
+    static wchar_t value[16];
+    if (!GetEnvironmentVariableW(L"ONI_MOONO_DUMP_DAC", value, 16)) value[0] = 0;
+    return value;
+}
+
+/* The runtime's regions for a minidump of type `type` into dac_found (sorted, overlaps merged),
+ * the game suspended; nothing when the game has no runtime yet or its library will not load. */
+static void dac_memory(MINIDUMP_TYPE type)
+{
+    dac_count = dac_next = 0;
+    dac_bytes = 0;
+    dac_runtime_base = game_module(L"coreclr.dll", dac_runtime_path);
+    if (!dac_runtime_base) return;
+    wchar_t *slash = wcsrchr(dac_runtime_path, L'\\');
+    if (!slash || wcslen(dac_runtime_path) + 16 >= PATH_MOST) return;
+    wcscpy_s(slash + 1, PATH_MOST - (slash + 1 - dac_runtime_path), L"mscordaccore.dll");
+    HMODULE dac = LoadLibraryExW(dac_runtime_path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dac) return;
+    clr_data_create_instance_fn create = (clr_data_create_instance_fn)GetProcAddress(dac, "CLRDataCreateInstance");
+    dac_enum *regions = NULL;
+    __try
+    {
+        if (create && SUCCEEDED(create(&iid_enum_memory_regions, &dac_target_object, (void **)&regions)) && regions)
+        {
+            regions->v->EnumMemoryRegions(regions, &dac_regions_object, (ULONG32)type, CLRDATA_ENUM_MEM_MINI);
+            regions->v->Release(regions);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        /* Keep what it named before it failed. */
+    }
+    FreeLibrary(dac);
+    if (!dac_count) return;
+    qsort(dac_found, (size_t)dac_count, sizeof *dac_found, region_order);
+    int kept = 0;
+    for (int i = 1; i < dac_count; i++)
+    {
+        ULONG64 end = dac_found[kept].at + dac_found[kept].size;
+        if (dac_found[i].at <= end)
+        {
+            ULONG64 to = dac_found[i].at + dac_found[i].size;
+            if (to > end && to - dac_found[kept].at < 0x80000000ull) dac_found[kept].size = (ULONG)(to - dac_found[kept].at);
+            else if (to > end) dac_found[++kept] = dac_found[i];
+        }
+        else dac_found[++kept] = dac_found[i];
+    }
+    dac_count = kept + 1;
+}
+
 /* Adds the memory above to the dump; the rest as without a callback. */
 static BOOL CALLBACK dump_callback(void *context, PMINIDUMP_CALLBACK_INPUT in, PMINIDUMP_CALLBACK_OUTPUT out)
 {
@@ -745,30 +1132,40 @@ static BOOL CALLBACK dump_callback(void *context, PMINIDUMP_CALLBACK_INPUT in, P
     case IncludeModuleCallback: case IncludeThreadCallback: case ModuleCallback: case ThreadCallback: case ThreadExCallback:
         return TRUE;
     case MemoryCallback:
-        if (extra_next >= extra_count) return FALSE;
-        out->MemoryBase = extra[extra_next].at;
-        out->MemorySize = extra[extra_next++].size;
+        if (extra_next < extra_count)
+        {
+            out->MemoryBase = extra[extra_next].at;
+            out->MemorySize = extra[extra_next++].size;
+            return TRUE;
+        }
+        if (dac_next >= dac_count) return FALSE;
+        out->MemoryBase = dac_found[dac_next].at;
+        out->MemorySize = dac_found[dac_next++].size;
         return TRUE;
     default:
         return FALSE;
     }
 }
 
-/* Our dump's name, crash-YYYYMMDD-hhmmss.dmp, and nothing else. */
-static int is_dump_name(const wchar_t *name)
+/* Our dump's name, PREFIX-YYYYMMDD-hhmmss.dmp (crash-, hang-), and nothing else. */
+static int is_dump_name(const wchar_t *name, const wchar_t *prefix)
 {
-    static const wchar_t shape[] = L"crash-########-######.dmp";
+    static const wchar_t shape[] = L"-########-######.dmp";
+    size_t n = wcslen(prefix);
+    if (wcsncmp(name, prefix, n)) return 0;
+    name += n;
     for (int i = 0; shape[i]; i++, name++)
         if (shape[i] == L'#' ? *name < L'0' || *name > L'9' : *name != shape[i]) return 0;
     return *name == 0;
 }
 
 /* Before the dump `name` is written (`folder` its folder, with the separator): our older dumps
- * there deleted but the newest (last written; the name breaks a tie), so two remain with the new
- * one. Before, not after: a full dump is GBs, and the space comes back first; a write that fails
+ * of its kind (`prefix`) there deleted but the newest (last written; the name breaks a tie), so
+ * two remain with the new one; a hang dump never deletes a crash dump, nor the other way round.
+ * Before, not after: a full dump is GBs, and the space comes back first; a write that fails
  * still leaves the newest older dump. Plain files only (no directories, links or other reparse
  * points); one in use or read-only stays. */
-static void prune_dumps(const wchar_t *folder, const wchar_t *name)
+static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_t *prefix)
 {
     static wchar_t path[PATH_MOST], newest[64];
     size_t length = wcslen(folder);
@@ -777,14 +1174,14 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name)
     {
         FILETIME newest_time = { 0, 0 };
         if (pass == 0) newest[0] = 0;
-        swprintf_s(path, PATH_MOST, L"%lscrash-*.dmp", folder);
+        swprintf_s(path, PATH_MOST, L"%ls%ls-*.dmp", folder, prefix);
         WIN32_FIND_DATAW found;
         HANDLE find = FindFirstFileExW(path, FindExInfoBasic, &found, FindExSearchNameMatch, NULL, 0);
         if (find == INVALID_HANDLE_VALUE) return;
         do
         {
             if ((found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
-                || !is_dump_name(found.cFileName) || !wcscmp(found.cFileName, name)) continue;
+                || !is_dump_name(found.cFileName, prefix) || !wcscmp(found.cFileName, name)) continue;
             if (pass == 0)
             {
                 LONG later = CompareFileTime(&found.ftLastWriteTime, &newest_time);
@@ -805,69 +1202,91 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name)
     }
 }
 
-/* The minidump beside the log, the game suspended meanwhile, once. `with_fault`: the fault the
- * game noted, as the dump's exception. */
+/* A minidump beside the log, PREFIX-YYYYMMDD-hhmmss.dmp, the game suspended meanwhile, into `path`
+ * (empty when none was written) and `size`; `paused` the time the game was suspended, in ms.
+ * `with_fault`: the fault the game noted, as the dump's exception. `full`: with the process's
+ * memory (--crash-dumps full). `comment`: a comment stream (what the dump is of), or NULL. Under
+ * dump_lock. */
+static void dump_file(const wchar_t *prefix, int with_fault, int full, const wchar_t *comment,
+                      wchar_t *path, ULONG64 *size_out, double *paused)
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    process_fn suspend = (process_fn)GetProcAddress(ntdll, "NtSuspendProcess");
+    process_fn resume = (process_fn)GetProcAddress(ntdll, "NtResumeProcess");
+    wchar_t system[MAX_PATH], dll[MAX_PATH];
+    HMODULE dbghelp = NULL;
+    if (GetSystemDirectoryW(system, MAX_PATH))
+    {
+        swprintf_s(dll, MAX_PATH, L"%ls\\dbghelp.dll", system);
+        dbghelp = LoadLibraryW(dll);
+    }
+    mini_dump_write_dump_fn write = dbghelp ? (mini_dump_write_dump_fn)GetProcAddress(dbghelp, "MiniDumpWriteDump") : NULL;
+    wcscpy_s(path, PATH_MOST, shared->log_path);
+    wchar_t *slash = wcsrchr(path, L'\\'), *other = wcsrchr(path, L'/');
+    if (other > slash) slash = other;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    if (paused) *paused = 0;
+    if (!slash || !write) { path[0] = 0; return; }
+    static wchar_t folder[PATH_MOST];
+    slash[1] = 0;
+    wcscpy_s(folder, PATH_MOST, path);
+    swprintf_s(slash + 1, PATH_MOST - (slash + 1 - path), L"%ls-%04u%02u%02u-%02u%02u%02u.dmp", prefix,
+               now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    prune_dumps(folder, slash + 1, prefix);
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) { path[0] = 0; return; }
+    LARGE_INTEGER frequency, from, to;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&from);
+    if (suspend) suspend(game);
+    MINIDUMP_EXCEPTION_INFORMATION fault = { shared->seen_thread, (PEXCEPTION_POINTERS)shared->pointers_in_game, TRUE };
+    /* The threads' registers and stacks, 1 KB around each value on them that points into
+     * readable memory (a heap block, an object: MiniDumpWithIndirectlyReferencedMemory) and a
+     * heap failure's record with the blocks it names (heap_failure_memory). --crash-dumps full:
+     * the process's private read-write memory (every heap, the runtime's included; not the
+     * mapped images and files, which the debugger reads from disk) with the modules' data
+     * sections (ntdll's heap globals and its record of a heap failure, which !heap needs to
+     * decode the heaps), and the layout of all memory (!address). */
+    MINIDUMP_TYPE type = MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
+                       | MiniDumpWithIndirectlyReferencedMemory;
+    if (full)
+        type |= MiniDumpWithPrivateReadWriteMemory | MiniDumpWithDataSegs | MiniDumpWithFullMemoryInfo
+                | MiniDumpWithHandleData | MiniDumpIgnoreInaccessibleMemory;
+    extra_count = extra_next = 0;
+    dac_count = dac_next = 0;
+    if (with_fault) heap_failure_memory();
+    /* The runtime's data (dac_memory) in place of dbghelp's own asking (MiniDumpAuxiliaryDlls),
+     * so the dump is the same whether the runtime is registered there or not. A full dump has
+     * it already. */
+    const wchar_t *dac = dac_mode();
+    if (!full && wcscmp(dac, L"system"))
+    {
+        type |= MiniDumpWithoutAuxiliaryState;
+        if (wcscmp(dac, L"off")) dac_memory(type);
+    }
+    MINIDUMP_CALLBACK_INFORMATION callback = { dump_callback, NULL };
+    MINIDUMP_USER_STREAM stream = { CommentStreamW, 0, (PVOID)comment };
+    MINIDUMP_USER_STREAM_INFORMATION streams = { 1, &stream };
+    if (comment) stream.BufferSize = (ULONG)((wcslen(comment) + 1) * sizeof(wchar_t));
+    BOOL ok = write(game, GetProcessId(game), file, type, with_fault ? &fault : NULL, comment ? &streams : NULL, &callback);
+    if (resume) resume(game);
+    QueryPerformanceCounter(&to);
+    if (paused) *paused = (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)frequency.QuadPart;
+    LARGE_INTEGER size;
+    if (ok && GetFileSizeEx(file, &size)) *size_out = (ULONG64)size.QuadPart;
+    CloseHandle(file);
+    if (!ok) { DeleteFileW(path); path[0] = 0; }
+}
+
+/* The crash's minidump, once. */
 static void write_dump(int with_fault)
 {
     EnterCriticalSection(&dump_lock);
     if (!dumped && shared->installed && shared->dumps)
     {
         dumped = 1;
-        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-        process_fn suspend = (process_fn)GetProcAddress(ntdll, "NtSuspendProcess");
-        process_fn resume = (process_fn)GetProcAddress(ntdll, "NtResumeProcess");
-        wchar_t system[MAX_PATH], dll[MAX_PATH];
-        HMODULE dbghelp = NULL;
-        if (GetSystemDirectoryW(system, MAX_PATH))
-        {
-            swprintf_s(dll, MAX_PATH, L"%ls\\dbghelp.dll", system);
-            dbghelp = LoadLibraryW(dll);
-        }
-        mini_dump_write_dump_fn write = dbghelp ? (mini_dump_write_dump_fn)GetProcAddress(dbghelp, "MiniDumpWriteDump") : NULL;
-        wcscpy_s(dump_path, PATH_MOST, shared->log_path);
-        wchar_t *slash = wcsrchr(dump_path, L'\\'), *other = wcsrchr(dump_path, L'/');
-        if (other > slash) slash = other;
-        SYSTEMTIME now;
-        GetLocalTime(&now);
-        if (slash && write)
-        {
-            static wchar_t folder[PATH_MOST];
-            slash[1] = 0;
-            wcscpy_s(folder, PATH_MOST, dump_path);
-            swprintf_s(slash + 1, PATH_MOST - (slash + 1 - dump_path), L"crash-%04u%02u%02u-%02u%02u%02u.dmp",
-                       now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
-            prune_dumps(folder, slash + 1);
-            HANDLE file = CreateFileW(dump_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-            if (file != INVALID_HANDLE_VALUE)
-            {
-                if (suspend) suspend(game);
-                MINIDUMP_EXCEPTION_INFORMATION fault = { shared->seen_thread, (PEXCEPTION_POINTERS)shared->pointers_in_game, TRUE };
-                /* The threads' registers and stacks, 1 KB around each value on them that points
-                 * into readable memory (a heap block, an object: MiniDumpWithIndirectly-
-                 * ReferencedMemory) and a heap failure's record with the blocks it names
-                 * (heap_failure_memory). --crash-dumps full: the process's private read-write memory
-                 * (every heap, the runtime's included; not the mapped images and files, which the
-                 * debugger reads from disk) with the modules' data sections (ntdll's heap globals
-                 * and its record of a heap failure, which !heap needs to decode the heaps), and the
-                 * layout of all memory (!address). */
-                MINIDUMP_TYPE type = MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
-                                   | MiniDumpWithIndirectlyReferencedMemory;
-                if (shared->dumps == 2)
-                    type |= MiniDumpWithPrivateReadWriteMemory | MiniDumpWithDataSegs | MiniDumpWithFullMemoryInfo
-                            | MiniDumpWithHandleData | MiniDumpIgnoreInaccessibleMemory;
-                extra_count = extra_next = 0;
-                if (with_fault) heap_failure_memory();
-                MINIDUMP_CALLBACK_INFORMATION callback = { dump_callback, NULL };
-                BOOL ok = write(game, GetProcessId(game), file, type, with_fault ? &fault : NULL, NULL, &callback);
-                if (resume) resume(game);
-                LARGE_INTEGER size;
-                if (ok && GetFileSizeEx(file, &size)) dump_size = (ULONG64)size.QuadPart;
-                CloseHandle(file);
-                if (!ok) { DeleteFileW(dump_path); dump_path[0] = 0; }
-            }
-            else dump_path[0] = 0;
-        }
-        else dump_path[0] = 0;
+        dump_file(L"crash", with_fault, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
     }
     LeaveCriticalSection(&dump_lock);
 }
@@ -917,13 +1336,196 @@ static void game_monitor(RECT *monitor)
     if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info)) *monitor = info.rcMonitor;
 }
 
+/* ---- hangs ---------------------------------------------------------------------------------- */
+
+/* Windows calls a window hung once its thread has not taken its messages for 5 s ("has not
+ * called PeekMessage within the internal timeout period of 5 seconds", IsHungAppWindow); it then
+ * ghosts the window, and the player's "Close the program" ends the game with 0xCFFFFFFF (#136).
+ * The watcher asks Windows that question once a second (IsHungAppWindow sends the game nothing)
+ * and, on the first tick that sees it, writes one small dump: what the main thread was doing. An
+ * episode ends after two ticks not hung in a row. */
+#define HANG_RULE_MS 5000
+#define HANG_DUMPS_MOST 3
+#define HANG_LATE_MS 10000   /* an end this soon after an episode counts as during it */
+
+static struct
+{
+    int active, quiet, dumps;
+    ULONGLONG first, last, ended;    /* ticks: the episode's first and last hung ticks, its end */
+    SYSTEMTIME started;              /* local time, HANG_RULE_MS before the first hung tick */
+    LONG frame;                      /* the last frame the game started then */
+    ULONGLONG dump_at;               /* the dump's tick; 0: none */
+    const char *no_dump;             /* why none */
+    wchar_t path[PATH_MOST];
+    ULONG64 size;
+    double paused;                   /* ms the game was suspended for the dump */
+} hang;
+
+/* The game's window is there, its own, shown, not being debugged, and Windows calls it hung. */
+static int window_hung(void)
+{
+    if (shared->clean || shared->seen == SEEN_UNHANDLED) return 0;
+    HWND window = (HWND)(ULONG_PTR)shared->window;
+    if (!window || !IsWindow(window) || !IsWindowVisible(window)) return 0;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (pid != GetProcessId(game)) return 0;
+    BOOL debugged = FALSE;
+    if (CheckRemoteDebuggerPresent(game, &debugged) && debugged) return 0;
+    return IsHungAppWindow(window) != 0;
+}
+
+static void put_two(out_t *o, unsigned v)
+{
+    char s[3] = { (char)('0' + v / 10 % 10), (char)('0' + v % 10), 0 };
+    put(o, s);
+}
+
+/* "(main thread T, after frame F)" */
+static void put_hang_where(out_t *o)
+{
+    put(o, " (main thread ");
+    put_dec(o, shared->main_thread);
+    if (hang.frame >= 0) { put(o, ", after frame "); put_dec(o, (ULONG64)hang.frame); }
+    else put(o, ", before the first frame");
+    put(o, ")");
+}
+
+/* "; a dump was written N s in: PATH (K KB; the game paused M ms for it)", or why there is none. */
+static void put_hang_dump(out_t *o, int with_path)
+{
+    if (hang.dump_at)
+    {
+        put(o, "; a dump was written ");
+        put_dec(o, (hang.dump_at - (hang.first - HANG_RULE_MS)) / 1000);
+        put(o, " s in");
+        if (with_path) { put(o, ": "); put_path(o, shared, hang.path); }
+        put(o, " (");
+        put_dec(o, (hang.size + 1023) / 1024);
+        put(o, " KB; the game paused ");
+        put_dec(o, (ULONG64)(hang.paused + 0.5));
+        put(o, " ms for it)");
+    }
+    else if (hang.no_dump)
+    {
+        put(o, "; no dump (");
+        put(o, hang.no_dump);
+        put(o, ")");
+    }
+}
+
+/* Once a second: a new episode's dump, or its end (the line for the game to log). */
+static void hang_tick(void)
+{
+    ULONGLONG now = GetTickCount64();
+    if (window_hung())
+    {
+        hang.quiet = 0;
+        hang.last = now;
+        if (hang.active) return;
+        hang.active = 1;
+        hang.first = now;
+        hang.frame = shared->hang.frame;
+        hang.dump_at = 0;
+        hang.path[0] = 0;
+        hang.size = 0;
+        hang.paused = 0;
+        hang.no_dump = NULL;
+        SYSTEMTIME local;
+        FILETIME at;
+        GetLocalTime(&local);
+        SystemTimeToFileTime(&local, &at);
+        ULARGE_INTEGER t = { { at.dwLowDateTime, at.dwHighDateTime } };
+        t.QuadPart -= (ULONG64)HANG_RULE_MS * 10000;
+        at.dwLowDateTime = t.LowPart;
+        at.dwHighDateTime = t.HighPart;
+        if (!FileTimeToSystemTime(&at, &hang.started)) hang.started = local;
+        if (!shared->installed || !shared->dumps) hang.no_dump = "--crash-dumps off";
+        else if (hang.dumps >= HANG_DUMPS_MOST) hang.no_dump = "3 already this session";
+        else if (dumped) hang.no_dump = "the crash's dump came first";
+        else
+        {
+            /* Small even with --crash-dumps full: a full one is GBs in a colony, the game
+             * suspended all the while. */
+            hang.dumps++;
+            wchar_t comment[200];
+            swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld",
+                       (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame);
+            EnterCriticalSection(&dump_lock);
+            if (!dumped) dump_file(L"hang", 0, 0, comment, hang.path, &hang.size, &hang.paused);
+            LeaveCriticalSection(&dump_lock);
+            if (hang.path[0]) hang.dump_at = GetTickCount64();
+            else hang.no_dump = "it could not be written";
+        }
+        InterlockedExchange(&shared->hang.state, HANG_HUNG);
+    }
+    else if (hang.active && ++hang.quiet >= 2)
+    {
+        hang.active = 0;
+        hang.ended = now;
+        out_t o = { shared->hang.line, 0, sizeof shared->hang.line };
+        put(&o, "hang: the window did not answer Windows for ");
+        put_dec(&o, (hang.last + 500 - hang.first + HANG_RULE_MS) / 1000);
+        put(&o, " s (from ");
+        put_two(&o, hang.started.wHour); put(&o, ":"); put_two(&o, hang.started.wMinute); put(&o, ":"); put_two(&o, hang.started.wSecond);
+        if (hang.frame >= 0) { put(&o, ", after frame "); put_dec(&o, (ULONG64)hang.frame); }
+        else put(&o, ", before the first frame");
+        put(&o, ")");
+        put_hang_dump(&o, 1);
+        InterlockedExchange(&shared->hang.state, HANG_RECOVERED);
+        InterlockedIncrement(&shared->hang.episodes);
+    }
+}
+
+/* The end came during a hang episode or just after one: its lines (before the end's), and its
+ * dump as the crash's when the crash has none. 1 when there was such an episode with a dump. */
+static int hang_record(out_t *o, ULONGLONG end)
+{
+    if (!hang.active && (!hang.ended || end - hang.ended > HANG_LATE_MS)) return 0;
+    ULONGLONG from = hang.first - HANG_RULE_MS;
+    put(o, "[engine] native crash: the window ");
+    if (hang.active)
+    {
+        put(o, "stopped answering Windows ");
+        put_dec(o, (end - from) / 1000);
+        put(o, " s before the end");
+    }
+    else
+    {
+        put(o, "did not answer Windows for ");
+        put_dec(o, (hang.last + 500 - hang.first + HANG_RULE_MS) / 1000);
+        put(o, " s, until ");
+        put_dec(o, (end - hang.ended) / 1000);
+        put(o, " s before the end");
+    }
+    put_hang_where(o);
+    put_hang_dump(o, 0);
+    put(o, "\r\n");
+    if (!hang.dump_at) return 0;
+    if (!dump_path[0])
+    {
+        wcscpy_s(dump_path, PATH_MOST, hang.path);
+        dump_size = hang.size;
+    }
+    else
+    {
+        put(o, "[engine] native crash: hang dump: ");
+        put_path(o, shared, hang.path);
+        put(o, " (");
+        put_dec(o, (hang.size + 1023) / 1024);
+        put(o, " KB)\r\n");
+    }
+    return 1;
+}
+
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
- * --run-home, an end by Ctrl+C, by Windows or from outside with -1), 1 shown and activated, 0
+ * --run-home, an end by Ctrl+C, by Windows or from outside with -1, unless that came during a
+ * hang with a dump: `hang_dumped`, something to report), 1 shown and activated, 0
  * shown without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive, for test runs). The
  * environment wins over the option. */
-static int dialog_wanted(DWORD code)
+static int dialog_wanted(DWORD code, int hang_dumped)
 {
-    if (code == 0xC000013A || code == 0x40010004 || code == 0xFFFFFFFF) return -1;
+    if (code == 0xC000013A || code == 0x40010004 || (code == 0xFFFFFFFF && !hang_dumped)) return -1;
     wchar_t value[16];
     if (GetEnvironmentVariableW(L"ONI_MOONO_CRASH_DIALOG", value, 16))
     {
@@ -1287,9 +1889,14 @@ int crash_watch(int argc, wchar_t **argv)
             write_dump(1);
             SetEvent(written);
         }
-        else if (woke == WAIT_TIMEOUT) game_monitor(&monitor);
+        else if (woke == WAIT_TIMEOUT)
+        {
+            game_monitor(&monitor);
+            hang_tick();
+        }
         else break;
     }
+    ULONGLONG end = GetTickCount64();
     DWORD code = 0;
     GetExitCodeProcess(game, &code);
     if (!shared->installed) return 0;
@@ -1359,6 +1966,7 @@ int crash_watch(int argc, wchar_t **argv)
         if (GetProcessTimes(game, &created, &ended, &kernel, &user))
             gl_driver_events(&o, GetProcessId(game), ((ULONG64)ended.dwHighDateTime << 32) | ended.dwLowDateTime, 600000);
     }
+    int hang_dumped = hang_record(&o, end);
     put(&o, "[engine] native crash: the process ended with ");
     if (code < 0x10000) put_dec(&o, code); else put_hex(&o, code, 8);
     const char *name = exception_name(code);
@@ -1402,7 +2010,7 @@ int crash_watch(int argc, wchar_t **argv)
         FlushFileBuffers(log);
         CloseHandle(log);
     }
-    int activate = dialog_wanted(code);
+    int activate = dialog_wanted(code, hang_dumped);
     if (activate >= 0) show_dialog(code, explained, &monitor, activate);
     return 0;
 }

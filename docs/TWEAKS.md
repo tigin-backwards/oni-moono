@@ -222,6 +222,10 @@ When the game closes unexpectedly, a small window says so, with the error from t
   the form's "Crash zip" box, then submit it; the form needs the zip. Nothing is sent unless you
   submit the issue yourself.
 - **The dump** can hold bits of what the game had in memory. Untick it to leave it out.
+- **When the game stops responding** (Windows): once Windows marks the game as not responding,
+  Moono writes a small dump beside `Player.log` (`hang-….dmp`, the two newest kept). If you
+  then close the game, the window offers that dump. If the game recovers, `Player.log` notes
+  how long it stopped. `--crash-dumps off` turns dumps off for hangs too.
 - **On Linux** the zip can't be dragged: **Show in folder** opens its folder, **Copy path**
   copies its path, and a copy goes into your Downloads folder, where the form's file picker
   finds it.

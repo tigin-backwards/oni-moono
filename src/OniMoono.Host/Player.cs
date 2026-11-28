@@ -96,6 +96,7 @@ namespace OniMoono.Host
                 StartupStats.FrameEnd(frame);
                 StartupProgress.FrameEnded(frame);
                 if (options.LogPointerHits) PointerHitLog.Frame(frame);
+                NativeCrashes.Frame(frame);
                 TestHang.Frame(frame);
                 TestAppRestart.Frame(frame);
                 frame++;
@@ -128,6 +129,8 @@ namespace OniMoono.Host
             QuitStats.Mark("saves");
             if (platform != null)
             {
+                // A window that leaves for the quit is no hang (crash.c, window_hung).
+                NativeCrashes.Describe("window", "0");
                 platform.HideForQuit();
                 QuitStats.Mark("hiding the window");
                 double hidden = quitClock.Elapsed.TotalMilliseconds;

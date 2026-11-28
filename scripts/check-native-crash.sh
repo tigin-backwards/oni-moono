@@ -42,6 +42,20 @@ print('none')
 PY
 }
 
+# The minidump's comment stream (CommentStreamW, type 11), or "none".
+dump_comment() {
+    python3 -I - "$1" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+if d[:4] != b'MDMP': print('not a minidump'); sys.exit()
+count, rva = struct.unpack_from('<II', d, 8)
+for i in range(count):
+    kind, size, at = struct.unpack_from('<III', d, rva + 12 * i)
+    if kind == 11: print(d[at:at + size].decode('utf-16-le').rstrip('\0')); break
+else: print('none')
+PY
+}
+
 # A heap failure's dump (0xC0000374): its memory holds ntdll's record of the failure, which the
 # exception's first parameter points at, and the damaged block the record names (its fourth
 # word): "record and block", else what is missing.
@@ -368,6 +382,26 @@ crash_window() {
         && png_check "blocked file, light" "$stage/blocked.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked render"
     render "$wstage\\blocked-dark.png" --theme dark --scale 2 --sample blocked --details-open \
         && png_check "blocked file, dark, 200%, details" "$stage/blocked-dark.png" 880 100C0A 191512 1D1A17 40,104,216,216 || fail "windows crash window: blocked dark render"
+    # A hang Windows ended (#136): the window with the watcher's hang dump, which the zip holds.
+    python3 -I - "$stage/hang-in" <<'PY'
+import os, random, sys
+os.makedirs(sys.argv[1], exist_ok=True); random.seed(9)
+open(os.path.join(sys.argv[1], 'Player.log'), 'wb').write(b'[engine] native crash: the window stopped answering Windows 37 s before the end\r\n')
+open(os.path.join(sys.argv[1], 'hang-20261107-141455.dmp'), 'wb').write(b'MDMP' + random.randbytes(1 << 18))
+PY
+    render "$wstage\\hang.png" --theme dark --scale 1 --sample hang --details-open --zip "$wstage\\hang.zip" --log "$wstage\\hang-in\\Player.log" \
+        --dump "$wstage\\hang-in\\hang-20261107-141455.dmp" --url "$wstage\\hang-url.txt" \
+        && png_check "hang, dark, 100%, details" "$stage/hang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: hang render"
+    local hung; hung=$(python3 -I - "$stage/hang.zip" "$stage/hang-in" "$stage/hang-url.txt" <<'PY'
+import os, sys, urllib.parse, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+if z.read('hang-20261107-141455.dmp') != open(os.path.join(sys.argv[2], 'hang-20261107-141455.dmp'), 'rb').read(): print('dump differs'); sys.exit()
+q = urllib.parse.parse_qs(urllib.parse.urlsplit(open(sys.argv[3], encoding='utf-8').read()).query)
+title = 'Crash: 0xCFFFFFFF (ended by Windows as not responding (a hang))'
+print('ok' if q.get('title') == [title] else 'title %s' % q.get('title'))
+PY
+) || true
+    [ "${hung%% *}" = ok ] && pass "windows crash window: a hang's zip holds its hang dump, titled as a hang" || fail "windows crash window: hang zip: ${hung:-none}"
     local link; link=$(cat "$stage/blocked-url.txt" 2> /dev/null) || true
     [ "$link" = 'https://github.com/tigin-backwards/oni-moono#unsigned-releases' ] && pass "windows crash window: a blocked file's button opens the README, no issue" \
         || fail "windows crash window: a blocked file's link: ${link:-none}"
@@ -407,9 +441,10 @@ if [ "$which" != linux ]; then
             dir="$stage/${name:-$1${2:+-$2}${extra:+-full}}/AppData/LocalLow/Klei/Oxygen Not Included"
             log="$dir/Player.log"
             # The watcher writes once the game has gone.
-            for _ in $(seq 50); do grep -q 'native crash: the process ended\|test native crash: the null' "$log" 2> /dev/null && break; sleep 0.2; done
+            for _ in $(seq 50); do grep -q 'native crash: the process ended\|test native crash: the null\|\] hang: \|the watcher ended no hang' "$log" 2> /dev/null && break; sleep 0.2; done
             [ -f "$log" ] || { fail "windows $1: no Player.log"; return 1; }
             dump=$(ls -td "$dir"/crash-*.dmp 2> /dev/null | head -1) || true
+            hdump=$(ls -td "$dir"/hang-*.dmp 2> /dev/null | head -1) || true
         }
         crashed() { # crashed CASE CODE [THREAD]: the fault line, its stack, the end, the dump
             expect "windows $1: fault line" "$log" "native crash: $2 [a-z -]+ .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+ \([0-9.]+, [^)]+\) on thread [0-9]+${3:-}"
@@ -472,6 +507,7 @@ if [ "$which" != linux ]; then
         pdir="$stage/prune/AppData/LocalLow/Klei/Oxygen Not Included"
         mkdir -p "$pdir/crash-20200104-000000.dmp"; touch -d 2020-01-04 "$pdir/crash-20200104-000000.dmp"
         for d in 01 02 03; do echo old > "$pdir/crash-202001$d-000000.dmp"; touch -d "2020-01-$d" "$pdir/crash-202001$d-000000.dmp"; done
+        for d in 01 02 03; do echo old > "$pdir/hang-202001$d-000000.dmp"; touch -d "2020-01-$d" "$pdir/hang-202001$d-000000.dmp"; done
         echo other > "$pdir/crash-old.dmp"; echo other > "$pdir/crash-20200101-000000.dmp.txt"
         touch -d 2020-01-01 "$pdir/crash-old.dmp" "$pdir/crash-20200101-000000.dmp.txt"
         kept=()
@@ -487,6 +523,42 @@ if [ "$which" != linux ]; then
             && pass "windows prune: other files and folders kept" || fail "windows prune: $(ls "$pdir")"
         [ -n "$dump" ] && { held=$(dump_heap_record "$dump"); [ "$held" = "record and block" ] \
             && pass "windows prune: the newest dump intact ($(du -k "$dump" | cut -f1) KB, full)" || fail "windows prune: newest dump: $held"; }
+        # Hangs (#136): a window off every screen, never activated, whose thread stops taking its
+        # messages. Windows calls it hung after 5 s; the watcher writes one small dump then. `hang`
+        # ends as Windows ends a hung game ("Close the program": 0xCFFFFFFF), and the crash's
+        # record and window use the hang dump; `hang-recover` goes on after 9 s, and the game
+        # logs the hang itself.
+        hang_dump_checks() { # hang_dump_checks CASE: the hang dump is a minidump, no exception, its comment
+            if [ -n "$hdump" ]; then
+                local code comment; code=$(dump_exception "$hdump"); comment=$(dump_comment "$hdump")
+                [ "$code" = none ] && pass "windows $1: hang dump, no exception ($(du -k "$hdump" | cut -f1) KB)" || fail "windows $1: hang dump exception $code"
+                [[ "$comment" =~ ^hang:\ the\ window\ has\ not\ answered\ Windows\ for\ 5\ s\;\ main\ thread\ [0-9]+ ]] \
+                    && pass "windows $1: hang dump comment" || fail "windows $1: hang dump comment: $comment"
+            else fail "windows $1: no hang dump"; fi
+        }
+        run hang && { expect "windows hang: record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); a dump was written [0-9]+ s in \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
+            expect "windows hang: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+            expect "windows hang: dump line" "$log" 'native crash dump: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
+            [ -z "$dump" ] && pass "windows hang: no crash dump" || fail "windows hang: a crash dump"
+            # The dump came before the end: written N s in, the end M s in, N <= M.
+            times=$(sed -nE 's/.*stopped answering Windows ([0-9]+) s before the end.*written ([0-9]+) s in.*/\2 \1/p' "$log" | head -1)
+            [ -n "$times" ] && [ "${times% *}" -le "${times#* }" ] && pass "windows hang: dump before the end ($times)" || fail "windows hang: dump and end times: ${times:-none}"
+            hang_dump_checks hang; }
+        run hang-recover && { expect "windows hang-recover: logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
+            refuse "windows hang-recover: no crash record" "$log" '\[engine\] native crash:'
+            hang_dump_checks hang-recover; }
+        # --crash-dumps off: the record, no dump.
+        extra='--crash-dumps off' name=hang-off run hang && { expect "windows hang (dumps off): record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); no dump \(--crash-dumps off\)'
+            refuse "windows hang (dumps off): no dump line" "$log" 'native crash dump:'
+            [ -z "$hdump$dump" ] && pass "windows hang (dumps off): no dump" || fail "windows hang (dumps off): a dump"; }
+        # Hang and crash dumps are pruned apart: the crashes above left the old hang dumps; a hang
+        # there keeps the newest old one and its own, and the two crash dumps.
+        hangs_left() { (cd "$pdir" && find . -maxdepth 1 -type f -regextype posix-extended -regex "./$1-[0-9]{8}-[0-9]{6}\.dmp" -printf '%f\n' | sort | tr '\n' ' '); }
+        [ "$(hangs_left hang)" = "hang-20200101-000000.dmp hang-20200102-000000.dmp hang-20200103-000000.dmp " ] \
+            && pass "windows prune: crash dumps leave hang dumps" || fail "windows prune: hang dumps after crashes: $(hangs_left hang)"
+        name=prune run hang && { [ -n "$hdump" ] && [ "$(hangs_left hang)" = "hang-20200103-000000.dmp $(basename "$hdump") " ] \
+                && pass "windows prune: the two newest hang dumps kept ($(hangs_left hang))" || fail "windows prune: hang dumps left $(hangs_left hang)"
+            [ "$(hangs_left crash)" = "$left" ] && pass "windows prune: hang dumps leave crash dumps" || fail "windows prune: crash dumps after a hang: $(hangs_left crash), not $left"; }
         # Standard error redirected: still passed on, with the runtime's text kept.
         run main redirect && { expect "windows main (stderr redirected): runtime text" "$log" 'native crash: runtime: Fatal error\.'
             expect "windows main (stderr redirected): passed on" "$stage/main-redirect-stderr.txt" '^Fatal error\.'; }
