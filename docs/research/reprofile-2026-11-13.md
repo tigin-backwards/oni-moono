@@ -141,7 +141,7 @@ speed 1 above 60 fps.
 The frame rate rose by 6.5% and the median frame fell by 0.5 ms; p99 did not improve. One pair on a
 day when two launches of one configuration differed by more than that
 ([below](#how-far-the-launches-agree)), so it shows the direction at most. The large gain in
-[TWEAKS.md](../TWEAKS.md#simulation-at-its-own-pace) (112 → 220 fps) is from a large modded
+[TWEAKS.md](../TWEAKS.md#simulation-not-tied-to-fps) (112 → 220 fps) is from a large modded
 colony whose frames waited a median 25 ms for the simulation; U57 without mods waits far less.
 
 ### How far the launches agree

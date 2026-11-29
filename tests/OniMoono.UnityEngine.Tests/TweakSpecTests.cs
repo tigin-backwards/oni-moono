@@ -53,12 +53,12 @@ namespace OniMoono.Tests
             ("moono-tweaks-en.yaml", "frame-stats", "a row (row-tip shot)", _ => true),
             ("moono-tweaks-en.yaml", "gpu", "a row with choices (choice-tip shot)", r => r.Choices != null),
             ("moono-tweaks-en.yaml", "brain-rate", "a row of Changes gameplay (gameplay-tip shot)", r => r.Group == GameTweakNames.ChangesGameplay),
-            ("moono-tweaks-en.yaml", "fix-load-screen-clicks", "a row of Bug fixes (bugfix-tip)", r => r.Group == GameTweakNames.BugFixes),
+            ("moono-tweaks-en.yaml", "fix-sound-piles", "a row of Bug fixes (bugfix-tip)", r => r.Group == GameTweakNames.BugFixes),
             ("moono-tweaks-en.yaml", "fast-conveyor-paths", "a row with its own measured gain (gain-tip)", r => r.Gain != null),
             ("moono-tweaks-zh.yaml", "frame-stats", "a row (row-tip shot)", _ => true),
             ("moono-tweaks-zh.yaml", "gpu", "a row with choices (choice-tip shot)", r => r.Choices != null),
             ("moono-tweaks-zh.yaml", "brain-rate", "a row of Changes gameplay (gameplay-tip shot)", r => r.Group == GameTweakNames.ChangesGameplay),
-            ("moono-tweaks-zh.yaml", "fix-load-screen-clicks", "a row of Bug fixes (bugfix-tip)", r => r.Group == GameTweakNames.BugFixes),
+            ("moono-tweaks-zh.yaml", "fix-sound-piles", "a row of Bug fixes (bugfix-tip)", r => r.Group == GameTweakNames.BugFixes),
             ("moono-tweaks-zh.yaml", "fast-conveyor-paths", "a row with its own measured gain (gain-tip)", r => r.Gain != null),
         ];
 
@@ -245,8 +245,9 @@ namespace OniMoono.Tests
         static string OverlapTip(Func<string, string> strings, string tweak) =>
             ModOverlapsCore.Tooltip(TestModOverlaps().Where(o => o.Tweak == tweak), Ui(strings), "FFB040");
 
-        static string Detail(Func<string, string> strings, string tweak) =>
-            strings(TweakStrings.RowKey(GameTweakNames.Rows.First(r => r.Id == tweak), "DETAIL"));
+        /// A row's measured gain (the tooltip wraps it in the game's positive colour).
+        static string GainTip(Func<string, string> strings, string tweak) =>
+            strings(TweakStrings.GainKey(GameTweakNames.GainText(GameTweakNames.Rows.First(r => r.Id == tweak))!.Value.Gain));
 
         /// The text of Moono's own screens that the specs quote (a `text:` or `value:`, as YAML
         /// reads it: `~TEXT` contained, `/REGEX/` matched, else the whole text), and what the
@@ -260,7 +261,7 @@ namespace OniMoono.Tests
             ("moono-tweaks-unavailable.yaml", "Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", "~Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", @"/^(<color=#FFB040>)?Not available on this game version\.(<\/color>)?\n\n\S/",
-                s => $"<color=#FFB040>{Ui(s)("NOT_AVAILABLE_TIP")}</color>\n\n{Detail(s, "fast-jobs")}"),
+                s => $"<color=#FFB040>{Ui(s)("NOT_AVAILABLE_TIP")}</color>\n\n{GainTip(s, "fast-jobs")}"),
             ("mod-overlaps-en.yaml", "2 overlaps", s => string.Format(Ui(s)("OVERLAPS_MANY"), ModOverlapsCore.HighCount(TestModOverlaps()))),
             ("mod-overlaps-en.yaml", "~Open Moono Tweaks", s => Ui(s)("OVERLAPS_TIP")),
             ("mod-overlaps-en.yaml", "~Overlap Test also patches JobManager.Run (it rewrites the game's code).", s => OverlapTip(s, "fast-jobs")),

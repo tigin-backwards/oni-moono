@@ -143,56 +143,52 @@ msgid "Gassy Moo loading splash"
 msgstr "释气海牛加载画面"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.EFFECT"
-msgid "Gassy Moos rain over the window while the game starts, with a progress bar."
-msgstr "游戏启动时，窗口上会下雨般落下释气海牛，并显示进度条。"
+msgid "Gassy Moos rain over the window while the game starts."
+msgstr "游戏启动时，释气海牛如雨点般落满窗口。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.TITLE"
 msgid "Update check"
 msgstr "检查更新"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.EFFECT"
-msgid "For installs from GitHub releases: the main menu shows when a newer Moono is out."
-msgstr "适用于从 GitHub 版本安装的 Moono：有新版时，主菜单会提示。"
+msgid "The main menu says when a newer Moono is out."
+msgstr "有新版 Moono 时，主菜单会提示。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
-msgid "Asks GitHub (api.github.com) for Moono's releases at most once every 6 hours, in the background. Nothing about you or your game is sent. The answer is kept in the oni-moono data folder. Installs from the Steam Workshop ask nothing: Steam updates them. Off: Moono makes no network requests."
-msgstr "最多每 6 小时在后台向 GitHub（api.github.com）查询一次 Moono 的版本列表，不发送任何关于你或游戏的信息。结果保存在 oni-moono 数据文件夹中。从 Steam 创意工坊安装的不查询：由 Steam 更新。关闭后，Moono 不发出任何网络请求。"
+msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
+msgstr "适用于从 GitHub 安装的 Moono。最多每 6 小时向 GitHub 查询一次更新。从 Steam 创意工坊安装的由 Steam 更新。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.TITLE"
 msgid "Frame stats in the log"
 msgstr "日志中的帧统计"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.EFFECT"
-msgid "Notes where the frame time goes in Player.log, for reporting slowness."
-msgstr "在 Player.log 中记录帧时间花在哪里，用于反馈卡顿问题。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.DETAIL"
-msgid "Every 60 frames."
-msgstr "每 60 帧一次。"
+msgid "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead."
+msgstr "在 Player.log 中记录帧耗时，用于反馈卡顿问题。会增加性能开销。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.TITLE"
 msgid "Hide personal paths in the log"
 msgstr "隐藏日志中的个人路径"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.EFFECT"
-msgid "Player.log shows your user folder as %USERPROFILE% or ~ and hides your account IDs and name."
-msgstr "Player.log 中的用户文件夹显示为 %USERPROFILE% 或 ~，账号 ID 和名称也会隐藏。"
+msgid "Player.log hides your user name, folders and account IDs."
+msgstr "Player.log 会隐藏你的用户名、文件夹和账号 ID。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.DETAIL"
-msgid "Mods still get the full text."
-msgstr "模组仍能读到完整文本。"
+msgid "Mods still see the full text."
+msgstr "模组仍能看到完整文本。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.TITLE"
 msgid "Graphics card"
 msgstr "显卡"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.EFFECT"
-msgid "For laptops with two GPUs: which one the game draws with. Needs a restart."
-msgstr "适用于双显卡笔记本——选择游戏用哪块 GPU 渲染。需要重启。"
+msgid "Integrated or discrete graphics, on PCs that have both. Needs a restart."
+msgstr "在同时有集成显卡和独立显卡的电脑上选择用哪一块。需要重启。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.DETAIL"
-msgid "Default: as the original game (on Windows the faster, discrete GPU; on Linux the system's choice). Discrete: the faster GPU. Integrated: the power-saving one; on Windows with OpenGL, choose it in Windows' Graphics settings, which win over this. On Linux, on a desktop whose display is on the discrete card, discrete may pick the integrated GPU."
-msgstr "默认：与原版游戏相同（Windows 上选较快的独立显卡；Linux 上由系统决定）。独立：较快的 GPU。集成：省电的那块；在 Windows 上使用 OpenGL 时，请在 Windows 的“图形设置”中选择，它的优先级高于此项。在 Linux 上，如果桌面显示输出接在独立显卡上，选“独立”可能会选中集成显卡。"
+msgid "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this."
+msgstr "默认：在 Windows 上选较快的 GPU，与原版游戏相同。在 Windows 上使用 OpenGL 时，Windows 的“图形设置”优先于此项。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DEFAULT"
 msgid "default"
@@ -215,12 +211,8 @@ msgid "Faster save writing"
 msgstr "更快的存档写入"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.EFFECT"
-msgid "Autosaves take less time; the save file is the same."
-msgstr "自动存档耗时更短；存档文件不变。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.DETAIL"
-msgid "Writes the colony's numbers without boxing each one in an object."
-msgstr "写入殖民地数据时不再把每个数值装箱成对象。"
+msgid "Autosaves take less time."
+msgstr "自动存档耗时更短。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.SAVE"
 msgid "Saving together: autosave freeze ~12 s → ~5 s on a large colony"
@@ -231,48 +223,40 @@ msgid "Faster save checks"
 msgstr "更快的存档检查"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.EFFECT"
-msgid "Autosaves skip repeating the same checks for every object."
-msgstr "自动存档不再对每个对象重复相同的检查。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.DETAIL"
-msgid "Remembers what saving asks about each kind of component instead of asking again for every object."
-msgstr "记住每种组件在存档时会被问什么，而不是每个对象都再问一遍。"
+msgid "Autosaves take less time."
+msgstr "自动存档耗时更短。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.TITLE"
 msgid "Faster save compression"
 msgstr "更快的存档压缩"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.EFFECT"
-msgid "Saving and loading take seconds less; files stay compatible, a little larger."
-msgstr "存档和读档快几秒；文件保持兼容，但略大一些。"
+msgid "Saving and loading take seconds less."
+msgstr "存档和读档快几秒。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.DETAIL"
-msgid "Compresses with .NET's zlib instead of the game's; the files are about 14% larger."
-msgstr "改用 .NET 的 zlib 压缩，不用游戏自带的；文件约大 14%。"
+msgid "Save files are about 14% larger and still open in the original game."
+msgstr "存档文件约大 14%，仍能在原版游戏中打开。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.TITLE"
 msgid "Background saving"
 msgstr "后台存档"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.EFFECT"
-msgid "The save is compressed and written to disk while the game plays on."
-msgstr "游戏继续运行时，存档在后台压缩并写入磁盘。"
+msgid "The game keeps running while it saves."
+msgstr "存档时游戏继续运行。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.DETAIL"
-msgid "Compression and the file write move to another thread; quitting waits for them."
-msgstr "压缩和写文件移到另一个线程；退出游戏时会等待它们完成。"
+msgid "Quitting waits for the save to finish."
+msgstr "退出游戏时会等待存档完成。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.TITLE"
-msgid "No cleanup pause when saving"
-msgstr "存档时不再强制清理内存"
+msgid "No pause when saving"
+msgstr "存档时不卡顿"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.EFFECT"
-msgid "Skips the memory cleanup the game forces after each save, which pauses the game."
-msgstr "跳过游戏每次存档后强制进行的内存清理，这次清理会让游戏卡顿。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.DETAIL"
-msgid "Skips the full garbage collection the game asks for after saving."
-msgstr "跳过存档后游戏请求的完整垃圾回收。"
+msgid "Skips the memory cleanup pause the game takes after each save."
+msgstr "跳过游戏每次存档后进行的内存清理及其造成的卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SIMULATION"
 msgid "Simulation"
@@ -283,12 +267,8 @@ msgid "Faster worker threads"
 msgstr "更快的工作线程"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.EFFECT"
-msgid "Less time lost waking idle worker threads every frame."
-msgstr "减少每帧唤醒空闲工作线程的时间损失。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.DETAIL"
-msgid "Wakes only as many of the game's worker threads as a job has work for, instead of all of them for every job (about 14 a frame)."
-msgstr "只唤醒当前任务实际需要的游戏工作线程，而不是每个任务都唤醒全部（每帧约 14 个任务）。"
+msgid "Less time lost waking idle threads every frame."
+msgstr "减少每帧唤醒空闲线程的时间损失。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.JOBS"
 msgid "+11% frame rate on a large colony"
@@ -299,96 +279,64 @@ msgid "Faster sublimation"
 msgstr "更快的升华"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.EFFECT"
-msgid "Items that can't sublimate (polluted dirt in full gas) are skipped."
+msgid "Items that can't sublimate, such as polluted dirt under full gas, are skipped."
 msgstr "无法升华的物品（如满气体环境中的污染土）会被跳过。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.DETAIL"
-msgid "Items already blocked by full gas cells are skipped in one batched update."
-msgstr "已被满气体格挡住的物品会合并成一次批量更新跳过。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.TITLE"
 msgid "Faster radbolt collisions"
 msgstr "更快的辐射粒子碰撞"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.EFFECT"
-msgid "Radbolts look for each other only where one can be."
-msgstr "辐射粒子只在可能有其他粒子的地方互相查找。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.DETAIL"
-msgid "A radbolt skips searching every stored item nearby when no other radbolt is close."
-msgstr "附近没有其他辐射粒子时，粒子不再搜索附近所有存储物品。"
+msgid "Less work checking radbolt collisions."
+msgstr "检查辐射粒子碰撞的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.TITLE"
 msgid "Faster pickup checks"
 msgstr "更快的拾取检查"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.EFFECT"
-msgid "Where an item can be picked up from is rechecked only when its surroundings change."
-msgstr "物品可被拾取的位置只在其周围环境变化时才重新检查。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.DETAIL"
-msgid "Fetch updates recheck only the items whose work spots can have changed."
-msgstr "搬运更新只重新检查工作点可能发生变化的物品。"
+msgid "Pickup spots are rechecked only when something nearby changes."
+msgstr "拾取位置只在附近有变化时才重新检查。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.TITLE"
 msgid "Faster spatial index cleanup"
 msgstr "更快的空间索引清理"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.EFFECT"
-msgid "The once-a-second tidy-up of what is where looks only at what was removed."
-msgstr "每秒一次“什么在哪里”的整理只查看被移除的内容。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.DETAIL"
-msgid "The spatial index's cleanup visits only the entries that were removed."
-msgstr "空间索引的清理只访问被移除的条目。"
+msgid "Less work in the game's once-a-second cleanup of removed objects."
+msgstr "游戏每秒一次清理已移除对象时的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.TITLE"
-msgid "Faster item moves on the map"
-msgstr "更快的地图物品移动"
+msgid "Faster item moves"
+msgstr "更快的物品移动"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.EFFECT"
-msgid "An item changing tile no longer looks through every item near it."
-msgstr "物品换格时不再查看附近的每一个物品。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.DETAIL"
-msgid "When an item moves or is stored, the game looks through every item nearby for listeners on that tile. Items have no listeners, so this skips the search and keeps only its cleanup of removed entries."
-msgstr "物品移动或被存放时，游戏会查看附近的每一个物品，寻找该格的监听者。物品没有监听者，因此此项跳过这次查看，只保留它附带的已移除条目清理。"
+msgid "Less work when items move or get stored."
+msgstr "物品移动或被存放时的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.TITLE"
 msgid "Faster pipe and rail updates"
 msgstr "更快的管道和轨道更新"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.EFFECT"
-msgid "Pipes and rails no longer re-sort every building's update each second."
-msgstr "管道和轨道不再每秒把每个建筑的更新重新排序。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.DETAIL"
-msgid "Each second the game sorts the list of pipe and rail buildings by priority again; this repeats the reordering its last sort made while the priorities are the same, which gives the same order."
-msgstr "游戏每秒都会把管道和轨道建筑的列表按优先级重新排序；优先级不变时，此项重复上一次排序所做的调整，得到的顺序相同。"
+msgid "Less work sorting pipe and rail buildings each second."
+msgstr "每秒对管道和轨道建筑排序的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.TITLE"
 msgid "Faster conveyor rebuilds"
 msgstr "更快的传送带重建"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.EFFECT"
-msgid "Building or removing conveyor rails no longer stalls the game."
-msgstr "建造或拆除传送带轨道不再让游戏卡顿。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.DETAIL"
-msgid "The rails' network rebuild finds its routes from an index instead of searching every kept route again."
-msgstr "轨道网络重建从索引中查找路线，而不是把保留的每条路线都重新搜索一遍。"
+msgid "Building or removing conveyor rails doesn't stall the game."
+msgstr "建造或拆除传送带轨道不会让游戏卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.TITLE"
 msgid "Faster pipe network rebuilds"
 msgstr "更快的管道网络重建"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
-msgid "Building or removing pipes no longer makes every pipe in the colony check its network."
-msgstr "建造或拆除管道不再让殖民地里的每一段管道都检查一遍自己的网络。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.DETAIL"
-msgid "After a gas or liquid network changes, only the pipes of that kind recheck whether their network has a building taking from it, all through one handler instead of one or two for every pipe. The status items and the Pipe Flow arrows come out the same."
-msgstr "气体或液体网络变化后，只有同类管道会重新检查其网络中是否有从中取用的建筑，并且全部由一个处理程序完成，而不是每段管道各有一到两个。状态提示和管道流向箭头与原版相同。"
+msgid "Building or removing pipes doesn't stall the game."
+msgstr "建造或拆除管道不会让游戏卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
 msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
@@ -399,60 +347,44 @@ msgid "Compact navigation links"
 msgstr "紧凑的寻路连接"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.EFFECT"
-msgid "The map of where Duplicants and critters can move takes a fraction of the memory."
-msgstr "记录复制人和小动物可移动路线的地图只占用一小部分内存。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.DETAIL"
-msgid "Each pathfinding grid keeps a cell's moves packed together instead of a fixed row of slots for every cell of the map; the pathfinder reads the same moves in the same order."
-msgstr "每个寻路网格把一个格子的移动紧凑地存放在一起，而不是为地图上的每个格子都留出一排固定的位置；寻路读取到的移动及其顺序完全相同。"
+msgid "Pathfinding data uses much less memory."
+msgstr "寻路数据占用的内存少得多。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.TITLE"
 msgid "Faster state machine lookups"
 msgstr "更快的状态机查找"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.EFFECT"
-msgid "Finding one of an object's state machines no longer searches all of them each time."
-msgstr "查找物体的某个状态机时，不再每次都搜索它的全部状态机。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.DETAIL"
-msgid "Each object remembers which of its state machines answered each lookup until its list of state machines changes."
-msgstr "每个物体会记住每次查找由哪个状态机作答，直到它的状态机列表发生变化。"
+msgid "Less work finding an object's state machines."
+msgstr "查找物体状态机的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.TITLE"
 msgid "Faster conveyor item moves"
 msgstr "更快的传送带物品移动"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.EFFECT"
-msgid "Items moving between rails and buildings no longer search every saved item of their kind."
-msgstr "物品在轨道和建筑之间移动时，不再搜索每一个已保存的同类物品。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.DETAIL"
-msgid "When an item is stored, the game takes it out of its list of things to save by comparing it with every item of its kind; this compares references instead, which finds the same entry."
-msgstr "物品被存放时，游戏会把它与每一个同类物品逐一比较，以将它从待保存列表中取出；此项改为比较引用，找到的是同一个条目。"
+msgid "Items moving between rails and buildings take less work."
+msgstr "物品在轨道和建筑之间移动时的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.TITLE"
 msgid "Paged path grids"
 msgstr "分页的路径网格"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.EFFECT"
-msgid "Each Duplicant's map of path costs takes memory only where it can walk."
-msgstr "每个复制人的路径消耗地图只在它能走到的地方占用内存。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.DETAIL"
-msgid "A Duplicant's path grid covers the whole map. This keeps it in small pages, each made the first time a path probe writes there. The pathfinder reads the same values."
-msgstr "复制人的路径网格覆盖整张地图。此项把它分成小页存放，某处第一次被路径探测写入时才创建该页。寻路读到的数值相同。"
+msgid "Each Duplicant's pathfinding data uses memory only where they can walk."
+msgstr "每个复制人的寻路数据只在它能走到的地方占用内存。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.TITLE"
 msgid "Fetch checks by pile"
 msgstr "按堆检查搬运物品"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.EFFECT"
-msgid "Duplicants looking for things to fetch check each pile of identical items once, not item by item."
-msgstr "复制人寻找要搬运的物品时，每堆相同的物品只检查一次，而不是逐个检查。"
+msgid "Duplicants check each pile of identical items once when looking for things to fetch."
+msgstr "复制人寻找要搬运的物品时，每堆相同的物品只检查一次。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.DETAIL"
-msgid "Tracks the best item of each pile as items move, are reserved or spoil, and finds the path to each pile once. Items on worlds a Duplicant can't reach are skipped. Among items in a pile that the game ranks as equal, a Duplicant may take a different one than in the original. Off while a mod changes how Duplicants choose what to fetch."
-msgstr "在物品移动、被预定或腐坏时跟踪每堆中最好的那一个，每堆只寻路一次。复制人到不了的世界上的物品会被跳过。一堆中游戏认为完全等同的物品里，复制人拿走的可能与原版不是同一个。有模组改变复制人选择搬运物品的方式时，此项关闭。"
+msgid "From a pile of equal items, a Duplicant may take a different one than in the original. Off while a mod changes how Duplicants choose what to fetch."
+msgstr "在一堆相同的物品中，复制人拿走的可能与原版不是同一个。有模组改变复制人选择搬运物品的方式时，此项关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CONVEYOR"
 msgid "No hitch on rail edits (was 0.05–0.5 s)"
@@ -463,12 +395,12 @@ msgid "Incremental path probes"
 msgstr "增量路径探测"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.EFFECT"
-msgid "Duplicants' path checks redo only what changed in the world, using less CPU."
-msgstr "复制人的寻路检查只重算世界中变化的部分，占用更少的 CPU。"
+msgid "Duplicants' path checks use less CPU."
+msgstr "复制人的寻路检查占用更少的 CPU。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.DETAIL"
-msgid "Each Duplicant's last path probe is repaired around what changed (digging, building, doors, liquids) instead of redone from scratch. Costs and reachable cells stay the same, but where two routes cost the same a Duplicant may walk a different one than in the original. Uses about 0.9 MB per Duplicant. Off while another mod changes path probing (Fast Track's Cache Paths)."
-msgstr "每个复制人上一次的路径探测只在变化之处（挖掘、建造、门、液体）修补，而不是从头重算。路径代价和可到达的格子不变，但两条路线代价相同时，复制人走的可能与原版不是同一条。每个复制人约占 0.9 MB 内存。有其他模组修改路径探测时（如 Fast Track 的 Cache Paths），此项关闭。"
+msgid "Where two routes cost the same, a Duplicant may take the other one. Uses about 0.9 MB per Duplicant. Off with Fast Track's Cache Paths."
+msgstr "两条路线代价相同时，复制人可能走另一条。每个复制人约占 0.9 MB 内存。与 Fast Track 的 Cache Paths 同时使用时关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GRAPHICS"
 msgid "Graphics & overlays"
@@ -479,48 +411,36 @@ msgid "Update only the table rows in sight"
 msgstr "只更新可见的表格行"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.EFFECT"
-msgid "Consumables, Vitals, Priorities and the other tables update only the rows on screen."
-msgstr "饮食、状态、优先级等表格只更新可见的行。"
+msgid "Tables such as Vitals and Priorities don't stutter with many Duplicants."
+msgstr "复制人很多时，状态、优先级等表格不会卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.DETAIL"
-msgid "The game updates every row of a table in one frame, once a second and each time it opens, which stutters with many Duplicants. Rows out of sight are updated just before they scroll into view instead, so they show values read at that moment. Off while a mod changes how tables update."
-msgstr "游戏每秒一次、以及每次打开表格时，都在同一帧内更新表格的每一行，复制人多时会卡顿。此项让看不到的行在滚动进入视野之前才更新，因此它们显示的是那一刻读取的数值。有模组改变表格的更新方式时，此项关闭。"
+msgid "Rows out of sight update as they scroll into view. Off while a mod changes how tables update."
+msgstr "看不到的行在滚动进入视野时才更新。有模组改变表格的更新方式时，此项关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.TITLE"
 msgid "Tables open sooner"
 msgstr "表格更快打开"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.EFFECT"
-msgid "Consumables, Vitals and Priorities open much sooner on colonies with many Duplicants."
-msgstr "复制人很多的殖民地里，饮食、状态和优先级界面打开得快得多。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.DETAIL"
-msgid "For each cell of a table, the game searches every row and column built so far, and Consumables also goes through every row's scroll bar. This notes a row's cells as the row is built and sets the scroll bars once a row. The table comes out the same."
-msgstr "表格每建立一个单元格，游戏都要搜索已建好的每一行、每一列；饮食表格还会把每一行的滚动条过一遍。此项在建立一行时就记下它的单元格，滚动条每行只设置一次。表格内容相同。"
+msgid "Consumables, Vitals and Priorities open much faster with many Duplicants."
+msgstr "复制人很多时，饮食、状态和优先级界面打开得快得多。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
 msgid "Faster animation events"
 msgstr "更快的动画事件"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
-msgid "Animations check their sound and effect cues with less work."
-msgstr "动画检查音效和特效提示时工作量更少。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.DETAIL"
-msgid "Keeps a compact copy of what each playing animation's per-frame event check reads."
-msgstr "为每个正在播放的动画保留一份紧凑副本，供其每帧事件检查读取。"
+msgid "Less work checking animations' sound and effect cues."
+msgstr "检查动画音效和特效提示的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.TITLE"
 msgid "Faster animation cleanup"
 msgstr "更快的动画清理"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.EFFECT"
-msgid "Removed animations are swept out only where one was removed."
-msgstr "被移除的动画只在发生移除的地方被清扫。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.DETAIL"
-msgid "The sweep for destroyed animations skips grid chunks that can't hold any."
-msgstr "销毁动画的清扫会跳过不可能含有动画的网格区块。"
+msgid "Less work clearing removed animations."
+msgstr "清除被移除动画的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.TITLE"
 msgid "Parallel animation uploads"
@@ -530,10 +450,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr "显卡所需的动画数据在多个线程上准备。"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.DETAIL"
-msgid "Animation batches write their instance and symbol data on worker threads, the rest in the game's order."
-msgstr "动画批次在工作线程上写入实例和符号数据，其余按游戏原有顺序进行。"
-
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"
 msgstr "更少的动画上传"
@@ -541,10 +457,6 @@ msgstr "更少的动画上传"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.EFFECT"
 msgid "Swapped animation parts are re-sent to the graphics card only when they change."
 msgstr "被替换的动画部件只在变化时才重新发送到显卡。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.DETAIL"
-msgid "Unchanged symbol-override blocks of Duplicants and buildings aren't uploaded again."
-msgstr "复制人和建筑未变的符号覆盖块不再重复上传。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.CHANGES_GAMEPLAY"
 msgid "Changes gameplay"
@@ -559,8 +471,8 @@ msgid "Duplicants notice a newly opened or blocked path at once, using less CPU.
 msgstr "复制人立即察觉新打开或被阻断的路径，并且占用更少的 CPU。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.INSTANT_REACHABILITY.DETAIL"
-msgid "Errands and items are rechecked where and when a Duplicant's reach changes, instead of all of them once a second. The answers are the same, up to 1 s sooner. Items it can't track (from some mods) are still checked every second."
-msgstr "任务和物品是否可达，只在复制人可达范围变化的地方和时刻重新检查，而不是每秒全部检查一遍。结果相同，最多提前 1 秒。无法跟踪的物品（来自部分模组）仍每秒检查一次。"
+msgid "Up to 1 s sooner than in the original."
+msgstr "比原版最多提前 1 秒。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.TITLE"
 msgid "Lazy unseen conveyor items"
@@ -571,68 +483,64 @@ msgid "Items riding rails off screen are placed only when they stop or come into
 msgstr "屏幕外轨道上的物品只在停下或进入视野时才放置。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
-msgid "The rails carry exactly the same things, but items' positions lag while off screen."
-msgstr "轨道运送的东西完全相同，但物品位置在屏幕外会滞后。"
+msgid "What the rails carry is unchanged."
+msgstr "轨道运送的东西不变。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.TITLE"
 msgid "Direct conveyor bridge moves"
 msgstr "运输轨桥直接传递物品"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.EFFECT"
-msgid "Conveyor bridges pass an item straight across instead of taking it off the rail and putting it back."
-msgstr "运输轨桥把物品直接送到对面，而不是先从轨道上取下再放回去。"
+msgid "Items crossing conveyor bridges take much less work, which helps colonies with lots of rails."
+msgstr "物品通过运输轨桥的工作量少得多，对轨道很多的殖民地有帮助。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.DETAIL"
-msgid "The item only changes rail tile. What the rails carry and when, heat, germs, freshness, egg state and Conveyor Meter counts are the same. Two things differ: the Conveyor overlay may draw two overlapping items in the other order, and an item is no longer listed as fetchable for the instant it crosses. Undiscovered kinds of item, critters and items a mod has added components to cross the game's way. Off while another mod changes how items are stored on rails."
-msgstr "物品只是换到另一格轨道。轨道运送的东西和时间、热量、病菌、新鲜度、蛋的状态以及轨道计量器的计数都不变。有两点不同：运输概览中两个重叠的物品可能以相反的顺序绘制；物品过桥的瞬间不再被列为可搬运。尚未发现的物品种类、小动物以及被模组加了组件的物品仍按游戏的方式过桥。有其他模组改变物品在轨道上的存放方式时，此项关闭。"
+msgid "What the rails carry is unchanged. The Conveyor overlay may draw two overlapping items in the other order. Off while a mod changes how rails store items."
+msgstr "轨道运送的东西不变。运输概览中两个重叠的物品可能以相反的顺序绘制。有模组改变物品在轨道上的存放方式时，此项关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.TITLE"
-msgid "Critters ready to eat, excrete or attack get the next turn"
-msgstr "准备进食、排泄或攻击的小动物优先"
+msgid "Hungry critters get the next turn"
+msgstr "饥饿的小动物优先"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.EFFECT"
 msgid "In big colonies at low frame rates, Slicksters and Pufts keep excreting and Beetas still attack."
 msgstr "在大型殖民地里帧率较低时，浮油生物和喷浮飞鱼会继续排泄，辐射蜂也照常攻击。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.DETAIL"
-msgid "The game lets 5 critters decide what to do each frame, in a fixed order. With thousands of critters at a low frame rate, one that inhales its food gets too few turns to stay fed, so it never excretes: its stomach fills for cycles and empties all at once after a load. A critter also notices a target only on its turn, so at speed 3 Beetas and other critters that attack often miss what passes by. This gives a critter ready to inhale or excrete one of the frame's turns ahead of the others, and a critter with a target in reach a turn as often as at normal speed and 30 fps. No turns are added, so other critters wait slightly longer."
-msgstr "游戏每帧按固定顺序让 5 只小动物决定要做什么。小动物有数千只而帧率又低时，靠吸入进食的小动物轮到的次数太少，吃不饱，也就从不排泄：它的胃连续多个周期越积越多，读档后一次全部排出。小动物也只在轮到自己时才会发现目标，所以在快速下，辐射蜂和其他会攻击的小动物常常错过经过的目标。此项让准备吸入食物或排泄的小动物在这一帧的名额里排到前面，并让附近有可攻击目标的小动物轮到的频率与正常速度、30 fps 时相同。总名额不变，其他小动物会稍微多等一会儿。"
+msgid "Other critters wait slightly longer for their turn."
+msgstr "其他小动物要稍微多等一会儿才轮到。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.TITLE"
 msgid "Land items lost below a world"
 msgstr "让掉出世界底部的物品落地"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.EFFECT"
-msgid "Items that fall out the bottom of a world (a rocket's chute) stop falling forever."
-msgstr "掉出世界底部（火箭发射井）的物品不再无限下落。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.DETAIL"
-msgid "A bug in the game: they hang just below the world, stepped as falling every tick. This lands them where they hang."
-msgstr "这是游戏的错误：它们会悬在世界正下方，每个 tick 都按下落步进。开启后让它们停在悬挂处。"
+msgid "Items that fall out of a world, such as from a rocket's chute, land instead of falling forever."
+msgstr "掉出世界的物品（如从火箭发射井掉出）会落地，而不是无限下落。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.TITLE"
-msgid "Cap critter and dupe brain updates"
+msgid "Cap critter and Duplicant brain updates"
 msgstr "限制小动物和复制人的脑更新"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.EFFECT"
-msgid "Above 30 fps, critters and Duplicants decide what to do only as often as at 30 fps."
-msgstr "超过 30 fps 时，小动物和复制人做决定的频率与 30 fps 时相同。"
+msgid "Above 30 fps, critters and Duplicants decide what to do no more often than at 30 fps."
+msgstr "超过 30 fps 时，小动物和复制人做决定的频率不超过 30 fps 时的频率。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
-msgid "The game updates 1 Duplicant and 5 critter brains every frame; this caps them at 30 and 150 a second. One that just finished an errand or is under threat still gets the next update, and a critter ready to inhale food, excrete or attack goes ahead of the others, so critters act at other moments than without this. With many critters or Duplicants the cap rises with game speed, so each is updated within 15 seconds of game time."
-msgstr "游戏每帧更新 1 个复制人和 5 只小动物的脑；此项将其限制为每秒 30 次和 150 次。刚完成任务或受到威胁的个体仍会得到下一次更新，准备吸入食物、排泄或攻击的小动物排在其他小动物前面，因此小动物行动的时刻与不开启时不同。小动物或复制人很多时，上限随游戏速度提高，每个个体都能在 15 秒游戏时间内更新一次。"
+msgid "Critters may act at slightly different moments than in the original."
+msgstr "小动物行动的时刻可能与原版略有不同。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.TITLE"
 msgid "Renderer"
 msgstr "渲染器"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.EFFECT"
-msgid "Which graphics API the game draws with. Needs a restart."
-msgstr "游戏使用哪种图形 API 绘制。需要重启。"
+msgid "Which graphics API the game uses. Needs a restart."
+msgstr "游戏使用哪种图形 API。需要重启。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.DETAIL"
-msgid "Auto: Vulkan, falling back to Direct3D 11 (Windows), then OpenGL, if one can't start on this PC; on integrated graphics Direct3D 11 comes first. Vulkan: Vulkan whenever it starts (also a software one). Direct3D 11 (Windows): the original game's API on Windows. OpenGL: its API on Linux. The picture is the same; Player.log names the one used and why."
-msgstr "自动：使用 Vulkan，若此电脑上无法启动，则依次改用 Direct3D 11（Windows）和 OpenGL；在集成显卡上首先使用 Direct3D 11。Vulkan：只要能启动就使用 Vulkan（包括软件实现）。Direct3D 11（Windows）：原版游戏在 Windows 上使用的 API。OpenGL：原版游戏在 Linux 上使用的 API。画面相同；Player.log 会写明使用了哪一个以及原因。"
+msgid "Auto uses Vulkan, then Direct3D 11 (Windows only), then OpenGL, whichever starts first. Integrated graphics try Direct3D 11 first. Visuals should look the same. AMD graphics cards and older graphics drivers may crash or show glitches with Vulkan or OpenGL."
+msgstr "自动：依次尝试 Vulkan、Direct3D 11（仅限 Windows）和 OpenGL，使用最先能启动的那一个。集成显卡首先尝试 Direct3D 11。画面应当相同。AMD 显卡和较旧的显卡驱动在使用 Vulkan 或 OpenGL 时可能崩溃或出现画面错误。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.AUTO"
 msgid "auto"
@@ -655,12 +563,12 @@ msgid "Present through Direct3D on Windows"
 msgstr "Windows 上通过 Direct3D 显示"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.EFFECT"
-msgid "Windows shows the game as it shows the original: no forced HDR or brightness. Needs a restart."
-msgstr "Windows 像显示原版一样显示游戏：不会被强制开启 HDR 或调高亮度。需要重启。"
+msgid "Shows frames through Direct3D, as the original game does. Needs a restart."
+msgstr "像原版游戏一样通过 Direct3D 显示画面。需要重启。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
-msgid "With Vulkan or OpenGL, frames reach the screen through a Direct3D 11 swap chain, as in the original. Off: the renderer presents them, and Auto HDR or RTX HDR can force HDR on the game. If Direct3D can't start, the renderer presents and Player.log says why. No effect on Linux."
-msgstr "无论使用 Vulkan 还是 OpenGL，画面都像原版一样通过 Direct3D 11 交换链送到屏幕。关闭时由渲染器呈现，自动 HDR 或 RTX HDR 可能强制开启 HDR。Direct3D 无法启动时改由渲染器呈现，Player.log 会说明原因。对 Linux 无效。"
+msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
+msgstr "让为 Direct3D 游戏设计的 Windows 功能和叠加界面（如自动 HDR）像在原版中一样工作。对 Linux 无效。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
 msgid "Steady display during saves and loads"
@@ -671,8 +579,8 @@ msgid "G-Sync and FreeSync monitors don't flicker while the game saves or loads.
 msgstr "游戏存档或读档时，G-Sync 和 FreeSync 显示器不会闪烁。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
-msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
-msgstr "没有新画面时，以每秒 30 到 60 次重复显示上一帧，显示器的刷新率就不会骤降。仅限 Windows，且需开启 Direct3D 显示。"
+msgid "Windows only."
+msgstr "仅限 Windows。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
 msgid "Auto HDR"
@@ -683,8 +591,8 @@ msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from 
 msgstr "让 Windows 的自动 HDR 在 HDR 显示器上提亮游戏画面。下次启动时生效。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
-msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
-msgstr "Windows（默认）：Windows 显示设置中开启自动 HDR 时开启。开：始终。关：从不。Windows 只对其列表中的游戏应用自动 HDR，列表中有原版游戏但没有 Moono，因此 Moono 为 OniMoono.exe 添加一项允许应用的设置，关闭时将其移除。你在 Windows 的“图形设置”中为 OniMoono.exe 做的设置会保持不变。"
+msgid "Windows (default) follows the Auto HDR switch in Windows' display settings."
+msgstr "Windows（默认）：跟随 Windows 显示设置中的自动 HDR 开关。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
 msgid "Windows"
@@ -703,12 +611,12 @@ msgid "Garbage collection"
 msgstr "垃圾回收"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.EFFECT"
-msgid "How the game frees memory it no longer uses. Needs a restart."
-msgstr "游戏如何释放不再使用的内存。需要重启。"
+msgid "How the game frees memory. Needs a restart."
+msgstr "游戏如何释放内存。需要重启。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.DETAIL"
-msgid "Fast (default): collects garbage on all cores, with rare, short pauses, but uses more memory. Low memory: uses less RAM (about 0.8 GB less on a large colony), but pauses more often and loads more slowly. Only worth changing if your PC is short on RAM."
-msgstr "快速（默认）：在所有 CPU 核心上回收垃圾，暂停少且短，但占用更多内存。低内存：占用更少内存（大型殖民地约少 0.8 GB），但暂停更频繁、读档更慢。只有在电脑内存不足时才值得更改。"
+msgid "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower."
+msgstr "快速（默认）：暂停少且短，但占用更多内存。低内存：大型殖民地约少占 0.8 GB，但暂停更频繁、读档更慢。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.FAST"
 msgid "fast"
@@ -723,12 +631,8 @@ msgid "Faster Load screen"
 msgstr "更快的加载游戏界面"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.EFFECT"
-msgid "With many saves, the Load screen opens and loads more colonies sooner."
-msgstr "存档很多时，加载游戏界面打开和“加载更多”都更快。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.DETAIL"
-msgid "Each save's details are read once per refresh instead of four times, several files at a time, and previews already shown are not made again. The colonies, their order, the previews and the log are the same."
-msgstr "每次刷新时每个存档的信息只读取一次而不是四次，并同时读取多个文件；已显示的预览图不再重新生成。殖民地、顺序、预览图和日志都不变。"
+msgid "The Load screen opens faster with many saves."
+msgstr "存档很多时，加载游戏界面打开得更快。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.TITLE"
 msgid "Moving loading screen"
@@ -739,32 +643,32 @@ msgid "The loading screen keeps moving while a colony loads."
 msgstr "加载殖民地时，加载画面不再静止不动。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.DETAIL"
-msgid "While a save loads, the game shows no new picture, for half a minute on a large colony. Moono keeps the loading screen moving, with a progress bar, and plays animated loading art from mods such as Loading Pip. Loading takes as long as before."
-msgstr "读取存档期间游戏不显示新画面，大型殖民地可长达半分钟。Moono 会让加载画面保持动态并显示进度条，还会播放模组提供的动态加载图（如 Loading Pip）。加载耗时不变。"
+msgid "Also plays animated loading art from mods such as Loading Pip. Loading takes as long as before."
+msgstr "还会播放模组提供的动态加载图（如 Loading Pip）。加载耗时不变。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.TITLE"
-msgid "Stolen sound crash guard"
-msgstr "被抢占声音的崩溃防护"
+msgid "Sound crash guard"
+msgstr "声音崩溃防护"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.EFFECT"
-msgid "Fixes a bug in the game's sound engine that can crash the game when many sounds play at once."
-msgstr "修复游戏音效引擎中一个在同时播放大量声音时可能导致游戏崩溃的错误。"
+msgid "Fixes a sound bug that can crash the game when many sounds play at once."
+msgstr "修复一个在同时播放大量声音时可能导致游戏崩溃的声音错误。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.DETAIL"
-msgid "When too many copies of a sound play, FMOD, the sound engine, stops the oldest. If that one is still loading, FMOD frees it and then writes to it. This skips that write by patching FMOD's code in memory, only for the exact FMOD files the game ships. Nothing you hear changes."
-msgstr "同一声音播放的份数过多时，音效引擎 FMOD 会停掉最早的那一份。如果那一份还在加载，FMOD 会先释放它，再向它写入。此项修改内存中的 FMOD 代码来跳过这次写入，仅针对游戏自带的那几个 FMOD 文件。你听到的声音没有变化。"
+msgid "Sound is unchanged."
+msgstr "声音没有变化。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.TITLE"
 msgid "Worldgen as in the original"
 msgstr "与原版一致的世界生成"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.EFFECT"
-msgid "A seed makes the same map as in the original game, so shared seeds match."
-msgstr "同一种子生成与原版游戏相同的地图，分享的种子可以对得上。"
+msgid "A seed makes the same map as in the original game."
+msgstr "同一种子生成与原版游戏相同的地图。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
-msgid "Worldgen does its decimal maths at the precision the original game uses, rounding only where a value is kept. Off: biome borders on a new map can come out slightly different. Maps already generated and saves are not affected."
-msgstr "世界生成的小数运算采用原版游戏的精度，只在保存数值时取整。关闭时：新地图的生态区边界可能略有不同。已生成的地图和存档不受影响。"
+msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
+msgstr "关闭时：新地图的生态区边界可能略有不同。已有的存档不受影响。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.LOAD_SCREEN"
 msgid "Load screen with 4,637 saves opens in ~0.6 s (was ~1.4 s)"
@@ -779,60 +683,48 @@ msgid "Open a colony once on the Load screen"
 msgstr "加载游戏界面中殖民地只打开一次"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.EFFECT"
-msgid "After Load more, a click on a colony no longer builds its list of saves again for every refresh."
-msgstr "点击“加载更多”后，点击殖民地不再为每次刷新各重建一遍它的存档列表。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.DETAIL"
-msgid "A bug in the game: each Load more adds another copy of the click to the colonies already shown, so one click builds the colony once for every refresh. This builds it once and logs once; the screen ends up the same."
-msgstr "游戏的错误：每次“加载更多”都会给已显示的殖民地再添加一份点击处理，于是一次点击会按刷新次数重复构建殖民地。此项让一次点击只构建一次、只记录一次日志；界面最终相同。"
+msgid "After Load more, clicking a colony doesn't load its saves several times over."
+msgstr "点击“加载更多”后，点击殖民地不会把它的存档加载好几遍。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.TITLE"
 msgid "Cap repeated sounds in one tile"
 msgstr "限制同一格内的重复声音"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.EFFECT"
-msgid "Hundreds of critters in one tile no longer freeze the game with their sounds."
-msgstr "同一格内的数百只小动物不再因它们的声音让游戏卡死。"
+msgid "Hundreds of critters in one tile don't freeze the game with their sounds."
+msgstr "同一格内的数百只小动物不会因它们的声音让游戏卡死。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.DETAIL"
-msgid "When more than 3 copies of the same sound start in the same tile in the same frame, the rest are skipped. A big pile of critters sounds quieter; anywhere else this almost never happens. UI and looping sounds are never skipped."
-msgstr "同一帧内同一格开始播放同一声音超过 3 份时，其余的会被跳过。一大堆小动物听起来会更安静；在其他地方这几乎不会发生。界面声音和循环声音从不跳过。"
+msgid "A big pile of critters sounds quieter."
+msgstr "一大堆小动物听起来会更安静。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.TITLE"
 msgid "Trimmed animation lists"
 msgstr "精简的动画列表"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.EFFECT"
-msgid "The game's animation data takes about 65 MB less memory."
-msgstr "游戏的动画数据少占约 65 MB 内存。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.DETAIL"
-msgid "Once the animations are loaded, the lists of their frames and frame parts give back the room they grew into but don't use; the game reads the same data."
-msgstr "动画加载完成后，其帧和帧部件的列表会交还增长时多占却不用的空间；游戏读取的数据不变。"
+msgid "Animation data uses about 65 MB less memory."
+msgstr "动画数据少占约 65 MB 内存。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.TITLE"
 msgid "Smoother decor overlay"
 msgstr "更流畅的装饰叠加层"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
-msgid "The Decor overlay no longer stutters when items are stored or used up."
-msgstr "物品被存放或用完时，装饰叠加层不再卡顿。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.DETAIL"
-msgid "While the Decor overlay is open, the game takes each stored or removed item out of the overlay's index by comparing it with every entry; this compares references instead, which finds the same entries."
-msgstr "装饰叠加层打开时，游戏会把每个被存放或移除的物品与叠加层索引中的每一个条目逐一比较，以将它取出；此项改为比较引用，找到的是相同的条目。"
+msgid "The Decor overlay doesn't stutter when items are stored or used up."
+msgstr "物品被存放或用完时，装饰叠加层不会卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.TITLE"
 msgid "Memory cleanup during loading"
 msgstr "加载时清理内存"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.EFFECT"
-msgid "Collects garbage during the loading screen, avoiding a large hitch shortly after the game starts."
-msgstr "在加载画面仍显示时回收内存，进入游戏后不久不会出现明显卡顿。"
+msgid "Frees memory during the loading screen instead of a minute into play, avoiding a hitch."
+msgstr "在加载画面期间释放内存，而不是在开始游玩约一分钟后，从而避免卡顿。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.DETAIL"
-msgid "The memory cleanup that would pause the game about a minute into play runs at the end of the load instead, while the game is still paused. Only with Fast garbage collection (the default)."
-msgstr "原本会在开始游玩约一分钟后造成卡顿的内存清理，改在加载结束、游戏仍暂停时进行。仅在“快速”垃圾回收（默认）下生效。"
+msgid "Loading takes a fraction of a second longer. Only with Fast garbage collection."
+msgstr "加载时间会多出不到一秒。仅在“快速”垃圾回收下生效。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.FETCH"
 msgid "Fetch updates ~8× shorter on a colony with big piles (3.1–3.4 → 0.4 ms each)"
@@ -847,48 +739,32 @@ msgid "Correct daily colony snapshots"
 msgstr "修正每日殖民地快照"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.EFFECT"
-msgid "Colony snapshots saved each cycle no longer get vertical stripes, squeezed lights or stray effects."
-msgstr "每个周期保存的殖民地快照不再出现竖条纹、被挤压的光照或错位的效果。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.DETAIL"
-msgid "A bug in the game: the build grid, the lights and the heat, cold and dust effects are set up for the screen's view, which is wider than a snapshot's. With a building picked for placement, the grid draws stripes over the left of the image. This sets them up for the snapshot's view."
-msgstr "游戏的错误：建造网格、光照以及热、冷和灰尘效果都是按屏幕的视野设置的，而屏幕的视野比快照宽。选中建筑准备放置时，网格会在图像左侧画出条纹。此项让它们按快照的视野设置。"
+msgid "Daily colony snapshots don't get stripes, squeezed lights or stray effects."
+msgstr "每日殖民地快照不会出现条纹、被挤压的光照或错位的效果。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.TITLE"
 msgid "Keep table columns where they were scrolled"
 msgstr "让表格列保持在滚动到的位置"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.EFFECT"
-msgid "Scrolled table columns no longer jump back to the first ones every second or so."
-msgstr "滚动过的表格列不再每隔一秒左右跳回最前面的几列。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
-msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
-msgstr "游戏的错误：表格的每一行都保存滚动位置，并与其他行保持同步。各行重新布局时（列移动期间每隔一秒左右一次），某一行的列会回到开头，游戏随即把每一行都移到那里。此项在重新布局某一行时保持表格的滚动位置。"
+msgid "Scrolled table columns don't jump back to the start every second."
+msgstr "滚动过的表格列不会每秒跳回开头。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
 msgid "No mixed-up errands when debris drops"
 msgstr "碎屑掉落时不再弄错任务"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
-msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
-msgstr "大堆下落的碎屑不再让复制人把物品错当成任务，也不再让 Moono 崩溃。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
-msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
-msgstr "游戏的错误：它会立即把被移除对象的编号交给下一个新对象，而它的列表每秒才清除一次旧编号。若在这一秒内重复使用 256 次（每个下落的物品占用一次），列表中残留的旧编号就会指向新对象，于是寻找任务的复制人会找到一个下落的物品。此项在列表清除被移除的编号之前不再使用它，代价是多用几千个编号（不到 100 KB）。"
+msgid "Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game."
+msgstr "大量下落的碎屑不会让复制人弄混物品和任务，也不会让游戏崩溃。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
 msgid "Share identical data"
 msgstr "共享相同的数据"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.EFFECT"
-msgid "Names repeated across a colony's reports and other identical data are kept once, using less memory."
-msgstr "殖民地报告中反复出现的名字和其他相同的数据只保留一份，占用更少内存。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.DETAIL"
-msgid "While a save loads, copies of the same text (Duplicants' and critters' names in each day's report) become one. Buildings with the same footprint share one table of work spots, and work animations left at their defaults share one list. The game never writes to these, so it reads the same values."
-msgstr "加载存档时，同一段文字的多个副本（每日报告中复制人和小动物的名字）合并为一份。占地相同的建筑共用一张工作位置表，保持默认值的工作动画共用一个列表。游戏从不写入这些数据，读到的数值相同。"
+msgid "Repeated names and other identical data are stored once, using less memory."
+msgstr "重复的名字和其他相同的数据只保存一份，占用更少内存。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.SHARED"
 msgid "~0.3 GB less memory on a late-game colony"
@@ -899,12 +775,8 @@ msgid "Compact report history"
 msgstr "紧凑的报告历史"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.EFFECT"
-msgid "Past days' reports take a fraction of the memory."
-msgstr "往日的报告只占原来一小部分的内存。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.DETAIL"
-msgid "The notes of every day's report but today's are kept in flat arrays instead of a table for each entry; the reports screen and saves read the same notes in the same order."
-msgstr "除今天以外，每日报告的备注都存放在紧凑的数组中，而不是每个条目各占一张表；报告界面和存档读到的备注及其顺序完全相同。"
+msgid "Past days' reports use much less memory."
+msgstr "往日的报告占用的内存少得多。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.REPORTS"
 msgid "~0.9 GB less memory on a late-game colony; loading ~1 s faster"
@@ -915,12 +787,12 @@ msgid "Compact report entries"
 msgstr "紧凑的报告条目"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.EFFECT"
-msgid "Past days' report entries take less memory and fewer objects for the game's memory cleanups."
-msgstr "往日的报告条目占用更少内存，游戏清理内存时要检查的对象也更少。"
+msgid "Past days' report entries use less memory and shorten memory cleanups."
+msgstr "往日的报告条目占用更少内存，内存清理也更短。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.DETAIL"
-msgid "The entries of every day's report but today's are kept in flat arrays instead of an object each, and made again when something reads that day. The reports screen, the colony summary and saves read the same values in the same order. Off while a mod reads past days' entries itself."
-msgstr "除今天以外，每日报告的条目都存放在紧凑的数组中，而不是每个条目各占一个对象，某一天被读取时再重新生成。报告界面、殖民地概要和存档读到的数值及其顺序完全相同。有模组自行读取往日报告条目时，此项关闭。"
+msgid "Off while a mod reads past days' reports."
+msgstr "有模组读取往日报告时，此项关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ENTRIES"
 msgid "4.2 M fewer objects and 7.9 M fewer references for a full memory cleanup to trace on a late-game colony; its pause an estimated ~12% shorter (from a cost model, not timed)"
@@ -991,28 +863,28 @@ msgid "Install Moono and copy the launch option for Steam"
 msgstr "安装 Moono 并复制 Steam 启动选项"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
-msgid "Simulation at its own pace"
-msgstr "按模拟自身的节奏运行"
+msgid "Simulation not tied to FPS"
+msgstr "模拟不受帧率限制"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.EFFECT"
-msgid "Above 60 fps at normal speed, frames no longer wait for the simulation, and it uses less CPU."
-msgstr "在正常速度下超过 60 fps 时，帧不再等待模拟，CPU 占用也更少。"
+msgid "Above 60 fps, frames don't wait for the simulation."
+msgstr "超过 60 fps 时，帧不再等待模拟。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.DETAIL"
-msgid "Above 60 fps at normal speed, the game calls the simulation on every frame between its five steps a second, and each call waits for the step underway. This skips those calls, as the game does below 60 fps and at faster speeds. Dug tiles, built tiles and other changes the game asks of the simulation then show about 0.3 s later (up to 0.4 s), as below 60 fps. Off while paused, or while another mod changes these calls."
-msgstr "正常速度下超过 60 fps 时，游戏会在模拟每秒五次步进之间的每一帧调用模拟，每次调用都要等待正在进行的步进。此项跳过这些调用，与游戏在 60 fps 以下和更快速度下的做法相同。挖掉的格子、建成的格子以及游戏要求模拟做的其他改动会晚约 0.3 秒显示（最多 0.4 秒），与 60 fps 以下相同。暂停时，或有其他模组修改这些调用时，此项不生效。"
+msgid "Digging, building and other changes show up about 0.3 s later, as below 60 fps in the original. Off while another mod changes this."
+msgstr "挖掘、建造和其他改动会晚约 0.3 秒显示，与原版在 60 fps 以下时相同。有其他模组修改此行为时，此项关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.TITLE"
 msgid "Accurate timing at low FPS"
 msgstr "低帧率下的准确计时"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.EFFECT"
-msgid "At low frame rates or high speeds, animations, timers and automation keep pace with the simulation."
-msgstr "在低帧率或高游戏速度下，动画、计时器和自动化与模拟保持同步。"
+msgid "At low frame rates or high speeds, timers and automation keep pace with the simulation."
+msgstr "在低帧率或高游戏速度下，计时器和自动化与模拟保持同步。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.DETAIL"
-msgid "On long frames and at high game speeds, some game timing drifts from the simulation: automation gates and one-tick signals, scalding and overheating damage, work that waits on an animation, and similar. This keeps it in step with the simulation, as at a high frame rate, while the camera and menus keep real time. Each part turns off if a mod changes the code it relies on."
-msgstr "每帧耗时较长或游戏速度较高时，游戏的部分计时会与模拟脱节：自动化的逻辑门和只持续一刻的信号、烫伤和过热伤害、要等动画结束的工作等。此项让它们与模拟保持同步，与高帧率时一样，镜头和菜单仍按真实时间运行。有模组修改某一部分所依赖的代码时，该部分关闭。"
+msgid "Covers automation signals, heat damage and work that waits on an animation. Each part turns off if a mod changes it."
+msgstr "涵盖自动化信号、高温伤害和要等动画结束的工作。有模组修改某一部分时，该部分关闭。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PACE"
 msgid "112 → 220 fps at normal speed on a large modded colony"

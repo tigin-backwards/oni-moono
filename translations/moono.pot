@@ -177,7 +177,7 @@ msgstr ""
 
 #. The line under the title (splash)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.EFFECT"
-msgid "Gassy Moos rain over the window while the game starts, with a progress bar."
+msgid "Gassy Moos rain over the window while the game starts."
 msgstr ""
 
 #. Row title (update-check)
@@ -187,12 +187,12 @@ msgstr ""
 
 #. The line under the title (update-check)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.EFFECT"
-msgid "For installs from GitHub releases: the main menu shows when a newer Moono is out."
+msgid "The main menu says when a newer Moono is out."
 msgstr ""
 
 #. Tooltip: how it works (update-check)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
-msgid "Asks GitHub (api.github.com) for Moono's releases at most once every 6 hours, in the background. Nothing about you or your game is sent. The answer is kept in the oni-moono data folder. Installs from the Steam Workshop ask nothing: Steam updates them. Off: Moono makes no network requests."
+msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
 msgstr ""
 
 #. Row title (frame-stats)
@@ -202,12 +202,7 @@ msgstr ""
 
 #. The line under the title (frame-stats)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.EFFECT"
-msgid "Notes where the frame time goes in Player.log, for reporting slowness."
-msgstr ""
-
-#. Tooltip: how it works (frame-stats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.DETAIL"
-msgid "Every 60 frames."
+msgid "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead."
 msgstr ""
 
 #. Row title (log-paths)
@@ -217,12 +212,12 @@ msgstr ""
 
 #. The line under the title (log-paths)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.EFFECT"
-msgid "Player.log shows your user folder as %USERPROFILE% or ~ and hides your account IDs and name."
+msgid "Player.log hides your user name, folders and account IDs."
 msgstr ""
 
 #. Tooltip: how it works (log-paths)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.DETAIL"
-msgid "Mods still get the full text."
+msgid "Mods still see the full text."
 msgstr ""
 
 #. Row title (gpu)
@@ -232,12 +227,12 @@ msgstr ""
 
 #. The line under the title (gpu)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.EFFECT"
-msgid "For laptops with two GPUs: which one the game draws with. Needs a restart."
+msgid "Integrated or discrete graphics, on PCs that have both. Needs a restart."
 msgstr ""
 
 #. Tooltip: how it works (gpu)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.DETAIL"
-msgid "Default: as the original game (on Windows the faster, discrete GPU; on Linux the system's choice). Discrete: the faster GPU. Integrated: the power-saving one; on Windows with OpenGL, choose it in Windows' Graphics settings, which win over this. On Linux, on a desktop whose display is on the discrete card, discrete may pick the integrated GPU."
+msgid "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this."
 msgstr ""
 
 #. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
@@ -262,12 +257,12 @@ msgstr ""
 
 #. The line under the title (renderer)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.EFFECT"
-msgid "Which graphics API the game draws with. Needs a restart."
+msgid "Which graphics API the game uses. Needs a restart."
 msgstr ""
 
 #. Tooltip: how it works (renderer)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.DETAIL"
-msgid "Auto: Vulkan, falling back to Direct3D 11 (Windows), then OpenGL, if one can't start on this PC; on integrated graphics Direct3D 11 comes first. Vulkan: Vulkan whenever it starts (also a software one). Direct3D 11 (Windows): the original game's API on Windows. OpenGL: its API on Linux. The picture is the same; Player.log names the one used and why."
+msgid "Auto uses Vulkan, then Direct3D 11 (Windows only), then OpenGL, whichever starts first. Integrated graphics try Direct3D 11 first. Visuals should look the same. AMD graphics cards and older graphics drivers may crash or show glitches with Vulkan or OpenGL."
 msgstr ""
 
 #. A choice on the row's button (shown in capitals) and in its tooltip (renderer)
@@ -297,12 +292,12 @@ msgstr ""
 
 #. The line under the title (dxgi)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.EFFECT"
-msgid "Windows shows the game as it shows the original: no forced HDR or brightness. Needs a restart."
+msgid "Shows frames through Direct3D, as the original game does. Needs a restart."
 msgstr ""
 
 #. Tooltip: how it works (dxgi)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
-msgid "With Vulkan or OpenGL, frames reach the screen through a Direct3D 11 swap chain, as in the original. Off: the renderer presents them, and Auto HDR or RTX HDR can force HDR on the game. If Direct3D can't start, the renderer presents and Player.log says why. No effect on Linux."
+msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
 msgstr ""
 
 #. Row title (stall-repeats)
@@ -317,7 +312,7 @@ msgstr ""
 
 #. Tooltip: how it works (stall-repeats)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
-msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
+msgid "Windows only."
 msgstr ""
 
 #. Row title (auto-hdr)
@@ -332,7 +327,7 @@ msgstr ""
 
 #. Tooltip: how it works (auto-hdr)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
-msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
+msgid "Windows (default) follows the Auto HDR switch in Windows' display settings."
 msgstr ""
 
 #. A choice on the row's button (shown in capitals) and in its tooltip (auto-hdr)
@@ -357,12 +352,12 @@ msgstr ""
 
 #. The line under the title (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.EFFECT"
-msgid "How the game frees memory it no longer uses. Needs a restart."
+msgid "How the game frees memory. Needs a restart."
 msgstr ""
 
 #. Tooltip: how it works (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.DETAIL"
-msgid "Fast (default): collects garbage on all cores, with rare, short pauses, but uses more memory. Low memory: uses less RAM (about 0.8 GB less on a large colony), but pauses more often and loads more slowly. Only worth changing if your PC is short on RAM."
+msgid "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower."
 msgstr ""
 
 #. A choice on the row's button (shown in capitals) and in its tooltip (gc)
@@ -382,12 +377,7 @@ msgstr ""
 
 #. The line under the title (fast-load-screen)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.EFFECT"
-msgid "With many saves, the Load screen opens and loads more colonies sooner."
-msgstr ""
-
-#. Tooltip: how it works (fast-load-screen)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.DETAIL"
-msgid "Each save's details are read once per refresh instead of four times, several files at a time, and previews already shown are not made again. The colonies, their order, the previews and the log are the same."
+msgid "The Load screen opens faster with many saves."
 msgstr ""
 
 #. Tooltip: the measured gain (fast-load-screen)
@@ -407,22 +397,22 @@ msgstr ""
 
 #. Tooltip: how it works (loading-animation)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.DETAIL"
-msgid "While a save loads, the game shows no new picture, for half a minute on a large colony. Moono keeps the loading screen moving, with a progress bar, and plays animated loading art from mods such as Loading Pip. Loading takes as long as before."
+msgid "Also plays animated loading art from mods such as Loading Pip. Loading takes as long as before."
 msgstr ""
 
 #. Row title (fmod-steal-fix)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.TITLE"
-msgid "Stolen sound crash guard"
+msgid "Sound crash guard"
 msgstr ""
 
 #. The line under the title (fmod-steal-fix)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.EFFECT"
-msgid "Fixes a bug in the game's sound engine that can crash the game when many sounds play at once."
+msgid "Fixes a sound bug that can crash the game when many sounds play at once."
 msgstr ""
 
 #. Tooltip: how it works (fmod-steal-fix)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.DETAIL"
-msgid "When too many copies of a sound play, FMOD, the sound engine, stops the oldest. If that one is still loading, FMOD frees it and then writes to it. This skips that write by patching FMOD's code in memory, only for the exact FMOD files the game ships. Nothing you hear changes."
+msgid "Sound is unchanged."
 msgstr ""
 
 #. Row title (exact-worldgen)
@@ -432,12 +422,12 @@ msgstr ""
 
 #. The line under the title (exact-worldgen)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.EFFECT"
-msgid "A seed makes the same map as in the original game, so shared seeds match."
+msgid "A seed makes the same map as in the original game."
 msgstr ""
 
 #. Tooltip: how it works (exact-worldgen)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
-msgid "Worldgen does its decimal maths at the precision the original game uses, rounding only where a value is kept. Off: biome borders on a new map can come out slightly different. Maps already generated and saves are not affected."
+msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -452,12 +442,7 @@ msgstr ""
 
 #. The line under the title (fast-serialization)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.EFFECT"
-msgid "Autosaves take less time; the save file is the same."
-msgstr ""
-
-#. Tooltip: how it works (fast-serialization)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.DETAIL"
-msgid "Writes the colony's numbers without boxing each one in an object."
+msgid "Autosaves take less time."
 msgstr ""
 
 #. Tooltip: the measured gain (every Saving row)
@@ -472,12 +457,7 @@ msgstr ""
 
 #. The line under the title (fast-save-type-checks)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.EFFECT"
-msgid "Autosaves skip repeating the same checks for every object."
-msgstr ""
-
-#. Tooltip: how it works (fast-save-type-checks)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.DETAIL"
-msgid "Remembers what saving asks about each kind of component instead of asking again for every object."
+msgid "Autosaves take less time."
 msgstr ""
 
 #. Row title (fast-save-compression)
@@ -487,12 +467,12 @@ msgstr ""
 
 #. The line under the title (fast-save-compression)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.EFFECT"
-msgid "Saving and loading take seconds less; files stay compatible, a little larger."
+msgid "Saving and loading take seconds less."
 msgstr ""
 
 #. Tooltip: how it works (fast-save-compression)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.DETAIL"
-msgid "Compresses with .NET's zlib instead of the game's; the files are about 14% larger."
+msgid "Save files are about 14% larger and still open in the original game."
 msgstr ""
 
 #. Row title (background-save)
@@ -502,27 +482,22 @@ msgstr ""
 
 #. The line under the title (background-save)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.EFFECT"
-msgid "The save is compressed and written to disk while the game plays on."
+msgid "The game keeps running while it saves."
 msgstr ""
 
 #. Tooltip: how it works (background-save)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.DETAIL"
-msgid "Compression and the file write move to another thread; quitting waits for them."
+msgid "Quitting waits for the save to finish."
 msgstr ""
 
 #. Row title (no-save-gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.TITLE"
-msgid "No cleanup pause when saving"
+msgid "No pause when saving"
 msgstr ""
 
 #. The line under the title (no-save-gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.EFFECT"
-msgid "Skips the memory cleanup the game forces after each save, which pauses the game."
-msgstr ""
-
-#. Tooltip: how it works (no-save-gc)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.DETAIL"
-msgid "Skips the full garbage collection the game asks for after saving."
+msgid "Skips the memory cleanup pause the game takes after each save."
 msgstr ""
 
 #. Row title (post-load-gc)
@@ -532,12 +507,12 @@ msgstr ""
 
 #. The line under the title (post-load-gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.EFFECT"
-msgid "Collects garbage during the loading screen, avoiding a large hitch shortly after the game starts."
+msgid "Frees memory during the loading screen instead of a minute into play, avoiding a hitch."
 msgstr ""
 
 #. Tooltip: how it works (post-load-gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.DETAIL"
-msgid "The memory cleanup that would pause the game about a minute into play runs at the end of the load instead, while the game is still paused. Only with Fast garbage collection (the default)."
+msgid "Loading takes a fraction of a second longer. Only with Fast garbage collection."
 msgstr ""
 
 #. Tooltip: the measured gain (post-load-gc)
@@ -557,12 +532,7 @@ msgstr ""
 
 #. The line under the title (fast-jobs)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.EFFECT"
-msgid "Less time lost waking idle worker threads every frame."
-msgstr ""
-
-#. Tooltip: how it works (fast-jobs)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.DETAIL"
-msgid "Wakes only as many of the game's worker threads as a job has work for, instead of all of them for every job (about 14 a frame)."
+msgid "Less time lost waking idle threads every frame."
 msgstr ""
 
 #. Tooltip: the measured gain (fast-jobs)
@@ -577,12 +547,7 @@ msgstr ""
 
 #. The line under the title (fast-sublimation)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.EFFECT"
-msgid "Items that can't sublimate (polluted dirt in full gas) are skipped."
-msgstr ""
-
-#. Tooltip: how it works (fast-sublimation)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.DETAIL"
-msgid "Items already blocked by full gas cells are skipped in one batched update."
+msgid "Items that can't sublimate, such as polluted dirt under full gas, are skipped."
 msgstr ""
 
 #. Row title (fast-particle-collision)
@@ -592,12 +557,7 @@ msgstr ""
 
 #. The line under the title (fast-particle-collision)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.EFFECT"
-msgid "Radbolts look for each other only where one can be."
-msgstr ""
-
-#. Tooltip: how it works (fast-particle-collision)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.DETAIL"
-msgid "A radbolt skips searching every stored item nearby when no other radbolt is close."
+msgid "Less work checking radbolt collisions."
 msgstr ""
 
 #. Row title (fast-offset-tables)
@@ -607,12 +567,7 @@ msgstr ""
 
 #. The line under the title (fast-offset-tables)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.EFFECT"
-msgid "Where an item can be picked up from is rechecked only when its surroundings change."
-msgstr ""
-
-#. Tooltip: how it works (fast-offset-tables)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.DETAIL"
-msgid "Fetch updates recheck only the items whose work spots can have changed."
+msgid "Pickup spots are rechecked only when something nearby changes."
 msgstr ""
 
 #. Row title (fast-partitioner-cleanup)
@@ -622,27 +577,17 @@ msgstr ""
 
 #. The line under the title (fast-partitioner-cleanup)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.EFFECT"
-msgid "The once-a-second tidy-up of what is where looks only at what was removed."
-msgstr ""
-
-#. Tooltip: how it works (fast-partitioner-cleanup)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.DETAIL"
-msgid "The spatial index's cleanup visits only the entries that were removed."
+msgid "Less work in the game's once-a-second cleanup of removed objects."
 msgstr ""
 
 #. Row title (fast-partitioner-events)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.TITLE"
-msgid "Faster item moves on the map"
+msgid "Faster item moves"
 msgstr ""
 
 #. The line under the title (fast-partitioner-events)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.EFFECT"
-msgid "An item changing tile no longer looks through every item near it."
-msgstr ""
-
-#. Tooltip: how it works (fast-partitioner-events)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.DETAIL"
-msgid "When an item moves or is stored, the game looks through every item nearby for listeners on that tile. Items have no listeners, so this skips the search and keeps only its cleanup of removed entries."
+msgid "Less work when items move or get stored."
 msgstr ""
 
 #. Row title (fast-conduit-sorts)
@@ -652,12 +597,7 @@ msgstr ""
 
 #. The line under the title (fast-conduit-sorts)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.EFFECT"
-msgid "Pipes and rails no longer re-sort every building's update each second."
-msgstr ""
-
-#. Tooltip: how it works (fast-conduit-sorts)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.DETAIL"
-msgid "Each second the game sorts the list of pipe and rail buildings by priority again; this repeats the reordering its last sort made while the priorities are the same, which gives the same order."
+msgid "Less work sorting pipe and rail buildings each second."
 msgstr ""
 
 #. Row title (fast-conveyor-paths)
@@ -667,12 +607,7 @@ msgstr ""
 
 #. The line under the title (fast-conveyor-paths)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.EFFECT"
-msgid "Building or removing conveyor rails no longer stalls the game."
-msgstr ""
-
-#. Tooltip: how it works (fast-conveyor-paths)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.DETAIL"
-msgid "The rails' network rebuild finds its routes from an index instead of searching every kept route again."
+msgid "Building or removing conveyor rails doesn't stall the game."
 msgstr ""
 
 #. Tooltip: the measured gain (fast-conveyor-paths)
@@ -687,12 +622,7 @@ msgstr ""
 
 #. The line under the title (fast-pipe-rebuilds)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
-msgid "Building or removing pipes no longer makes every pipe in the colony check its network."
-msgstr ""
-
-#. Tooltip: how it works (fast-pipe-rebuilds)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.DETAIL"
-msgid "After a gas or liquid network changes, only the pipes of that kind recheck whether their network has a building taking from it, all through one handler instead of one or two for every pipe. The status items and the Pipe Flow arrows come out the same."
+msgid "Building or removing pipes doesn't stall the game."
 msgstr ""
 
 #. Tooltip: the measured gain (fast-pipe-rebuilds)
@@ -707,12 +637,7 @@ msgstr ""
 
 #. The line under the title (compact-nav-links)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.EFFECT"
-msgid "The map of where Duplicants and critters can move takes a fraction of the memory."
-msgstr ""
-
-#. Tooltip: how it works (compact-nav-links)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.DETAIL"
-msgid "Each pathfinding grid keeps a cell's moves packed together instead of a fixed row of slots for every cell of the map; the pathfinder reads the same moves in the same order."
+msgid "Pathfinding data uses much less memory."
 msgstr ""
 
 #. Row title (fast-smi-lookups)
@@ -722,12 +647,7 @@ msgstr ""
 
 #. The line under the title (fast-smi-lookups)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.EFFECT"
-msgid "Finding one of an object's state machines no longer searches all of them each time."
-msgstr ""
-
-#. Tooltip: how it works (fast-smi-lookups)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.DETAIL"
-msgid "Each object remembers which of its state machines answered each lookup until its list of state machines changes."
+msgid "Less work finding an object's state machines."
 msgstr ""
 
 #. Row title (fast-save-roots)
@@ -737,12 +657,7 @@ msgstr ""
 
 #. The line under the title (fast-save-roots)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.EFFECT"
-msgid "Items moving between rails and buildings no longer search every saved item of their kind."
-msgstr ""
-
-#. Tooltip: how it works (fast-save-roots)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.DETAIL"
-msgid "When an item is stored, the game takes it out of its list of things to save by comparing it with every item of its kind; this compares references instead, which finds the same entry."
+msgid "Items moving between rails and buildings take less work."
 msgstr ""
 
 #. Row title (paged-path-grids)
@@ -752,12 +667,7 @@ msgstr ""
 
 #. The line under the title (paged-path-grids)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.EFFECT"
-msgid "Each Duplicant's map of path costs takes memory only where it can walk."
-msgstr ""
-
-#. Tooltip: how it works (paged-path-grids)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.DETAIL"
-msgid "A Duplicant's path grid covers the whole map. This keeps it in small pages, each made the first time a path probe writes there. The pathfinder reads the same values."
+msgid "Each Duplicant's pathfinding data uses memory only where they can walk."
 msgstr ""
 
 #. Row title (shared-duplicates)
@@ -767,12 +677,7 @@ msgstr ""
 
 #. The line under the title (shared-duplicates)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.EFFECT"
-msgid "Names repeated across a colony's reports and other identical data are kept once, using less memory."
-msgstr ""
-
-#. Tooltip: how it works (shared-duplicates)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.DETAIL"
-msgid "While a save loads, copies of the same text (Duplicants' and critters' names in each day's report) become one. Buildings with the same footprint share one table of work spots, and work animations left at their defaults share one list. The game never writes to these, so it reads the same values."
+msgid "Repeated names and other identical data are stored once, using less memory."
 msgstr ""
 
 #. Tooltip: the measured gain (shared-duplicates)
@@ -787,12 +692,7 @@ msgstr ""
 
 #. The line under the title (compact-report-history)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.EFFECT"
-msgid "Past days' reports take a fraction of the memory."
-msgstr ""
-
-#. Tooltip: how it works (compact-report-history)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.DETAIL"
-msgid "The notes of every day's report but today's are kept in flat arrays instead of a table for each entry; the reports screen and saves read the same notes in the same order."
+msgid "Past days' reports use much less memory."
 msgstr ""
 
 #. Tooltip: the measured gain (compact-report-history)
@@ -807,12 +707,12 @@ msgstr ""
 
 #. The line under the title (compact-report-entries)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.EFFECT"
-msgid "Past days' report entries take less memory and fewer objects for the game's memory cleanups."
+msgid "Past days' report entries use less memory and shorten memory cleanups."
 msgstr ""
 
 #. Tooltip: how it works (compact-report-entries)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.DETAIL"
-msgid "The entries of every day's report but today's are kept in flat arrays instead of an object each, and made again when something reads that day. The reports screen, the colony summary and saves read the same values in the same order. Off while a mod reads past days' entries itself."
+msgid "Off while a mod reads past days' reports."
 msgstr ""
 
 #. Tooltip: the measured gain (compact-report-entries)
@@ -827,12 +727,12 @@ msgstr ""
 
 #. The line under the title (fetch-by-cell)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.EFFECT"
-msgid "Duplicants looking for things to fetch check each pile of identical items once, not item by item."
+msgid "Duplicants check each pile of identical items once when looking for things to fetch."
 msgstr ""
 
 #. Tooltip: how it works (fetch-by-cell)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.DETAIL"
-msgid "Tracks the best item of each pile as items move, are reserved or spoil, and finds the path to each pile once. Items on worlds a Duplicant can't reach are skipped. Among items in a pile that the game ranks as equal, a Duplicant may take a different one than in the original. Off while a mod changes how Duplicants choose what to fetch."
+msgid "From a pile of equal items, a Duplicant may take a different one than in the original. Off while a mod changes how Duplicants choose what to fetch."
 msgstr ""
 
 #. Tooltip: the measured gain (fetch-by-cell)
@@ -847,12 +747,12 @@ msgstr ""
 
 #. The line under the title (direct-rail-bridges)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.EFFECT"
-msgid "Conveyor bridges pass an item straight across instead of taking it off the rail and putting it back."
+msgid "Items crossing conveyor bridges take much less work, which helps colonies with lots of rails."
 msgstr ""
 
 #. Tooltip: how it works (direct-rail-bridges)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.DETAIL"
-msgid "The item only changes rail tile. What the rails carry and when, heat, germs, freshness, egg state and Conveyor Meter counts are the same. Two things differ: the Conveyor overlay may draw two overlapping items in the other order, and an item is no longer listed as fetchable for the instant it crosses. Undiscovered kinds of item, critters and items a mod has added components to cross the game's way. Off while another mod changes how items are stored on rails."
+msgid "What the rails carry is unchanged. The Conveyor overlay may draw two overlapping items in the other order. Off while a mod changes how rails store items."
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -867,12 +767,12 @@ msgstr ""
 
 #. The line under the title (lazy-table-refresh)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.EFFECT"
-msgid "Consumables, Vitals, Priorities and the other tables update only the rows on screen."
+msgid "Tables such as Vitals and Priorities don't stutter with many Duplicants."
 msgstr ""
 
 #. Tooltip: how it works (lazy-table-refresh)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.DETAIL"
-msgid "The game updates every row of a table in one frame, once a second and each time it opens, which stutters with many Duplicants. Rows out of sight are updated just before they scroll into view instead, so they show values read at that moment. Off while a mod changes how tables update."
+msgid "Rows out of sight update as they scroll into view. Off while a mod changes how tables update."
 msgstr ""
 
 #. Row title (fast-table-rows)
@@ -882,12 +782,7 @@ msgstr ""
 
 #. The line under the title (fast-table-rows)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.EFFECT"
-msgid "Consumables, Vitals and Priorities open much sooner on colonies with many Duplicants."
-msgstr ""
-
-#. Tooltip: how it works (fast-table-rows)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.DETAIL"
-msgid "For each cell of a table, the game searches every row and column built so far, and Consumables also goes through every row's scroll bar. This notes a row's cells as the row is built and sets the scroll bars once a row. The table comes out the same."
+msgid "Consumables, Vitals and Priorities open much faster with many Duplicants."
 msgstr ""
 
 #. Row title (fast-anim-events)
@@ -897,12 +792,7 @@ msgstr ""
 
 #. The line under the title (fast-anim-events)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
-msgid "Animations check their sound and effect cues with less work."
-msgstr ""
-
-#. Tooltip: how it works (fast-anim-events)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.DETAIL"
-msgid "Keeps a compact copy of what each playing animation's per-frame event check reads."
+msgid "Less work checking animations' sound and effect cues."
 msgstr ""
 
 #. Row title (fast-anim-cleanup)
@@ -912,12 +802,7 @@ msgstr ""
 
 #. The line under the title (fast-anim-cleanup)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.EFFECT"
-msgid "Removed animations are swept out only where one was removed."
-msgstr ""
-
-#. Tooltip: how it works (fast-anim-cleanup)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.DETAIL"
-msgid "The sweep for destroyed animations skips grid chunks that can't hold any."
+msgid "Less work clearing removed animations."
 msgstr ""
 
 #. Row title (fast-anim-batches)
@@ -930,11 +815,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr ""
 
-#. Tooltip: how it works (fast-anim-batches)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.DETAIL"
-msgid "Animation batches write their instance and symbol data on worker threads, the rest in the game's order."
-msgstr ""
-
 #. Row title (fast-symbol-overrides)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"
@@ -945,11 +825,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.EFFECT"
 msgid "Swapped animation parts are re-sent to the graphics card only when they change."
 msgstr ""
 
-#. Tooltip: how it works (fast-symbol-overrides)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.DETAIL"
-msgid "Unchanged symbol-override blocks of Duplicants and buildings aren't uploaded again."
-msgstr ""
-
 #. Row title (trim-anim-lists)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.TITLE"
 msgid "Trimmed animation lists"
@@ -957,12 +832,7 @@ msgstr ""
 
 #. The line under the title (trim-anim-lists)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.EFFECT"
-msgid "The game's animation data takes about 65 MB less memory."
-msgstr ""
-
-#. Tooltip: how it works (trim-anim-lists)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.DETAIL"
-msgid "Once the animations are loaded, the lists of their frames and frame parts give back the room they grew into but don't use; the game reads the same data."
+msgid "Animation data uses about 65 MB less memory."
 msgstr ""
 
 #. Row title (fast-overlay-removals)
@@ -972,12 +842,7 @@ msgstr ""
 
 #. The line under the title (fast-overlay-removals)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
-msgid "The Decor overlay no longer stutters when items are stored or used up."
-msgstr ""
-
-#. Tooltip: how it works (fast-overlay-removals)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.DETAIL"
-msgid "While the Decor overlay is open, the game takes each stored or removed item out of the overlay's index by comparing it with every entry; this compares references instead, which finds the same entries."
+msgid "The Decor overlay doesn't stutter when items are stored or used up."
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -992,12 +857,12 @@ msgstr ""
 
 #. The line under the title (path-probe-repair)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.EFFECT"
-msgid "Duplicants' path checks redo only what changed in the world, using less CPU."
+msgid "Duplicants' path checks use less CPU."
 msgstr ""
 
 #. Tooltip: how it works (path-probe-repair)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.DETAIL"
-msgid "Each Duplicant's last path probe is repaired around what changed (digging, building, doors, liquids) instead of redone from scratch. Costs and reachable cells stay the same, but where two routes cost the same a Duplicant may walk a different one than in the original. Uses about 0.9 MB per Duplicant. Off while another mod changes path probing (Fast Track's Cache Paths)."
+msgid "Where two routes cost the same, a Duplicant may take the other one. Uses about 0.9 MB per Duplicant. Off with Fast Track's Cache Paths."
 msgstr ""
 
 #. Row title (instant-reachability)
@@ -1012,7 +877,7 @@ msgstr ""
 
 #. Tooltip: how it works (instant-reachability)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.INSTANT_REACHABILITY.DETAIL"
-msgid "Errands and items are rechecked where and when a Duplicant's reach changes, instead of all of them once a second. The answers are the same, up to 1 s sooner. Items it can't track (from some mods) are still checked every second."
+msgid "Up to 1 s sooner than in the original."
 msgstr ""
 
 #. Row title (off-screen-conveyors)
@@ -1027,22 +892,22 @@ msgstr ""
 
 #. Tooltip: how it works (off-screen-conveyors)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
-msgid "The rails carry exactly the same things, but items' positions lag while off screen."
+msgid "What the rails carry is unchanged."
 msgstr ""
 
 #. Row title (sim-step-pace)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
-msgid "Simulation at its own pace"
+msgid "Simulation not tied to FPS"
 msgstr ""
 
 #. The line under the title (sim-step-pace)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.EFFECT"
-msgid "Above 60 fps at normal speed, frames no longer wait for the simulation, and it uses less CPU."
+msgid "Above 60 fps, frames don't wait for the simulation."
 msgstr ""
 
 #. Tooltip: how it works (sim-step-pace)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.DETAIL"
-msgid "Above 60 fps at normal speed, the game calls the simulation on every frame between its five steps a second, and each call waits for the step underway. This skips those calls, as the game does below 60 fps and at faster speeds. Dug tiles, built tiles and other changes the game asks of the simulation then show about 0.3 s later (up to 0.4 s), as below 60 fps. Off while paused, or while another mod changes these calls."
+msgid "Digging, building and other changes show up about 0.3 s later, as below 60 fps in the original. Off while another mod changes this."
 msgstr ""
 
 #. Tooltip: the measured gain (sim-step-pace)
@@ -1057,27 +922,27 @@ msgstr ""
 
 #. The line under the title (low-fps-timing)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.EFFECT"
-msgid "At low frame rates or high speeds, animations, timers and automation keep pace with the simulation."
+msgid "At low frame rates or high speeds, timers and automation keep pace with the simulation."
 msgstr ""
 
 #. Tooltip: how it works (low-fps-timing)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.DETAIL"
-msgid "On long frames and at high game speeds, some game timing drifts from the simulation: automation gates and one-tick signals, scalding and overheating damage, work that waits on an animation, and similar. This keeps it in step with the simulation, as at a high frame rate, while the camera and menus keep real time. Each part turns off if a mod changes the code it relies on."
+msgid "Covers automation signals, heat damage and work that waits on an animation. Each part turns off if a mod changes it."
 msgstr ""
 
 #. Row title (brain-rate)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.TITLE"
-msgid "Cap critter and dupe brain updates"
+msgid "Cap critter and Duplicant brain updates"
 msgstr ""
 
 #. The line under the title (brain-rate)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.EFFECT"
-msgid "Above 30 fps, critters and Duplicants decide what to do only as often as at 30 fps."
+msgid "Above 30 fps, critters and Duplicants decide what to do no more often than at 30 fps."
 msgstr ""
 
 #. Tooltip: how it works (brain-rate)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
-msgid "The game updates 1 Duplicant and 5 critter brains every frame; this caps them at 30 and 150 a second. One that just finished an errand or is under threat still gets the next update, and a critter ready to inhale food, excrete or attack goes ahead of the others, so critters act at other moments than without this. With many critters or Duplicants the cap rises with game speed, so each is updated within 15 seconds of game time."
+msgid "Critters may act at slightly different moments than in the original."
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -1087,7 +952,7 @@ msgstr ""
 
 #. Row title (critter-needs-first)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.TITLE"
-msgid "Critters ready to eat, excrete or attack get the next turn"
+msgid "Hungry critters get the next turn"
 msgstr ""
 
 #. The line under the title (critter-needs-first)
@@ -1097,7 +962,7 @@ msgstr ""
 
 #. Tooltip: how it works (critter-needs-first)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.DETAIL"
-msgid "The game lets 5 critters decide what to do each frame, in a fixed order. With thousands of critters at a low frame rate, one that inhales its food gets too few turns to stay fed, so it never excretes: its stomach fills for cycles and empties all at once after a load. A critter also notices a target only on its turn, so at speed 3 Beetas and other critters that attack often miss what passes by. This gives a critter ready to inhale or excrete one of the frame's turns ahead of the others, and a critter with a target in reach a turn as often as at normal speed and 30 fps. No turns are added, so other critters wait slightly longer."
+msgid "Other critters wait slightly longer for their turn."
 msgstr ""
 
 #. Row title (off-world-fallers)
@@ -1107,12 +972,7 @@ msgstr ""
 
 #. The line under the title (off-world-fallers)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.EFFECT"
-msgid "Items that fall out the bottom of a world (a rocket's chute) stop falling forever."
-msgstr ""
-
-#. Tooltip: how it works (off-world-fallers)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.DETAIL"
-msgid "A bug in the game: they hang just below the world, stepped as falling every tick. This lands them where they hang."
+msgid "Items that fall out of a world, such as from a rocket's chute, land instead of falling forever."
 msgstr ""
 
 #. Row title (fix-load-screen-clicks)
@@ -1122,12 +982,7 @@ msgstr ""
 
 #. The line under the title (fix-load-screen-clicks)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.EFFECT"
-msgid "After Load more, a click on a colony no longer builds its list of saves again for every refresh."
-msgstr ""
-
-#. Tooltip: how it works (fix-load-screen-clicks)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.DETAIL"
-msgid "A bug in the game: each Load more adds another copy of the click to the colonies already shown, so one click builds the colony once for every refresh. This builds it once and logs once; the screen ends up the same."
+msgid "After Load more, clicking a colony doesn't load its saves several times over."
 msgstr ""
 
 #. Row title (fix-sound-piles)
@@ -1137,12 +992,12 @@ msgstr ""
 
 #. The line under the title (fix-sound-piles)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.EFFECT"
-msgid "Hundreds of critters in one tile no longer freeze the game with their sounds."
+msgid "Hundreds of critters in one tile don't freeze the game with their sounds."
 msgstr ""
 
 #. Tooltip: how it works (fix-sound-piles)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.DETAIL"
-msgid "When more than 3 copies of the same sound start in the same tile in the same frame, the rest are skipped. A big pile of critters sounds quieter; anywhere else this almost never happens. UI and looping sounds are never skipped."
+msgid "A big pile of critters sounds quieter."
 msgstr ""
 
 #. Row title (fix-timelapse-snapshots)
@@ -1152,12 +1007,7 @@ msgstr ""
 
 #. The line under the title (fix-timelapse-snapshots)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.EFFECT"
-msgid "Colony snapshots saved each cycle no longer get vertical stripes, squeezed lights or stray effects."
-msgstr ""
-
-#. Tooltip: how it works (fix-timelapse-snapshots)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.DETAIL"
-msgid "A bug in the game: the build grid, the lights and the heat, cold and dust effects are set up for the screen's view, which is wider than a snapshot's. With a building picked for placement, the grid draws stripes over the left of the image. This sets them up for the snapshot's view."
+msgid "Daily colony snapshots don't get stripes, squeezed lights or stray effects."
 msgstr ""
 
 #. Row title (fix-table-scroll)
@@ -1167,12 +1017,7 @@ msgstr ""
 
 #. The line under the title (fix-table-scroll)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.EFFECT"
-msgid "Scrolled table columns no longer jump back to the first ones every second or so."
-msgstr ""
-
-#. Tooltip: how it works (fix-table-scroll)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
-msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
+msgid "Scrolled table columns don't jump back to the start every second."
 msgstr ""
 
 #. Row title (partitioner-slot-quarantine)
@@ -1182,12 +1027,7 @@ msgstr ""
 
 #. The line under the title (partitioner-slot-quarantine)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
-msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
-msgstr ""
-
-#. Tooltip: how it works (partitioner-slot-quarantine)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
-msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgid "Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game."
 msgstr ""
 
 #. The loader mod's dialog in the original game: its title

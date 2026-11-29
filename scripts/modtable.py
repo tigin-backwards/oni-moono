@@ -819,7 +819,7 @@ FAST_TRACK_TWEAKS = (
     ''
     if ON_U60
     else '''
-- **Fast Track** (GitHub): with *Cap critter and dupe brain updates*
+- **Fast Track** (GitHub): with *Cap critter and Duplicant brain updates*
   on, Fast Track's own brain updates don't run. Leave the tweak off (the default).'''
 )
 print(
@@ -899,12 +899,12 @@ conflict is known: most tweaks turn themselves off when a mod patches the same c
   the save loads without it. Turn off *Faster save writing*.
 - **更好的存档 (BetterSave):** the mod's save writer isn't used (the save is the same), and its
   option to clean up memory after a save does nothing. Turn off *Faster save writing* for the
-  first, *No cleanup pause when saving* for the second.
+  first, *No pause when saving* for the second.
 - **Debug Console:** errors on the game's worker threads go to the game's log, not the mod's
   console. Turn off *Faster worker threads*.
 - **系统性能观察器 (OniPerformanceObserver):** it measures no worker-thread jobs. Turn off
   *Faster worker threads* while profiling.
-- **Cooperative Colonies:** with *Cap critter and dupe brain updates*
+- **Cooperative Colonies:** with *Cap critter and Duplicant brain updates*
   or *Lazy unseen conveyor items* on, its lockstep timing is skipped and a session can fall out
   of step. Leave both off (the default).'''
     + FAST_TRACK_TWEAKS
