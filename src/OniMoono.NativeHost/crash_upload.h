@@ -1,9 +1,10 @@
 /* The crash zip's private upload and the report without a GitHub account (crash_upload.c;
- * ARCHITECTURE §7, "The crash window", "Reporting"). On "Report on GitHub" the window uploads the
- * zip to onimaxxing (POST crash-upload/start, PUT to the URL it gives, POST crash-upload/finish),
- * which keeps it where only Moono's maintainers can read it and answers with a crash ID for the
- * issue form. Any other answer, or none, and the window falls back to the zip to drag in. After
- * an upload, "Send without a GitHub account" posts crash-report, which files the issue itself.
+ * ARCHITECTURE §7, "The crash window", "Reporting"). On either of the window's choices it uploads
+ * the zip to onimaxxing (POST crash-upload/start, PUT to the URL it gives, POST
+ * crash-upload/finish), which keeps it where only Moono's maintainers can read it and answers
+ * with a crash ID. "Report on GitHub" puts the ID in the issue form; any other answer, or none,
+ * and it falls back to the zip to drag in. "Send without a GitHub account" then posts
+ * crash-report, which files the issue itself.
  * Windows through WinHTTP (a system DLL, the system's TLS), Linux through libcurl when the system
  * has it (dlopen; without it, no upload). Plain C, UTF-8. */
 #ifndef MOONO_CRASH_UPLOAD_H
@@ -39,7 +40,8 @@ typedef struct
  *   - `version` is no release (v?YYYY.MM.DD.NN, then nothing or "-...");
  *   - no HTTP library (Linux without libcurl).
  * A game build that is not 5 to 7 digits (a crash before the main menu) is sent as null.
- * ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS (1 to 60) bounds each request, with the override only. */
+ * With the override only: ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS (1 to 60) bounds each request,
+ * ONI_MOONO_CRASH_UPLOAD_VERSION stands in for `version`. */
 int cu_target_for(const char *version, const char *game_build, cu_target *t, char *why, size_t most);
 
 /* An ID as the endpoint makes them: YYYY-MM-DD-xxxxxxxx (8 lower-case hex digits). */
@@ -61,7 +63,9 @@ int cu_parse_report(const char *body, size_t n, int *issue);
 
 /* The upload on a thread of its own, of the file at `zip_path` (streamed). The window polls: 0
  * while it runs, 1 uploaded (`id`), -1 failed (`why`), also once the bound has passed (the
- * thread is told to stop; its answer is dropped). One upload per process. */
+ * thread is told to stop; its answer is dropped). One at a time; another only once the last
+ * has failed and its thread has ended (cu_can_start), none after one went through. */
+int cu_can_start(void);
 int cu_start(const cu_target *t, const char *zip_path);
 int cu_poll(char *id, char *why, size_t most);
 

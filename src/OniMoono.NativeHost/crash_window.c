@@ -571,11 +571,37 @@ void cw_upload_done(int uploaded, const char *id, const char *why)
     cw.upload = uploaded ? CW_UPLOADED : CW_UPLOAD_FAILED;
     snprintf(cw.crash_id, sizeof cw.crash_id, "%s", uploaded ? id : "");
     snprintf(cw.upload_why, sizeof cw.upload_why, "%s", uploaded ? "" : why);
-    /* Not uploaded: the zip goes to GitHub after all, which takes 25 MB at most; over that it is
-     * written again without the save (and the dump, if that is still too large). */
-    if (!uploaded && cw.chip_path[0] && cw.chip_size > cw_zip_most) cw_report_zip(cw.chip_path, 0);
-    cw.send = CW_SEND_NONE;
+    if (uploaded) cw.report_failed = 0;
+    else if (cw.upload_route == CW_ROUTE_SEND)
+    {
+        cw.send = CW_SEND_FAILED;
+        snprintf(cw.send_why, sizeof cw.send_why, "upload: %s", why);
+    }
+    else
+    {
+        /* Report's upload didn't work: the zip goes to GitHub after all, which takes 25 MB at
+         * most; over that it is written again without the save (and the dump, if that is still
+         * too large). */
+        cw.report_failed = 1;
+        if (cw.chip_path[0] && cw.chip_size > cw_zip_most) cw_report_zip(cw.chip_path, 0);
+    }
 }
+
+int cw_report_upload(void)
+{
+    if (!cw.can_upload) return 0;
+    cw.upload_route = CW_ROUTE_REPORT;
+    if (cu_can_start() && cu_start(&cw.upload_target, cw.chip_path))
+    {
+        cw.upload = CW_UPLOADING;
+        return 1;
+    }
+    cw_upload_done(0, "", "the upload could not start");
+    return 0;
+}
+
+int cw_report_live(void) { return !cw.reported && cw.upload != CW_UPLOADING && cw.send != CW_SENDING; }
+int cw_chip_shown(void) { return cw.reported && cw.upload != CW_UPLOADED; }
 
 const char *cw_cause_text(void) { return cw.blocked ? cw.t[S_BLOCKED_TEXT] : cw.error; }
 
@@ -605,6 +631,7 @@ void cw_release_layout(const cw_canvas *c)
 }
 
 static void lay_out_footer(const cw_canvas *c, float y, const char *primary);
+static int report_label(void);
 static int report_icon(void);
 static void lay_out_details(const cw_canvas *c, float *y, float pad, float inner);
 
@@ -650,7 +677,7 @@ static void lay_out_blocked(const cw_canvas *c)
     y = maxf(y + h, l->picture.b) + cw_dip(16);
 
     lay_out_details(c, &y, pad, inner);
-    l->note = l->check = l->chip = l->links = l->folder = l->copy = l->upload = l->send = cw_pixel_box(0, 0, 0, 0);
+    l->note = l->check = l->chip = l->links = l->folder = l->copy = l->upload = cw_pixel_box(0, 0, 0, 0);
     lay_out_footer(c, y + cw_dip(16), t[S_BLOCKED_LINK]);
 }
 
@@ -724,12 +751,13 @@ void cw_lay_out(const cw_canvas *c)
     }
     else l->check = cw_pixel_box(0, 0, 0, 0);
 
-    l->upload = l->send = cw_pixel_box(0, 0, 0, 0);
+    l->upload = cw_pixel_box(0, 0, 0, 0);
     l->links = l->folder = l->copy = cw_pixel_box(0, 0, 0, 0);
-    if (cw.reported)
+    /* The zip for the manual flow: after Report, when there was no upload or it didn't work. */
+    if (cw_chip_shown())
     {
         y += cw_dip(16);
-        if (cw.upload == CW_UPLOAD_FAILED)
+        if (cw.report_failed)
         {
             /* The upload didn't work: a line over the zip to add by hand, as without one. */
             l->t_upload = text_of(c, t[S_UPLOAD_FAILED], CW_F_SMALL, inner, cw_tdip(18), 1);
@@ -741,9 +769,7 @@ void cw_lay_out(const cw_canvas *c)
         cw_format_size(cw.chip_size, size, sizeof size);
         float text_w = inner - 2 * l->line - 2 * cw_dip(10) - cw_tdip(28) - cw_dip(10);
         l->t_chip_name = text_of(c, cw_file_name(cw.chip_path), CW_F_CHIP, text_w, cw_tdip(12.5f * 1.5f), 1);
-        /* Uploaded: the size alone (the issue form carries the crash ID). */
-        if (cw.upload == CW_UPLOADED) snprintf(hint, sizeof hint, "%s", size);
-        else snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, t[cw.chip_hint]);
+        snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, t[cw.chip_hint]);
         l->t_chip_hint = text_of(c, hint, CW_F_SMALL, text_w, cw_tdip(18), 1);
         l->t_zip = text_of(c, "ZIP", CW_F_ZIP, cw_tdip(28), cw_tdip(14), 0);
         if (l->t_zip) c->set_align(c->context, l->t_zip, CW_ALIGN_CENTER);
@@ -751,7 +777,7 @@ void cw_lay_out(const cw_canvas *c)
         h = 2 * l->line + 2 * cw_dip(8) + content;
         l->chip = cw_pixel_box(pad, y, pad + inner, y + h);
         y = l->chip.b;
-        if (cw.links && cw.upload != CW_UPLOADED)
+        if (cw.links)
         {
             /* Show in folder, Copy path: text buttons as "Show details" is. */
             y += cw_dip(8);
@@ -762,24 +788,19 @@ void cw_lay_out(const cw_canvas *c)
             l->links = cw_pixel_box(pad, y, pad + inner, y + cw_tdip(18));
             y += cw_tdip(18);
         }
-        if (cw.upload == CW_UPLOADED)
-        {
-            /* "Send without a GitHub account": a text button as "Show details" is, under the zip. */
-            y += cw_dip(8);
-            int which = cw.send == CW_SENDING ? S_SENDING : cw.send == CW_SENT ? S_SENT : cw.send == CW_SEND_FAILED ? S_SEND_FAILED : S_SEND;
-            l->t_send = text_of(c, t[which], CW_F_SMALL, inner, cw_tdip(18), 1);
-            cw_metrics m = metrics(c, l->t_send);
-            l->send = cw_pixel_box(pad, y, pad + m.width, y + maxf(m.height, cw_tdip(18)));
-            y = l->send.b;
-        }
     }
     else l->chip = cw_pixel_box(0, 0, 0, 0);
 
-    lay_out_footer(c, y + cw_dip(16), cw.reported ? t[S_REPORTED] : cw.upload == CW_UPLOADING ? t[S_UPLOADING] : t[S_REPORT]);
+    lay_out_footer(c, y + cw_dip(16), t[report_label()]);
 }
 
-/* Report's button: its GitHub mark until it is pressed; greyed while the upload runs and after. */
-static int report_icon(void) { return !cw.reported && cw.upload != CW_UPLOADING; }
+/* Report's button: its label, and its GitHub mark while it reads "Report on GitHub" (greyed
+ * while either choice runs, and after). */
+static int report_label(void)
+{
+    return cw.reported ? S_REPORTED : cw.upload == CW_UPLOADING && cw.upload_route == CW_ROUTE_REPORT ? S_UPLOADING : S_REPORT;
+}
+static int report_icon(void) { return cw.blocked || report_label() == S_REPORT; }
 
 /* The footer from `y` down (the window's height), its buttons, and the title bar's text. */
 static void lay_out_footer(const cw_canvas *c, float y, const char *primary)
@@ -788,18 +809,32 @@ static void lay_out_footer(const cw_canvas *c, float y, const char *primary)
     const char *const *t = cw.t;
     float pad = cw_dip(20);
     float top = cw_snap(y);
-    l->footer = cw_pixel_box(0, top, (float)l->width, top + l->line + cw_dip(24) + cw_tdip(30));
-    l->height = (int)l->footer.b;
 
     /* The site's order: Close (outlined), then Report on GitHub (filled), on the right. */
     l->t_close = text_of(c, t[S_CLOSE], CW_F_BUTTON, 10000, cw_tdip(12.5f * 1.5f), 0);
     l->t_report = text_of(c, primary, CW_F_BUTTON, 10000, cw_tdip(12.5f * 1.5f), 0);
-    float bt = l->footer.t + l->line + cw_dip(12), bb = bt + cw_tdip(30);
+    float bt = top + l->line + cw_dip(12), bb = bt + cw_tdip(30);
     float report_w = 2 * l->line + cw_dip(24) + (report_icon() ? cw_tdip(15) + cw_dip(6) : 0) + metrics(c, l->t_report).width;
     float close_w = 2 * l->line + cw_dip(24) + metrics(c, l->t_close).width;
-    float right = l->width - pad;
+    float right = l->width - pad, bottom = bb;
     l->report = cw_pixel_box(right - report_w, bt, right, bb);
     l->close = cw_pixel_box(l->report.l - cw_dip(8) - close_w, bt, l->report.l - cw_dip(8), bb);
+
+    /* "Send without a GitHub account": a text button as "Show details" is, under Report, flush
+     * with its right edge (wrapped to the footer's width when longer). */
+    l->send = cw_pixel_box(0, 0, 0, 0);
+    if (cw_send_shown())
+    {
+        int which = cw.send == CW_SENDING ? S_SENDING : cw.send == CW_SENT ? S_SENT : cw.send == CW_SEND_FAILED ? S_SEND_FAILED : S_SEND;
+        float inner = l->width - 2 * pad, sy = bb + cw_dip(10);
+        l->t_send = text_of(c, t[which], CW_F_SMALL, inner, cw_tdip(18), 1);
+        cw_metrics m = metrics(c, l->t_send);
+        float w = m.width < inner ? m.width : inner;
+        l->send = cw_pixel_box(right - w, sy, right, sy + maxf(m.height, cw_tdip(18)));
+        bottom = l->send.b;
+    }
+    l->footer = cw_pixel_box(0, top, (float)l->width, cw_snap(bottom + cw_dip(12)));
+    l->height = (int)l->footer.b;
 
     l->t_caption = text_of(c, cw_title, CW_F_CAPTION, 1000, cw_dip(16), 0);
 }
@@ -968,13 +1003,13 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
         if (look->focus[C_CHECK] && look->cues) cw_focus_ring(c, l->check, cw_dip(4));
     }
 
-    if (cw.reported)
+    if (cw_chip_shown())
     {
         float radius = cw_dip(8);
-        if (cw.upload == CW_UPLOAD_FAILED) draw_text(c, l->t_upload, l->upload.l, l->upload.t, p->fg2);
+        if (cw.report_failed) draw_text(c, l->t_upload, l->upload.l, l->upload.t, p->fg2);
         if (look->hot[C_CHIP] || look->pressed[C_CHIP]) c->fill_round(c->context, l->chip, radius, p->hover);
-        /* dashed: a file to drag in; solid once uploaded */
-        stroke_round(c, l->chip, radius, l->line, look->hot[C_CHIP] ? p->mut : p->dark ? cw_rgb(0xFFFFFF, 0.18f) : p->border, cw.upload != CW_UPLOADED);
+        /* dashed: a file to drag in */
+        stroke_round(c, l->chip, radius, l->line, look->hot[C_CHIP] ? p->mut : p->dark ? cw_rgb(0xFFFFFF, 0.18f) : p->border, 1);
         float x = l->chip.l + l->line + cw_dip(10), inner_t = l->chip.t + l->line + cw_dip(8), inner_h = cw_h(l->chip) - 2 * l->line - 2 * cw_dip(8);
         cw_box icon = cw_pixel_box(x, inner_t + (inner_h - cw_tdip(34)) / 2, x + cw_tdip(28), inner_t + (inner_h - cw_tdip(34)) / 2 + cw_tdip(34));
         c->fill_round(c->context, icon, cw_dip(4), p->panel);
@@ -985,18 +1020,12 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
         draw_text(c, l->t_chip_name, tx, ty, p->fg);
         draw_text(c, l->t_chip_hint, tx, ty + metrics(c, l->t_chip_name).height, p->mut);
         if (look->focus[C_CHIP] && look->cues) cw_focus_ring(c, l->chip, radius);
-        if (cw.links && cw.upload != CW_UPLOADED)
+        if (cw.links)
         {
             draw_text(c, l->t_folder, l->folder.l, l->folder.t, look->hot[C_FOLDER] ? p->fg : p->mut);
             if (look->focus[C_FOLDER] && look->cues) cw_focus_ring(c, l->folder, cw_dip(4));
             draw_text(c, l->t_copy, l->copy.l, l->copy.t, look->hot[C_COPY] ? p->fg : p->mut);
             if (look->focus[C_COPY] && look->cues) cw_focus_ring(c, l->copy, cw_dip(4));
-        }
-        if (cw.upload == CW_UPLOADED && l->t_send)
-        {
-            int live = cw_send_live();
-            draw_text(c, l->t_send, l->send.l, l->send.t, cw.send == CW_SENT ? p->fg2 : live && look->hot[C_SEND] ? p->fg : p->mut);
-            if (live && look->focus[C_SEND] && look->cues) cw_focus_ring(c, l->send, cw_dip(4));
         }
     }
 
@@ -1005,8 +1034,16 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
     fill(c, rule, p->border);
     draw_button(c, l->close, l->t_close, 0, look->hot[C_CLOSE], look->pressed[C_CLOSE], 0, 0);
     if (look->focus[C_CLOSE] && look->cues) cw_focus_ring(c, l->close, cw_dip(8));
-    draw_button(c, l->report, l->t_report, 1, look->hot[C_REPORT], look->pressed[C_REPORT], cw.reported || cw.upload == CW_UPLOADING, report_icon());
+    draw_button(c, l->report, l->t_report, 1, look->hot[C_REPORT], look->pressed[C_REPORT], !cw_report_live(), report_icon());
     if (look->focus[C_REPORT] && look->cues) cw_focus_ring(c, l->report, cw_dip(8));
+    if (l->t_send)
+    {
+        /* muted, the ink on hover; fainter while Report's upload runs; Sent as the error line */
+        int live = cw_send_live();
+        cw_color ink = cw.send == CW_SENT ? p->fg2 : live && look->hot[C_SEND] ? p->fg : !live && cw.send != CW_SENDING ? cw_mix(p->mut, p->footer, 0.5f) : p->mut;
+        draw_text(c, l->t_send, l->send.l, l->send.t, ink);
+        if (live && look->focus[C_SEND] && look->cues) cw_focus_ring(c, l->send, cw_dip(4));
+    }
 }
 
 /* A platform's own drawing over a part (Linux: the selection, the note's text and caret). */
@@ -1614,17 +1651,86 @@ void cw_report_fields(const char *note, char *title, size_t title_most, char *de
     signature_of(lines, signature, signature_most);
 }
 
-int cw_send_live(void) { return cw.upload == CW_UPLOADED && (cw.send == CW_SEND_NONE || cw.send == CW_SEND_FAILED); }
+int cw_send_shown(void) { return cw.can_upload && !cw.blocked; }
+int cw_send_live(void) { return cw_send_shown() && cw.upload != CW_UPLOADING && (cw.send == CW_SEND_NONE || cw.send == CW_SEND_FAILED); }
 
-int cw_send_start(const char *note)
+/* The note as it was at the click, for crash-report after the upload. */
+static char send_note[12288];
+
+static void send_failed(const char *why)
 {
-    if (!cw_send_live() || !cu_valid_id(cw.crash_id)) return 0;
+    cw.send = CW_SEND_FAILED;
+    snprintf(cw.send_why, sizeof cw.send_why, "%s", why);
+}
+
+/* crash-report for the crash ID on its thread. */
+static int report_start(void)
+{
     static char title[1200], details[8192], signature[400];
-    cw_report_fields(note, title, sizeof title, details, sizeof details, signature, sizeof signature);
-    cu_fields f = { title, details, note ? note : "", signature };
-    if (!cu_report_start(&cw.upload_target, cw.crash_id, &f)) return 0;
+    if (!cu_valid_id(cw.crash_id)) { send_failed("no crash ID"); return 0; }
+    cw_report_fields(send_note, title, sizeof title, details, sizeof details, signature, sizeof signature);
+    cu_fields f = { title, details, send_note, signature };
+    if (!cu_report_start(&cw.upload_target, cw.crash_id, &f)) { send_failed("crash-report could not start"); return 0; }
     cw.send = CW_SENDING;
     return 1;
+}
+
+int cw_send_click(const char *note, int with_dump)
+{
+    if (!cw_send_live()) return 0;
+    snprintf(send_note, sizeof send_note, "%s", note ? note : "");
+    if (cw.upload == CW_UPLOADED) return report_start();
+    /* Not while an upload given up on still runs (it may read the zip). */
+    if (!cu_can_start()) { send_failed("an earlier upload still runs"); return 0; }
+    if (!cw.reported)
+    {
+        char zip[1100];
+        cw_zip_path(zip, sizeof zip);
+        cw.zip_dump = cw.can_include_dump && with_dump;
+        if (!cw_report_zip(zip, 1)) { send_failed("the zip could not be written"); return 0; }
+    }
+    cw.upload_route = CW_ROUTE_SEND;
+    if (!cu_start(&cw.upload_target, cw.chip_path)) { send_failed("the upload could not start"); return 0; }
+    cw.upload = CW_UPLOADING;
+    cw.send = CW_SENDING;
+    return 1;
+}
+
+int cw_poll(void)
+{
+    int changed = 0;
+    if (cw.upload == CW_UPLOADING)
+    {
+        char id[32] = "", why[200] = "";
+        int r = cu_poll(id, why, sizeof why);
+        if (r != 0)
+        {
+            cw_upload_done(r > 0, id, why);
+#ifndef _WIN32
+            if (r < 0) fprintf(stderr, "[OniMoono] the crash zip's upload didn't work: %s\n", why);
+#endif
+            if (cw.upload_route == CW_ROUTE_REPORT) changed = CW_POLL_REPORTED;
+            else
+            {
+                if (r > 0) report_start();
+                changed = CW_POLL_CHANGED;
+            }
+        }
+    }
+    else if (cw.send == CW_SENDING)
+    {
+        char why[200] = "";
+        int issue = 0, r = cu_report_poll(&issue, why, sizeof why);
+        if (r != 0)
+        {
+            cw_send_done(r > 0, issue, why);
+#ifndef _WIN32
+            if (r < 0) fprintf(stderr, "[OniMoono] the crash report didn't go through: %s\n", why);
+#endif
+            changed = CW_POLL_CHANGED;
+        }
+    }
+    return changed;
 }
 
 void cw_send_done(int sent, int issue, const char *why)
@@ -1663,15 +1769,20 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         else if (strcmp(a, "--note") == 0) { o->note = v; i++; }
         else if (strcmp(a, "--details-open") == 0) o->details = 1;
         else if (strcmp(a, "--reported") == 0) o->reported = 1;
-        else if (strcmp(a, "--upload") == 0) o->upload = 1;
+        else if (strcmp(a, "--upload") == 0 || strcmp(a, "--send") == 0)
+        {
+            size_t n = strlen(o->clicks);
+            if (n + 1 >= sizeof o->clicks) return 0;
+            o->clicks[n] = a[2];
+            if (a[2] == 'u') o->upload = 1;
+            else o->send = 1;
+        }
         else if (strcmp(a, "--save") == 0) { o->save = v; i++; }
-        else if (strcmp(a, "--send") == 0) o->send = 1;
         else if (strcmp(a, "--game-build") == 0) { game_build = strcmp(v, "none") == 0 ? "" : v; i++; }
         else if (strcmp(a, "--send-state") == 0)
         {
             o->send_state = strcmp(v, "sending") == 0 ? CW_SENDING : strcmp(v, "sent") == 0 ? CW_SENT : strcmp(v, "failed") == 0 ? CW_SEND_FAILED : -1;
             if (o->send_state < 0) return 0;
-            o->upload_state = CW_UPLOADED;
             i++;
         }
         else if (strcmp(a, "--upload-state") == 0)
@@ -1683,8 +1794,7 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         else return 0;
     }
     if (o->scale < 0.5f || o->scale > 4.0f || o->text < 1.0f || o->text > 2.25f) return 0;
-    if (o->upload && (!o->zip_out || o->upload_state)) return 0;
-    if (o->send && !o->upload) return 0;
+    if (o->clicks[0] && (!o->zip_out || o->upload_state || o->send_state)) return 0;
     /* the mockup's sample */
     const char *folder = windows ? "C:\\Users\\Player\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\"
                                  : "/home/player/.config/unity3d/Klei/Oxygen Not Included/";
@@ -1752,55 +1862,94 @@ void cw_render_state(const cw_render_options *o, const cw_report *r, int windows
     cw.details_open = o->details;
     if (o->reported || o->upload_state == CW_UPLOADED || o->upload_state == CW_UPLOAD_FAILED)
     {
+        /* Report on GitHub pressed: the zip (shown unless uploaded) */
         cw.reported = 1;
         snprintf(cw.chip_path, sizeof cw.chip_path, "%sOniMoono-crash-20261107-1415.zip",
                  windows ? "C:\\Users\\Player\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\" : "/home/player/.config/unity3d/Klei/Oxygen Not Included/");
         cw.chip_size = 1993728;
     }
-    /* A state of the upload drawn without one (the sample's crash ID) */
+    /* A state of the upload drawn without one (the sample's crash ID): Report's, else Send's
+     * (Sending… while its upload runs; Sent after both; its failure as the upload's). */
+    if (o->upload_state || o->send_state) cw.can_upload = 1;
     if (o->upload_state)
     {
-        cw.can_upload = 1;
+        cw.upload_route = CW_ROUTE_REPORT;
         if (o->upload_state == CW_UPLOADING) cw.upload = CW_UPLOADING;
         else cw_upload_done(o->upload_state == CW_UPLOADED, "2026-11-07-1a2b3c4d", "sample");
+    }
+    else if (o->send_state)
+    {
+        cw.upload_route = CW_ROUTE_SEND;
+        if (o->send_state == CW_SENDING) cw.upload = CW_UPLOADING;
+        else cw_upload_done(o->send_state == CW_SENT, "2026-11-07-1a2b3c4d", "sample");
     }
     if (o->send_state == CW_SENDING) cw.send = CW_SENDING;
     else if (o->send_state) cw_send_done(o->send_state == CW_SENT, 12, "sample");
     cw.zip_dump = cw.can_include_dump;
 }
 
-int cw_render_upload(const cw_render_options *o)
+/* Report on GitHub's click, waited for: the upload, or the crash ID of the one before. */
+static void render_report(void)
 {
+    char id[32] = "", why[200] = "";
+    cw.reported = 1;
+    if (cw.upload == CW_UPLOADED)
+    {
+        printf("crash upload: reused, crash ID %s\n", cw.crash_id);
+        return;
+    }
+    cw.upload_route = CW_ROUTE_REPORT;
+    int r = cu_upload_now(&cw.upload_target, cw.chip_path, id, why, sizeof why);
+    /* (the zip for GitHub after a failure, as the window writes it) */
+    cw_upload_done(r > 0, id, why);
+    if (r > 0) printf("crash upload: uploaded, crash ID %s%s\n", id, cw.zip_save ? ", with the save" : "");
+    else printf("crash upload: failed (%s)%s\n", why, cw.report.save_path[0] && !cw.zip_save ? ", the zip for GitHub without the save" : "");
+}
+
+/* Send without a GitHub account's click, waited for: the upload when there is none yet, then
+ * crash-report. */
+static void render_send(const cw_render_options *o)
+{
+    if (!cw_send_live())
+    {
+        printf("crash report: not sent (the link takes no click)\n");
+        return;
+    }
+    snprintf(send_note, sizeof send_note, "%s", o->note);
+    if (cw.upload != CW_UPLOADED)
+    {
+        char id[32] = "", why[200] = "";
+        cw.upload_route = CW_ROUTE_SEND;
+        int r = cu_upload_now(&cw.upload_target, cw.chip_path, id, why, sizeof why);
+        cw_upload_done(r > 0, id, why);
+        if (r <= 0)
+        {
+            printf("crash report: failed (%s)\n", cw.send_why);
+            return;
+        }
+        printf("crash upload: uploaded, crash ID %s%s\n", id, cw.zip_save ? ", with the save" : "");
+    }
+    static char title[1200], details[8192], signature[400];
+    char why[200] = "";
+    int issue = 0;
+    cw_report_fields(send_note, title, sizeof title, details, sizeof details, signature, sizeof signature);
+    cu_fields f = { title, details, send_note, signature };
+    int r = cu_report_now(&cw.upload_target, cw.crash_id, &f, &issue, why, sizeof why);
+    cw_send_done(r > 0, issue, why);
+    if (r > 0) printf("crash report: sent, issue %d\n", issue);
+    else printf("crash report: failed (%s)\n", why);
+}
+
+int cw_render_clicks(const cw_render_options *o)
+{
+    if (!o->clicks[0]) return 1;
     if (!cw.can_upload || !cw.upload_target.local)
     {
         fprintf(stderr, "crash upload: refused (%s)\n", cw.can_upload ? "not to this machine: set ONI_MOONO_CRASH_UPLOAD_URL" : cw.upload_why);
         return 0;
     }
-    char id[32] = "", why[200] = "";
-    int r = cu_upload_now(&cw.upload_target, o->zip_out, id, why, sizeof why);
-    cw.reported = 1;
-    /* (the zip for GitHub after a failure, as the window writes it) */
-    cw_upload_done(r > 0, id, why);
-    if (r > 0) printf("crash upload: uploaded, crash ID %s%s\n", id, cw.zip_save ? ", with the save" : "");
-    else printf("crash upload: failed (%s)%s\n", why, cw.report.save_path[0] && !cw.zip_save ? ", the zip for GitHub without the save" : "");
-    return 1;
-}
-
-int cw_render_send(const cw_render_options *o)
-{
-    if (cw.upload != CW_UPLOADED)
-    {
-        printf("crash report: not sent (no upload)\n");
-        return 1;
-    }
-    static char title[1200], details[8192], signature[400];
-    char why[200] = "";
-    int issue = 0;
-    cw_report_fields(o->note, title, sizeof title, details, sizeof details, signature, sizeof signature);
-    cu_fields f = { title, details, o->note, signature };
-    int r = cu_report_now(&cw.upload_target, cw.crash_id, &f, &issue, why, sizeof why);
-    cw_send_done(r > 0, issue, why);
-    if (r > 0) printf("crash report: sent, issue %d\n", issue);
-    else printf("crash report: failed (%s)\n", why);
+    for (const char *k = o->clicks; *k; k++)
+        if (*k == 'u') render_report();
+        else render_send(o);
     return 1;
 }

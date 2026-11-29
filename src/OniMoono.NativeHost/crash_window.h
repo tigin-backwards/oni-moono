@@ -53,11 +53,11 @@ enum
     S_ATTACH, S_SHOW_FOLDER, S_COPY_PATH, S_COPIED, S_DECK,
     /* Windows' application control blocked a file (cw_blocked_file): the headline, what to do, the link. */
     S_BLOCKED_HEADLINE, S_BLOCKED_TEXT, S_BLOCKED_LINK,
-    /* The upload (crash_upload.h): the button while it runs, the zip's line once uploaded (its
-     * crash ID), the line over the zip when it didn't work. */
+    /* The upload (crash_upload.h) for Report on GitHub: the button while it runs, the line over
+     * the zip when it didn't work. */
     S_UPLOADING, S_UPLOAD_FAILED,
-    /* After an upload, the issue filed without a GitHub account (crash-report): the link, while
-     * it is sent, once sent, when it didn't work (the link again). */
+    /* The issue filed without a GitHub account (the upload, then crash-report): the link under
+     * Report, while both run, once sent, when either didn't work (the link again). */
     S_SEND, S_SENDING, S_SENT, S_SEND_FAILED,
     S_COUNT
 };
@@ -154,7 +154,7 @@ typedef struct
 } cw_canvas;
 
 /* The parts of the window, in the order Tab goes through them. */
-enum { C_HEAD, C_CAUSE, C_TOGGLE, C_DETAILS, C_NOTE, C_CHECK, C_CHIP, C_FOLDER, C_COPY, C_SEND, C_CLOSE, C_REPORT, C_COUNT };
+enum { C_HEAD, C_CAUSE, C_TOGGLE, C_DETAILS, C_NOTE, C_CHECK, C_CHIP, C_FOLDER, C_COPY, C_CLOSE, C_REPORT, C_SEND, C_COUNT };
 
 /* What the drawing depends on besides the layout: each control's state. */
 typedef struct
@@ -169,8 +169,8 @@ typedef struct
     float line;                   /* a 1-DIP line in whole pixels */
     cw_box head, cause, toggle, details, note, check, chip, links, folder, copy, footer, close, report;
     cw_box picture;               /* the Gassy Moo; empty: none */
-    cw_box upload;                /* the line over the zip when the upload didn't work */
-    cw_box send;                  /* "Send without a GitHub account" under the uploaded zip; empty: none */
+    cw_box upload;                /* the line over the zip when Report's upload didn't work */
+    cw_box send;                  /* "Send without a GitHub account" in the footer, under Report; empty: none */
     cw_box file;                  /* the blocked window's */
     cw_text *t_head, *t_cause, *t_toggle, *t_details, *t_note, *t_check, *t_chip_name, *t_chip_hint, *t_zip,
         *t_folder, *t_copy, *t_close, *t_report, *t_caption, *t_file, *t_upload, *t_send;
@@ -205,9 +205,10 @@ typedef struct
     int chip_hint;                /* the zip's hint (S_DRAG, S_ATTACH or S_DECK) */
     char chip_path[1024];
     uint64_t chip_size;
-    /* The upload: whether Report tries one (cw_prepare: cu_target_for), where, and how it went;
-     * the crash ID the endpoint gave. */
-    int can_upload, upload;
+    /* The upload: whether there can be one (cw_prepare: cu_target_for), where, how it went and
+     * which choice started it (CW_ROUTE_*); the crash ID the endpoint gave; whether Report's
+     * upload didn't work (the line over the zip). */
+    int can_upload, upload, upload_route, report_failed;
     cu_target upload_target;
     char upload_why[200], crash_id[32];
     /* Report's zip: with the dump (the player's tick), with the save (cw_report_zip). */
@@ -220,20 +221,39 @@ typedef struct
 
 extern cw_state cw;
 
+/* Two choices, and nothing is sent before one: Report on GitHub (the upload, then the issue form
+ * with the crash ID, or the zip to drag in) and Send without a GitHub account (the upload, then
+ * crash-report). One upload serves both: after it, the other choice reuses its crash ID. */
 enum { CW_UPLOAD_NONE, CW_UPLOADING, CW_UPLOADED, CW_UPLOAD_FAILED };
-/* The upload's end: CW_UPLOADED with the crash ID, else CW_UPLOAD_FAILED (the drag-and-drop
- * flow, with the line saying so). */
+enum { CW_ROUTE_REPORT, CW_ROUTE_SEND };
+/* The upload's end: CW_UPLOADED with the crash ID, else CW_UPLOAD_FAILED: for Report the
+ * drag-and-drop flow, with the line saying so; for Send, CW_SEND_FAILED. */
 void cw_upload_done(int uploaded, const char *id, const char *why);
+/* Report's upload of cw.chip_path on its thread (CW_UPLOADING); when it can't start, its end as a
+ * failure, and 0. */
+int cw_report_upload(void);
+/* Whether Report takes a click: not reported, and neither choice running. */
+int cw_report_live(void);
+/* Whether the zip is shown: reported and not uploaded (the manual flow). */
+int cw_chip_shown(void);
 
 enum { CW_SEND_NONE, CW_SENDING, CW_SENT, CW_SEND_FAILED };
-/* "Send without a GitHub account": crash-report for the uploaded zip with the title, the details
- * (the error, the facts, the crash lines of the log), the note and the signature, on its thread
- * (CW_SENDING); 0 when it can't start. Its end: cw_send_done. */
-int cw_send_start(const char *note);
-/* Whether the link takes a click: uploaded, and not sending or sent. */
+/* "Send without a GitHub account": shown when there can be an upload; takes a click when neither
+ * choice runs and it isn't sent. */
+int cw_send_shown(void);
 int cw_send_live(void);
+/* Its click: the upload when there is none yet (the zip written for it first, with the dump if
+ * `with_dump`; after Report, its zip as it is), then crash-report for the crash ID with the
+ * title, the details (the error, the facts, the crash lines of the log), the note and the
+ * signature, each on its thread (CW_SENDING; cw_poll). 0 when it can't start (CW_SEND_FAILED). */
+int cw_send_click(const char *note, int with_dump);
 void cw_send_done(int sent, int issue, const char *why);
-/* The report's fields as cw_send_start sends them (cut to the endpoint's caps there). */
+/* The threads' ends, polled (Windows every 100 ms, Linux each pass of its loop): 0 nothing new,
+ * CW_POLL_CHANGED a new state to draw, CW_POLL_REPORTED Report's upload ended (the platform
+ * opens the issue). */
+enum { CW_POLL_CHANGED = 1, CW_POLL_REPORTED = 2 };
+int cw_poll(void);
+/* The report's fields as cw_send_click sends them (cut to the endpoint's caps there). */
 void cw_report_fields(const char *note, char *title, size_t title_most, char *details, size_t details_most, char *signature, size_t signature_most);
 
 /* Sizes in DIPs, and those that follow the text (times the system's text size). */
@@ -302,27 +322,28 @@ typedef struct
 {
     const char *out, *zip_out, *log, *dump, *url_out, *note;
     int dark, details, reported;
-    int upload;                   /* --upload: post the zip (the test override only) */
-    int upload_state;             /* --upload-state: CW_UPLOADING, ... drawn from a sample ID */
+    /* The clicks, in order (the test override only): 'u' --upload (Report on GitHub's upload),
+     * 's' --send (Send without a GitHub account: the upload if none yet, then crash-report). */
+    char clicks[8];
+    int upload, send;             /* any --upload, any --send */
+    int upload_state;             /* --upload-state: CW_UPLOADING, ... of Report, drawn from a sample ID */
     const char *save;             /* --save FILE: the report's save */
-    int send;                     /* --send: after --upload, crash-report (the test override only) */
-    int send_state;               /* --send-state: CW_SENDING, ... drawn after a sample upload */
+    int send_state;               /* --send-state: CW_SENDING, ... drawn from a sample ID */
     float scale, text;
 } cw_render_options;
 
 /* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked]
  * [--language en|zh|ko|ru|de|pt|ja|fr|es] [--text-size 1-2.25] [--details-open] [--reported] [--zip OUT.zip --log FILE
- * [--dump FILE] [--save FILE] [--upload [--send]]] [--upload-state uploading|uploaded|failed]
+ * [--dump FILE] [--save FILE] [--upload|--send]...] [--upload-state uploading|uploaded|failed]
  * [--send-state sending|sent|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):
  * the options and the sample report (paths as `windows`' or Linux's), 0 when they are wrong. */
 int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_report *r);
 /* The state for a render: the sample's facts, the theme, scale and the rest set. */
 void cw_render_state(const cw_render_options *o, const cw_report *r, int windows);
-/* --upload, after the zip is written: the upload, waited for, and the state after it. 0 when the
- * upload isn't to this machine (ONI_MOONO_CRASH_UPLOAD_URL): a render never posts elsewhere. */
-int cw_render_upload(const cw_render_options *o);
-/* --send, after the upload: crash-report, waited for, and the state after it. */
-int cw_render_send(const cw_render_options *o);
+/* The clicks, after the zip is written, each waited for, and the state after them: --upload as
+ * Report's (the crash ID reused after a send), --send as the link's. 0 when the upload isn't to
+ * this machine (ONI_MOONO_CRASH_UPLOAD_URL): a render never posts elsewhere. */
+int cw_render_clicks(const cw_render_options *o);
 
 /* PNG of 8-bit RGBA rows (stride bytes apart) with our deflate; 0 on a failure. */
 int cw_write_png(const char *path, const unsigned char *rgba, int width, int height, int stride);

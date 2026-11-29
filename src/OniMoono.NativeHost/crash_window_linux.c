@@ -13,10 +13,10 @@
  * focus ring, hover and press, the check box, Tab order, Enter (Report on GitHub), Esc (Close),
  * text selection with the mouse and Shift+arrows, Ctrl+A and Ctrl+C in the error line and the
  * details, and the note's own editing (caret, selection, clipboard, input methods through SDL's
- * text input). Report uploads the zip privately (crash_upload.c, through the system's libcurl
- * when it has one); when that doesn't work there is no drag and drop of the zip: "Show in folder"
- * and "Copy path" instead, and a copy of the zip in Downloads, which a browser's file picker
- * shows without hidden folders.
+ * text input). Report and "Send without a GitHub account" upload the zip privately
+ * (crash_upload.c, through the system's libcurl when it has one); when Report's upload doesn't
+ * work there is no drag and drop of the zip: "Show in folder" and "Copy path" instead, and a copy
+ * of the zip in Downloads, which a browser's file picker shows without hidden folders.
  *
  * SDL 3 and SDL3_ttf (BRUTAL's builds, beside this executable) are loaded only here. */
 
@@ -1060,9 +1060,8 @@ int crash_dialog_render(int argc, char **argv)
     if (getenv("ONI_MOONO_CRASH_DECK")) { cw.links = 0; cw.chip_hint = S_DECK; }
     if (!start_text()) return 1;
     cw_details_text(&cw.report, &cw.system, cw.report.language, cw.details, sizeof cw.details);
-    if (o.zip_out && !cw_report_zip(o.zip_out, o.upload)) return 3;
-    if (o.upload && !cw_render_upload(&o)) return 2;
-    if (o.send && !cw_render_send(&o)) return 2;
+    if (o.zip_out && !cw_report_zip(o.zip_out, o.clicks[0] != 0)) return 3;
+    if (!cw_render_clicks(&o)) return 2;
     if (o.url_out)
     {
         static char url[8192];
@@ -1255,8 +1254,8 @@ static float gaming_scale(void)
     chosen = 1;
     MS_Rect bounds;
     if (!SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &bounds) || bounds.w <= 0 || bounds.h <= 0) return chosen;
-    int details = cw.details_open, reported = cw.reported, upload = cw.upload;
-    cw.details_open = cw.reported = 1;
+    int details = cw.details_open, reported = cw.reported, upload = cw.upload, failed = cw.report_failed;
+    cw.details_open = cw.reported = cw.report_failed = 1;
     cw.upload = CW_UPLOAD_FAILED;   /* its line over the zip */
     cw.scale = 1;
     open_fonts();
@@ -1265,6 +1264,7 @@ static float gaming_scale(void)
     cw.details_open = details;
     cw.reported = reported;
     cw.upload = upload;
+    cw.report_failed = failed;
     if (w <= 0 || h <= 0) return chosen;
     float fit = fminf((float)bounds.w * 0.95f / w, (float)bounds.h * 0.95f / h);
     fit = floorf(fit * 4) / 4;
@@ -1300,10 +1300,10 @@ static cw_box part_box(int part)
     case C_DETAILS: return cw.details_open ? l->details : none;
     case C_NOTE: return l->note;
     case C_CHECK: return cw.report.dump_path[0] ? l->check : none;
-    case C_CHIP: return cw.reported ? l->chip : none;
-    case C_FOLDER: return cw.reported && cw.links ? l->folder : none;
-    case C_COPY: return cw.reported && cw.links ? l->copy : none;
-    case C_SEND: return cw.reported && cw.upload == CW_UPLOADED ? l->send : none;
+    case C_CHIP: return cw_chip_shown() ? l->chip : none;
+    case C_FOLDER: return cw_chip_shown() && cw.links ? l->folder : none;
+    case C_COPY: return cw_chip_shown() && cw.links ? l->copy : none;
+    case C_SEND: return cw_send_shown() ? l->send : none;
     case C_CLOSE: return l->close;
     case C_REPORT: return l->report;
     default: return none;
@@ -1316,7 +1316,7 @@ static int focusable(int part)
     if (cw_w(b) <= 0) return 0;
     if (part == C_CHECK && !cw.can_include_dump) return 0;
     if (part == C_SEND && !cw_send_live()) return 0;
-    if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) return 0;
+    if (part == C_REPORT && !cw_report_live()) return 0;
     return 1;
 }
 
@@ -1493,8 +1493,8 @@ static int copy_file(const char *from, const char *to)
 
 static int zip_written;
 
-/* The report's end, after the upload (or none): the issue in the browser, with the crash ID once
- * uploaded; else the zip shown, with a copy in Downloads. */
+/* Report's end, after the upload (or none, or the one before): the issue in the browser, with
+ * the crash ID once uploaded; else the zip shown, with a copy in Downloads. */
 static void finish_report(void)
 {
     if (zip_written && cw.upload != CW_UPLOADED)
@@ -1512,12 +1512,14 @@ static void finish_report(void)
     open_url(url);
     cw.reported = 1;
     relayout();
-    set_focus(C_CHIP);
+    /* the zip, else the other choice, else Close */
+    set_focus(cw_chip_shown() ? C_CHIP : cw_send_live() ? C_SEND : C_CLOSE);
 }
 
 static void report_crash(void)
 {
-    if (cw.upload == CW_UPLOADING) return;
+    if (!cw_report_live()) return;
+    if (cw.upload == CW_UPLOADED) { finish_report(); return; }   /* sent already: its crash ID */
     MS_Cursor *wait = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_WAIT);
     if (wait) SDL_SetCursor(wait);
     char zip[1100];
@@ -1535,9 +1537,8 @@ static void report_crash(void)
     MS_Cursor *arrow = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_DEFAULT);
     if (arrow) SDL_SetCursor(arrow);
     /* The upload on its thread; the window stays as it is (Close works), the loop polls. */
-    if (zip_written && cw.can_upload && cu_start(&cw.upload_target, cw.chip_path))
+    if (zip_written && cw_report_upload())
     {
-        cw.upload = CW_UPLOADING;
         if (focus == C_REPORT) set_focus(C_CLOSE);
         relayout();
         return;
@@ -1545,37 +1546,26 @@ static void report_crash(void)
     finish_report();
 }
 
-/* The upload's end, once it has one (each pass of the loop, 265 ms at most apart). */
-static int poll_upload(void)
-{
-    if (cw.upload != CW_UPLOADING) return 0;
-    char id[32] = "", why[200] = "";
-    int r = cu_poll(id, why, sizeof why);
-    if (r == 0) return 0;
-    cw_upload_done(r > 0, id, why);
-    if (r < 0) fprintf(stderr, "[OniMoono] the crash zip's upload didn't work: %s\n", why);
-    finish_report();
-    return 1;
-}
-
-/* "Send without a GitHub account": crash-report on its thread; the loop polls. */
+/* "Send without a GitHub account": the upload and crash-report on their threads; the loop polls. */
 static void send_report(void)
 {
-    if (!cw_send_start(note)) return;
-    if (focus == C_SEND) set_focus(C_CLOSE);
+    if (!cw_send_live()) return;
+    MS_Cursor *wait = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_WAIT);
+    if (wait) SDL_SetCursor(wait);
+    cw_send_click(note, cw.include_dump);
+    MS_Cursor *arrow = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_DEFAULT);
+    if (arrow) SDL_SetCursor(arrow);
+    if (focus == C_SEND && !cw_send_live()) set_focus(C_CLOSE);
     relayout();
 }
 
-static int poll_send(void)
+/* The threads' ends (each pass of the loop, 265 ms at most apart): Report's opens the issue. */
+static int poll_threads(void)
 {
-    if (cw.send != CW_SENDING) return 0;
-    char why[200] = "";
-    int issue = 0, r = cu_report_poll(&issue, why, sizeof why);
-    if (r == 0) return 0;
-    cw_send_done(r > 0, issue, why);
-    if (r < 0) fprintf(stderr, "[OniMoono] the crash report didn't go through: %s\n", why);
-    relayout();
-    return 1;
+    int r = cw_poll();
+    if (r == CW_POLL_REPORTED) finish_report();
+    else if (r) relayout();
+    return r != 0;
 }
 
 /* ---- input ----------------------------------------------------------------------------------- */
@@ -1594,7 +1584,7 @@ static void activate(int part)
         break;
     case C_SEND: send_report(); break;
     case C_CLOSE: closing = 1; break;
-    case C_REPORT: if (cw.blocked) open_url(cw_blocked_url); else if (!cw.reported) report_crash(); break;
+    case C_REPORT: if (cw.blocked) open_url(cw_blocked_url); else report_crash(); break;
     default: break;
     }
 }
@@ -1640,7 +1630,7 @@ static void key(const MS_KeyboardEvent *k)
         keyboard_used = 1;
         /* Enter: the focused button, else Report on GitHub (the default button) */
         if (focus == C_TOGGLE || focus == C_CHIP || focus == C_FOLDER || focus == C_COPY || focus == C_SEND || focus == C_CLOSE) activate(focus);
-        else if (!cw.reported && cw.upload != CW_UPLOADING) activate(C_REPORT);
+        else if (cw_report_live()) activate(C_REPORT);
         return;
     }
     if (code == MS_SDLK_SPACE && focus != C_NOTE) { keyboard_used = 1; activate(focus); return; }
@@ -1711,11 +1701,11 @@ static void key(const MS_KeyboardEvent *k)
 static void pointer_moved(float x, float y)
 {
     int part = part_at(x, y);
-    int pointer = part == C_TOGGLE || part == C_CHIP || part == C_FOLDER || part == C_COPY || part == C_CLOSE || (part == C_REPORT && !cw.reported && cw.upload != CW_UPLOADING)
+    int pointer = part == C_TOGGLE || part == C_CHIP || part == C_FOLDER || part == C_COPY || part == C_CLOSE || (part == C_REPORT && cw_report_live())
                   || (part == C_CHECK && cw.can_include_dump) || (part == C_SEND && cw_send_live());
     if (part == C_CHECK && !cw.can_include_dump) part = -1;
     if (part == C_SEND && !cw_send_live()) part = -1;
-    if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) part = -1;
+    if (part == C_REPORT && !cw_report_live()) part = -1;
     hot_part = selectable(part) ? -1 : part;
     static int shown = -1;
     int want = selectable(part) ? MS_SDL_SYSTEM_CURSOR_TEXT : pointer ? MS_SDL_SYSTEM_CURSOR_POINTER : MS_SDL_SYSTEM_CURSOR_DEFAULT;
@@ -1946,8 +1936,7 @@ int crash_window_main(int argc, char **argv)
             }
             any = SDL_WaitEventTimeout(&e, 0);
         }
-        if (poll_upload()) redraw = 1;
-        if (poll_send()) redraw = 1;
+        if (poll_threads()) redraw = 1;
         if (redraw && !closing) present();
     }
     SDL_DestroyWindow(window);

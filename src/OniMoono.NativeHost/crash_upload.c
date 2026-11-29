@@ -133,6 +133,9 @@ int cu_target_for(const char *version, const char *game_build, cu_target *t, cha
     else snprintf(t->base, sizeof t->base, "%s", cu_endpoint);
     size_t n = strlen(t->base);
     while (n > 0 && t->base[n - 1] == '/') t->base[--n] = 0;
+    /* The test override may stand in for the release (the live test's commit build). */
+    const char *forced = t->local ? getenv("ONI_MOONO_CRASH_UPLOAD_VERSION") : NULL;
+    if (forced && forced[0]) version = forced;
     if (!release_of(version, t->version, sizeof t->version)) { snprintf(why, most, "not a release (%s)", version && version[0] ? version : "no version"); return 0; }
     if (valid_build(game_build)) snprintf(t->build, sizeof t->build, "%s", game_build);
     t->connect_ms = 10000;
@@ -844,9 +847,12 @@ static void upload_run(void)
     task_end(&up.k, ok ? 1 : -1);
 }
 
+int cu_can_start(void) { return !up.k.started || (task_state(&up.k) < 0 && up.k.result); }
+
 int cu_start(const cu_target *t, const char *zip_path)
 {
-    if (up.k.started) return 0;
+    /* One at a time, none after one went through; another once the last has ended in a failure. */
+    if (!cu_can_start()) return 0;
     up.t = *t;
     snprintf(up.path, sizeof up.path, "%s", zip_path);
     /* The bound of the whole: the three requests' at the zip's size. */

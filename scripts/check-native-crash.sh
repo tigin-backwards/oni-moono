@@ -299,14 +299,15 @@ PY
 # The test URL is http://127.0.0.1:PORT/PLATFORM/CASE/api/moono; CASE picks the answers: ok (each
 # a 200), start413, start503, notjson (start's 200 is HTML), hang (start answers nothing for
 # 30 s), farput (start's PUT URL is off this machine), put403, finish400, badname (finish's name
-# is not the ID's), report503; CASE-WORD answers as CASE. Each request is recorded in DIR/requests.jsonl, its body in
-# DIR/body-N.bin.
+# is not the ID's), report503; put403once and report503once fail the first PUT or crash-report
+# of their tag only (a retry goes through); CASE-WORD answers as CASE. Each request is recorded
+# in DIR/requests.jsonl, its body in DIR/body-N.bin.
 stub_up() {
     [ -n "${stub_port:-}" ] && return
     stub_dir="$(mktemp -d)"
     python3 -I - "$stub_dir" > "$stub_dir/stub.log" 2>&1 <<'PY' &
 import http.server, json, os, sys, threading, time
-d = sys.argv[1]; lock = threading.Lock(); count = [0]
+d = sys.argv[1]; lock = threading.Lock(); count = [0]; seen = {}
 threading.Timer(1800, os._exit, [0]).start()   # never outlives the check
 ID = '2026-11-29-1a2b3c4d'
 class Stub(http.server.BaseHTTPRequestHandler):
@@ -330,6 +331,9 @@ class Stub(http.server.BaseHTTPRequestHandler):
         if len(parts) < 4: return self.reply(404, b'{"error":"no such case"}')
         platform, tag, rest = parts[1], parts[2], '/'.join(parts[3:])
         case = tag.split('-', 1)[0]   # ok-save: ok's answers
+        with lock:
+            key = (platform, tag, rest.split('/')[0] if rest.startswith('put/') else rest); seen[key] = seen.get(key, 0) + 1; first = seen[key] == 1
+        if case.endswith('once'): case = case[:-4] if first else 'ok'
         port = self.server.server_address[1]
         if rest == 'api/moono/crash-upload/start' and self.command == 'POST':
             if case == 'hang': time.sleep(30); return
@@ -381,7 +385,9 @@ PY
 # upload_verdict CASE ZIP URL TOOK [EXPECT...]: the stub's requests for CASE (PLATFORM/CASE in the
 # path) against what the window should have sent. EXPECT: gamebuild=null, save=NAME (the
 # uploaded zip holds that entry, with the bytes of up-in/FILE), nosave, fallback-nosave (the zip
-# left for GitHub has no save), report (crash-report sent), noreport.
+# left for GitHub has no save), report=SIGNATURE (crash-report sent, the last of them checked),
+# reports=N, starts=N, puts=N, finishes=N (the requests of each, else as the case has them),
+# uploaded (an upload went through: the issue's zip field names the ID).
 upload_verdict() {
     python3 -I - "$stub_dir" "${platform:-windows}" "$@" <<'PY'
 import io, json, os, sys, urllib.parse, zipfile
@@ -404,9 +410,11 @@ by = lambda tail, method: [r for r in mine if r['path'].split('?')[0].endswith(t
 start, put, finish, report = by('/crash-upload/start', 'POST'), [r for r in mine if '/put/' in r['path']], by('/crash-upload/finish', 'POST'), by('/crash-report', 'POST')
 want_put = case not in ('start413', 'start503', 'notjson', 'hang', 'farput')
 want_finish = want_put and case != 'put403'
-if len(start) != 1: problems.append('%d starts, not 1' % len(start))
-if len(put) != (1 if want_put else 0): problems.append('%d PUTs' % len(put))
-if len(finish) != (1 if want_finish else 0): problems.append('%d finishes' % len(finish))
+want = lambda key, n: int(expect.get(key, n))
+if len(start) != want('starts', 1): problems.append('%d starts' % len(start))
+if len(put) != want('puts', 1 if want_put else 0): problems.append('%d PUTs' % len(put))
+if len(finish) != want('finishes', 1 if want_finish else 0): problems.append('%d finishes' % len(finish))
+uploaded_ok = case in ('ok', 'report503') or 'uploaded' in expect
 uploaded = None
 if start:
     s = json.loads(body(start[0]))
@@ -414,7 +422,7 @@ if start:
     want_build = None if expect.get('gamebuild') == 'null' else '762230'
     if sorted(s) != ['gameBuild', 'size', 'version'] or s['version'] != '2026.11.06.01' or s['gameBuild'] != want_build: problems.append('start body %s' % s)
 if put:
-    p = put[0]; h = heads(p); uploaded = body(p)
+    p = put[-1]; h = heads(p); uploaded = body(p)
     if not p['path'].endswith('?X-Amz-Signature=ab%2Fcd&X-Amz-Expires=900'): problems.append('PUT URL changed: ' + p['path'])
     if h.get('content-type') != ['application/zip']: problems.append('PUT content-type %s' % h.get('content-type'))
     if h.get('content-length') != [str(len(uploaded))] or (start and json.loads(body(start[0]))['size'] != len(uploaded)): problems.append('PUT length %s, start size %s' % (h.get('content-length'), start and json.loads(body(start[0]))['size']))
@@ -437,15 +445,15 @@ if 'fallback-nosave' in expect:
     if any(n.endswith('.sav') for n in names) or 'Player.log' not in names or len(kept) > 24 << 20: problems.append('the zip for GitHub: %s, %d bytes' % (names, len(kept)))
 u = open(url_path, encoding='utf-8').read(); q = urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
 if not u.startswith('https://github.com/tigin-backwards/oni-moono/issues/new?template=crash.yml&'): problems.append('not the crash form')
-if case in ('ok', 'report503'):
+if uploaded_ok:
     if sorted(q) != ['details', 'doing', 'template', 'title', 'zip']: problems.append('fields %s' % sorted(q))
     elif q['zip'] != ["Uploaded privately for Moono's maintainers (crash ID 2026-11-29-1a2b3c4d)"]: problems.append('zip field %s' % q['zip'])
     if '://' in u.split('://', 1)[1] or 'onimaxxing' in u: problems.append('a URL in the issue')
 elif sorted(q) != ['details', 'doing', 'template', 'title']: problems.append('fields %s (a fallback has no zip field)' % sorted(q))
 if 'report' in expect:
-    if len(report) != 1: problems.append('%d reports' % len(report))
+    if len(report) != want('reports', 1): problems.append('%d reports' % len(report))
     else:
-        f = json.loads(body(report[0]))
+        f = json.loads(body(report[-1]))
         if sorted(f) != ['details', 'doing', 'id', 'signature', 'title']: problems.append('report fields %s' % sorted(f))
         elif f['id'] != '2026-11-29-1a2b3c4d' or f['doing'] != 'upload test': problems.append('report id/doing %s %s' % (f['id'], f['doing']))
         elif not f['title'].startswith('Crash: ') or len(f['title']) > 200: problems.append('report title ' + f['title'])
@@ -453,16 +461,18 @@ if 'report' in expect:
         elif len(f['details']) > 8000 or 'nvoglv64.dll+0x1a2b3c' not in f['details'] or not f['details'].startswith(f['title'][7:] + '\n'): problems.append('details %r' % f['details'][:300])
 elif report: problems.append('%d reports, not asked for' % len(report))
 if case == 'hang' and took > 12000: problems.append('gave up after %d ms' % took)
-print('; '.join(problems) if problems else 'ok %s%s in %d ms' % ('%d bytes uploaded' % len(uploaded) if uploaded else 'nothing uploaded', ', fallback' if case not in ('ok', 'report503') else '', took))
+print('; '.join(problems) if problems else 'ok %s%s in %d ms' % ('%d bytes uploaded' % len(uploaded) if uploaded else 'nothing uploaded', '' if uploaded_ok else ', fallback', took))
 PY
 }
-# upload_cases RENDER WDIR DIR SEP: the render's --upload against each of the stub's answers, WDIR
+# upload_cases RENDER WDIR DIR SEP: the render's clicks (--upload: Report on GitHub, --send: Send
+# without a GitHub account; Report's alone unless given) against each of the stub's answers, WDIR
 # as the player names the folder (SEP its separator), DIR as this script reads it. Each: start's
 # JSON, a PUT of the zip's exact bytes to the URL start gave (as it is), Content-Type and
 # Content-Length, finish with the ID, no Origin; on success the issue's zip field names the ID (no
 # URL), on anything else the link has no zip field and the zip is left for GitHub, without the save
-# when it is over 25 MB with it. Then the report without a GitHub account, the saves, the
-# refusals (no render sends anywhere else) and the states drawn.
+# when it is over 25 MB with it. Then the report without a GitHub account (alone, after Report
+# and before it, its failures and retries), the saves, the refusals (no render sends anywhere
+# else) and the states drawn.
 upload_cases() {
     local r=$1 w=$2 dir=$3 sep=$4 c start took before verdict out
     stub_up
@@ -472,15 +482,16 @@ upload_cases() {
     # (the render's stdout) in $out.
     one() {
         local c=$1 tag=$2; shift 2
-        local args=() expects=()
+        local args=() expects=() clicks=(--upload) a
         while [ $# -gt 0 ] && [ "$1" != -- ]; do args+=("$1"); shift; done
         [ $# -gt 0 ] && shift
         expects=("$@")
+        for a in "${args[@]}"; do [ "$a" = --upload ] || [ "$a" = --send ] && clicks=(); done
         rm -f "$dir/up-$tag.zip"
         start=$(date +%s%N)
         out=$(ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
             $r "$w${sep}up-$tag.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$tag.zip" --log "$w${sep}up-in${sep}Player.log" \
-            --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" --upload --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") \
+            --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" "${clicks[@]}" --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") \
             || { fail "${platform:-windows} crash upload $tag: the render failed"; return; }
         took=$(( ($(date +%s%N) - start) / 1000000 ))
         png_check "upload $tag, dark" "$dir/up-$tag.png" 440 100C0A 191512 1D1A17
@@ -499,12 +510,29 @@ upload_cases() {
     one ok ok-notsave --save "$w${sep}up-in${sep}not-a-save.sav" -- nosave
     # Before the main menu: no game build, sent as null.
     one ok ok-nobuild --game-build none -- nosave gamebuild=null
-    # The report without a GitHub account, after the upload: the fields, the signature from the
-    # log's record; a 503 says it didn't go through.
-    one ok ok-report --send -- nosave "report=0xC0000005 nvoglv64.dll+0x1a2b3c"
+    # The report without a GitHub account: the fields, the signature from the log's record. After
+    # Report's upload it reuses the crash ID; a 503 says it didn't go through.
+    local sig="report=0xC0000005 nvoglv64.dll+0x1a2b3c"
+    one ok ok-report --upload --send -- nosave "$sig"
     [[ "$out" == *"crash report: sent, issue 12"* ]] && pass "${platform:-windows} crash report: sent" || fail "${platform:-windows} crash report: $out"
-    one report503 report503 --send -- nosave "report=0xC0000005 nvoglv64.dll+0x1a2b3c"
+    one report503 report503 --upload --send -- nosave "$sig"
     [[ "$out" == *"crash report: failed (crash-report: HTTP 503)"* ]] && pass "${platform:-windows} crash report: a 503 shows as not sent" || fail "${platform:-windows} crash report 503: $out"
+    # On its own: the upload, then crash-report; Report after it reuses the crash ID (no second
+    # upload). An upload that fails sends no report; a retry uploads again, or after a failed
+    # report sends the report alone; Report after a failed send uploads again.
+    one ok ok-send --send -- nosave uploaded "$sig"
+    [[ "$out" == *"crash report: sent, issue 12"* ]] && pass "${platform:-windows} crash send: the upload and the report" || fail "${platform:-windows} crash send: $out"
+    one ok ok-sendreport --send --upload -- nosave uploaded "$sig"
+    [[ "$out" == *"crash upload: reused, crash ID 2026-11-29-1a2b3c4d"* ]] && pass "${platform:-windows} crash send: Report after it reuses the crash ID" || fail "${platform:-windows} crash send, then Report: $out"
+    one put403 put403-send --send -- nosave
+    [[ "$out" == *"crash report: failed (upload: PUT: HTTP 403)"* ]] && pass "${platform:-windows} crash send: a failed upload sends no report" || fail "${platform:-windows} crash send put403: $out"
+    one put403once put403once-send --send --send -- nosave uploaded starts=2 puts=2 finishes=1 "$sig"
+    [[ "$out" == *"crash report: failed (upload: PUT: HTTP 403)"*"crash report: sent, issue 12"* ]] && pass "${platform:-windows} crash send: a retry uploads again" || fail "${platform:-windows} crash send retry: $out"
+    one report503once report503once-send --send --send -- nosave uploaded reports=2 "$sig"
+    [[ "$out" == *"crash report: failed (crash-report: HTTP 503)"*"crash report: sent, issue 12"* ]] && pass "${platform:-windows} crash send: a retry after the report failed sends the report alone" \
+        || fail "${platform:-windows} crash send report retry: $out"
+    one put403once put403once-report --send --upload -- nosave uploaded starts=2 puts=2 finishes=1
+    [[ "$out" == *"crash upload: uploaded, crash ID"* ]] && pass "${platform:-windows} crash send: Report after a failed send uploads again" || fail "${platform:-windows} crash send failed, then Report: $out"
     # Refusals: a render sends to this machine only, and never with the upload off.
     before=$(stub_requests)
     ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL='' $r "$w${sep}up-none.png" --zip "$w${sep}up-none.zip" --log "$w${sep}up-in${sep}Player.log" --upload \
@@ -521,8 +549,8 @@ upload_cases() {
     $r "$w${sep}up-plainbig.png" --zip "$w${sep}up-plainbig.zip" --log "$w${sep}up-in${sep}Player.log" --save "$w${sep}up-in${sep}Kolonie Größe.sav" \
         && python3 -I -c "import sys, zipfile; sys.exit(zipfile.ZipFile(sys.argv[1]).namelist() != ['Player.log'])" "$dir/up-plainbig.zip" \
         && pass "${platform:-windows} crash window zip: no save over 25 MB, without an upload" || fail "${platform:-windows} crash window zip: a save over 25 MB without an upload"
-    # The upload's states, drawn (Uploading…, the crash ID, the failure line over the zip), and
-    # the report's (Sending…, Sent, the failure).
+    # Report's upload's states, drawn (Uploading…, uploaded with no zip shown, the failure line
+    # over the zip), and Send's (Sending…, Sent, the failure).
     local state theme
     for state in uploading uploaded failed; do
         for theme in light dark; do
@@ -540,7 +568,9 @@ upload_cases() {
 # Xvfb (no window manager, so the keys reach the window under the pointer, the screen's centre,
 # where it opens): a crash with the window on, a note typed, Enter (Report on GitHub: the zip, its
 # copy in Downloads, the link opened, recorded through ONI_MOONO_CRASH_OPEN), Esc (the watcher
-# ends with the game's status).
+# ends with the game's status). Then again as a release (ONI_MOONO_CRASH_UPLOAD_VERSION, with the
+# stub): Tab to Send without a GitHub account and Space (the upload and the report), Tab to
+# Report and Enter (the issue with the crash ID, no second upload, no zip in Downloads).
 # The crash window's languages besides English and Chinese (crash_window.c's cw_strings), each
 # rendered on both platforms.
 crash_languages="ko ru de pt ja fr es"
@@ -607,6 +637,43 @@ linux_crash_window() {
     [ -n "$zip" ] && cmp -s "$zip" "$lstage/home/Downloads/$(basename "$zip")" && pass "linux crash window live: a copy in Downloads" || fail "linux crash window live: no copy in Downloads"
     expect "linux crash window live: the issue opened" "$lstage/opened.txt" '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window$'
     [ "$(stub_requests)" = "$sent" ] && pass "linux crash window live: no upload from a commit build" || fail "linux crash window live: a commit build uploaded"
+    [ -n "${stub_port:-}" ] || return
+    mkdir -p "$lstage/home2/Downloads" "$lstage/live2"
+    Xvfb "$display" -screen 0 1280x800x24 -fbdir "$lstage/fb" -nolisten tcp > /dev/null 2>&1 & xpid=$!
+    sleep 1
+    status=0 shown=no
+    DISPLAY="$display" HOME="$lstage/home2" ONI_MOONO_CRASH_DIALOG=on ONI_MOONO_CRASH_OPEN="$lstage/opened2.txt" \
+        ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:$stub_port/linux/ok-live/api/moono" ONI_MOONO_CRASH_UPLOAD_VERSION=v2026.11.06.01 \
+        ONI_MOONO_TEST_SAVE="$lstage/up-in/Moo Colony (2).sav" \
+        "$player" --game "$game" --run-home "$lstage/live2" --log "$lstage/live2/Player.log" --headless --frames 300 --game-tweak none --splash none \
+        --test-native-crash main > /dev/null 2>&1 < /dev/null & gpid=$!
+    for _ in $(seq 150); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; done
+    [ "$shown" = yes ] && pass "linux crash window live send: shown" || fail "linux crash window live send: not shown"
+    sleep 0.5
+    # from the note: the dump's box, Close, Report, the link
+    xvfb "$display" keys "text:Checking the crash window" Tab Tab Tab Tab space; sleep 2.5
+    # Sending moved the focus to Close: Tab to Report
+    xvfb "$display" keys Tab Return; sleep 1.5
+    xvfb "$display" keys Escape
+    for _ in $(seq 100); do kill -0 $gpid 2> /dev/null || break; sleep 0.1; done
+    kill -0 $gpid 2> /dev/null && { fail "linux crash window live send: Esc did not close it"; kill $gpid; }
+    wait $gpid || status=$?
+    kill $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
+    local verdict; verdict=$(python3 -I - "$stub_dir" <<'PY'
+import json, os, sys
+d = sys.argv[1]
+mine = [r for r in (json.loads(l) for l in open(os.path.join(d, 'requests.jsonl'))) if r['path'].startswith('/linux/ok-live/')]
+kinds = [('PUT' if '/put/' in r['path'] else r['path'].split('?')[0].rsplit('/', 1)[1]) for r in mine]
+if kinds != ['start', 'PUT', 'finish', 'crash-report']: print('requests %s' % kinds); sys.exit()
+f = json.loads(open(os.path.join(d, 'body-%d.bin' % mine[-1]['n']), 'rb').read())
+print('ok' if f['doing'] == 'Checking the crash window' and f['id'] == '2026-11-29-1a2b3c4d' else 'report %s %s' % (f['id'], f['doing']))
+PY
+)
+    [ "$verdict" = ok ] && pass "linux crash window live send: one upload, then the report with the note" || fail "linux crash window live send: $verdict"
+    expect "linux crash window live send: Report after it opens the issue with the crash ID" "$lstage/opened2.txt" \
+        '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window&zip=Uploaded%20privately.*2026-11-29-1a2b3c4d'
+    [ -z "$(ls "$lstage/home2/Downloads")" ] && pass "linux crash window live send: no zip offered after the upload" || fail "linux crash window live send: a zip in Downloads"
+    [ $status -eq 139 ] && pass "linux crash window live send: the watcher ends with the game's 139" || fail "linux crash window live send: exit $status"
 }
 crash_window() {
     local exe="$stage/host/OniMoono.exe"
