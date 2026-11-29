@@ -132,11 +132,11 @@ namespace OniMoono.Tests
         public void AutoKeepsAnOldDiscreteGpuOnOpenGl()
         {
             Assert.Equal(-1, VkContext.Choose([Integrated, Old], "default", false, false, out var reason));
-            Assert.Equal("old (discrete, the GPU gpu option default asks for): Vulkan 1.1.0, 1.3 needed; OpenGL draws on it instead (--renderer vulkan uses Radeon)", reason);
+            Assert.Equal("old (discrete, the GPU gpu option default asks for): Vulkan 1.1.0, 1.3 needed; the next renderer draws on it instead (--renderer vulkan uses Radeon)", reason);
             Assert.Equal(-1, VkContext.Choose([Old, Integrated], "discrete", false, false, out _));
             Assert.Equal(-1, VkContext.Choose([Old, Integrated], "discrete", false, true, out _));
             Assert.Equal(-1, VkContext.Choose([Old], "default", false, false, out reason));
-            Assert.Equal("old (discrete, the GPU gpu option default asks for): Vulkan 1.1.0, 1.3 needed; OpenGL draws on it instead", reason);
+            Assert.Equal("old (discrete, the GPU gpu option default asks for): Vulkan 1.1.0, 1.3 needed; the next renderer draws on it instead", reason);
             // --renderer vulkan and gpu option integrated take the integrated GPU, as before.
             Assert.Equal(0, VkContext.Choose([Integrated, Old], "default", true, false, out _));
             Assert.Equal(0, VkContext.Choose([Integrated, Old], "integrated", false, false, out _));

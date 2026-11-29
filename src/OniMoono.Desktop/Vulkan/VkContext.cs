@@ -178,7 +178,7 @@ namespace OniMoono.Desktop.Vulkan
                 && (!driverOrder || ReferenceEquals(candidates.FirstOrDefault(c => !c.Software), asked)))
             {
                 var other = candidates.FirstOrDefault(c => !ReferenceEquals(c, asked) && c.Missing == null && !c.Software);
-                reason = $"{asked.Name} ({TypeName(asked.Type)}, the GPU gpu option {gpuChoice} asks for): {asked.Missing}; OpenGL draws on it instead"
+                reason = $"{asked.Name} ({TypeName(asked.Type)}, the GPU gpu option {gpuChoice} asks for): {asked.Missing}; the next renderer draws on it instead"
                          + (other != null ? $" (--renderer vulkan uses {other.Name})" : "");
                 return -1;
             }
