@@ -243,14 +243,15 @@ When the game closes unexpectedly, a small window says so, with the error from t
   where only Moono's maintainers can open it. It then opens the crash report form on GitHub in
   your browser with the error, the details, your note and the zip's crash ID filled in: submit
   it. The issue names the crash ID, not a link, so the zip stays private.
-- **Send without a GitHub account**, under the uploaded zip, files the report for you instead:
-  the error, the crash's lines from the log and your note go to a private issue for Moono's
-  maintainers.
+- **Send without a GitHub account**, under Report, files the report for you instead: the same
+  zip is uploaded, and the error, the crash's lines from the log and your note go to a private
+  issue for Moono's maintainers. No browser opens.
 - **If the upload doesn't work** (no connection, or the site is busy), the window says so and
   the form opens without the ID: drag the zip from the window into the form's "Crash zip" box,
   then submit it. GitHub takes files up to 25 MB, so a save that doesn't fit is left out of that
   zip. Builds that are no release don't upload.
-- **Privacy.** Nothing leaves your computer before you click **Report on GitHub**. The upload
+- **Privacy.** Nothing leaves your computer before you click **Report on GitHub** or **Send
+  without a GitHub account**. The upload
   holds `Player.log`, the dump if ticked and the save, nothing else.
   `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off: the zip is then only offered to drag in.
 - **The dump** can hold bits of what the game had in memory. Untick it to leave it out.

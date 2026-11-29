@@ -4704,9 +4704,16 @@ has:
   installed memory, the session's length, the enabled mods, the files.
 - A box for what the player was doing.
 - A check box to include the dump (its size; left out when there is none, greyed over 96 MB).
-- **Close** and **Report on GitHub**.
+- **Close** and **Report on GitHub**, and under Report a smaller text button, **Send without a
+  GitHub account** (shown whenever there can be an upload).
 
-Reporting:
+Reporting. Nothing is sent before the player picks one of the two:
+
+- **Report on GitHub** packs and uploads the zip (1, 2) and opens the issue form (3, 4).
+- **Send without a GitHub account** packs and uploads the zip the same way, then files the issue
+  through onimaxxing (5), with no browser.
+- One upload serves both: after either choice, the other reuses its crash ID. While one runs,
+  the other is greyed.
 
 1. It packs `Player.log` (a log over 32 MB keeps its first 4 and last 28 MB, with a line
    between), the dump if ticked and the save into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the
@@ -4736,8 +4743,8 @@ Reporting:
 
    The endpoint keeps the zip as one asset of the month's release `crashes-YYYY-MM` in the
    private `tigin-backwards/oni-moono-crashes`, or in parts (`<name>.001`, `.002`, ...) above
-   95 MiB. Meanwhile the button reads "Uploading…" and is greyed; the window stays responsive and
-   Close works (the upload runs on a thread of its own, polled every 100 ms on Windows, at each
+   95 MiB. Meanwhile Report reads "Uploading…" (for Send, the link reads "Sending…") and is
+   greyed; the window stays responsive and Close works (the upload runs on a thread of its own, polled every 100 ms on Windows, at each
    pass of the event loop on Linux). The bounds, by the zip's size:
    - 10 s to connect, for each request;
    - start and crash-report: 30 s;
@@ -4757,18 +4764,19 @@ Reporting:
    and `doing` (the note). After an upload, also `zip`: "Uploaded privately for Moono's
    maintainers (crash ID <id>)", never a URL. The link stays under 7,500 characters; a long note
    is cut with "…".
-4. Uploaded: the zip's chip says so, with the crash ID (its border solid: nothing to drag), and
-   the player submits the issue. Not uploaded (any status but 200 from any of the three, an
-   answer that isn't what it should be, a network or TLS failure, the time bound): the flow is
-   the one without the upload. A line says the upload didn't work, the form's `zip` field is left
-   empty (it is required, so GitHub takes no report without the zip), and the zip shows as a
-   chip to drag into it (a shell data object, as Explorer drags a file; clicking it shows it in
-   Explorer). Linux has no drag: see below.
-5. Uploaded, a smaller text button under the chip, **Send without a GitHub account**, files the
-   issue through onimaxxing instead: `POST crash-report` with `{"id", "title", "details",
-   "doing", "signature"}`, within the hour after finish. It reads "Sending…", then "Sent ✓", or
-   that it didn't work, and then takes another click (a 503 frees the ID). The fields, cut to
-   the endpoint's caps (counted in UTF-16 units as it counts them; CR dropped):
+4. Uploaded: no zip is shown, and the player submits the issue. Report's upload not done (any
+   status but 200 from any of the three, an answer that isn't what it should be, a network or
+   TLS failure, the time bound): the manual flow, as with no upload at all (a build that is no
+   release, `ONI_MOONO_CRASH_UPLOAD=off`). A line says the upload didn't work, the form's `zip`
+   field is left empty (it is required, so GitHub takes no report without the zip), and the zip
+   shows as a chip to drag into it (a shell data object, as Explorer drags a file; clicking it
+   shows it in Explorer). Linux has no drag: see below. The zip shows only in this manual flow.
+5. **Send without a GitHub account** uploads the zip when there is no upload yet (after a failed
+   Report, the zip shown as it is), then posts `crash-report` with `{"id", "title", "details",
+   "doing", "signature"}`, within the hour after finish. The link reads "Sending…" through
+   both, then "Sent ✓", or that it didn't work: then it takes another click, which uploads
+   again when the upload failed and else sends the report alone (a 503 frees the ID). The
+   fields, cut to the endpoint's caps (counted in UTF-16 units as it counts them; CR dropped):
    - `title` (200): the form's title, `Crash: <error>`.
    - `details` (8,000): the error line, the English details, then the crash record's lines from
      the log's last 256 KB (`[engine] native crash…`, without `[engine] `: the fault, the native
@@ -4780,7 +4788,7 @@ Reporting:
      Type.Method(args)`); else the error line. The endpoint opens an issue per signature and
      counts repeats on it.
 
-Before the click nothing is sent. The zip goes to onimaxxing.com, which keeps it where only
+Before a click nothing is sent. The zip goes to onimaxxing.com, which keeps it where only
 Moono's maintainers can open it; the window shows no line about it. The player submits the
 issue, sends it without an account, or neither.
 
@@ -4841,7 +4849,8 @@ How it is drawn on Windows (Linux: "The Linux crash window", below):
 - **Controls** are standard ones (buttons, a check box, an edit box, through comctl32 v6 in an
   activation context of its own, so the process's manifest is unchanged), each painting its
   part of the drawing. So Tab, Enter (Report on GitHub), Esc and screen readers work as in any
-  dialog.
+  dialog. Tab goes Close, Report, then the Send link; a button greyed while a choice runs
+  passes the focus to Close.
 - **Selectable text.** The error line and the details are read-only rich edit controls over
   their drawn text, in the same fonts, colours and line spacing, so they can be selected and
   copied with the mouse or the keyboard and read by screen readers (rich edit also picks a font
@@ -4887,18 +4896,22 @@ The upload's tests never reach onimaxxing:
 - `ONI_MOONO_CRASH_UPLOAD_URL=URL` stands in for the API's root (`.../api/moono`), taken only
   as `http://127.0.0.1[:PORT]/...` or `http://localhost[:PORT]/...` (any other value turns the
   upload off); start's PUT URL must then be such a local one too.
-  `ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS` (1 to 60) bounds each request, with it only.
+  With it only, `ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS` (1 to 60) bounds each request and
+  `ONI_MOONO_CRASH_UPLOAD_VERSION` stands in for the release (the live Linux test's commit
+  build).
   `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off for players and tests alike, and
   `check-native-crash.sh` sets it for everything it runs.
 - `--crash-dialog-render ... --zip OUT.zip --log FILE [--save FILE] [--game-build none]
-  --upload [--send] --url OUT.txt` uploads the zip (and with `--send` posts crash-report) and
-  writes the link the window would open; it refuses (exit 2) unless the URL is such a local one.
-  Without `--upload`, `--zip` writes the zip for GitHub.
+  [--upload|--send]... --url OUT.txt` clicks the two choices in the order given, each waited
+  for: `--upload` as Report (its upload, or the crash ID of the one before), `--send` as the
+  link (the upload when there is none yet, then crash-report). It writes the link Report
+  would open, and refuses (exit 2) unless the URL is such a local one. Without a click, `--zip`
+  writes the zip for GitHub.
 - `ONI_MOONO_TEST_SAVE=FILE` gives a `--test-native-crash` run that save, as SaveLoader would.
 - `check-native-crash.sh` runs a stub of the endpoints on 127.0.0.1 (Windows reaches it through
   WSL's localhost forwarding). The test URL's path picks its answers: all 200; start 413, 503,
   HTML or silence; a PUT URL off this machine; the PUT 403; finish 400 or a name not the ID's;
-  crash-report 503. For each, on both platforms:
+  crash-report 503; the PUT or crash-report failing once, then not. For each, on both platforms:
   - start's JSON (the size, the release, the build or `null`);
   - the PUT to the URL start gave, as it is, with the zip's exact bytes, Content-Type and
     Content-Length; finish with the ID; nothing after a failed step;
@@ -4909,7 +4922,11 @@ The upload's tests never reach onimaxxing:
   The saves: a small one in the uploaded zip by its own name; a 26 MB one whose name isn't ASCII
   as `save.sav` (stored), and after a failed upload the zip for GitHub without it; a file that is
   no save left out; without an upload the small one in the zip and the large one not.
-  crash-report's fields after an upload (the signature from the log's record) and its 503. Then
+  crash-report's fields after an upload (the signature from the log's record) and its 503.
+  Send on its own (the upload, then the report), Report after it (no second upload), a failed
+  upload (no report), the retries (the upload again, or the report alone) and Report after a
+  failed send. Live on Linux, a second crash as a release sends through the link, then reports
+  with the same crash ID. Then
   that a render without the local URL, with one off this machine, or with the upload off sends
   nothing, and the states drawn.
 
@@ -4933,8 +4950,8 @@ fallback finds them by the text's locale. The
   selection in the error line and the details (drag, double and triple click, Shift+arrows,
   Ctrl+A, Ctrl+C); the note's own editing (caret, selection, Ctrl+X, Ctrl+V, Ctrl+Enter for a
   new line, input methods through SDL's text input).
-- **The zip.** Uploaded as on Windows when the system has libcurl. When it isn't, no drag and
-  drop: after reporting, **Show in folder** (the file manager's
+- **The zip.** Uploaded as on Windows when the system has libcurl. When Report's upload isn't
+  done, no drag and drop: after reporting, **Show in folder** (the file manager's
   `FileManager1.ShowItems`, else the folder through `xdg-open`) and **Copy path**, and a copy of
   the zip in Downloads (`xdg-user-dirs`), where a browser's file picker looks first. The issue
   opens through `steam-runtime-urlopen` inside Steam's container, else `xdg-open`, with the
