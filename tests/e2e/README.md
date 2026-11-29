@@ -301,6 +301,7 @@ paths from a `ui.find` or `ui_dump` of a run, not from guesses.
 - expect: {duplicants: 3, buildings: {Bed: 1}, pending_construction: 0, rooms: {Latrine: 1}}
 - call: {tool: navigation_control, args: {action: focus_cell, x: 140, y: 207}}   # any OniMcp tool
 - save: early-base                               # saved; --bless copies it into fixtures/
+- load: early-base                               # loads that save again (E2eDriver)
 ```
 
 `expect` and `until` take `buildings: {Prefab: N}`, `blueprints: {Prefab: N}` (unfinished
@@ -309,6 +310,10 @@ number, or `">=N"`, `"<=N"`, `">N"`, `"<N"`.
 
 `save` copies the save into the run's evidence once it is on disk whole: with background-save,
 ours finishes writing it after OniMcp has answered.
+
+`load` loads a save an earlier `save` step of the spec made, through OniMcp as the fixture is
+loaded, and waits until `Game.Instance` is a new object and the colony has its Duplicants. It
+then pauses the game and closes the load's dialogs, as after the fixture's load.
 
 `build` places a blueprint through OniMcp's viewport map. OniMcp would also connect a powered
 building to a power source with wire blueprints and dig orders of its own choosing; the runner

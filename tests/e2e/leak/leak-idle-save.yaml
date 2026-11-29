@@ -1,0 +1,24 @@
+# Leak windows (idle and saves): a mid-game colony warmed up for 180 game seconds at speed 3, then
+# windows of one trigger each, with LeakProbeTestMod's census (every live Unity object by type,
+# the managed heap after a full collection) at each window's ends. Not a check: run it with
+# `--player original` and `--player ours` and compare the two with scripts/leak-report.py
+# (its header says how the windows are compared).
+from: 2minnow
+test_mods: [LeakProbeTestMod]
+env: {ONI_OBJECT_DESTROYED: "1"}
+allowed_signatures: ['.*']
+steps:
+  # warm-up
+  - run: {seconds: 180}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w0", true)': {save_as: w0}}
+  # window: idle at speed 3 for 150 game seconds
+  - run: {seconds: 150}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w1-idle", true)': {save_as: w1_idle}}
+  # window: 3 saves, 40 game seconds apart
+  - save: leak-save-1
+  - run: {seconds: 40}
+  - save: leak-save-2
+  - run: {seconds: 40}
+  - save: leak-save-3
+  - run: {seconds: 40}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w2-saves", true)': {save_as: w2_saves}}

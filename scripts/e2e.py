@@ -203,6 +203,7 @@ TEST_MODS = (
     'FrozenImpactorTestMod',
     'PatchTypesTestMod',
     'SlotWrapTestMod',
+    'LeakProbeTestMod',
 )
 # `blocked_plugins`: how a plugin of the run's copy of the install is blocked (blocked_install).
 # `stray_plugins`: paths under Plugins added to that copy, `DIR/` an empty folder, else an empty
@@ -229,6 +230,7 @@ MANAGEMENT_ACTIONS = {
 }
 # Steps that talk to E2eDriver (a spec with any of them needs it installed).
 DRIVER_STEPS = {
+    'load',
     'click',
     'toggle',
     'dropdown',
@@ -344,6 +346,8 @@ def check_step(where, kind, value, in_setup):
         need(isinstance(value, dict) and value.get('tool'), 'call takes {tool, args}')
     elif kind == 'save':
         need(isinstance(value, str) and value, 'save takes a name')
+    elif kind == 'load':
+        need(isinstance(value, str) and value, 'load takes the name of an earlier save step')
     elif kind == 'shot':
         need(isinstance(value, str) or (isinstance(value, dict) and value.get('name')), 'shot takes NAME or {name, crop, mask, pointer, threshold, specks}')
         if isinstance(value, dict):
@@ -2451,7 +2455,9 @@ class Driver:
         return tuple(result['xy']) if result.get('valid') else None
 
     def state(self, expr):
-        return self.request('state.get', expr=expr)['value']
+        # A census read (LeakProbeTestMod) collects fully and walks every object: seconds on a
+        # large colony in the original.
+        return self.request('state.get', timeout=max(self.timeout, 300), expr=expr)['value']
 
     def each(self, expr, members):
         """EXPR's items, each a list of its MEMBERS' values (state.each), in one request."""
@@ -4447,6 +4453,7 @@ class Run:
         self.mcp = Mcp(lane.mcp_port)
         self.driver = self.input = None
         self.saves, self.values, self.saved, self.evidence = [], [], {}, {'ui_dump': [], 'shot': [], 'world_shot': []}
+        self.save_paths = {}  # a save step's name: its file, for `load`
         self.original_values = original_values or {}
         self.player = None
 
@@ -4588,6 +4595,37 @@ class Run:
             return value if isinstance(value, int) and not isinstance(value, bool) else None
         return None
 
+    def reload(self, name):
+        """`load: NAME`: loads the save an earlier `save: NAME` step made, as the game's Load does,
+        and waits as for the fixture: until Game.Instance is a new object and the colony has its
+        Duplicants. Then it pauses and closes the load's dialogs."""
+        path = self.save_paths.get(name)
+        if not path:
+            raise SpecFailure(f'load {name}: no save step of that name before it')
+        driver = self.need_driver()
+        before = (driver.state('Game.Instance') or {}).get('id')
+        started = self.mcp.call('game_control', domain='launch', action='start', path=path, forceLoad=True, resume=False, confirm=True)
+        if not (isinstance(started, dict) and started.get('started')):
+            raise SpecFailure(f'load {name}: OniMcp did not start the load: {json.dumps(started)[:400]}')
+        deadline = time.time() + 900
+        while True:
+            time.sleep(2)
+            if not self.player.alive():
+                raise SpecFailure(f'load {name}: the player exited while loading')
+            # Answered on the main thread: after the load's long frames.
+            game = driver.state('Game.Instance')
+            if isinstance(game, dict) and game.get('id') not in (None, before):
+                try:
+                    status = self.mcp.read('oni://colony/status')
+                except (urllib.error.URLError, ConnectionError, TimeoutError, SpecFailure):
+                    status = {}
+                if isinstance(status, dict) and status.get('duplicantCount', 0) > 0:
+                    break
+            if time.time() > deadline:
+                raise SpecFailure(f'load {name}: not loaded within 15 minutes')
+        self.mcp.call('game_control', domain='speed', action='pause', confirm=True)
+        self.dismiss_load_dialogs()
+
     def dismiss_load_dialogs(self):
         for _ in range(5):
             headers = [e for title in self.LOAD_DIALOGS for e in self.driver.find(text=title)]
@@ -4684,6 +4722,9 @@ class Run:
                 raise SpecFailure(f'save {value}: the colony preview {preview_path(path)} was not written after 120 s')
             shutil.copy(path, os.path.join(self.out, value + '.sav'))
             self.saves.append(value)
+            self.save_paths[value] = path
+        elif kind == 'load':
+            self.reload(value)
         elif kind == 'shot':
             self.shot(value if isinstance(value, dict) else {'name': value})
         elif kind == 'world_shot':

@@ -1,0 +1,122 @@
+# Leak windows (overlays and screens): a mid-game colony warmed up for 180 game seconds at speed 3, then
+# windows of one trigger each, with LeakProbeTestMod's census (every live Unity object by type,
+# the managed heap after a full collection) at each window's ends. Not a check: run it with
+# `--player original` and `--player ours` and compare the two with scripts/leak-report.py
+# (its header says how the windows are compared).
+from: 2minnow
+test_mods: [LeakProbeTestMod]
+env: {ONI_OBJECT_DESTROYED: "1"}
+allowed_signatures: ['.*']
+steps:
+  # warm-up
+  - run: {seconds: 180}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w0", true)': {save_as: w0}}
+  # window: every overlay, 2 round(s), 4 game seconds each
+  - key: {code: F1}
+  - run: {seconds: 4}
+  - key: {code: F2}
+  - run: {seconds: 4}
+  - key: {code: F3}
+  - run: {seconds: 4}
+  - key: {code: F4}
+  - run: {seconds: 4}
+  - key: {code: F5}
+  - run: {seconds: 4}
+  - key: {code: F6}
+  - run: {seconds: 4}
+  - key: {code: F7}
+  - run: {seconds: 4}
+  - key: {code: F8}
+  - run: {seconds: 4}
+  - key: {code: F9}
+  - run: {seconds: 4}
+  - key: {code: F10}
+  - run: {seconds: 4}
+  - key: {code: F11}
+  - run: {seconds: 4}
+  - key: {code: Shift+F1}
+  - run: {seconds: 4}
+  - key: {code: Shift+F2}
+  - run: {seconds: 4}
+  - key: {code: Shift+F3}
+  - run: {seconds: 4}
+  - key: {code: Shift+F4}
+  - run: {seconds: 4}
+  - key: {code: Shift+F4}
+  - key: {code: F1}
+  - run: {seconds: 4}
+  - key: {code: F2}
+  - run: {seconds: 4}
+  - key: {code: F3}
+  - run: {seconds: 4}
+  - key: {code: F4}
+  - run: {seconds: 4}
+  - key: {code: F5}
+  - run: {seconds: 4}
+  - key: {code: F6}
+  - run: {seconds: 4}
+  - key: {code: F7}
+  - run: {seconds: 4}
+  - key: {code: F8}
+  - run: {seconds: 4}
+  - key: {code: F9}
+  - run: {seconds: 4}
+  - key: {code: F10}
+  - run: {seconds: 4}
+  - key: {code: F11}
+  - run: {seconds: 4}
+  - key: {code: Shift+F1}
+  - run: {seconds: 4}
+  - key: {code: Shift+F2}
+  - run: {seconds: 4}
+  - key: {code: Shift+F3}
+  - run: {seconds: 4}
+  - key: {code: Shift+F4}
+  - run: {seconds: 4}
+  - key: {code: Shift+F4}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w1-overlays", true)': {save_as: w1_overlays}}
+  # window: the big screens opened and closed, 2 round(s), 5 game seconds open each
+  - open: {management: vitals}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: consumables}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: priorities}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: report}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: research}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: skills}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: starmap}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: vitals}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: consumables}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: priorities}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: report}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: research}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: skills}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - open: {management: starmap}
+  - run: {seconds: 5}
+  - key: {code: Escape}
+  - run: {seconds: 50}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w2-screens", true)': {save_as: w2_screens}}
