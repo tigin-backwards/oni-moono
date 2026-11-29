@@ -1,0 +1,27 @@
+# partitioner-slot-quarantine.yaml with the tweak off: ours then wraps the version as the original
+# does (#134). Ours only (`--player ours`).
+#
+# Our test mod (tools/SlotWrapTestMod) forces the scene partitioner's version wrap within one
+# scan: in one frame it adds an entry to the fetch-chore layer and frees it (the stale handle
+# stays listed in its node until the next Sim1000ms), then adds and frees a solid-changed entry
+# there 512 times, as falling debris does. The game hands the freed slot straight back each time,
+# so the 256th add's handle equals the stale one, and a lookup of it and a gather of the
+# fetch-chore layer find the new entry. With the tweak the freed slots wait for the next scan and
+# no add matches; here it is off, so the add must match, as in the original. The mod sets
+# `Failed` when the player does otherwise, or when the stale copy is still listed two scans later.
+from: early-base
+test_mods: [SlotWrapTestMod]
+game_tweaks: [-partitioner-slot-quarantine]
+steps:
+  - wait_state: {state: {"type:SlotWrapTestMod.Driver::Ready": true}, seconds: 120}
+  - run: {seconds: 5}
+  - wait_state: {state: {"type:SlotWrapTestMod.Driver::Done": true}, seconds: 60}
+  - expect_state:
+      "type:SlotWrapTestMod.Driver::Failed": false
+      "type:SlotWrapTestMod.Driver::StaleListedBefore": true
+      "type:SlotWrapTestMod.Driver::StaleGone": true
+      "type:SlotWrapTestMod.Driver::Quarantine": false
+      "type:SlotWrapTestMod.Driver::Aliased": true
+      "type:SlotWrapTestMod.Driver::WrappedAt": {save_as: wrapped_at}
+      "type:SlotWrapTestMod.Driver::SlotReuses": {save_as: slot_reuses}
+      "type:SlotWrapTestMod.Driver::GatheredAlias": {save_as: gathered_alias}

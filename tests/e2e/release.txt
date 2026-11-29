@@ -55,6 +55,7 @@ update-badge-states ours            # 45
 fix-sound-piles ours                # 39: the bug-fix tweak (#51)
 fix-timelapse-snapshots ours        # the bug-fix tweak
 fix-table-scroll ours               # the bug-fix tweak: table columns kept where scrolled
+partitioner-slot-quarantine ours    # the bug-fix tweak: no partitioner handle aliased within a scan (#134)
 issue-52-fast-track-no-tiering ours # est 37 (Fast Track gated on u60's run home)
 mod-overlaps-en ours                # 35
 mod-overlaps-zh ours                # 29

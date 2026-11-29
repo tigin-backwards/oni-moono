@@ -115,10 +115,15 @@ namespace OniMoono.Tests
             readonly Dictionary<int, List<int>> removed = new();
             readonly bool carry;
             int carried;
+            // partitioner-slot-quarantine: freed slots held until a sweep has passed (null: off).
+            public readonly SlotQuarantine<int> Held;
+            /// Adds whose new handle was still listed in a node: a stale copy naming the new owner.
+            public int Aliases;
             readonly List<(int Place, int Handle)> dropping = new();
 
-            public World(int nodes, bool carry)
+            public World(int nodes, bool carry, bool quarantine = false, int cap = SlotQuarantine<int>.DefaultCap)
             {
+                if (quarantine) Held = new SlotQuarantine<int>(cap);
                 Game = new Node[nodes];
                 Ours = new Node[nodes];
                 for (int i = 0; i < nodes; i++) { Game[i] = new Node(); Ours[i] = new Node(); }
@@ -132,6 +137,7 @@ namespace OniMoono.Tests
             {
                 int slot = free.Count > 0 ? free.Pop() : Push();
                 int h = slot | versions[slot] << 24;
+                foreach (var node in Game) if (node.Place.ContainsKey(h)) { Aliases++; break; }
                 live[slot] = nodes;
                 foreach (var n in nodes) { dirty[n] = true; Game[n].Add(h); Ours[n].Add(h); }
                 return h;
@@ -150,7 +156,8 @@ namespace OniMoono.Tests
                 }
                 live.Remove(slot);
                 versions[slot]++;
-                free.Push(slot);
+                if (Held != null) Held.Hold(slot, free);
+                else free.Push(slot);
             }
 
             public void Move(int h, params int[] nodes)
@@ -174,8 +181,11 @@ namespace OniMoono.Tests
                     if (freed(node.List[i])) node.Remove(node.List[i]);
             }
 
+            public int Slots => versions.Count;
+
             public void Sweep()
             {
+                Held?.SweepStarting();
                 for (int n = 0; n < dirty.Length; n++)
                 {
                     if (!dirty[n]) continue;
@@ -187,6 +197,7 @@ namespace OniMoono.Tests
                 foreach (var n in new List<int>(removed.Keys))
                     if (PartitionerWalkCore.KeepListed(Ours[n].Place, removed[n]) == 0) removed.Remove(n);
                 carried = removed.Count;
+                Held?.SweepDone(free);
             }
 
             public void Walk(int n)
@@ -300,6 +311,166 @@ namespace OniMoono.Tests
             world.AssertSame();
             for (int n = 0; n < nodes; n++) Assert.Empty(world.Ours[n].List);
             Assert.Equal(0, world.Records);
+        }
+
+        /// partitioner-slot-quarantine: the same churn as above (a FetchChore's handle freed in
+        /// its node, its slot's next owners added and freed 512 times before a scan) never hands
+        /// the chore's slot out again before the scan, so no new handle equals the stale copy,
+        /// and the scan drops it; afterwards the slot is reused. With the cleanup tweaks' records
+        /// kept past a scan or not, as they make no difference then.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void QuarantineKeepsAFreedSlotUntilTheScan(bool carry)
+        {
+            var world = new World(3, carry, quarantine: true);
+            int other = world.Add(0);
+            int chore = world.Add(0);
+            world.Sweep();
+            world.Free(chore);
+            for (int i = 0; i < 512; i++)
+            {
+                int faller = world.Add(1);
+                Assert.NotEqual(chore & 0xFFFFFF, faller & 0xFFFFFF);
+                world.Free(faller);
+            }
+            Assert.Equal(0, world.Aliases);
+            Assert.Contains(chore, world.Game[0].List);
+            world.Sweep();
+            Assert.Equal(new List<int> { other }, world.Game[0].List);
+            world.AssertSame();
+            Assert.Equal(0, world.Records);
+            // The 513 slots freed before the scan (each faller got a new one) are free again, the
+            // last freed on top: the last faller's first, the chore's at the bottom.
+            Assert.Equal(0, world.Held.Count);
+            int next = world.Add(1);
+            Assert.NotEqual(chore & 0xFFFFFF, next & 0xFFFFFF);
+
+            // Without the tweak the same churn wraps the chore's version (the bug, #134).
+            var game = new World(3, carry);
+            game.Add(0);
+            chore = game.Add(0);
+            game.Sweep();
+            game.Free(chore);
+            for (int i = 0; i < 512; i++) game.Free(game.Add(1));
+            Assert.True(game.Aliases >= 1);
+        }
+
+        /// A slot freed while a scan runs waits for the next one; the slots freed before it go
+        /// back in the order they were freed (the last on top, as the game pushes them); a scan
+        /// that was skipped lets nothing go; a cleared table drops what is held.
+        [Fact]
+        public void QuarantineGenerations()
+        {
+            var held = new SlotQuarantine<int>();
+            var free = new Stack<int>();
+            held.Hold(1, free);
+            held.Hold(2, free);
+            held.SweepStarting();
+            held.Hold(3, free);
+            Assert.Equal(2, held.SweepDone(free));
+            Assert.Equal(new[] { 2, 1 }, free.ToArray());
+            Assert.Equal(1, held.Count);
+            // Done without a start (the prefix did not run): nothing.
+            Assert.Equal(0, held.SweepDone(free));
+            held.SweepStarting();
+            held.SweepSkipped();
+            Assert.Equal(0, held.SweepDone(free));
+            held.SweepStarting();
+            Assert.Equal(1, held.SweepDone(free));
+            Assert.Equal(new[] { 3, 2, 1 }, free.ToArray());
+            held.Hold(4, free);
+            held.SweepStarting();
+            held.Clear();
+            Assert.Equal(0, held.SweepDone(free));
+            Assert.Equal(0, held.Count);
+            Assert.Equal(3, held.Released);
+        }
+
+        /// Without scans (a paused game, a load) the held slots never pass the cap: at the cap
+        /// they all go back and the table stops growing. Each was freed once since it was handed
+        /// out, so a version moves by one every `cap` frees at most: 10,000 frees with a cap of
+        /// 64 (under 256 × 64) wrap none, and the stale copy of a handle freed first never
+        /// matches a new one.
+        [Fact]
+        public void QuarantineIsBoundedWithoutScans()
+        {
+            var world = new World(2, carry: true, quarantine: true, cap: 64);
+            var keep = new List<int>();
+            for (int i = 0; i < 10; i++) keep.Add(world.Add(0));
+            int chore = world.Add(0);
+            world.Sweep();
+            world.Free(chore);
+            for (int i = 0; i < 10000; i++) world.Free(world.Add(i % 2));
+            Assert.Equal(0, world.Aliases);
+            Assert.Contains(chore, world.Game[0].List);
+            Assert.True(world.Held.Count <= 64);
+            Assert.True(world.Slots <= 11 + 64 + 1, $"{world.Slots} slots");
+            Assert.True(world.Held.Spilled > 0);
+            Assert.True(world.Held.Peak <= 64);
+            world.Sweep();
+            world.AssertSame();
+            Assert.DoesNotContain(chore, world.Game[0].List);
+            foreach (var h in keep) Assert.Contains(h, world.Game[0].List);
+        }
+
+        /// Random adds, frees, moves, scans and walks with the tweak, bursts of one slot's add and
+        /// free included, with the cleanup tweaks' records kept past a scan or not: no add ever
+        /// gets a handle still listed in a node, the tweaks' lists stay the game's, the records
+        /// drain, and the slots held never outnumber the frees since the scan before last.
+        [Theory]
+        [InlineData(1, true)]
+        [InlineData(2, true)]
+        [InlineData(3, false)]
+        [InlineData(4, false)]
+        public void QuarantineThroughRandomChurn(int seed, bool carry)
+        {
+            var random = new Random(seed);
+            const int nodes = 6;
+            var world = new World(nodes, carry, quarantine: true);
+            var handles = new List<int>();
+            int[] Some() { var set = new HashSet<int>(); int k = random.Next(1, 3); while (set.Count < k) set.Add(random.Next(nodes)); return new List<int>(set).ToArray(); }
+            int freesSinceSweep = 0;
+            for (int step = 0; step < 20000; step++)
+            {
+                int op = random.Next(100);
+                if (op < 30 || handles.Count == 0) handles.Add(world.Add(Some()));
+                else if (op < 55)
+                {
+                    int i = random.Next(handles.Count);
+                    world.Free(handles[i]);
+                    handles.RemoveAt(i);
+                    freesSinceSweep++;
+                }
+                else if (op < 65) world.Move(handles[random.Next(handles.Count)], Some());
+                else if (op < 70)
+                {
+                    int n = random.Next(200, 600), h = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        h = world.Add(Some());
+                        if (i < n - 1) { world.Free(h); freesSinceSweep++; }
+                    }
+                    handles.Add(h);
+                }
+                else if (op < 80)
+                {
+                    world.Sweep();
+                    Assert.Equal(0, world.Held.Count);
+                    freesSinceSweep = 0;
+                }
+                else world.Walk(random.Next(nodes));
+                Assert.Equal(freesSinceSweep, world.Held.Count);
+                world.AssertSame();
+            }
+            Assert.Equal(0, world.Aliases);
+            foreach (var h in handles) world.Free(h);
+            world.Free(world.Add(0, 1, 2, 3, 4, 5));
+            world.Sweep();
+            world.AssertSame();
+            for (int n = 0; n < nodes; n++) Assert.Empty(world.Ours[n].List);
+            Assert.Equal(0, world.Records);
+            Assert.Equal(0, world.Aliases);
         }
 
         /// TriggerEventInternal's node bounds as the game writes them (GetNodeExtents, the clamps).

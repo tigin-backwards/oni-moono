@@ -918,6 +918,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
 msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
 msgstr "게임의 버그: 표의 각 행은 스크롤 위치를 다른 행과 맞춥니다. 행을 다시 배치할 때(열이 움직이는 동안 1초쯤마다) 한 행의 열이 처음으로 돌아가고, 게임은 모든 행을 거기로 옮깁니다. 이것은 행을 배치할 때 표의 스크롤 위치를 유지합니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "잔해가 떨어질 때 용무 혼동 방지"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
+msgstr "떨어지는 잔해 더미 때문에 복제체가 물건을 용무로 착각하거나 Moono가 충돌하지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
+msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgstr "게임의 버그: 게임은 제거된 오브젝트의 번호를 다음 새 오브젝트에 곧바로 넘기지만, 목록에서는 옛 번호를 1초에 한 번만 지웁니다. 그 1초 안에 256번 재사용되면(떨어지는 물건마다 한 번씩) 목록에 남은 옛 번호가 새 오브젝트를 가리키게 되어, 용무를 찾는 복제체가 떨어지는 물건을 찾게 됩니다. 이것은 목록에서 지워질 때까지 제거된 번호를 쓰지 않으며, 대신 번호를 수천 개 더 씁니다(100 KB 미만)."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Moono로 플레이할까요?"

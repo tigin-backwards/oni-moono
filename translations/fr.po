@@ -918,6 +918,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
 msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
 msgstr "Un bug du jeu : chaque ligne d'un tableau garde sa position de défilement alignée sur les autres. Quand les lignes sont remises en page (environ chaque seconde pendant que les colonnes bougent), les colonnes d'une ligne reviennent au début et le jeu y ramène toutes les lignes. Cette option garde la position de défilement du tableau quand une ligne est remise en page."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "Plus de tâches confondues quand des débris tombent"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
+msgstr "Les tas de débris qui tombent ne font plus prendre un objet pour une tâche aux Duplicants, ni planter Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
+msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgstr "Un bug du jeu : il donne aussitôt le numéro d'un objet retiré au prochain objet créé, et ses listes n'effacent l'ancien numéro qu'une fois par seconde. Après 256 réutilisations dans cette seconde (chaque objet qui tombe en prend une), un ancien numéro resté dans une liste désigne le nouvel objet, et un Duplicant qui cherche une tâche trouve un objet qui tombe. Cette option laisse un numéro retiré inutilisé jusqu'à ce que les listes l'aient effacé, au prix de quelques milliers de numéros en plus (moins de 100 Ko)."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Jouer avec Moono ?"

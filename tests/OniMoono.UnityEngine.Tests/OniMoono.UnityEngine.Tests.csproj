@@ -138,6 +138,8 @@
     <Compile Include="../../src/OniMoono.GameTweaks/SaveRootsCore.cs" Link="GameTweaks/SaveRootsCore.cs" />
     <!-- The fast-partitioner-cleanup and fast-partitioner-events game tweaks' node walks (PartitionerWalkTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/PartitionerWalkCore.cs" Link="GameTweaks/PartitionerWalkCore.cs" />
+    <!-- partitioner-slot-quarantine's held slots (PartitionerWalkTests). -->
+    <Compile Include="../../src/OniMoono.GameTweaks/SlotQuarantineCore.cs" Link="GameTweaks/SlotQuarantineCore.cs" />
     <!-- The fast-overlay-removals game tweak's grid removal (GridRemovalTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/GridRemovalCore.cs" Link="GameTweaks/GridRemovalCore.cs" />
     <!-- The fast-conduit-sorts game tweak's replay (SortReplayTests). -->

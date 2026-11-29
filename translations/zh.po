@@ -842,6 +842,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
 msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
 msgstr "游戏的错误：表格的每一行都保存滚动位置，并与其他行保持同步。各行重新布局时（列移动期间每隔一秒左右一次），某一行的列会回到开头，游戏随即把每一行都移到那里。此项在重新布局某一行时保持表格的滚动位置。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "碎屑掉落时不再弄错任务"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
+msgstr "大堆下落的碎屑不再让复制人把物品错当成任务，也不再让 Moono 崩溃。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
+msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgstr "游戏的错误：它会立即把被移除对象的编号交给下一个新对象，而它的列表每秒才清除一次旧编号。若在这一秒内重复使用 256 次（每个下落的物品占用一次），列表中残留的旧编号就会指向新对象，于是寻找任务的复制人会找到一个下落的物品。此项在列表清除被移除的编号之前不再使用它，代价是多用几千个编号（不到 100 KB）。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
 msgid "Share identical data"
 msgstr "共享相同的数据"

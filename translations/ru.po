@@ -918,6 +918,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
 msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
 msgstr "Ошибка игры: каждая строка таблицы держит позицию прокрутки вровень с остальными. Когда строки заново раскладываются (примерно каждую секунду, пока столбцы движутся), столбцы одной строки возвращаются к началу, и игра сдвигает туда все строки. Эта настройка сохраняет позицию прокрутки таблицы при раскладке строки."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "Без путаницы поручений при падении обломков"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
+msgstr "Груды падающих обломков больше не заставляют дубликантов принимать предмет за поручение и не роняют Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
+msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgstr "Ошибка игры: номер удаленного объекта сразу же отдается следующему новому объекту, а списки игры убирают старый номер лишь раз в секунду. Если за эту секунду номер переиспользован 256 раз (каждый падающий предмет берет его один раз), старый номер, оставшийся в списке, указывает на новый объект, и дубликант, ищущий поручение, находит падающий предмет. Эта настройка не использует удаленный номер, пока списки его не убрали, ценой нескольких тысяч лишних номеров (меньше 100 КБ)."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Играть с Moono?"

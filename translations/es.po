@@ -918,6 +918,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.DETAIL"
 msgid "A bug in the game: each row of a table keeps its scroll position in step with the others. When the rows are laid out again (every second or so while the columns move), one row's columns go back to the start and the game moves every row there. This keeps the table's scroll position when a row is laid out."
 msgstr "Un error del juego: cada fila de una tabla mantiene su posición de desplazamiento igual que las demás. Cuando las filas se vuelven a distribuir (cada segundo más o menos mientras las columnas se mueven), las columnas de una fila vuelven al principio y el juego lleva todas las filas ahí. Esto conserva la posición de desplazamiento de la tabla cuando se distribuye una fila."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "Sin Tareas confundidas al caer escombros"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Piles of falling debris no longer make Duplicants mistake an item for an errand, or crash Moono."
+msgstr "Los montones de escombros que caen ya no hacen que los Duplicantes confundan un objeto con una Tarea ni bloquean Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.DETAIL"
+msgid "A bug in the game: it gives a removed object's number to the next new object at once, and its lists drop the old number only once a second. After 256 reuses within that second (each falling item takes one), an old number left in a list names the new object, so a Duplicant looking for an errand finds a falling item. This keeps a removed number unused until the lists have dropped it, at the cost of a few thousand more numbers (under 100 KB)."
+msgstr "Un error del juego: da el número de un objeto quitado al siguiente objeto nuevo enseguida, y sus listas solo descartan el número viejo una vez por segundo. Tras 256 reutilizaciones en ese segundo (cada objeto que cae usa una), un número viejo que quedó en una lista señala al objeto nuevo, y un Duplicante que busca una Tarea encuentra un objeto que cae. Esto deja sin usar un número quitado hasta que las listas lo hayan descartado, a cambio de unos miles de números más (menos de 100 KB)."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "¿Jugar con Moono?"

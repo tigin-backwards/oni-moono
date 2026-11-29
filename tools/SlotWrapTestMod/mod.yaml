@@ -1,0 +1,5 @@
+title: "Slot Wrap"
+description: "Moono test mod: wraps a scene-partitioner handle's version within one scan"
+staticID: SlotWrapTestMod
+supportedContent: ALL
+APIVersion: 2
