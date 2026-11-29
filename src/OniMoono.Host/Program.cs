@@ -66,7 +66,8 @@ namespace OniMoono.Host
             var settings = PlayerSettings.Read(settingsPath, out var settingsProblem);
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
-                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats);
+                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
+                commandLineAutoHdr: options.AutoHdr);
             // The garbage collection asked for (GcMode): under the SDK's apphost (macOS, a Linux
             // player built without a C compiler) a runtime started with the other one starts
             // again in place, before the log opens (which keeps the previous run's log as
@@ -182,6 +183,10 @@ namespace OniMoono.Host
             if (options.CheckShaders) return ShaderCheck.Run(dataDir, options);
             if (options.DumpShader != null) return ShaderDump.Run(dataDir, options.DumpShader);
             if (options.DumpScript != null) return AssetCheck.Dump(dataDir, options.DumpScript);
+            // Auto HDR on this executable (Windows): its registry entries before the window and
+            // its swap chain are made (not for the check tools above).
+            AutoHdr.TestRun = options.RunHome != null;
+            if (AutoHdr.ApplyHere(effective.AutoHdr, effective.AutoHdrSource == OptionSource.CommandLine) is { } autoHdrLine) EngineLog.Engine(autoHdrLine);
 
             if (options.TraceExceptions) ExceptionTrace.Install();
             if (options.RunHome != null) RunHome.Install(options.RunHome);

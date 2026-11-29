@@ -258,6 +258,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
 msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
 msgstr "Quand aucune nouvelle image n'arrive, la dernière est réaffichée 30 à 60 fois par seconde, pour que la fréquence de l'écran ne chute pas. Windows uniquement, avec l'affichage via Direct3D activé."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
+msgid "Auto HDR"
+msgstr "HDR automatique"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgstr "Laisse le HDR automatique de Windows éclaircir le jeu sur un écran HDR. S'applique au prochain démarrage."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
+msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
+msgstr "Windows (par défaut) : activé quand le HDR automatique est activé dans les paramètres d'affichage de Windows. Activé : toujours. Désactivé : jamais. Windows n'applique le HDR automatique qu'aux jeux de sa liste, qui contient le jeu original mais pas Moono ; Moono ajoute donc pour OniMoono.exe un réglage qui le permet, et le retire une fois désactivé. Un réglage que vous avez fait pour OniMoono.exe dans les paramètres Graphiques de Windows est laissé tel quel."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
+msgid "Windows"
+msgstr "Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.ON"
+msgid "on"
+msgstr "activé"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
+msgid "off"
+msgstr "désactivé"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "Ramasse-miettes"

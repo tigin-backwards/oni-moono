@@ -31,8 +31,10 @@ namespace OniMoono.Host.GameTweaks
     /// but is on by default all the same (the player's choice: path-probe-repair,
     /// fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll,
     /// partitioner-slot-quarantine).
+    /// `WindowsOnly`: a player's option the screen shows on Windows only (Auto HDR); its strings
+    /// are in the catalog on every OS.
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
-        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null)
+        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false)
     {
         /// The launch option that sets this row (shown in its tooltip); "" for none (update checks).
         public string LaunchOption => Id switch
@@ -46,6 +48,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.DxgiRow => "--dxgi on|off",
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),
+            GameTweakNames.AutoHdrRow => "--auto-hdr " + string.Join("|", Choices!),
             _ => "--game-tweak " + Id,
         };
     }
@@ -58,7 +61,7 @@ namespace OniMoono.Host.GameTweaks
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats",
-            UpdateCheckRow = "update-check", GcRow = "gc";
+            UpdateCheckRow = "update-check", GcRow = "gc", AutoHdrRow = "auto-hdr";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", LazyTableRefresh = "lazy-table-refresh",
@@ -143,6 +146,12 @@ namespace OniMoono.Host.GameTweaks
                 "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. "
                 + "Windows only, with Direct3D presentation on.",
                 IsTweak: false),
+            new(AutoHdrRow, General, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
+                "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. "
+                + "Windows applies Auto HDR only to games on its list, which has the original game and not Moono, "
+                + "so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. "
+                + "A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is.",
+                IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
             new(GcRow, General, "Garbage collection", "How the game frees memory it no longer uses. Needs a restart.",
                 "Fast (default): collects garbage on all cores, with rare, short pauses, but uses more memory. "
                 + "Low memory: uses less RAM (about 0.8 GB less on a large colony), but pauses more often and loads more slowly. "

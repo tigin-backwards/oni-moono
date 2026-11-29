@@ -258,6 +258,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
 msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
 msgstr "새 프레임이 오지 않으면 마지막 프레임을 초당 30~60번 다시 표시하여, 모니터의 주사율이 떨어지지 않게 합니다. Windows 전용이며, Direct3D로 표시가 켜져 있어야 합니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
+msgid "Auto HDR"
+msgstr "자동 HDR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgstr "Windows의 자동 HDR이 HDR 디스플레이에서 게임을 밝게 표시하게 합니다. 다음 시작부터 적용됩니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
+msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
+msgstr "Windows(기본): Windows 디스플레이 설정에서 자동 HDR이 켜져 있으면 켜짐. 켜짐: 항상. 꺼짐: 사용 안 함. Windows는 자동 HDR을 목록에 있는 게임에만 적용하는데, 목록에는 원본 게임은 있지만 Moono는 없습니다. 그래서 Moono가 OniMoono.exe에 적용되도록 하는 설정을 추가하고, 꺼짐이면 제거합니다. Windows 그래픽 설정에서 OniMoono.exe에 직접 만든 설정은 그대로 둡니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
+msgid "Windows"
+msgstr "Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.ON"
+msgid "on"
+msgstr "켜짐"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
+msgid "off"
+msgstr "꺼짐"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "가비지 컬렉션"

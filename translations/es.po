@@ -258,6 +258,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
 msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
 msgstr "Cuando no llega un fotograma nuevo, el último se muestra otra vez de 30 a 60 veces por segundo, para que no baje la frecuencia de actualización del monitor. Solo en Windows, con la presentación por Direct3D activada."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
+msgid "Auto HDR"
+msgstr "HDR automático"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgstr "Permite que el HDR automático de Windows ilumine el juego en una pantalla HDR. Se aplica desde el próximo inicio."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
+msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
+msgstr "Windows (predeterminado): activado cuando el HDR automático está activado en la configuración de pantalla de Windows. Activado: siempre. Desactivado: nunca. Windows solo aplica el HDR automático a los juegos de su lista, que incluye el juego original pero no Moono, así que Moono añade un ajuste para OniMoono.exe que lo permite y lo quita al desactivarlo. Un ajuste que hayas hecho para OniMoono.exe en la configuración de gráficos de Windows se deja como está."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
+msgid "Windows"
+msgstr "Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.ON"
+msgid "on"
+msgstr "activado"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
+msgid "off"
+msgstr "desactivado"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "Recolección de basura"

@@ -258,6 +258,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
 msgid "When no new frame arrives, the last one is shown again 30 to 60 times a second, so the monitor's refresh rate doesn't drop. Windows only, with Direct3D presentation on."
 msgstr "Kommt kein neuer Frame, wird der letzte 30- bis 60-mal pro Sekunde erneut gezeigt, damit die Bildwiederholrate des Monitors nicht sinkt. Nur unter Windows, mit eingeschalteter Direct3D-Ausgabe."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
+msgid "Auto HDR"
+msgstr "Auto-HDR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgstr "Lässt Windows' Auto-HDR das Spiel auf einem HDR-Bildschirm aufhellen. Gilt ab dem nächsten Start."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
+msgid "Windows (default): on when Auto HDR is on in Windows' display settings. On: always. Off: never. Windows applies Auto HDR only to games on its list, which has the original game and not Moono, so Moono adds a setting for OniMoono.exe that lets it apply, and removes it when off. A setting you made for OniMoono.exe in Windows' Graphics settings is left as it is."
+msgstr "Windows (Standard): an, wenn Auto-HDR in den Anzeigeeinstellungen von Windows an ist. An: immer. Aus: nie. Windows wendet Auto-HDR nur auf Spiele seiner Liste an, die das Originalspiel enthält, aber nicht Moono. Deshalb fügt Moono für OniMoono.exe eine Einstellung hinzu, mit der es greift, und entfernt sie bei Aus. Eine Einstellung, die du in den Grafikeinstellungen von Windows für OniMoono.exe vorgenommen hast, bleibt, wie sie ist."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
+msgid "Windows"
+msgstr "Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.ON"
+msgid "on"
+msgstr "an"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
+msgid "off"
+msgstr "aus"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "Speicherbereinigung"

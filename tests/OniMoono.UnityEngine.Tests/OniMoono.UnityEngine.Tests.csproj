@@ -52,6 +52,8 @@
     <Compile Include="../../src/OniMoono.Host/NativeCrashTestOption.cs" Link="Host/NativeCrashTestOption.cs" />
     <!-- The garbage collection option's decisions (GcModeTests). -->
     <Compile Include="../../src/OniMoono.Host/GcMode.cs" Link="Host/GcMode.cs" />
+    <!-- The Auto HDR option's registry values (AutoHdrTests). -->
+    <Compile Include="../../src/OniMoono.Host/AutoHdr.cs" Link="Host/AutoHdr.cs" />
     <Compile Include="../../src/OniMoono.Host/Tiering.cs" Link="Host/Tiering.cs" />
     <!-- The frame cap's deadlines (FramePaceTests). -->
     <Compile Include="../../src/OniMoono.Host/FramePace.cs" Link="Host/FramePace.cs" />

@@ -247,12 +247,12 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)"],
+                          "dxgi on (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
                            "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "stall repeats on (default)",
-                           "update check off (the settings file)", "gc fast (default)"],
+                           "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }
 
@@ -366,6 +366,36 @@ namespace OniMoono.Tests
             // A screen save that does not touch it keeps what the file had.
             Assert.Equal("low-memory", EffectiveOptions.Apply(saved, Changing, none, true, null).Gc);
             Assert.Throws<FormatException>(() => PlayerSettings.Parse("""{ "gc": "workstation" }"""));
+        }
+
+        // ----- Windows: Auto HDR -----
+
+        [Fact]
+        public void AutoHdrFollowsWindowsUnlessTheFileOrTheCommandLineSaysOtherwise()
+        {
+            EffectiveOptions With(PlayerSettings file, string autoHdr = null) => EffectiveOptions.Resolve(All, Changing, [], null, false, file, commandLineAutoHdr: autoHdr);
+            var o = With(new PlayerSettings());
+            Assert.Equal(("follow", OptionSource.Default), (o.AutoHdr, o.AutoHdrSource));
+            var file = PlayerSettings.Parse("""{ "autoHdr": "on" }""");
+            o = With(file);
+            Assert.Equal(("on", OptionSource.SettingsFile), (o.AutoHdr, o.AutoHdrSource));
+            Assert.Contains("auto hdr on (the settings file)", o.Describe());
+            o = With(file, "off");
+            Assert.Equal(("off", OptionSource.CommandLine), (o.AutoHdr, o.AutoHdrSource));
+            Assert.Throws<FormatException>(() => PlayerSettings.Parse("""{ "autoHdr": "yes" }"""));
+            Assert.Equal("off", Options.Parse(["--auto-hdr", "off"])!.AutoHdr);
+            Assert.Null(Options.Parse(["--auto-hdr", "maybe"]));
+        }
+
+        [Fact]
+        public void TheFileRecordsAutoHdrOnlyWhenNotFollow()
+        {
+            var none = new Dictionary<string, bool>();
+            var saved = EffectiveOptions.Apply(new PlayerSettings(), Changing, none, null, null, autoHdr: "off");
+            Assert.Equal("{\"autoHdr\":\"off\"}", saved.ToJson(indented: false));
+            Assert.Equal("off", PlayerSettings.Parse(saved.ToJson()).AutoHdr);
+            Assert.Null(EffectiveOptions.Apply(saved, Changing, none, null, null, autoHdr: "follow").AutoHdr);
+            Assert.Equal("off", EffectiveOptions.Apply(saved, Changing, none, true, null).AutoHdr);
         }
     }
 }

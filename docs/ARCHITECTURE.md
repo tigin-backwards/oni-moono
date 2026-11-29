@@ -2930,6 +2930,27 @@ frames. Without the profile, `removed:300,norestart` left the window still, as b
 colony, panning, fullscreen and back, resizes and minimize/restore cycles showed no failure and
 frames after each; `--dxgi off` swapped on the window as before.
 
+**Auto HDR on OniMoono.exe.** Windows' Auto HDR engages only for executables on Microsoft's
+title list: measured 2026-11-29 (Windows 11 26200, FP16 Desktop Duplication captures), the global
+switch (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, `DirectXUserGlobalSettings` with
+`AutoHDREnable=1`) engaged it for OxygenNotIncluded.exe and never for OniMoono.exe, and the
+Graphics settings page's per-app toggle (`AutoHDREnable=4147` under the exe's path) never did
+either. ForceAutoHDR's method (7gxycn08/ForceAutoHDR; undocumented by Microsoft) engaged it from
+the first start, 540 nits against SDR white at 240, for the Workshop entry point with Vulkan
+through DXGI and with Direct3D 11, windowed and borderless, Steam's overlay on or off:
+`AppStatus=1;AutoHDREnable=2097` merged into the exe path's value under `UserGpuPreferences`,
+and `HKCU\Software\Microsoft\Direct3D\OniMoono` with `Name` = `OniMoono.exe` and
+`D3DBehaviors` = `BufferUpgradeOverride=1;BufferUpgradeEnable10Bit=1`. The Auto HDR option
+(`AutoHdr`, Moono Tweaks' "Auto HDR", settings.json `"autoHdr"`, `--auto-hdr follow|on|off`)
+writes them at start-up for `Environment.ProcessPath` (the versioned entry point hosts the player,
+so it is that one) before the window is made: `follow` while the global switch is on, `on`
+always; `off`, and `follow` with the switch off, take away only Moono's exact tokens, the value
+when Moono created it (recorded under `HKCU\Software\OniMoono\AutoHdr`) and the Direct3D key
+when it holds exactly Moono's values and no other path of that name is forced. An entry with the
+user's own AutoHDREnable is left whole. It writes only what differs, logs one `auto hdr:` line,
+and a failure never stops the game; tools/HdrCheck/auto-hdr-reg.ps1 is the measured reference.
+Tests use `ONI_MOONO_AUTO_HDR_ROOT`, a scratch HKCU key in place of `Software\Microsoft`.
+
 **Repeats while no frame comes (DXGI).** A variable-refresh display (G-Sync, FreeSync)
 refreshes when a picture is presented. So while the main thread stalls (an autosave, a load
 hitch) its refresh rate falls towards nothing, and such panels flicker or dim as it does (#60).

@@ -12,7 +12,7 @@ On the main menu, **Moono Tweaks** (under Mods) lists every tweak with an on/off
 sections below, each with a line on what it does. Hovering a row says how it works, its
 measured gain where it is large enough to notice, and its launch option.
 
-A **General** section holds eight options of the player:
+A **General** section holds nine options of the player:
 
 - The Gassy Moo loading splash (on by default).
 - The [update check](#update-check) (on by default).
@@ -25,6 +25,7 @@ A **General** section holds eight options of the player:
   Direct3D 11 comes first.
 - On Windows, presenting through Direct3D as the original does (on by default).
 - [Garbage collection](#garbage-collection) (fast by default).
+- On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
 
 Using the screen:
 
@@ -209,6 +210,27 @@ The runtime fixes its GC as it starts, before Moono's code runs:
 - `Player.log` has a `gc:` line naming the GC in use (Server GC with DATAS, Workstation
   concurrent GC) and why, and a `gc config:` line with the runtime's GC settings.
 
+## Auto HDR
+
+**Auto HDR** (Windows only) lets Windows' Auto HDR brighten the game on an HDR display. Windows
+applies Auto HDR only to games on Microsoft's list, which has OxygenNotIncluded.exe and not
+OniMoono.exe; the per-app Auto HDR toggle in Windows' Graphics settings doesn't engage for
+OniMoono.exe either. Moono adds the registry entries that make it apply (the method of
+[ForceAutoHDR](https://github.com/7gxycn08/ForceAutoHDR)), for the OniMoono.exe that runs: for a
+Workshop install the entry point `%LOCALAPPDATA%\oni-moono\versioned\OniMoono.exe`.
+
+- **Windows** (the default; `follow`): on while Auto HDR is on in Windows' display settings,
+  off otherwise.
+- **On**: always, whatever Windows' switch says.
+- **Off**: never; Moono removes its entries.
+
+It applies from the next start: Windows reads the entries when the game's swap chain is made. The
+screen writes them as it saves, so the restart it offers already has them. Moono removes only
+what it added and leaves an Auto HDR setting of your own for OniMoono.exe (the Graphics settings
+page's) as it is. `Player.log` has an `auto hdr:` line saying what was done: forced, already
+set, removed, not set, or left alone and why. Test runs (`--run-home`) leave the registry alone
+unless the command line gives `--auto-hdr`.
+
 ## When the game crashes
 
 When the game closes unexpectedly, a small window says so, with the error from the crash.
@@ -292,6 +314,7 @@ launch options:
   G-Sync and FreeSync monitors keep their refresh rate instead of flickering
   ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Repeats while no frame comes").
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
+- `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
 - `--crash-dialog on|off`: Windows, the [crash window](#when-the-game-crashes).
 
 Arguments for the game itself, a mod's flags for instance, go after `%command%`:

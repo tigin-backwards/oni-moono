@@ -41,7 +41,8 @@ namespace OniMoono.Host
         static void InstallScreen(Harmony harmony, EffectiveOptions effective, PlayerSettings file, string settingsPath)
         {
             // The rows, their sections and copy from the one catalog (GameTweakNames.Rows).
-            var rows = GameTweakNames.Rows;
+            // Windows' options (Auto HDR) only on Windows.
+            var rows = GameTweakNames.Rows.Where(r => !r.WindowsOnly || OperatingSystem.IsWindows()).ToArray();
             (int Value, bool Locked, int Default) State(TweakInfo row) => TweakRowState.Of(row, effective, file);
             // A tweak this game version can't run (GameTweaks.Unavailable): shown off, greyed out
             // and not changeable, its setting left as the file has it.
@@ -61,7 +62,7 @@ namespace OniMoono.Host
             {
                 var tweaks = new Dictionary<string, bool>(StringComparer.Ordinal);
                 bool? splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null;
-                string? gpu = null, renderer = null, gc = null;
+                string? gpu = null, renderer = null, gc = null, autoHdr = null;
                 for (int i = 0; i < ids.Length; i++)
                 {
                     if (ids[i] == GameTweakNames.SplashRow) splash = values[i] != 0;
@@ -73,9 +74,10 @@ namespace OniMoono.Host
                     else if (ids[i] == GameTweakNames.StallRepeatsRow) stallRepeats = values[i] != 0;
                     else if (ids[i] == GameTweakNames.UpdateCheckRow) updateCheck = values[i] != 0;
                     else if (ids[i] == GameTweakNames.GcRow) gc = rows.First(r => r.Id == GameTweakNames.GcRow).Choices![values[i]];
+                    else if (ids[i] == GameTweakNames.AutoHdrRow) autoHdr = rows.First(r => r.Id == GameTweakNames.AutoHdrRow).Choices![values[i]];
                     else tweaks[ids[i]] = values[i] != 0;
                 }
-                var next = EffectiveOptions.Apply(saved, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc, stallRepeats);
+                var next = EffectiveOptions.Apply(saved, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc, stallRepeats, autoHdr);
                 try
                 {
                     next.Write(settingsPath);
@@ -85,6 +87,11 @@ namespace OniMoono.Host
                     EngineLog.Engine($"settings: could not write {settingsPath}: {e.Message}");
                     return e.Message;
                 }
+                // Auto HDR's entries now, so the restart's swap chain has them. A choice the
+                // command line set is locked on the screen and stays as this run applied it.
+                if (effective.AutoHdrSource != OptionSource.CommandLine && (next.AutoHdr ?? EffectiveOptions.DefaultAutoHdr) != (saved.AutoHdr ?? EffectiveOptions.DefaultAutoHdr)
+                    && AutoHdr.ApplyHere(next.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, fromCommandLine: false) is { } autoHdrLine)
+                    EngineLog.Engine(autoHdrLine);
                 saved = next;
                 EngineLog.Engine($"settings: saved {settingsPath}: {next.ToJson(indented: false)}");
                 return null;
