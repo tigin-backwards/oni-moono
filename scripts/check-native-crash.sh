@@ -557,6 +557,7 @@ if [ "$which" != linux ]; then
             local home="$wstage\\${name:-$1${2:+-$2}${extra:+-full}}" shell='$true' redirect='' env=''
             # shellcheck disable=SC2016  # PowerShell's $env, written literally
             [ -n "${wer_off:-}" ] && env="\$env:ONI_MOONO_WER_HELPER = 'off';"
+            [ -n "${positional:-}" ] && env="$env \$env:ONI_TEST_WER_POSITIONAL = '1';"
             # shellcheck disable=SC2016  # PowerShell's $false and $psi, written literally
             [ -n "${2:-}" ] && { shell='$false'; redirect="\$psi.RedirectStandardError = \$true;"; }
             (cd /mnt/c && timeout 300 powershell.exe -NoProfile -Command "
@@ -642,6 +643,10 @@ if [ "$which" != linux ]; then
         cp -r "$stage/host" "$stage/host-nower"; rm -f "$stage/host-nower/OniMoonoWer.dll"
         hostdir=host-nower name=wer-missing run fastfail-reported && unreported "fastfail-reported (helper missing)" 'no OniMoonoWer\.dll beside the player'
         [ "$(wer_value)$(wer_value host-nower)" = 00 ] && pass "windows: no helper value left for this stage" || fail "windows: a helper value left for this stage"
+        # Windows 10's record leaves its values unnamed (#139): read by position, as the watcher
+        # does when the names find nothing (ONI_TEST_WER_POSITIONAL skips them).
+        name=fastfail-positional positional=1 run fastfail-reported && expect "windows fastfail-reported by position: fault line" "$log" \
+            'native crash: 0xC0000409 fast fail 7 \(abort\(\) or a fatal app exit\) in OniMoono\.exe\+0x[0-9A-F]+ \([0-9.]+, [^)]+\), as Windows Error Reporting recorded it'
         run terminate && expect "windows terminate: end" "$log" "native crash: the process ended with 1 without the player's own exit"
         # A fault noted at first chance (a stack overflow a native thread handles), then an end
         # with another code no handler saw (#117): the noted fault kept as an earlier one, the end

@@ -1798,6 +1798,14 @@ static int wer_record(DWORD code)
         L"Event/EventData/Data[@Name='ModulePath']",
     };
     EVT_HANDLE context = evt.context_of(VALUES, paths, EvtRenderContextValues);
+    /* Windows 10's event leaves its values unnamed (<Data>...</Data>, the message's %1 to %15 in
+     * order: ExceptionCode the 7th, ProcessId the 9th), so the names above find nothing there
+     * (EvtVarTypeNull, #139); Windows 11 names the same values in the same order. The user
+     * context gives them by position. ONI_TEST_WER_POSITIONAL skips the names, as Windows 10's
+     * event would (scripts/check-native-crash.sh). */
+    static const DWORD positions[VALUES] = { 8, 9, 6, 3, 4, 7, 11 };
+    EVT_HANDLE ordered = evt.context_of(0, NULL, EvtRenderContextUser);
+    int named = GetEnvironmentVariableW(L"ONI_TEST_WER_POSITIONAL", NULL, 0) == 0;
     static BYTE buffer[16384];
     for (int attempt = 0; context && !found && attempt < 16; attempt++)
     {
@@ -1813,17 +1821,22 @@ static int wer_record(DWORD code)
             for (DWORD i = 0; i < count; i++)
             {
                 DWORD used = 0, values = 0;
-                if (!found && evt.render(context, events[i], EvtRenderEventValues, sizeof buffer, buffer, &used, &values) && values == VALUES)
+                const EVT_VARIANT *v[VALUES] = { 0 };
+                if (!found && named && evt.render(context, events[i], EvtRenderEventValues, sizeof buffer, buffer, &used, &values) && values == VALUES
+                         && ((const EVT_VARIANT *)buffer)[PID].Type != EvtVarTypeNull)
+                    for (int k = 0; k < VALUES; k++) v[k] = (const EVT_VARIANT *)buffer + k;
+                else if (!found && ordered && evt.render(ordered, events[i], EvtRenderEventValues, sizeof buffer, buffer, &used, &values) && values > positions[PATH])
+                    for (int k = 0; k < VALUES; k++) v[k] = (const EVT_VARIANT *)buffer + positions[k];
+                if (v[PID])
                 {
-                    const EVT_VARIANT *v = (const EVT_VARIANT *)buffer;
-                    ULONG64 at = evt_number(&v[CREATED]);
-                    if (evt_number(&v[PID]) == pid && (at == created_at || at == 0)
-                        && evt_number(&v[CODE]) == code && evt_string(&v[MODULE])[0])
+                    ULONG64 at = evt_number(v[CREATED]);
+                    if (evt_number(v[PID]) == pid && (at == created_at || at == 0)
+                        && evt_number(v[CODE]) == code && evt_string(v[MODULE])[0])
                     {
-                        wcsncpy_s(wer_module, _countof(wer_module), evt_string(&v[MODULE]), _TRUNCATE);
-                        wcsncpy_s(wer_version, _countof(wer_version), evt_string(&v[VERSION]), _TRUNCATE);
-                        wcsncpy_s(wer_path, _countof(wer_path), evt_string(&v[PATH]), _TRUNCATE);
-                        wer_offset = evt_number(&v[OFFSET]);
+                        wcsncpy_s(wer_module, _countof(wer_module), evt_string(v[MODULE]), _TRUNCATE);
+                        wcsncpy_s(wer_version, _countof(wer_version), evt_string(v[VERSION]), _TRUNCATE);
+                        wcsncpy_s(wer_path, _countof(wer_path), evt_string(v[PATH]), _TRUNCATE);
+                        wer_offset = evt_number(v[OFFSET]);
                         found = 1;
                     }
                 }
@@ -1833,6 +1846,7 @@ static int wer_record(DWORD code)
         evt.close(results);
     }
     if (context) evt.close(context);
+    if (ordered) evt.close(ordered);
     FreeLibrary(evt.module);
     /* The fast fail's code: the exception's first parameter when the helper copied it in, else
      * from the instruction. */
