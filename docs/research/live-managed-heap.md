@@ -189,7 +189,7 @@ from its counts, not a measurement in the game.
 - *Size, risk:* large; medium-high (a field-access rewrite over mods, the save path).
 
 *Built (2026-11-17): `compact-report-entries`* (a row of its own, beside
-`compact-report-history`; docs/TWEAKS.md, "Past days' report entries"). How it differs from the
+`compact-report-history`; docs/tweaks/compact-report-entries.md). How it differs from the
 design:
 
 - *No field rewrite.* The game reads `reportEntries` itself in four methods only (DailyReport's

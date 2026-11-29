@@ -149,7 +149,7 @@ As in `13b5e5b9` and the commits after it (`u60-763023.md`, "Moono's commits for
   and `--build`; the comment in `tests/e2e/u60-v1-build-check.yaml`; the refs repository's
   `saves/README.md`.
 - [ ] **Fingerprints:** `linux-BUILD` and `win-BUILD` in every accepted list in `src/` that names
-  OLD (once the bodies are reviewed); `fmod-steal-fix`'s range and `docs/TWEAKS.md` when the FMOD
+  OLD (once the bodies are reviewed); `fmod-steal-fix`'s range and `docs/tweaks/fmod-steal-fix.md` when the FMOD
   libraries are the same bytes.
 - [ ] **CI refs:** `scripts/make-refs.sh ~/projects/oni-linux-BUILD BUILD <refs clone>`; commit
   and push the refs repository (its README and `saves/README.md` too); `ci/game-refs.json` (BUILD

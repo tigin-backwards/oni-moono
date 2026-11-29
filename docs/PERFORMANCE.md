@@ -148,7 +148,7 @@ Two settings for test runs go with frame stats:
 
 The tweaks' other settings for measurements and test runs (environment variables, read at
 start-up; none is needed to play):
-- `ONI_TWEAK_VERIFY=1`: every tweak's verify mode ([TWEAKS.md](TWEAKS.md#how-exactly-the-same-is-checked)).
+- `ONI_TWEAK_VERIFY=1`: every tweak's verify mode ([tweaks/README.md](tweaks/README.md#how-exactly-the-same-is-checked)).
   `ONI_VERIFY_FETCH_BY_CELL=1` turns on one tweak's alone.
 - `ONI_RENDER_TIMING=1`: every 600 frames, the main thread's time in rendering and its draw
   queues (`render timing`), and the render phase split into its parts with their counts, each
@@ -666,7 +666,7 @@ Notes on the rows (more in [TWEAKS.md](TWEAKS.md)):
   the main thread before and 1,099 and 1,064 ms after (the launch's first save 2,636 and
   1,700 ms). `ReportManager`'s object went from 733–846 to 148–159 ms (its notes from 294–304
   to 71–83 ms) and the colony summary's main-thread part from 118–127 to 46–51 ms
-  ([TWEAKS.md](TWEAKS.md#the-report-history-in-a-save)).
+  ([compact-report-history.md](tweaks/compact-report-history.md)).
 - `instant-reachability` rechecks where a Duplicant's reach, an object's cell or its work spots
   changed, on the frame they changed, with the game's own check.
 - `brain-rate` spreads the updates over frames, instead of 1 Duplicant and 5 critter brains
@@ -1032,10 +1032,10 @@ What that was, from `perf` samples on Linux, and what changed:
   main-thread time in the frame that builds Consumables), and each food cell goes through every
   row's scroll bar (`refresh_scrollers`, 76 ms, and most of a reopening's load actions). The
   `fast-table-rows` tweak (exact) enters each widget as its row is built and runs the scroll bar
-  pass once a row ([TWEAKS.md](TWEAKS.md#table-rows-as-they-are-built)).
+  pass once a row ([fast-table-rows.md](tweaks/fast-table-rows.md)).
 - **A reopening loaded every row again.** `TableScreen.RefreshRows` runs each time the screen
   shows. `lazy-table-refresh` now loads only the rows near sight then too
-  ([TWEAKS.md](TWEAKS.md#table-rows-in-sight); its documented difference, on by default).
+  ([lazy-table-refresh.md](tweaks/lazy-table-refresh.md); its documented difference, on by default).
 - **Layout walked each table three times a pass.** The screen, its scroll view and the rows'
   content are three layout roots, one inside the other; a pass rebuilt each over nearly the
   whole table. A rebuild run by the pass now leaves a nested root that is still queued to that
@@ -1106,7 +1106,7 @@ back at x = 798, the left edge, without any input) and `TableScreen.SetScrollers
 in Moono on Vulkan and OpenGL, 2 to 4 times in 120 frames. The default row's scroller object
 also holds the layout group that places its columns: when the table's rows are laid out again
 (a value in a row changes width as the game runs), that group puts the columns back at the
-start. The `fix-table-scroll` tweak (TWEAKS.md) puts them back at the table's position.
+start. The `fix-table-scroll` tweak ([fix-table-scroll.md](tweaks/fix-table-scroll.md)) puts them back at the table's position.
 
 ## Loading
 

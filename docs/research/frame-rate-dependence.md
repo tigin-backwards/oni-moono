@@ -106,7 +106,7 @@ builds, then C as a U60 backport. D and case 12 only if someone reports them.
 
 A and B, and later case 12, are the parts of one opt-in tweak, `low-fps-timing` ("Accurate timing at low FPS"),
 in the Changes gameplay group, on master and u60
-([TWEAKS.md](../TWEAKS.md#accurate-timing-at-low-fps)). They landed as two tweaks the same day
+([low-fps-timing.md](../tweaks/low-fps-timing.md)). They landed as two tweaks the same day
 and were merged into one row before any release: one switch for every fix of this kind, each
 part checking for other mods and standing down on its own (`low-fps-timing: PART off (...)` in
 Player.log). Case 12 joined it as its third part; later fixes from this study (case 9, steps
@@ -148,7 +148,7 @@ kind of problem it fixes, not each part, so a new part needs no new text.
   entries are dropped once. Unit tests against a copy of the window (`LeakTimingTests`); no
   game run.
 
-Counts on a Linux lane (speed 3 at 5 fps against speed 1 at 220 fps, TWEAKS.md has the tables):
+Counts on a Linux lane (speed 3 at 5 fps against speed 1 at 220 fps, [low-fps-timing.md](../tweaks/low-fps-timing.md) has the tables):
 `Time.time` 3.0 → 1.0 s per sim second, automation ticks 30 → 10 a second, a 10 s Buffer Gate
 3.3 → 10.0 game s, overheat hits 0.23 → 0.12 a second (target 0.12), scald hits 0.49 → 0.18
 (0.17), a 1 s animation 0.41 → 1.20 game s a play (0.97; the extra 0.2 s is case 9). One-tick

@@ -102,7 +102,7 @@ namespace OniMoono.Host.GameTweaks
             "a late-game Spaced Out colony with every DLC (cycle 17,000+)", "Linux under WSL2", "2026-11-17", "docs/research/live-managed-heap.md#designs (reachable objects 29.60 → 25.36 M, references 85.96 → 78.08 M, small-object heap 2,982 → 2,632 MB)");
 
         static readonly TweakGain PaceGain = new("PACE", "112 → 220 fps at normal speed on a large modded colony",
-            "a large modded Spaced Out colony", "Windows", "2026-11-12", "docs/TWEAKS.md#simulation-not-tied-to-fps (alternating segments, frame time p99 34 → 12 ms)");
+            "a large modded Spaced Out colony", "Windows", "2026-11-12", "docs/tweaks/sim-step-pace.md (alternating segments, frame time p99 34 → 12 ms)");
 
         public static readonly TweakGroup General = new("GENERAL", "General");
         public static readonly TweakGroup Saving = new("SAVING", "Saving", SaveGain);
@@ -290,8 +290,9 @@ namespace OniMoono.Host.GameTweaks
             : null;
 
         /// docs/TWEAKS.md's list of rows, between its `<!-- tweaks:begin -->` and
-        /// `<!-- tweaks:end -->` markers.
-        public static string Markdown()
+        /// `<!-- tweaks:end -->` markers. A row whose id `hasNotes` names links its title to its
+        /// design notes, docs/tweaks/ID.md.
+        public static string Markdown(Func<string, bool>? hasNotes = null)
         {
             var md = new System.Text.StringBuilder();
             md.Append("<!-- tweaks:begin: generated from src/OniMoono.Host/GameTweaks/GameTweakNames.cs; ONI_UPDATE_DOCS=1 with the unit tests rewrites it -->\n");
@@ -307,7 +308,7 @@ namespace OniMoono.Host.GameTweaks
                     md.Append(own.Length == 0 ? $"All {rows.Length} together" : $"All but {string.Join(", ", own)} together").Append($": {Gain(group.Gain)}.\n\n");
                 foreach (var r in rows)
                 {
-                    md.Append($"- **{r.Title}** (`{r.Id}`): {r.Effect}");
+                    md.Append(hasNotes?.Invoke(r.Id) == true ? $"- **[{r.Title}](tweaks/{r.Id}.md)**" : $"- **{r.Title}**").Append($" (`{r.Id}`): {r.Effect}");
                     if (r.Detail.Length > 0) md.Append(' ').Append(r.Detail);
                     if (r.Gain != null) md.Append($" *Measured: {Gain(r.Gain)}.*");
                     if (r.ChangesBehaviour && !group.ChangesGameplay && !r.OnByDefault) md.Append(" *Off by default.*");

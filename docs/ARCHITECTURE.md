@@ -3953,7 +3953,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
   game tweak guards it:
   - **`fmod-steal-fix`** patches FMOD's own write to a freed instance (a bus steal of an
     instance still loading) in memory, after `RuntimeManager.Initialize`, only for the FMOD
-    version, file hash and bytes it was written for (docs/TWEAKS.md, "The FMOD steal fix").
+    version, file hash and bytes it was written for (docs/tweaks/fmod-steal-fix.md).
   - `fix-released-sounds`, which cleared the handles of instances the game had released, was
     retired with U60 764961: the game clears them itself. `fmod-quarantine`, FMOD's allocations
     from a heap in Moono's executable that held freed blocks back and checked them (the heap

@@ -1018,7 +1018,7 @@ times followed what else was running, not the limit.
 
 The sections above found two causes of the #51 freezes that a game tweak can remove: the Pip
 eat-loop leak, and one-shots piling up at one point. Both are now game tweaks in the Bug fixes
-group, on by default and left out of `exact` (docs/TWEAKS.md, "The sound fixes"):
+group, on by default and left out of `exact` (docs/tweaks/fix-sound-piles.md):
 `fix-endless-sounds` and `fix-sound-piles`.
 
 **Verdict: both freezes are gone, on Windows and Linux, U60 761654.** The 1,500-vole pile plays

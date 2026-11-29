@@ -451,7 +451,7 @@ gc-pauses.md), and keeping the 777 MB buffer between saves (it would stay reside
 
 Rows 1, 3 and 6 of option (c), and the plans kept between saves, as parts of
 `compact-report-history`, `fast-serialization` and `background-save`
-([TWEAKS.md](../TWEAKS.md#the-report-history-in-a-save)). Late-game colony, Windows, the same
+([compact-report-history.md](../tweaks/compact-report-history.md)). Late-game colony, Windows, the same
 three-autosave scenario with stage brackets, one launch before (u60 8cc79dd8) and one after
 (runq j0000789), ms of the main thread:
 

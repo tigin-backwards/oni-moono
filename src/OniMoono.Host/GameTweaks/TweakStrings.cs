@@ -131,7 +131,7 @@ namespace OniMoono.Host.GameTweaks
             var pot = new StringBuilder();
             pot.Append("# Moono's strings (the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts): the template for a translation.\n");
             pot.Append("# Generated from src/OniMoono.Host/GameTweaks/TweakStrings.cs; ONI_UPDATE_DOCS=1 with the unit tests rewrites it.\n");
-            pot.Append("# Copy it to CODE.po (the game's language code: zh, ko, ru, ...) and fill in each msgstr (docs/TWEAKS.md).\n");
+            pot.Append("# Copy it to CODE.po (the game's language code: zh, ko, ru, ...) and fill in each msgstr (docs/tweaks/README.md).\n");
             pot.Append("msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n");
             foreach (var s in All)
             {

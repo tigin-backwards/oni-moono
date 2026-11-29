@@ -476,7 +476,7 @@ list anyway.
   button, which shows the same dialog.
 - **Translations:** its text is in the game's language where Moono has a translation: the
   `STRINGS.MOONO.LOADER.*` strings of `translations/CODE.po` (`LoaderStrings`, listed in
-  `moono.pot` with the Moono Tweaks screen's, docs/TWEAKS.md), read from the item's player
+  `moono.pot` with the Moono Tweaks screen's, docs/tweaks/README.md), read from the item's player
   folder.
 - **Built** by `workshop.yml` from its run's commit, against U60's reference assemblies
   (`ci/game-refs.json`, build 764961), and attested with the rest of the item.

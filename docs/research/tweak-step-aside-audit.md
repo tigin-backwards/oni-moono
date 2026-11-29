@@ -218,7 +218,7 @@ the tweaks' own IDs and PerfProbe.
 | `KAnimControllerBase.GetFrameIdx`, `KAnim.Anim.GetFrameIdx` | C | yes (postfixes too) | yes | – | none |
 | `KAnimControllerBase.GetPlaySpeed`, `CurrentAnim` | F (cached) | yes (postfixes too) | yes | – | none |
 | `KAnimControllerBase.StartQueuedAnim`, `Queue`, `set_PlayMode`, `OnDestroy`; `KBatchedAnimController.SwapAnims` | W (postfix flags) | yes (finalizers) | yes | flags run after any mod's change | `StartQueuedAnim`: Fast Track (transpiler on the mode stored: the flag follows it), Colony Cuisine; `Queue`: ONI Together (3630759126, rank 87), Super Rover, GRAVNet; none a finalizer, so the tweak stays on |
-| state: per entry, the controller's animation (frames, total time, frame rate), mode, speed, destroyed | S | – | – | `mode`, `playSpeed` and `curAnim` are protected fields; a write outside the flagged methods is read stale until the next flag | Modular Power (3814416287) writes `playSpeed` through a `FieldRef` every `Sim200ms`: a known limitation (docs/TWEAKS.md): on screen the game resyncs the events' clock once it is 0.01 s off; off screen the event timing drifts until the animation next changes |
+| state: per entry, the controller's animation (frames, total time, frame rate), mode, speed, destroyed | S | – | – | `mode`, `playSpeed` and `curAnim` are protected fields; a write outside the flagged methods is read stale until the next flag | Modular Power (3814416287) writes `playSpeed` through a `FieldRef` every `Sim200ms`: a known limitation (docs/tweaks/fast-anim-events.md): on screen the game resyncs the events' clock once it is 0.01 s off; off screen the event timing drifts until the animation next changes |
 
 ### fast-anim-cleanup (Graphics, on; both)
 

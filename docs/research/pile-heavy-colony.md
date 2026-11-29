@@ -267,7 +267,7 @@ O `off-screen-conveyors`; A all four.
   prefix and a postfix on `KComponentSpawn.Sim33ms` (the scheduler's call that holds the
   step): before the step it notes the falling items within 16 cells of the grid's bottom row,
   after it it lands the noted ones the step left in place for good
-  ([TWEAKS.md](../TWEAKS.md#items-lost-below-a-world)). It now stands down for another mod's
+  ([off-world-fallers.md](../tweaks/off-world-fallers.md)). It now stands down for another mod's
   prefix, transpiler or finalizer on the step. Measured in launches started without the tweak,
   patches installed at run time, 10 s blocks after 4 s left out (Windows, speed 3, U60 763023;
   the step timed in a copy of the scheduler's bucket loop, with no patch on the step or its

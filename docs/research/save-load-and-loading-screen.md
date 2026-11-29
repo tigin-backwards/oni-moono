@@ -330,7 +330,7 @@ The phases the two changes take over, ms (means of the three runs):
 
 ## Built: option A (2026-11-11)
 
-**`loading-animation`** (a game tweak, in `exact`; docs/TWEAKS.md, "The loading screen";
+**`loading-animation`** (a game tweak, in `exact`; docs/tweaks/loading-animation.md;
 ARCHITECTURE.md): while a save loads, the presenter thread shows the loading screen again 30
 times a second with a progress bar in the start-up splash's place and colours, until the colony's
 first frame. A kanim on the loading overlay (Pip Licks Butt's) keeps playing from frames rendered

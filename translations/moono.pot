@@ -1,6 +1,6 @@
 # Moono's strings (the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts): the template for a translation.
 # Generated from src/OniMoono.Host/GameTweaks/TweakStrings.cs; ONI_UPDATE_DOCS=1 with the unit tests rewrites it.
-# Copy it to CODE.po (the game's language code: zh, ko, ru, ...) and fill in each msgstr (docs/TWEAKS.md).
+# Copy it to CODE.po (the game's language code: zh, ko, ru, ...) and fill in each msgstr (docs/tweaks/README.md).
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"

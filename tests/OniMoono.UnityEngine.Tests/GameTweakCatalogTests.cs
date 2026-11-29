@@ -68,25 +68,40 @@ namespace OniMoono.Tests
             Assert.DoesNotContain(GameTweakNames.FrameStatsRow, GameTweakNames.All);
         }
 
-        /// docs/TWEAKS.md's list between its markers is GameTweakNames.Markdown();
-        /// `ONI_UPDATE_DOCS=1` rewrites it there instead of failing.
+        /// docs/TWEAKS.md's list between its markers is GameTweakNames.Markdown(), with each row
+        /// that has a docs/tweaks/ID.md linked to it; `ONI_UPDATE_DOCS=1` rewrites it there
+        /// instead of failing.
         [Fact]
         public void TweaksDocMatchesTheCatalog()
         {
             var path = Path.Combine(RepoRoot(), "docs", "TWEAKS.md");
+            var notes = Path.Combine(RepoRoot(), "docs", "tweaks");
             var doc = File.ReadAllText(path).ReplaceLineEndings("\n");
             int begin = doc.IndexOf("<!-- tweaks:begin", StringComparison.Ordinal);
             const string endMarker = "<!-- tweaks:end -->";
             int end = doc.IndexOf(endMarker, StringComparison.Ordinal);
             Assert.True(begin >= 0 && end > begin, "docs/TWEAKS.md has no <!-- tweaks:begin --> ... <!-- tweaks:end --> block");
             var current = doc[begin..(end + endMarker.Length)];
-            var expected = GameTweakNames.Markdown();
+            var expected = GameTweakNames.Markdown(id => File.Exists(Path.Combine(notes, id + ".md")));
             if (current != expected && Environment.GetEnvironmentVariable("ONI_UPDATE_DOCS") == "1")
             {
                 File.WriteAllText(path, doc[..begin] + expected + doc[(end + endMarker.Length)..]);
                 return;
             }
             Assert.True(current == expected, "docs/TWEAKS.md's list differs from GameTweakNames.Rows; run the unit tests with ONI_UPDATE_DOCS=1 to regenerate it");
+        }
+
+        /// Each docs/tweaks/ID.md but the README is named after a tweak: a row, a retired one or
+        /// an always-on one.
+        [Fact]
+        public void EveryNotesFileNamesATweak()
+        {
+            var files = Directory.GetFiles(Path.Combine(RepoRoot(), "docs", "tweaks"), "*.md")
+                .Select(Path.GetFileNameWithoutExtension).Where(n => n != "README").ToArray();
+            Assert.NotEmpty(files);
+            foreach (var id in files)
+                Assert.True(GameTweakNames.Rows.Any(r => r.Id == id) || GameTweakNames.Retired.Any(r => r.Old == id) || GameTweakNames.AlwaysOn.Contains(id),
+                    $"docs/tweaks/{id}.md names no tweak");
         }
 
         static string RepoRoot([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));

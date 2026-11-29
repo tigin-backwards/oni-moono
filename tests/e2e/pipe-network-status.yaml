@@ -1,6 +1,6 @@
 # U60's "Pipe Network Requires Building Intake" status items, pipe by pipe, compared with the
-# original through builds, removals, a split and a bridge (fast-pipe-rebuilds; docs/TWEAKS.md,
-# "Pipe network rebuilds").
+# original through builds, removals, a split and a bridge (fast-pipe-rebuilds;
+# docs/tweaks/fast-pipe-rebuilds.md).
 #
 # From rockets-so (a sandbox save): its gas and liquid pipes on the asteroid and in the rockets
 # (some liquid pipes with no building taking from them) are read as loaded, then, in sandbox mode

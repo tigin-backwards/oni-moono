@@ -1,5 +1,5 @@
 # The main menu's Moono Tweaks screen in the game's Simplified Chinese (zh_klei): its strings from
-# the player's translations/zh.po (docs/TWEAKS.md, "Translating Moono Tweaks"), for a look at how
+# the player's translations/zh.po (docs/tweaks/README.md, "Translating Moono Tweaks"), for a look at how
 # the Chinese fits. Ours only (`--player ours`): the original has no Moono Tweaks button.
 # moono-tweaks-en.yaml is the same screen in English.
 from: main-menu

@@ -107,7 +107,7 @@ Linux, the five rebuild frames together (191 main-thread samples, 1 ms each; mea
 
 About 20 ms of rebuild a frame on Linux. `fast-pipe-rebuilds` already takes the handlers from
 every pipe to the rebuilt kind's pipes; without it this part is larger
-([TWEAKS.md](../TWEAKS.md)). These rockets have liquid ports only; a rocket with gas ports
+([fast-pipe-rebuilds.md](../tweaks/fast-pipe-rebuilds.md)). These rockets have liquid ports only; a rocket with gas ports
 too would rebuild both kinds in the same frame (not measured).
 
 The rest of the sequence, Linux brackets, measured:

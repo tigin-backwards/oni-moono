@@ -12,7 +12,7 @@ namespace OniMoono.Host.GameTweaks
 {
     /// Game tweak `fmod-steal-fix` (on by default): patches, in memory, the write to a freed event
     /// instance in FMOD 2.03.12's `EventInstance::changeStateStopped` (FmodStealPatch has what and
-    /// why; docs/TWEAKS.md, "The FMOD steal fix"; issues #78, #72, #73 and #58).
+    /// why; docs/tweaks/fmod-steal-fix.md; issues #78, #72, #73 and #58).
     ///
     /// A postfix on FMODUnity's `RuntimeManager.Initialize`, once FMOD Studio is up (its Studio
     /// system valid: Initialize returns its first error even when a retry with no sound output
