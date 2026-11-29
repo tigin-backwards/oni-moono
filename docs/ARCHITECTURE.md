@@ -4390,7 +4390,7 @@ with .NET 10 (`--test-native-crash`):
 | Fault on a thread with no managed frames (a native thread) | our vectored handler, then the unhandled-exception filter (ours, then the runtime's) | line, stack, exit code, dump |
 | Native stack overflow on such a thread | the same | line, stack (`(x95)` for the recursion), dump |
 | Heap corruption (0xC0000374) | raised to the vectored handlers just before the heap ends the process | line, stack, dump |
-| `__fastfail`, a /GS check, `abort()` (0xC0000409) | nothing; Windows Error Reporting records it (its Application Error event 1000) before the process ends | the line from that record (module, offset and the fast fail's code, as `0xC0000409 fast fail 5 (an invalid parameter to the C runtime) in SimDLL.dll+0x9F1CB`), the exit code; no dump, as the process is gone (`--test-native-crash fastfail-reported`; the other cases turn Windows Error Reporting off) |
+| `__fastfail`, a /GS check, `abort()`, an invalid parameter to the C runtime (0xC0000409) | nothing in the process; Windows Error Reporting records it (its Application Error event 1000) and calls our helper in WerFault.exe before the process ends | the line from that record (module, offset and the fast fail's code, as `0xC0000409 fast fail 5 (an invalid parameter to the C runtime) in SimDLL.dll+0x9F1CB`), the exit code, a dump through the helper (`--test-native-crash fastfail-reported`, `gs`, `abort`; `fastfail` turns Windows Error Reporting off, and with it the helper: no dump) |
 | `TerminateProcess` by another module | nothing | the exit code alone |
 | A fault noted at first chance (a native stack overflow its thread handles), then an end with another code that no handler saw: a second fault on a thread with no stack left to run handlers on, or `TerminateProcess` (#117) | our vectored handler, for the first fault only | the first fault's line and stack as an earlier fault, with how long before the end it was; then as when nothing saw the end (Windows Error Reporting's record, if it has one; the exit code with `; no handler saw it`); no dump, as nothing asked for one before the process was gone (`--test-native-crash earlier-fault`) |
 | `Environment.FailFast`; a stack overflow on a managed thread (in managed code or native code it called) | the runtime's text (`Process terminated.`, `Stack overflow.`), which it handles first | that text with the managed stack, the exit code, a dump |
@@ -4430,10 +4430,42 @@ with the game.
   The unhandled-exception filter, set over the runtime's once it is up, notes a fault and calls
   the runtime's after.
 - **Dumps.** The watcher writes a dump only while the game is still there: when the game's
-  handlers ask for one (a fault nothing handled, a heap failure), when the runtime's
-  `Fatal error.` text starts, or when Windows calls the game's window hung (Hangs, below). A
-  fault noted at first chance asks for none, as native code may handle it, and once the game
-  has ended its memory is gone, so an end no handler saw has no dump.
+  handlers ask for one (a fault nothing handled, a heap failure), when Windows Error
+  Reporting's helper asks (below), when the runtime's `Fatal error.` text starts, or when
+  Windows calls the game's window hung (Hangs, below). A fault noted at first chance asks for
+  none, as native code may handle it, and once the game has ended its memory is gone, so an
+  end no handler saw has no dump.
+- **Windows Error Reporting's helper** (`wer_helper.c`, `OniMoonoWer.dll` beside the player;
+  #77, #137). A fast fail skips every handler of the game's, but Windows Error Reporting still
+  sees it while the game exists, and calls the runtime exception helpers the process
+  registered (`WerRegisterRuntimeExceptionModule`, as Chrome's Crashpad does). Ours runs in
+  WerFault.exe: it reads the registration from the game's memory, copies the exception and its
+  context into the shared page, sets the event the game's filter sets and waits for the
+  watcher's dump (10 s at most, 60 s with `--crash-dumps full`). It never claims the crash, so
+  Windows Error Reporting goes on as without it and writes its event 1000, which the record
+  still reads. The dump is the usual one (same kind, name, runtime data and crash window); the
+  record says `a fast fail skips every handler, so its dump came through Windows Error
+  Reporting` and the dump line ends in `KB; through Windows Error Reporting)`. It adds about
+  0.4 s to the end of a fast fail.
+  - **What reaches it** (measured on Windows 11 26200 with a test program): fast fails 2 (/GS),
+    5 (an invalid parameter, `__fastfail(5)`), 7 (`abort()` of the static C runtime,
+    `__fastfail(7)`), heap corruption (0xC0000374) and an access violation nothing handled; it
+    acts on fatal ones only. Nothing reaches it under `SEM_NOGPFAULTERRORBOX` (which turns off
+    Windows Error Reporting for the process), or when the registry value is missing.
+  - **Registration.** Windows Error Reporting loads only helpers named in its registry list. The
+    game writes the value under HKCU (`Software\Microsoft\Windows\Windows Error
+    Reporting\RuntimeExceptionHelperModules`: the DLL's full path, DWORD 0), which works without
+    admin rights as HKLM's does (measured; Mozilla found the same, bug 1752696). Each version
+    lives in a folder of its own, so at start-up the game writes the value when it is missing,
+    removes values naming `OniMoonoWer.dll` in a folder that no longer has it, and touches
+    nothing else in the key. Then it registers the helper with a pointer to its handles (the
+    shared page, the two dump events, the watcher).
+  - **Off.** `ONI_MOONO_WER_HELPER=off`, `--crash-dumps off`, no watcher, or no
+    `OniMoonoWer.dll` beside the player: no helper, and a fast fail is recorded as before,
+    without a dump. A failure costs only that, and the start-up line says why (`no dump for a
+    fast fail (...)`).
+  - **Tests.** A run with a run home of its own writes the same value (Windows Error Reporting
+    reads no other), and its watcher removes it at the end when its game added it.
 - **Hangs** (#136). Windows calls a window hung when its thread has not taken its messages for
   5 s. It then ghosts it as not responding, and the player's "Close the program" ends the game
   with 0xCFFFFFFF. Once a second the watcher asks Windows the same question

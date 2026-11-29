@@ -87,7 +87,7 @@ namespace OniMoono.Host
             StartupStats.Mark("host starts (runtime up)");
             UnhandledExceptions.Install();
             EngineLog.Engine(NativeCrashes.Install(logPath, options.CrashDumps, scrubber, UpdateCheck.CurrentTag() ?? $"commit {commit}",
-                NativeCrashes.Dialog(options.CrashDialog, options.RunHome)));
+                NativeCrashes.Dialog(options.CrashDialog, options.RunHome), testRun: options.RunHome != null));
             if (options.TestNativeCrash != null && options.TestNativeCrashFrame < 0)
             {
                 NativeCrashes.Test(options.TestNativeCrash);

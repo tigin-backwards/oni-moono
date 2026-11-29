@@ -180,7 +180,11 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   logs once it answers again, `--crash-dumps off`, and that hang and crash dumps are pruned
   apart. It checks the crash window offscreen (`--crash-dialog-render` PNGs, its zip and issue
   link, a hang's zip with its hang dump, the page for a file Windows blocked) and that no crash
-  case leaves one open.
+  case leaves one open. `fastfail-reported`, `gs` and `abort` run with Windows Error Reporting
+  on, so its helper (`OniMoonoWer.dll`) has the watcher write their dump; with
+  `ONI_MOONO_WER_HELPER=off` or without the DLL a fast fail has none. These runs write the
+  helper's HKCU value for the stage's player, and their watchers remove it; the check fails if
+  one is left.
 - **Restart check.** `scripts/check-restart.sh linux|windows` (not in `check.sh`: it starts the
   game four times) calls the game's `App.Restart` in a temporary versioned install and in a
   player folder made from the build output, and checks that the Restarter started the entry
@@ -192,7 +196,9 @@ it on the Steam install (`ONI_WIN_GAME_DIR` to change that). Test runs stay away
 data, Steam account and speakers:
 - `--run-home` gives the game its own Documents, AppData and LocalLow under
   `%TEMP%\oni-brutal\run-home` (`ONI_RUN_HOME`), and PlayerPrefs a registry key of its own,
-  `HKCU\Software\OniMoonoTests\<run home>` (runq removes its jobs' keys)
+  `HKCU\Software\OniMoonoTests\<run home>` (runq removes its jobs' keys). One value is real: the
+  Windows Error Reporting helper's, which Windows reads from one key only; the watcher removes
+  it when the run's game added it (ARCHITECTURE §7, "Native crashes")
 - the Steam stub replaces `steam_api64.dll` (`ONI_STEAM_STUB` names another one)
 - `--audio-wav` writes the game's sound to `fmodoutput.wav` there
 

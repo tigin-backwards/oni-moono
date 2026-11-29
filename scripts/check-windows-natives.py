@@ -4,8 +4,9 @@ anywhere: no DLL or EXE imports MSVCP140.dll (or its _1, _2, _atomic_wait and _c
 parts) or VCRUNTIME140_1.dll, whose versions vary with the Visual C++ Redistributable a
 machine has (#126: vma.dll's std::mutex faulted under an MSVCP140.dll older than 14.40); vma.dll
 and shaderc_shared.dll (scripts/build-native-libs.sh) export exactly the C API that BRUTAL's
-packages' builds do (src/OniMoono.NativeLibs/*.exports); and SPIRV-Tools-shared.dll, which the
-player never loads, is not there.
+packages' builds do (src/OniMoono.NativeLibs/*.exports); OniMoonoWer.dll, Windows Error Reporting's
+helper (src/OniMoono.NativeHost/wer_helper.c), is there with its three callbacks, importing
+KERNEL32.dll alone; and SPIRV-Tools-shared.dll, which the player never loads, is not there.
 
     scripts/check-windows-natives.py out/win/host
 
@@ -24,6 +25,12 @@ spec.loader.exec_module(host)
 FORBIDDEN = ("msvcp140", "vcruntime140_1.dll")
 EXPORTS = ("vma.dll", "shaderc_shared.dll")
 ABSENT = ("spirv-tools-shared.dll",)
+WER_HELPER = "onimoonower.dll"
+WER_EXPORTS = {
+    "OutOfProcessExceptionEventCallback",
+    "OutOfProcessExceptionEventSignatureCallback",
+    "OutOfProcessExceptionEventDebuggerLaunchCallback",
+}
 
 
 def main():
@@ -55,6 +62,14 @@ def main():
         if exports != expected:
             missing, extra = sorted(expected - exports), sorted(exports - expected)
             failures.append(f"{name} exports differ: missing {missing or 'none'}, extra {extra or 'none'}")
+    if WER_HELPER not in lower:
+        failures.append("OniMoonoWer.dll missing")
+    else:
+        pe = host.Pe(os.path.join(folder, lower[WER_HELPER]))
+        if set(pe.exports()) != WER_EXPORTS:
+            failures.append(f"{lower[WER_HELPER]} exports {sorted(pe.exports())}, not the three callbacks")
+        if [i.lower() for i in pe.imports()] != ["kernel32.dll"]:
+            failures.append(f"{lower[WER_HELPER]} imports {', '.join(pe.imports())}, not KERNEL32.dll alone")
     for name in ABSENT:
         if name in lower:
             failures.append(f"{lower[name]} is there (the player never loads it)")

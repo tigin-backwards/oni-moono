@@ -17,7 +17,9 @@
  *    the runtime's, set at its start; ours replaces it once the runtime is up and calls it after.
  *  - __fastfail, a /GS check, abort() of the static C runtime and TerminateProcess skip every
  *    handler: only the exit code tells, and for a fast fail Windows Error Reporting's event
- *    (wer_record).
+ *    (wer_record). Windows Error Reporting itself sees a fast fail while the game still exists,
+ *    and calls our helper in WerFault.exe (wer_helper.c, moono_crash_wer), which asks the watcher
+ *    for the dump as the game's filter does.
  * So the record is written by a watcher, a second OniMoono.exe started before the runtime, which
  * waits for the game to end. When it ends without the player's own exit, the watcher appends what
  * the game noted (a fault noted at first chance when its exit code is that fault's, else as an
@@ -25,7 +27,7 @@
  * "Fatal error." text from standard error (which passes through the watcher on its way to where it
  * went before), and the exit code. Writing after the end also keeps the lines from being written
  * over: the log's own writer writes at its own offset. The watcher writes the minidump from outside
- * while the game is suspended, when the game asks from its filter, or when the runtime starts its
+ * while the game is suspended, when the game (or the helper) asks, or when the runtime starts its
  * "Fatal error." text, so a fault the native code handles never costs a dump. It also writes a
  * small dump when Windows calls the game's window hung (hang_tick, #136).
  *
@@ -41,10 +43,12 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <winevt.h>
+#include <werapi.h>
 #include <psapi.h>
 #include "crash.h"
 #include "crash_common.h"
 #include "crash_dialog.h"
+#include "crash_wer.h"
 #include "crash_window.h"
 
 #define TEXT_MOST 12288
@@ -99,6 +103,10 @@ typedef struct
     volatile ULONG64 window;         /* the game's window (HWND), 0 before it opens */
     DWORD main_thread;               /* the game's main thread, for the hang record */
     hang_slot_t hang;                /* what the watcher saw of hangs (moono_crash_hang_slot) */
+    crash_wer_slot wer;              /* the helper's crash (wer_helper.c) */
+    volatile LONG wer_added;         /* the game added the helper's registry value (moono_crash_wer) */
+    volatile LONG wer_test;          /* and, a test run, the watcher removes it at the end */
+    wchar_t wer_dll[PATH_MOST];      /* the helper's path, the value's name */
 } shared_t;
 
 /* ---- text into preallocated buffers ------------------------------------------------------- */
@@ -219,6 +227,7 @@ static int is_fault(DWORD code)
 static shared_t *shared;
 static HANDLE dump_wanted, dump_written;   /* events: game to watcher, watcher to game */
 static HANDLE watcher;                      /* the watcher process, once started */
+static HANDLE shared_map;                   /* the shared record's mapping */
 static DWORD main_thread;
 static HANDLE format_wanted, format_done;
 static DWORD formatter_thread;
@@ -475,6 +484,7 @@ HANDLE crash_start(const wchar_t *exe)
     SECURITY_ATTRIBUTES inherit = { sizeof inherit, NULL, TRUE };
     HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, &inherit, PAGE_READWRITE, 0, sizeof(shared_t), NULL);
     if (!map) return err;
+    shared_map = map;
     shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
     if (!shared) { CloseHandle(map); return err; }
     shared->pointers.ExceptionRecord = &shared->record;
@@ -614,6 +624,128 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     return watcher != NULL;
 }
 
+/* ---- the Windows Error Reporting helper (wer_helper.c, crash_wer.h) ------------------------- */
+
+#define WER_HELPERS_KEY L"Software\\Microsoft\\Windows\\Windows Error Reporting\\RuntimeExceptionHelperModules"
+
+static crash_wer_registration wer_registration;
+
+/* A value of the helpers' key that names our helper (any folder): its file name is ours. */
+static int is_our_helper(const wchar_t *name)
+{
+    const wchar_t *slash = wcsrchr(name, L'\\'), *other = wcsrchr(name, L'/');
+    if (other > slash) slash = other;
+    return slash && _wcsicmp(slash + 1, CRASH_WER_DLL) == 0;
+}
+
+/* The helper's value (its full path, DWORD 0) in HKCU's helpers key, which Windows Error
+ * Reporting reads as HKLM's (each Workshop version is a new folder): written when missing or
+ * different; values naming our helper in a folder that no longer has it removed; nothing else
+ * in the key touched. 0, or the registry's error. `added`: 1 when this wrote the value. */
+static LSTATUS wer_value(const wchar_t *path, int *added)
+{
+    *added = 0;
+    HKEY key;
+    LSTATUS status = RegCreateKeyExW(HKEY_CURRENT_USER, WER_HELPERS_KEY, 0, NULL, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &key, NULL);
+    if (status != ERROR_SUCCESS) return status;
+    DWORD type = 0, data = 1, size = sizeof data;
+    if (RegQueryValueExW(key, path, NULL, &type, (BYTE *)&data, &size) != ERROR_SUCCESS || type != REG_DWORD || size != sizeof data || data != 0)
+    {
+        data = 0;
+        status = RegSetValueExW(key, path, 0, REG_DWORD, (const BYTE *)&data, sizeof data);
+        *added = status == ERROR_SUCCESS;
+    }
+    /* From the last value down, so a removal leaves the indexes still to come as they were. */
+    DWORD count = 0;
+    if (status == ERROR_SUCCESS && RegQueryInfoKeyW(key, NULL, NULL, NULL, NULL, NULL, NULL, &count, NULL, NULL, NULL, NULL) == ERROR_SUCCESS)
+    {
+        static wchar_t name[16384];
+        for (DWORD i = count; i-- > 0;)
+        {
+            DWORD length = _countof(name);
+            if (RegEnumValueW(key, i, name, &length, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) continue;
+            if (!is_our_helper(name) || _wcsicmp(name, path) == 0 || GetFileAttributesW(name) != INVALID_FILE_ATTRIBUTES) continue;
+            DWORD error = GetLastError();
+            if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) RegDeleteValueW(key, name);
+        }
+    }
+    RegCloseKey(key);
+    return status;
+}
+
+/* Removes the value `path` (a test run's, at its end). */
+static void wer_value_remove(const wchar_t *path)
+{
+    HKEY key;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, WER_HELPERS_KEY, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) return;
+    RegDeleteValueW(key, path);
+    RegCloseKey(key);
+}
+
+/* Called by the player (NativeCrashes.cs) after moono_crash_install: registers the helper,
+ * OniMoonoWer.dll in `folder` (the player's), with Windows Error Reporting, so a crash past
+ * every handler of the game's still gets the watcher's dump. `test_run`: a run with a run home
+ * of its own, whose watcher removes the value at the end when this added it. 1 when registered;
+ * else 0 and why in `line` (`most` characters). ONI_MOONO_WER_HELPER=off: not registered. */
+__declspec(dllexport) int moono_crash_wer(const wchar_t *folder, int test_run, wchar_t *line, int most)
+{
+    static int done;
+    if (!line || most < 1) return 0;
+    line[0] = 0;
+    if (done) return 0;
+    done = 1;
+    wchar_t value[8];
+    if (GetEnvironmentVariableW(L"ONI_MOONO_WER_HELPER", value, 8) && wcscmp(value, L"off") == 0)
+    {
+        swprintf_s(line, (size_t)most, L"ONI_MOONO_WER_HELPER=off");
+        return 0;
+    }
+    if (!shared || !shared->installed || !watcher || !shared_map || !folder) { swprintf_s(line, (size_t)most, L"no watcher"); return 0; }
+    if (!shared->dumps) { swprintf_s(line, (size_t)most, L"--crash-dumps off"); return 0; }
+    static wchar_t joined[PATH_MOST], path[PATH_MOST];
+    size_t n = wcslen(folder);
+    swprintf_s(joined, PATH_MOST, L"%ls%ls%ls", folder, n && (folder[n - 1] == L'\\' || folder[n - 1] == L'/') ? L"" : L"\\", CRASH_WER_DLL);
+    DWORD length = GetFullPathNameW(joined, PATH_MOST, path, NULL);
+    DWORD attributes = length && length < PATH_MOST ? GetFileAttributesW(path) : INVALID_FILE_ATTRIBUTES;
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        swprintf_s(line, (size_t)most, L"no %ls beside the player", CRASH_WER_DLL);
+        return 0;
+    }
+    int added = 0;
+    LSTATUS status = wer_value(path, &added);
+    if (status != ERROR_SUCCESS)
+    {
+        swprintf_s(line, (size_t)most, L"its registry value could not be written (error %ld)", (long)status);
+        return 0;
+    }
+    wcscpy_s(shared->wer_dll, PATH_MOST, path);
+    shared->wer_test = test_run != 0;
+    InterlockedExchange(&shared->wer_added, added);
+    wer_registration.magic = CRASH_WER_MAGIC;
+    wer_registration.version = CRASH_WER_VERSION;
+    wer_registration.pid = GetCurrentProcessId();
+    wer_registration.map = (ULONG64)(ULONG_PTR)shared_map;
+    wer_registration.map_size = sizeof(shared_t);
+    wer_registration.wanted = (ULONG64)(ULONG_PTR)dump_wanted;
+    wer_registration.written = (ULONG64)(ULONG_PTR)dump_written;
+    wer_registration.watcher = (ULONG64)(ULONG_PTR)watcher;
+    /* A full dump is GBs and takes its time. */
+    wer_registration.wait_ms = shared->dumps == 2 ? 60000 : 10000;
+    wer_registration.context_at = (DWORD)offsetof(shared_t, context);
+    wer_registration.record_at = (DWORD)offsetof(shared_t, record);
+    wer_registration.slot_at = (DWORD)offsetof(shared_t, wer);
+    HRESULT hr = WerRegisterRuntimeExceptionModule(path, &wer_registration);
+    if (FAILED(hr))
+    {
+        if (added && test_run) wer_value_remove(path);
+        InterlockedExchange(&shared->wer_added, 0);
+        swprintf_s(line, (size_t)most, L"WerRegisterRuntimeExceptionModule failed (0x%08lX)", (unsigned long)hr);
+        return 0;
+    }
+    return 1;
+}
+
 /* What the crash window shows, from the player (NativeCrashes.Describe) as it learns it: `version`
  * (the release or commit), `build` (the game's), `language` (its code), `mods` (enabled), `gpu`
  * (GL_RENDERER), `window` (the HWND, hexadecimal) and `dialog` (`off`: no window). */
@@ -728,15 +860,19 @@ static DWORD WINAPI hang_ender(void *unused)
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
  * calling thread, `thread` on a new native thread, `stack-overflow` there too, `fastfail`, `heap`,
  * `gs`, `abort`, `terminate`; `fastfail-reported` is `fastfail` with Windows Error Reporting on,
- * as in play (SEM_NOGPFAULTERRORBOX turns it off); `earlier-fault` a stack overflow a native
- * thread handles (noted at first chance), then TerminateProcess with 0xC0000005, an end with
+ * as in play (SEM_NOGPFAULTERRORBOX turns it off, and with it the helper), as are `gs` and
+ * `abort`; `earlier-fault` a stack overflow a native thread handles (noted at first chance),
+ * then TerminateProcess with 0xC0000005, an end with
  * another code than the noted fault's that no handler saw (#117); `hang` a window (test_window)
  * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-recover` one
  * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most).
  * Returns 0 for an unknown name (or a hang case without the watcher). No error dialog either way. */
 __declspec(dllexport) int moono_crash_test(const wchar_t *what)
 {
+    /* Windows Error Reporting on, as in play: its event, and the helper's dump. */
     if (wcscmp(what, L"fastfail-reported") == 0) __fastfail(7 /* FAST_FAIL_FATAL_APP_EXIT */);
+    if (wcscmp(what, L"gs") == 0) { overrun(64); return 1; }
+    if (wcscmp(what, L"abort") == 0) abort();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     if (wcscmp(what, L"access-violation") == 0) *nowhere = 1;
     else if (wcscmp(what, L"thread") == 0 || wcscmp(what, L"stack-overflow") == 0)
@@ -754,8 +890,6 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
         HeapFree(heap, 0, block);
         HeapFree(heap, 0, block);
     }
-    else if (wcscmp(what, L"gs") == 0) overrun(64);
-    else if (wcscmp(what, L"abort") == 0) abort();
     else if (wcscmp(what, L"terminate") == 0) TerminateProcess(GetCurrentProcess(), 1);
     else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0)
     {
@@ -999,7 +1133,8 @@ static HRESULT STDMETHODCALLTYPE dac_set_tls(dac_target *self, ULONG32 t, ULONG3
 static HRESULT STDMETHODCALLTYPE dac_current_thread(dac_target *self, ULONG32 *thread)
 {
     (void)self;
-    *thread = shared->seen == SEEN_UNHANDLED ? shared->seen_thread : shared->main_thread;
+    *thread = shared->wer.state == CRASH_WER_ASKED ? shared->wer.thread
+            : shared->seen == SEEN_UNHANDLED ? shared->seen_thread : shared->main_thread;
     return *thread ? S_OK : E_FAIL;
 }
 /* A thread of the game's (suspended meanwhile) only. */
@@ -1204,10 +1339,11 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_
 
 /* A minidump beside the log, PREFIX-YYYYMMDD-hhmmss.dmp, the game suspended meanwhile, into `path`
  * (empty when none was written) and `size`; `paused` the time the game was suspended, in ms.
- * `with_fault`: the fault the game noted, as the dump's exception. `full`: with the process's
+ * `with_fault`: the fault in the shared record (the game's, or the helper's), on `thread`, as the
+ * dump's exception. `full`: with the process's
  * memory (--crash-dumps full). `comment`: a comment stream (what the dump is of), or NULL. Under
  * dump_lock. */
-static void dump_file(const wchar_t *prefix, int with_fault, int full, const wchar_t *comment,
+static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int full, const wchar_t *comment,
                       wchar_t *path, ULONG64 *size_out, double *paused)
 {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -1240,7 +1376,7 @@ static void dump_file(const wchar_t *prefix, int with_fault, int full, const wch
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&from);
     if (suspend) suspend(game);
-    MINIDUMP_EXCEPTION_INFORMATION fault = { shared->seen_thread, (PEXCEPTION_POINTERS)shared->pointers_in_game, TRUE };
+    MINIDUMP_EXCEPTION_INFORMATION fault = { thread, (PEXCEPTION_POINTERS)shared->pointers_in_game, TRUE };
     /* The threads' registers and stacks, 1 KB around each value on them that points into
      * readable memory (a heap block, an object: MiniDumpWithIndirectlyReferencedMemory) and a
      * heap failure's record with the blocks it names (heap_failure_memory). --crash-dumps full:
@@ -1279,16 +1415,20 @@ static void dump_file(const wchar_t *prefix, int with_fault, int full, const wch
     if (!ok) { DeleteFileW(path); path[0] = 0; }
 }
 
-/* The crash's minidump, once. */
-static void write_dump(int with_fault)
+static int dump_via_wer;   /* the dump was asked for by the helper (wer_helper.c) */
+
+/* The crash's minidump, once; 1 when this call wrote it. */
+static int write_dump(int with_fault, DWORD thread)
 {
+    int wrote = 0;
     EnterCriticalSection(&dump_lock);
     if (!dumped && shared->installed && shared->dumps)
     {
-        dumped = 1;
-        dump_file(L"crash", with_fault, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
+        dumped = wrote = 1;
+        dump_file(L"crash", with_fault, thread, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
     }
     LeaveCriticalSection(&dump_lock);
+    return wrote;
 }
 
 /* The game's standard error: passed on as it comes; the runtime's fatal-error text kept (up to
@@ -1320,7 +1460,7 @@ static DWORD WINAPI pass_on(void *pipe)
             line[line_length] = 0;
             /* As the runtime's fatal-error text starts, the minidump (before it ends the process). */
             if (crash_runtime_line(&runtime, line, NULL))
-                write_dump(shared->seen != SEEN_NONE && GetTickCount64() - shared->seen_tick < 10000);
+                write_dump(shared->seen != SEEN_NONE && GetTickCount64() - shared->seen_tick < 10000, shared->seen_thread);
             line_length = 0;
         }
     }
@@ -1452,7 +1592,7 @@ static void hang_tick(void)
             swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld",
                        (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame);
             EnterCriticalSection(&dump_lock);
-            if (!dumped) dump_file(L"hang", 0, 0, comment, hang.path, &hang.size, &hang.paused);
+            if (!dumped) dump_file(L"hang", 0, 0, 0, comment, hang.path, &hang.size, &hang.paused);
             LeaveCriticalSection(&dump_lock);
             if (hang.path[0]) hang.dump_at = GetTickCount64();
             else hang.no_dump = "it could not be written";
@@ -1694,7 +1834,12 @@ static int wer_record(DWORD code)
     }
     if (context) evt.close(context);
     FreeLibrary(evt.module);
-    if (found && code == STATUS_STACK_BUFFER_OVERRUN_CODE && wer_path[0]) wer_fast_fail = fast_fail_code(wer_path, wer_offset);
+    /* The fast fail's code: the exception's first parameter when the helper copied it in, else
+     * from the instruction. */
+    if (found && code == STATUS_STACK_BUFFER_OVERRUN_CODE && shared->wer.state == CRASH_WER_ASKED && shared->wer.code == code
+        && shared->record.NumberParameters >= 1 && shared->record.ExceptionInformation[0] < 0x10000)
+        wer_fast_fail = (LONG)shared->record.ExceptionInformation[0];
+    else if (found && code == STATUS_STACK_BUFFER_OVERRUN_CODE && wer_path[0]) wer_fast_fail = fast_fail_code(wer_path, wer_offset);
     return found;
 }
 
@@ -1886,7 +2031,12 @@ int crash_watch(int argc, wchar_t **argv)
         DWORD woke = WaitForMultipleObjects(2, waits, FALSE, 1000);
         if (woke == WAIT_OBJECT_0 + 1)
         {
-            write_dump(1);
+            /* The helper's crash (wer_helper.c), its exception in the shared record, or the game's. */
+            if (shared->wer.state == CRASH_WER_ASKED)
+            {
+                if (write_dump(1, shared->wer.thread) && dump_path[0]) dump_via_wer = 1;
+            }
+            else write_dump(1, shared->seen_thread);
             SetEvent(written);
         }
         else if (woke == WAIT_TIMEOUT)
@@ -1899,6 +2049,8 @@ int crash_watch(int argc, wchar_t **argv)
     ULONGLONG end = GetTickCount64();
     DWORD code = 0;
     GetExitCodeProcess(game, &code);
+    /* A test run's helper value, when its game added it (moono_crash_wer). */
+    if (shared->wer_added && shared->wer_test && shared->wer_dll[0]) wer_value_remove(shared->wer_dll);
     if (!shared->installed) return 0;
     if (shared->clean && shared->clean_code == code) return 0;
     /* The rest of the game's standard error (its children may still hold the pipe). */
@@ -1977,7 +2129,9 @@ int crash_watch(int argc, wchar_t **argv)
         put_dec(&o, shared->clean_code);
     }
     else if (reported)
-        put(&o, code == STATUS_STACK_BUFFER_OVERRUN_CODE ? "; a fast fail skips every handler and leaves no dump" : "; no handler saw it");
+        put(&o, code != STATUS_STACK_BUFFER_OVERRUN_CODE ? "; no handler saw it"
+                : dump_via_wer ? "; a fast fail skips every handler, so its dump came through Windows Error Reporting"
+                : "; a fast fail skips every handler and leaves no dump");
     else if (unexplained)
         put(&o, code == STATUS_STACK_BUFFER_OVERRUN_CODE ? "; a fast fail skips every handler, so nothing more is known"
                 : code < 0x10000 ? " without the player's own exit (ExitProcess or TerminateProcess from native code, or from outside)"
@@ -2000,7 +2154,7 @@ int crash_watch(int argc, wchar_t **argv)
         put_path(&o, shared, dump_path);
         put(&o, " (");
         put_dec(&o, (dump_size + 1023) / 1024);
-        put(&o, " KB)\r\n");
+        put(&o, dump_via_wer ? " KB; through Windows Error Reporting)\r\n" : " KB)\r\n");
     }
     HANDLE log = CreateFileW(shared->log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (log != INVALID_HANDLE_VALUE)

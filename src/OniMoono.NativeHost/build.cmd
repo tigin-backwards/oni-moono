@@ -1,5 +1,5 @@
 @echo off
-rem Builds OniMoono.exe (host.c, crash.c, crash_common.c, crash_window.c, crash_dialog.cpp) with MSVC, in the current folder, which
+rem Builds OniMoono.exe (host.c, crash.c, crash_common.c, crash_window.c, crash_dialog.cpp) and OniMoonoWer.dll (wer_helper.c) with MSVC, in the current folder, which
 rem holds the sources (*.c, *.cpp, *.h, and DirectX-Headers' D3D12TokenizedProgramFormat.hpp for dxbc_check.cpp), host.rc, the manifests, Moo.ico, the crash window's fonts
 rem (fonts\*.ttf, copied flat) and picture (crash-moo.png), and from the .NET SDK's
 rem Microsoft.NETCore.App.Host.win-x64 pack nethost.h, hostfxr.h and libnethost.lib
@@ -29,3 +29,7 @@ cl /nologo /W4 /WX /EHsc /c /Fodxbc_check.obj dxbc_check.cpp || exit /b 1
 rc /nologo /fo host.res host.rc || exit /b 1
 link /nologo /Brepro /OUT:OniMoono.exe /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup /MANIFEST:NO /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA ^
     host.obj crash.obj crash_common.obj crash_window.obj crash_dialog.obj host.res libnethost.lib shell32.lib ole32.lib advapi32.lib user32.lib gdi32.lib || exit /b 1
+rem OniMoonoWer.dll (wer_helper.c): Windows Error Reporting's helper, which WerFault.exe loads
+rem when the game crashes past its own handlers; the static C runtime too, and nothing but kernel32.
+cl /nologo /Brepro /O2 /W4 /WX /MT /GS /guard:cf /DUNICODE /D_UNICODE /c wer_helper.c || exit /b 1
+link /nologo /Brepro /DLL /OUT:OniMoonoWer.dll /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA wer_helper.obj || exit /b 1

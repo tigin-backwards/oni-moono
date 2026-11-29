@@ -2,7 +2,8 @@
 # Builds the Windows player's executable, src/OniMoono.NativeHost (ARCHITECTURE §2), from WSL or
 # from Git Bash on Windows (a GitHub Actions Windows runner): stages its sources, the icon and the
 # .NET SDK's nethost in %TEMP% and runs its build.cmd there with the Visual Studio C++ build tools
-# (VCVARS64, or what vswhere finds), then copies the exe to DEST, over the SDK's apphost.
+# (VCVARS64, or what vswhere finds), then copies the exe to DEST, over the SDK's apphost, and
+# OniMoonoWer.dll beside it.
 #   scripts/build-native-host.sh DEST/OniMoono.exe
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
@@ -27,7 +28,7 @@ else
 fi
 rm -rf "$stage"; mkdir -p "$stage"
 trap 'rm -rf "$stage"' EXIT
-cp "$root/src/OniMoono.NativeHost/"{host.c,crash.c,crash.h,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
+cp "$root/src/OniMoono.NativeHost/"{host.c,crash.c,crash.h,crash_wer.h,wer_helper.c,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
    "$root/src/ThirdParty/DirectX-Headers/D3D12TokenizedProgramFormat.hpp" \
    "$root/src/OniMoono.NativeHost/fonts/"*.ttf "$root/src/OniMoono.NativeHost/crash-moo.png" "$root/src/OniMoono.Host/Moo.ico" \
    "$pack/"{nethost.h,hostfxr.h,libnethost.lib} "$stage/"
@@ -37,5 +38,7 @@ cp "$root/src/OniMoono.NativeHost/"{host.c,crash.c,crash.h,crash_common.c,crash_
 cp "$root/src/OniMoono.NativeHost/com_check.cmd" "$stage/"
 # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
 (cd "$stage" && MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
-[ -f "$stage/OniMoono.exe" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
+[ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoWer.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 cp "$stage/OniMoono.exe" "$dest"
+# Windows Error Reporting's helper (wer_helper.c) beside it: the game registers it from there.
+cp "$stage/OniMoonoWer.dll" "$(dirname "$dest")/"

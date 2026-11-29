@@ -427,12 +427,15 @@ if [ "$which" != linux ]; then
         # to a file (as a terminal's 2> does), else no standard streams (as Steam starts it).
         run() {
             # shellcheck disable=SC2016  # PowerShell's $true, written literally
-            local home="$wstage\\${name:-$1${2:+-$2}${extra:+-full}}" shell='$true' redirect=''
+            local home="$wstage\\${name:-$1${2:+-$2}${extra:+-full}}" shell='$true' redirect='' env=''
+            # shellcheck disable=SC2016  # PowerShell's $env, written literally
+            [ -n "${wer_off:-}" ] && env="\$env:ONI_MOONO_WER_HELPER = 'off';"
             # shellcheck disable=SC2016  # PowerShell's $false and $psi, written literally
             [ -n "${2:-}" ] && { shell='$false'; redirect="\$psi.RedirectStandardError = \$true;"; }
             (cd /mnt/c && timeout 300 powershell.exe -NoProfile -Command "
+                $env
                 \$psi = New-Object System.Diagnostics.ProcessStartInfo
-                \$psi.FileName = '$wstage\\host\\OniMoono.exe'
+                \$psi.FileName = '$wstage\\${hostdir:-host}\\OniMoono.exe'
                 \$psi.Arguments = '--game \"$wgame\" --run-home \"$home\" --test-native-crash $1 ${extra:-}'
                 \$psi.UseShellExecute = $shell; $redirect
                 \$p = [System.Diagnostics.Process]::Start(\$psi)
@@ -475,15 +478,43 @@ if [ "$which" != linux ]; then
             [ "${full:-0}" -gt $(( ${small:-0} * 3 )) ] && pass "windows heap full: memory in the dump ($full KB, $small KB without)" || fail "windows heap full: $full KB, not much more than the $small KB without"; }
         run main-stack-overflow && { expect "windows main-stack-overflow: runtime text" "$log" 'native crash: runtime: Stack overflow\.'
             expect "windows main-stack-overflow: end" "$log" 'native crash: the process ended with 0xC00000FD'; dumped main-stack-overflow none; }
-        for c in fastfail gs abort; do
-            run $c && { expect "windows $c: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail'; [ -z "$dump" ] && pass "windows $c: no dump" || fail "windows $c: a dump"; }
-        done
+        # Windows Error Reporting off (SEM_NOGPFAULTERRORBOX): nothing sees a fast fail.
+        run fastfail && { expect "windows fastfail: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail'; [ -z "$dump" ] && pass "windows fastfail: no dump" || fail "windows fastfail: a dump"; }
         # With Windows Error Reporting on, as in play: its record names the module and offset, and
-        # the instruction there the fast fail's code.
-        run fastfail-reported && { expect "windows fastfail-reported: fault line" "$log" \
-                'native crash: 0xC0000409 fast fail 7 \(abort\(\) or a fatal app exit\) in OniMoono\.exe\+0x[0-9A-F]+ \([0-9.]+, [^)]+\), as Windows Error Reporting recorded it'
-            expect "windows fastfail-reported: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail.*\); a fast fail skips every handler and leaves no dump'
-            [ -z "$dump" ] && pass "windows fastfail-reported: no dump" || fail "windows fastfail-reported: a dump"; }
+        # the fast fail's code; its helper (OniMoonoWer.dll, registered under HKCU) has the
+        # watcher write the dump while the game still exists. A run home's watcher removes the
+        # helper's registry value its game added.
+        wer_key='HKCU\Software\Microsoft\Windows\Windows Error Reporting\RuntimeExceptionHelperModules'
+        wer_value() { # wer_value [HOST]: the helper values naming this stage's HOST folder (host)
+            (cd /mnt/c && reg.exe query "$wer_key" 2> /dev/null | tr -d '\r' | grep -iF "${wstage##*\\}\\${1:-host}\\" | grep -c REG_DWORD) || true
+        }
+        [ "$(wer_value)" = 0 ] && pass "windows: no helper value for this stage before the runs" || fail "windows: a helper value for this stage before the runs"
+        reported() { # reported CASE FAST-FAIL-CODE NAME: the record from Windows Error Reporting and the helper's dump
+            expect "windows $1: helper registered" "$log" 'native crashes: recorded in this log by a watcher process.*; fast fails too, through Windows Error Reporting'
+            expect "windows $1: fault line" "$log" \
+                "native crash: 0xC0000409 fast fail $2 \\($3\\) in [A-Za-z0-9_.]+\\+0x[0-9A-F]+ \\([0-9.]+, [^)]+\\), as Windows Error Reporting recorded it"
+            expect "windows $1: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail.*\); a fast fail skips every handler, so its dump came through Windows Error Reporting'
+            expect "windows $1: dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; through Windows Error Reporting\)'
+            if [ -n "$dump" ]; then
+                local code; code=$(dump_exception "$dump")
+                [ "$code" = 0xC0000409 ] && pass "windows $1: dump exception $code ($(du -k "$dump" | cut -f1) KB)" || fail "windows $1: dump exception $code, not 0xC0000409"
+            else fail "windows $1: no dump"; fi
+            [ "$(wer_value)" = 0 ] && pass "windows $1: helper value removed at the end" || fail "windows $1: helper value left in the registry"
+        }
+        run fastfail-reported && reported fastfail-reported 7 'abort\(\) or a fatal app exit'
+        run gs && reported gs 2 'a /GS stack cookie check'
+        run abort && reported abort 7 'abort\(\) or a fatal app exit'
+        # The helper off (ONI_MOONO_WER_HELPER=off) or missing: the record alone, as before it.
+        unreported() { # unreported CASE REASON
+            expect "windows $1: said" "$log" "native crashes: recorded in this log by a watcher process.*; no dump for a fast fail \\($2\\)"
+            expect "windows $1: fault line" "$log" 'native crash: 0xC0000409 fast fail 7 .*, as Windows Error Reporting recorded it'
+            expect "windows $1: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail.*\); a fast fail skips every handler and leaves no dump'
+            [ -z "$dump" ] && pass "windows $1: no dump" || fail "windows $1: a dump"
+        }
+        wer_off=1 name=wer-off run fastfail-reported && unreported "fastfail-reported (helper off)" 'ONI_MOONO_WER_HELPER=off'
+        cp -r "$stage/host" "$stage/host-nower"; rm -f "$stage/host-nower/OniMoonoWer.dll"
+        hostdir=host-nower name=wer-missing run fastfail-reported && unreported "fastfail-reported (helper missing)" 'no OniMoonoWer\.dll beside the player'
+        [ "$(wer_value)$(wer_value host-nower)" = 00 ] && pass "windows: no helper value left for this stage" || fail "windows: a helper value left for this stage"
         run terminate && expect "windows terminate: end" "$log" "native crash: the process ended with 1 without the player's own exit"
         # A fault noted at first chance (a stack overflow a native thread handles), then an end
         # with another code no handler saw (#117): the noted fault kept as an earlier one, the end

@@ -34,8 +34,9 @@ namespace OniMoono.Host
 
         /// Called on the main thread once the log is open; returns the log line saying what is
         /// recorded. `scrubber`: the log's (null with --log-paths full). `version`: this build's
-        /// release or commit, `dialog`: on or off (Dialog), for the crash window.
-        public static string Install(string logPath, string dumps, LogScrubber? scrubber, string version, string dialog)
+        /// release or commit, `dialog`: on or off (Dialog), for the crash window. `testRun`: a run
+        /// home of its own, whose watcher removes the helper's registry value it added (Wer).
+        public static string Install(string logPath, string dumps, LogScrubber? scrubber, string version, string dialog, bool testRun = false)
         {
             var forced = Environment.GetEnvironmentVariable("ONI_CRASH_DUMPS");
             if (forced is "on" or "off" or "full") dumps = forced;
@@ -81,7 +82,22 @@ namespace OniMoono.Host
                     _ => OperatingSystem.IsWindows() ? ", with a minidump beside it" : ", with a dump beside it (the runtime's createdump)",
                 };
             return "native crashes: recorded in this log by a watcher process" + dumpPart
+                   + (dumps != "off" ? Wer(exe, testRun) : "")
                    + (dialog == "off" ? "; no crash window (--crash-dialog off, or a run home of its own; ONI_MOONO_CRASH_DIALOG wins)" : "");
+        }
+
+        /// Windows: registers Windows Error Reporting's helper (OniMoonoWer.dll beside the player,
+        /// moono_crash_wer in crash.c), through which a fast fail still gets the watcher's dump; a
+        /// failure only costs that, and is said in the log line.
+        static string Wer(nint exe, bool testRun)
+        {
+            if (!OperatingSystem.IsWindows() || !NativeLibrary.TryGetExport(exe, "moono_crash_wer", out var werAt)) return "";
+            var reason = new char[256];
+            int registered;
+            fixed (char* folder = AppContext.BaseDirectory, why = reason)
+                registered = ((delegate* unmanaged<char*, int, char*, int, int>)werAt)(folder, testRun ? 1 : 0, why, reason.Length);
+            return registered != 0 ? "; fast fails too, through Windows Error Reporting"
+                : $"; no dump for a fast fail ({new string(reason, 0, Math.Max(0, Array.IndexOf(reason, '\0')))})";
         }
 
         /// The folders LogScrubber hides, as paths start with them (module paths, the dump's).
@@ -175,7 +191,7 @@ namespace OniMoono.Host
         /// (scripts/check-native-crash.sh). `main` and `worker` fault in native code called from
         /// managed code (the main thread; a managed thread), `thread` and `stack-overflow` on a
         /// native thread, `main-stack-overflow` a native recursion called from the main thread, `fastfail`, `heap`, `gs`, `abort` and `terminate` as named
-        /// (`fastfail-reported` with Windows Error Reporting on, as in play), `earlier-fault` a
+        /// (`fastfail-reported`, `gs` and `abort` with Windows Error Reporting on, as in play), `earlier-fault` a
         /// stack overflow a native thread handles, then TerminateProcess with 0xC0000005,
         /// `failfast` is Environment.FailFast; `managed-null` is a null reference the runtime turns
         /// into a NullReferenceException that is caught, and the run goes on; `blocked` is the
@@ -190,8 +206,9 @@ namespace OniMoono.Host
         {
             EngineLog.Engine($"test native crash: {what}");
             // No error dialog for the crash on purpose, and no Windows Error Reporting but for
-            // fastfail-reported, whose record the watcher reads.
-            if (OperatingSystem.IsWindows() && what != "fastfail-reported") SetErrorMode(SemFailCriticalErrors | SemNoGpFaultErrorBox);
+            // fastfail-reported, gs and abort, whose record the watcher reads and whose dump
+            // Windows Error Reporting's helper asks for.
+            if (OperatingSystem.IsWindows() && what is not ("fastfail-reported" or "gs" or "abort")) SetErrorMode(SemFailCriticalErrors | SemNoGpFaultErrorBox);
             switch (what)
             {
                 case "managed-null":

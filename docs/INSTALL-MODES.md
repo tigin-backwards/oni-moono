@@ -284,7 +284,9 @@ download.
 - **Size:** about 230 MB in about 610 files (it was about 404 MB with the U59 build).
 - **Uninstall:** clear Oxygen Not Included's launch options in Steam, then delete
   `%LOCALAPPDATA%\oni-moono` (Linux: `~/.local/share/oni-moono`, or the sandboxed Steam's folder
-  above).
+  above). On Windows, Moono also leaves one registry value naming its crash helper,
+  `...\OniMoonoWer.dll` under `HKCU\Software\Microsoft\Windows\Windows Error
+  Reporting\RuntimeExceptionHelperModules`; Windows ignores it once the file is gone.
 
 ### Where updates come from
 
