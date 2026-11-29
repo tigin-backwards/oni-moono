@@ -226,11 +226,14 @@ namespace OniMoono.Engine
         }
 
         /// The memory figures at an OutOfMemoryException, in MB.
-        internal static string MemoryAtOutOfMemory(MachineSample machine)
+        internal static string MemoryAtOutOfMemory(MachineSample machine) => MemoryAt("an OutOfMemoryException", machine);
+
+        /// The memory figures at `when` ("memory at {when}: ..."), in MB.
+        internal static string MemoryAt(string when, MachineSample machine)
         {
             var gc = GC.GetGCMemoryInfo();
             using var self = Process.GetCurrentProcess();
-            var text = new StringBuilder("memory at an OutOfMemoryException: ");
+            var text = new StringBuilder($"memory at {when}: ");
             text.Append($"working set {self.WorkingSet64 / 1_000_000:N0} MB (peak {self.PeakWorkingSet64 / 1_000_000:N0} MB), private {self.PrivateMemorySize64 / 1_000_000:N0} MB, ");
             text.Append($"managed heap {gc.HeapSizeBytes / 1_000_000:N0} MB (committed {gc.TotalCommittedBytes / 1_000_000:N0} MB, fragmented {gc.FragmentedBytes / 1_000_000:N0} MB), ");
             text.Append($"collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");

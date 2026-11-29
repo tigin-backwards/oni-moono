@@ -217,12 +217,13 @@ never one that lacks a requirement, and a software one only with `--renderer vul
   driver's default GPU, it takes the first GPU the driver lists.
 - Under auto, `default` and `discrete` never move off a discrete GPU to a lesser one. When
   discrete GPUs are listed and none meets the requirements (an old card or driver: Vulkan 1.2, no
-  dynamic rendering), Vulkan doesn't start and OpenGL does, which the exports and PRIME
-  variables steer to the discrete GPU as they steer the original's renderer. Taking the
-  integrated GPU instead cost such a laptop most of its frame rate, and nothing showed it. The
-  log says so (`renderer: OpenGL (Vulkan unavailable: GeForce GTX 680 (discrete, the GPU gpu
-  option default asks for): Vulkan 1.2.x, 1.3 needed; OpenGL draws on it instead (--renderer
-  vulkan uses Intel(R) HD Graphics 4000))`). On Linux under `default` this applies only when
+  dynamic rendering), Vulkan doesn't start and the next renderer does: Direct3D 11 on Windows
+  (its own adapter rule), OpenGL on Linux, which the exports and PRIME variables steer to the
+  discrete GPU as they steer the original's renderer. Taking the integrated GPU instead cost
+  such a laptop most of its frame rate, and nothing showed it. The log says so (`renderer:
+  OpenGL (Vulkan unavailable: GeForce GTX 680 (discrete, the GPU gpu option default asks for):
+  Vulkan 1.2.x, 1.3 needed; the next renderer draws on it instead (--renderer vulkan uses
+  Intel(R) HD Graphics 4000))`). On Linux under `default` this applies only when
   the discrete GPU is the first listed, since otherwise OpenGL draws on the first one too.
   Another discrete GPU that meets the requirements is still taken, and `--renderer vulkan` and
   `integrated` keep the integrated GPU.
@@ -1853,7 +1854,9 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   formats, YUY2, the integer and XR render-texture formats) answer no. Neither the game nor any
   of the 38 Workshop mods with shaders uses them. This supersedes "No Direct3D renderer, by
   choice" (docs/research/unity-vs-moono.md). A device lost in play ends the game with an error,
-  as on Vulkan.
+  as on Vulkan, whether Present or a resource call (a buffer or texture made after the removal)
+  reports it; the log gives `GetDeviceRemovedReason`. A call that returns `E_OUTOFMEMORY` logs
+  the process's and the system's memory once.
 - **D67 Destroy from the Starts after Update.** Unity's player runs pending Starts again after
   the Update pass, before LateUpdate. A Destroy one of those Starts makes is carried out after
   LateUpdate, not at the destruction point that ends the Update pass: UnityProbe's

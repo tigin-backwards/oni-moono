@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using OniMoono.Desktop;
 using OniMoono.Desktop.D3d11;
+using OniMoono.Desktop.Gl;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
 
@@ -79,6 +80,48 @@ namespace OniMoono.Tests
             Assert.Empty(D3d11Fault.Unknown(null));
             Assert.Equal(["swapchian", "removed-after:0", "crash-at:x", "guard-build", "device:3"],
                 D3d11Fault.Unknown("swapchian,removed-after:0,crash-at:x,guard-build,device:3"));
+        }
+
+        /// A resource call that finds the device removed stops the device (#140: CreateBuffer and
+        /// CreateTexture2D returned DXGI_ERROR_DEVICE_REMOVED for every upload after it, each an
+        /// engine fault); other failures, E_OUTOFMEMORY among them, leave it going.
+        [Fact]
+        public void AResourceCallThatFindsTheDeviceRemovedStopsTheDevice()
+        {
+            static Exception Failed(int hr)
+            {
+                try
+                {
+                    D3d11Context.Check(hr, "CreateBuffer (10304 bytes, D3D11_BIND_VERTEX_BUFFER)");
+                    return null;
+                }
+                catch (D3d11UnavailableException e)
+                {
+                    return e;
+                }
+            }
+            var removed = Failed(Dxgi.ErrorDeviceRemoved);
+            Assert.Equal(Dxgi.ErrorDeviceRemoved, ((D3d11UnavailableException)removed).Hr);
+            Assert.Equal("the graphics device was lost (CreateBuffer (10304 bytes, D3D11_BIND_VERTEX_BUFFER) failed (DXGI_ERROR_DEVICE_REMOVED))", D3d11Device.LostIn(removed));
+            Assert.NotNull(D3d11Device.LostIn(Failed(Dxgi.ErrorDeviceHung)));
+            Assert.NotNull(D3d11Device.LostIn(Failed(Dxgi.ErrorDeviceReset)));
+            Assert.NotNull(D3d11Device.LostIn(Failed(Dxgi.ErrorDriverInternal)));
+            var outOfMemory = Failed(D3D11.E_OUTOFMEMORY);
+            Assert.Equal(D3D11.E_OUTOFMEMORY, ((D3d11UnavailableException)outOfMemory).Hr);
+            Assert.Null(D3d11Device.LostIn(outOfMemory));
+            Assert.Null(D3d11Device.LostIn(new D3d11UnavailableException("Direct3D 11 is Windows only")));
+            Assert.Null(D3d11Device.LostIn(new InvalidOperationException("DXGI_ERROR_DEVICE_REMOVED")));
+            Assert.Null(Failed(0));
+        }
+
+        [Fact]
+        public void TheMemoryLineNamesWhatRanOut()
+        {
+            var machine = new OniMoono.Engine.MachineSample { RamAvailable = 400_000_000, RamTotal = 8_000_000_000, Committed = 15_900_000_000, CommitLimit = 16_000_000_000 };
+            string line = OniMoono.Engine.LogTraces.MemoryAt("Direct3D 11's first E_OUTOFMEMORY", machine);
+            Assert.StartsWith("memory at Direct3D 11's first E_OUTOFMEMORY: working set ", line);
+            Assert.EndsWith("; the system: RAM 400 MB of 8,000 MB free, committed 15,900 MB of a 16,000 MB limit", line);
+            Assert.StartsWith("memory at an OutOfMemoryException: ", OniMoono.Engine.LogTraces.MemoryAtOutOfMemory(machine));
         }
     }
 }

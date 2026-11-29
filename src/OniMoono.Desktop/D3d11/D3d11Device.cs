@@ -228,12 +228,35 @@ namespace OniMoono.Desktop.D3d11
         public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands) + (lost != null ? 1 : 0);
 
         /// A recorded command threw (device thread): logged once per kind of failure, and the
-        /// frame goes on.
+        /// frame goes on. A call that found the device lost (a CreateBuffer or CreateTexture2D
+        /// returning DXGI_ERROR_DEVICE_REMOVED, #140) stops the device as a failed Present does:
+        /// the reason is asked of the device, the main thread quits with the error at its next
+        /// Present, and the commands after it fail without a log entry each. The first
+        /// E_OUTOFMEMORY logs the process's and the system's memory.
         void CommandFailed(Exception e)
         {
             System.Threading.Interlocked.Increment(ref failedCommands);
+            if (lost != null) return;
+            if (LostIn(e) is { } loss)
+            {
+                lost = loss + RemovedReason();
+                EngineLog.Engine($"d3d11: {lost}\n{e.StackTrace}");
+                return;
+            }
             if (failuresLogged.Add($"{e.GetType().FullName}: {e.Message}")) Debug.LogException(e);
+            if (!outOfMemoryNoted && e is D3d11UnavailableException { Hr: D3D11.E_OUTOFMEMORY })
+            {
+                outOfMemoryNoted = true;
+                EngineLog.Engine($"d3d11: out of memory ({e.Message}); {LogTraces.MemoryAt("Direct3D 11's first E_OUTOFMEMORY", MachineStats.Sample())}");
+            }
         }
+
+        bool outOfMemoryNoted;
+
+        /// The loss a failed call reports, when its HRESULT means the device is gone
+        /// (Dxgi.DeviceLost); null for any other failure.
+        internal static string LostIn(Exception e)
+            => e is D3d11UnavailableException { Hr: var hr } && Dxgi.DeviceLost(hr) ? $"the graphics device was lost ({e.Message})" : null;
 
         // ----- Targets, viewport, clears (main thread records) -----
 

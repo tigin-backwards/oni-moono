@@ -4,8 +4,12 @@ using OniMoono.Engine;
 
 namespace OniMoono.Desktop.D3d11
 {
-    /// Why the Direct3D 11 renderer cannot start here (the reason goes to the log).
-    internal sealed class D3d11UnavailableException(string message) : Exception(message);
+    /// Why the Direct3D 11 renderer cannot start here (the reason goes to the log), or why a call
+    /// failed later; `Hr` is the failed call's HRESULT (0 when none was given).
+    internal sealed class D3d11UnavailableException(string message, int hr = 0) : Exception(message)
+    {
+        public int Hr { get; } = hr;
+    }
 
     /// The adapter a Direct3D 11 start would use, read before the device is made (the start-up
     /// guard's key, the deny list). `Driver` is the user-mode driver's version as
@@ -44,7 +48,7 @@ namespace OniMoono.Desktop.D3d11
 
         public static void Check(int hr, string what)
         {
-            if (hr < 0) throw new D3d11UnavailableException($"{what} failed ({Dxgi.Hr(hr)})");
+            if (hr < 0) throw new D3d11UnavailableException($"{what} failed ({Dxgi.Hr(hr)})", hr);
         }
 
         public D3d11Context(string gpu, bool allowSoftware = true, Func<D3d11GpuIdentity, string> admit = null)
