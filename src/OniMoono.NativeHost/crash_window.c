@@ -32,7 +32,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "You can turn Smart App Control off in Windows Security > App & browser control > Smart App Control.",
         "Read more on GitHub",
         "Uploading\xE2\x80\xA6",
-        "Uploaded privately (crash ID %s): submit the issue on GitHub",
         "The upload didn\xE2\x80\x99t work: add the zip to the issue yourself.",
         "Send without a GitHub account", "Sending\xE2\x80\xA6", "Sent \xE2\x9C\x93", "Sending didn\xE2\x80\x99t work: try again",
     },
@@ -48,7 +47,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "你可以在“Windows 安全中心 > 应用和浏览器控制 > 智能应用控制”中将其关闭。",
         "在 GitHub 上了解详情",
         "正在上传\xE2\x80\xA6",
-        "已私密上传（崩溃 ID %s）：在 GitHub 上提交该问题即可",
         "上传没有成功：请自己把 zip 添加到问题中。",
         "不用 GitHub 账号直接发送", "正在发送\xE2\x80\xA6", "已发送 \xE2\x9C\x93", "发送没有成功：再试一次",
     },
@@ -64,7 +62,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 컨트롤에서 스마트 앱 컨트롤을 끌 수 있습니다.",
         "GitHub에서 자세히 보기",
         "업로드 중\xE2\x80\xA6",
-        "비공개로 업로드됨 (크래시 ID %s): GitHub에서 이슈를 제출하세요",
         "업로드하지 못했습니다. zip 파일을 직접 이슈에 추가하세요.",
         "GitHub 계정 없이 보내기", "보내는 중\xE2\x80\xA6", "보냄 \xE2\x9C\x93", "보내지 못했습니다. 다시 시도",
     },
@@ -80,7 +77,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Его можно отключить в «Безопасность Windows > Управление приложениями/браузером > Интеллектуальное управление приложениями».",
         "Подробнее на GitHub",
         "Загрузка\xE2\x80\xA6",
-        "Загружено приватно (ID сбоя %s): осталось отправить отчёт на GitHub",
         "Загрузить не удалось: добавьте zip в отчёт сами.",
         "Отправить без аккаунта GitHub", "Отправка\xE2\x80\xA6", "Отправлено \xE2\x9C\x93", "Отправить не удалось: попробовать ещё раз",
     },
@@ -112,7 +108,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Die intelligente App-Steuerung oder eine andere App-Steuerungsrichtlinie hat eine Datei von Moono blockiert. Du kannst die intelligente App-Steuerung unter Windows-Sicherheit > App- & Browsersteuerung > Intelligente App-Steuerung ausschalten.",
         "Mehr auf GitHub lesen",
         "Wird hochgeladen\xE2\x80\xA6",
-        "Privat hochgeladen (Absturz-ID %s): Sende das Issue auf GitHub ab",
         "Das Hochladen hat nicht geklappt: Füge die ZIP-Datei selbst zum Issue hinzu.",
         "Ohne GitHub-Konto senden", "Wird gesendet\xE2\x80\xA6", "Gesendet \xE2\x9C\x93", "Das Senden hat nicht geklappt: erneut versuchen",
     },
@@ -144,7 +139,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "O Controle Inteligente de Aplicativos ou outra política de controle de aplicativos bloqueou um dos arquivos do Moono. Você pode desativar o Controle Inteligente de Aplicativos em Segurança do Windows > Controle de aplicativos e do navegador > Controle Inteligente de Aplicativos.",
         "Leia mais no GitHub",
         "Enviando\xE2\x80\xA6",
-        "Enviado em privado (ID do crash %s): agora é só enviar a issue no GitHub",
         "O envio não funcionou: anexe o zip à issue você mesmo.",
         "Enviar sem conta do GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "O envio não funcionou: tentar de novo",
     },
@@ -176,7 +170,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "スマート アプリ コントロールまたは他のアプリ制御ポリシーが、Moonoのファイルをブロックしました。スマート アプリ コントロールは、Windows セキュリティ > アプリとブラウザー コントロール > スマート アプリ コントロール でオフにできます。",
         "GitHubで詳細を見る",
         "アップロード中\xE2\x80\xA6",
-        "非公開でアップロードしました（クラッシュ ID %s）：GitHubでIssueを送信してください",
         "アップロードできませんでした。zipを自分でIssueに添付してください。",
         "GitHubアカウントなしで送信", "送信中\xE2\x80\xA6", "送信しました \xE2\x9C\x93", "送信できませんでした：もう一度試す",
     },
@@ -208,7 +201,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Le Contrôle intelligent des applications ou une autre stratégie de contrôle des applications a bloqué un des fichiers de Moono. Vous pouvez désactiver le Contrôle intelligent des applications dans Sécurité Windows > Contrôle des applications et du navigateur > Contrôle intelligent des applications.",
         "En savoir plus sur GitHub",
         "Envoi en cours\xE2\x80\xA6",
-        "Envoyé en privé (ID du plantage %s) : il reste à soumettre l’issue sur GitHub",
         "L’envoi n’a pas fonctionné : ajoutez vous-même le zip à l’issue.",
         "Envoyer sans compte GitHub", "Envoi en cours\xE2\x80\xA6", "Envoyé \xE2\x9C\x93", "L’envoi n’a pas fonctionné : réessayer",
     },
@@ -240,7 +232,6 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Control inteligente de aplicaciones u otra directiva de control de aplicaciones bloqueó uno de los archivos de Moono. Puedes desactivar Control inteligente de aplicaciones en Seguridad de Windows > Control de aplicaciones y explorador > Control inteligente de aplicaciones.",
         "Leer más en GitHub",
         "Subiendo\xE2\x80\xA6",
-        "Subido en privado (ID del fallo %s): solo falta enviar la issue en GitHub",
         "No se pudo subir: añade tú el zip a la issue.",
         "Enviar sin cuenta de GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "No se pudo enviar: volver a intentarlo",
     },
@@ -746,12 +737,13 @@ void cw_lay_out(const cw_canvas *c)
             l->upload = cw_pixel_box(pad, y, pad + inner, y + h);
             y += h + cw_dip(8);
         }
-        char size[32], hint[400], uploaded[200];
+        char size[32], hint[400];
         cw_format_size(cw.chip_size, size, sizeof size);
         float text_w = inner - 2 * l->line - 2 * cw_dip(10) - cw_tdip(28) - cw_dip(10);
         l->t_chip_name = text_of(c, cw_file_name(cw.chip_path), CW_F_CHIP, text_w, cw_tdip(12.5f * 1.5f), 1);
-        snprintf(uploaded, sizeof uploaded, t[S_UPLOADED], cw.crash_id);
-        snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, cw.upload == CW_UPLOADED ? uploaded : t[cw.chip_hint]);
+        /* Uploaded: the size alone (the issue form carries the crash ID). */
+        if (cw.upload == CW_UPLOADED) snprintf(hint, sizeof hint, "%s", size);
+        else snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, t[cw.chip_hint]);
         l->t_chip_hint = text_of(c, hint, CW_F_SMALL, text_w, cw_tdip(18), 1);
         l->t_zip = text_of(c, "ZIP", CW_F_ZIP, cw_tdip(28), cw_tdip(14), 0);
         if (l->t_zip) c->set_align(c->context, l->t_zip, CW_ALIGN_CENTER);

@@ -1103,12 +1103,10 @@ void finish_report()
 
     cw.reported = 1;
     SetWindowTextW(g.child[C_REPORT], W(cw.t[S_REPORTED]));
-    char size_text[32], name[1800], hint[400];
+    char size_text[32], name[1800];
     cw_format_size(cw.chip_size, size_text, sizeof size_text);
-    if (cw.upload == CW_UPLOADED) snprintf(hint, sizeof hint, cw.t[S_UPLOADED], cw.crash_id);
-    else snprintf(hint, sizeof hint, "%s", cw.t[S_DRAG]);
-    snprintf(name, sizeof name, "%s%s%s, %s. %s", cw.upload == CW_UPLOAD_FAILED ? cw.t[S_UPLOAD_FAILED] : "", cw.upload == CW_UPLOAD_FAILED ? " " : "",
-             cw_file_name(cw.chip_path), size_text, hint);
+    snprintf(name, sizeof name, "%s%s%s, %s%s%s", cw.upload == CW_UPLOAD_FAILED ? cw.t[S_UPLOAD_FAILED] : "", cw.upload == CW_UPLOAD_FAILED ? " " : "",
+             cw_file_name(cw.chip_path), size_text, cw.upload == CW_UPLOADED ? "" : ". ", cw.upload == CW_UPLOADED ? "" : cw.t[S_DRAG]);
     SetWindowTextW(g.child[C_CHIP], W(name));
     update_send();
     relayout(NULL);

@@ -55,7 +55,7 @@ enum
     S_BLOCKED_HEADLINE, S_BLOCKED_TEXT, S_BLOCKED_LINK,
     /* The upload (crash_upload.h): the button while it runs, the zip's line once uploaded (its
      * crash ID), the line over the zip when it didn't work. */
-    S_UPLOADING, S_UPLOADED, S_UPLOAD_FAILED,
+    S_UPLOADING, S_UPLOAD_FAILED,
     /* After an upload, the issue filed without a GitHub account (crash-report): the link, while
      * it is sent, once sent, when it didn't work (the link again). */
     S_SEND, S_SENDING, S_SENT, S_SEND_FAILED,
