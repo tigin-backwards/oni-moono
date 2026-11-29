@@ -21,7 +21,10 @@ namespace OniMoono.Desktop.Vulkan
     /// again; `--renderer vulkan` always tries, and its clean start clears the key. A run whose
     /// device ran out of video memory (RanOutOfMemory, at any time) leaves `out of memory KEY`,
     /// which auto honours the same way (#114). The Direct3D 11 device keeps its own file with the
-    /// same rules (`d3d11-start-guard.txt`, GuardNames.D3d11; Renderers.TryD3d11).
+    /// same rules (`d3d11-start-guard.txt`, GuardNames.D3d11; Renderers.TryD3d11). Vulkan's
+    /// instance has its own (`vulkan-instance-guard.txt`, GuardNames.VulkanInstance): from before
+    /// the loader is touched until the GPUs are listed, keyed by the loader's version and the
+    /// build, as no GPU is known yet (#139).
     internal sealed class VkStartGuard
     {
         public const int FramesToClear = 60;
@@ -43,6 +46,10 @@ namespace OniMoono.Desktop.Vulkan
         public static string KeyOf(VkGpuIdentity id, string build)
             => $"gpu {id.VendorId:x4}:{id.DeviceId:x4} driver {id.DriverVersion:x8} ({id.DriverName}) build {build}";
 
+        /// The instance's key (GuardNames.VulkanInstance): no GPU is known before the instance
+        /// lists them, so the loader's version and Moono's build.
+        public static string InstanceKeyOf(string loader, string build) => $"instance loader {loader} build {build}";
+
         /// The guard's verdict on a start with `key`, from the file's lines: OpenGL's reason (when
         /// `honour`, under auto, and that key crashed before), and the lines to write: every
         /// unfinished start becomes a crash, and this start, unless refused, is `starting`.
@@ -61,9 +68,9 @@ namespace OniMoono.Desktop.Vulkan
             }
             var kept = crashed.Select(k => Crashed + k).Concat(outOfMemory.Select(k => OutOfMemory + k)).ToList();
             if (honour && crashed.Contains(key))
-                return ($"{names.Api} did not finish starting in an earlier run with this GPU, driver and Moono build ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
+                return ($"{names.Api} did not finish starting in an earlier run with {names.Subject} ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
             if (honour && outOfMemory.Contains(key))
-                return ($"{names.Api} ran out of video memory in an earlier run with this GPU, driver and Moono build ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
+                return ($"{names.Api} ran out of video memory in an earlier run with {names.Subject} ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
             kept.Add(Starting + key);
             return (null, kept);
         }
@@ -145,9 +152,12 @@ namespace OniMoono.Desktop.Vulkan
     }
 
     /// The renderer a start-up guard is for: its file and how its messages name it.
-    internal sealed record GuardNames(string Api, string Option, string Instead, string File, string LogPrefix)
+    internal sealed record GuardNames(string Api, string Option, string Instead, string File, string LogPrefix, string Subject = "this GPU, driver and Moono build")
     {
         public static readonly GuardNames Vulkan = new("Vulkan", "vulkan", OperatingSystem.IsWindows() ? "Direct3D 11 or OpenGL" : "OpenGL", "vulkan-start-guard.txt", "vulkan");
+        /// Vulkan's instance, before a GPU is known (#139): a start that ended while the loader
+        /// made the instance or listed the GPUs (an implicit layer's or a driver's crash there).
+        public static readonly GuardNames VulkanInstance = Vulkan with { File = "vulkan-instance-guard.txt", Subject = "this Vulkan loader and Moono build" };
         /// Under auto a refused Direct3D 11 start goes on to the next renderer (Renderers.Open).
         public static readonly GuardNames D3d11 = new("Direct3D 11", "d3d11", "the next renderer", "d3d11-start-guard.txt", "d3d11");
     }

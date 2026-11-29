@@ -149,10 +149,25 @@ namespace OniMoono.Desktop
             VkStartGuard guard = null;
             string build = BuildId();
             string integrated = null;
+            // The instance's guard (#139): from before the loader is touched until the GPUs are
+            // listed, the stage where the loader runs the implicit layers and every driver.
+            VkStartGuard instance = null;
+            if (cacheDirectory != null)
+            {
+                instance = new VkStartGuard(VkStartGuard.FileIn(cacheDirectory, GuardNames.VulkanInstance), VkStartGuard.InstanceKeyOf(VkContext.LoaderVersion(), build), GuardNames.VulkanInstance);
+                if (instance.Enter(honour: auto) is { } refusedInstance) return (null, null, refusedInstance, null);
+                if (VkFault.Has("crash-in-instance"))
+                {
+                    EngineLog.Engine("vulkan: ONI_VULKAN_FAIL=crash-in-instance: the process ends as a crash in the instance would");
+                    EngineLog.Close();
+                    Environment.Exit(70);
+                }
+            }
             // Before the device is made: an integrated GPU given way (Open), the deny list (auto
             // only), then the start-up guard.
             string Admit(VkGpuIdentity id)
             {
+                instance?.Clear();
                 if (yieldIfIntegrated && id.Integrated)
                 {
                     integrated = id.DeviceName;
@@ -172,14 +187,17 @@ namespace OniMoono.Desktop
             }
             catch (VulkanUnavailableException e)
             {
+                instance?.Abandon();
                 guard?.Abandon();
                 return (null, null, e.Message, integrated);
             }
             catch (Exception e) when (e is DllNotFoundException or TypeInitializationException or EntryPointNotFoundException or BadImageFormatException)
             {
+                instance?.Abandon();
                 guard?.Abandon();
                 return (null, null, $"{e.GetType().Name}: {e.Message}", null);
             }
+            instance?.Clear();
             GlfwPlatform platform = null;
             try
             {

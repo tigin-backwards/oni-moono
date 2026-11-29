@@ -2311,6 +2311,13 @@ DriverDenyList).
   next renderer (Direct3D 11 on Windows, else OpenGL) with the reason in the log, for as long as
   the GPU, driver and build stay the same.
   Another one tries Vulkan again.
+- **The instance's guard** (#139). A start can also end before any GPU is known: in the loader
+  while it makes the instance or lists the GPUs, where it runs the implicit layers (overlays)
+  and every installed driver. So from before the loader is touched until the GPUs are listed, a
+  second file, `vulkan-instance-guard.txt`, holds `starting instance loader VERSION build
+  BUILD` (System32's `vulkan-1.dll` version and Moono's build), with the same rules: under auto
+  a start that never got past it goes on to the next renderer until the loader or the build
+  changes.
 - **`--renderer vulkan`** always tries Vulkan, and its clean start clears the key.
 - **A clean fallback** (Vulkan unavailable) leaves no line.
 - **Out of video memory.** A run whose device ran out of video memory, at any time, leaves
@@ -3449,6 +3456,7 @@ Only the work posted for resources differs (`IResourceWork`).
       allocation, pipeline or program build run out of memory;
     - `heap-limit:MB` caps VMA's device-local heaps at MB (a small iGPU heap, #114: 1,879 MB);
     - `crash-at:N` ends the process at presented frame N as a crash would;
+    - `crash-in-instance` ends it before the instance is made, its guard's line written;
     - `guard-build:X` keys the start-up guard to build X.
 - *Diagnostics.*
   - **Validation.** `--vulkan-validation` (or `ONI_VULKAN_VALIDATION=1`) enables the Khronos

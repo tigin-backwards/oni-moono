@@ -16,6 +16,8 @@ namespace OniMoono.Desktop.Vulkan
     /// - `heap-limit:MB`: VMA treats each device-local heap as at most MB (a small iGPU's);
     /// - `crash-at:N`: the process ends at presented frame N without shutting down, as a
     ///   crash would (the start-up guard's test);
+    /// - `crash-in-instance`: the process ends before the instance is made, its guard's line
+    ///   written, as a crash in the loader, a layer or a driver would (#139);
     /// - `guard-build:X`: the start-up guard keys this run's build as X.
     internal static class VkFault
     {

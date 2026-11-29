@@ -145,6 +145,37 @@ namespace OniMoono.Tests
             }
         }
 
+        /// #139: a start that ended while the loader made the instance (a fast fail with no GPU
+        /// listed yet) keeps auto off Vulkan for that loader and build, in its own file.
+        [Fact]
+        public void TheInstanceGuardKeepsAutoOffVulkan()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oni-guard-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string key = VkStartGuard.InstanceKeyOf("1.4.321.0", "b1");
+                Assert.Equal("instance loader 1.4.321.0 build b1", key);
+                var path = VkStartGuard.FileIn(dir, GuardNames.VulkanInstance);
+                Assert.NotEqual(VkStartGuard.FileIn(dir), path);
+                var crashed = new VkStartGuard(path, key, GuardNames.VulkanInstance);
+                Assert.Null(crashed.Enter(honour: true));
+                // The process ended there: the next auto start refuses Vulkan.
+                var refusal = new VkStartGuard(path, key, GuardNames.VulkanInstance).Enter(honour: true);
+                Assert.Equal($"Vulkan did not finish starting in an earlier run with this Vulkan loader and Moono build ({key}); "
+                             + $"{GuardNames.Vulkan.Instead} is used until one of them changes (--renderer vulkan tries Vulkan again)", refusal);
+                // Another loader tries; --renderer vulkan tries, and once the GPUs are listed the key goes.
+                Assert.Null(new VkStartGuard(path, VkStartGuard.InstanceKeyOf("1.4.335.0", "b1"), GuardNames.VulkanInstance).Enter(honour: true));
+                var forced = new VkStartGuard(path, key, GuardNames.VulkanInstance);
+                Assert.Null(forced.Enter(honour: false));
+                forced.Clear();
+                Assert.Null(new VkStartGuard(path, key, GuardNames.VulkanInstance).Enter(honour: true));
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
         static uint Intel(int major, int build) => (uint)(major << 14 | build);
 
         [Fact]

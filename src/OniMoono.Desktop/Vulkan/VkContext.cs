@@ -68,6 +68,23 @@ namespace OniMoono.Desktop.Vulkan
         /// initializer, so a machine without one is told so by name: that initializer loads it
         /// itself (libvulkan.so.1 first on Linux, vulkan-1 on Windows) and otherwise throws
         /// DllNotFoundException, after which the type stays unusable for the process.
+        /// The Vulkan loader's file version on Windows (System32's vulkan-1.dll, which drivers'
+        /// installers update), as the instance's start-up guard keys it; "unknown" elsewhere or
+        /// when unread.
+        public static string LoaderVersion()
+        {
+            if (!OperatingSystem.IsWindows()) return "unknown";
+            try
+            {
+                string path = System.IO.Path.Combine(Environment.SystemDirectory, "vulkan-1.dll");
+                return System.IO.File.Exists(path) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion ?? "unknown" : "none";
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                return "unknown";
+            }
+        }
+
         public static bool LoaderPresent(out string detail)
         {
             string name = OperatingSystem.IsWindows() ? "vulkan-1.dll" : OperatingSystem.IsMacOS() ? "libvulkan.1.dylib" : "libvulkan.so.1";
