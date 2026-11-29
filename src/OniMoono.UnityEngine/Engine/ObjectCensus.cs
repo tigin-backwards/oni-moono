@@ -13,7 +13,16 @@ namespace OniMoono.Engine
     /// first census at or after frame MARK; by default the first). `ONI_OBJECT_SITES=1` also
     /// records where each object of those types made at run time was created (the first few
     /// frames of game or mod code) and lists, with each census, the sites with most live objects
-    /// made since the mark: for finding what piles up until Resources.UnloadUnusedAssets.
+    /// made since the mark: for finding what piles up until Resources.UnloadUnusedAssets. With a
+    /// census on, each also logs every object type's count against the mark (ByType's keys), and
+    /// `ONI_OBJECT_PATHS=1` the paths of the inactive canvas renderers.
+    ///
+    /// `ONI_OBJECT_DESTROYED=1` keeps a weak reference to each object as it is destroyed, so that
+    /// Probe can count, by type, the destroyed objects something still references: what a leak
+    /// of the game's or a mod's references holds. Probe is for tests: tools/LeakProbeTestMod
+    /// calls it (by reflection) beside its own census of Resources.FindObjectsOfTypeAll, which
+    /// reads the same in the original player (tests/e2e/leak-*.yaml, scripts/leak-report.py).
+    /// Nothing here runs unless one of these is set or Probe is called.
     internal static class ObjectCensus
     {
         static readonly string setting = Environment.GetEnvironmentVariable("ONI_OBJECT_CENSUS") ?? "";
@@ -23,7 +32,13 @@ namespace OniMoono.Engine
 
         static readonly ConditionalWeakTable<NativeObject, Site> sites = new();
         static int frames, marked = -1;
-        static Dictionary<string, int> baseline;
+        static Dictionary<string, int> baseline, allBaseline;
+        static readonly bool paths = Environment.GetEnvironmentVariable("ONI_OBJECT_PATHS") == "1";
+
+        public static readonly bool TrackDestroyed = Environment.GetEnvironmentVariable("ONI_OBJECT_DESTROYED") == "1";
+        static readonly object destroyedGate = new();
+        static List<WeakReference<UnityEngine.Object>> destroyed = new();
+        static long destroyedTotal;
 
         sealed class Site
         {
@@ -106,9 +121,116 @@ namespace OniMoono.Engine
                 int then = baseline.TryGetValue(key, out var b) ? b : 0;
                 return $"{now} ({(now - then >= 0 ? "+" : "")}{now - then})";
             }
+            if (allBaseline == null && baseline != null) allBaseline = ByType();
             EngineLog.Engine($"object census f{Time.frameCount}: render textures {Delta("RenderTexture")}, {created} created, about {rtBytes >> 20} MB; textures {Delta("Texture")}, {texBytes >> 20} MB of texels; meshes {Delta("Mesh")}; materials {Delta("Material")}; sprites {Delta("Sprite")}");
+            if (allBaseline != null)
+            {
+                var all = ByType();
+                EngineLog.Engine($"object census f{Time.frameCount} by type: {all.Values.Sum()} objects; most grown: " + string.Join(", ", all
+                    .Select(kv => (kv.Key, kv.Value, Grown: kv.Value - (allBaseline.TryGetValue(kv.Key, out var b) ? b : 0)))
+                    .OrderByDescending(e => e.Grown).ThenByDescending(e => e.Value).Take(12).Select(e => $"{e.Key} {e.Value} ({(e.Grown >= 0 ? "+" : "")}{e.Grown})")));
+            }
+            if (paths) LogInactiveCanvasPaths();
             if (live.Count > 0)
                 EngineLog.Engine($"object census sites since f{marked}: " + string.Join("; ", live.OrderByDescending(kv => kv.Value).Take(25).Select(kv => $"{kv.Value}× {kv.Key}")));
+        }
+
+        /// Every live object by its type's name, with " (asset)" for one loaded from a file and,
+        /// for a component, " (orphan)" when its GameObject is gone (Unity has none such),
+        /// " (no scene)" for a prefab's and " (inactive)" when its GameObject is not active in the
+        /// hierarchy.
+        public static Dictionary<string, int> ByType()
+        {
+            var all = new Dictionary<string, int>();
+            foreach (var o in ObjectTable.Objects())
+            {
+                if (o.EngineDestroyed) continue;
+                string key = o.GetType().Name + (o.EngineIsPersistent ? " (asset)" : "");
+                if (o is Component comp)
+                {
+                    var owner = comp.EngineGameObject;
+                    key += owner is null || owner.EngineDestroyed ? " (orphan)" : !owner.scene.IsValid() ? " (no scene)" : !owner.activeInHierarchy ? " (inactive)" : "";
+                }
+                all[key] = all.TryGetValue(key, out var a) ? a + 1 : 1;
+            }
+            return all;
+        }
+
+        static void LogInactiveCanvasPaths()
+        {
+            var counts = new Dictionary<string, int>();
+            foreach (var native in ObjectTable.Snapshot())
+            {
+                if (native.Destroyed || native.Managed is not CanvasRenderer cr || native.IsPersistent) continue;
+                var go = cr.EngineGameObject;
+                if (go is null || go.activeInHierarchy) continue;
+                var t = go.transform;
+                string path = go.name;
+                for (int i = 0; i < 4 && t.parent is not null; i++)
+                {
+                    t = t.parent;
+                    path = t.name + "/" + path;
+                }
+                counts[path] = counts.TryGetValue(path, out var p) ? p + 1 : 1;
+            }
+            EngineLog.Engine($"object census f{Time.frameCount} inactive canvas renderers by path: " + string.Join("; ", counts.OrderByDescending(kv => kv.Value).Take(15).Select(kv => $"{kv.Value}× {kv.Key}")));
+        }
+
+        /// From Object.Unbind, with TrackDestroyed: the object has just been destroyed.
+        public static void Unbound(UnityEngine.Object o)
+        {
+            lock (destroyedGate)
+            {
+                destroyed.Add(new WeakReference<UnityEngine.Object>(o));
+                destroyedTotal++;
+            }
+        }
+
+        /// For tests (tools/LeakProbeTestMod, after a full collection): lines the probe adds to its
+        /// census. `D TYPE=N` for each type of destroyed object still referenced (TrackDestroyed;
+        /// the list drops the collected ones), and `X NAME=VALUE` for the engine's own totals: the
+        /// object table's objects and records, the render textures created on the device and
+        /// their estimated bytes, the textures' texel bytes.
+        public static string Probe()
+        {
+            var lines = new List<string>();
+            if (TrackDestroyed)
+            {
+                var held = new Dictionary<string, int>();
+                lock (destroyedGate)
+                {
+                    var kept = new List<WeakReference<UnityEngine.Object>>(destroyed.Count / 2 + 16);
+                    foreach (var w in destroyed)
+                        if (w.TryGetTarget(out var o))
+                        {
+                            kept.Add(w);
+                            string key = o.GetType().Name;
+                            held[key] = held.TryGetValue(key, out var h) ? h + 1 : 1;
+                        }
+                    destroyed = kept;
+                    lines.Add($"X destroyed_total={destroyedTotal}");
+                    lines.Add($"X destroyed_referenced={kept.Count}");
+                }
+                foreach (var kv in held.OrderBy(kv => kv.Key, StringComparer.Ordinal)) lines.Add($"D {kv.Key}={kv.Value}");
+            }
+            int records = 0, created = 0;
+            long rtBytes = 0, texBytes = 0;
+            foreach (var native in ObjectTable.Snapshot())
+            {
+                records++;
+                if (native is RenderTextureNative rt && rt.Created)
+                {
+                    created++;
+                    rtBytes += (long)rt.Width * rt.Height * Math.Max(1, rt.VolumeDepth) * (TexelBytes(rt.Format) + (rt.DepthBits > 0 ? 4 : 0)) * Math.Max(1, rt.AntiAliasing);
+                }
+                else if (native is TexelTextureNative tt) texBytes += tt.SliceSize * tt.Depth;
+            }
+            lines.Add($"X table_objects={ObjectTable.Objects().Length}");
+            lines.Add($"X table_records={records}");
+            lines.Add($"X render_textures_created={created}");
+            lines.Add($"X render_texture_bytes={rtBytes}");
+            lines.Add($"X texel_bytes={texBytes}");
+            return string.Join("\n", lines);
         }
 
         static int TexelBytes(RenderTextureFormat format) => format switch

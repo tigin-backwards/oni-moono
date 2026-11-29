@@ -5024,7 +5024,12 @@ Development diagnostics (host options, never needed by players):
   allocated on the device, their estimated bytes), textures, meshes, materials and sprites,
   each against the census at frame MARK. With `ONI_OBJECT_SITES=1` it also lists the creation
   sites (the game or mod methods) holding most of the objects made since then: what piles up
-  until Resources.UnloadUnusedAssets (ObjectCensus).
+  until Resources.UnloadUnusedAssets (ObjectCensus). Each census also logs the types that grew most since MARK,
+  every object type counted (components split into orphaned, prefab and inactive ones), and
+  with `ONI_OBJECT_PATHS=1` the paths of the inactive canvas renderers.
+- `ONI_OBJECT_DESTROYED=1` keeps a weak reference to each destroyed object, so that
+  ObjectCensus.Probe counts by type the destroyed objects something still references. The leak
+  windows' probe (tools/LeakProbeTestMod, scripts/leak-report.py) reads it beside its census.
 
 CPU profiles:
 

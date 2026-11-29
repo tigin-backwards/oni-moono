@@ -164,7 +164,11 @@ namespace UnityEngine
             var handle = Handle;
             Volatile.Write(ref m_CachedPtr, IntPtr.Zero);
             m_Native = null;
-            if (handle != IntPtr.Zero) ObjectTable.Unregister(this, handle);
+            if (handle != IntPtr.Zero)
+            {
+                ObjectTable.Unregister(this, handle);
+                if (ObjectCensus.TrackDestroyed) ObjectCensus.Unbound(this);
+            }
         }
 
         /// Whether the object is alive: bound to the engine and not destroyed (Unity's bool
