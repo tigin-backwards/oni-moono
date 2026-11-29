@@ -225,14 +225,41 @@ namespace OniMoono.Desktop.Vulkan
                 Profile?.Mark(Main, s.Index, "after the last pass");
                 vk.Device.PInvoke.vkCmdWriteTimestamp2.Invoke(Main.Handle, VkPipelineStageFlags2.BottomOfPipeBit, s.Timestamps, 1);
             }
-            Span<VkCommandBufferSubmitInfo> buffers = stackalloc VkCommandBufferSubmitInfo[2];
-            int n = 0;
             // Closed before they are ended: a vkEndCommandBuffer that fails leaves its buffer
             // invalid (only a reset or free may follow), so the next command must begin another
             // rather than be recorded into it (#114). The pool's reset at the slot's next use
             // makes the failed one usable again.
             bool endUploads = uploadsOpen, endMain = mainOpen;
             uploadsOpen = mainOpen = false;
+            try
+            {
+                SubmitBatch(s, endFrame, endUploads, endMain);
+            }
+            catch
+            {
+                // The batch's copies never reach the GPU: what the textures kept stands for none.
+                Kept.Lost();
+                throw;
+            }
+            Kept.Submitted();
+            Batch++;
+            if (!endFrame) return;
+            s.Pending = true;
+            current = (current + 1) % InFlight;
+            Recycle(Current);
+        }
+
+        /// Textures whose kept texels (VkTexture.UploadedTexels) name copies recorded in the
+        /// open batch.
+        internal readonly KeptUploads Kept = new();
+
+        /// `vt` kept the texels of copies recorded in the open batch (VkDevice.UploadChanged).
+        public void KeptTexels(VkTexture vt) => Kept.Add(vt);
+
+        void SubmitBatch(Slot s, bool endFrame, bool endUploads, bool endMain)
+        {
+            Span<VkCommandBufferSubmitInfo> buffers = stackalloc VkCommandBufferSubmitInfo[2];
+            int n = 0;
             if (endUploads)
             {
                 // Copies into fresh buffers (meshes) before the rendering reads them; images
@@ -256,11 +283,6 @@ namespace OniMoono.Desktop.Vulkan
                 }
                 Submits++;
             }
-            Batch++;
-            if (!endFrame) return;
-            s.Pending = true;
-            current = (current + 1) % InFlight;
-            Recycle(Current);
         }
 
         VkCommandBuffer End(CommandBuffer cb)
@@ -523,6 +545,30 @@ namespace OniMoono.Desktop.Vulkan
                 vk.Device.DestroyCommandPool(s.Pool, null);
             }
             Profile?.Dispose();
+        }
+    }
+
+    /// The textures whose kept texels (VkTexture.UploadedTexels, which partial uploads compare
+    /// with) name copies recorded in the batch being recorded. A batch whose submission fails
+    /// (vkEndCommandBuffer or vkQueueSubmit2 out of memory) never runs those copies: the
+    /// textures forget their texels, so their next upload is whole rather than only the rows
+    /// that differ from texels the image never received (#122).
+    internal sealed class KeptUploads
+    {
+        readonly List<VkTexture> textures = new();
+
+        public int Count => textures.Count;
+
+        public void Add(VkTexture vt) => textures.Add(vt);
+
+        /// The batch reached the queue.
+        public void Submitted() => textures.Clear();
+
+        /// The batch was dropped.
+        public void Lost()
+        {
+            foreach (var vt in textures) vt.UploadedTexels = null;
+            textures.Clear();
         }
     }
 }

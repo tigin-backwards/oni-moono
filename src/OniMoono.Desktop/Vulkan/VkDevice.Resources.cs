@@ -352,7 +352,8 @@ namespace OniMoono.Desktop.Vulkan
                 vt.UploadedTexels = null;
                 return;
             }
-            if (same && type == VkImageViewType._2D && UploadChanged(cb, u, vt, f, levels)) return;
+            bool keep = false;
+            if (same && type == VkImageViewType._2D && UploadChanged(cb, u, vt, f, levels, out keep)) return;
             textureUploads++;
             image.ForTransferWrite(cb);
             // Regions and their buffers pair up from here; a failure partway leaves none behind.
@@ -386,6 +387,13 @@ namespace OniMoono.Desktop.Vulkan
             }
             stagedBuffers.Clear();
             image.ForSampling(cb);
+            // Kept once the copies are recorded: a failure while staging them (out of memory)
+            // must not leave texels the image never received to compare the next upload with.
+            if (keep)
+            {
+                vt.UploadedTexels = new ReadOnlySpan<byte>(memory.Pointer + u.Base, (int)u.MipSize(0)).ToArray();
+                frames.KeptTexels(vt);
+            }
         }
 
         readonly List<VkBuffer> stagedBuffers = new();
@@ -411,16 +419,21 @@ namespace OniMoono.Desktop.Vulkan
         const long UploadedTexelsLimit = 4 << 20;
 
         /// GlTextures.UploadChanged: only the rows between the first and the last that differ
-        /// from the previous upload, or none. False (a full upload) the first time.
-        bool UploadChanged(CommandBuffer cb, TexelUpload u, VkTexture vt, VkTextureFormat f, int levels)
+        /// from the previous upload, or none. False (a full upload) the first time, with `keep`
+        /// set: the full upload keeps its texels once its copies are recorded. The texels kept
+        /// stand for copies recorded in the open batch until it is submitted (VkFrames.KeptTexels):
+        /// a batch that never reaches the GPU forgets them, and the next upload is whole (#122).
+        bool UploadChanged(CommandBuffer cb, TexelUpload u, VkTexture vt, VkTextureFormat f, int levels, out bool keep)
         {
+            keep = false;
             long length = u.MipSize(0);
             if (levels != 1 || f.Conversion != TexelConversion.None || f.BlockSize > 1 || length > UploadedTexelsLimit || length % u.Height != 0) return false;
             var now = new ReadOnlySpan<byte>(u.Memory.Pointer + u.Base, (int)length);
             var before = vt.UploadedTexels;
             if (before == null || before.Length != length)
             {
-                vt.UploadedTexels = now.ToArray();
+                vt.UploadedTexels = null;
+                keep = true;
                 return false;
             }
             int rowBytes = (int)(length / u.Height), first = 0, last = u.Height - 1;
@@ -447,6 +460,7 @@ namespace OniMoono.Desktop.Vulkan
             };
             vk.Device.PInvoke.vkCmdCopyBufferToImage.Invoke(cb.Handle, buffer, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
             vt.Image.ForSampling(cb);
+            frames.KeptTexels(vt);
             return true;
         }
 
