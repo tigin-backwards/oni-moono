@@ -736,23 +736,28 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   code below it can catch. Measured in the original player: a test mod whose patch of
   `Telepad.OnSpawn` recursed without end had the game log "Error in
   HeadquartersComplete.Telepad.OnSpawn … System.StackOverflowException: The requested operation
-  caused a stack overflow." (`KMonoBehaviour.Spawn` catches every exception), show its error
-  dialog and play on. CoreCLR ends the process instead (exit code 134 on Linux, 0xC00000FD on
-  Windows) and writes "Stack overflow." and the frames to stderr only, so the player's log just
-  stops where the recursion began, as in issue #13's log. **Resolved in** `MonoStackOverflow`: a
-  mod's methods on a call cycle among its own methods (from its IL: calls, generic
-  instantiations, methods of its generic types, a virtual call reaching every virtual method of
-  that name) start with a probe that throws `StackOverflowException`, with Mono's message, once
-  `RuntimeHelpers.TryEnsureSufficientExecutionStack` fails; the probe is hidden from stack
-  traces. That check wants 128 KB of stack left, so it always fails on a thread whose stack is
-  128 KB, as the game's JobManager workers (and fast-jobs') are: issue #15's Stats Unlimited
-  threw from its options getter on every worker where Mono ran it. On a stack of 256 KB or less
-  (its bounds from `pthread_getattr_np` or `GetCurrentThreadStackLimits`) the probe throws only
-  once less than half of it is left; 64 KB is enough to throw, and the handler runs at the
-  catching frame. A recursion through game methods or another assembly is not covered, nor one in the
-  game's own code. A mod that cannot be rewritten loads unchanged. `--check-types` runs a mod's
-  self and mutual recursions without end, and a short recursion and one without end on a 128 KB
-  thread.
+  caused a stack overflow." (`KMonoBehaviour.Spawn` catches every exception), show its error dialog
+  and play on. CoreCLR ends the process instead (exit code 134 on Linux, 0xC00000FD on Windows) and
+  writes "Stack overflow." and the frames to stderr only, so the player's log just stops where the
+  recursion began, as in issue #13's log. **Resolved in** `MonoStackOverflow`: a mod's methods on a
+  call cycle among its own methods (from its IL: calls, generic instantiations, methods of its
+  generic types, a virtual call reaching every virtual method of that name, and a virtual call on
+  another assembly's method reaching the overrides of it in the mod's types that derive from its
+  type) start with a probe that throws `StackOverflowException`, with Mono's message, once
+  `RuntimeHelpers.TryEnsureSufficientExecutionStack` fails; the probe is hidden from stack traces.
+  That check wants 128 KB of stack left, so it always fails on a thread whose stack is 128 KB, as
+  the game's JobManager workers (and fast-jobs') are: issue #15's Stats Unlimited threw from its
+  options getter on every worker where Mono ran it. On a stack of 256 KB or less (its bounds from
+  `pthread_getattr_np` or `GetCurrentThreadStackLimits`) the probe throws only once less than half
+  of it is left; 64 KB is enough to throw, and the handler runs at the catching frame. Issue #145's
+  mod, decompiled and compiled again, called `((UserMod2)this).OnLoad(harmony)` (how ILSpy shows a
+  base call) in its OnLoad: a virtual call that dispatches to the override itself. Measured in the
+  original player with a test mod of that shape: DLLLoader.LoadDLLs logged "Exception while loading
+  mod" with the StackOverflowException, KMod disabled the mod ("Failed to load mod … disabling")
+  and the error was reported at the main menu; ours ended with 0xC00000FD while mods loaded. A
+  recursion through game methods or another assembly is not covered, nor one in the game's own
+  code. A mod that cannot be rewritten loads unchanged. `--check-types` runs a mod's self and
+  mutual recursions without end, and a short recursion and one without end on a 128 KB thread.
 - **D29 Float-to-integer conversions out of range.** Mono converts a float to an integer with
   the processor's truncating instruction (cvttsd2si), which gives the target's minimum for NaN,
   the infinities and values whose truncation is out of range; CoreCLR saturates since .NET 9

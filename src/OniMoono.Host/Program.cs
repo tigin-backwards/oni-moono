@@ -2517,7 +2517,8 @@ namespace OniMoono.Host
                     // Recurse calls itself, Ping and Pong call each other, Plain calls neither; each
                     // adds one after its call, so no call is a tail call.
                     var mod = new System.Reflection.Emit.PersistedAssemblyBuilder(new AssemblyName("OniMoonoCheckOverflowMod"), typeof(object).Assembly);
-                    var type = mod.DefineDynamicModule("OniMoonoCheckOverflowMod").DefineType("Deep", TypeAttributes.Public);
+                    var module = mod.DefineDynamicModule("OniMoonoCheckOverflowMod");
+                    var type = module.DefineType("Deep", TypeAttributes.Public);
                     System.Reflection.Emit.MethodBuilder Define(string name) => type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(int)]);
                     var recurse = Define("Recurse");
                     var ping = Define("Ping");
@@ -2553,12 +2554,25 @@ namespace OniMoono.Host
                     downIl.Emit(System.Reflection.Emit.OpCodes.Ldc_I4_1);
                     downIl.Emit(System.Reflection.Emit.OpCodes.Add);
                     downIl.Emit(System.Reflection.Emit.OpCodes.Ret);
+                    // Echo.ToString calls Object.ToString virtually, which dispatches to itself, as
+                    // `((UserMod2)this).OnLoad(harmony)` did in a mod's OnLoad (issue #145).
+                    var echo = module.DefineType("Echo", TypeAttributes.Public);
+                    echo.DefineDefaultConstructor(MethodAttributes.Public);
+                    var echoToString = echo.DefineMethod("ToString", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, typeof(string), Type.EmptyTypes);
+                    var echoIl = echoToString.GetILGenerator();
+                    echoIl.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+                    echoIl.Emit(System.Reflection.Emit.OpCodes.Callvirt, typeof(object).GetMethod(nameof(ToString))!);
+                    echoIl.Emit(System.Reflection.Emit.OpCodes.Ldstr, "!");
+                    echoIl.Emit(System.Reflection.Emit.OpCodes.Call, typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!);
+                    echoIl.Emit(System.Reflection.Emit.OpCodes.Ret);
                     type.CreateType();
+                    echo.CreateType();
                     var modPath = Path.Combine(dir, "OniMoonoCheckOverflowMod.dll");
                     mod.Save(modPath);
                     int probed = MonoStackOverflow.RecursiveMethods(File.ReadAllBytes(modPath)).Count;
-                    if (probed != 4) throw new InvalidOperationException($"{probed} methods found that can recurse, not 4");
-                    var deep = ModAccess.LoadFrom(modPath).GetType("Deep")!;
+                    if (probed != 5) throw new InvalidOperationException($"{probed} methods found that can recurse, not 5");
+                    var loaded = ModAccess.LoadFrom(modPath);
+                    var deep = loaded.GetType("Deep")!;
                     if ((int)deep.GetMethod("Plain")!.Invoke(null, [7])! != 7) throw new InvalidOperationException("Plain changed");
                     string Overflow(string name)
                     {
@@ -2576,6 +2590,16 @@ namespace OniMoono.Host
                     const string mono = "The requested operation caused a stack overflow.";
                     foreach (var name in new[] { "Recurse", "Ping" })
                         if (Overflow(name) is var message && message != mono) throw new InvalidOperationException($"{name}: {message}");
+                    try
+                    {
+                        var echoType = loaded.GetType("Echo")!;
+                        echoType.GetMethod("ToString")!.Invoke(Activator.CreateInstance(echoType), null);
+                        throw new InvalidOperationException("Echo.ToString returned");
+                    }
+                    catch (TargetInvocationException e) when (e.InnerException is StackOverflowException s)
+                    {
+                        if (s.Message != mono) throw new InvalidOperationException("Echo.ToString: " + s.Message);
+                    }
                     // The game's JobManager workers have 128 KB stacks (issue #15): a short
                     // recursion runs there, one without end still throws.
                     string? onWorker = null;
@@ -2594,7 +2618,7 @@ namespace OniMoono.Host
                     worker.Start();
                     worker.Join();
                     if (onWorker != null) throw new InvalidOperationException("on a 128 KB thread, " + onWorker);
-                    return "both recursions throw StackOverflowException with Mono's message, on a 128 KB thread too, where a short one runs; the process goes on";
+                    return "the recursions (one through a virtual call on another assembly's method) throw StackOverflowException with Mono's message, on a 128 KB thread too, where a short one runs; the process goes on";
                 }
                 finally
                 {

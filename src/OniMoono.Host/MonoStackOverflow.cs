@@ -151,7 +151,9 @@ namespace OniMoono.Host
         /// from metadata and IL alone. A call is followed to its target in this module: a method
         /// definition, a generic instantiation of one, or a member reference into one of this
         /// module's generic types (by name). A virtual call goes to every virtual method of the
-        /// module with that name too (its overrides). Extra edges only add probes.
+        /// module with that name too (its overrides), and a virtual call on another assembly's
+        /// method goes to the virtual methods of that name in this module's types that derive
+        /// from its type. Extra edges only add probes.
         internal static HashSet<int> RecursiveMethods(byte[] image)
         {
             using var pe = new PEReader(new MemoryStream(image));
@@ -175,6 +177,22 @@ namespace OniMoono.Host
                         list.Add(row);
                     }
                 }
+            // The virtual methods of this module's types that derive from another assembly's type,
+            // by that type's name and the method's: what a virtual call on its method reaches.
+            var overridesOf = new Dictionary<(string Type, string Name), List<int>>();
+            foreach (var typeHandle in reader.TypeDefinitions)
+            {
+                string? external = ExternalBase(reader, typeHandle);
+                if (external == null) continue;
+                foreach (var methodHandle in reader.GetTypeDefinition(typeHandle).GetMethods())
+                {
+                    var method = reader.GetMethodDefinition(methodHandle);
+                    if ((method.Attributes & System.Reflection.MethodAttributes.Virtual) == 0) continue;
+                    var key = (external, reader.GetString(method.Name));
+                    if (!overridesOf.TryGetValue(key, out var list)) overridesOf[key] = list = new List<int>();
+                    list.Add(MetadataTokens.GetRowNumber(methodHandle));
+                }
+            }
             int count = reader.MethodDefinitions.Count;
             var edges = new List<int>[count + 1];
             foreach (var methodHandle in reader.MethodDefinitions)
@@ -192,6 +210,13 @@ namespace OniMoono.Host
                         if (op is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
                         {
                             var handle = MetadataTokens.EntityHandle(il.ReadInt32());
+                            // A virtual call on another assembly's method dispatches to this
+                            // module's overrides of it: `((UserMod2)this).OnLoad(harmony)` in an
+                            // override of OnLoad calls itself (issue #145).
+                            if (op == ILOpCode.Callvirt && handle.Kind == HandleKind.MemberReference
+                                && reader.GetMemberReference((MemberReferenceHandle)handle) is { Parent.Kind: HandleKind.TypeReference } external
+                                && overridesOf.TryGetValue((TypeName(reader, (TypeReferenceHandle)external.Parent), reader.GetString(external.Name)), out var dispatched))
+                                targets.AddRange(dispatched);
                             foreach (int target in Targets(reader, handle, methodsByTypeAndName))
                             {
                                 if (target < 1 || target > count) continue;
@@ -210,6 +235,37 @@ namespace OniMoono.Host
             }
             foreach (int row in Cycles(edges, count)) result.Add(MetadataTokens.GetToken(MetadataTokens.MethodDefinitionHandle(row)));
             return result;
+        }
+
+        /// The full name of the first type from another assembly that the type derives from
+        /// (through this module's own base types), or null: none, or a generic instantiation.
+        static string? ExternalBase(MetadataReader reader, TypeDefinitionHandle type)
+        {
+            for (int depth = 0; depth < 64; depth++)
+            {
+                var baseType = reader.GetTypeDefinition(type).BaseType;
+                if (baseType.IsNil) return null;  // <Module>, an interface
+                switch (baseType.Kind)
+                {
+                    case HandleKind.TypeReference:
+                        return TypeName(reader, (TypeReferenceHandle)baseType);
+                    case HandleKind.TypeDefinition:
+                        type = (TypeDefinitionHandle)baseType;
+                        continue;
+                    default:
+                        return null;
+                }
+            }
+            return null;
+        }
+
+        static string TypeName(MetadataReader reader, TypeReferenceHandle handle)
+        {
+            var type = reader.GetTypeReference(handle);
+            string name = reader.GetString(type.Name);
+            return type.ResolutionScope.Kind == HandleKind.TypeReference
+                ? TypeName(reader, (TypeReferenceHandle)type.ResolutionScope) + "+" + name
+                : reader.GetString(type.Namespace) + "." + name;
         }
 
         static IEnumerable<int> Targets(MetadataReader reader, EntityHandle handle, Dictionary<(int Type, string Name), List<int>> methodsByTypeAndName)
