@@ -3,7 +3,8 @@
 A sweep of U59 744825's code for behaviour that changes with frame rate or game speed beyond what
 game time explains: the same colony at speed 3 or at a low frame rate ends up different from
 speed 1 at a high frame rate. Code study only; nothing measured, no runq jobs. The model case is
-the geothermal vent (`fix-geothermal-vents`, [TWEAKS.md](../TWEAKS.md#the-geothermal-vent-fix)).
+the geothermal vent (`fix-geothermal-vents`, a U59 backport of U60's fix, dropped at the U60
+cut-over).
 Beetas and other attacking critters not targeting Duplicants at speed 3 are studied separately
 and left out here. U60 status is from the oni-archives member index, U59-744825 against
 U60-763325.
