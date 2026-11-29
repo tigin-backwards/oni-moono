@@ -31,6 +31,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Smart App Control or another app control policy has blocked one of Moono\xE2\x80\x99s files. "
         "You can turn Smart App Control off in Windows Security > App & browser control > Smart App Control.",
         "Read more on GitHub",
+        "Uploading\xE2\x80\xA6",
+        "Uploaded privately (crash ID %s): submit the issue on GitHub",
+        "The upload didn\xE2\x80\x99t work: add the zip to the issue yourself.",
     },
     {
         "游戏意外关闭", "显示详细信息", "隐藏详细信息", "你当时在做什么？（可选）",
@@ -43,6 +46,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "智能应用控制或其他应用控制策略阻止了 Moono 的一个文件。"
         "你可以在“Windows 安全中心 > 应用和浏览器控制 > 智能应用控制”中将其关闭。",
         "在 GitHub 上了解详情",
+        "正在上传\xE2\x80\xA6",
+        "已私密上传（崩溃 ID %s）：在 GitHub 上提交该问题即可",
+        "上传没有成功：请自己把 zip 添加到问题中。",
     },
     {
         "게임이 예기치 않게 종료되었습니다", "자세히 보기", "자세히 숨기기", "무엇을 하고 있었나요? (선택)",
@@ -55,6 +61,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "스마트 앱 컨트롤 또는 다른 앱 제어 정책이 Moono의 파일 하나를 차단했습니다. "
         "Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 컨트롤에서 스마트 앱 컨트롤을 끌 수 있습니다.",
         "GitHub에서 자세히 보기",
+        "업로드 중\xE2\x80\xA6",
+        "비공개로 업로드됨 (크래시 ID %s): GitHub에서 이슈를 제출하세요",
+        "업로드하지 못했습니다. zip 파일을 직접 이슈에 추가하세요.",
     },
     {
         "Игра неожиданно закрылась", "Показать подробности", "Скрыть подробности", "Что вы делали? (необязательно)",
@@ -67,6 +76,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Интеллектуальное управление приложениями или другая политика управления приложениями заблокировала один из файлов Moono. "
         "Его можно отключить в «Безопасность Windows > Управление приложениями/браузером > Интеллектуальное управление приложениями».",
         "Подробнее на GitHub",
+        "Загрузка\xE2\x80\xA6",
+        "Загружено приватно (ID сбоя %s): осталось отправить отчёт на GitHub",
+        "Загрузить не удалось: добавьте zip в отчёт сами.",
     },
     {
         "Das Spiel wurde unerwartet beendet",
@@ -95,6 +107,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Windows hat eine Datei von Moono blockiert",
         "Die intelligente App-Steuerung oder eine andere App-Steuerungsrichtlinie hat eine Datei von Moono blockiert. Du kannst die intelligente App-Steuerung unter Windows-Sicherheit > App- & Browsersteuerung > Intelligente App-Steuerung ausschalten.",
         "Mehr auf GitHub lesen",
+        "Wird hochgeladen\xE2\x80\xA6",
+        "Privat hochgeladen (Absturz-ID %s): Sende das Issue auf GitHub ab",
+        "Das Hochladen hat nicht geklappt: Füge die ZIP-Datei selbst zum Issue hinzu.",
     },
     {
         "O jogo fechou inesperadamente",
@@ -123,6 +138,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "O Windows bloqueou um dos arquivos do Moono",
         "O Controle Inteligente de Aplicativos ou outra política de controle de aplicativos bloqueou um dos arquivos do Moono. Você pode desativar o Controle Inteligente de Aplicativos em Segurança do Windows > Controle de aplicativos e do navegador > Controle Inteligente de Aplicativos.",
         "Leia mais no GitHub",
+        "Enviando\xE2\x80\xA6",
+        "Enviado em privado (ID do crash %s): agora é só enviar a issue no GitHub",
+        "O envio não funcionou: anexe o zip à issue você mesmo.",
     },
     {
         "ゲームが予期せず終了しました",
@@ -151,6 +169,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "WindowsがMoonoのファイルをブロックしました",
         "スマート アプリ コントロールまたは他のアプリ制御ポリシーが、Moonoのファイルをブロックしました。スマート アプリ コントロールは、Windows セキュリティ > アプリとブラウザー コントロール > スマート アプリ コントロール でオフにできます。",
         "GitHubで詳細を見る",
+        "アップロード中\xE2\x80\xA6",
+        "非公開でアップロードしました（クラッシュ ID %s）：GitHubでIssueを送信してください",
+        "アップロードできませんでした。zipを自分でIssueに添付してください。",
     },
     {
         "Le jeu s’est fermé de façon inattendue",
@@ -179,6 +200,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Windows a bloqué un des fichiers de Moono",
         "Le Contrôle intelligent des applications ou une autre stratégie de contrôle des applications a bloqué un des fichiers de Moono. Vous pouvez désactiver le Contrôle intelligent des applications dans Sécurité Windows > Contrôle des applications et du navigateur > Contrôle intelligent des applications.",
         "En savoir plus sur GitHub",
+        "Envoi en cours\xE2\x80\xA6",
+        "Envoyé en privé (ID du plantage %s) : il reste à soumettre l’issue sur GitHub",
+        "L’envoi n’a pas fonctionné : ajoutez vous-même le zip à l’issue.",
     },
     {
         "El juego se cerró inesperadamente",
@@ -207,6 +231,9 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Windows bloqueó uno de los archivos de Moono",
         "Control inteligente de aplicaciones u otra directiva de control de aplicaciones bloqueó uno de los archivos de Moono. Puedes desactivar Control inteligente de aplicaciones en Seguridad de Windows > Control de aplicaciones y explorador > Control inteligente de aplicaciones.",
         "Leer más en GitHub",
+        "Subiendo\xE2\x80\xA6",
+        "Subido en privado (ID del fallo %s): solo falta enviar la issue en GitHub",
+        "No se pudo subir: añade tú el zip a la issue.",
     },
 };
 
@@ -534,6 +561,15 @@ void cw_prepare(const cw_report *r)
     cw.can_include_dump = !cw.blocked && r->dump_path[0] && r->dump_size <= cw_dump_most;
     cw.include_dump = cw.can_include_dump;
     if (!cw.chip_hint) cw.chip_hint = S_DRAG;
+    cw.upload_why[0] = 0;
+    cw.can_upload = !cw.blocked && cu_target_for(r->version, r->game_build, &cw.upload_target, cw.upload_why, sizeof cw.upload_why);
+}
+
+void cw_upload_done(int uploaded, const char *id, const char *why)
+{
+    cw.upload = uploaded ? CW_UPLOADED : CW_UPLOAD_FAILED;
+    snprintf(cw.crash_id, sizeof cw.crash_id, "%s", uploaded ? id : "");
+    snprintf(cw.upload_why, sizeof cw.upload_why, "%s", uploaded ? "" : why);
 }
 
 const char *cw_cause_text(void) { return cw.blocked ? cw.t[S_BLOCKED_TEXT] : cw.error; }
@@ -555,7 +591,7 @@ void cw_release_layout(const cw_canvas *c)
 {
     cw_layout *l = &cw.lay;
     cw_text **all[] = { &l->t_head, &l->t_cause, &l->t_toggle, &l->t_details, &l->t_note, &l->t_check, &l->t_chip_name, &l->t_chip_hint,
-                        &l->t_zip, &l->t_folder, &l->t_copy, &l->t_close, &l->t_report, &l->t_caption, &l->t_file };
+                        &l->t_zip, &l->t_folder, &l->t_copy, &l->t_close, &l->t_report, &l->t_caption, &l->t_file, &l->t_upload };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
     {
         if (*all[i]) c->free_text(c->context, *all[i]);
@@ -564,6 +600,7 @@ void cw_release_layout(const cw_canvas *c)
 }
 
 static void lay_out_footer(const cw_canvas *c, float y, const char *primary);
+static int report_icon(void);
 static void lay_out_details(const cw_canvas *c, float *y, float pad, float inner);
 
 /* The sad Gassy Moo left of the headline (88 x 56 DIPs, the picture's proportions), and where
@@ -608,7 +645,7 @@ static void lay_out_blocked(const cw_canvas *c)
     y = maxf(y + h, l->picture.b) + cw_dip(16);
 
     lay_out_details(c, &y, pad, inner);
-    l->note = l->check = l->chip = l->links = l->folder = l->copy = cw_pixel_box(0, 0, 0, 0);
+    l->note = l->check = l->chip = l->links = l->folder = l->copy = l->upload = cw_pixel_box(0, 0, 0, 0);
     lay_out_footer(c, y + cw_dip(16), t[S_BLOCKED_LINK]);
 }
 
@@ -682,15 +719,25 @@ void cw_lay_out(const cw_canvas *c)
     }
     else l->check = cw_pixel_box(0, 0, 0, 0);
 
+    l->upload = cw_pixel_box(0, 0, 0, 0);
     l->links = l->folder = l->copy = cw_pixel_box(0, 0, 0, 0);
     if (cw.reported)
     {
         y += cw_dip(16);
-        char size[32], hint[400];
+        if (cw.upload == CW_UPLOAD_FAILED)
+        {
+            /* The upload didn't work: a line over the zip to add by hand, as without one. */
+            l->t_upload = text_of(c, t[S_UPLOAD_FAILED], CW_F_SMALL, inner, cw_tdip(18), 1);
+            h = metrics(c, l->t_upload).height;
+            l->upload = cw_pixel_box(pad, y, pad + inner, y + h);
+            y += h + cw_dip(8);
+        }
+        char size[32], hint[400], uploaded[200];
         cw_format_size(cw.chip_size, size, sizeof size);
         float text_w = inner - 2 * l->line - 2 * cw_dip(10) - cw_tdip(28) - cw_dip(10);
         l->t_chip_name = text_of(c, cw_file_name(cw.chip_path), CW_F_CHIP, text_w, cw_tdip(12.5f * 1.5f), 1);
-        snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, t[cw.chip_hint]);
+        snprintf(uploaded, sizeof uploaded, t[S_UPLOADED], cw.crash_id);
+        snprintf(hint, sizeof hint, "%s \xC2\xB7 %s", size, cw.upload == CW_UPLOADED ? uploaded : t[cw.chip_hint]);
         l->t_chip_hint = text_of(c, hint, CW_F_SMALL, text_w, cw_tdip(18), 1);
         l->t_zip = text_of(c, "ZIP", CW_F_ZIP, cw_tdip(28), cw_tdip(14), 0);
         if (l->t_zip) c->set_align(c->context, l->t_zip, CW_ALIGN_CENTER);
@@ -698,7 +745,7 @@ void cw_lay_out(const cw_canvas *c)
         h = 2 * l->line + 2 * cw_dip(8) + content;
         l->chip = cw_pixel_box(pad, y, pad + inner, y + h);
         y = l->chip.b;
-        if (cw.links)
+        if (cw.links && cw.upload != CW_UPLOADED)
         {
             /* Show in folder, Copy path: text buttons as "Show details" is. */
             y += cw_dip(8);
@@ -712,8 +759,11 @@ void cw_lay_out(const cw_canvas *c)
     }
     else l->chip = cw_pixel_box(0, 0, 0, 0);
 
-    lay_out_footer(c, y + cw_dip(16), cw.reported ? t[S_REPORTED] : t[S_REPORT]);
+    lay_out_footer(c, y + cw_dip(16), cw.reported ? t[S_REPORTED] : cw.upload == CW_UPLOADING ? t[S_UPLOADING] : t[S_REPORT]);
 }
+
+/* Report's button: its GitHub mark until it is pressed; greyed while the upload runs and after. */
+static int report_icon(void) { return !cw.reported && cw.upload != CW_UPLOADING; }
 
 /* The footer from `y` down (the window's height), its buttons, and the title bar's text. */
 static void lay_out_footer(const cw_canvas *c, float y, const char *primary)
@@ -729,7 +779,7 @@ static void lay_out_footer(const cw_canvas *c, float y, const char *primary)
     l->t_close = text_of(c, t[S_CLOSE], CW_F_BUTTON, 10000, cw_tdip(12.5f * 1.5f), 0);
     l->t_report = text_of(c, primary, CW_F_BUTTON, 10000, cw_tdip(12.5f * 1.5f), 0);
     float bt = l->footer.t + l->line + cw_dip(12), bb = bt + cw_tdip(30);
-    float report_w = 2 * l->line + cw_dip(24) + (cw.reported ? 0 : cw_tdip(15) + cw_dip(6)) + metrics(c, l->t_report).width;
+    float report_w = 2 * l->line + cw_dip(24) + (report_icon() ? cw_tdip(15) + cw_dip(6) : 0) + metrics(c, l->t_report).width;
     float close_w = 2 * l->line + cw_dip(24) + metrics(c, l->t_close).width;
     float right = l->width - pad;
     l->report = cw_pixel_box(right - report_w, bt, right, bb);
@@ -905,8 +955,10 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
     if (cw.reported)
     {
         float radius = cw_dip(8);
+        if (cw.upload == CW_UPLOAD_FAILED) draw_text(c, l->t_upload, l->upload.l, l->upload.t, p->fg2);
         if (look->hot[C_CHIP] || look->pressed[C_CHIP]) c->fill_round(c->context, l->chip, radius, p->hover);
-        stroke_round(c, l->chip, radius, l->line, look->hot[C_CHIP] ? p->mut : p->dark ? cw_rgb(0xFFFFFF, 0.18f) : p->border, 1);
+        /* dashed: a file to drag in; solid once uploaded */
+        stroke_round(c, l->chip, radius, l->line, look->hot[C_CHIP] ? p->mut : p->dark ? cw_rgb(0xFFFFFF, 0.18f) : p->border, cw.upload != CW_UPLOADED);
         float x = l->chip.l + l->line + cw_dip(10), inner_t = l->chip.t + l->line + cw_dip(8), inner_h = cw_h(l->chip) - 2 * l->line - 2 * cw_dip(8);
         cw_box icon = cw_pixel_box(x, inner_t + (inner_h - cw_tdip(34)) / 2, x + cw_tdip(28), inner_t + (inner_h - cw_tdip(34)) / 2 + cw_tdip(34));
         c->fill_round(c->context, icon, cw_dip(4), p->panel);
@@ -917,7 +969,7 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
         draw_text(c, l->t_chip_name, tx, ty, p->fg);
         draw_text(c, l->t_chip_hint, tx, ty + metrics(c, l->t_chip_name).height, p->mut);
         if (look->focus[C_CHIP] && look->cues) cw_focus_ring(c, l->chip, radius);
-        if (cw.links)
+        if (cw.links && cw.upload != CW_UPLOADED)
         {
             draw_text(c, l->t_folder, l->folder.l, l->folder.t, look->hot[C_FOLDER] ? p->fg : p->mut);
             if (look->focus[C_FOLDER] && look->cues) cw_focus_ring(c, l->folder, cw_dip(4));
@@ -931,7 +983,7 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
     fill(c, rule, p->border);
     draw_button(c, l->close, l->t_close, 0, look->hot[C_CLOSE], look->pressed[C_CLOSE], 0, 0);
     if (look->focus[C_CLOSE] && look->cues) cw_focus_ring(c, l->close, cw_dip(8));
-    draw_button(c, l->report, l->t_report, 1, look->hot[C_REPORT], look->pressed[C_REPORT], cw.reported, !cw.reported);
+    draw_button(c, l->report, l->t_report, 1, look->hot[C_REPORT], look->pressed[C_REPORT], cw.reported || cw.upload == CW_UPLOADING, report_icon());
     if (look->focus[C_REPORT] && look->cues) cw_focus_ring(c, l->report, cw_dip(8));
 }
 
@@ -1251,9 +1303,10 @@ static void url_encode(const char *text, char *out, size_t most, size_t *n)
 
 /* The new-issue URL on the crash form (.github/ISSUE_TEMPLATE/crash.yml): the title
  * "Crash: <error>", its "details" field (the error and the details, which the form shows as a code
- * block) and its "doing" field (the note). Its "zip" field is left empty: the form takes no
- * report until the player adds the zip there. Under 7,500 characters (what browsers and GitHub
- * take in a link): the note is cut short with "…". */
+ * block) and its "doing" field (the note). Its "zip" field: after an upload, that it was uploaded
+ * privately, with the crash ID (no URL: the zip is the maintainers' only); else left empty, and
+ * the form takes no report until the player adds the zip there. Under 7,500 characters (what
+ * browsers and GitHub take in a link): the note is cut short with "…". */
 void cw_issue_url(const char *note, char *url, size_t most)
 {
     static char title[1200], details[4096], english[2048], cut_note[8192];
@@ -1277,6 +1330,13 @@ void cw_issue_url(const char *note, char *url, size_t most)
         {
             n += (size_t)snprintf(encoded + n, sizeof encoded - n, "&doing=");
             url_encode(cut_note, encoded, sizeof encoded, &n);
+        }
+        if (cw.upload == CW_UPLOADED && cu_valid_id(cw.crash_id))
+        {
+            char zip[128];
+            snprintf(zip, sizeof zip, "Uploaded privately for Moono's maintainers (crash ID %s)", cw.crash_id);
+            n += (size_t)snprintf(encoded + n, sizeof encoded - n, "&zip=");
+            url_encode(zip, encoded, sizeof encoded, &n);
         }
         if (n <= 7500 || note_n == 0) break;
         note_n = note_n > 200 ? note_n - note_n / 4 : note_n - 1;
@@ -1313,9 +1373,17 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         else if (strcmp(a, "--note") == 0) { o->note = v; i++; }
         else if (strcmp(a, "--details-open") == 0) o->details = 1;
         else if (strcmp(a, "--reported") == 0) o->reported = 1;
+        else if (strcmp(a, "--upload") == 0) o->upload = 1;
+        else if (strcmp(a, "--upload-state") == 0)
+        {
+            o->upload_state = strcmp(v, "uploading") == 0 ? CW_UPLOADING : strcmp(v, "uploaded") == 0 ? CW_UPLOADED : strcmp(v, "failed") == 0 ? CW_UPLOAD_FAILED : -1;
+            if (o->upload_state < 0) return 0;
+            i++;
+        }
         else return 0;
     }
     if (o->scale < 0.5f || o->scale > 4.0f || o->text < 1.0f || o->text > 2.25f) return 0;
+    if (o->upload && (!o->zip_out || o->upload_state)) return 0;
     /* the mockup's sample */
     const char *folder = windows ? "C:\\Users\\Player\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\"
                                  : "/home/player/.config/unity3d/Klei/Oxygen Not Included/";
@@ -1380,11 +1448,38 @@ void cw_render_state(const cw_render_options *o, const cw_report *r, int windows
     cw.text = o->text;
     cw.pal = cw_palette_for(o->dark);
     cw.details_open = o->details;
-    if (o->reported)
+    if (o->reported || o->upload_state == CW_UPLOADED || o->upload_state == CW_UPLOAD_FAILED)
     {
         cw.reported = 1;
         snprintf(cw.chip_path, sizeof cw.chip_path, "%sOniMoono-crash-20261107-1415.zip",
                  windows ? "C:\\Users\\Player\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\" : "/home/player/.config/unity3d/Klei/Oxygen Not Included/");
         cw.chip_size = 1993728;
     }
+    /* A state of the upload drawn without one (the sample's crash ID) */
+    if (o->upload_state)
+    {
+        cw.can_upload = 1;
+        if (o->upload_state == CW_UPLOADING) cw.upload = CW_UPLOADING;
+        else cw_upload_done(o->upload_state == CW_UPLOADED, "2026-11-07-1a2b3c4d", "sample");
+    }
+}
+
+int cw_render_upload(const cw_render_options *o)
+{
+    if (!cw.can_upload || !cw.upload_target.local)
+    {
+        fprintf(stderr, "crash upload: refused (%s)\n", cw.can_upload ? "not to this machine: set ONI_MOONO_CRASH_UPLOAD_URL" : cw.upload_why);
+        return 0;
+    }
+    char id[32] = "", why[200] = "";
+    int r = cu_upload_now(&cw.upload_target, o->zip_out, id, why, sizeof why);
+    cw_upload_done(r > 0, id, why);
+    cw.reported = 1;
+    snprintf(cw.chip_path, sizeof cw.chip_path, "%s", o->zip_out);
+    FILE *f = cw_open(o->zip_out, "rb");
+    cw.chip_size = f ? cw_file_size(f) : 0;
+    if (f) fclose(f);
+    if (r > 0) printf("crash upload: uploaded, crash ID %s\n", id);
+    else printf("crash upload: failed (%s)\n", why);
+    return 1;
 }

@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
+#include "crash_upload.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,6 +52,9 @@ enum
     S_ATTACH, S_SHOW_FOLDER, S_COPY_PATH, S_COPIED, S_DECK,
     /* Windows' application control blocked a file (cw_blocked_file): the headline, what to do, the link. */
     S_BLOCKED_HEADLINE, S_BLOCKED_TEXT, S_BLOCKED_LINK,
+    /* The upload (crash_upload.h): the button while it runs, the zip's line once uploaded (its
+     * crash ID), the line over the zip when it didn't work. */
+    S_UPLOADING, S_UPLOADED, S_UPLOAD_FAILED,
     S_COUNT
 };
 
@@ -161,9 +165,10 @@ typedef struct
     float line;                   /* a 1-DIP line in whole pixels */
     cw_box head, cause, toggle, details, note, check, chip, links, folder, copy, footer, close, report;
     cw_box picture;               /* the Gassy Moo; empty: none */
+    cw_box upload;                /* the line over the zip when the upload didn't work */
     cw_box file;                  /* the blocked window's */
     cw_text *t_head, *t_cause, *t_toggle, *t_details, *t_note, *t_check, *t_chip_name, *t_chip_hint, *t_zip,
-        *t_folder, *t_copy, *t_close, *t_report, *t_caption, *t_file;
+        *t_folder, *t_copy, *t_close, *t_report, *t_caption, *t_file, *t_upload;
 } cw_layout;
 
 /* Facts of this machine the platform finds itself: the system, the GPU's driver, the memory. */
@@ -195,10 +200,20 @@ typedef struct
     int chip_hint;                /* the zip's hint (S_DRAG, S_ATTACH or S_DECK) */
     char chip_path[1024];
     uint64_t chip_size;
+    /* The upload: whether Report tries one (cw_prepare: cu_target_for), where, and how it went;
+     * the crash ID the endpoint gave. */
+    int can_upload, upload;
+    cu_target upload_target;
+    char upload_why[200], crash_id[32];
     cw_layout lay;
 } cw_state;
 
 extern cw_state cw;
+
+enum { CW_UPLOAD_NONE, CW_UPLOADING, CW_UPLOADED, CW_UPLOAD_FAILED };
+/* The upload's end: CW_UPLOADED with the crash ID, else CW_UPLOAD_FAILED (the drag-and-drop
+ * flow, with the line saying so). */
+void cw_upload_done(int uploaded, const char *id, const char *why);
 
 /* Sizes in DIPs, and those that follow the text (times the system's text size). */
 static inline float cw_dip(float v) { return v * cw.scale; }
@@ -245,7 +260,8 @@ int cw_write_zip(const char *path, int with_dump, uint64_t *written);
 void cw_zip_path(char *out, size_t most);
 
 /* The new-issue URL on the crash form (.github/ISSUE_TEMPLATE/crash.yml), under 7,500
- * characters: the note cut short with "…". */
+ * characters: the note cut short with "…". After an upload (cw.crash_id) its "zip" field says
+ * so, with the crash ID; never a URL. */
 void cw_issue_url(const char *note, char *url, size_t most);
 
 /* ---- --crash-dialog-render ------------------------------------------------------------------- */
@@ -254,16 +270,21 @@ typedef struct
 {
     const char *out, *zip_out, *log, *dump, *url_out, *note;
     int dark, details, reported;
+    int upload;                   /* --upload: post the zip (the test override only) */
+    int upload_state;             /* --upload-state: CW_UPLOADING, ... drawn from a sample ID */
     float scale, text;
 } cw_render_options;
 
 /* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked]
  * [--language en|zh|ko|ru|de|pt|ja|fr|es] [--text-size 1-2.25] [--details-open] [--reported] [--zip OUT.zip --log FILE
- * [--dump FILE]] [--url OUT.txt --note TEXT]` (UTF-8 arguments): the options and the sample
- * report (paths as `windows`' or Linux's), 0 when they are wrong. */
+ * [--dump FILE] [--upload]] [--upload-state uploading|uploaded|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):
+ * the options and the sample report (paths as `windows`' or Linux's), 0 when they are wrong. */
 int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_report *r);
 /* The state for a render: the sample's facts, the theme, scale and the rest set. */
 void cw_render_state(const cw_render_options *o, const cw_report *r, int windows);
+/* --upload, after the zip is written: the upload, waited for, and the state after it. 0 when the
+ * upload isn't to this machine (ONI_MOONO_CRASH_UPLOAD_URL): a render never posts elsewhere. */
+int cw_render_upload(const cw_render_options *o);
 
 /* PNG of 8-bit RGBA rows (stride bytes apart) with our deflate; 0 on a failure. */
 int cw_write_png(const char *path, const unsigned char *rgba, int width, int height, int stride);

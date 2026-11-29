@@ -56,7 +56,7 @@ function Build-NativeHost($dotnet, $built) {
     $stage = Join-Path $env:TEMP "oni-moono-nativehost-$PID"
     New-Item -ItemType Directory -Force $stage | Out-Null
     try {
-        foreach ($file in 'host.c', 'crash.c', 'crash.h', 'crash_wer.h', 'wer_helper.c', 'crash_common.c', 'crash_common.h', 'crash_window.c', 'crash_window.h', 'crash_dialog.cpp', 'crash_dialog.h', 'dxbc_check.cpp', 'host.rc', 'OniMoono.exe.manifest', 'crash_dialog.manifest', 'build.cmd') { Copy-Item (Join-Path $here "src\OniMoono.NativeHost\$file") $stage }
+        foreach ($file in 'host.c', 'crash.c', 'crash.h', 'crash_wer.h', 'wer_helper.c', 'crash_common.c', 'crash_common.h', 'crash_window.c', 'crash_window.h', 'crash_upload.c', 'crash_upload.h', 'crash_dialog.cpp', 'crash_dialog.h', 'dxbc_check.cpp', 'host.rc', 'OniMoono.exe.manifest', 'crash_dialog.manifest', 'build.cmd') { Copy-Item (Join-Path $here "src\OniMoono.NativeHost\$file") $stage }
         Copy-Item (Join-Path $here 'src\ThirdParty\DirectX-Headers\D3D12TokenizedProgramFormat.hpp') $stage
         Copy-Item (Join-Path $here 'src\OniMoono.NativeHost\fonts\*.ttf') $stage
         Copy-Item (Join-Path $here 'src\OniMoono.Host\Moo.ico') $stage

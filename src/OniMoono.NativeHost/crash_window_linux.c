@@ -13,8 +13,10 @@
  * focus ring, hover and press, the check box, Tab order, Enter (Report on GitHub), Esc (Close),
  * text selection with the mouse and Shift+arrows, Ctrl+A and Ctrl+C in the error line and the
  * details, and the note's own editing (caret, selection, clipboard, input methods through SDL's
- * text input). There is no drag and drop of the zip: "Show in folder" and "Copy path" instead,
- * and a copy of the zip in Downloads, which a browser's file picker shows without hidden folders.
+ * text input). Report uploads the zip privately (crash_upload.c, through the system's libcurl
+ * when it has one); when that doesn't work there is no drag and drop of the zip: "Show in folder"
+ * and "Copy path" instead, and a copy of the zip in Downloads, which a browser's file picker
+ * shows without hidden folders.
  *
  * SDL 3 and SDL3_ttf (BRUTAL's builds, beside this executable) are loaded only here. */
 
@@ -1063,6 +1065,7 @@ int crash_dialog_render(int argc, char **argv)
         uint64_t size = 0;
         if (!cw_write_zip(o.zip_out, cw.can_include_dump, &size)) return 3;
     }
+    if (o.upload && !cw_render_upload(&o)) return 2;
     if (o.url_out)
     {
         static char url[8192];
@@ -1255,14 +1258,16 @@ static float gaming_scale(void)
     chosen = 1;
     MS_Rect bounds;
     if (!SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &bounds) || bounds.w <= 0 || bounds.h <= 0) return chosen;
-    int details = cw.details_open, reported = cw.reported;
+    int details = cw.details_open, reported = cw.reported, upload = cw.upload;
     cw.details_open = cw.reported = 1;
+    cw.upload = CW_UPLOAD_FAILED;   /* its line over the zip */
     cw.scale = 1;
     open_fonts();
     cw_lay_out(&canvas);
     float w = (float)cw.lay.width, h = (float)cw.lay.height;
     cw.details_open = details;
     cw.reported = reported;
+    cw.upload = upload;
     if (w <= 0 || h <= 0) return chosen;
     float fit = fminf((float)bounds.w * 0.95f / w, (float)bounds.h * 0.95f / h);
     fit = floorf(fit * 4) / 4;
@@ -1312,7 +1317,7 @@ static int focusable(int part)
     cw_box b = part_box(part);
     if (cw_w(b) <= 0) return 0;
     if (part == C_CHECK && !cw.can_include_dump) return 0;
-    if (part == C_REPORT && cw.reported) return 0;
+    if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) return 0;
     return 1;
 }
 
@@ -1487,24 +1492,43 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+static int zip_written;
+
+/* The report's end, after the upload (or none): the issue in the browser, with the crash ID once
+ * uploaded; else the zip shown, with a copy in Downloads. */
+static void finish_report(void)
+{
+    if (zip_written && cw.upload != CW_UPLOADED)
+    {
+        /* A copy in Downloads, where a browser's file picker looks first. */
+        char folder[PATH_MAX], copy[PATH_MAX + 128];
+        if (downloads(folder, sizeof folder))
+        {
+            snprintf(copy, sizeof copy, "%s/%s", folder, cw_file_name(cw.chip_path));
+            copy_file(cw.chip_path, copy);
+        }
+    }
+    static char url[8192];
+    cw_issue_url(note, url, sizeof url);
+    open_url(url);
+    cw.reported = 1;
+    relayout();
+    set_focus(C_CHIP);
+}
+
 static void report_crash(void)
 {
+    if (cw.upload == CW_UPLOADING) return;
     MS_Cursor *wait = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_WAIT);
     if (wait) SDL_SetCursor(wait);
     char zip[1100];
     cw_zip_path(zip, sizeof zip);
     uint64_t size = 0;
-    if (cw_write_zip(zip, cw.can_include_dump && cw.include_dump, &size))
+    zip_written = cw_write_zip(zip, cw.can_include_dump && cw.include_dump, &size);
+    if (zip_written)
     {
         snprintf(cw.chip_path, sizeof cw.chip_path, "%s", zip);
         cw.chip_size = size;
-        /* A copy in Downloads, where a browser's file picker looks first. */
-        char folder[PATH_MAX], copy[PATH_MAX + 128];
-        if (downloads(folder, sizeof folder))
-        {
-            snprintf(copy, sizeof copy, "%s/%s", folder, cw_file_name(zip));
-            copy_file(zip, copy);
-        }
     }
     else
     {
@@ -1513,14 +1537,30 @@ static void report_crash(void)
         struct stat s;
         cw.chip_size = stat(cw.report.log_path, &s) == 0 ? (uint64_t)s.st_size : 0;
     }
-    static char url[8192];
-    cw_issue_url(note, url, sizeof url);
-    open_url(url);
     MS_Cursor *arrow = SDL_CreateSystemCursor(MS_SDL_SYSTEM_CURSOR_DEFAULT);
     if (arrow) SDL_SetCursor(arrow);
-    cw.reported = 1;
-    relayout();
-    set_focus(C_CHIP);
+    /* The upload on its thread; the window stays as it is (Close works), the loop polls. */
+    if (zip_written && cw.can_upload && cu_start(&cw.upload_target, cw.chip_path))
+    {
+        cw.upload = CW_UPLOADING;
+        if (focus == C_REPORT) set_focus(C_CLOSE);
+        relayout();
+        return;
+    }
+    finish_report();
+}
+
+/* The upload's end, once it has one (each pass of the loop, 265 ms at most apart). */
+static int poll_upload(void)
+{
+    if (cw.upload != CW_UPLOADING) return 0;
+    char id[32] = "", why[200] = "";
+    int r = cu_poll(id, why, sizeof why);
+    if (r == 0) return 0;
+    cw_upload_done(r > 0, id, why);
+    if (r < 0) fprintf(stderr, "[OniMoono] the crash zip's upload didn't work: %s\n", why);
+    finish_report();
+    return 1;
 }
 
 /* ---- input ----------------------------------------------------------------------------------- */
@@ -1584,7 +1624,7 @@ static void key(const MS_KeyboardEvent *k)
         keyboard_used = 1;
         /* Enter: the focused button, else Report on GitHub (the default button) */
         if (focus == C_TOGGLE || focus == C_CHIP || focus == C_FOLDER || focus == C_COPY || focus == C_CLOSE) activate(focus);
-        else if (!cw.reported) activate(C_REPORT);
+        else if (!cw.reported && cw.upload != CW_UPLOADING) activate(C_REPORT);
         return;
     }
     if (code == MS_SDLK_SPACE && focus != C_NOTE) { keyboard_used = 1; activate(focus); return; }
@@ -1655,10 +1695,10 @@ static void key(const MS_KeyboardEvent *k)
 static void pointer_moved(float x, float y)
 {
     int part = part_at(x, y);
-    int pointer = part == C_TOGGLE || part == C_CHIP || part == C_FOLDER || part == C_COPY || part == C_CLOSE || (part == C_REPORT && !cw.reported)
+    int pointer = part == C_TOGGLE || part == C_CHIP || part == C_FOLDER || part == C_COPY || part == C_CLOSE || (part == C_REPORT && !cw.reported && cw.upload != CW_UPLOADING)
                   || (part == C_CHECK && cw.can_include_dump);
     if (part == C_CHECK && !cw.can_include_dump) part = -1;
-    if (part == C_REPORT && cw.reported) part = -1;
+    if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) part = -1;
     hot_part = selectable(part) ? -1 : part;
     static int shown = -1;
     int want = selectable(part) ? MS_SDL_SYSTEM_CURSOR_TEXT : pointer ? MS_SDL_SYSTEM_CURSOR_POINTER : MS_SDL_SYSTEM_CURSOR_DEFAULT;
@@ -1889,6 +1929,7 @@ int crash_window_main(int argc, char **argv)
             }
             any = SDL_WaitEventTimeout(&e, 0);
         }
+        if (poll_upload()) redraw = 1;
         if (redraw && !closing) present();
     }
     SDL_DestroyWindow(window);

@@ -9,7 +9,8 @@
 # redirected, headless; under the SDK's apphost only the runtime's own dump recipe. Both check
 # the crash window: no case leaves one open (a run with --run-home shows none), and its drawing
 # (--crash-dialog-render, nothing shown), zip and issue link are checked offscreen; on Linux
-# also live under Xvfb, driven by key presses (XTest).
+# also live under Xvfb, driven by key presses (XTest). The zip's upload (crash_upload.c) goes to a
+# stub on 127.0.0.1 only, never to onimaxxing: ONI_MOONO_CRASH_UPLOAD=off for every player here.
 #   scripts/check-native-crash.sh [linux|windows|both]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
@@ -18,6 +19,9 @@ source "$(dirname "$0")/env.sh"
 [ -n "${ONI_CONTAINED:-}" ] || exec "$root/scripts/contain.sh" "$0" "$@"
 which="${1:-both}"
 ok=0; bad=0
+# No upload from any player or window here; the renders that post turn it on for the stub.
+export ONI_MOONO_CRASH_UPLOAD=off
+export WSLENV="${WSLENV:+$WSLENV:}ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_CRASH_UPLOAD_URL:ONI_MOONO_CRASH_UPLOAD_TIMEOUT"
 pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
 expect() { # expect NAME FILE REGEX: a line of FILE matches
@@ -290,6 +294,121 @@ for name in sys.argv[3:]:
 time.sleep(0.3)
 PY
 }
+# The upload endpoint's stand-in (onimaxxing's /api/moono/crash-upload), on 127.0.0.1 (Windows
+# reaches it through WSL's localhost forwarding): each request recorded in DIR/requests.jsonl with
+# its body in DIR/body-N.bin; the last part of the path picks the answer: ok (200 and an ID), 413,
+# 503, bad (200, a name not the ID's), notjson (200, HTML), hang (no answer for 30 s).
+stub_up() {
+    [ -n "${stub_port:-}" ] && return
+    stub_dir="$(mktemp -d)"
+    python3 -I - "$stub_dir" > "$stub_dir/stub.log" 2>&1 <<'PY' &
+import hashlib, http.server, json, os, sys, threading, time
+d = sys.argv[1]; lock = threading.Lock(); count = [0]
+threading.Timer(1800, os._exit, [0]).start()   # never outlives the check
+OK = b'{"id":"2026-11-29-1a2b3c4d","name":"OniMoono-crash-2026-11-29-1a2b3c4d.zip"}'
+ANSWERS = {'ok': (200, OK), '413': (413, b'{"error":"zip too large"}'), '503': (503, b'{"error":"upload unavailable"}'),
+           'bad': (200, b'{"id":"2026-11-29-1a2b3c4d","name":"OniMoono-crash-2026-11-29-ffffffff.zip"}'), 'notjson': (200, b'<html>not json</html>')}
+class Stub(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *args): pass
+    def do_GET(self): self.answer()
+    def do_POST(self): self.answer()
+    def answer(self):
+        length = self.headers.get('Content-Length') or ''
+        body = self.rfile.read(int(length)) if length.isdigit() else b''
+        with lock:
+            count[0] += 1; n = count[0]
+            open(os.path.join(d, 'body-%d.bin' % n), 'wb').write(body)
+            record = {'n': n, 'method': self.command, 'path': self.path, 'headers': [[k.lower(), v] for k, v in self.headers.items()], 'length': len(body)}
+            with open(os.path.join(d, 'requests.jsonl'), 'a') as f: f.write(json.dumps(record) + '\n')
+        case = self.path.rsplit('/', 1)[-1]
+        if case == 'hang': time.sleep(30); return
+        status, reply = ANSWERS.get(case, (404, b'{"error":"no such case"}'))
+        self.send_response(status); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(reply)))
+        self.end_headers(); self.wfile.write(reply)
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Stub); server.daemon_threads = True
+open(os.path.join(d, 'port.tmp'), 'w').write(str(server.server_address[1])); os.replace(os.path.join(d, 'port.tmp'), os.path.join(d, 'port'))
+server.serve_forever()
+PY
+    stub_pid=$!
+    for _ in $(seq 100); do [ -s "$stub_dir/port" ] && break; sleep 0.1; done
+    stub_port=$(cat "$stub_dir/port" 2> /dev/null) || true
+    [ -n "$stub_port" ] || fail "crash upload: the stub did not start ($(cat "$stub_dir/stub.log"))"
+}
+stub_requests() { [ -f "$stub_dir/requests.jsonl" ] && wc -l < "$stub_dir/requests.jsonl" || echo 0; }
+# upload_input DIR: a small log and dump for the uploads.
+upload_input() {
+    python3 -I - "$1" <<'PY'
+import os, random, sys
+os.makedirs(sys.argv[1], exist_ok=True); random.seed(11)
+open(os.path.join(sys.argv[1], 'Player.log'), 'wb').write(b''.join(b'[engine] line %d before the crash\r\n' % i for i in range(20000)))
+open(os.path.join(sys.argv[1], 'crash-20261107-141502.dmp'), 'wb').write(b'MDMP' + random.randbytes(1 << 17))
+PY
+}
+# upload_cases RENDER WDIR DIR SEP: the render's --upload against each of the stub's answers, WDIR
+# as the player names the folder (SEP its separator), DIR as this script reads it. Each: one POST
+# with the zip's exact bytes, Content-Type, Content-Length, the version and build headers and no
+# Origin; on 200 with a valid ID the issue's zip field names the ID (no URL); on anything else the
+# link is today's, without the zip field. Then the refusals: no render posts anywhere else.
+upload_cases() {
+    local r=$1 w=$2 dir=$3 sep=$4 c start took before
+    stub_up
+    [ -n "$stub_port" ] || return
+    for c in ok 413 503 bad notjson hang; do
+        start=$(date +%s%N)
+        ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:$stub_port/${platform:-windows}/api/moono/crash-upload/$c" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
+            $r "$w${sep}up-$c.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$c.zip" --log "$w${sep}up-in${sep}Player.log" \
+            --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" --upload --url "$w${sep}up-$c-url.txt" --note "upload test" \
+            || { fail "${platform:-windows} crash upload $c: the render failed"; continue; }
+        took=$(( ($(date +%s%N) - start) / 1000000 ))
+        png_check "upload $c, dark" "$dir/up-$c.png" 440 100C0A 191512 1D1A17
+        local verdict; verdict=$(python3 -I - "$stub_dir" "$c" "$dir/up-$c.zip" "$dir/up-$c-url.txt" "$took" "${platform:-windows}" <<'PY'
+import json, os, sys, urllib.parse
+d, case, zip_path, url_path, took, platform = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]
+records = [json.loads(l) for l in open(os.path.join(d, 'requests.jsonl'))] if os.path.exists(os.path.join(d, 'requests.jsonl')) else []
+mine = [r for r in records if r['path'] == '/%s/api/moono/crash-upload/%s' % (platform, case)]
+if len(mine) != 1: print('%d requests, not 1' % len(mine)); sys.exit()
+r = mine[0]; h = {}
+for k, v in r['headers']: h.setdefault(k, []).append(v)
+zip_bytes = open(zip_path, 'rb').read(); body = open(os.path.join(d, 'body-%d.bin' % r['n']), 'rb').read()
+want = {'content-type': ['application/zip'], 'content-length': [str(len(zip_bytes))], 'x-moono-version': ['2026.11.06.01'], 'x-moono-game-build': ['762230']}
+problems = ['%s %s' % (k, h.get(k)) for k, v in want.items() if h.get(k) != v]
+problems += ['a %s header' % k for k in ('origin', 'cookie', 'referer', 'expect', 'transfer-encoding') if k in h]
+if r['method'] != 'POST': problems.append('method ' + r['method'])
+if body != zip_bytes: problems.append('body (%d bytes) is not the zip (%d)' % (len(body), len(zip_bytes)))
+if zip_bytes[:4] != b'PK\x03\x04': problems.append('not a zip')
+u = open(url_path, encoding='utf-8').read(); q = urllib.parse.parse_qs(urllib.parse.urlsplit(u).query)
+if not u.startswith('https://github.com/tigin-backwards/oni-moono/issues/new?template=crash.yml&'): problems.append('not the crash form')
+if case == 'ok':
+    if sorted(q) != ['details', 'doing', 'template', 'title', 'zip']: problems.append('fields %s' % sorted(q))
+    elif q['zip'] != ["Uploaded privately for Moono's maintainers (crash ID 2026-11-29-1a2b3c4d)"]: problems.append('zip field %s' % q['zip'])
+    if '://' in u.split('://', 1)[1] or 'onimaxxing' in u: problems.append('a URL in the issue')
+elif sorted(q) != ['details', 'doing', 'template', 'title']: problems.append('fields %s (a fallback has no zip field)' % sorted(q))
+if case == 'hang' and took > 12000: problems.append('gave up after %d ms' % took)
+print('; '.join(problems) if problems else 'ok %d bytes posted, %s in %d ms' % (len(body), 'crash ID in the issue' if case == 'ok' else 'fallback', took))
+PY
+)
+        [ "${verdict%% *}" = ok ] && pass "${platform:-windows} crash upload $c: $verdict" || fail "${platform:-windows} crash upload $c: $verdict"
+    done
+    # Refusals: a render posts to this machine only, and never with the upload off.
+    before=$(stub_requests)
+    ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL='' $r "$w${sep}up-none.png" --zip "$w${sep}up-none.zip" --log "$w${sep}up-in${sep}Player.log" --upload \
+        && fail "${platform:-windows} crash upload: a render without the test URL uploaded" || pass "${platform:-windows} crash upload: no render posts to the real endpoint"
+    ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://example.com:$stub_port/api/moono/crash-upload/ok" $r "$w${sep}up-far.png" --zip "$w${sep}up-far.zip" \
+        --log "$w${sep}up-in${sep}Player.log" --upload && fail "${platform:-windows} crash upload: a test URL off this machine was taken" || pass "${platform:-windows} crash upload: a test URL off this machine is refused"
+    ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:$stub_port/api/moono/crash-upload/ok" $r "$w${sep}up-off.png" --zip "$w${sep}up-off.zip" \
+        --log "$w${sep}up-in${sep}Player.log" --upload && fail "${platform:-windows} crash upload: posted with ONI_MOONO_CRASH_UPLOAD=off" || pass "${platform:-windows} crash upload: off means no upload"
+    [ "$(stub_requests)" = "$before" ] && pass "${platform:-windows} crash upload: nothing sent by the refused renders" || fail "${platform:-windows} crash upload: the refused renders sent $(( $(stub_requests) - before ))"
+    # The upload's states, drawn (Uploading…, the crash ID, the failure line over the zip).
+    local state theme
+    for state in uploading uploaded failed; do
+        for theme in light dark; do
+            $r "$w${sep}state-$state-$theme.png" --theme "$theme" --scale 1 --sample gpu --upload-state "$state" || { fail "${platform:-windows} crash upload: $state $theme render"; continue; }
+            if [ "$theme" = light ]; then png_check "upload $state, light" "$dir/state-$state-$theme.png" 440 F7F4ED FFFCF6 F7F4ED
+            else png_check "upload $state, dark" "$dir/state-$state-$theme.png" 440 100C0A 191512 1D1A17; fi
+        done
+    done
+}
 # The Linux crash window: offscreen renders (as Windows'), the zip and the link; then live under
 # Xvfb (no window manager, so the keys reach the window under the pointer, the screen's centre,
 # where it opens): a crash with the window on, a note typed, Enter (Report on GitHub: the zip, its
@@ -327,13 +446,19 @@ linux_crash_window() {
     local link; link=$(cat "$lstage/blocked-url.txt" 2> /dev/null) || true
     [ "$link" = 'https://github.com/tigin-backwards/oni-moono#unsigned-releases' ] && pass "linux crash window: a blocked file's button opens the README, no issue" \
         || fail "linux crash window: a blocked file's link: ${link:-none}"
+    upload_input "$lstage/up-in"
+    upload_cases lrender "$lstage" "$lstage" /
     if ! command -v Xvfb > /dev/null; then echo "linux crash window live: skipped, no Xvfb"; return; fi
     local lane="${RUNQ_LANES%%,*}" display xpid gpid status=0 shown=no
     display=":$((300 + ${lane:-9}))"
     mkdir -p "$lstage/fb" "$lstage/home/Downloads" "$lstage/live"
     Xvfb "$display" -screen 0 1280x800x24 -fbdir "$lstage/fb" -nolisten tcp > /dev/null 2>&1 & xpid=$!
     sleep 1
+    # The upload on, to the stub: this crash comes before the main menu, so the game's build is not
+    # known and nothing is sent; the zip is offered as before.
+    local sent; sent=$(stub_requests)
     DISPLAY="$display" HOME="$lstage/home" ONI_MOONO_CRASH_DIALOG=on ONI_MOONO_CRASH_OPEN="$lstage/opened.txt" \
+        ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:${stub_port:-9}/api/moono/crash-upload/ok" \
         "$player" --game "$game" --run-home "$lstage/live" --log "$lstage/live/Player.log" --headless --frames 300 --game-tweak none --splash none \
         --test-native-crash main > /dev/null 2>&1 < /dev/null & gpid=$!
     for _ in $(seq 150); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; done
@@ -351,7 +476,8 @@ linux_crash_window() {
         pass "linux crash window live: the zip ($(du -k "$zip" | cut -f1) KB, the log and the dump)"
     else fail "linux crash window live: zip ${zip:-none}"; fi
     [ -n "$zip" ] && cmp -s "$zip" "$lstage/home/Downloads/$(basename "$zip")" && pass "linux crash window live: a copy in Downloads" || fail "linux crash window live: no copy in Downloads"
-    expect "linux crash window live: the issue opened" "$lstage/opened.txt" '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window'
+    expect "linux crash window live: the issue opened" "$lstage/opened.txt" '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window$'
+    [ "$(stub_requests)" = "$sent" ] && pass "linux crash window live: no upload without the game's build" || fail "linux crash window live: posted without the game's build"
 }
 crash_window() {
     local exe="$stage/host/OniMoono.exe"
@@ -405,7 +531,8 @@ PY
     local link; link=$(cat "$stage/blocked-url.txt" 2> /dev/null) || true
     [ "$link" = 'https://github.com/tigin-backwards/oni-moono#unsigned-releases' ] && pass "windows crash window: a blocked file's button opens the README, no issue" \
         || fail "windows crash window: a blocked file's link: ${link:-none}"
-
+    upload_input "$stage/up-in"
+    upload_cases render "$wstage" "$stage" "\\"
 }
 
 [ -n "${linux_launcher:-}" ] && linux_crash_window
@@ -601,5 +728,6 @@ if [ "$which" != linux ]; then
         crash_window
     fi
 fi
+[ -n "${stub_pid:-}" ] && { kill "$stub_pid" 2> /dev/null || true; rm -rf "$stub_dir"; }
 echo "check-native-crash: $ok ok, $bad failed"
 [ $bad -eq 0 ]

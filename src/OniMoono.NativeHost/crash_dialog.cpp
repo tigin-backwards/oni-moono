@@ -3,8 +3,9 @@
  * The watcher (crash.c) shows it after it has written a crash record to Player.log: the headline,
  * the error line from the record, details on request, a box for what the player was doing, the
  * dump to include or not, and "Report on GitHub", which packs Player.log (and the dump) into a zip
- * beside them, opens a new issue in the browser with the error and the details filled in, and then
- * shows the zip so it can be dragged into the page. Nothing is sent by the window itself. For a
+ * beside them, uploads it privately to onimaxxing (crash_upload.c) and opens a new issue in the
+ * browser with the error, the details and the crash ID filled in; when the upload doesn't work,
+ * it shows the zip so it can be dragged into the page. Nothing is sent before Report. For a
  * file Windows' application control blocked (#135) it shows what to do and the README's link in
  * place of the report. Both show a sad Gassy Moo beside the headline.
  *
@@ -1076,14 +1077,43 @@ void drag_chip()
     ILFree(item);
 }
 
+enum { UPLOAD_TIMER = 1 };
+
+/* The report's end, after the upload (or none): the issue in the browser, with the crash ID once
+ * uploaded, else the zip shown to drag into it. */
+void finish_report()
+{
+    static wchar_t note[4096];
+    static char note_utf8[16384], url[8192];
+    GetWindowTextW(g.child[C_NOTE], note, _countof(note));
+    to_utf8(note, note_utf8, sizeof note_utf8);
+    cw_issue_url(note_utf8, url, sizeof url);
+    ShellExecuteW(g.hwnd, L"open", W(url), NULL, NULL, SW_SHOWNORMAL);
+
+    cw.reported = 1;
+    SetWindowTextW(g.child[C_REPORT], W(cw.t[S_REPORTED]));
+    char size_text[32], name[1800], hint[400];
+    cw_format_size(cw.chip_size, size_text, sizeof size_text);
+    if (cw.upload == CW_UPLOADED) snprintf(hint, sizeof hint, cw.t[S_UPLOADED], cw.crash_id);
+    else snprintf(hint, sizeof hint, "%s", cw.t[S_DRAG]);
+    snprintf(name, sizeof name, "%s%s%s, %s. %s", cw.upload == CW_UPLOAD_FAILED ? cw.t[S_UPLOAD_FAILED] : "", cw.upload == CW_UPLOAD_FAILED ? " " : "",
+             cw_file_name(cw.chip_path), size_text, hint);
+    SetWindowTextW(g.child[C_CHIP], W(name));
+    relayout(NULL);
+    SetFocus(g.child[C_CHIP]);
+    EnableWindow(g.child[C_REPORT], FALSE);
+}
+
 void report_crash()
 {
+    if (cw.upload == CW_UPLOADING) return;
     HCURSOR old = SetCursor(LoadCursorW(NULL, IDC_WAIT));
     char zip[1100];
     cw_zip_path(zip, sizeof zip);
     bool dump = cw.can_include_dump && g.child[C_CHECK] && SendMessageW(g.child[C_CHECK], BM_GETCHECK, 0, 0) == BST_CHECKED;
     uint64_t size = 0;
-    if (cw_write_zip(zip, dump, &size)) { strcpy_s(cw.chip_path, zip); cw.chip_size = size; }
+    bool zipped = cw_write_zip(zip, dump, &size) != 0;
+    if (zipped) { strcpy_s(cw.chip_path, zip); cw.chip_size = size; }
     else
     {
         /* no zip: the log itself, to drag */
@@ -1092,23 +1122,29 @@ void report_crash()
         cw.chip_size = GetFileAttributesExW(g.report.log_path, GetFileExInfoStandard, &a) ? ((ULONG64)a.nFileSizeHigh << 32) | a.nFileSizeLow : 0;
     }
     wcscpy_s(g.chip_path, W(cw.chip_path));
-    static wchar_t note[4096];
-    static char note_utf8[16384], url[8192];
-    GetWindowTextW(g.child[C_NOTE], note, _countof(note));
-    to_utf8(note, note_utf8, sizeof note_utf8);
-    cw_issue_url(note_utf8, url, sizeof url);
-    ShellExecuteW(g.hwnd, L"open", W(url), NULL, NULL, SW_SHOWNORMAL);
     SetCursor(old);
+    /* The upload on its thread; the window stays as it is (Close works) and polls for its end. */
+    if (zipped && cw.can_upload && cu_start(&cw.upload_target, cw.chip_path))
+    {
+        cw.upload = CW_UPLOADING;
+        SetWindowTextW(g.child[C_REPORT], W(cw.t[S_UPLOADING]));
+        if (GetFocus() == g.child[C_REPORT]) SetFocus(g.child[C_CLOSE]);
+        EnableWindow(g.child[C_REPORT], FALSE);
+        SetTimer(g.hwnd, UPLOAD_TIMER, 100, NULL);
+        relayout(NULL);
+        return;
+    }
+    finish_report();
+}
 
-    cw.reported = 1;
-    SetWindowTextW(g.child[C_REPORT], W(cw.t[S_REPORTED]));
-    char size_text[32], name[1400];
-    cw_format_size(cw.chip_size, size_text, sizeof size_text);
-    snprintf(name, sizeof name, "%s, %s. %s", cw_file_name(cw.chip_path), size_text, cw.t[S_DRAG]);
-    SetWindowTextW(g.child[C_CHIP], W(name));
-    relayout(NULL);
-    SetFocus(g.child[C_CHIP]);
-    EnableWindow(g.child[C_REPORT], FALSE);
+void poll_upload()
+{
+    char id[32] = "", why[200] = "";
+    int r = cu_poll(id, why, sizeof why);
+    if (r == 0) return;
+    KillTimer(g.hwnd, UPLOAD_TIMER);
+    cw_upload_done(r > 0, id, why);
+    finish_report();
 }
 
 LRESULT CALLBACK note_proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -1216,7 +1252,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT m, WPARAM w, LPARAM l)
         return 0;
     }
     case DM_GETDEFID:
-        return cw.reported ? 0 : MAKELRESULT(ID_REPORT, DC_HASDEFID);
+        return cw.reported || cw.upload == CW_UPLOADING ? 0 : MAKELRESULT(ID_REPORT, DC_HASDEFID);
+    case WM_TIMER:
+        if (w == UPLOAD_TIMER) { poll_upload(); return 0; }
+        break;
     case WM_COMMAND:
     {
         int id = LOWORD(w), code = HIWORD(w);
@@ -1511,6 +1550,7 @@ extern "C" int crash_dialog_render(int argc, wchar_t **argv)
         uint64_t size = 0;
         if (!cw_write_zip(o.zip_out, cw.can_include_dump, &size)) return 3;
     }
+    if (o.upload && !cw_render_upload(&o)) return 2;
     if (o.url_out)
     {
         static char url[8192];
