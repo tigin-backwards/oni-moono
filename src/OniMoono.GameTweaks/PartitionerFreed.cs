@@ -12,9 +12,12 @@ namespace OniMoono.GameTweaks
     /// A handle is freed only through GameScenePartitioner.Free, which first removes it from the
     /// partitioner: ScenePartitioner.Remove, which marks the nodes it is in dirty and leaves the
     /// handle in their lists. Those lists drop a freed handle only when a walk (an event, a gather,
-    /// a visit) or Sim1000ms's scan of the dirty nodes looks it up. Sim1000ms clears every dirty
-    /// flag, so after it no node holds a freed handle; a node that is not dirty holds none, and a
-    /// dirty node's freed handles are among those recorded here for it.
+    /// a visit) or Sim1000ms's scan of the dirty nodes looks it up. A handle the scan finds looking
+    /// up stays: one removed and freed whose slot was handed out again with its byte version back
+    /// at the handle's (a slot freed and reused 256 times before the scan, #134). Its record is
+    /// kept past the scan (`Carried`): when the slot's owner is freed the copy fails its lookup,
+    /// and the game drops it at that node's next scan or walk although the node is not dirty
+    /// until then. So every freed handle in a node's list is among those recorded for it.
     internal static class PartitionerFreed
     {
         /// The partitioner the records are for (each colony load makes a new one): the records
@@ -23,7 +26,12 @@ namespace OniMoono.GameTweaks
 
         /// The handles removed since the last Sim1000ms, by node (layer, y, x); each DropFreed of a
         /// node keeps only those still in it and not yet freed (PartitionerWalkCore.FreedPlaces).
+        /// After a Sim1000ms, the ones still in their node (PartitionerWalkCore.KeepListed).
         public static readonly Dictionary<(int, int, int), List<Handle>> Removed = new();
+
+        /// How many nodes' records the last Sim1000ms kept: their nodes may hold a freed handle
+        /// although they are not dirty (fast-partitioner-events then drops it as the walk does).
+        public static int Carried { get; private set; }
 
         /// Lists `Removed` let go of, cleared, with their storage.
         static readonly Stack<List<Handle>> spareLists = new();
@@ -45,6 +53,7 @@ namespace OniMoono.GameTweaks
                 spareLists.Push(list);
             }
             Removed.Clear();
+            Carried = 0;
         }
 
         /// ScenePartitioner.Remove: the nodes it is about to mark dirty, with the handle.
@@ -61,10 +70,26 @@ namespace OniMoono.GameTweaks
                 }
         }
 
-        /// After Sim1000ms's scan every dirty node has been cleaned, so the records are done with.
+        static readonly List<(int, int, int)> letGo = new();
+
+        /// After Sim1000ms's scan every dirty node has been cleaned: the records are done with but
+        /// for the handles still in their node (looked up by the scan: a wrapped version).
         static void Scanned(ScenePartitioner __instance)
         {
-            if (ReferenceEquals(Owner, __instance)) Release();
+            if (!ReferenceEquals(Owner, __instance)) return;
+            var nodes = __instance.nodes;
+            letGo.Clear();
+            foreach (var pair in Removed)
+            {
+                var (layer, y, x) = pair.Key;
+                if (pair.Value.Count == 0 || PartitionerWalkCore.KeepListed(nodes[layer, y, x].entries.dict, pair.Value) == 0) letGo.Add(pair.Key);
+            }
+            foreach (var key in letGo)
+            {
+                spareLists.Push(Removed[key]);
+                Removed.Remove(key);
+            }
+            Carried = Removed.Count;
         }
 
         static readonly List<(int Place, Handle Handle)> dropping = new();

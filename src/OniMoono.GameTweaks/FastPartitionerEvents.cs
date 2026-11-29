@@ -20,10 +20,10 @@ namespace OniMoono.GameTweaks
     /// meets is removed (by swapping the list's last entry into its place). So on a layer where no
     /// entry has had a callback since the tweak was installed (each entry's callback is set by
     /// ScenePartitionerEntry.Init before ScenePartitioner.Insert puts it in a node, which the tweak
-    /// watches), the walk is skipped: a node that is not dirty holds no freed handle, and a dirty
-    /// node's freed handles are dropped from the places the walk would meet them, highest first
-    /// (PartitionerFreed, the record shared with fast-partitioner-cleanup), which leaves the list
-    /// as the walk does. The event's own counter and the layer's global listeners (TriggerEvent,
+    /// watches), the walk is skipped: a node's freed handles are dropped from the places the walk
+    /// would meet them, highest first (PartitionerFreed, the record shared with
+    /// fast-partitioner-cleanup), which leaves the list as the walk does. A node that is not dirty
+    /// holds no freed handle unless the last Sim1000ms kept records (PartitionerFreed.Carried). The event's own counter and the layer's global listeners (TriggerEvent,
     /// around this method) run as in the game.
     ///
     /// With ONI_TWEAK_VERIFY=1 each skipped node's walk is replayed on a copy of its list first:
@@ -118,7 +118,7 @@ namespace OniMoono.GameTweaks
                 {
                     ref var node = ref nodes[l, i, j];
                     if (verify) Replay(node.entries, x, y, width, height, l, i, j, node.dirty);
-                    else if (node.dirty) Dropped += PartitionerFreed.DropFreed(node.entries, l, i, j);
+                    else if (node.dirty || PartitionerFreed.Carried != 0) Dropped += PartitionerFreed.DropFreed(node.entries, l, i, j);
                 }
             Skipped++;
             return false;
@@ -136,7 +136,7 @@ namespace OniMoono.GameTweaks
             replay.Clear();
             replay.AddRange(list);
             PartitionerWalkCore.Walk(replay, freed);
-            if (dirty) Dropped += PartitionerFreed.DropFreed(entries, l, i, j);
+            if (dirty || PartitionerFreed.Carried != 0) Dropped += PartitionerFreed.DropFreed(entries, l, i, j);
             bool same = replay.Count == list.Count;
             for (int k = 0; same && k < list.Count; k++) same = replay[k].Equals(list[k]);
             if (!same)

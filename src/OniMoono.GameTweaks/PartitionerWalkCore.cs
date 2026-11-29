@@ -42,6 +42,21 @@ namespace OniMoono.GameTweaks
             dropping.RemoveRange(unique, dropping.Count - unique);
         }
 
+        /// After a scan: drops the handles no longer in the node (`place`) from `removed`, keeps the
+        /// rest, how many. Those are the handles the scan found looking up: their slot was handed
+        /// out again and its byte version wrapped back to theirs (HandleVector), so the handle
+        /// names the slot's new owner while its old copy stays in this node. When that owner is
+        /// freed in turn, the copy fails its lookup but the free marks only the new owner's nodes
+        /// dirty; the game drops it at this node's next scan or walk, which needs the record.
+        public static int KeepListed<H>(Dictionary<H, int> place, List<H> removed)
+        {
+            int kept = 0;
+            for (int i = 0; i < removed.Count; i++)
+                if (place.ContainsKey(removed[i])) removed[kept++] = removed[i];
+            removed.RemoveRange(kept, removed.Count - kept);
+            return kept;
+        }
+
         /// The game's walk of a node when no entry has a callback (ScenePartitioner's
         /// TriggerEventInternal, GatherEntries and Sim1000ms alike): from the last entry down, each
         /// freed one removed by swapping the list's last entry into its place.

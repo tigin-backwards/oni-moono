@@ -20,7 +20,9 @@ namespace OniMoono.GameTweaks
     /// fast-partitioner-events), and each node's scan looks up only those still in it, dropping the
     /// ones whose lookup fails in descending order of their place in the node's list. That is the
     /// game's descending scan: each removal swaps the list's last entry into the freed place, and
-    /// every entry after that place has been kept, so the list ends up the same. The dirty flags
+    /// every entry after that place has been kept, so the list ends up the same. A handle that
+    /// still looks up after the scan (its slot reused until the version wrapped) keeps its record
+    /// for the node's next scan, as the game's full scan would meet it there. The dirty flags
     /// are cleared by the game's own code. With ONI_TWEAK_VERIFY=1 each node is also looked through
     /// in full afterwards, and any entry left failing its lookup is logged and dropped.
     [GameMember(GameUse.Uses, "System.Int32 ScenePartitioner/DirtyNode::layer")]
