@@ -50,6 +50,7 @@ typedef struct
     wchar_t log_path[1024];
     wchar_t dump_path[1024];     /* empty: no dump */
     ULONG64 dump_size;
+    wchar_t save_path[1024];     /* the save last loaded or written; empty: none */
     SYSTEMTIME crashed;          /* local time */
     RECT monitor;                /* the game window's monitor (screen rectangle); empty: unknown */
     int activate;                /* 0: shown without taking the focus (test runs) */

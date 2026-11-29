@@ -34,6 +34,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Uploading\xE2\x80\xA6",
         "Uploaded privately (crash ID %s): submit the issue on GitHub",
         "The upload didn\xE2\x80\x99t work: add the zip to the issue yourself.",
+        "Send without a GitHub account", "Sending\xE2\x80\xA6", "Sent \xE2\x9C\x93", "Sending didn\xE2\x80\x99t work: try again",
     },
     {
         "游戏意外关闭", "显示详细信息", "隐藏详细信息", "你当时在做什么？（可选）",
@@ -49,6 +50,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "正在上传\xE2\x80\xA6",
         "已私密上传（崩溃 ID %s）：在 GitHub 上提交该问题即可",
         "上传没有成功：请自己把 zip 添加到问题中。",
+        "不用 GitHub 账号直接发送", "正在发送\xE2\x80\xA6", "已发送 \xE2\x9C\x93", "发送没有成功：再试一次",
     },
     {
         "게임이 예기치 않게 종료되었습니다", "자세히 보기", "자세히 숨기기", "무엇을 하고 있었나요? (선택)",
@@ -64,6 +66,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "업로드 중\xE2\x80\xA6",
         "비공개로 업로드됨 (크래시 ID %s): GitHub에서 이슈를 제출하세요",
         "업로드하지 못했습니다. zip 파일을 직접 이슈에 추가하세요.",
+        "GitHub 계정 없이 보내기", "보내는 중\xE2\x80\xA6", "보냄 \xE2\x9C\x93", "보내지 못했습니다. 다시 시도",
     },
     {
         "Игра неожиданно закрылась", "Показать подробности", "Скрыть подробности", "Что вы делали? (необязательно)",
@@ -79,6 +82,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Загрузка\xE2\x80\xA6",
         "Загружено приватно (ID сбоя %s): осталось отправить отчёт на GitHub",
         "Загрузить не удалось: добавьте zip в отчёт сами.",
+        "Отправить без аккаунта GitHub", "Отправка\xE2\x80\xA6", "Отправлено \xE2\x9C\x93", "Отправить не удалось: попробовать ещё раз",
     },
     {
         "Das Spiel wurde unerwartet beendet",
@@ -110,6 +114,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Wird hochgeladen\xE2\x80\xA6",
         "Privat hochgeladen (Absturz-ID %s): Sende das Issue auf GitHub ab",
         "Das Hochladen hat nicht geklappt: Füge die ZIP-Datei selbst zum Issue hinzu.",
+        "Ohne GitHub-Konto senden", "Wird gesendet\xE2\x80\xA6", "Gesendet \xE2\x9C\x93", "Das Senden hat nicht geklappt: erneut versuchen",
     },
     {
         "O jogo fechou inesperadamente",
@@ -141,6 +146,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Enviando\xE2\x80\xA6",
         "Enviado em privado (ID do crash %s): agora é só enviar a issue no GitHub",
         "O envio não funcionou: anexe o zip à issue você mesmo.",
+        "Enviar sem conta do GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "O envio não funcionou: tentar de novo",
     },
     {
         "ゲームが予期せず終了しました",
@@ -172,6 +178,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "アップロード中\xE2\x80\xA6",
         "非公開でアップロードしました（クラッシュ ID %s）：GitHubでIssueを送信してください",
         "アップロードできませんでした。zipを自分でIssueに添付してください。",
+        "GitHubアカウントなしで送信", "送信中\xE2\x80\xA6", "送信しました \xE2\x9C\x93", "送信できませんでした：もう一度試す",
     },
     {
         "Le jeu s’est fermé de façon inattendue",
@@ -203,6 +210,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Envoi en cours\xE2\x80\xA6",
         "Envoyé en privé (ID du plantage %s) : il reste à soumettre l’issue sur GitHub",
         "L’envoi n’a pas fonctionné : ajoutez vous-même le zip à l’issue.",
+        "Envoyer sans compte GitHub", "Envoi en cours\xE2\x80\xA6", "Envoyé \xE2\x9C\x93", "L’envoi n’a pas fonctionné : réessayer",
     },
     {
         "El juego se cerró inesperadamente",
@@ -234,6 +242,7 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Subiendo\xE2\x80\xA6",
         "Subido en privado (ID del fallo %s): solo falta enviar la issue en GitHub",
         "No se pudo subir: añade tú el zip a la issue.",
+        "Enviar sin cuenta de GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "No se pudo enviar: volver a intentarlo",
     },
 };
 
@@ -546,6 +555,7 @@ void cw_details_text(const cw_report *r, const cw_system *sys, int language, cha
     char files[600];
     snprintf(files, sizeof files, "%s", cw_file_name(r->log_path));
     if (r->dump_path[0]) { append(files, sizeof files, t[S_LIST]); append(files, sizeof files, cw_file_name(r->dump_path)); }
+    if (r->save_path[0]) { append(files, sizeof files, t[S_LIST]); append(files, sizeof files, cw_file_name(r->save_path)); }
     snprintf(part, sizeof part, t[S_FILES], files);
     append(out, most, "\n");
     append(out, most, part);
@@ -570,6 +580,10 @@ void cw_upload_done(int uploaded, const char *id, const char *why)
     cw.upload = uploaded ? CW_UPLOADED : CW_UPLOAD_FAILED;
     snprintf(cw.crash_id, sizeof cw.crash_id, "%s", uploaded ? id : "");
     snprintf(cw.upload_why, sizeof cw.upload_why, "%s", uploaded ? "" : why);
+    /* Not uploaded: the zip goes to GitHub after all, which takes 25 MB at most; over that it is
+     * written again without the save (and the dump, if that is still too large). */
+    if (!uploaded && cw.chip_path[0] && cw.chip_size > cw_zip_most) cw_report_zip(cw.chip_path, 0);
+    cw.send = CW_SEND_NONE;
 }
 
 const char *cw_cause_text(void) { return cw.blocked ? cw.t[S_BLOCKED_TEXT] : cw.error; }
@@ -591,7 +605,7 @@ void cw_release_layout(const cw_canvas *c)
 {
     cw_layout *l = &cw.lay;
     cw_text **all[] = { &l->t_head, &l->t_cause, &l->t_toggle, &l->t_details, &l->t_note, &l->t_check, &l->t_chip_name, &l->t_chip_hint,
-                        &l->t_zip, &l->t_folder, &l->t_copy, &l->t_close, &l->t_report, &l->t_caption, &l->t_file, &l->t_upload };
+                        &l->t_zip, &l->t_folder, &l->t_copy, &l->t_close, &l->t_report, &l->t_caption, &l->t_file, &l->t_upload, &l->t_send };
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
     {
         if (*all[i]) c->free_text(c->context, *all[i]);
@@ -645,7 +659,7 @@ static void lay_out_blocked(const cw_canvas *c)
     y = maxf(y + h, l->picture.b) + cw_dip(16);
 
     lay_out_details(c, &y, pad, inner);
-    l->note = l->check = l->chip = l->links = l->folder = l->copy = l->upload = cw_pixel_box(0, 0, 0, 0);
+    l->note = l->check = l->chip = l->links = l->folder = l->copy = l->upload = l->send = cw_pixel_box(0, 0, 0, 0);
     lay_out_footer(c, y + cw_dip(16), t[S_BLOCKED_LINK]);
 }
 
@@ -719,7 +733,7 @@ void cw_lay_out(const cw_canvas *c)
     }
     else l->check = cw_pixel_box(0, 0, 0, 0);
 
-    l->upload = cw_pixel_box(0, 0, 0, 0);
+    l->upload = l->send = cw_pixel_box(0, 0, 0, 0);
     l->links = l->folder = l->copy = cw_pixel_box(0, 0, 0, 0);
     if (cw.reported)
     {
@@ -755,6 +769,16 @@ void cw_lay_out(const cw_canvas *c)
             l->copy = cw_pixel_box(l->folder.r + cw_dip(16), y, l->folder.r + cw_dip(16) + metrics(c, l->t_copy).width, y + cw_tdip(18));
             l->links = cw_pixel_box(pad, y, pad + inner, y + cw_tdip(18));
             y += cw_tdip(18);
+        }
+        if (cw.upload == CW_UPLOADED)
+        {
+            /* "Send without a GitHub account": a text button as "Show details" is, under the zip. */
+            y += cw_dip(8);
+            int which = cw.send == CW_SENDING ? S_SENDING : cw.send == CW_SENT ? S_SENT : cw.send == CW_SEND_FAILED ? S_SEND_FAILED : S_SEND;
+            l->t_send = text_of(c, t[which], CW_F_SMALL, inner, cw_tdip(18), 1);
+            cw_metrics m = metrics(c, l->t_send);
+            l->send = cw_pixel_box(pad, y, pad + m.width, y + maxf(m.height, cw_tdip(18)));
+            y = l->send.b;
         }
     }
     else l->chip = cw_pixel_box(0, 0, 0, 0);
@@ -976,6 +1000,12 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
             draw_text(c, l->t_copy, l->copy.l, l->copy.t, look->hot[C_COPY] ? p->fg : p->mut);
             if (look->focus[C_COPY] && look->cues) cw_focus_ring(c, l->copy, cw_dip(4));
         }
+        if (cw.upload == CW_UPLOADED && l->t_send)
+        {
+            int live = cw_send_live();
+            draw_text(c, l->t_send, l->send.l, l->send.t, cw.send == CW_SENT ? p->fg2 : live && look->hot[C_SEND] ? p->fg : p->mut);
+            if (live && look->focus[C_SEND] && look->cues) cw_focus_ring(c, l->send, cw_dip(4));
+        }
     }
 
     fill(c, l->footer, p->footer);
@@ -1151,17 +1181,71 @@ static unsigned char *read_file(const char *path, size_t *n, int trim)
 
 const uint64_t cw_zip_most = 24ull << 20;
 const uint64_t cw_dump_most = 96ull << 20;
+const uint64_t cw_save_most = 900ull * 1000 * 1000;
 
-int cw_write_zip(const char *path, int with_dump, uint64_t *written)
+static uint32_t get32(const unsigned char *b) { return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24); }
+
+/* The endpoint's save names (onimaxxing's _zip.ts SAVE_NAME), and no "..". */
+static int save_name_ok(const char *name)
+{
+    size_t n = strlen(name);
+    if (n < 5 || n > 200 || strstr(name, "..")) return 0;
+    char last[5];
+    for (int i = 0; i < 4; i++) last[i] = lower(name[n - 4 + i]);
+    last[4] = 0;
+    if (strcmp(last, ".sav") != 0) return 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        char c = name[i];
+        int plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        if (!plain && (i == 0 || !strchr(" .()'+,-", c))) return 0;
+    }
+    return 1;
+}
+
+int cw_save_entry(const char *path, char *name, size_t most, uint64_t *size)
+{
+    if (!path || !path[0]) return 0;
+    FILE *f = cw_open(path, "rb");
+    if (!f) return 0;
+    uint64_t n = cw_file_size(f);
+    unsigned char head[16], first = 0, end = 0;
+    /* SaveGame.Header: uint32 build, int32 header size, uint32 header version, then (version 1
+     * on) int32 compression; then the JSON GameInfo of that size. */
+    size_t got = n >= 12 && n <= cw_save_most ? fread(head, 1, n >= 16 ? 16 : 12, f) : 0;
+    int ok = got >= 12;
+    uint32_t build = ok ? get32(head) : 0, header = ok ? get32(head + 4) : 0, version = ok ? get32(head + 8) : 0;
+    uint64_t prefix = 12;
+    ok = ok && build >= 10000 && build <= 9999999 && header >= 1 && header <= (1u << 20);
+    if (ok && version >= 1)
+    {
+        uint32_t compression = got >= 16 ? get32(head + 12) : 99;
+        ok = compression == 0 || compression == 1;
+        prefix = 16;
+    }
+    ok = ok && n >= prefix + header && cw_seek(f, prefix) && fread(&first, 1, 1, f) == 1 && cw_seek(f, prefix + header - 1) && fread(&end, 1, 1, f) == 1
+         && first == '{' && end == '}';
+    fclose(f);
+    if (!ok) return 0;
+    const char *file = cw_file_name(path);
+    snprintf(name, most, "%s", save_name_ok(file) && strlen(file) < most ? file : "save.sav");
+    *size = n;
+    return 1;
+}
+
+static int put_all(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, f) == n; }
+
+int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, uint64_t *written, int *saved)
 {
     const char *sources[2] = { cw.report.log_path, with_dump ? cw.report.dump_path : NULL };
-    zip_entry entries[2];
+    zip_entry entries[3];
     int count = 0;
     unsigned char *packed[2] = { NULL, NULL };
     uint64_t total = 0;
     const cw_report *t = &cw.report;
     unsigned short dos_time = (unsigned short)((t->hour << 11) | (t->minute << 5) | (t->second / 2));
     unsigned short dos_date = (unsigned short)(((t->year - 1980) << 9) | (t->month << 5) | t->day);
+    if (saved) *saved = 0;
     for (int i = 0; i < 2; i++)
     {
         if (!sources[i] || !sources[i][0]) continue;
@@ -1180,48 +1264,113 @@ int cw_write_zip(const char *path, int with_dump, uint64_t *written)
         e->time = dos_time;
         e->date = dos_date;
         free(data);
-        if (i == 1 && total + e->packed > cw_zip_most) { free(out); break; }
+        if (i == 1 && most && total + e->packed > most) { free(out); break; }
         packed[count++] = out;
         total += e->packed;
     }
     if (count == 0) return 0;
-    size_t most = (size_t)total + 4096;
-    unsigned char *zip = (unsigned char *)malloc(most), *p = zip;
-    int ok = zip != NULL;
+    /* The save last, streamed: stored (it is compressed inside), its CRC written once read. */
+    char save_name[300];
+    uint64_t save_size = 0;
+    int with = with_save && cw_save_entry(t->save_path, save_name, sizeof save_name, &save_size);
+    if (with && most && total + save_size + 4096 > most) with = 0;
+    FILE *f = cw_open(path, "wb");
+    int ok = f != NULL, save_failed = 0;
+    uint64_t at = 0;
+    unsigned char head[30 + 300], *p;
+    for (int i = 0; ok && i < count; i++)
+    {
+        zip_entry *e = &entries[i];
+        uint32_t name_n = (uint32_t)strlen(e->name);
+        e->offset = (uint32_t)at;
+        p = head;
+        put32(&p, 0x04034B50); put16(&p, 20); put16(&p, 0x0800); put16(&p, e->method); put16(&p, e->time); put16(&p, e->date);
+        put32(&p, e->crc); put32(&p, e->packed); put32(&p, e->size); put16(&p, name_n); put16(&p, 0);
+        memcpy(p, e->name, name_n); p += name_n;
+        ok = put_all(f, head, (size_t)(p - head)) && put_all(f, packed[i], e->packed);
+        at += (uint64_t)(p - head) + e->packed;
+    }
+    if (ok && with)
+    {
+        zip_entry *e = &entries[count];
+        snprintf(e->name, sizeof e->name, "%s", save_name);
+        e->method = 0;
+        e->size = e->packed = (uint32_t)save_size;
+        e->time = dos_time;
+        e->date = dos_date;
+        e->offset = (uint32_t)at;
+        e->crc = 0;
+        uint32_t name_n = (uint32_t)strlen(e->name);
+        p = head;
+        put32(&p, 0x04034B50); put16(&p, 20); put16(&p, 0x0800); put16(&p, 0); put16(&p, e->time); put16(&p, e->date);
+        put32(&p, 0); put32(&p, e->packed); put32(&p, e->size); put16(&p, name_n); put16(&p, 0);
+        memcpy(p, e->name, name_n); p += name_n;
+        ok = put_all(f, head, (size_t)(p - head));
+        FILE *in = ok ? cw_open(t->save_path, "rb") : NULL;
+        static unsigned char chunk[1 << 16];
+        uint64_t left = save_size;
+        uint32_t crc = 0;
+        save_failed = ok && !in;
+        while (ok && in && left > 0)
+        {
+            size_t n = left < sizeof chunk ? (size_t)left : sizeof chunk;
+            if (fread(chunk, 1, n, in) != n) { save_failed = 1; break; }
+            crc = crc32_of(crc, chunk, n);
+            ok = put_all(f, chunk, n);
+            left -= n;
+        }
+        if (in) fclose(in);
+        e->crc = crc;
+        unsigned char crc_bytes[4], *q = crc_bytes;
+        put32(&q, crc);
+        uint64_t end = at + (uint64_t)(p - head) + save_size;
+        ok = ok && !save_failed && cw_seek(f, e->offset + 14) && put_all(f, crc_bytes, 4) && cw_seek(f, end);
+        at = end;
+        if (ok) count++;
+    }
     if (ok)
     {
-        for (int i = 0; i < count; i++)
+        unsigned char *directory = (unsigned char *)malloc(3 * (46 + 300) + 22), *d = directory;
+        ok = directory != NULL;
+        for (int i = 0; ok && i < count; i++)
         {
             zip_entry *e = &entries[i];
             uint32_t name_n = (uint32_t)strlen(e->name);
-            e->offset = (uint32_t)(p - zip);
-            put32(&p, 0x04034B50); put16(&p, 20); put16(&p, 0x0800); put16(&p, e->method); put16(&p, e->time); put16(&p, e->date);
-            put32(&p, e->crc); put32(&p, e->packed); put32(&p, e->size); put16(&p, name_n); put16(&p, 0);
-            memcpy(p, e->name, name_n); p += name_n;
-            memcpy(p, packed[i], e->packed); p += e->packed;
+            put32(&d, 0x02014B50); put16(&d, 20); put16(&d, 20); put16(&d, 0x0800); put16(&d, e->method); put16(&d, e->time); put16(&d, e->date);
+            put32(&d, e->crc); put32(&d, e->packed); put32(&d, e->size); put16(&d, name_n); put16(&d, 0); put16(&d, 0); put16(&d, 0); put16(&d, 0);
+            put32(&d, 0x20); put32(&d, e->offset);
+            memcpy(d, e->name, name_n); d += name_n;
         }
-        unsigned char *directory = p;
-        for (int i = 0; i < count; i++)
+        if (ok)
         {
-            zip_entry *e = &entries[i];
-            uint32_t name_n = (uint32_t)strlen(e->name);
-            put32(&p, 0x02014B50); put16(&p, 20); put16(&p, 20); put16(&p, 0x0800); put16(&p, e->method); put16(&p, e->time); put16(&p, e->date);
-            put32(&p, e->crc); put32(&p, e->packed); put32(&p, e->size); put16(&p, name_n); put16(&p, 0); put16(&p, 0); put16(&p, 0); put16(&p, 0);
-            put32(&p, 0x20); put32(&p, e->offset);
-            memcpy(p, e->name, name_n); p += name_n;
+            uint32_t directory_n = (uint32_t)(d - directory);
+            put32(&d, 0x06054B50); put16(&d, 0); put16(&d, 0); put16(&d, (uint32_t)count); put16(&d, (uint32_t)count);
+            put32(&d, directory_n); put32(&d, (uint32_t)at); put16(&d, 0);
+            ok = put_all(f, directory, (size_t)(d - directory));
+            at += (uint64_t)(d - directory);
         }
-        uint32_t directory_n = (uint32_t)(p - directory), directory_at = (uint32_t)(directory - zip);
-        put32(&p, 0x06054B50); put16(&p, 0); put16(&p, 0); put16(&p, (uint32_t)count); put16(&p, (uint32_t)count);
-        put32(&p, directory_n); put32(&p, directory_at); put16(&p, 0);
-        FILE *f = cw_open(path, "wb");
-        ok = f && fwrite(zip, 1, (size_t)(p - zip), f) == (size_t)(p - zip);
-        if (f && fclose(f) != 0) ok = 0;
-        if (!ok) remove(path);
-        *written = (uint64_t)(p - zip);
-        free(zip);
+        free(directory);
     }
-    for (int i = 0; i < count; i++) free(packed[i]);
+    if (f && fclose(f) != 0) ok = 0;
+    for (int i = 0; i < 2; i++) free(packed[i]);
+    if (!ok) remove(path);
+    /* The save couldn't be read through: the zip without it. */
+    if (save_failed) return cw_write_zip(path, with_dump, 0, most, written, saved);
+    if (ok) { *written = at; if (saved) *saved = with; }
     return ok;
+}
+
+int cw_report_zip(const char *path, int for_upload)
+{
+    char where[1100];
+    snprintf(where, sizeof where, "%s", path);
+    uint64_t size = 0;
+    int saved = 0;
+    if (!cw_write_zip(where, cw.zip_dump, 1, for_upload ? 0 : cw_zip_most, &size, &saved)) return 0;
+    snprintf(cw.chip_path, sizeof cw.chip_path, "%s", where);
+    cw.chip_size = size;
+    cw.zip_save = saved;
+    return 1;
 }
 
 void cw_zip_path(char *out, size_t most)
@@ -1344,6 +1493,155 @@ void cw_issue_url(const char *note, char *url, size_t most)
     snprintf(url, most, "%s", encoded);
 }
 
+/* ---- the report without a GitHub account ------------------------------------------------------ */
+
+/* The crash record's lines in the log ("[engine] native crash...", the watcher's, with the
+ * runtime's text and the native stack), from its last 256 KB, without "[engine] ": the last of
+ * them that fit in `most` bytes, whole lines. */
+static void crash_lines(char *out, size_t most)
+{
+    out[0] = 0;
+    FILE *f = cw_open(cw.report.log_path, "rb");
+    if (!f) return;
+    uint64_t size = cw_file_size(f), from = size > (256u << 10) ? size - (256u << 10) : 0;
+    size_t n = (size_t)(size - from);
+    char *text = (char *)malloc(n + 1), *kept = (char *)malloc(n + 1);
+    if (!text || !kept || !cw_seek(f, from) || fread(text, 1, n, f) != n) n = 0;
+    fclose(f);
+    size_t k = 0;
+    if (text && kept)
+    {
+        text[n] = 0;
+        static const char mark[] = "[engine] native crash";
+        for (char *line = text; line < text + n;)
+        {
+            char *end = strchr(line, '\n');
+            if (!end) end = text + n;
+            size_t length = (size_t)(end - line);
+            if (length && line[length - 1] == '\r') length--;
+            if (length >= sizeof mark - 1 && memcmp(line, mark, sizeof mark - 1) == 0)
+            {
+                memcpy(kept + k, line + 9, length - 9);
+                k += length - 9;
+                kept[k++] = '\n';
+            }
+            line = end + 1;
+        }
+        /* the last lines that fit */
+        size_t start = 0;
+        while (k - start + 1 > most)
+        {
+            char *next = memchr(kept + start, '\n', k - start);
+            if (!next) { start = k; break; }
+            start = (size_t)(next - kept) + 1;
+        }
+        size_t keep = k - start;
+        if (keep && kept[start + keep - 1] == '\n') keep--;
+        memcpy(out, kept + start, keep);
+        out[keep] = 0;
+    }
+    free(text);
+    free(kept);
+}
+
+static int begins(const char *s, const char *prefix) { return strncmp(s, prefix, strlen(prefix)) == 0; }
+
+/* The line's first word into `out` (up to a space). */
+static size_t word(const char *s, char *out, size_t most)
+{
+    size_t n = strcspn(s, " ");
+    if (n >= most) n = most - 1;
+    memcpy(out, s, n);
+    out[n] = 0;
+    return n;
+}
+
+/* What tells this crash from others: the fault's code and where (module+offset), from the
+ * record's first line ("native crash: 0xC0000005 ... in nvoglv64.dll+0x1a2b (...)", Linux's
+ * "native crash: SIGSEGV ... in libX.so+0x1a2b (...)"); else an unhandled managed exception's
+ * type and top frame ("runtime: Unhandled exception. System.X: ..." and its first "   at ");
+ * else the error line. */
+static void signature_of(const char *lines, char *out, size_t most)
+{
+    char managed[160] = "", frame[400] = "";
+    for (const char *line = lines; *line;)
+    {
+        const char *end = strchr(line, '\n');
+        size_t length = end ? (size_t)(end - line) : strlen(line);
+        char text[1600];
+        snprintf(text, sizeof text, "%.*s", (int)(length < sizeof text ? length : sizeof text - 1), line);
+        const char *fault = begins(text, "native crash: ") ? text + 14 : NULL;
+        if (fault && (begins(fault, "0x") || begins(fault, "SIG")))
+        {
+            const char *in = strstr(fault, " in ");
+            char code[32], where[256];
+            word(fault, code, sizeof code);
+            if (in && word(in + 4, where, sizeof where) && strstr(where, "+0x"))
+            {
+                snprintf(out, most, "%s %s", code, where);
+                return;
+            }
+        }
+        const char *runtime = begins(text, "native crash: runtime: ") ? text + 23 : NULL;
+        if (runtime && !managed[0] && begins(runtime, "Unhandled exception. "))
+        {
+            const char *what = runtime + 21;
+            size_t n = strcspn(what, ": ");
+            snprintf(managed, sizeof managed, "%.*s", (int)(n < sizeof managed ? n : sizeof managed - 1), what);
+        }
+        else if (runtime && managed[0] && !frame[0] && begins(runtime, "   at "))
+        {
+            const char *at = runtime + 6, *close = strchr(at, ')');
+            size_t n = close ? (size_t)(close - at) + 1 : strlen(at);
+            snprintf(frame, sizeof frame, "%.*s", (int)(n < sizeof frame ? n : sizeof frame - 1), at);
+        }
+        if (!end) break;
+        line = end + 1;
+    }
+    if (managed[0] && frame[0]) snprintf(out, most, "%s at %s", managed, frame);
+    else snprintf(out, most, "%s", cw.error);
+}
+
+void cw_report_fields(const char *note, char *title, size_t title_most, char *details, size_t details_most, char *signature, size_t signature_most)
+{
+    (void)note;
+    static char english[2048], lines[8192];
+    snprintf(title, title_most, "Crash: %s", cw.error);
+    cw_details_text(&cw.report, &cw.system, CW_ENGLISH, english, sizeof english);
+    int n = snprintf(details, details_most, "%s\n%s", cw.error, english);
+    size_t used = n > 0 ? (size_t)n : 0;
+    /* The record's lines after the facts, as many as fit in 8,000 bytes (the endpoint's cap is
+     * 8,000 characters). */
+    size_t room = details_most < 8000 ? details_most : 8000;
+    if (used + 3 < room)
+    {
+        crash_lines(lines, room - used - 2 < sizeof lines ? room - used - 2 : sizeof lines);
+        if (lines[0]) snprintf(details + used, details_most - used, "\n\n%s", lines);
+    }
+    else crash_lines(lines, sizeof lines);
+    signature_of(lines, signature, signature_most);
+}
+
+int cw_send_live(void) { return cw.upload == CW_UPLOADED && (cw.send == CW_SEND_NONE || cw.send == CW_SEND_FAILED); }
+
+int cw_send_start(const char *note)
+{
+    if (!cw_send_live() || !cu_valid_id(cw.crash_id)) return 0;
+    static char title[1200], details[8192], signature[400];
+    cw_report_fields(note, title, sizeof title, details, sizeof details, signature, sizeof signature);
+    cu_fields f = { title, details, note ? note : "", signature };
+    if (!cu_report_start(&cw.upload_target, cw.crash_id, &f)) return 0;
+    cw.send = CW_SENDING;
+    return 1;
+}
+
+void cw_send_done(int sent, int issue, const char *why)
+{
+    cw.send = sent ? CW_SENT : CW_SEND_FAILED;
+    cw.send_issue = sent ? issue : 0;
+    snprintf(cw.send_why, sizeof cw.send_why, "%s", sent ? "" : why);
+}
+
 /* ---- --crash-dialog-render ------------------------------------------------------------------- */
 
 int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_report *r)
@@ -1356,7 +1654,7 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
     o->dark = 1;
     o->scale = 1.0f;
     o->text = 1.0f;
-    const char *sample = "gpu";
+    const char *sample = "gpu", *game_build = "762230";
     r->language = CW_ENGLISH;
     for (int i = 3; i < argc; i++)
     {
@@ -1374,6 +1672,16 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         else if (strcmp(a, "--details-open") == 0) o->details = 1;
         else if (strcmp(a, "--reported") == 0) o->reported = 1;
         else if (strcmp(a, "--upload") == 0) o->upload = 1;
+        else if (strcmp(a, "--save") == 0) { o->save = v; i++; }
+        else if (strcmp(a, "--send") == 0) o->send = 1;
+        else if (strcmp(a, "--game-build") == 0) { game_build = strcmp(v, "none") == 0 ? "" : v; i++; }
+        else if (strcmp(a, "--send-state") == 0)
+        {
+            o->send_state = strcmp(v, "sending") == 0 ? CW_SENDING : strcmp(v, "sent") == 0 ? CW_SENT : strcmp(v, "failed") == 0 ? CW_SEND_FAILED : -1;
+            if (o->send_state < 0) return 0;
+            o->upload_state = CW_UPLOADED;
+            i++;
+        }
         else if (strcmp(a, "--upload-state") == 0)
         {
             o->upload_state = strcmp(v, "uploading") == 0 ? CW_UPLOADING : strcmp(v, "uploaded") == 0 ? CW_UPLOADED : strcmp(v, "failed") == 0 ? CW_UPLOAD_FAILED : -1;
@@ -1384,11 +1692,12 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
     }
     if (o->scale < 0.5f || o->scale > 4.0f || o->text < 1.0f || o->text > 2.25f) return 0;
     if (o->upload && (!o->zip_out || o->upload_state)) return 0;
+    if (o->send && !o->upload) return 0;
     /* the mockup's sample */
     const char *folder = windows ? "C:\\Users\\Player\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\"
                                  : "/home/player/.config/unity3d/Klei/Oxygen Not Included/";
     snprintf(r->version, sizeof r->version, "v2026.11.06.01");
-    snprintf(r->game_build, sizeof r->game_build, "762230");
+    snprintf(r->game_build, sizeof r->game_build, "%s", game_build);
     r->mods = 214;
     r->play_seconds = 2 * 3600 + 14 * 60 + 9;
     snprintf(r->log_path, sizeof r->log_path, "%sPlayer.log", folder);
@@ -1418,6 +1727,7 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         snprintf(r->error, sizeof r->error, windows ? "0xC0000409 (fast fail)" : "SIGABRT (abort): free(): double free detected in tcache 2");
     else return 0;
     if (o->log) snprintf(r->log_path, sizeof r->log_path, "%s", o->log);
+    if (o->save) snprintf(r->save_path, sizeof r->save_path, "%s", o->save);
     if (o->dump)
     {
         snprintf(r->dump_path, sizeof r->dump_path, "%s", o->dump);
@@ -1462,6 +1772,9 @@ void cw_render_state(const cw_render_options *o, const cw_report *r, int windows
         if (o->upload_state == CW_UPLOADING) cw.upload = CW_UPLOADING;
         else cw_upload_done(o->upload_state == CW_UPLOADED, "2026-11-07-1a2b3c4d", "sample");
     }
+    if (o->send_state == CW_SENDING) cw.send = CW_SENDING;
+    else if (o->send_state) cw_send_done(o->send_state == CW_SENT, 12, "sample");
+    cw.zip_dump = cw.can_include_dump;
 }
 
 int cw_render_upload(const cw_render_options *o)
@@ -1473,13 +1786,29 @@ int cw_render_upload(const cw_render_options *o)
     }
     char id[32] = "", why[200] = "";
     int r = cu_upload_now(&cw.upload_target, o->zip_out, id, why, sizeof why);
-    cw_upload_done(r > 0, id, why);
     cw.reported = 1;
-    snprintf(cw.chip_path, sizeof cw.chip_path, "%s", o->zip_out);
-    FILE *f = cw_open(o->zip_out, "rb");
-    cw.chip_size = f ? cw_file_size(f) : 0;
-    if (f) fclose(f);
-    if (r > 0) printf("crash upload: uploaded, crash ID %s\n", id);
-    else printf("crash upload: failed (%s)\n", why);
+    /* (the zip for GitHub after a failure, as the window writes it) */
+    cw_upload_done(r > 0, id, why);
+    if (r > 0) printf("crash upload: uploaded, crash ID %s%s\n", id, cw.zip_save ? ", with the save" : "");
+    else printf("crash upload: failed (%s)%s\n", why, cw.report.save_path[0] && !cw.zip_save ? ", the zip for GitHub without the save" : "");
+    return 1;
+}
+
+int cw_render_send(const cw_render_options *o)
+{
+    if (cw.upload != CW_UPLOADED)
+    {
+        printf("crash report: not sent (no upload)\n");
+        return 1;
+    }
+    static char title[1200], details[8192], signature[400];
+    char why[200] = "";
+    int issue = 0;
+    cw_report_fields(o->note, title, sizeof title, details, sizeof details, signature, sizeof signature);
+    cu_fields f = { title, details, o->note, signature };
+    int r = cu_report_now(&cw.upload_target, cw.crash_id, &f, &issue, why, sizeof why);
+    cw_send_done(r > 0, issue, why);
+    if (r > 0) printf("crash report: sent, issue %d\n", issue);
+    else printf("crash report: failed (%s)\n", why);
     return 1;
 }

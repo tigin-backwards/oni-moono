@@ -38,6 +38,7 @@ typedef struct
     char log_path[1024];
     char dump_path[1024];        /* empty: no dump */
     uint64_t dump_size;
+    char save_path[1024];        /* the save last loaded or written (NativeCrashes.Describe "save"); empty: none */
     int year, month, day, hour, minute, second;   /* local time */
     int monitor[4];              /* the game window's monitor: x, y, width, height; width 0: unknown */
     int activate;                /* 0: shown without taking the focus (test runs) */
@@ -55,6 +56,9 @@ enum
     /* The upload (crash_upload.h): the button while it runs, the zip's line once uploaded (its
      * crash ID), the line over the zip when it didn't work. */
     S_UPLOADING, S_UPLOADED, S_UPLOAD_FAILED,
+    /* After an upload, the issue filed without a GitHub account (crash-report): the link, while
+     * it is sent, once sent, when it didn't work (the link again). */
+    S_SEND, S_SENDING, S_SENT, S_SEND_FAILED,
     S_COUNT
 };
 
@@ -150,7 +154,7 @@ typedef struct
 } cw_canvas;
 
 /* The parts of the window, in the order Tab goes through them. */
-enum { C_HEAD, C_CAUSE, C_TOGGLE, C_DETAILS, C_NOTE, C_CHECK, C_CHIP, C_FOLDER, C_COPY, C_CLOSE, C_REPORT, C_COUNT };
+enum { C_HEAD, C_CAUSE, C_TOGGLE, C_DETAILS, C_NOTE, C_CHECK, C_CHIP, C_FOLDER, C_COPY, C_SEND, C_CLOSE, C_REPORT, C_COUNT };
 
 /* What the drawing depends on besides the layout: each control's state. */
 typedef struct
@@ -166,9 +170,10 @@ typedef struct
     cw_box head, cause, toggle, details, note, check, chip, links, folder, copy, footer, close, report;
     cw_box picture;               /* the Gassy Moo; empty: none */
     cw_box upload;                /* the line over the zip when the upload didn't work */
+    cw_box send;                  /* "Send without a GitHub account" under the uploaded zip; empty: none */
     cw_box file;                  /* the blocked window's */
     cw_text *t_head, *t_cause, *t_toggle, *t_details, *t_note, *t_check, *t_chip_name, *t_chip_hint, *t_zip,
-        *t_folder, *t_copy, *t_close, *t_report, *t_caption, *t_file, *t_upload;
+        *t_folder, *t_copy, *t_close, *t_report, *t_caption, *t_file, *t_upload, *t_send;
 } cw_layout;
 
 /* Facts of this machine the platform finds itself: the system, the GPU's driver, the memory. */
@@ -205,6 +210,11 @@ typedef struct
     int can_upload, upload;
     cu_target upload_target;
     char upload_why[200], crash_id[32];
+    /* Report's zip: with the dump (the player's tick), with the save (cw_report_zip). */
+    int zip_dump, zip_save;
+    /* The report without a GitHub account (CW_SEND_*), the issue it filed, why it didn't work. */
+    int send, send_issue;
+    char send_why[200];
     cw_layout lay;
 } cw_state;
 
@@ -214,6 +224,17 @@ enum { CW_UPLOAD_NONE, CW_UPLOADING, CW_UPLOADED, CW_UPLOAD_FAILED };
 /* The upload's end: CW_UPLOADED with the crash ID, else CW_UPLOAD_FAILED (the drag-and-drop
  * flow, with the line saying so). */
 void cw_upload_done(int uploaded, const char *id, const char *why);
+
+enum { CW_SEND_NONE, CW_SENDING, CW_SENT, CW_SEND_FAILED };
+/* "Send without a GitHub account": crash-report for the uploaded zip with the title, the details
+ * (the error, the facts, the crash lines of the log), the note and the signature, on its thread
+ * (CW_SENDING); 0 when it can't start. Its end: cw_send_done. */
+int cw_send_start(const char *note);
+/* Whether the link takes a click: uploaded, and not sending or sent. */
+int cw_send_live(void);
+void cw_send_done(int sent, int issue, const char *why);
+/* The report's fields as cw_send_start sends them (cut to the endpoint's caps there). */
+void cw_report_fields(const char *note, char *title, size_t title_most, char *details, size_t details_most, char *signature, size_t signature_most);
 
 /* Sizes in DIPs, and those that follow the text (times the system's text size). */
 static inline float cw_dip(float v) { return v * cw.scale; }
@@ -252,10 +273,21 @@ uint64_t cw_file_size(FILE *f);
 
 extern const uint64_t cw_zip_most;    /* GitHub takes attachments up to 25 MB */
 extern const uint64_t cw_dump_most;   /* a larger dump (--crash-dumps full) can't fit */
+extern const uint64_t cw_save_most;   /* the endpoint takes zips up to 1 GiB */
 
-/* The zip of Player.log (a log over 32 MB cut to its first 4 MB and last 28 MB) and, if
- * `with_dump` and it fits, the dump, at `path`; its size in `written`. */
-int cw_write_zip(const char *path, int with_dump, uint64_t *written);
+/* The save's name in the zip, as the endpoint takes it (printable ASCII: letters, digits, space
+ * and ._()'+,- after a letter, digit or _, ending .sav), else "save.sav"; 0 when the file is no
+ * ONI save (its header as SaveGame.GetHeader reads it) or too large. Its size in `size`. */
+int cw_save_entry(const char *path, char *name, size_t most, uint64_t *size);
+
+/* The zip at `path`: Player.log (a log over 32 MB cut to its first 4 MB and last 28 MB), the dump
+ * if `with_dump`, the save (stored, as it is compressed already) if `with_save`. With `most`, the
+ * zip for GitHub: the dump only if the log and it fit under `most`, then the save only if it
+ * fits too. Its size in `written`, whether it holds the save in `saved` (may be null). */
+int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, uint64_t *written, int *saved);
+/* Report's zip at `path` (cw.chip_path, cw.chip_size, cw.zip_save): everything for the upload,
+ * the zip for GitHub otherwise; with the dump when cw.zip_dump. */
+int cw_report_zip(const char *path, int for_upload);
 /* OniMoono-crash-YYYYMMDD-hhmm.zip beside the log. */
 void cw_zip_path(char *out, size_t most);
 
@@ -272,12 +304,16 @@ typedef struct
     int dark, details, reported;
     int upload;                   /* --upload: post the zip (the test override only) */
     int upload_state;             /* --upload-state: CW_UPLOADING, ... drawn from a sample ID */
+    const char *save;             /* --save FILE: the report's save */
+    int send;                     /* --send: after --upload, crash-report (the test override only) */
+    int send_state;               /* --send-state: CW_SENDING, ... drawn after a sample upload */
     float scale, text;
 } cw_render_options;
 
 /* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked]
  * [--language en|zh|ko|ru|de|pt|ja|fr|es] [--text-size 1-2.25] [--details-open] [--reported] [--zip OUT.zip --log FILE
- * [--dump FILE] [--upload]] [--upload-state uploading|uploaded|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):
+ * [--dump FILE] [--save FILE] [--upload [--send]]] [--upload-state uploading|uploaded|failed]
+ * [--send-state sending|sent|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):
  * the options and the sample report (paths as `windows`' or Linux's), 0 when they are wrong. */
 int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_report *r);
 /* The state for a render: the sample's facts, the theme, scale and the rest set. */
@@ -285,6 +321,8 @@ void cw_render_state(const cw_render_options *o, const cw_report *r, int windows
 /* --upload, after the zip is written: the upload, waited for, and the state after it. 0 when the
  * upload isn't to this machine (ONI_MOONO_CRASH_UPLOAD_URL): a render never posts elsewhere. */
 int cw_render_upload(const cw_render_options *o);
+/* --send, after the upload: crash-report, waited for, and the state after it. */
+int cw_render_send(const cw_render_options *o);
 
 /* PNG of 8-bit RGBA rows (stride bytes apart) with our deflate; 0 on a failure. */
 int cw_write_png(const char *path, const unsigned char *rgba, int width, int height, int stride);

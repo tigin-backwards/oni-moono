@@ -91,6 +91,7 @@ typedef struct
     volatile int dialog_off;         /* --crash-dialog off (or a run with --run-home) */
     uint32_t stack_length;
     unsigned char stack[STACK_COPY]; /* the faulting thread's stack from its stack pointer up */
+    char save_path[PATH_MOST];       /* the save the game last loaded or wrote, for the crash zip */
 } shared_t;
 
 static shared_t *shared;
@@ -768,11 +769,12 @@ static int key_is(const uint16_t *key, const char *name)
 
 /* What the crash window shows, from the player (NativeCrashes.Describe) as it learns it: `version`
  * (the release or commit), `build` (the game's), `language` (its code), `mods` (enabled), `gpu`
- * (its renderer) and `dialog` (`off`: no window). */
+ * (its renderer), `dialog` (`off`: no window) and `save` (the save last loaded or written, its
+ * full path, for the zip). */
 EXPORT void moono_crash_describe(const uint16_t *key, const uint16_t *value)
 {
     if (!shared || !key || !value) return;
-    char v[256];
+    char v[PATH_MOST];
     from_utf16(value, v, sizeof v);
     if (key_is(key, "version")) snprintf(shared->version, sizeof shared->version, "%s", v);
     else if (key_is(key, "build")) snprintf(shared->game_build, sizeof shared->game_build, "%s", v);
@@ -780,6 +782,7 @@ EXPORT void moono_crash_describe(const uint16_t *key, const uint16_t *value)
     else if (key_is(key, "gpu")) snprintf(shared->gpu, sizeof shared->gpu, "%s", v);
     else if (key_is(key, "mods")) shared->mods = atoi(v);
     else if (key_is(key, "dialog")) shared->dialog_off = strcmp(v, "off") == 0;
+    else if (key_is(key, "save")) snprintf(shared->save_path, sizeof shared->save_path, "%s", v);
 }
 
 /* The player's own exit (Player.ProcessExit, AppDomain.ProcessExit), with its exit code. */
@@ -1324,6 +1327,7 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
     snprintf(r.log_path, sizeof r.log_path, "%s", shared->log_path);
     snprintf(r.dump_path, sizeof r.dump_path, "%s", dump_path);
     r.dump_size = dump_path[0] ? dump_size : 0;
+    snprintf(r.save_path, sizeof r.save_path, "%s", shared->save_path);
     time_t t = (time_t)now;
     struct tm local;
     localtime_r(&t, &local);

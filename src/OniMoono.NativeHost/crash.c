@@ -107,6 +107,7 @@ typedef struct
     volatile LONG wer_added;         /* the game added the helper's registry value (moono_crash_wer) */
     volatile LONG wer_test;          /* and, a test run, the watcher removes it at the end */
     wchar_t wer_dll[PATH_MOST];      /* the helper's path, the value's name */
+    wchar_t save_path[PATH_MOST];    /* the save the game last loaded or wrote, for the crash zip */
 } shared_t;
 
 /* ---- text into preallocated buffers ------------------------------------------------------- */
@@ -748,7 +749,8 @@ __declspec(dllexport) int moono_crash_wer(const wchar_t *folder, int test_run, w
 
 /* What the crash window shows, from the player (NativeCrashes.Describe) as it learns it: `version`
  * (the release or commit), `build` (the game's), `language` (its code), `mods` (enabled), `gpu`
- * (GL_RENDERER), `window` (the HWND, hexadecimal) and `dialog` (`off`: no window). */
+ * (GL_RENDERER), `window` (the HWND, hexadecimal), `dialog` (`off`: no window) and `save` (the
+ * save last loaded or written, its full path, for the zip). */
 __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_t *value)
 {
     if (!shared || !key || !value) return;
@@ -759,6 +761,7 @@ __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_
     else if (wcscmp(key, L"mods") == 0) shared->mods = _wtoi(value);
     else if (wcscmp(key, L"window") == 0) shared->window = _wcstoui64(value, NULL, 16);
     else if (wcscmp(key, L"dialog") == 0) shared->dialog_off = wcscmp(value, L"off") == 0;
+    else if (wcscmp(key, L"save") == 0) wcsncpy_s(shared->save_path, PATH_MOST, value, _TRUNCATE);
 }
 
 /* The hang record (hang_slot_t), for the player's per-frame check (NativeCrashes.Frame); NULL
@@ -2013,6 +2016,7 @@ static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int act
     wcscpy_s(r.log_path, _countof(r.log_path), shared->log_path);
     wcscpy_s(r.dump_path, _countof(r.dump_path), dump_path);
     r.dump_size = dump_path[0] ? dump_size : 0;
+    wcscpy_s(r.save_path, _countof(r.save_path), shared->save_path);
     GetLocalTime(&r.crashed);
     r.monitor = *monitor;
     r.activate = activate;

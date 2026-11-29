@@ -1060,12 +1060,9 @@ int crash_dialog_render(int argc, char **argv)
     if (getenv("ONI_MOONO_CRASH_DECK")) { cw.links = 0; cw.chip_hint = S_DECK; }
     if (!start_text()) return 1;
     cw_details_text(&cw.report, &cw.system, cw.report.language, cw.details, sizeof cw.details);
-    if (o.zip_out)
-    {
-        uint64_t size = 0;
-        if (!cw_write_zip(o.zip_out, cw.can_include_dump, &size)) return 3;
-    }
+    if (o.zip_out && !cw_report_zip(o.zip_out, o.upload)) return 3;
     if (o.upload && !cw_render_upload(&o)) return 2;
+    if (o.send && !cw_render_send(&o)) return 2;
     if (o.url_out)
     {
         static char url[8192];
@@ -1306,6 +1303,7 @@ static cw_box part_box(int part)
     case C_CHIP: return cw.reported ? l->chip : none;
     case C_FOLDER: return cw.reported && cw.links ? l->folder : none;
     case C_COPY: return cw.reported && cw.links ? l->copy : none;
+    case C_SEND: return cw.reported && cw.upload == CW_UPLOADED ? l->send : none;
     case C_CLOSE: return l->close;
     case C_REPORT: return l->report;
     default: return none;
@@ -1317,6 +1315,7 @@ static int focusable(int part)
     cw_box b = part_box(part);
     if (cw_w(b) <= 0) return 0;
     if (part == C_CHECK && !cw.can_include_dump) return 0;
+    if (part == C_SEND && !cw_send_live()) return 0;
     if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) return 0;
     return 1;
 }
@@ -1523,14 +1522,10 @@ static void report_crash(void)
     if (wait) SDL_SetCursor(wait);
     char zip[1100];
     cw_zip_path(zip, sizeof zip);
-    uint64_t size = 0;
-    zip_written = cw_write_zip(zip, cw.can_include_dump && cw.include_dump, &size);
-    if (zip_written)
-    {
-        snprintf(cw.chip_path, sizeof cw.chip_path, "%s", zip);
-        cw.chip_size = size;
-    }
-    else
+    cw.zip_dump = cw.can_include_dump && cw.include_dump;
+    /* For the upload, everything; the zip for GitHub is written again if it fails (cw_upload_done). */
+    zip_written = cw_report_zip(zip, cw.can_upload);
+    if (!zip_written)
     {
         /* no zip: the log itself */
         snprintf(cw.chip_path, sizeof cw.chip_path, "%s", cw.report.log_path);
@@ -1563,6 +1558,26 @@ static int poll_upload(void)
     return 1;
 }
 
+/* "Send without a GitHub account": crash-report on its thread; the loop polls. */
+static void send_report(void)
+{
+    if (!cw_send_start(note)) return;
+    if (focus == C_SEND) set_focus(C_CLOSE);
+    relayout();
+}
+
+static int poll_send(void)
+{
+    if (cw.send != CW_SENDING) return 0;
+    char why[200] = "";
+    int issue = 0, r = cu_report_poll(&issue, why, sizeof why);
+    if (r == 0) return 0;
+    cw_send_done(r > 0, issue, why);
+    if (r < 0) fprintf(stderr, "[OniMoono] the crash report didn't go through: %s\n", why);
+    relayout();
+    return 1;
+}
+
 /* ---- input ----------------------------------------------------------------------------------- */
 
 static void activate(int part)
@@ -1577,6 +1592,7 @@ static void activate(int part)
         cw.copied = 1;
         relayout();
         break;
+    case C_SEND: send_report(); break;
     case C_CLOSE: closing = 1; break;
     case C_REPORT: if (cw.blocked) open_url(cw_blocked_url); else if (!cw.reported) report_crash(); break;
     default: break;
@@ -1623,7 +1639,7 @@ static void key(const MS_KeyboardEvent *k)
     {
         keyboard_used = 1;
         /* Enter: the focused button, else Report on GitHub (the default button) */
-        if (focus == C_TOGGLE || focus == C_CHIP || focus == C_FOLDER || focus == C_COPY || focus == C_CLOSE) activate(focus);
+        if (focus == C_TOGGLE || focus == C_CHIP || focus == C_FOLDER || focus == C_COPY || focus == C_SEND || focus == C_CLOSE) activate(focus);
         else if (!cw.reported && cw.upload != CW_UPLOADING) activate(C_REPORT);
         return;
     }
@@ -1696,8 +1712,9 @@ static void pointer_moved(float x, float y)
 {
     int part = part_at(x, y);
     int pointer = part == C_TOGGLE || part == C_CHIP || part == C_FOLDER || part == C_COPY || part == C_CLOSE || (part == C_REPORT && !cw.reported && cw.upload != CW_UPLOADING)
-                  || (part == C_CHECK && cw.can_include_dump);
+                  || (part == C_CHECK && cw.can_include_dump) || (part == C_SEND && cw_send_live());
     if (part == C_CHECK && !cw.can_include_dump) part = -1;
+    if (part == C_SEND && !cw_send_live()) part = -1;
     if (part == C_REPORT && (cw.reported || cw.upload == CW_UPLOADING)) part = -1;
     hot_part = selectable(part) ? -1 : part;
     static int shown = -1;
@@ -1930,6 +1947,7 @@ int crash_window_main(int argc, char **argv)
             any = SDL_WaitEventTimeout(&e, 0);
         }
         if (poll_upload()) redraw = 1;
+        if (poll_send()) redraw = 1;
         if (redraw && !closing) present();
     }
     SDL_DestroyWindow(window);

@@ -120,7 +120,7 @@ namespace OniMoono.Host
         }
 
         /// A fact for the crash window (moono_crash_describe in crash.c): version, build, language,
-        /// mods, gpu, window, dialog. Nothing without the watcher.
+        /// mods, gpu, window, dialog, save. Nothing without the watcher.
         public static void Describe(string key, string value)
         {
             if (describe == null) return;
@@ -130,14 +130,34 @@ namespace OniMoono.Host
         /// What the crash window says of the game, once its main menu is up (the language and the
         /// mods are known by then; a change of language restarts the game): the game's build, its
         /// language's code and the number of enabled mods. Read by reflection, as the host has no
-        /// reference to the game's assemblies; anything missing is left out.
+        /// reference to the game's assemblies; anything missing is left out. Also the save the
+        /// crash zip takes: the file SaveLoader.Load reads (before it reads it, so a crash while
+        /// loading has it) and the file SaveLoader.Save writes (after), as the game's own
+        /// KCrashReporter.MOST_RECENT_SAVEFILE.
         public static void DescribeGame()
         {
             if (describe == null) return;
+            var harmony = new Harmony("OniMoono.Host.NativeCrashes");
             var mainMenu = AccessTools.TypeByName("MainMenu");
             var spawn = mainMenu != null ? AccessTools.Method(mainMenu, "OnPrefabInit") : null;
-            if (spawn == null) return;
-            new Harmony("OniMoono.Host.NativeCrashes").Patch(spawn, postfix: new HarmonyMethod(typeof(NativeCrashes), nameof(GameDescribed)));
+            if (spawn != null) harmony.Patch(spawn, postfix: new HarmonyMethod(typeof(NativeCrashes), nameof(GameDescribed)));
+            var saveLoader = AccessTools.TypeByName("SaveLoader");
+            var load = saveLoader != null ? AccessTools.Method(saveLoader, "Load", [typeof(string)]) : null;
+            var save = saveLoader != null ? AccessTools.Method(saveLoader, "Save", [typeof(string), typeof(bool), typeof(bool)]) : null;
+            if (load != null) harmony.Patch(load, prefix: new HarmonyMethod(typeof(NativeCrashes), nameof(SaveUsed)));
+            if (save != null) harmony.Patch(save, postfix: new HarmonyMethod(typeof(NativeCrashes), nameof(SaveUsed)));
+        }
+
+        static void SaveUsed(string filename)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(filename)) Describe("save", Path.GetFullPath(filename));
+            }
+            catch (Exception e)
+            {
+                EngineLog.Engine($"native crashes: the save's path for the crash zip could not be given: {e.GetType().Name}: {e.Message}");
+            }
         }
 
         static void GameDescribed()
@@ -205,6 +225,8 @@ namespace OniMoono.Host
         public static void Test(string what)
         {
             EngineLog.Engine($"test native crash: {what}");
+            // The save the crash zip takes, as SaveLoader would give it (no save loads in a test).
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_TEST_SAVE") is { Length: > 0 } testSave) Describe("save", Path.GetFullPath(testSave));
             // No error dialog for the crash on purpose, and no Windows Error Reporting but for
             // fastfail-reported, gs and abort, whose record the watcher reads and whose dump
             // Windows Error Reporting's helper asks for.

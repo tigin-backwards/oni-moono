@@ -346,7 +346,7 @@ void gather_system(const crash_report_t *r)
 
 /* ---- the window's state --------------------------------------------------------------------- */
 
-enum { ID_TOGGLE = 101, ID_NOTE, ID_CHECK, ID_CHIP, ID_CLOSE, ID_REPORT, ID_HEAD, ID_CAUSE, ID_DETAILS };
+enum { ID_TOGGLE = 101, ID_NOTE, ID_CHECK, ID_CHIP, ID_CLOSE, ID_REPORT, ID_HEAD, ID_CAUSE, ID_DETAILS, ID_SEND };
 
 
 /* Windows' own state beside crash_window.c's `cw`. */
@@ -789,7 +789,7 @@ cw_look current_look()
     {
         HWND h = g.child[i];
         if (!h) continue;
-        if (i == C_TOGGLE || i == C_CHECK || i == C_CHIP || i == C_CLOSE || i == C_REPORT)
+        if (i == C_TOGGLE || i == C_CHECK || i == C_CHIP || i == C_SEND || i == C_CLOSE || i == C_REPORT)
         {
             LRESULT state = SendMessageW(h, BM_GETSTATE, 0, 0);
             look.hot[i] = (state & BST_HOT) != 0 && IsWindowEnabled(h);
@@ -884,6 +884,7 @@ void place_children()
     place(C_NOTE, note, 0, !cw.blocked);
     place(C_CHECK, l.check, ring, cw.report.dump_path[0] != 0 && !cw.blocked);
     place(C_CHIP, l.chip, ring, cw.reported != 0);
+    place(C_SEND, l.send, ring, cw_w(l.send) > 0);
     place(C_CLOSE, l.close, ring, true);
     place(C_REPORT, l.report, ring, true);
     if (g.child[C_NOTE])
@@ -1077,7 +1078,17 @@ void drag_chip()
     ILFree(item);
 }
 
-enum { UPLOAD_TIMER = 1 };
+enum { UPLOAD_TIMER = 1, SEND_TIMER };
+
+/* "Send without a GitHub account"'s text and whether it takes a click, as cw.send says. */
+void update_send()
+{
+    if (!g.child[C_SEND]) return;
+    int which = cw.send == CW_SENDING ? S_SENDING : cw.send == CW_SENT ? S_SENT : cw.send == CW_SEND_FAILED ? S_SEND_FAILED : S_SEND;
+    SetWindowTextW(g.child[C_SEND], W(cw.t[which]));
+    if (!cw_send_live() && GetFocus() == g.child[C_SEND]) SetFocus(g.child[C_CLOSE]);
+    EnableWindow(g.child[C_SEND], cw_send_live());
+}
 
 /* The report's end, after the upload (or none): the issue in the browser, with the crash ID once
  * uploaded, else the zip shown to drag into it. */
@@ -1099,6 +1110,7 @@ void finish_report()
     snprintf(name, sizeof name, "%s%s%s, %s. %s", cw.upload == CW_UPLOAD_FAILED ? cw.t[S_UPLOAD_FAILED] : "", cw.upload == CW_UPLOAD_FAILED ? " " : "",
              cw_file_name(cw.chip_path), size_text, hint);
     SetWindowTextW(g.child[C_CHIP], W(name));
+    update_send();
     relayout(NULL);
     SetFocus(g.child[C_CHIP]);
     EnableWindow(g.child[C_REPORT], FALSE);
@@ -1110,11 +1122,10 @@ void report_crash()
     HCURSOR old = SetCursor(LoadCursorW(NULL, IDC_WAIT));
     char zip[1100];
     cw_zip_path(zip, sizeof zip);
-    bool dump = cw.can_include_dump && g.child[C_CHECK] && SendMessageW(g.child[C_CHECK], BM_GETCHECK, 0, 0) == BST_CHECKED;
-    uint64_t size = 0;
-    bool zipped = cw_write_zip(zip, dump, &size) != 0;
-    if (zipped) { strcpy_s(cw.chip_path, zip); cw.chip_size = size; }
-    else
+    cw.zip_dump = cw.can_include_dump && g.child[C_CHECK] && SendMessageW(g.child[C_CHECK], BM_GETCHECK, 0, 0) == BST_CHECKED;
+    /* For the upload, everything; the zip for GitHub is written again if it fails (cw_upload_done). */
+    bool zipped = cw_report_zip(zip, cw.can_upload) != 0;
+    if (!zipped)
     {
         /* no zip: the log itself, to drag */
         strcpy_s(cw.chip_path, cw.report.log_path);
@@ -1144,7 +1155,31 @@ void poll_upload()
     if (r == 0) return;
     KillTimer(g.hwnd, UPLOAD_TIMER);
     cw_upload_done(r > 0, id, why);
+    wcscpy_s(g.chip_path, W(cw.chip_path));
     finish_report();
+}
+
+void send_report()
+{
+    static wchar_t note[4096];
+    static char note_utf8[16384];
+    GetWindowTextW(g.child[C_NOTE], note, _countof(note));
+    to_utf8(note, note_utf8, sizeof note_utf8);
+    if (!cw_send_start(note_utf8)) return;
+    update_send();
+    SetTimer(g.hwnd, SEND_TIMER, 100, NULL);
+    relayout(NULL);
+}
+
+void poll_send()
+{
+    char why[200] = "";
+    int issue = 0, r = cu_report_poll(&issue, why, sizeof why);
+    if (r == 0) return;
+    KillTimer(g.hwnd, SEND_TIMER);
+    cw_send_done(r > 0, issue, why);
+    update_send();
+    relayout(NULL);
 }
 
 LRESULT CALLBACK note_proc(HWND h, UINT m, WPARAM w, LPARAM l)
@@ -1239,7 +1274,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT m, WPARAM w, LPARAM l)
     {
         HWND over = (HWND)w;
         if (over != hwnd && over != g.child[C_NOTE] && LOWORD(l) == HTCLIENT && IsWindowEnabled(over))
-            for (int i : { C_TOGGLE, C_CHECK, C_CHIP, C_CLOSE, C_REPORT })
+            for (int i : { C_TOGGLE, C_CHECK, C_CHIP, C_SEND, C_CLOSE, C_REPORT })
                 if (over == g.child[i]) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
         break;
     }
@@ -1255,6 +1290,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT m, WPARAM w, LPARAM l)
         return cw.reported || cw.upload == CW_UPLOADING ? 0 : MAKELRESULT(ID_REPORT, DC_HASDEFID);
     case WM_TIMER:
         if (w == UPLOAD_TIMER) { poll_upload(); return 0; }
+        if (w == SEND_TIMER) { poll_send(); return 0; }
         break;
     case WM_COMMAND:
     {
@@ -1268,6 +1304,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT m, WPARAM w, LPARAM l)
         if ((id == IDOK || id == ID_REPORT) && code == BN_CLICKED && !cw.reported) { report_crash(); return 0; }
         if (id == ID_TOGGLE && code == BN_CLICKED) { toggle_details(); return 0; }
         if (id == ID_CHIP && code == BN_CLICKED) { open_folder(); return 0; }
+        if (id == ID_SEND && code == BN_CLICKED) { send_report(); return 0; }
         if (id == ID_NOTE && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE))
         {
             if (code == EN_CHANGE) InvalidateRect(g.child[C_NOTE], NULL, TRUE);
@@ -1377,6 +1414,7 @@ void prepare(const crash_report_t *r)
     to_utf8(r->log_path, c.log_path, sizeof c.log_path);
     to_utf8(r->dump_path, c.dump_path, sizeof c.dump_path);
     c.dump_size = r->dump_size;
+    to_utf8(r->save_path, c.save_path, sizeof c.save_path);
     c.year = r->crashed.wYear; c.month = r->crashed.wMonth; c.day = r->crashed.wDay;
     c.hour = r->crashed.wHour; c.minute = r->crashed.wMinute; c.second = r->crashed.wSecond;
     c.monitor[0] = r->monitor.left; c.monitor[1] = r->monitor.top;
@@ -1455,6 +1493,7 @@ extern "C" void crash_dialog_show(const crash_report_t *r)
     g.child[C_NOTE] = make_child(L"EDIT", L"", WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL, ID_NOTE);
     g.child[C_CHECK] = make_child(L"BUTTON", L"", WS_TABSTOP | BS_AUTOCHECKBOX | BS_NOTIFY, ID_CHECK);
     g.child[C_CHIP] = make_child(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, ID_CHIP);
+    g.child[C_SEND] = make_child(L"BUTTON", W(cw.t[S_SEND]), WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, ID_SEND);
     g.child[C_CLOSE] = make_child(L"BUTTON", W(cw.t[S_CLOSE]), WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON | BS_NOTIFY, ID_CLOSE);
     g.child[C_REPORT] = make_child(L"BUTTON", W(cw.t[cw.blocked ? S_BLOCKED_LINK : S_REPORT]), WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON | BS_NOTIFY, ID_REPORT);
     g.note_proc = (WNDPROC)SetWindowLongPtrW(g.child[C_NOTE], GWLP_WNDPROC, (LONG_PTR)note_proc);
@@ -1465,7 +1504,7 @@ extern "C" void crash_dialog_show(const crash_report_t *r)
     if (g.acc)
     {
         MSAAPROPID props[2] = { PROPID_ACC_ROLE, PROPID_ACC_STATE };
-        for (int i : { C_HEAD, C_TOGGLE, C_NOTE, C_CHECK, C_CHIP, C_CLOSE, C_REPORT })
+        for (int i : { C_HEAD, C_TOGGLE, C_NOTE, C_CHECK, C_CHIP, C_SEND, C_CLOSE, C_REPORT })
             g.acc->SetHwndPropServer(g.child[i], (DWORD)OBJID_CLIENT, CHILDID_SELF, props, 2, &control_state, ANNO_THIS);
     }
     SendMessageW(g.child[C_NOTE], EM_LIMITTEXT, 3000, 0);
@@ -1545,12 +1584,9 @@ extern "C" int crash_dialog_render(int argc, wchar_t **argv)
     g.forced_theme = true;
     g.forced_dark = o.dark != 0;
     cw.pal = palette_for(g.forced_dark, false);
-    if (o.zip_out)
-    {
-        uint64_t size = 0;
-        if (!cw_write_zip(o.zip_out, cw.can_include_dump, &size)) return 3;
-    }
+    if (o.zip_out && !cw_report_zip(o.zip_out, o.upload)) return 3;
     if (o.upload && !cw_render_upload(&o)) return 2;
+    if (o.send && !cw_render_send(&o)) return 2;
     if (o.url_out)
     {
         static char url[8192];
