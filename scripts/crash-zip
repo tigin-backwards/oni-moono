@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Downloads a crash zip the crash window uploaded privately (ARCHITECTURE §7, "The crash window",
 # "Reporting"), by the crash ID an issue names: the asset OniMoono-crash-ID.zip of the release
-# crashes-YYYY-MM in tigin-backwards/oni-moono-crashes (private; gh must be signed in with access).
-# It is only downloaded: never extracted or opened.
+# crashes-YYYY-MM in tigin-backwards/oni-moono-crashes (private; gh must be signed in with access),
+# or for a zip over 95 MiB its parts OniMoono-crash-ID.zip.001, .002, ..., joined in order. It is
+# only downloaded: never extracted or opened.
 #   scripts/crash-zip ID [DIR]    DIR: where to put it (made if missing; default a new folder
 #                                 under out/crash-zips)
 set -euo pipefail
@@ -17,6 +18,22 @@ name="OniMoono-crash-$id.zip"
 if [ $# -eq 2 ]; then dir="$2"; else dir="$root/out/crash-zips/$id"; fi
 mkdir -p "$dir"
 [ ! -e "$dir/$name" ] || { echo "crash-zip: $dir/$name is already there" >&2; exit 1; }
-gh release download "crashes-$month" -R tigin-backwards/oni-moono-crashes -p "$name" -D "$dir"
+repo=tigin-backwards/oni-moono-crashes
+assets=$(gh release view "crashes-$month" -R "$repo" --json assets --jq '.assets[].name')
+if grep -Fxq "$name" <<< "$assets"; then
+    gh release download "crashes-$month" -R "$repo" -p "$name" -D "$dir"
+else
+    # The parts, name.001 on, in order; every number up to the last must be there.
+    mapfile -t parts < <(grep -E "^${name//./\\.}\.[0-9]{3}$" <<< "$assets" | sort)
+    [ ${#parts[@]} -gt 0 ] || { echo "crash-zip: $name not in the release crashes-$month" >&2; exit 1; }
+    for i in "${!parts[@]}"; do
+        [ "${parts[$i]}" = "$name.$(printf '%03d' $((i + 1)))" ] || { echo "crash-zip: part $((i + 1)) of $name is missing" >&2; exit 1; }
+    done
+    for part in "${parts[@]}"; do gh release download "crashes-$month" -R "$repo" -p "$part" -D "$dir"; done
+    for part in "${parts[@]}"; do cat "$dir/$part"; done > "$dir/$name.joining"
+    mv "$dir/$name.joining" "$dir/$name"
+    for part in "${parts[@]}"; do rm -f "$dir/$part"; done
+    echo "crash-zip: joined ${#parts[@]} parts"
+fi
 [ -f "$dir/$name" ] || { echo "crash-zip: $name not in the release crashes-$month" >&2; exit 1; }
 echo "$dir/$name ($(( $(stat -c %s "$dir/$name") / 1000 )) KB; not extracted)"

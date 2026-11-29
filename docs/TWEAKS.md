@@ -238,18 +238,21 @@ When the game closes unexpectedly, a small window says so, with the error from t
 - **Show details** lists what a report needs: Moono's version, the game's build, Windows or
   your Linux distribution, the GPU and its driver, memory, how long you played, how many mods
   are on, and the files.
-- **Report on GitHub** packs `Player.log` and, if ticked, the crash dump into
-  `OniMoono-crash-….zip` beside the log and uploads it to onimaxxing.com, where only Moono's
-  maintainers can open it. It then opens the crash report form on GitHub in your browser with the
-  error, the details, your note and the zip's crash ID filled in: submit it. The issue names the
-  crash ID, not a link, so the zip stays private.
+- **Report on GitHub** packs `Player.log`, the crash dump if ticked and the save you last
+  loaded or saved into `OniMoono-crash-….zip` beside the log and uploads it to onimaxxing.com,
+  where only Moono's maintainers can open it. It then opens the crash report form on GitHub in
+  your browser with the error, the details, your note and the zip's crash ID filled in: submit
+  it. The issue names the crash ID, not a link, so the zip stays private.
+- **Send without a GitHub account**, under the uploaded zip, files the report for you instead:
+  the error, the crash's lines from the log and your note go to a private issue for Moono's
+  maintainers.
 - **If the upload doesn't work** (no connection, or the site is busy), the window says so and
   the form opens without the ID: drag the zip from the window into the form's "Crash zip" box,
-  then submit it. The upload also waits until the game has shown its main menu once (before
-  that it doesn't know the game's build), and builds that are no release don't upload.
+  then submit it. GitHub takes files up to 25 MB, so a save that doesn't fit is left out of that
+  zip. Builds that are no release don't upload.
 - **Privacy.** Nothing leaves your computer before you click **Report on GitHub**. The upload
-  holds `Player.log` and the dump if ticked, nothing else. `ONI_MOONO_CRASH_UPLOAD=off` turns the
-  upload off: the zip is then only offered to drag in.
+  holds `Player.log`, the dump if ticked and the save, nothing else.
+  `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off: the zip is then only offered to drag in.
 - **The dump** can hold bits of what the game had in memory. Untick it to leave it out.
 - **When the game stops responding** (Windows): once Windows marks the game as not responding,
   Moono writes a small dump beside `Player.log` (`hang-….dmp`, the two newest kept). If you

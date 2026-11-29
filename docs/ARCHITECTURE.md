@@ -4704,25 +4704,47 @@ has:
 Reporting:
 
 1. It packs `Player.log` (a log over 32 MB keeps its first 4 and last 28 MB, with a line
-   between) and the dump if ticked into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the log (our
-   own deflate; under 24 MB, else without the dump: GitHub takes no `.dmp` and files up to
-   25 MB).
-2. It uploads the zip privately (`crash_upload.c`): `POST https://onimaxxing.com/api/moono/crash-upload`,
-   the zip as the body (`Content-Type: application/zip`, its `Content-Length`), with
-   `X-Moono-Version` (the release, `YYYY.MM.DD.NN`) and `X-Moono-Game-Build`; no Origin, no
-   cookies, no redirects followed. The endpoint keeps it as an asset of the month's release
-   `crashes-YYYY-MM` in the private `tigin-backwards/oni-moono-crashes` and answers
-   `{"id":"YYYY-MM-DD-xxxxxxxx","name":"OniMoono-crash-<id>.zip"}`; the window takes the ID only
-   when it has that exact form and the name matches. Meanwhile the button reads "Uploading…" and
-   is greyed; the window stays responsive and Close works (the upload runs on a thread of its
-   own, polled every 100 ms on Windows, at each pass of the event loop on Linux). The bound:
-   10 s to connect, 60 s in all, then it gives up.
+   between), the dump if ticked and the save into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the
+   log (our own deflate; the save stored, as it is compressed inside). The save is the one the
+   game last loaded or wrote:
+   - `NativeCrashes.DescribeGame` patches `SaveLoader.Load(string)` (a prefix, so a crash while
+     loading has it) and `SaveLoader.Save(string, bool, bool)` (a postfix), the two places the
+     game sets `KCrashReporter.MOST_RECENT_SAVEFILE`. Each gives the file's full path to the
+     watcher as `moono_crash_describe("save", path)`, kept in the shared record.
+   - The window takes it only when its header reads as `SaveGame.GetHeader` reads it (the
+     endpoint's check): a build of 5 to 7 digits, a header of 1 byte to 1 MiB, a compression flag
+     of 0 or 1, a JSON header. Under 900 MB.
+   - Its name in the zip is its own when that is the endpoint's printable ASCII (letters, digits,
+     space and `._()'+,-`, ending `.sav`, no `..`), else `save.sav`.
+2. It uploads the zip privately (`crash_upload.c`), in three requests to
+   `https://onimaxxing.com/api/moono` (onimaxxing's `functions/api/moono/README.md`), with no
+   Origin, no cookies and no redirects followed:
+   - `POST crash-upload/start` with `{"size", "version", "gameBuild"}`: the release
+     (`YYYY.MM.DD.NN`) and the game's build, `null` before the game has given it (a crash before
+     the main menu). It answers `{"id", "putUrl", "expires"}`.
+   - `PUT putUrl`, the zip streamed from its file with exactly its `Content-Length` and
+     `Content-Type: application/zip` (both signed into the URL, which is used as it is: no
+     escaping). The URL must be `https://`.
+   - `POST crash-upload/finish` with `{"id"}`. It answers `{"id", "name", "parts"}`; the window
+     takes the ID only when it is the one start gave, of the form `YYYY-MM-DD-xxxxxxxx`, and the
+     name is `OniMoono-crash-<id>.zip`.
+
+   The endpoint keeps the zip as one asset of the month's release `crashes-YYYY-MM` in the
+   private `tigin-backwards/oni-moono-crashes`, or in parts (`<name>.001`, `.002`, ...) above
+   95 MiB. Meanwhile the button reads "Uploading…" and is greyed; the window stays responsive and
+   Close works (the upload runs on a thread of its own, polled every 100 ms on Windows, at each
+   pass of the event loop on Linux). The bounds, by the zip's size:
+   - 10 s to connect, for each request;
+   - start and crash-report: 30 s;
+   - the PUT: 60 s plus 2 s per MB (a 4 Mbit/s uplink; 25 MB: 110 s, 500 MB: 17 min);
+   - finish: 30 s plus 0.5 s per MB (the server copies the zip into the release).
+
+   Past the sum the window gives up and tells the thread to stop. Transports:
    - Windows: WinHTTP from System32 (never a `winhttp.dll` beside the game), the system's proxy
      settings and TLS (1.2 or 1.3).
    - Linux: libcurl by `dlopen` (`libcurl.so.4`, else Debian's `libcurl-gnutls.so.4`), HTTPS
      only, no new dependency: without it there is no upload.
-   - No upload (the zip is offered as before): for a build that is no
-     release (`commit …`), before the game has given its build (a crash before the main menu),
+   - No upload (the zip is offered as before): for a build that is no release (`commit …`),
      with `ONI_MOONO_CRASH_UPLOAD=off`, or when the zip couldn't be written.
 3. It opens the crash issue form (`.github/ISSUE_TEMPLATE/crash.yml`) in the default browser,
    `issues/new?template=crash.yml`, with its fields filled in from the link: the title
@@ -4731,23 +4753,42 @@ Reporting:
    maintainers (crash ID <id>)", never a URL. The link stays under 7,500 characters; a long note
    is cut with "…".
 4. Uploaded: the zip's chip says so, with the crash ID (its border solid: nothing to drag), and
-   the player only submits the issue. Not uploaded (any status but 200, a body that isn't the
-   ID, a network or TLS failure, the time bound): the flow is the one without the upload. A line
-   says the upload didn't work, the form's `zip` field is left empty (it is required, so GitHub
-   takes no report without the zip), and the zip shows as a chip to drag into it (a shell data
-   object, as Explorer drags a file; clicking it shows it in Explorer). Linux has no drag: see
-   below.
+   the player submits the issue. Not uploaded (any status but 200 from any of the three, an
+   answer that isn't what it should be, a network or TLS failure, the time bound): the flow is
+   the one without the upload. A line says the upload didn't work, the form's `zip` field is left
+   empty (it is required, so GitHub takes no report without the zip), and the zip shows as a
+   chip to drag into it (a shell data object, as Explorer drags a file; clicking it shows it in
+   Explorer). Linux has no drag: see below.
+5. Uploaded, a smaller text button under the chip, **Send without a GitHub account**, files the
+   issue through onimaxxing instead: `POST crash-report` with `{"id", "title", "details",
+   "doing", "signature"}`, within the hour after finish. It reads "Sending…", then "Sent ✓", or
+   that it didn't work, and then takes another click (a 503 frees the ID). The fields, cut to
+   the endpoint's caps (counted in UTF-16 units as it counts them; CR dropped):
+   - `title` (200): the form's title, `Crash: <error>`.
+   - `details` (8,000): the error line, the English details, then the crash record's lines from
+     the log's last 256 KB (`[engine] native crash…`, without `[engine] `: the fault, the native
+     stack, the runtime's text with a managed exception's stack), the last of them that fit.
+   - `doing` (4,000): the note.
+   - `signature` (300): the fault's code and `module+offset` from the record's first line
+     (`0xC0000005 nvoglv64.dll+0x1a2b3c`, Linux's `SIGSEGV libX.so+0x…`); else an unhandled
+     managed exception's type and top frame (`System.NullReferenceException at
+     Type.Method(args)`); else the error line. The endpoint opens an issue per signature and
+     counts repeats on it.
 
 Before the click nothing is sent. The zip goes to onimaxxing.com, which keeps it where only
-Moono's maintainers can open it; the window shows no line about it. The upload holds the zip
-alone: `Player.log` and the dump if ticked. The player submits the issue, or not.
+Moono's maintainers can open it; the window shows no line about it. The player submits the
+issue, sends it without an account, or neither.
 
-The zip keeps its 24 MB cap although the endpoint takes up to 95 MB: when the upload fails the
-same zip goes to GitHub, which takes files up to 25 MB.
+The uploaded zip always holds the save, up to the endpoint's 1 GiB. The zip for GitHub (no
+upload, or a failed one) stays under 24 MB, as GitHub takes files up to 25 MB: the dump only if
+it fits beside the log, then the save only if it fits too. After a failed upload of a larger zip
+the window writes it again that way (`cw_upload_done`).
 
 Maintainers fetch a zip by its ID with `scripts/crash-zip ID [DIR]`: `gh release download
-crashes-YYYY-MM -R tigin-backwards/oni-moono-crashes -p OniMoono-crash-ID.zip` into DIR (default
-`out/crash-zips/ID`). It checks the ID's form first and never extracts the zip.
+crashes-YYYY-MM -R tigin-backwards/oni-moono-crashes` of `OniMoono-crash-ID.zip` into DIR
+(default `out/crash-zips/ID`), or of its parts `OniMoono-crash-ID.zip.001`, `.002`, ..., joined
+in order into the zip and then deleted. It checks the ID's form first and never extracts the
+zip.
 
 **A file Windows blocked** (#135). An error line that holds HRESULT 0x800711C7
 (ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION, 4551) means Windows' application control refused one of
@@ -4830,7 +4871,7 @@ When it shows:
 
 `OniMoono.exe --crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--text-size T]
 [--sample gpu|managed|fastfail|blocked] [--language zh] [--details-open] [--reported]
-[--upload-state uploading|uploaded|failed]` draws it to a PNG from sample
+[--upload-state uploading|uploaded|failed] [--send-state sending|sent|failed]` draws it to a PNG from sample
 facts, with a drawn title bar, showing nothing (on Linux `OniMoono --crash-dialog-render`, the
 same, its samples' errors and paths Linux's; its title bar in Gabarito, as Segoe UI is Windows'). `check-native-crash.sh` checks such renders (on Windows the blocked file's page too, with its
 README link), the zip (with Python's `zipfile`) and the issue link, and that no
@@ -4838,21 +4879,34 @@ crash case leaves a watcher running.
 
 The upload's tests never reach onimaxxing:
 
-- `ONI_MOONO_CRASH_UPLOAD_URL=URL` stands in for the endpoint, taken only as
-  `http://127.0.0.1[:PORT]/...` or `http://localhost[:PORT]/...` (any other value turns the
-  upload off); `ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS` (1 to 60) shortens the bound, with it
-  only. `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off for players and tests alike, and
+- `ONI_MOONO_CRASH_UPLOAD_URL=URL` stands in for the API's root (`.../api/moono`), taken only
+  as `http://127.0.0.1[:PORT]/...` or `http://localhost[:PORT]/...` (any other value turns the
+  upload off); start's PUT URL must then be such a local one too.
+  `ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS` (1 to 60) bounds each request, with it only.
+  `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off for players and tests alike, and
   `check-native-crash.sh` sets it for everything it runs.
-- `--crash-dialog-render ... --zip OUT.zip --log FILE --upload --url OUT.txt` posts the zip and
+- `--crash-dialog-render ... --zip OUT.zip --log FILE [--save FILE] [--game-build none]
+  --upload [--send] --url OUT.txt` uploads the zip (and with `--send` posts crash-report) and
   writes the link the window would open; it refuses (exit 2) unless the URL is such a local one.
-- `check-native-crash.sh` runs a stub of the endpoint on 127.0.0.1 (Windows reaches it through
-  WSL's localhost forwarding) answering 200 with an ID, 413, 503, a 200 whose name isn't the
-  ID's, a 200 of HTML, and no answer. For each, on both platforms: one POST, the zip's exact
-  bytes, its Content-Type and Content-Length, the version and build headers, no Origin, Cookie,
-  Expect or chunked encoding; the crash ID in the issue's `zip` field and no URL after the 200,
-  the link without the `zip` field after the others, the silent one given up on within the
-  shortened bound. Then that a render without the local URL, with one off this machine, or with
-  the upload off sends nothing, and the three states drawn in both themes.
+  Without `--upload`, `--zip` writes the zip for GitHub.
+- `ONI_MOONO_TEST_SAVE=FILE` gives a `--test-native-crash` run that save, as SaveLoader would.
+- `check-native-crash.sh` runs a stub of the endpoints on 127.0.0.1 (Windows reaches it through
+  WSL's localhost forwarding). The test URL's path picks its answers: all 200; start 413, 503,
+  HTML or silence; a PUT URL off this machine; the PUT 403; finish 400 or a name not the ID's;
+  crash-report 503. For each, on both platforms:
+  - start's JSON (the size, the release, the build or `null`);
+  - the PUT to the URL start gave, as it is, with the zip's exact bytes, Content-Type and
+    Content-Length; finish with the ID; nothing after a failed step;
+  - no Origin, Cookie, Referer, Expect or chunked encoding;
+  - the crash ID in the issue's `zip` field and no URL after the 200s, the link without it after
+    the others, the silent one given up on within the shortened bound.
+
+  The saves: a small one in the uploaded zip by its own name; a 26 MB one whose name isn't ASCII
+  as `save.sav` (stored), and after a failed upload the zip for GitHub without it; a file that is
+  no save left out; without an upload the small one in the zip and the large one not.
+  crash-report's fields after an upload (the signature from the log's record) and its 503. Then
+  that a render without the local URL, with one off this machine, or with the upload off sends
+  nothing, and the states drawn.
 
 **The Linux crash window.** The watcher starts itself again in place as
 `OniMoono --crash-window FD` with the report in a memfd: a fresh image, no game libraries,
@@ -4903,9 +4957,9 @@ run home (with the SDK's apphost, only the runtime's own dump recipe:
 `DOTNET_DbgEnableMiniDump=1 DOTNET_DbgMiniDumpType=1 DOTNET_EnableCrashReport=1`). On both it
 checks the window's renders, zip and link offscreen; on Linux also live under Xvfb, driven by
 key presses (XTest): the window shows, a note, Enter writes the zip and its Downloads copy and
-opens the issue, Esc ends the watcher with the game's status. That crash comes before the main
-menu, so with the upload pointed at the stub nothing is sent (no game build yet) and the zip is
-offered as before.
+opens the issue, Esc ends the watcher with the game's status. The debug player is a commit
+build, so with the upload pointed at the stub nothing is sent and the zip is offered as before,
+with the save `ONI_MOONO_TEST_SAVE` gave.
 
 **The sim data check** (`src/OniMoono.GameTweaks/SimDataCheck.cs`, always on, #91). The game
 reads element and building temperatures through `Game.simData`, five pointers into the sim's
