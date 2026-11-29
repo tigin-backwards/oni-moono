@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Downloads a crash zip the crash window uploaded privately (ARCHITECTURE §7, "The crash window",
+# "Reporting"), by the crash ID an issue names: the asset OniMoono-crash-ID.zip of the release
+# crashes-YYYY-MM in tigin-backwards/oni-moono-crashes (private; gh must be signed in with access).
+# It is only downloaded: never extracted or opened.
+#   scripts/crash-zip ID [DIR]    DIR: where to put it (made if missing; default a new folder
+#                                 under out/crash-zips)
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+usage() { echo "usage: scripts/crash-zip ID [DIR]   (ID: YYYY-MM-DD-xxxxxxxx, as the issue's Crash zip field gives it)" >&2; exit 2; }
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+id="$1"
+# The endpoint's IDs: the UTC date and 8 lower-case hex digits.
+[[ "$id" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])-[0-9a-f]{8}$ ]] || { echo "crash-zip: not a crash ID: $id" >&2; usage; }
+month="${id:0:7}"
+name="OniMoono-crash-$id.zip"
+if [ $# -eq 2 ]; then dir="$2"; else dir="$root/out/crash-zips/$id"; fi
+mkdir -p "$dir"
+[ ! -e "$dir/$name" ] || { echo "crash-zip: $dir/$name is already there" >&2; exit 1; }
+gh release download "crashes-$month" -R tigin-backwards/oni-moono-crashes -p "$name" -D "$dir"
+[ -f "$dir/$name" ] || { echo "crash-zip: $name not in the release crashes-$month" >&2; exit 1; }
+echo "$dir/$name ($(( $(stat -c %s "$dir/$name") / 1000 )) KB; not extracted)"

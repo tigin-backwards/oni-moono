@@ -22,7 +22,7 @@ body:
     attributes:
       label: Crash zip
       description: >-
-        Drag OniMoono-crash-….zip here from the crash window (or from the folder it opens).
-        将 OniMoono-crash-….zip 从崩溃窗口（或它打开的文件夹）拖到这里。
+        Filled in automatically when Moono uploads the zip privately; otherwise drag the zip here.
+        Moono 私密上传 zip 后会自动填写；否则请把 zip 拖到这里。
     validations:
       required: true

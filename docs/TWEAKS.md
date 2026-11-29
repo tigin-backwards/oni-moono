@@ -217,18 +217,26 @@ When the game closes unexpectedly, a small window says so, with the error from t
   your Linux distribution, the GPU and its driver, memory, how long you played, how many mods
   are on, and the files.
 - **Report on GitHub** packs `Player.log` and, if ticked, the crash dump into
-  `OniMoono-crash-….zip` beside the log. It opens the crash report form on GitHub in your
-  browser with the error, the details and your note filled in. Drag the zip from the window into
-  the form's "Crash zip" box, then submit it; the form needs the zip. Nothing is sent unless you
-  submit the issue yourself.
+  `OniMoono-crash-….zip` beside the log and uploads it to onimaxxing.com, where only Moono's
+  maintainers can open it. It then opens the crash report form on GitHub in your browser with the
+  error, the details, your note and the zip's crash ID filled in: submit it. The issue names the
+  crash ID, not a link, so the zip stays private.
+- **If the upload doesn't work** (no connection, or the site is busy), the window says so and
+  the form opens without the ID: drag the zip from the window into the form's "Crash zip" box,
+  then submit it. The upload also waits until the game has shown its main menu once (before
+  that it doesn't know the game's build), and builds that are no release don't upload.
+- **Privacy.** Nothing leaves your computer before you click **Report on GitHub**. The upload
+  holds `Player.log` and the dump if ticked, nothing else. `ONI_MOONO_CRASH_UPLOAD=off` turns the
+  upload off: the zip is then only offered to drag in.
 - **The dump** can hold bits of what the game had in memory. Untick it to leave it out.
 - **When the game stops responding** (Windows): once Windows marks the game as not responding,
   Moono writes a small dump beside `Player.log` (`hang-….dmp`, the two newest kept). If you
   then close the game, the window offers that dump. If the game recovers, `Player.log` notes
   how long it stopped. `--crash-dumps off` turns dumps off for hangs too.
-- **On Linux** the zip can't be dragged: **Show in folder** opens its folder, **Copy path**
-  copies its path, and a copy goes into your Downloads folder, where the form's file picker
-  finds it.
+- **On Linux** the upload needs the system's libcurl (`libcurl.so.4`, which most systems and
+  SteamOS have); without it the zip is offered as when the upload doesn't work. The zip can't be
+  dragged there: **Show in folder** opens its folder, **Copy path** copies its path, and a copy
+  goes into your Downloads folder, where the form's file picker finds it.
 - **A file Windows blocked.** The releases are unsigned, and Smart App Control or another app
   control policy may block one of their files. The window then says so, names the file and shows
   where to turn Smart App Control off: Windows Security > App & browser control > Smart App

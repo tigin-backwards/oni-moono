@@ -4678,15 +4678,47 @@ Reporting:
    between) and the dump if ticked into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the log (our
    own deflate; under 24 MB, else without the dump: GitHub takes no `.dmp` and files up to
    25 MB).
-2. It opens the crash issue form (`.github/ISSUE_TEMPLATE/crash.yml`) in the default browser,
+2. It uploads the zip privately (`crash_upload.c`): `POST https://onimaxxing.com/api/moono/crash-upload`,
+   the zip as the body (`Content-Type: application/zip`, its `Content-Length`), with
+   `X-Moono-Version` (the release, `YYYY.MM.DD.NN`) and `X-Moono-Game-Build`; no Origin, no
+   cookies, no redirects followed. The endpoint keeps it as an asset of the month's release
+   `crashes-YYYY-MM` in the private `tigin-backwards/oni-moono-crashes` and answers
+   `{"id":"YYYY-MM-DD-xxxxxxxx","name":"OniMoono-crash-<id>.zip"}`; the window takes the ID only
+   when it has that exact form and the name matches. Meanwhile the button reads "Uploading…" and
+   is greyed; the window stays responsive and Close works (the upload runs on a thread of its
+   own, polled every 100 ms on Windows, at each pass of the event loop on Linux). The bound:
+   10 s to connect, 60 s in all, then it gives up.
+   - Windows: WinHTTP from System32 (never a `winhttp.dll` beside the game), the system's proxy
+     settings and TLS (1.2 or 1.3).
+   - Linux: libcurl by `dlopen` (`libcurl.so.4`, else Debian's `libcurl-gnutls.so.4`), HTTPS
+     only, no new dependency: without it there is no upload.
+   - No upload (the zip is offered as before): for a build that is no
+     release (`commit …`), before the game has given its build (a crash before the main menu),
+     with `ONI_MOONO_CRASH_UPLOAD=off`, or when the zip couldn't be written.
+3. It opens the crash issue form (`.github/ISSUE_TEMPLATE/crash.yml`) in the default browser,
    `issues/new?template=crash.yml`, with its fields filled in from the link: the title
    `Crash: <error>`, `details` (the error line and the English details, shown as a code block)
-   and `doing` (the note). The link stays under 7,500 characters; a long note is cut with "…".
-   The form's `zip` field is required and left empty, so GitHub takes no report without the zip.
-3. It shows the zip as a chip to drag into the form's zip field (a shell data object, as
-   Explorer drags a file; clicking it shows it in Explorer). Linux has no drag: see below.
+   and `doing` (the note). After an upload, also `zip`: "Uploaded privately for Moono's
+   maintainers (crash ID <id>)", never a URL. The link stays under 7,500 characters; a long note
+   is cut with "…".
+4. Uploaded: the zip's chip says so, with the crash ID (its border solid: nothing to drag), and
+   the player only submits the issue. Not uploaded (any status but 200, a body that isn't the
+   ID, a network or TLS failure, the time bound): the flow is the one without the upload. A line
+   says the upload didn't work, the form's `zip` field is left empty (it is required, so GitHub
+   takes no report without the zip), and the zip shows as a chip to drag into it (a shell data
+   object, as Explorer drags a file; clicking it shows it in Explorer). Linux has no drag: see
+   below.
 
-Nothing is sent by the window: the player submits the issue, or not.
+Before the click nothing is sent. The zip goes to onimaxxing.com, which keeps it where only
+Moono's maintainers can open it; the window shows no line about it. The upload holds the zip
+alone: `Player.log` and the dump if ticked. The player submits the issue, or not.
+
+The zip keeps its 24 MB cap although the endpoint takes up to 95 MB: when the upload fails the
+same zip goes to GitHub, which takes files up to 25 MB.
+
+Maintainers fetch a zip by its ID with `scripts/crash-zip ID [DIR]`: `gh release download
+crashes-YYYY-MM -R tigin-backwards/oni-moono-crashes -p OniMoono-crash-ID.zip` into DIR (default
+`out/crash-zips/ID`). It checks the ID's form first and never extracts the zip.
 
 **A file Windows blocked** (#135). An error line that holds HRESULT 0x800711C7
 (ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION, 4551) means Windows' application control refused one of
@@ -4768,11 +4800,30 @@ When it shows:
   ran out of memory). Test players (`run.sh`, e2e) set `ONI_MOONO_CRASH_DIALOG=off`.
 
 `OniMoono.exe --crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--text-size T]
-[--sample gpu|managed|fastfail|blocked] [--language zh] [--details-open] [--reported]` draws it to a PNG from sample
+[--sample gpu|managed|fastfail|blocked] [--language zh] [--details-open] [--reported]
+[--upload-state uploading|uploaded|failed]` draws it to a PNG from sample
 facts, with a drawn title bar, showing nothing (on Linux `OniMoono --crash-dialog-render`, the
 same, its samples' errors and paths Linux's; its title bar in Gabarito, as Segoe UI is Windows'). `check-native-crash.sh` checks such renders (on Windows the blocked file's page too, with its
 README link), the zip (with Python's `zipfile`) and the issue link, and that no
 crash case leaves a watcher running.
+
+The upload's tests never reach onimaxxing:
+
+- `ONI_MOONO_CRASH_UPLOAD_URL=URL` stands in for the endpoint, taken only as
+  `http://127.0.0.1[:PORT]/...` or `http://localhost[:PORT]/...` (any other value turns the
+  upload off); `ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS` (1 to 60) shortens the bound, with it
+  only. `ONI_MOONO_CRASH_UPLOAD=off` turns the upload off for players and tests alike, and
+  `check-native-crash.sh` sets it for everything it runs.
+- `--crash-dialog-render ... --zip OUT.zip --log FILE --upload --url OUT.txt` posts the zip and
+  writes the link the window would open; it refuses (exit 2) unless the URL is such a local one.
+- `check-native-crash.sh` runs a stub of the endpoint on 127.0.0.1 (Windows reaches it through
+  WSL's localhost forwarding) answering 200 with an ID, 413, 503, a 200 whose name isn't the
+  ID's, a 200 of HTML, and no answer. For each, on both platforms: one POST, the zip's exact
+  bytes, its Content-Type and Content-Length, the version and build headers, no Origin, Cookie,
+  Expect or chunked encoding; the crash ID in the issue's `zip` field and no URL after the 200,
+  the link without the `zip` field after the others, the silent one given up on within the
+  shortened bound. Then that a render without the local URL, with one off this machine, or with
+  the upload off sends nothing, and the three states drawn in both themes.
 
 **The Linux crash window.** The watcher starts itself again in place as
 `OniMoono --crash-window FD` with the report in a memfd: a fresh image, no game libraries,
@@ -4794,7 +4845,8 @@ fallback finds them by the text's locale. The
   selection in the error line and the details (drag, double and triple click, Shift+arrows,
   Ctrl+A, Ctrl+C); the note's own editing (caret, selection, Ctrl+X, Ctrl+V, Ctrl+Enter for a
   new line, input methods through SDL's text input).
-- **The zip.** No drag and drop: after reporting, **Show in folder** (the file manager's
+- **The zip.** Uploaded as on Windows when the system has libcurl. When it isn't, no drag and
+  drop: after reporting, **Show in folder** (the file manager's
   `FileManager1.ShowItems`, else the folder through `xdg-open`) and **Copy path**, and a copy of
   the zip in Downloads (`xdg-user-dirs`), where a browser's file picker looks first. The issue
   opens through `steam-runtime-urlopen` inside Steam's container, else `xdg-open`, with the
@@ -4822,7 +4874,9 @@ run home (with the SDK's apphost, only the runtime's own dump recipe:
 `DOTNET_DbgEnableMiniDump=1 DOTNET_DbgMiniDumpType=1 DOTNET_EnableCrashReport=1`). On both it
 checks the window's renders, zip and link offscreen; on Linux also live under Xvfb, driven by
 key presses (XTest): the window shows, a note, Enter writes the zip and its Downloads copy and
-opens the issue, Esc ends the watcher with the game's status.
+opens the issue, Esc ends the watcher with the game's status. That crash comes before the main
+menu, so with the upload pointed at the stub nothing is sent (no game build yet) and the zip is
+offered as before.
 
 **The sim data check** (`src/OniMoono.GameTweaks/SimDataCheck.cs`, always on, #91). The game
 reads element and building temperatures through `Game.simData`, five pointers into the sim's
