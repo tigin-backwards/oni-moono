@@ -360,6 +360,39 @@ prints the line to add. `--check-tweaks review` prints the fingerprints. A looku
 name is computed is listed as not checked. Once you've checked it, mark its method
 `[NameLookupReviewed("why")]`.
 
+### The screen's text
+
+Each row in `GameTweakNames.Rows` has a `Title`, an `Effect` (the line under the title) and a
+`Detail` (the tooltip):
+
+- The line says what the player notices, in one short sentence (about 10 words). Not how it
+  works.
+- The tooltip holds only what helps decide: the trade-off, what differs from the original game
+  ("as in the original" where it matches), and when the tweak turns itself off for a mod. Leave
+  it empty when there is nothing to add.
+- No mechanism, internals or code terms.
+- Bug fixes say what the bug looked like in game.
+- One idea per sentence. No colon chains, no setup-then-payoff pairs, no padding, no "own".
+- Gains go in the measured line (`TweakGain`), not in the text.
+
+Examples:
+
+- `fast-conduit-sorts`: "Pipes and rails no longer re-sort every building's update each
+  second." → "Less work sorting pipe and rail buildings each second." The tooltip about
+  repeating the last sort's reordering is gone.
+- `partitioner-slot-quarantine`: "Piles of falling debris no longer make Duplicants mistake an
+  item for an errand, or crash Moono." → "Lots of falling debris doesn't make Duplicants mix up
+  items and errands, or crash the game." The tooltip about reused object numbers is gone.
+- `post-load-gc`: the tooltip "The memory cleanup that would pause the game about a minute into
+  play runs at the end of the load instead, while the game is still paused." → "Loading takes a
+  fraction of a second longer. Only with Fast garbage collection."
+- `direct-rail-bridges`: a five-sentence tooltip on rail tiles, germs and egg state → "What the
+  rails carry is unchanged. The Conveyor overlay may draw two overlapping items in the other
+  order. Off while a mod changes how rails store items."
+
+The same rules apply to the crash window and other text the player sees. Release notes follow
+[RELEASES.md](RELEASES.md#writing-the-release-notes), "Writing the release notes".
+
 ## The tweaks
 
 Grouped as on the screen. Names are as used with `--game-tweak`. The gains in the screen's
