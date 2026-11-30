@@ -689,6 +689,13 @@ namespace OniMoono.Engine.UI
                     batch.Draws.Clear();
                     batches.Add(batch);
                 }
+            // Batches past this build's count would keep a canvas that went away (and its draws).
+            for (int i = reused; i < batchesHeld; i++)
+            {
+                batchPool[i].Canvas = batchPool[i].Root = null;
+                batchPool[i].Draws.Clear();
+            }
+            batchesHeld = reused;
             // Geometry is in the root canvas's space: RectMask2D (shipped uGUI) computes its clip
             // rects in the root-most canvas's space, nested canvases included.
             foreach (var b in batches)
@@ -739,6 +746,7 @@ namespace OniMoono.Engine.UI
         }
 
         static readonly List<CanvasBatch> batchPool = new();
+        static int batchesHeld;
         static readonly List<CanvasNative> lastSortRoots = new();
         static int buildNumber;
 

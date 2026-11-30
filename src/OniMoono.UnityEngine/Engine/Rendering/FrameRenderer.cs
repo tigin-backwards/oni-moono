@@ -918,7 +918,7 @@ namespace OniMoono.Engine.Rendering
         // drawn within a camera render, the overlay pass or a command buffer's execution), so the
         // frame's are reused by the next frame.
         static readonly List<DrawItem> itemPool = new();
-        static int itemsUsed;
+        static int itemsUsed, itemsHeld;
 
         static readonly List<List<DrawItem>> listPool = new();
         static int listsUsed;
@@ -994,6 +994,10 @@ namespace OniMoono.Engine.Rendering
             // The frame's queued draws are done with the property blocks they share.
             PropertySheet.RenderEpoch++;
             PropertySheet.EndEpoch();
+            // Items past this frame's count still hold an earlier frame's renderers, meshes and
+            // materials, destroyed ones too, until a busier frame reuses them: cleared once.
+            for (int i = itemsUsed; i < itemsHeld; i++) itemPool[i].Clear();
+            itemsHeld = itemsUsed;
             itemsUsed = 0;
             listsUsed = 0;
             TemporaryRenderTextures.EndFrame();
