@@ -1773,6 +1773,17 @@ rules held for every case the probe logged:
   from the regular face.
 - On Windows "Arial" is installed, so the chain is not reached there. That was not measured
   (no Windows runs).
+- **Windows falls back to SimHei for Han** (measured 2026-11-29, issue #147, Windows original
+  on Direct3D 11, game language zh_klei). The Graphics options' colour mode dropdown is a
+  uGUI `Dropdown` whose caption and items are legacy `Text` on Roboto-Regular, a font with
+  data and no Han. Its "默认", "红色盲", "绿色盲" and "蓝色盲" are drawn at 12 px (14 at scale
+  0.86) with an advance of 12 per character (`preferredWidth` of "默认" 27.906977 = 24 / 0.86).
+  The pixels match SimHei at 12 px best among the installed CJK faces (squared difference
+  over the four labels: SimHei 65, DengXian 102, Microsoft YaHei 107, Yu Gothic 160,
+  Microsoft JhengHei 186, SimSun 223). So a font with data falls back past its own faces and
+  `m_FallbackFonts` to OS faces on Windows. The rest of that list, its order and scripts SimHei
+  lacks (Hangul) were not measured; on Linux the same labels are empty in the original
+  (FreeSans, DejaVu Sans and Liberation Sans have no Han).
 
 #### Glyph metrics (Font.GetCharacterInfo after RequestCharactersInTexture)
 

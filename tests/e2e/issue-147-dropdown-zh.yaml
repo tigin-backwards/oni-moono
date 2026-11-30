@@ -1,0 +1,29 @@
+# Issue #147: the Graphics options' colour mode dropdown in the game's Simplified Chinese
+# (zh_klei), closed and open. It is a uGUI Dropdown whose caption and items are legacy Text
+# components (LegacyRuntime, "Arial"), which Klei's font swap leaves alone: their Chinese
+# glyphs come from the OS fonts Unity falls back to when the font's own lack them. Run on
+# Windows (scripts/e2e-windows/run.py), where the original draws them from the system's CJK
+# fonts; on Linux the original's default chain (FreeSans, DejaVu Sans, Liberation Sans) has
+# none, so both players leave them empty there.
+from: main-menu
+language: zh_klei
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "选项", under: "**/MainMenuButtons"}
+  # The options' buttons are named after their localized text.
+  - ui_wait: {path: "**/OptionsMenu/**/Buttons/图像Button", cond: exists, frames: 1200}
+  - click: {ui: "**/OptionsMenu/**/Buttons/图像Button"}
+  - ui_wait: {path: "**/GraphicsOptionsScreen", cond: stable}
+  - expect_ui:
+      "**/GraphicsOptionsScreen/**/ColorMode/Dropdown/Label": {text: "默认"}
+  - expect_state:
+      "ui:**/GraphicsOptionsScreen/**/ColorMode/Dropdown/Label::GetComponent<UnityEngine.UI.Text>.font.name": {save_as: font}
+      "ui:**/GraphicsOptionsScreen/**/ColorMode/Dropdown/Label::GetComponent<UnityEngine.UI.Text>.preferredWidth": "== original"
+  - shot: {name: closed, crop: "**/GraphicsOptionsScreen/Content"}
+  - click: {ui: "**/GraphicsOptionsScreen/**/ColorMode/Dropdown"}
+  - ui_wait: {path: "**/GraphicsOptionsScreen/**/ColorMode/Dropdown/Dropdown List", cond: stable, frames: 600}
+  - ui_dump: {name: open, root: "**/GraphicsOptionsScreen/**/ColorMode/Dropdown"}
+  - shot: {name: open, crop: "**/GraphicsOptionsScreen/Content"}

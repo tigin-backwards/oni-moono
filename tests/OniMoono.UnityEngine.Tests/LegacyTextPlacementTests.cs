@@ -229,6 +229,20 @@ namespace OniMoono.Tests
             Assert.Equal(chain, string.Join(",", families.Select(f => f.Family)));
         }
 
+        // On Windows every font's chain ends with the installed default families (issue #147:
+        // SimHei draws a Roboto Text's Han there); elsewhere nothing is appended.
+        [Theory]
+        [InlineData("SimHei,Malgun Gothic,Arial", "Arial", true, "SimHei,Malgun Gothic")]
+        [InlineData("Malgun Gothic,Arial", "", true, "Malgun Gothic")]
+        [InlineData("SimHei,Malgun Gothic", "SimHei", true, "Malgun Gothic")]
+        [InlineData("SimHei,Malgun Gothic", "", false, "")]
+        public void WindowsChainsEndWithTheDefaultFamilies(string installed, string present, bool windows, string tail)
+        {
+            var have = installed.Split(',');
+            var families = FontNative.DefaultChainTail(windows, present.Split(',', StringSplitOptions.RemoveEmptyEntries), f => Array.IndexOf(have, f) >= 0);
+            Assert.Equal(tail, string.Join(",", families));
+        }
+
         [Fact]
         public void LineMetricsAreWholePixels()
         {

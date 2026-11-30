@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using OniMoono.Assets.TypeTrees;
 using OniMoono.Engine.Assets;
 using OniMoono.Engine.Rendering;
@@ -168,10 +169,29 @@ namespace OniMoono.Engine.Text
         /// m_FontNames is installed (docs/cleanroom/ugui.md, "Legacy Text glyph placement").
         /// Measured on Linux only: FreeSans, then DejaVu Sans, then Liberation Sans; with none of
         /// them installed a glyph has no face. On Windows and macOS (unmeasured: Arial, the
-        /// built-in font's m_FontNames, is installed there, so the names are found first) no
-        /// default chain is known; the last resort there is the built-in Liberation Sans this
-        /// engine used before, so that text stays visible.
+        /// built-in font's m_FontNames, is installed there, so the names are found first) the
+        /// built-in Liberation Sans this engine used before comes next, so that text stays
+        /// visible; on Windows WindowsDefaultChain follows.
         static readonly string[] LinuxDefaultChain = { "FreeSans", "DejaVu Sans", "Liberation Sans" };
+
+        /// The installed families every dynamic font on Windows falls back to, glyph by glyph,
+        /// after its own faces and m_FallbackFonts (docs/cleanroom/ugui.md, "Legacy Text glyph
+        /// placement"). Measured for Simplified Chinese only (issue #147): a Roboto-Regular Text
+        /// (font data, no Han) draws "红色盲" from SimHei. The order past SimHei, and the
+        /// families for scripts SimHei lacks (Malgun Gothic for Hangul), are unmeasured.
+        static readonly string[] WindowsDefaultChain = { "SimHei", "Malgun Gothic" };
+
+        /// The default chain's families appended after a font's own links: on Windows the
+        /// installed ones of WindowsDefaultChain not already in the chain; elsewhere none (on
+        /// Linux OSFamilies puts its chain first, for fonts without data only).
+        internal static List<string> DefaultChainTail(bool windows, ICollection<string> present, Func<string, bool> installed)
+        {
+            var tail = new List<string>();
+            if (!windows) return tail;
+            foreach (var family in WindowsDefaultChain)
+                if (!present.Contains(family) && installed(family)) tail.Add(family);
+            return tail;
+        }
 
         /// Where this font's glyphs come from, in order; each glyph from the first link whose
         /// face (in the glyph's style) has it:
@@ -179,7 +199,8 @@ namespace OniMoono.Engine.Text
         /// - a font without data: the first of m_FontNames installed (exact name, as
         ///   Font.GetOSInstalledFontNames lists them), then the platform's default chain (measured
         ///   on Linux when no name is installed; after an installed name it is unmeasured), then
-        ///   its m_FallbackFonts' faces.
+        ///   its m_FallbackFonts' faces;
+        /// - either kind on Windows: then WindowsDefaultChain's installed families.
         List<GlyphChainLink> Chain
         {
             get
@@ -199,6 +220,8 @@ namespace OniMoono.Engine.Text
                     var fn = (FontNative)fallback.NativeOrThrow;
                     if (fn != this && fn.FaceData is { Length: > 0 } data) chain.Add(GlyphChainLink.FromData(this, data, fn.faceIndex));
                 }
+                foreach (var family in DefaultChainTail(OperatingSystem.IsWindows(), chain.Select(l => l.Family).ToList(), f => SystemFonts.TryFindStyled(f, 0, out _)))
+                    chain.Add(GlyphChainLink.FromFamily(this, family, 0));
                 return chain;
             }
         }
@@ -639,6 +662,9 @@ namespace OniMoono.Engine.Text
         public static GlyphChainLink FromData(FontNative owner, byte[] data, int faceIndex) => new(owner, data, faceIndex, null, 0);
 
         public static GlyphChainLink FromFamily(FontNative owner, string family, int baseStyle) => new(owner, null, 0, family, baseStyle);
+
+        /// The OS family this link draws from; null for a link made from font data.
+        public string Family => family;
 
         /// The face for a style (SystemFonts' bits) and the bits FreeType must synthesize on it;
         /// null when it cannot be opened.
