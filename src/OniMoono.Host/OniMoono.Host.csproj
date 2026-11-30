@@ -25,6 +25,13 @@
          hot code is optimised before the colony's first big pass (docs/research/tiered-compilation.md).
          A DOTNET_TC_CallCountingDelayMs in the environment still wins (TieringLine logs which). -->
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <!-- High memory load from 99% of physical memory, not .NET's 90%. From 90% on, a GC that
+         finds some gen2 garbage turns into a blocking compacting full collection (from 97% at
+         60 MB of it on an 8 GB PC); a colony's 3 GB of live data then pauses the game 1-2 s
+         each time here, longer where it pages, while the memory load stays where it was.
+         Below 90% nothing changes (docs/research/gc-modes.md, "High memory load").
+         A DOTNET_GCHighMemPercent in the environment still wins. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="99" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../OniMoono.UnityEngine/OniMoono.UnityEngine.csproj" />

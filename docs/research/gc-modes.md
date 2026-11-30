@@ -20,6 +20,9 @@ A later look at Fast's pauses in play found one large one, about a minute after 
 large colony, and moved it into the load: [gc-pauses.md](gc-pauses.md) (the `post-load-gc`
 tweak).
 
+A crash report from an 8 GB PC (2026-11-30) led to a third change: high memory load from 99%
+of physical memory, not 90% ([High memory load](#high-memory-load-2026-11-30), below).
+
 ## Facts checked first
 
 - `src/OniMoono.Host/OniMoono.Host.csproj` sets `ServerGarbageCollection`,
@@ -129,3 +132,50 @@ The project comment's "about 2 GB more memory" for Server GC (U57, before DATAS)
 0.8 GB in play on these colonies. If memory is to come down further, the levers are the live
 data (as compact-nav-links did: 2.1 GiB on soggy lab 2) and the load's peak, not the GC mode.
 To revisit: a real 16 GB laptop that pages on a large colony, measured with both modes.
+
+## High memory load (2026-11-30)
+
+**Change: `System.GC.HighMemoryPercent` 99 in the runtimeconfig** (.NET's default is 90).
+
+A crash report from an 8 GB PC (Workstation GC by the low-memory option, a 4-core PC, a cycle
+2,300 colony with 40 mods): five freezes of 6-14 s, about every two minutes in play, until
+Windows ended the game as not responding. Its memory line: 179 MB of RAM free, a 3.5 GB managed
+heap, 71 gen2 collections and 68.6 s of GC pause in 4 minutes, the last gen2 promoting 3.3 GB
+(nearly all of it live). A load's UnloadUnusedAssets collection took 11.4 s there.
+
+What .NET does at high memory load (gc.cpp, release/10.0):
+
+- From `GCHighMemPercent` (90) a GC that would be a gen1 is raised to a full collection once 10%
+  of the gen2 budget is used, and made blocking (no background GC) when the gen2 garbage
+  reaches `min(available RAM, 256 MB)`. From 97% that threshold is about 3% of RAM divided by
+  the processors (60 MB on an 8 GB, 4-thread PC), and the collection compacts.
+- A colony's live data does not shrink, so the memory load stays high and the next collection
+  is full and blocking too. Each walks and compacts the whole heap, paged-out parts included.
+- On Windows the finalizer thread also starts a collection while Windows signals low memory
+  (`LowMemoryResourceNotification`, about 64 MB available on 8 GB); that one is treated as
+  very high load whatever the setting. No runtime setting turns it off.
+
+Method: Linux, release build at cbf9d0f6 with the setting given by `DOTNET_GCHighMemPercent`,
+U60 764961, the report's save without its mods, both players on Mesa's llvmpipe, `--gc
+low-memory`, `exact` tweaks, 480 game seconds at speed 3. The player's systemd scope had
+`MemoryMax=8704M`, `MemoryHigh=8500M` and up to 4 GB of swap, so the kernel pages it out above
+8.5 GB and .NET reads a memory load of 96-97% (`DOTNET_GCHeapHardLimit` 16 GB, so that the
+cgroup's limit does not also set a heap limit). GC events from EventPipe; frames over 1 s from
+E2eDriver's stopwatch. Without a limit ours used about 12 GB here and the original 11.5 GB
+(textures in process on llvmpipe), so 8.5 GB is about 3.5 GB short for both.
+
+| Run (8.5 GB) | Blocking gen2 in play | Their pauses | GC pause in all | Frames over 1 s in play |
+|---|---|---|---|---|
+| ours, default (90) | 8 | 1.0-1.7 s each, 10 s in all | 21.6 s | 1.7, 1.2, 1.2 s; 14.1 s over 3 frames at the autosave |
+| ours, 99 | 0 (24 background gen2s) | - | 10.5 s | none; 11.4 s over 3 frames at the autosave |
+| ours, 99 from the runtimeconfig | 0 (29 background gen2s) | - | 9.3 s | none; 10.2 s over 3 frames at the autosave |
+| original | - | - | - | none; 14.6 s over 2 frames at the autosave |
+
+- The load's own `GC.Collect` calls (0.7-1 s each) are the same in both runs.
+- The autosave froze both players for 11-15 s under this limit: its writes and the pages it
+  touches, not collections (8.6-8.8 s of it was one frame's present). The original had used
+  all 4 GB of swap by then.
+- Memory over time: ours' working set settled within a minute of the load and grew only with
+  gen2's uncollected garbage (about 20 MB a minute) until a background gen2; the original's
+  stayed flat. No leak in either over these 8 minutes.
+- Below 90% the setting changes nothing: the GC reads the load only to choose these paths.
