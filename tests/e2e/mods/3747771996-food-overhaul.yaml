@@ -2,14 +2,14 @@
 #
 # What it does: after Db.Initialize it gives the game's foods new effects when eaten (speed,
 # reach, no CO2 breathed out, attribute boosts...; the game's Warm Touch and Good Eats are
-# replaced), each a timed Effect of its own, and adds favourite-food traits (FF_ plus a food):
-# a Duplicant eating its favourite gets a Personal Favorite effect with +3 in its interests.
+# replaced), each a timed Effect of its own, and adds favorite-food traits (FF_ plus a food):
+# a Duplicant eating its favorite gets a Personal Favorite effect with +3 in its interests.
 # Patches on OxygenBreather and the biped transition layer apply the no-CO2 and speed effects;
-# the Duplicant cards show the favourite food.
+# the Duplicant cards show the favorite food.
 # How a player reaches it: Duplicants eating; the trait on new Duplicants' cards.
 # What changes: what each meal does.
 #
-# The mod initialises (logged); the favourite-food traits and the foods' effects are as many
+# The mod initializes (logged); the favorite-food traits and the foods' effects are as many
 # as in the original; the colony plays on and eats.
 from: early-base
 mods: [3747771996]

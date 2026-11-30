@@ -18,7 +18,7 @@ steps:
   - click: {ui: "**/PriorityScreen/BasicButtonWrapper/BasicButtonContainer/Button_Basic", index: 6, double: true}
   - expect_state:
       "all:RationBox::[0].GetComponent<Prioritizable>.GetMasterPriority().priority_value": ["== 7", "== original"]
-  # The clicked button's colour fades for a moment (the Selectable tint): let it finish.
+  # The clicked button's color fades for a moment (the Selectable tint): let it finish.
   - run: {seconds: 1, speed: 1}
   - ui_dump: {name: priority, root: "**/DetailsScreen/UserMenuButtons/UserMenuScreen/PriorityScreen"}
   - key: {code: Escape}

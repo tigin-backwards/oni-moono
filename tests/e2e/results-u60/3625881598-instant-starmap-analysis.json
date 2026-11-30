@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "options turn it on outside sandbox. In the base-game colony the starmap opens; the first destination not yet analysed is picked and its Analyze button clicked: it is analysed",
+ "note": "options turn it on outside sandbox. In the base-game colony the starmap opens; the first destination not yet analyzed is picked and its Analyze button clicked: it is analyzed",
  "updated": "2026-11-01",
  "commit": "0d4c98fc",
  "mod_dlls": {

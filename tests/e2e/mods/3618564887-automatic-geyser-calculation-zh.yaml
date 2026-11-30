@@ -3,14 +3,14 @@
 # What it does: as Automatic Geyser Calculation (2631833478), in Chinese: a geyser's
 # descriptors (its info panel and tooltips) gain a 流量信息 (flow information) section computed
 # from its configuration: the average active flow and the buffer an eruption needs, then, once
-# the geyser has been analysed, the total average flow and the dormancy buffer (（需分析）,
+# the geyser has been analyzed, the total average flow and the dormancy buffer (（需分析）,
 # requires analysis, until then), and heating or cooling figures against a steam turbine's or a
 # room's temperature (a postfix on Geyser.GetDescriptors).
 # How a player reaches it: select a geyser.
 # What changes: more lines in the geyser's status panel.
 #
 # setup places a cool steam vent in the dug-out corridor west of the printing pod; nobody in
-# early-base can analyse it, so the unanalysed lines are checked. The flow figures follow the
+# early-base can analyze it, so the unanalyzed lines are checked. The flow figures follow the
 # vent's random configuration: they are masked in the dump.
 from: early-base
 mods: [3618564887]

@@ -127,7 +127,7 @@ def main():
             a = data["data"]["attributes"]
             s = a.get("last_analysis_stats", {})
             if not a.get("last_analysis_results"):
-                rows[rel] = (sha, "", "", "known, not analysed yet")
+                rows[rel] = (sha, "", "", "known, not analyzed yet")
                 continue
             rows[rel] = (sha, s.get("malicious", 0), s.get("suspicious", 0), hits(a.get("last_analysis_results", {})) or "clean")
         elif status == 404:

@@ -34,7 +34,7 @@ namespace OniMoono.Engine.Playables
     /// sees it as a seek).
     /// At the asset's duration the wrap mode applies: Loop wraps the time, Hold keeps it at the
     /// duration and keeps evaluating, None stops the director (graph destroyed, `stopped`).
-    /// Pause stops the graph (behaviours get OnBehaviourPause and OnGraphStop) and keeps the
+    /// Pause stops the graph (behaviors get OnBehaviourPause and OnGraphStop) and keeps the
     /// time; Stop destroys the graph and resets the time to initialTime.
     internal sealed class PlayableDirectorNative : BehaviourNative
     {

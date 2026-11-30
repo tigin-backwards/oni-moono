@@ -9,7 +9,7 @@ namespace TimelapseProbeTestMod
     /// .RenderForTimelapser): what its base camera's render saw (the build grid on or off,
     /// `_WsToCs`, the light buffer camera's aspect), and, read back from the render texture, the
     /// image's stripes: the columns the screen's frame maps left of the grid (x < 0), where the
-    /// game's build grid draws its full colour in a stripe a column. Logs a line a capture:
+    /// game's build grid draws its full color in a stripe a column. Logs a line a capture:
     /// `TimelapseProbe: ...`.
     public sealed class Mod : UserMod2
     {
@@ -30,7 +30,7 @@ namespace TimelapseProbeTestMod
         /// and the texture's.
         public static bool GridOn;
         public static float LeftCellX, LightAspect, TextureAspect;
-        /// The last capture's frame: its centre's x, orthographic size and the screen's aspect.
+        /// The last capture's frame: its center's x, orthographic size and the screen's aspect.
         public static float CentreX, Ortho, ScreenAspect;
         /// In the last capture's image: how many columns the screen's frame maps left of the grid
         /// (the band; 0 when it maps none), the mean brightness step from a column to the next
@@ -80,7 +80,7 @@ namespace TimelapseProbeTestMod
                 + $"(texture {TextureAspect:F3}), band {BandColumns} columns, stripes {BandStripes:F2}, lift {BandLift:F1}");
         }
 
-        /// The band: columns u whose x in the screen's frame, centre + (u - 0.5) * 2 * ortho *
+        /// The band: columns u whose x in the screen's frame, center + (u - 0.5) * 2 * ortho *
         /// screen aspect, is below 0.
         static void Measure(Color32[] pixels, int width, int height)
         {

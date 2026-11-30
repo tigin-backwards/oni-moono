@@ -244,7 +244,7 @@ namespace OniMoono.Desktop.D3d11
         static readonly (float R, float G, float B) Track = (0.20f, 0.18f, 0.27f), Fill = (0.83f, 0.35f, 0.55f);
 
         /// The track one pixel around the bar, the whole filled columns from fx0 to fx1, and the
-        /// part-covered columns at both ends blended between the two colours (VkLoadAnimation's).
+        /// part-covered columns at both ends blended between the two colors (VkLoadAnimation's).
         internal static void BarRects(int x, int y, int barWidth, int barHeight, double fx0, double fx1, List<SplashRain.BarRect> rects)
         {
             rects.Add(new SplashRain.BarRect(x - 1, y - 1, barWidth + 2, barHeight + 2, Track.R, Track.G, Track.B));

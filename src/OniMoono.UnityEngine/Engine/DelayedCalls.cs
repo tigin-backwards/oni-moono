@@ -8,8 +8,8 @@ namespace OniMoono.Engine
     /// measure.txt): a call is due when the scaled game time reaches it; due calls run after
     /// Update, before coroutines resume, and again after LateUpdate (one made in between, such as
     /// a delay of zero from a coroutine, runs then, in the same frame). They run whether the
-    /// behaviour is enabled and its GameObject active or not, until it is destroyed or the call
-    /// cancelled. A repeating call is due again its rate after its last due time. A method of that
+    /// behavior is enabled and its GameObject active or not, until it is destroyed or the call
+    /// canceled. A repeating call is due again its rate after its last due time. A method of that
     /// name that cannot be found is skipped without a message.
     internal static class DelayedCalls
     {

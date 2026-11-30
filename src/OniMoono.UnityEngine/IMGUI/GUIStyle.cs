@@ -3,7 +3,7 @@ using OniMoono.Engine.IMGUI;
 
 namespace UnityEngine
 {
-    /// How an IMGUI control looks: backgrounds and text colours per state, the nine-slice
+    /// How an IMGUI control looks: backgrounds and text colors per state, the nine-slice
     /// border, margins, padding, overflow, font and text settings, and fixed sizes.
     public sealed partial class GUIStyle
     {

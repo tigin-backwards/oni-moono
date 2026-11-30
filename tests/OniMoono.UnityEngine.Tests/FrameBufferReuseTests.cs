@@ -52,7 +52,7 @@ namespace OniMoono.Tests
 
         /// GetTemporary looks its pool up with a description it keeps: a released texture of the
         /// same description is given again, another description makes a texture of its own with
-        /// that description. (Linear read/write: the default reads the project's colour space,
+        /// that description. (Linear read/write: the default reads the project's color space,
         /// which needs the game's data.)
         [Fact]
         public void TemporariesAreFoundAndMadeAsBefore()
@@ -77,7 +77,7 @@ namespace OniMoono.Tests
         [Fact]
         public void ATexturesTargetArrayIsItsOwnAndHoldsItAlone()
         {
-            // A native alone: a constructed texture reads the project's colour space (game data).
+            // A native alone: a constructed texture reads the project's color space (game data).
             var native = new RenderTextureNative { Width = 8, Height = 8 };
             var a = RenderTargetBinding.Of(native);
             var b = RenderTargetBinding.Of(native);

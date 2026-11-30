@@ -84,7 +84,7 @@ namespace OniMoono.Engine.Text
                 skyline[j] = s;
                 break;
             }
-            // Merge neighbours at the same height.
+            // Merge neighbors at the same height.
             for (int j = 0; j + 1 < skyline.Count;)
             {
                 if (skyline[j].Y == skyline[j + 1].Y)

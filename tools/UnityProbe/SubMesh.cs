@@ -2,7 +2,7 @@
 // TextMeshProUGUI makes for characters from a fallback font. For each step it logs every
 // sub-mesh's raycastTarget, maskable, activity, components, rect (anchors, pivot, size, rect),
 // mesh vertex count, depth and layout values, and what EventSystem.RaycastAll hits at the text's
-// centre, at the fallback glyph and at a corner of the rect away from the glyphs. The steps:
+// center, at the fallback glyph and at a corner of the rect away from the glyphs. The steps:
 // the parent's raycastTarget left on, set off before the text, set off and on again after the
 // sub-mesh exists; the sub-mesh's own raycastTarget set on; the text changed so no fallback
 // glyph remains and back; the parent's rect resized and re-pivoted; the parent disabled and
@@ -89,7 +89,7 @@ namespace SemanticsProbe
         static IEnumerator Do(System.Action a) { a(); yield break; }
         static IEnumerator Seq(System.Action a, System.Action b) { a(); yield return null; b(); }
 
-        // Whether a raycast at the graphic's rect centre reaches that graphic.
+        // Whether a raycast at the graphic's rect center reaches that graphic.
         static bool IsHit(Graphic g)
         {
             var es = UnityEngine.EventSystems.EventSystem.current;
@@ -348,7 +348,7 @@ namespace SemanticsProbe
             }
 
             // Raycast registration of fresh sub-meshes: each step on a new text, then whether the
-            // sub-mesh is hit at its rect's centre.
+            // sub-mesh is hit at its rect's center.
             {
                 var font = fonts.FirstOrDefault(f => f.name == "GRAYSTROKE REGULAR SDF");
                 var steps = new (string, Func<TextMeshProUGUI, TMP_SubMeshUI, IEnumerator>)[]

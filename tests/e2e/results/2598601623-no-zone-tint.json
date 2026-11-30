@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the biomes' zone colours are a neutral grey but space's; the world shot matches",
+ "note": "the biomes' zone colors are a neutral gray but space's; the world shot matches",
  "updated": "2026-10-26",
  "commit": "123c4c42",
  "mod_dlls": {

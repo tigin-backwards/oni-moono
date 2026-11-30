@@ -1,17 +1,17 @@
 # Geyser Cracking (Song of the Moo Update) (2874440740), classes P, O.
 #
 # What it does: every geyser gets a Crackable workable and a 100 kg storage (a prefix on
-# StateMachineComponent<Geyser.StatesInstance>.OnCmpEnable). Once the geyser is analysed, the
+# StateMachineComponent<Geyser.StatesInstance>.OnCmpEnable). Once the geyser is analyzed, the
 # mod asks for 100 kg of sulfur (KgPerCrack) delivered to it, and its user menu gets "Start
 # Cracking": a researcher then works the geyser for 120 s, and each crack raises its output
 # by 15 to 30 % of its type's maximum (MinPerCrack, MaxPerCrack), up to 400 % (MaxCracking).
 # In instant build mode the button cracks at once. Its effect line says how far it has come.
-# How a player reaches it: an analysed geyser's user menu (Start Cracking, Cancel Cracking).
+# How a player reaches it: an analyzed geyser's user menu (Start Cracking, Cancel Cracking).
 # What changes: the geyser's emission rate.
 #
 # The Liquid Sulfur Geyser west of the base is still buried in early-base; setup makes it
 # selectable (as uncovering it does) and turns on instant build mode (the debug toggle). The
-# geyser is analysed with its side screen button; then its Start Cracking button raises its
+# geyser is analyzed with its side screen button; then its Start Cracking button raises its
 # rate at once.
 from: early-base
 mods: [2874440740]

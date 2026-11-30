@@ -2,7 +2,7 @@
 #
 # What it does: storage bins, ration boxes, refrigerators, smart storage, critter feeders and
 # conveyor loaders get an "Enable Hysteresis" button in their user menu. Enabled, a second
-# capacity side screen (a clone of the game's, labelled Min) appears: once the storage has been
+# capacity side screen (a clone of the game's, labeled Min) appears: once the storage has been
 # filled, it asks for no more deliveries until its contents fall to that minimum (a prefix on
 # FilteredStorage.OnFilterChanged decides when the fetch errand is made).
 # How a player reaches it: select a storage building; its user menu button; the Min field or

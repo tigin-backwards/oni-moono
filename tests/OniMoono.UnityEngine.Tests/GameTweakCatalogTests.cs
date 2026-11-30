@@ -53,7 +53,7 @@ namespace OniMoono.Tests
             Assert.Same(GameTweakNames.ChangesGameplay, GameTweakNames.Groups[^2]);
             Assert.Equal(new[] { "CHANGES_GAMEPLAY", "BUG_FIXES" }, GameTweakNames.Groups.Where(g => g.ChangesGameplay).Select(g => g.Key));
             Assert.Equal(new[] { "brain-rate", "critter-needs-first", "direct-rail-bridges", "fetch-by-cell", "fix-load-screen-clicks", "fix-old-colony-memory", "fix-sound-piles", "fix-table-scroll", "fix-timelapse-snapshots", "instant-reachability", "lazy-table-refresh", "low-fps-timing", "off-screen-conveyors", "off-world-fallers", "partitioner-slot-quarantine", "path-probe-repair", "sim-step-pace" }, GameTweakNames.ChangingBehaviour.Order());
-            // path-probe-repair, instant-reachability, fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll, partitioner-slot-quarantine and fix-old-colony-memory change behaviour
+            // path-probe-repair, instant-reachability, fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll, partitioner-slot-quarantine and fix-old-colony-memory change behavior
             // (out of `exact`, in the Changes gameplay and Bug fixes groups) but are on by default
             // (the player's choice); the others are off.
             Assert.Equal(GameTweakNames.ChangingBehaviour.Where(n => n is not ("path-probe-repair" or "instant-reachability" or "fix-load-screen-clicks" or "fix-sound-piles" or "fix-timelapse-snapshots" or "fix-table-scroll" or "lazy-table-refresh" or "direct-rail-bridges" or "partitioner-slot-quarantine" or "fix-old-colony-memory")).Order(),

@@ -4,7 +4,7 @@
 # attaches an "AttributeXpBars" widget) it shows a progress bar, with icon, name and level,
 # for each attribute the Duplicant is training while it works (a postfix on
 # AttributeLevels.AddExperience), lingering 2.5 s after the last gain; PLib options choose the
-# attributes, the style, size, colours (presets) and aliases, with a live preview in the
+# attributes, the style, size, colors (presets) and aliases, with a live preview in the
 # options dialog.
 # How a player reaches it: Duplicants at work; the Mods screen's options.
 # What changes: XP progress shown in the world.

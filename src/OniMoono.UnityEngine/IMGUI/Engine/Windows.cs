@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace OniMoono.Engine.IMGUI
 {
-    /// A window a behaviour's OnGUI declared with GUI.Window or GUILayout.Window. It keeps the
-    /// state in effect at the call (skin, colours, enabled, matrix), its own control IDs and
+    /// A window a behavior's OnGUI declared with GUI.Window or GUILayout.Window. It keeps the
+    /// state in effect at the call (skin, colors, enabled, matrix), its own control IDs and
     /// GUILayout entries, and its rect, which DragWindow moves.
     internal sealed class WindowRecord
     {
@@ -15,7 +15,7 @@ namespace OniMoono.Engine.IMGUI
         public Rect Rect;
         /// DragWindow moved it since the last GUI.Window call returned its rect.
         public bool Moved;
-        /// Its behaviour called GUI.Window for it in the current declaration pass.
+        /// Its behavior called GUI.Window for it in the current declaration pass.
         public bool Touched;
         public GUI.WindowFunction Function;
         public GUIContent Title = new();
@@ -46,10 +46,10 @@ namespace OniMoono.Engine.IMGUI
         public bool Contains(Vector2 screen) => Rect.Contains(Matrix.isIdentity ? screen : (Vector2)Matrix.inverse.MultiplyPoint3x4(screen));
     }
 
-    /// GUI.Window and the window functions, and the stacking of the windows of every behaviour
+    /// GUI.Window and the window functions, and the stacking of the windows of every behavior
     /// ("GUILayout, measured", part 4).
     ///
-    /// The windows of all behaviours form one stack. A window declared in a Layout pass that
+    /// The windows of all behaviors form one stack. A window declared in a Layout pass that
     /// it was not declared in the pass before goes in front of all the others; several new
     /// together go in front in the order they were declared, the first declared frontmost. A
     /// window not declared during a Layout pass is gone. A press on a window brings it to the
@@ -94,7 +94,7 @@ namespace OniMoono.Engine.IMGUI
             return null;
         }
 
-        /// The calling behaviour's window of that ID, else any window of that ID.
+        /// The calling behavior's window of that ID, else any window of that ID.
         static WindowRecord FindForCall(GUIParticipant p, int id)
         {
             var w = p != null ? Find(p, id) : null;
@@ -104,7 +104,7 @@ namespace OniMoono.Engine.IMGUI
             return null;
         }
 
-        /// Before the behaviours' Layout calls: their windows are untouched, nothing is new.
+        /// Before the behaviors' Layout calls: their windows are untouched, nothing is new.
         public static void BeginDeclarations()
         {
             foreach (var w in stack)
@@ -112,7 +112,7 @@ namespace OniMoono.Engine.IMGUI
             added.Clear();
         }
 
-        /// After the behaviours' Layout calls: the windows not declared are gone, the new ones
+        /// After the behaviors' Layout calls: the windows not declared are gone, the new ones
         /// go in front, then the BringWindowToFront/Back calls since the last pass apply.
         public static void EndDeclarations()
         {
@@ -164,7 +164,7 @@ namespace OniMoono.Engine.IMGUI
             if (Focused == w) Focused = null;
         }
 
-        /// A behaviour's windows go with it.
+        /// A behavior's windows go with it.
         public static void Release(GUIParticipant p)
         {
             for (int i = stack.Count - 1; i >= 0; i--)

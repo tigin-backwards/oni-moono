@@ -7,7 +7,7 @@ namespace OniMoono.Host
     /// Tiered compilation's call-counting delay, for the log. OniMoono.Host.csproj sets the
     /// runtimeconfig knob System.Runtime.TieredCompilation.CallCountingDelayMs to 0 (decimal):
     /// methods tier up from their 30th call at once, not after the JIT has been idle for 100 ms,
-    /// so a load's hot code is optimised before the colony's first big pass
+    /// so a load's hot code is optimized before the colony's first big pass
     /// (docs/research/tiered-compilation.md). The runtime reads DOTNET_TC_CallCountingDelayMs
     /// (or COMPlus_TC_CallCountingDelayMs) first, as hexadecimal, so a user's variable wins
     /// (CoreCLR's Configuration::GetKnobDWORDValue).

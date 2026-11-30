@@ -2,7 +2,7 @@
 #
 # What it does: sandbox mode can be switched off again. The game's "Enable sandbox tools"
 # check box in the game options asks for confirmation, then turns sandbox on for good and
-# greys itself out; with the mod (a prefix on GameOptionsScreen.OnUnlockSandboxMode, a
+# grays itself out; with the mod (a prefix on GameOptionsScreen.OnUnlockSandboxMode, a
 # postfix on SetSandboxModeActive) each click toggles sandbox at once and the check box stays
 # usable. Saving also drops the "debug was used" mark from the save (Game.Save).
 # How a player reaches it: the pause menu, Options, Game, the sandbox check box.

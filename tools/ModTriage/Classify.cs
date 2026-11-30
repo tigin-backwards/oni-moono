@@ -198,7 +198,7 @@ public static class Classifier
                 else if (mapped == "S" && !touchesUi && p.Method is { } m && LifecycleMethods.Contains(m)) counted = "P";
                 t.Patches.Add(new ClassifiedPatch(p.Type, p.Method, counted, counted == mapped ? null : mapped, p.Source, p.By, p.Helper));
                 if (!p.Helper && counted != "P") t.Class(counted, "patches " + p.Display);
-                // Changing a game screen's behaviour or layout is UI to verify too.
+                // Changing a game screen's behavior or layout is UI to verify too.
                 if (!p.Helper && counted == "S") t.Flag("touches_ui", "patches a game screen: " + p.Display);
             }
 

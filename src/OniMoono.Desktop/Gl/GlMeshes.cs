@@ -17,12 +17,12 @@ namespace OniMoono.Desktop.Gl
     }
 
     /// The vertex channels a mesh provides: components per channel (0: absent; negative: UVs
-    /// stored as Vector4 whatever their dimension) and whether colours are bytes. Replaced, not
+    /// stored as Vector4 whatever their dimension) and whether colors are bytes. Replaced, not
     /// changed, when a mesh's channels change; vertex arrays are built per layout.
     internal sealed class MeshLayout
     {
         public readonly int[] Components = new int[(int)Channel.Count];
-        /// Colours given as Color32 are unsigned bytes, normalized by the shader input.
+        /// Colors given as Color32 are unsigned bytes, normalized by the shader input.
         public bool ByteColors;
 
         public bool SameAs(MeshLayout o) => o != null && ByteColors == o.ByteColors && Components.AsSpan().SequenceEqual(o.Components);

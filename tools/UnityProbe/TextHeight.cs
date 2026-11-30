@@ -94,7 +94,7 @@ namespace SemanticsProbe
         IEnumerator Measure(Transform canvas, TMP_FontAsset font, float size)
         {
             // The 400 x 60 rect's top at y 30 (pivot 0.5), at 0 (pivot 1) and at 22.2 (pivot 0.63),
-            // the last two labelled "@1" and "@0.63".
+            // the last two labeled "@1" and "@0.63".
             foreach (var (wrap, py) in new[] { (false, 0.5f), (true, 0.5f), (false, 1f), (false, 0.63f) })
                 foreach (var text in Texts)
                 {

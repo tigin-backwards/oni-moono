@@ -41,7 +41,7 @@ namespace OniMoono.Tests
         [Fact]
         public void Dxt1BlockDecodes()
         {
-            // color0 = pure red (0xF800) > color1 = pure blue (0x001F): four-colour mode.
+            // color0 = pure red (0xF800) > color1 = pure blue (0x001F): four-color mode.
             // Texel indices (2 bits each, row-major from the low bits): 0, 1, 2, 3, then zeros.
             byte[] block = [0x00, 0xF8, 0x1F, 0x00, 0b11_10_01_00, 0, 0, 0];
             Assert.Equal(new Color(1f, 0f, 0f, 1f), TextureFormats.Decode(TextureFormat.DXT1, block, 4, 0, 0));
@@ -121,7 +121,7 @@ namespace OniMoono.Tests
             Assert.Empty(mesh.colors32);
             mesh.colors32 = [new Color32(1, 2, 3, 4), new Color32(5, 6, 7, 8), new Color32(9, 10, 11, 12)];
             Assert.Equal(new Color32(5, 6, 7, 8), mesh.colors32[1]);
-            // Colours given in bytes read back as floats too, and float colours as bytes.
+            // Colors given in bytes read back as floats too, and float colors as bytes.
             Assert.Equal((Color)new Color32(9, 10, 11, 12), mesh.colors[2]);
             mesh.colors = [Color.red, Color.green, Color.blue];
             Assert.Equal(new Color32(0, 0, 255, 255), mesh.colors32[2]);

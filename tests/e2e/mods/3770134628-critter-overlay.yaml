@@ -2,7 +2,7 @@
 # (3765355897), on the same overlay kit.
 #
 # What it does: a "Critters" overlay with its own toolbar button and a hotkey (a PLib action):
-# every critter on the active asteroid is highlighted, coloured by species, and the legend
+# every critter on the active asteroid is highlighted, colored by species, and the legend
 # lists them by type (a click on a row cycles the camera through them), with Wild,
 # Domesticated and Eggs filters.
 # How a player reaches it: the overlay toolbar's Critters button.

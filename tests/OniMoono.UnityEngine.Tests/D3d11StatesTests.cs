@@ -90,7 +90,7 @@ namespace OniMoono.Tests
             // One One with alpha op Max (Unity BlendOp 4).
             var max = D3d11States.BlendDesc(new ResolvedState { Src = 1, Dst = 1, SrcA = 1, DstA = 1, OpA = 4, Mask = 15 }).RenderTarget[0];
             Assert.Equal(D3D11_BLEND_OP.D3D11_BLEND_OP_MAX, max.BlendOpAlpha);
-            // One Zero (off) and the colour mask: RGB (Unity 14) is 0x7.
+            // One Zero (off) and the color mask: RGB (Unity 14) is 0x7.
             var off = D3d11States.BlendDesc(new ResolvedState { Src = 1, Dst = 0, SrcA = 1, DstA = 0, Mask = 14 }).RenderTarget[0];
             Assert.Equal((0, (byte)0x7), (off.BlendEnable, off.RenderTargetWriteMask));
         }

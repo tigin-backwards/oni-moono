@@ -230,7 +230,7 @@ namespace OniMoono.Engine
             EdgeRadius = data.Float("m_EdgeRadius");
         }
 
-        /// The box's centre under the transform, and its half size through the absolute
+        /// The box's center under the transform, and its half size through the absolute
         /// rotation and scale (plus the edge radius).
         public override Bounds WorldBounds(Matrix4x4 m)
         {

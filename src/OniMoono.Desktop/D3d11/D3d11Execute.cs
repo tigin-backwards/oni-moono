@@ -137,15 +137,15 @@ namespace OniMoono.Desktop.D3d11
                         height = Math.Min(height, Math.Max(1, c.Height >> level));
                     }
                 hasDepth = hasStencil = false;
-                // A depth view goes with colour views "of the same dimensions" (Direct3D 11.3
+                // A depth view goes with color views "of the same dimensions" (Direct3D 11.3
                 // Functional Specification §5.3.6.2, §17.16): a depth surface of another size
-                // than the colour views (a level above 0 of a texture with depth: the engine never
+                // than the color views (a level above 0 of a texture with depth: the engine never
                 // asks for one, RenderTargetBinding's callers pass 0, and the OpenGL and Vulkan
                 // devices render level 0) is left unbound, and logged once.
                 if (depthTexture?.Dsv != null && targetCount > 0 && width != int.MaxValue && (depthTexture.Width != width || depthTexture.Height != height))
                 {
                     if (depthSizeReported.Add((depthTexture.Width, depthTexture.Height, width, height)))
-                        EngineLog.Engine($"d3d11: a {depthTexture.Width}x{depthTexture.Height} depth surface with {width}x{height} colour targets (level {t.Level}): drawn without depth");
+                        EngineLog.Engine($"d3d11: a {depthTexture.Width}x{depthTexture.Height} depth surface with {width}x{height} color targets (level {t.Level}): drawn without depth");
                 }
                 else if (depthTexture?.Dsv != null)
                 {
@@ -397,7 +397,7 @@ namespace OniMoono.Desktop.D3d11
         };
 
         /// A channel's input format and stride as the mesh stores it (VkPipelines.ChannelFormat):
-        /// byte colours as R8G8B8A8_UNORM, floats by their count, UVs kept as Vector4 16 bytes apart.
+        /// byte colors as R8G8B8A8_UNORM, floats by their count, UVs kept as Vector4 16 bytes apart.
         static (DXGI_FORMAT Format, int Stride) ChannelFormat(MeshLayout layout, int c)
         {
             if (c == (int)Channel.Color && layout.ByteColors) return (DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM, 4);
@@ -413,7 +413,7 @@ namespace OniMoono.Desktop.D3d11
         }
 
         /// The constant an input no channel feeds reads, as OpenGL's constant attributes
-        /// (VkDevice.ConstantOffset): white colour, position (0, 0, 0, 1), zero normal, tangent
+        /// (VkDevice.ConstantOffset): white color, position (0, 0, 0, 1), zero normal, tangent
         /// and texture coordinates; inputs no channel names (0, 0, 0, 1), as integers for an
         /// integer input. Offsets into the constants buffer (CreateShared).
         static int ConstantOffset(int channel, D3D_REGISTER_COMPONENT_TYPE componentType)
@@ -456,7 +456,7 @@ namespace OniMoono.Desktop.D3d11
         /// else, when the program reads the element, a constant (the original binds a channel a
         /// program reads but the mesh lacks from its slot 1, COLOR0 R8G8B8A8_UNORM at offset 4,
         /// d3d11-captures.md §3, not from the vertex's own bytes: Klei/DLC4/DemoliorBackground
-        /// reads COLOR0 of a mesh without colours, and drew black reading the position's first
+        /// reads COLOR0 of a mesh without colors, and drew black reading the position's first
         /// byte, j0009887; with the constant it matches the original, j0009885); else, when the
         /// mesh has positions, the original's R8_UNORM filler at slot 0, offset 0; else nothing.
         internal static ElementSource SourceOf(bool fed, bool read, bool slot0)

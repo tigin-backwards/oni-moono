@@ -12,7 +12,7 @@ namespace OniMoono.Desktop.Gl
     /// A render texture read back without waiting (AsyncGPUReadback): glReadPixels into a pixel
     /// buffer and a fence after it, on the GL thread with the frame's other work; once a frame
     /// (Poll) the GL thread looks at the fence, and when the GPU has passed it maps the buffer.
-    /// An 8-bit colour target read as RGBA32 is read as bytes, and the mapping is the request's
+    /// An 8-bit color target read as RGBA32 is read as bytes, and the mapping is the request's
     /// data; past BandBytes it is first copied on the GPU and the copy read a band a frame. Any
     /// other read is read as floats, as ReadPixels reads it, and converted on a pool thread.
     /// Nothing here makes the main thread wait, but Wait.
@@ -38,11 +38,11 @@ namespace OniMoono.Desktop.Gl
         Task conversion;
         byte* converted;
 
-        /// Whether a read-back of `source` as `format` goes as bytes: an 8-bit colour target
+        /// Whether a read-back of `source` as `format` goes as bytes: an 8-bit color target
         /// (GL_RGBA8, as GlTextures makes them) read as RGBA32, whose bytes are the texels.
         public static bool ReadsBytes(RenderTextureNative source, TextureFormat format) => format == TextureFormat.RGBA32 && EightBit(source);
 
-        /// An 8-bit RGBA colour target (GL_RGBA8 for each of these formats): read as bytes, its
+        /// An 8-bit RGBA color target (GL_RGBA8 for each of these formats): read as bytes, its
         /// texels are what reading them as floats and rounding gives.
         public static bool EightBit(RenderTextureNative source)
             => source.ColorFormat is UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm or UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB

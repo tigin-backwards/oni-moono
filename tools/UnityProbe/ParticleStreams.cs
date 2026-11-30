@@ -7,7 +7,7 @@
 //   with each stream set the mods' renderers use (and one whose 4-component stream starts at a
 //   register's z), with the mesh's vertex attributes and the first vertices' values;
 // - customdata: the custom data module's values (vector curves, random between constants, a
-//   colour) at given ages, and with the module off;
+//   color) at given ages, and with the module off;
 // - flip: billboard and stretched quads under renderer.flip;
 // - mesh: mesh particles (a known four-vertex mesh) under each alignment, with rotation, 3D
 //   rotation, 3D size and a pivot, and the mesh's own UV2 and tangents through custom streams.

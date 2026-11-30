@@ -140,7 +140,7 @@ void load_api()
     api.dwm_set = dwm ? (dwm_set_fn)GetProcAddress(dwm, "DwmSetWindowAttribute") : nullptr;
 }
 
-/* ---- colours -------------------------------------------------------------------------------- */
+/* ---- colors -------------------------------------------------------------------------------- */
 
 D2D1_COLOR_F color(cw_color c)
 {
@@ -158,7 +158,7 @@ COLORREF to_colorref(cw_color c)
     return RGB((BYTE)lroundf(c.r * 255), (BYTE)lroundf(c.g * 255), (BYTE)lroundf(c.b * 255));
 }
 
-/* The site's palette (cw_palette_for); in high-contrast mode the system's colours. */
+/* The site's palette (cw_palette_for); in high-contrast mode the system's colors. */
 cw_palette palette_for(bool dark, bool contrast)
 {
     if (!contrast) return cw_palette_for(dark);
@@ -171,7 +171,7 @@ cw_palette palette_for(bool dark, bool contrast)
     p.prifg = from_colorref(GetSysColor(COLOR_HIGHLIGHTTEXT));
     p.hover = from_colorref(GetSysColor(COLOR_HOTLIGHT));
     p.ring = p.pri;
-    /* "dark" for the caption: a dark window colour */
+    /* "dark" for the caption: a dark window color */
     p.dark = (p.bg.r + p.bg.g + p.bg.b) < 1.5f;
     return p;
 }
@@ -519,7 +519,7 @@ namespace {
 /* ---- the canvas: crash_window.c's drawing through Direct2D ---------------------------------- */
 
 /* A text laid out as CSS lays out `line-height`: lines `line_height` px apart, the font's ascent
- * and descent centred in each. */
+ * and descent centered in each. */
 cw_text *c_make_text(void *, const char *utf8, int font, float width, float line_height, int wrap)
 {
     IDWriteTextFormat *format = g.formats[font];
@@ -636,7 +636,7 @@ void c_icon(void *, float x, float y, int size)
 }
 
 /* The window's picture (resource 105, a PNG with alpha): scaled by WIC (Fant) to fit the box,
- * centred. */
+ * centered. */
 void c_picture(void *, cw_box b)
 {
     const void *data;
@@ -730,7 +730,7 @@ SIZE window_size(UINT dpi)
     return s;
 }
 
-/* The title bar: dark or light as the window, in the palette's caption colour on Windows 11. */
+/* The title bar: dark or light as the window, in the palette's caption color on Windows 11. */
 void apply_caption()
 {
     if (!api.dwm_set || !g.hwnd) return;
@@ -893,7 +893,7 @@ void place_children()
     {
         SendMessageW(g.child[C_NOTE], WM_SETFONT, (WPARAM)g.note_font, FALSE);
         SendMessageW(g.child[C_NOTE], EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
-        /* the text where the drawn placeholder is: centred in CSS's 19.5-DIP lines */
+        /* the text where the drawn placeholder is: centered in CSS's 19.5-DIP lines */
         HDC dc = GetDC(g.child[C_NOTE]);
         HGDIOBJ old = SelectObject(dc, g.note_font);
         TEXTMETRICW tm;
@@ -1001,7 +1001,7 @@ ControlState control_state;
 
 /* The error line and the details are read-only rich edit controls over their drawn text, so they
  * can be selected, copied and read by screen readers (rich edit also finds a font for characters
- * the font lacks). Their font, colours and line spacing are the drawn text's; rich edit puts the
+ * the font lacks). Their font, colors and line spacing are the drawn text's; rich edit puts the
  * extra space of exact line spacing above the text, so the control sits that much higher. */
 void style_field(HWND h, HFONT font, cw_color fg, cw_color bg, float line)
 {

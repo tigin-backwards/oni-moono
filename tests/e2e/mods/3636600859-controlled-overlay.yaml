@@ -1,14 +1,14 @@
 # Controlled Overlay (3636600859), classes P, S.
 #
 # What it does: a postfix on TemperatureOverlayThresholdAdjustmentWidget.OnSpawn replaces the
-# Temperature Overlay's range centre label with a TMP input field (80x24, 8 digits): typing a
+# Temperature Overlay's range center label with a TMP input field (80x24, 8 digits): typing a
 # temperature (in the player's unit) and leaving the field moves the adjustable range's
-# scrollbar to centre on it (clamped to 100..800 K); dragging the scrollbar updates the field.
+# scrollbar to center on it (clamped to 100..800 K); dragging the scrollbar updates the field.
 # How a player reaches it: the Temperature Overlay's legend, its adjustable range.
 # What changes: the overlay's range is set by typing a value.
 #
 # The Temperature Overlay is opened in its Relative Temperature mode; the field shows the range
-# centre (the legend is dumped and shot). Typing 5 and Enter
+# center (the legend is dumped and shot). Typing 5 and Enter
 # moves the scrollbar to (278.15 K - 100 K) / 700 K.
 from: early-base
 mods: [3636600859]

@@ -62,7 +62,7 @@ namespace OniMoono.Tests.UGui
             Assert.Equal(134f, group.preferredWidth);
             Assert.Equal(-150f + 10f + 83f, Left(c[0]), 3);
             Assert.Equal(Left(c[0]) + 54f, Left(c[1]), 3);
-            // Across: the preferred height 20, centred in the 95 below the top padding.
+            // Across: the preferred height 20, centered in the 95 below the top padding.
             Assert.Equal(20f, c[0].rect.height, 3);
             Assert.Equal(50f - 5f - (95f - 20f) / 2f, Top(c[0]), 3);
         }

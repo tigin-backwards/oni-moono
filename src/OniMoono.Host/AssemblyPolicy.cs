@@ -113,7 +113,7 @@ namespace OniMoono.Host
             if (MonoJitOptimizer.Adjust(image ?? File.ReadAllBytes(path), path) is { } optimized)
             {
                 image = optimized;
-                EngineLog.Engine($"game image: {simple}.dll asks for its code unoptimised (Debuggable); compiled optimised, as on Mono");
+                EngineLog.Engine($"game image: {simple}.dll asks for its code unoptimized (Debuggable); compiled optimized, as on Mono");
             }
             if (image == null) return context.LoadFromAssemblyPath(path);
             var assembly = context.LoadFromStream(new MemoryStream(image));

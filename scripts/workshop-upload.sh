@@ -83,7 +83,7 @@ install_steamcmd() {
 REPRIME="Prime a new session: docs/WORKSHOP-UPLOAD.md, 'Priming the cached session'"
 
 # run_steamcmd ROOT SCRIPT LOG [SECONDS]: steamcmd runs SCRIPT (deleted once it exits) with no
-# input, its output (ANSI colours removed) in LOG; within SECONDS if given. Its status.
+# input, its output (ANSI colors removed) in LOG; within SECONDS if given. Its status.
 run_steamcmd() {
     local steam=$1 script=$2 log=$3 limit=${4:-} status=0
     local cmd=(env HOME="$steam/home" "$steam/install/steamcmd.sh" +runscript "$script")

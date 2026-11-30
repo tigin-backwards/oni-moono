@@ -95,7 +95,7 @@ namespace OniMoono.Desktop
             }
         }
 
-        /// XRROutputInfo up to its size in millimetres.
+        /// XRROutputInfo up to its size in millimeters.
         [StructLayout(LayoutKind.Sequential)]
         [OniMoono.Desktop.D3d11.NotNative("a Linux library (libX11, libXrandr, libxkbcommon, libc), not in the Windows SDK")]
         unsafe struct XRROutputInfo

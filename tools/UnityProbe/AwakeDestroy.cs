@@ -1,7 +1,7 @@
 // Destroy(gameObject) from an Awake while the object activates (issue #45): the game's
 // PlantBranch destroys a branch from its state machine's constructor, which KPrefabID's Awake
 // runs (OnPrefabInit, CreateSMIS), while the save's objects are made in SaveLoader's Start.
-// Which of the object's behaviours then get Awake, OnEnable, Start, Update, OnDisable and
+// Which of the object's behaviors then get Awake, OnEnable, Start, Update, OnDisable and
 // OnDestroy: the one whose Awake destroys, those before it and those after it, and a child's.
 //
 // Cases, each an object with components P, D (its Awake destroys the object) and Q, and a child
@@ -132,7 +132,7 @@ namespace SemanticsProbe
             for (int f = 0; f < 4; f++) yield return null;
 
             // An inactive object, never active, destroyed and then activated before its
-            // destruction: whether its behaviours get Awake.
+            // destruction: whether its behaviors get Awake.
             ADPart.Armed = false;
             var late = Instantiate(Template(false));
             foreach (var d in late.GetComponents<ADDestroyer>()) DestroyImmediate(d);

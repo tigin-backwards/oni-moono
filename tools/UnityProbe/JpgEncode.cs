@@ -102,7 +102,7 @@ namespace SemanticsProbe
             return t;
         }
 
-        // An 8 x 8 block-compressed texture whose blocks hold two endpoint colours (red, blue).
+        // An 8 x 8 block-compressed texture whose blocks hold two endpoint colors (red, blue).
         static Texture2D Block(TextureFormat format, int blockBytes)
         {
             var t = new Texture2D(8, 8, format, false);
@@ -154,7 +154,7 @@ namespace SemanticsProbe
         }
 
         // The markers up to the frame header, and the frame's precision, size and components
-        // (id, sampling factors, quantisation table).
+        // (id, sampling factors, quantization table).
         static string Frame(byte[] d)
         {
             var s = new System.Text.StringBuilder();

@@ -5,12 +5,12 @@ using Random = System.Random;
 
 namespace OniMoono.Tests
 {
-    /// Matrix4x4's products (vectorised with AVX2) against the scalar arithmetic they had when they
+    /// Matrix4x4's products (vectorized with AVX2) against the scalar arithmetic they had when they
     /// were made to round as the original's do (each element's sum of products in double, left to
     /// right, rounded to float once; MathTests.MatrixProductsRoundOnceAsUnitysDo), for random
     /// matrices and vectors mixing every class of float: the same bits, and NaN where it gave NaN.
     /// A NaN's payload, when two NaN operands meet, is the one of the operand the JIT puts first,
-    /// which changes with optimisation (the two agreed on every payload in a debug build and not
+    /// which changes with optimization (the two agreed on every payload in a debug build and not
     /// in a release one), so NaNs compare as NaN.
     public class MatrixProductTests
     {
@@ -78,7 +78,7 @@ namespace OniMoono.Tests
         [
             0f, -0f, 1f, -1f, 0.5f, 2f, float.PositiveInfinity, float.NegativeInfinity, float.NaN,
             BitConverter.Int32BitsToSingle(0x7fc00001), BitConverter.Int32BitsToSingle(unchecked((int)0xffc12345)),
-            BitConverter.Int32BitsToSingle(0x7f800001), BitConverter.Int32BitsToSingle(0x7fa5a5a5), // signalling NaNs
+            BitConverter.Int32BitsToSingle(0x7f800001), BitConverter.Int32BitsToSingle(0x7fa5a5a5), // signaling NaNs
             float.Epsilon, -float.Epsilon, BitConverter.Int32BitsToSingle(0x007fffff), BitConverter.Int32BitsToSingle(unchecked((int)0x807fffff)),
             BitConverter.Int32BitsToSingle(0x00800000), float.MaxValue, float.MinValue, 1e30f, -1e30f, 1e-30f, 3.4e38f / 3f,
         ];

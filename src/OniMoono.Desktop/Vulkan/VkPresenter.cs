@@ -10,7 +10,7 @@ using OniMoono.Engine;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// One offscreen back buffer: colour and depth-stencil images the device thread renders a
+    /// One offscreen back buffer: color and depth-stencil images the device thread renders a
     /// frame into, with what was drawn into it (as GlPresenter's buffers).
     internal sealed class VkBackBuffer
     {
@@ -33,7 +33,7 @@ namespace OniMoono.Desktop.Vulkan
     /// Ordering needs no semaphores between the two threads: both submit to the one queue, the
     /// frame before the copy that reads it, and each image's barriers wait for the work that
     /// earlier submissions did on it. The copy leaves the back buffer as the device thread
-    /// left it (a colour attachment), so its layout tracking stays right.
+    /// left it (a color attachment), so its layout tracking stays right.
     internal sealed unsafe class VkPresenter : IDisposable
     {
         const int MaxQueued = 2, MaxQueuedWithVsync = 1, Slots = 2;
@@ -962,7 +962,7 @@ namespace OniMoono.Desktop.Vulkan
             int formatCount = vk.Physical.GetSurfaceFormatsKHR_Count(surface);
             var formats = new VkSurfaceFormatKHR[formatCount];
             vk.Physical.GetSurfaceFormatsKHR_Write(surface, formats);
-            // Gamma colour space: the frame's values go to the display as they are, as OpenGL's
+            // Gamma color space: the frame's values go to the display as they are, as OpenGL's
             // default framebuffer (no sRGB encoding).
             var chosen = formats[0];
             foreach (var f in formats)

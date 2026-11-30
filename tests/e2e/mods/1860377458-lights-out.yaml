@@ -1,7 +1,7 @@
 # [CURRENTLY OUT OF DATE] Lights Out (Darkness Revived) (1860377458), class V.
 #
 # What it does: the world is drawn dark where it is unlit (a prefix replacing
-# PropertyTextures.UpdateFogOfWar maps each visible cell's light, or its neighbours' average,
+# PropertyTextures.UpdateFogOfWar maps each visible cell's light, or its neighbors' average,
 # to a brightness between LowestFog 30 and HighestFog 255 at 1800 lux); lit-decor, lit
 # workspace and sleep-disturbing light need more lux; Duplicants in the dark get Dark and
 # Pitch Black effects (a LightsOutMonitor on RationalAi), may carry a light, and the pause menu

@@ -95,7 +95,7 @@ namespace UnityEngine.Rendering
             }
         }
 
-        /// A render texture's colour format as a texture format; a texture's own.
+        /// A render texture's color format as a texture format; a texture's own.
         static TextureFormat SourceFormat(Texture src) => src?.NativeOrThrow switch
         {
             Texture2DNative texture => texture.Format,

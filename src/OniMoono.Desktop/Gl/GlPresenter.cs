@@ -21,7 +21,7 @@ namespace OniMoono.Desktop.Gl
     /// the original 50 ms, ours 83 ms before, 50 ms so. That was an RTX 3090 on NVIDIA's driver
     /// 610.88, windowed under Windows 11's compositor (19827d58). How long SwapBuffers takes to
     /// return and that a fence after it signals once the swap is done are that driver's
-    /// behaviour, not documented (GlSwapTarget.Show); other drivers and compositors are
+    /// behavior, not documented (GlSwapTarget.Show); other drivers and compositors are
     /// unmeasured. Three back buffers rotate, so the GL thread never draws into a buffer that is
     /// queued or being shown. With vsync the main thread also waits before each frame until the
     /// frame QualitySettings.maxQueuedFrames before it has been through here (QueuedFrames).
@@ -31,7 +31,7 @@ namespace OniMoono.Desktop.Gl
         const uint TimeoutExpired = 0x911B;
         const ulong WaitSliceNanoseconds = 100_000_000;
 
-        /// One offscreen back buffer: colour texture and depth-stencil renderbuffer, attached to
+        /// One offscreen back buffer: color texture and depth-stencil renderbuffer, attached to
         /// a framebuffer of the rendering context; the presenter attaches the same texture to a
         /// framebuffer of its own (framebuffers are not shared between contexts).
         sealed class Buffer
@@ -41,7 +41,7 @@ namespace OniMoono.Desktop.Gl
             // Presenter side.
             public uint PresentFramebuffer;
             public int PresentGeneration = -1;
-            /// Signalled when the presenter's copy has read the buffer: the GL thread waits for it
+            /// Signaled when the presenter's copy has read the buffer: the GL thread waits for it
             /// (on the GPU) before drawing into the buffer again.
             public GlSync CopyDone;
             public bool HasCopyDone;
@@ -516,7 +516,7 @@ namespace OniMoono.Desktop.Gl
 
         static string MadeUp => DxgiSwapChain.Fault != null ? $" (a made-up fault: --dxgi-fault {DxgiSwapChain.Fault})" : "";
 
-        /// Binds buffer `b`'s colour for reading, through this thread's framebuffer for it, made
+        /// Binds buffer `b`'s color for reading, through this thread's framebuffer for it, made
         /// (or attached anew) when missing or out of date.
         void BindForReading(Buffer b)
         {

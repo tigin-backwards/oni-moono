@@ -37,7 +37,7 @@ namespace OniMoono.GameTweaks
     /// reads older values).
     ///
     /// ONI_TWEAK_VERIFY=1: each refresh also runs the game's, and the widgets of the rows in sight
-    /// must read the same after both (text, sprites, colours, toggles, active objects); no stale
+    /// must read the same after both (text, sprites, colors, toggles, active objects); no stale
     /// row may lie within the view after a catch-up. Off for the session when another mod patches
     /// the table's ScreenUpdate, SortRows or RefreshRows, a row's RefreshColumns, or the columns'
     /// Render1000ms, MarkDirty or MarkClean.

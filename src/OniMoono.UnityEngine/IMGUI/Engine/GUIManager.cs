@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace OniMoono.Engine.IMGUI
 {
-    /// A behaviour that takes part in IMGUI (its script declares OnGUI), with the state kept for
+    /// A behavior that takes part in IMGUI (its script declares OnGUI), with the state kept for
     /// it across events: its control IDs, its GUILayout entries and its depth. Its windows are
-    /// in the one stack of every behaviour's windows (Windows).
+    /// in the one stack of every behavior's windows (Windows).
     internal sealed class GUIParticipant(Behaviour behaviour, long order)
     {
         public readonly Behaviour Behaviour = behaviour;
@@ -32,11 +32,11 @@ namespace OniMoono.Engine.IMGUI
     /// Runs IMGUI each frame, after the cameras and canvases have rendered: every input event
     /// of the frame, in order, then a Repaint ("GUILayout, measured", part 4).
     ///
-    /// Every event is preceded by its own Layout: each behaviour's OnGUI front to back, then
-    /// the windows of all the behaviours, front to back. Repaint goes to the behaviours back
+    /// Every event is preceded by its own Layout: each behavior's OnGUI front to back, then
+    /// the windows of all the behaviors, front to back. Repaint goes to the behaviors back
     /// to front, then to the windows back to front. A mouse event goes first to the front
-    /// window under the mouse (or the one whose control holds it), then to the behaviours
-    /// front to back, until one of them has used it. GUI.depth orders the behaviours (lower in
+    /// window under the mouse (or the one whose control holds it), then to the behaviors
+    /// front to back, until one of them has used it. GUI.depth orders the behaviors (lower in
     /// front); equal depths keep the order in which they were enabled, the first in front.
     /// The player sends no MouseMove events.
     internal static class GUIManager
@@ -46,7 +46,7 @@ namespace OniMoono.Engine.IMGUI
         static bool installed;
         static readonly List<GUIParticipant> participants = new();
         static readonly Dictionary<Behaviour, GUIParticipant> byBehaviour = new(ReferenceEqualityComparer.Instance);
-        /// The behaviours front to back.
+        /// The behaviors front to back.
         static readonly List<GUIParticipant> ordered = new();
         static long nextOrder;
         /// The '\t' character event that follows a Tab press which moved focus is used too.
@@ -179,7 +179,7 @@ namespace OniMoono.Engine.IMGUI
             ordered.Sort(static (a, b) => a.Depth != b.Depth ? a.Depth.CompareTo(b.Depth) : a.Order.CompareTo(b.Order));
         }
 
-        /// A Layout event: every behaviour's OnGUI front to back (their window declarations),
+        /// A Layout event: every behavior's OnGUI front to back (their window declarations),
         /// then every window front to back.
         static void LayoutPass(Event layout)
         {
@@ -196,7 +196,7 @@ namespace OniMoono.Engine.IMGUI
             }
         }
 
-        /// Repaint: the behaviours back to front, then the windows back to front; the modal
+        /// Repaint: the behaviors back to front, then the windows back to front; the modal
         /// window shown is drawn last, in front of every other window.
         static void RepaintPass(Event e)
         {
@@ -214,7 +214,7 @@ namespace OniMoono.Engine.IMGUI
             if (Modal() is { } shown) Windows.Call(shown, e);
         }
 
-        /// An input event: the window it is for, then the behaviours front to back; a behaviour
+        /// An input event: the window it is for, then the behaviors front to back; a behavior
         /// that leaves it used ends it (the first one gets it even when the window used it).
         static void SendInput(Event e)
         {
@@ -239,7 +239,7 @@ namespace OniMoono.Engine.IMGUI
                 if (down)
                 {
                     // A press on a window focuses it and brings it to the front at once; a press
-                    // on its empty area reaches the behaviours unused.
+                    // on its empty area reaches the behaviors unused.
                     Windows.Focused = target;
                     Windows.BringToFrontNow(target);
                 }
@@ -257,7 +257,7 @@ namespace OniMoono.Engine.IMGUI
             }
         }
 
-        /// The modal window shown, if any: the last one declared, while its behaviour is alive
+        /// The modal window shown, if any: the last one declared, while its behavior is alive
         /// and keeps declaring it.
         static WindowRecord Modal()
         {
@@ -299,7 +299,7 @@ namespace OniMoono.Engine.IMGUI
             swallowTabCharacter = true;
         }
 
-        /// Runs a behaviour's OnGUI for one event with the state a call starts with.
+        /// Runs a behavior's OnGUI for one event with the state a call starts with.
         static void Call(GUIParticipant p, Event e)
         {
             var previous = Event.current;
@@ -336,8 +336,8 @@ namespace OniMoono.Engine.IMGUI
             }
         }
 
-        /// Runs a behaviour's OnGUI, or one of its window functions; an exception is logged with
-        /// the behaviour as context, ExitGUI ends the call silently. Returns whether the code
+        /// Runs a behavior's OnGUI, or one of its window functions; an exception is logged with
+        /// the behavior as context, ExitGUI ends the call silently. Returns whether the code
         /// ran to its end.
         public static bool Invoke(GUIParticipant p, WindowRecord window)
         {

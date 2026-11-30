@@ -30,7 +30,7 @@ steps:
   - expect_state:
       "ui:**/ImmigrantScreen/Layout/Content/CharacterContainer::GetComponent<CustomDuplicantBuilder.KankaCanliArayuz>.panelAcik": false
   # The first card spans x 113.68..371.68 from y 66.74: its EDIT button is 250 x 25 pixels,
-  # centred over it and 80 pixels above its top edge, so its lower half shows at the top of the
+  # centered over it and 80 pixels above its top edge, so its lower half shows at the top of the
   # screen.
   - click: {at: [242, 5]}
   - expect_state:

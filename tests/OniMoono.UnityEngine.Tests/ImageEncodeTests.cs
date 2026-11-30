@@ -47,7 +47,7 @@ namespace OniMoono.Tests
             return logs;
         }
 
-        // The JPEG decodes to the texture's colours within JPEG error, top row first in the file
+        // The JPEG decodes to the texture's colors within JPEG error, top row first in the file
         // (LoadImage puts it back at the top), alpha dropped rather than blended.
         [Fact]
         public void JpgDecodesToTheTexturesColoursWithoutAlpha()
@@ -73,7 +73,7 @@ namespace OniMoono.Tests
                 }
             Assert.True(total / (3.0 * a.Length) < 4, $"mean error {total / (3.0 * a.Length)}");
             Assert.True(max < 64, $"max error {max}");
-            // The bottom-left texel (alpha 0) keeps its colour: dark red, dark green, blue 0.1.
+            // The bottom-left texel (alpha 0) keeps its color: dark red, dark green, blue 0.1.
             Assert.InRange(b[0].r, 0, 24);
             Assert.InRange(b[0].g, 0, 24);
             Assert.InRange(b[0].b, 10, 40);
@@ -95,8 +95,8 @@ namespace OniMoono.Tests
             Assert.True(t.EncodeToJPG(75).Length < t.EncodeToJPG(100).Length);
         }
 
-        // Single-channel red formats are greyscale JPEGs; other formats RGB; Alpha8 black. The
-        // original writes grey as one component; stb writes three, the chroma flat.
+        // Single-channel red formats are grayscale JPEGs; other formats RGB; Alpha8 black. The
+        // original writes gray as one component; stb writes three, the chroma flat.
         [Theory]
         [InlineData(TextureFormat.R8, 1)]
         [InlineData(TextureFormat.R16, 1)]
@@ -145,7 +145,7 @@ namespace OniMoono.Tests
             Assert.Throws<ArgumentException>(() => locked.EncodeToPNG());
         }
 
-        // Uncompressed TGA, rows bottom to top in BGR(A), no alpha bits in the descriptor; grey
+        // Uncompressed TGA, rows bottom to top in BGR(A), no alpha bits in the descriptor; gray
         // (type 3) for single-channel red formats (the original's headers and sizes).
         [Fact]
         public void TgaIsUncompressedBottomUpBgra()

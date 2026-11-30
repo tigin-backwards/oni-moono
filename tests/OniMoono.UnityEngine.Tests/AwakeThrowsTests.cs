@@ -18,7 +18,7 @@ namespace OniMoono.Tests
         void OnDestroy() => Log.Add("OnDestroy");
     }
 
-    /// A behaviour whose Awake throws is left disabled, with an OnDisable although it had no
+    /// A behavior whose Awake throws is left disabled, with an OnDisable although it had no
     /// OnEnable; enabled again, it runs as any other. Measured in the U60 761211 player
     /// (tools/UnityProbe, PROBE_SCENARIO=u60, lines `U60 AW`).
     public class AwakeThrowsTests : EngineTest

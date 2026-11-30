@@ -18,7 +18,7 @@ namespace OniMoono.GameTweaks
     ///
     /// Everything on it is the game's: the button is made as MainMenu makes its own, and the
     /// screen is an instance of the Mods screen's prefab (its window, list, rows, toggles and
-    /// buttons) whose ModsScreen behaviour is swapped for MoonoTweaksScreen before it wakes.
+    /// buttons) whose ModsScreen behavior is swapped for MoonoTweaksScreen before it wakes.
     ///
     /// Its text is in the game's language: each string has a key (STRINGS.MOONO.TWEAKS....,
     /// OniMoono.Host.GameTweaks.TweakStrings), and Localize reads the player's
@@ -79,9 +79,9 @@ namespace OniMoono.GameTweaks
         /// lines after it (where it was measured, the launch option). `choices`: a row's values
         /// when it has more than on and off (null for a toggle). `running`: each option as this
         /// run has it (0 or 1 for a toggle, else the index in its choices); `defaults`: as Reset
-        /// to defaults sets it; `locked`: set by the command line (shown, not changeable, labelled
+        /// to defaults sets it; `locked`: set by the command line (shown, not changeable, labeled
         /// LAUNCH OPTION); `unavailable`: locked too, as the tweak can't run on this game version
-        /// (greyed out, labelled NOT AVAILABLE). `save(ids, values)` writes the changeable rows to
+        /// (grayed out, labeled NOT AVAILABLE). `save(ids, values)` writes the changeable rows to
         /// the settings file, returning why it could not or null. The text (`groups` to `gains`,
         /// `choices`) is given as keys ("" for none) into `keys`, whose English is `englishTexts`;
         /// `resolveTexts` gives every key's text from a .po's strings (key to text, English where
@@ -342,11 +342,11 @@ namespace OniMoono.GameTweaks
     public class MoonoTweaksScreen : KModalScreen
     {
         static string Title => MoonoTweaksMenu.Ui("TITLE");
-        /// The warning colour of the gameplay-changing section's heading (amber), and of a
+        /// The warning color of the gameplay-changing section's heading (amber), and of a
         /// high-grade mod overlap's icon and lines.
         internal const string Warning = "FFB040";
-        /// The colour of a low-grade overlap's icon, and of a tweak's that steps aside: the body
-        /// text's light grey.
+        /// The color of a low-grade overlap's icon, and of a tweak's that steps aside: the body
+        /// text's light gray.
         const string Neutral = "C8CBD3";
         const float RowIconSize = 20f;
         /// Row padding (above and below, and the left inset) and the spacing between rows: a
@@ -470,7 +470,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// What a search looks in: the row's title, its one-liner, its tooltip (without its
-        /// colour tags) and choices, in the game's language, and its name (its `--game-tweak` name
+        /// color tags) and choices, in the game's language, and its name (its `--game-tweak` name
         /// is in the tooltip's launch option line), lowercased as the game's searches lowercase
         /// (StringSearchableListUtil).
         static string Searchable(int i)
@@ -658,7 +658,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// A row's tooltip, styled as the game's effect tooltips: how it works, then its measured
-        /// gain in the game's positive colour, then where that was measured and the launch option
+        /// gain in the game's positive color, then where that was measured and the launch option
         /// (if it has one).
         static string Tooltip(int i)
         {
@@ -677,8 +677,8 @@ namespace OniMoono.GameTweaks
         }
 
         /// The icon of a row with mod overlaps (and of the main menu's overlap badge): the game's
-        /// warning sign, amber for a high-grade overlap and light grey for a low one; for a tweak
-        /// that only steps aside, the game's disabled sign in light grey.
+        /// warning sign, amber for a high-grade overlap and light gray for a low one; for a tweak
+        /// that only steps aside, the game's disabled sign in light gray.
         internal static Image OverlapIcon(Transform parent, OverlapGrade grade, float size)
         {
             var icon = new GameObject("OverlapIcon", typeof(RectTransform)).AddComponent<Image>();
@@ -703,7 +703,7 @@ namespace OniMoono.GameTweaks
             // narrow, cap-height F (the original shows "conFiguration" on that screen too), and
             // "%" overhangs its advance by about a third of a space, so "% " looks unspaced.
             title.text = MoonoTweaksMenu.Titles[i];
-            // White, as Klei's headings over body text (the Mods screen's are grey-blue).
+            // White, as Klei's headings over body text (the Mods screen's are gray-blue).
             title.color = Color.white;
             var tooltip = Tooltip(i);
             entry.GetReference<ToolTip>("Description").toolTip = tooltip;
@@ -753,7 +753,7 @@ namespace OniMoono.GameTweaks
                 bg.defaultState = KImage.ColorSelector.Disabled;
                 bg.ColorState = KImage.ColorSelector.Disabled;
                 title.color = new Color(title.color.r, title.color.g, title.color.b, 0.55f);
-                // (A group, not its colour: the text style sets the colour again when it wakes.)
+                // (A group, not its color: the text style sets the color again when it wakes.)
                 effect.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
                 var dim = toggle.gameObject.AddComponent<CanvasGroup>();
                 dim.alpha = 0.45f;
@@ -774,7 +774,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// A row with choices (the GPU's): the Mods rows' Manage button in the toggle's place,
-        /// labelled with the choice, stepping to the next one when clicked.
+        /// labeled with the choice, stepping to the next one when clicked.
         void ChoiceRow(HierarchyReferences entry, int i, MultiToggle toggle, LocText title, LocText effect, bool locked)
         {
             toggle.gameObject.SetActive(false);
@@ -898,7 +898,7 @@ namespace OniMoono.GameTweaks
 
         /// Moono's version at the title bar's left, small and dimmed (a copy of the rows' label, in
         /// the body font: the title's font draws a commit's "f" as a capital), clear of the
-        /// centred title and of the close button at the right.
+        /// centered title and of the close button at the right.
         void VersionLabel(string text)
         {
             var source = entryPrefab.GetComponent<HierarchyReferences>().GetReference<LocText>("Version");
@@ -924,7 +924,7 @@ namespace OniMoono.GameTweaks
             label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             label.overflowMode = TMPro.TextOverflowModes.Ellipsis;
             label.raycastTarget = false;
-            // Dimmed white over the title bar's colour (the rows' grey-blue is faint on it).
+            // Dimmed white over the title bar's color (the rows' gray-blue is faint on it).
             copy.AddComponent<CanvasGroup>().alpha = 0.7f;
             label.color = Color.white;
         }

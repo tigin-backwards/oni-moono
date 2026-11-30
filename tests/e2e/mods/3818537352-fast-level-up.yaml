@@ -1,6 +1,6 @@
 # FastLevelUp 快速升级 (3818537352), classes P, O.
 #
-# What it does: raises the attribute level cap (default 50, up to 500) and speeds levelling to
+# What it does: raises the attribute level cap (default 50, up to 500) and speeds leveling to
 # reach it in a target number of cycles (default 150), with a speed multiplier and curve shape:
 # patches on AttributeLevel's LevelUp, GetExperienceForNextLevel and AddExperience; PLib options
 # (main menu, Mods, its options).

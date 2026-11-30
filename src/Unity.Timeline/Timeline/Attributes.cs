@@ -39,7 +39,7 @@ namespace UnityEngine.Timeline
         }
     }
 
-    // The colour of a track in the Timeline editor (alpha 1).
+    // The color of a track in the Timeline editor (alpha 1).
     public partial class TrackColorAttribute
     {
         Color m_Color;

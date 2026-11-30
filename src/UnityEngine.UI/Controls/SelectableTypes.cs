@@ -42,7 +42,7 @@ namespace UnityEngine.UI
         public override int GetHashCode() => base.GetHashCode();
     }
 
-    /// How a Selectable finds its neighbours for keyboard and controller navigation.
+    /// How a Selectable finds its neighbors for keyboard and controller navigation.
     public partial struct Navigation
     {
         public Mode mode { get => m_Mode; set => m_Mode = value; }

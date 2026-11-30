@@ -169,11 +169,11 @@ namespace OniMoono.Desktop
             return fade;
         }
 
-        // The bar's colours, from the game's menus: its dark purple panels and pink highlights.
+        // The bar's colors, from the game's menus: its dark purple panels and pink highlights.
         static readonly (float R, float G, float B) Track = (0.20f, 0.18f, 0.27f), Fill = (0.83f, 0.35f, 0.55f);
 
         /// A rectangle of the progress bar, in pixels from the bottom left (OpenGL's window
-        /// coordinates), with its colour.
+        /// coordinates), with its color.
         public readonly record struct BarRect(int X, int Y, int Width, int Height, float R, float G, float B);
 
         /// Start-up done so far (StartupProgress), as a thin bar low in the window, over a dark

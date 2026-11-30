@@ -98,7 +98,7 @@ namespace TMPro
         // Font size factor of small caps (lowercase letters drawn as capitals).
         public float CaseScale;
         public bool AlternateTypeface;
-        // <sprite tint=1> or the tag's colour.
+        // <sprite tint=1> or the tag's color.
         public bool SpriteTint;
         public bool HasSpriteColor;
         public Color32 SpriteColor;

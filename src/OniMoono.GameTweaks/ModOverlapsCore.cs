@@ -190,7 +190,7 @@ namespace OniMoono.GameTweaks
         /// The tweak's overlaps for its row's tooltip, one line per mod and what its patches can
         /// do (`ui`: the screen's labels, STRINGS.MOONO.TWEAKS.UI.NAME): where the tweak steps
         /// aside first, then high, then low, and the advice once when there is a conflict; ""
-        /// for none. `warning`: the high lines' colour (hex, no #).
+        /// for none. `warning`: the high lines' color (hex, no #).
         public static string Tooltip(IEnumerable<Overlap> overlaps, Func<string, string> ui, string warning)
         {
             var lines = new List<string>();
@@ -241,7 +241,7 @@ namespace OniMoono.GameTweaks
             return worst;
         }
 
-        /// A mod title without its rich-text tags (some titles are coloured).
+        /// A mod title without its rich-text tags (some titles are colored).
         public static string StripTags(string text)
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf('<') < 0) return text;

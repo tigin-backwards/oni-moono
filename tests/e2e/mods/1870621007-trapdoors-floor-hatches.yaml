@@ -2,7 +2,7 @@
 #
 # What it does: adds the Trapdoor Ladder (StormShark.TrapdoorLadder) to the Base menu: a
 # 1x1 metal floor tile with a ladder inside: Duplicants pass through it vertically as through a
-# door, it catches falling debris as a floor, and it tiles with its neighbours.
+# door, it catches falling debris as a floor, and it tiles with its neighbors.
 # How a player reaches it: the build menu (Base).
 # What changes: a floor Duplicants can climb through.
 #

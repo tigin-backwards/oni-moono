@@ -4,11 +4,11 @@
 # with Glow Stick), that gives a Duplicant the Glow Stick's luminescence and counts as a glow
 # stick for sleeping (SleepChore.IsGlowStick). Every Duplicant gets a
 # BioluminescenceColorSelectable; selected, one with either light trait shows the Pixel Pack's
-# colour swatches under its side screen, and a swatch sets its light's colour. A Biolumin
+# color swatches under its side screen, and a swatch sets its light's color. A Biolumin
 # Essence (from the Molecular Forge) grants the trait; a Trait Upgrade assignable slot is
 # added.
 # How a player reaches it: printing or picking a Duplicant with the trait; selecting it.
-# What changes: glowing Duplicants with a chosen light colour.
+# What changes: glowing Duplicants with a chosen light color.
 #
 # setup gives a Duplicant the trait and selects it: it glows with the Glow Stick's lux, and the
 # swatches show under its details screen.

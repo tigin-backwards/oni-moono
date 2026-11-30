@@ -26,7 +26,7 @@ namespace OniMoono.Desktop.Vulkan
         readonly List<float> vertices = new();
         readonly List<SplashRain.BarRect> bar = new();
 
-        // The splash's two programs, compiled once with shaderc (Vulkan 1.1, optimised for size)
+        // The splash's two programs, compiled once with shaderc (Vulkan 1.1, optimized for size)
         // from this GLSL:
         //
         //   #version 450
@@ -182,7 +182,7 @@ namespace OniMoono.Desktop.Vulkan
             return pipeline;
         }
 
-        /// Draws into a swapchain image in colour-attachment layout (presenter thread). `slot`
+        /// Draws into a swapchain image in color-attachment layout (presenter thread). `slot`
         /// is the presenter's frame in flight, whose vertex buffer it may overwrite.
         public void Draw(CommandBuffer cb, VkImageView target, VkFormat format, int width, int height, int slot)
         {

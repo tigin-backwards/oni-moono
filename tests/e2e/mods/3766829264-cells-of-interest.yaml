@@ -4,7 +4,7 @@
 # tint controller to the placement visualizer), the cells it will use are tinted on the world
 # canvas: where a Duplicant stands to work it, and where its gas, liquid or solid output lands
 # (optionally its pipe output ports and heat-exchange cells), striped where several meet; a
-# legend panel at the top right of the screen names the colours shown. PLib options switch
+# legend panel at the top right of the screen names the colors shown. PLib options switch
 # each class and set the opacities.
 # How a player reaches it: the build menu, any building with outputs or a work cell.
 # What changes: tints and a legend while placing.

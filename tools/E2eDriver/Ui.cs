@@ -13,7 +13,7 @@ namespace E2eDriver
 {
     /// The UI as the driver sees it: every element under a canvas, found by hierarchy-path
     /// pattern, text or component type, described with its screen rectangle (pixels, origin top
-    /// left as in X11) and the top raycast hit at its centre, or dumped in the `--dump-ui` line
+    /// left as in X11) and the top raycast hit at its center, or dumped in the `--dump-ui` line
     /// format.
     static class Ui
     {

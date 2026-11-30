@@ -186,7 +186,7 @@ namespace OniMoono.Host.GameTweaks
             var cost = AccessTools.Field(cellType, "cost");
             var parent = AccessTools.Field(cellType, "parent");
             var queryId = AccessTools.Field(cellType, "queryId");
-            // The game's arrays, modelled: (cost, parent, serial) a state; (cost, serial, nav) a cell.
+            // The game's arrays, modeled: (cost, parent, serial) a state; (cost, serial, nav) a cell.
             var modelCells = new (int Cost, int Parent, ushort Serial)[cells * 2];
             var modelProbers = new (int Cost, ushort Serial, int Nav)[cells];
             var random = new Random(7);

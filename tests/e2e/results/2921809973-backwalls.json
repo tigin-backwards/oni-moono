@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a Decorative Backwall built in the corridor west of the pod shows the mod's side screen from its asset bundle; a colour swatch and a pattern picked there set the wall; the side screen's layout and pixels and the wall's world shot match",
+ "note": "a Decorative Backwall built in the corridor west of the pod shows the mod's side screen from its asset bundle; a color swatch and a pattern picked there set the wall; the side screen's layout and pixels and the wall's world shot match",
  "updated": "2026-10-23",
  "commit": "c7f9d6e",
  "mod_dlls": {

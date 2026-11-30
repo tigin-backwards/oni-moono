@@ -3,7 +3,7 @@
 # What it does: registers more variants for Decor Pack I's Mood Lamp through its mod API
 # (DecorPackA_ModAPI.AddMoodLamp, at Db.Initialize): a sitting Amogus and a stickbug (unless
 # Amorbus is on), a rubber duckie (unless Bath Tub is on), a nuclear bomblet that shifts its
-# colour and a round pip. Without Decor Pack I it logs a warning and adds nothing.
+# color and a round pip. Without Decor Pack I it logs a warning and adds nothing.
 # How a player reaches it: a Mood Lamp's side screen, which lists the variants.
 # What changes: five more lamp designs.
 #

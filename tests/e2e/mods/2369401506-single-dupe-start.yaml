@@ -2,7 +2,7 @@
 #
 # What it does: a new colony starts with one Duplicant: a transpiler on
 # CharacterSelectionController.InitializeContainers offers one card instead of three, and for
-# the starting crew a postfix removes the "select your crew" title and re-centres the grid.
+# the starting crew a postfix removes the "select your crew" title and re-centers the grid.
 # How a player reaches it: the main menu, New Game, up to the Duplicant selection.
 # What changes: one Duplicant to start with.
 #

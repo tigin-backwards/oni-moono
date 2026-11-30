@@ -64,7 +64,7 @@ namespace OniMoono.Desktop.D3d11
             ? new(DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT, TexelConversion.Decode, false, 8, 1)
             : new(DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM, TexelConversion.Decode, false, 4, 1);
 
-        /// A render texture's colour format (GraphicsFormat as RenderShape gives it), as the
+        /// A render texture's color format (GraphicsFormat as RenderShape gives it), as the
         /// OpenGL device's (GlTextures.InternalOf) in DXGI terms. B8G8R8A8 render textures are
         /// R8G8B8A8, as on OpenGL and Vulkan (the original's resource format for them is not
         /// measured; a shader reads the same values).

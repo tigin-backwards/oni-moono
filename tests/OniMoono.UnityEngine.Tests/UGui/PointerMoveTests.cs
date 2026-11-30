@@ -105,7 +105,7 @@ namespace OniMoono.Tests.UGui
             Frame();
         }
 
-        // One frame with the pointer at the canvas centre + offset; returns what was sent.
+        // One frame with the pointer at the canvas center + offset; returns what was sent.
         string[] Step(Vector2 offset, bool down = false, bool up = false, bool held = false)
         {
             MoveLog.Clear();

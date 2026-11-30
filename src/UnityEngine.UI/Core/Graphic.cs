@@ -355,7 +355,7 @@ namespace UnityEngine.UI
             sharedVertices.FillMesh(m);
         }
 
-        /// One quad over the pixel-adjusted rect in the graphic's colour: corners bottom left,
+        /// One quad over the pixel-adjusted rect in the graphic's color: corners bottom left,
         /// top left, top right, bottom right.
         protected virtual void OnPopulateMesh(VertexHelper vh)
         {
@@ -431,7 +431,7 @@ namespace UnityEngine.UI
         public virtual void CrossFadeColor(Color targetColor, float duration, bool ignoreTimeScale, bool useAlpha)
             => CrossFadeColor(targetColor, duration, ignoreTimeScale, useAlpha, true);
 
-        /// Tweens the canvas renderer's colour (not color) to the target, in RGB, alpha or both;
+        /// Tweens the canvas renderer's color (not color) to the target, in RGB, alpha or both;
         /// a new fade replaces a running one.
         public virtual void CrossFadeColor(Color targetColor, float duration, bool ignoreTimeScale, bool useAlpha, bool useRGB)
         {
@@ -455,7 +455,7 @@ namespace UnityEngine.UI
             fade = null;
         }
 
-        /// Faded colour at t in [0, 1]: the channels not faded keep their starting values.
+        /// Faded color at t in [0, 1]: the channels not faded keep their starting values.
         static Color FadeAt(Color from, Color to, float t, bool rgb, bool alpha)
         {
             var c = Color.Lerp(from, to, t);

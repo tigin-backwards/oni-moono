@@ -117,7 +117,7 @@ namespace OniMoono.Engine.Text
         }
     }
 
-    /// A glyph rasterized for an atlas: 8-bit coverage/field rows top-down (or RGBA for colour
+    /// A glyph rasterized for an atlas: 8-bit coverage/field rows top-down (or RGBA for color
     /// glyphs), its size in texels and the placement metrics in pixels.
     internal sealed class GlyphBitmap
     {
@@ -137,7 +137,7 @@ namespace OniMoono.Engine.Text
         public static bool IsSdf(GlyphRenderMode mode) => ((int)mode & (ModeSdf | ModeSdfaa)) != 0;
 
         /// FreeType load flags for a render mode: hinting per the mode, embedded bitmaps only
-        /// for the colour modes.
+        /// for the color modes.
         public static int LoadFlags(GlyphRenderMode mode)
         {
             int m = (int)mode;

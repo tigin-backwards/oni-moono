@@ -8,7 +8,7 @@
 #
 # From early-base: dig orders in the floor east of the pod and a ladder ordered, then the
 # Temperature overlay on (F3) and the game run, so the debris spawns and the ladder is finished
-# on screen with the overlay on. Then the visible objects left untinted (overlay colour black,
+# on screen with the overlay on. Then the visible objects left untinted (overlay color black,
 # KBatchedAnimController.OverlayColour, which the visualizer sets) are counted, among the debris
 # and among every visible animated object (a tile has no controller), and the area is shot. How
 # many objects are visible is recorded, not compared: after 300 s of play the debris differs by

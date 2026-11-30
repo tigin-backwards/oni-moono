@@ -2,7 +2,7 @@
 #
 # What it does: adds a Highlight overlay to the overlay menu (its own icon and hotkey slot):
 # selecting a building, critter, item, plant or tile while it is on tints everything related
-# to it (what it consumes or produces, what holds or uses the same material, ...) and greys
+# to it (what it consumes or produces, what holds or uses the same material, ...) and grays
 # the rest; its legend (built from the game's legend prefabs) has checkboxes and filters for
 # which relations to show.
 # How a player reaches it: the overlay menu's Highlight button.

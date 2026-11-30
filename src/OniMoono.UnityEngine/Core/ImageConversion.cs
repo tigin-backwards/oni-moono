@@ -134,7 +134,7 @@ namespace UnityEngine
             return true;
         }
 
-        /// PNG of level 0: RGB for formats without alpha, greyscale for single-channel red
+        /// PNG of level 0: RGB for formats without alpha, grayscale for single-channel red
         /// formats, RGBA otherwise; 8 bits per channel. Null, with an error, for a compressed
         /// format; an unreadable texture throws (measured in the original player, as for JPG
         /// and TGA).
@@ -146,13 +146,13 @@ namespace UnityEngine
 
         public static byte[] EncodeToJPG(this Texture2D tex) => EncodeToJPG(tex, 75);
 
-        /// Baseline JPEG of level 0 at `quality` clamped to 1..100: greyscale for single-channel
+        /// Baseline JPEG of level 0 at `quality` clamped to 1..100: grayscale for single-channel
         /// red formats, RGB otherwise, alpha dropped (not blended), Alpha8 as black. Null, with an
         /// error, for a compressed format; an unreadable texture throws (measured in the original
         /// player). stb's writer differs from the original's (libjpeg's tables) in form, not in
         /// what decodes: the original subsamples chroma 2 x 2 at every quality (stb only up to
-        /// 90), writes grey as one component (stb: three, the chroma flat) and uses 16-bit
-        /// quantisation tables at the lowest qualities (stb clamps them to 8 bits).
+        /// 90), writes gray as one component (stb: three, the chroma flat) and uses 16-bit
+        /// quantization tables at the lowest qualities (stb clamps them to 8 bits).
         public static byte[] EncodeToJPG(this Texture2D tex, int quality)
         {
             if (!Level0(tex, out var format, out var mip, out int w, out int h)) return null;
@@ -160,8 +160,8 @@ namespace UnityEngine
             return Jpeg.Encode(w, h, channels, Rows(format, mip, w, h, channels, topDown: true, bgr: false, rowPrefix: 0), quality);
         }
 
-        /// Uncompressed TGA of level 0 (image type 2, or 3 for greyscale; rows bottom to top, no
-        /// alpha bits in the descriptor): 8-bit greyscale for single-channel red formats, BGR for
+        /// Uncompressed TGA of level 0 (image type 2, or 3 for grayscale; rows bottom to top, no
+        /// alpha bits in the descriptor): 8-bit grayscale for single-channel red formats, BGR for
         /// formats without alpha, BGRA otherwise. Null, with an error, for a compressed format;
         /// an unreadable texture throws (measured in the original player).
         public static byte[] EncodeToTGA(this Texture2D tex)
@@ -343,7 +343,7 @@ namespace UnityEngine
             }
         }
 
-        /// The encoders' channels for a format: 1 (grey) for single-channel red formats, 3 for
+        /// The encoders' channels for a format: 1 (gray) for single-channel red formats, 3 for
         /// formats without alpha, 4 otherwise (Alpha8 included; measured in the original).
         static int Channels(TextureFormat format) => format switch
         {
@@ -372,7 +372,7 @@ namespace UnityEngine
 
         static byte ToByte(float f) => (byte)(Mathf.Clamp01(f) * 255f + 0.5f);
 
-        /// A level's texels (rows bottom to top in `mip`) as 8-bit rows of `channels` (grey: red),
+        /// A level's texels (rows bottom to top in `mip`) as 8-bit rows of `channels` (gray: red),
         /// top row first or last, RGB(A) or BGR(A), each row after `rowPrefix` zero bytes.
         static byte[] Rows(TextureFormat format, ReadOnlySpan<byte> mip, int w, int h, int channels, bool topDown, bool bgr, int rowPrefix)
         {
@@ -419,7 +419,7 @@ namespace UnityEngine.Experimental.Rendering
         public static bool IsCrunchFormat(TextureFormat format) => TextureFormats.IsCrunch(format);
 
         // Each texture format's graphics format, as the original player reports them in the
-        // game's (gamma) colour space, where isSRGB changes none of them.
+        // game's (gamma) color space, where isSRGB changes none of them.
         static readonly System.Collections.Generic.Dictionary<TextureFormat, GraphicsFormat> graphicsFormats = new()
         {
             [(TextureFormat)1] = (GraphicsFormat)54, [(TextureFormat)2] = (GraphicsFormat)67, [(TextureFormat)3] = (GraphicsFormat)7,
@@ -513,7 +513,7 @@ namespace OniMoono.Engine
     {
         static delegate* unmanaged<delegate* unmanaged<void*, void*, int, void>, void*, int, int, int, void*, int, int> write;
 
-        /// JPEG of 8-bit rows, top row first, of 1 (grey) or 3 (RGB) channels; quality clamped to
+        /// JPEG of 8-bit rows, top row first, of 1 (gray) or 3 (RGB) channels; quality clamped to
         /// 1..100.
         public static byte[] Encode(int width, int height, int channels, byte[] rows, int quality)
         {
@@ -542,11 +542,11 @@ namespace OniMoono.Engine
             => ((MemoryStream)GCHandle.FromIntPtr((IntPtr)context).Target).Write(new ReadOnlySpan<byte>(data, size));
     }
 
-    /// Uncompressed TGA writer: an 18-byte header (no image id, no colour map, no footer), then
+    /// Uncompressed TGA writer: an 18-byte header (no image id, no color map, no footer), then
     /// the rows as given.
     internal static class Tga
     {
-        /// TGA of 8-bit rows, bottom row first: grey (image type 3), BGR or BGRA (type 2).
+        /// TGA of 8-bit rows, bottom row first: gray (image type 3), BGR or BGRA (type 2).
         public static byte[] Encode(int width, int height, int channels, byte[] rows)
         {
             var tga = new byte[18 + rows.Length];

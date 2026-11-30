@@ -15,8 +15,8 @@ namespace OniMoono.Engine.Video
     ///     G = 1.15625·Y − 0.390625·U − 0.8125·V  + 0.531369984
     ///     B = 1.15625·Y + 1.984375·U             − 1.06861997      A = 1
     ///
-    /// independent of the stream's colour metadata. The half-resolution chroma planes are
-    /// sampled bilinearly at the full-resolution texel centres (weights ¾/¼ in each direction,
+    /// independent of the stream's color metadata. The half-resolution chroma planes are
+    /// sampled bilinearly at the full-resolution texel centers (weights ¾/¼ in each direction,
     /// clamped at the edges), and the result is rounded to 8 bits as a UNorm render target
     /// stores it. Arithmetic is fixed point (1/4096 of a level). Rows are written bottom-up, as
     /// Unity textures store them, so the picture's top row is the texture's last row.
@@ -67,7 +67,7 @@ namespace OniMoono.Engine.Video
             var vv = new int[chromaWidth];
             for (int row = startRow; row < endRow; row++)
             {
-                // Texel centre (row + ½) in chroma texels is row/2 + ¼; the nearer chroma row gets ¾.
+                // Texel center (row + ½) in chroma texels is row/2 + ¼; the nearer chroma row gets ¾.
                 int near = row >> 1;
                 int far = (row & 1) == 0 ? Math.Max(near - 1, 0) : Math.Min(near + 1, chromaHeight - 1);
                 byte* un = p.U + near * p.StrideU, uf = p.U + far * p.StrideU;

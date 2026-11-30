@@ -53,7 +53,7 @@ steps:
   # (wheel notches travel further at a lower frame rate).
   - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "fast-conveyor-paths", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/fast-conveyor-paths", cond: stable}
-  # The row's centre, in the gap between its title and effect: the row's background shows
+  # The row's center, in the gap between its title and effect: the row's background shows
   # the row's tooltip too, with its gain and launch option.
   - scroll: {at: "**/MoonoTweaksScreen/**/fast-conveyor-paths", notches: 0}
   - expect_hit: {at: "**/MoonoTweaksScreen/**/fast-conveyor-paths", top: "~/fast-conveyor-paths/BG"}

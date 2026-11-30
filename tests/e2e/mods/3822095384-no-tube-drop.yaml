@@ -1,8 +1,8 @@
 # 管道内不掉落 / No drops in tubes (3822095384), class P.
 #
-# What it does: a Duplicant travelling a transit tube keeps what it carries: a prefix on
+# What it does: a Duplicant traveling a transit tube keeps what it carries: a prefix on
 # Storage.DropAll refuses to drop while it is in the tube and marks it, and a postfix on the tube
-# traveller's OnTubeTransition drops it at the tube's exit instead.
+# traveler's OnTubeTransition drops it at the tube's exit instead.
 # How a player reaches it: transit tubes.
 # What changes: nothing falls out mid-tube.
 #

@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "its options set the overlay colour set's conduit colours; the Plumbing overlay opens",
+ "note": "its options set the overlay color set's conduit colors; the Plumbing overlay opens",
  "updated": "2026-10-26",
  "commit": "123c4c42",
  "mod_dlls": {

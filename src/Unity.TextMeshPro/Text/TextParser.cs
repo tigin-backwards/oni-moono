@@ -741,7 +741,7 @@ namespace TMPro
                         return true;
                     }
             }
-            // Shorthand colour: <#RRGGBB>.
+            // Shorthand color: <#RRGGBB>.
             if (!closing && name.Length > 1 && name[0] == '#' && !tag.HasValue && TryColor(tag.RawName, out var shorthand))
             {
                 PushColor(shorthand);
@@ -1072,7 +1072,7 @@ namespace TMPro
             return true;
         }
 
-        // Named colours and #RGB, #RGBA, #RRGGBB, #RRGGBBAA.
+        // Named colors and #RGB, #RGBA, #RRGGBB, #RRGGBBAA.
         internal static bool TryColor(string s, out Color32 color)
         {
             color = default;

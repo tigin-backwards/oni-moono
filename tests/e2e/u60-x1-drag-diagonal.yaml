@@ -3,7 +3,7 @@
 # the path's last cell only at a corner, the cell beside it in the same row is added first
 # (u762107:BaseUtilityBuildTool.cs:110-122). A utility tool drags in brush mode, sampling the
 # pointer's way at quarter-cell steps (u762107:DragTool.cs:441-454), so a drag along a 45° line
-# from cell centre to cell centre crosses each corner exactly and steps diagonally: 761654 placed
+# from cell center to cell center crosses each corner exactly and steps diagonally: 761654 placed
 # 3 wires there, one a cell, unconnected; 762107 places 5, joined.
 #
 # From early-base (cells 110-118, 207-209 dug out): the Wire picked from the Power menu by real

@@ -7,7 +7,7 @@
 # How a player reaches it: a new game rolls its world traits from these.
 # What changes: world traits that matter more.
 #
-# The worldgen settings hold the mod's traits: Guaranteed Power with its colour and geyser
+# The worldgen settings hold the mod's traits: Guaranteed Power with its color and geyser
 # rules, and the replaced Geodes; the strings are registered.
 from: early-base
 mods: [2994137080]

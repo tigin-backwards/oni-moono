@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the Sunny Disposition trait has no on-add behaviour; a minute of play",
+ "note": "the Sunny Disposition trait has no on-add behavior; a minute of play",
  "updated": "2026-11-01",
  "commit": "3428856a",
  "mod_dlls": {

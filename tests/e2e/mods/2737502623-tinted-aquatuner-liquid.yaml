@@ -1,11 +1,11 @@
 # Tinted Aquatuner Liquid [OBSOLETE] (2737502623), class V.
 #
 # What it does: the Thermo Aquatuner (LiquidConditioner) gets an AquatunerTint component: when
-# its storage changes it tints the kanim's "liquid" symbol with the stored liquid's UI colour,
+# its storage changes it tints the kanim's "liquid" symbol with the stored liquid's UI color,
 # and clears the tint when the aquatuner stops. Its anim folder replaces the aquatuner's
 # kanim with one that has that symbol.
 # How a player reaches it: an aquatuner running with liquid in it.
-# What changes: the aquatuner shows the colour of the liquid it cools.
+# What changes: the aquatuner shows the color of the liquid it cools.
 #
 # setup builds an aquatuner in the dug-out corridor west of the printing pod. It carries the
 # mod's component; selected, it reads as the game's aquatuner.

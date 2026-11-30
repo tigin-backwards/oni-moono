@@ -661,7 +661,7 @@ def needs_driver(spec):
 #   waiters.json      the runners waiting for a player, oldest first (Budget.hold's tickets)
 #   players.lock      guards players.json and waiters.json
 #   perf.lock         held shared by every spec run; a perf job takes it exclusively
-#   xvfb.lock         serialises xvfb-run -a starts (--xvfb-run)
+#   xvfb.lock         serializes xvfb-run -a starts (--xvfb-run)
 #   reserved          ports and displays that others use, which no lane takes
 
 
@@ -2303,8 +2303,8 @@ class DriverError(SpecFailure):
 
 class Element:
     """One element of a ui.find or ui.wait reply (tools/E2eDriver/README.md, "Element
-    description"): its path, screen rect (x, y, w, h; pixels, origin top-left), centre, state, and
-    the top raycast hit at its centre, with that hit's relation to the element."""
+    description"): its path, screen rect (x, y, w, h; pixels, origin top-left), center, state, and
+    the top raycast hit at its center, with that hit's relation to the element."""
 
     def __init__(self, raw):
         self.raw = raw
@@ -2444,7 +2444,7 @@ class Driver:
         return self.request('buildmenu.settled', timeout=max(self.timeout, frames), frames=frames)
 
     def to_screen(self, cell, pos=False):
-        """Where a cell's centre (or, with POS, the world position [x, y]) is on screen."""
+        """Where a cell's center (or, with POS, the world position [x, y]) is on screen."""
         result = self.request('world.to_screen', **{'pos' if pos else 'cell': list(cell)})
         if result.get('onscreen') is False:
             raise SpecFailure(f'{"position" if pos else "cell"} {list(cell)} is off screen (at {result["x"]}, {result["y"]})')
@@ -2998,7 +2998,7 @@ def display_ready(number):
 
 
 # xvfb-run -a (--xvfb-run) picks the first free display, and two lanes starting at once may pick
-# the same: starts are serialised, here and (through xvfb.lock in shared_dir) across runners.
+# the same: starts are serialized, here and (through xvfb.lock in shared_dir) across runners.
 _xvfb_start = threading.Lock()
 
 
@@ -3117,7 +3117,7 @@ def keyboard_server_options(keyboard):
 
 def dpi_server_options(dpi):
     """The X server's options for a spec with a `display_dpi`: -dpi gives the X screen the
-    millimetre size of that many dots per inch (DisplayWidthMM). Xvfb's RandR output still
+    millimeter size of that many dots per inch (DisplayWidthMM). Xvfb's RandR output still
     reports no size (0x0 mm), whatever the -dpi."""
     return ['-dpi', str(dpi)] if dpi else []
 
@@ -3699,7 +3699,7 @@ class Player:
     def stop(self):
         self.watchdog.stop()
         # The player outlives xvfb-run when its X server goes first: every descendant is known
-        # before anything is signalled, and whatever survives SIGTERM gets SIGKILL. The game
+        # before anything is signaled, and whatever survives SIGTERM gets SIGKILL. The game
         # quits first, alone: xvfb-run's group holds its X server too.
         family = [p for process in (self.process, self.wm, self.xvfb) if process for p in descendants(process.pid)]
         if self.alive():
@@ -4500,7 +4500,7 @@ class Run:
         if element.onscreen is False:
             raise SpecFailure(f'{element.path} is off screen (rect {element.rect})')
         if not element.hit_is_self():
-            # The hits under the centre, top first, say what covers it.
+            # The hits under the center, top first, say what covers it.
             below = self.driver.at(*element.center, hits=4)
             stack = ', '.join(f'{h.get("path")}' for h in below.get('all', [])) or 'none'
             what = element.hit if element.relation in ('other', 'ancestor') else f'nothing ({element.relation})'
@@ -5585,7 +5585,7 @@ def ours_alone(spec, result):
 
 
 def varied_problem(path):
-    """Why a shot looks blank (one colour over 90 % of it, or under 32 colours at 4 bits a
+    """Why a shot looks blank (one color over 90 % of it, or under 32 colors at 4 bits a
     channel), or None. For ours-only specs, which have no original's shot to compare with."""
     from PIL import Image
 
@@ -5593,7 +5593,7 @@ def varied_problem(path):
     image.thumbnail((320, 320))
     colours = image.point(lambda v: v >> 4).getcolors(4096) or []
     if not colours:
-        return None  # more than 4096 colours
+        return None  # more than 4096 colors
     top = max(colours)[0] / (image.width * image.height)
     if top > 0.9:
         return f'{top:.0%} of it is one colour'

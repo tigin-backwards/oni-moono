@@ -109,10 +109,10 @@ namespace OniMoono.Engine.Assets
             Object obj;
             if (type == null && !baseFields.PPtr("m_GameObject").IsNull)
             {
-                // A behaviour whose script class is not loaded (a mod's bundle built with classes
+                // A behavior whose script class is not loaded (a mod's bundle built with classes
                 // the mod does not ship) stays on its GameObject as a missing script, with Unity's
                 // warnings (measured in the original: one naming the class, and one naming the
-                // object once the behaviour is attached).
+                // object once the behavior is attached).
                 if (className != null) EngineLog.Message(LogType.Warning, $"The referenced script ({className}) on this Behaviour is missing!", "");
                 type = typeof(MissingScript);
             }

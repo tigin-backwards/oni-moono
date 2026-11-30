@@ -11,7 +11,7 @@ namespace UnityEngine.Playables
         public static ScriptPlayable<T> Null => NullInstance;
 
         /// A playable owning a new T (created with `new T()`, or ScriptableObject.CreateInstance
-        /// for ScriptableObject behaviours).
+        /// for ScriptableObject behaviors).
         public static ScriptPlayable<T> Create(PlayableGraph graph, int inputCount = 0)
             => new ScriptPlayable<T>(CreateHandle(graph, null, inputCount));
 

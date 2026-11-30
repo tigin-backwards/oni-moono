@@ -1,5 +1,5 @@
 // Compares the observable shape of two builds of the same library: types (kind, visibility,
-// layout kind, pack, size), fields (type, attributes, explicit offsets, marshalling), methods
+// layout kind, pack, size), fields (type, attributes, explicit offsets, marshaling), methods
 // (signatures, attributes, P/Invoke entry points), properties and events. Prints differences.
 //
 // usage: AssemblyDiff <a.dll> <a-references-dir>[:<dir>...] <b.dll> <b-references-dir>[:<dir>...]

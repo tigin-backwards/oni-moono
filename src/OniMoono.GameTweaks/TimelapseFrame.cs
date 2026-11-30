@@ -7,7 +7,7 @@ namespace OniMoono.GameTweaks
     /// game types, so the tests compile it in.
     public static class TimelapseFrame
     {
-        /// The top-right and bottom-left world corners of an orthographic camera at `centre`
+        /// The top-right and bottom-left world corners of an orthographic camera at `center`
         /// with half-height `orthographicSize`, drawing into a `width` by `height` target (as
         /// Camera.ViewportToWorldPoint gives them at (1, 1) and (0, 0) for an unrotated camera).
         [MirrorsGame("System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)")]

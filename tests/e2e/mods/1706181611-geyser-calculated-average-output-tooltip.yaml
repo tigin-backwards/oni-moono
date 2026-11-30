@@ -2,13 +2,13 @@
 #
 # What it does: a geyser's descriptors (its info panel and tooltips) gain "Calculated Average
 # Output: N g/s", its output averaged over eruptions and dormancy, or "(Requires Analysis)"
-# until a Duplicant has analysed it (a postfix on Geyser.GetDescriptors).
+# until a Duplicant has analyzed it (a postfix on Geyser.GetDescriptors).
 # How a player reaches it: select a geyser.
 # What changes: one more line in the geyser's status panel.
 #
 # early-base has no geyser in sight (its one is buried in rock): setup places a cool steam
-# vent in the dug-out corridor west of the printing pod. Analysing it needs a Duplicant with
-# the Field Research skill, which early-base lacks, so the unanalysed line is checked.
+# vent in the dug-out corridor west of the printing pod. Analyzing it needs a Duplicant with
+# the Field Research skill, which early-base lacks, so the unanalyzed line is checked.
 from: early-base
 mods: [1706181611]
 setup:

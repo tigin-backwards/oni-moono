@@ -144,7 +144,7 @@ namespace SemanticsProbe
         }
 
         // The tab's advance: the font's tab settings, and tabs after other characters, at two sizes,
-        // in rects of several widths, left-aligned and centred.
+        // in rects of several widths, left-aligned and centered.
         static void Tabs(Transform canvas, TMP_FontAsset font, string name, float size)
         {
             var sb = new StringBuilder();

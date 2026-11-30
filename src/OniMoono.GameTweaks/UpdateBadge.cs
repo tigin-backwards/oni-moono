@@ -224,7 +224,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// The button's click (its KButton plays the menu buttons' sounds and shows their hover
-        /// and pressed colours): the release's page in the browser.
+        /// and pressed colors): the release's page in the browser.
         void Open()
         {
             Seen();

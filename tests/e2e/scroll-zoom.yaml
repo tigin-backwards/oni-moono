@@ -29,7 +29,7 @@ steps:
       "CameraController.Instance.targetOrthographicSize": ["== 19.53125", "== original"]
       "type:E2eDriver.KeyLog::Wheel": [{equals: "0,-1/-0.1 0,-1/-0.1 0,-1/-0.1 0,-1/-0.1"}, "== original"]
       "type:E2eDriver.KeyLog::WheelEvents": [{equals: "0,1 0,1 0,1 0,1"}, "== original"]
-  # IMGUI: a scroll view centred on the screen.
+  # IMGUI: a scroll view centered on the screen.
   - driver: {imgui.scrollview: {}}
   - scroll: {at: center, notches: -1}
   - expect_state:

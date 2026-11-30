@@ -1,7 +1,7 @@
 # No Free Idle Chore 删除太空服空闲任务 (3080879491), class P.
 #
 # What it does: whenever an Atmo Suit Dock creates its return-suit chores
-# (ReturnSuitWorkable.CreateChore), the idle one is cancelled at once, so idle Duplicants no
+# (ReturnSuitWorkable.CreateChore), the idle one is canceled at once, so idle Duplicants no
 # longer walk to a dock to hand in their suit; the urgent one stays.
 # How a player reaches it: it is passive; suit docks.
 # What changes: no idle suit returns.

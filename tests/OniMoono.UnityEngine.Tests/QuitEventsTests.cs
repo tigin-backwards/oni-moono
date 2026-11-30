@@ -8,7 +8,7 @@ namespace OniMoono.Tests
 {
     /// Application's quit events, as the original player runs them (UnityProbe's quitevents,
     /// 2026-10-26): Quit returns at once; at the end of that frame, after WaitForEndOfFrame, the
-    /// wantsToQuit handlers are asked in turn, a refusal cancelling the quit and the handlers after
+    /// wantsToQuit handlers are asked in turn, a refusal canceling the quit and the handlers after
     /// it not asked, a handler's exception logged and counted as agreeing; once the quit goes
     /// ahead, OnApplicationQuit, then quitting, a handler's exception ending it; unloading never.
     /// Better Save subscribes to quitting, and its OnLoad failed without it.

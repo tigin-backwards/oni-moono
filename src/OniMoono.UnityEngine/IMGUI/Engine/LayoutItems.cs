@@ -219,7 +219,7 @@ namespace OniMoono.Engine.IMGUI
     /// content, the root of an OnGUI call, and (ScrollGroup) a scroll view.
     ///
     /// Along its axis a group places its entries one after the other from an unrounded running
-    /// position, rounding each entry's position and size to whole pixels; between neighbours
+    /// position, rounding each entry's position and size to whole pixels; between neighbors
     /// the gap is the larger of the first one's trailing and the next one's leading margin
     /// (Space and FlexibleSpace leave none of their own). Across its axis sizes are not
     /// rounded.

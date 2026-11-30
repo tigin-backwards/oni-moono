@@ -10,7 +10,7 @@ namespace UnityEngine.Playables
 
         public static Playable Null => NullInstance;
 
-        /// A generic playable (no behaviour) with `inputCount` unconnected inputs.
+        /// A generic playable (no behavior) with `inputCount` unconnected inputs.
         public static Playable Create(PlayableGraph graph, int inputCount = 0)
         {
             var playable = new Playable(graph.CreatePlayableHandle());

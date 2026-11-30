@@ -98,7 +98,7 @@ namespace OniMoono.Engine.Rendering
 
         // ----- BC7 -----
 
-        /// Per mode: subsets, partition bits, rotation bits, index-selection bits, colour bits,
+        /// Per mode: subsets, partition bits, rotation bits, index-selection bits, color bits,
         /// alpha bits, per-endpoint p-bits, shared p-bits, index bits, secondary index bits.
         static readonly (int Subsets, int PartitionBits, int RotationBits, int SelectionBits, int ColorBits, int AlphaBits,
             bool EndpointPBits, bool SharedPBits, int IndexBits, int SecondaryIndexBits)[] Bc7Modes =
@@ -334,7 +334,7 @@ namespace OniMoono.Engine.Rendering
 
         public enum EtcKind { Etc1, Etc2, Etc2PunchThrough }
 
-        /// Texel (px, py) of an 8-byte ETC1/ETC2 colour block, as 8-bit channels.
+        /// Texel (px, py) of an 8-byte ETC1/ETC2 color block, as 8-bit channels.
         public static (int R, int G, int B, int A) Etc(ReadOnlySpan<byte> b, int px, int py, EtcKind kind)
         {
             uint indices = BinaryPrimitives.ReadUInt32BigEndian(b[4..]);

@@ -8,7 +8,7 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// RenderTexture's constructors as measured in the original (UnityProbe's apigaps "rtctor",
-    /// GLCore, gamma colour space).
+    /// GLCore, gamma color space).
     public class RenderTextureConstructorTests : EngineTest, IDisposable
     {
         readonly List<string> logged = new();
@@ -18,7 +18,7 @@ namespace OniMoono.Tests
             if (type != LogType.Log) logged.Add(type + " " + message);
         }
 
-        /// The colour space comes from the project's player settings, loaded here: an earlier
+        /// The color space comes from the project's player settings, loaded here: an earlier
         /// test that loaded them is not to be relied on.
         public RenderTextureConstructorTests()
         {
@@ -94,7 +94,7 @@ namespace OniMoono.Tests
             Assert.Equal("16x8 depth=16 format=ARGB32 gf=R8G8B8A8_SRGB ds=D16_UNorm sRGB=True mips=1 | mipCount=3 ds=D16_UNorm bits=16", Describe(new RenderTexture(16, 8, 16, GraphicsFormat.R8G8B8A8_SRGB, 3)));
             Assert.Equal("16x8 depth=32 format=RFloat gf=R32_SFloat ds=D32_SFloat_S8_UInt sRGB=False mips=1 | mipCount=-1 ds=D32_SFloat_S8_UInt bits=32", Describe(new RenderTexture(16, 8, 32, GraphicsFormat.R32_SFloat)));
             Assert.Equal("16x8 depth=16 format=ARGB32 gf=R8G8B8A8_UNorm ds=D16_UNorm sRGB=False mips=1 | mipCount=-1 ds=D16_UNorm bits=16", Describe(new RenderTexture(16, 8, 7, GraphicsFormat.R8G8B8A8_UNorm)));
-            // A depth format as the colour: an error, and R8G8B8A8_UNorm.
+            // A depth format as the color: an error, and R8G8B8A8_UNorm.
             Assert.Equal("16x8 depth=24 format=ARGB32 gf=R8G8B8A8_UNorm ds=D24_UNorm_S8_UInt sRGB=False mips=1 | mipCount=-1 ds=D24_UNorm_S8_UInt bits=24", Describe(new RenderTexture(16, 8, 24, GraphicsFormat.D24_UNorm_S8_UInt)));
             Assert.Contains("Error RenderTexture color format cannot be set to a depth/stencil format", logged);
             Assert.True(new RenderTexture(16, 8, 0, GraphicsFormat.B8G8R8A8_UNorm) == null);

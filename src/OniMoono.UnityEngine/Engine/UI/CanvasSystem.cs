@@ -442,7 +442,7 @@ namespace OniMoono.Engine.UI
         }
 
         /// Screen-space root canvases fill the screen (or their camera's view at planeDistance):
-        /// size = screen / scaleFactor, scale = scaleFactor (overlay), anchored at the centre.
+        /// size = screen / scaleFactor, scale = scaleFactor (overlay), anchored at the center.
         public static void UpdateRootTransform(CanvasNative canvas)
         {
             if (!IsLive(canvas) || !ReferenceEquals(RootOf(canvas), canvas)) return;
@@ -647,7 +647,7 @@ namespace OniMoono.Engine.UI
         /// no vertex position: such a program places its geometry from unity_ObjectToWorld
         /// alone, which a UI draw sets to the root canvas's transform in the original. Klei's
         /// BatchedAnimationUI is one; its game code computes the Duplicant portraits' positions
-        /// around the root canvas's centre, and in the Consumables table (a nested canvas
+        /// around the root canvas's center, and in the Consumables table (a nested canvas
         /// whose pivot is its top right corner) they were drawn off the screen's corner.
         static (Matrix4x4 ToSpace, Matrix4x4 SpaceToWorld) SpaceOf(CanvasBatch b, in CanvasDraw d)
         {
@@ -770,7 +770,7 @@ namespace OniMoono.Engine.UI
         /// Depth-first in hierarchy order; nested sort roots are skipped (they are batches of
         /// their own); an element's pop materials draw after its children. When renumbering
         /// (depth.Renumber), every element on an active object is numbered, as in Unity
-        /// (measured: one without a Graphic or geometry, a disabled Graphic, alpha 0 by colour or
+        /// (measured: one without a Graphic or geometry, a disabled Graphic, alpha 0 by color or
         /// through a CanvasGroup whether it blocks raycasts or not, culled by a RectMask2D,
         /// off-screen, zero-size, empty text); an element whose renderer has a pop instruction (a
         /// Mask's) takes one more number after its subtree. A nested canvas that sorts with its
@@ -902,7 +902,7 @@ namespace OniMoono.Engine.UI
         // As measured in the original (UnityProbe cullalpha, `CA` lines; docs/cleanroom/ugui.md,
         // "CanvasRenderer.cullTransparentMesh"): a renderer with the flag on draws nothing, its pop
         // instruction included, while every vertex of its mesh has an alpha the flag counts as zero
-        // (CanvasGeometry.ZeroAlpha). The renderer's colour and the CanvasGroups above it do not
+        // (CanvasGeometry.ZeroAlpha). The renderer's color and the CanvasGroups above it do not
         // enter the test (their alpha at 0 hides an element whatever the flag, in Item). It is
         // still numbered and still takes raycasts. A renderer added at run time has the flag on.
         // Nothing of it is collected, so its geometry is neither baked nor batched; the walk still
@@ -925,7 +925,7 @@ namespace OniMoono.Engine.UI
 
         /// The element's vertices tested one by one, as its draw would carry them: culled exactly
         /// when the alpha of every one is zero for the flag, and so is the alpha its draw would
-        /// bake (BuildMesh: each vertex's colour times the renderer's colour and the groups'): under
+        /// bake (BuildMesh: each vertex's color times the renderer's color and the groups'): under
         /// an alpha-blended material such a draw changes an 8-bit target by under half a step.
         static void VerifyCull(CanvasRendererNative r, bool culled, float groupAlpha)
         {
@@ -935,7 +935,7 @@ namespace OniMoono.Engine.UI
             bool baked = g.Colors != null && g.Colors.Length >= g.Positions.Length;
             for (int i = 0; baked && i < g.Positions.Length; i++) baked = tint.a <= 0f || CanvasGeometry.ZeroAlpha((g.Colors[i] * tint).a);
             if (fresh != culled || culled && !baked)
-                EngineLog.Engine($"canvas cull wrong ({++cullWrong}): {r.GameObject.Name}, culled {culled}, its vertices say {fresh}, its baked colours {baked}");
+                EngineLog.Engine($"canvas cull wrong ({++cullWrong}): {r.GameObject.Name}, culled {culled}, its vertices say {fresh}, its baked colors {baked}");
             if (culled) cullCulled++;
             if (++cullVerified % 10000 == 0)
                 EngineLog.Engine($"canvas cull: {cullVerified} verified, {cullCulled} culled, {cullWrong} wrong");
@@ -1409,7 +1409,7 @@ namespace OniMoono.Engine.UI
                 {
                     var item = g.Items[i];
                     // Of the mesh only its bounds count: a mesh baked again in place (a hovered
-                    // button's colour) keeps the order.
+                    // button's color) keeps the order.
                     if (!ReferenceEquals(item.Mesh, Meshes[i])) return Miss("mesh", g.Renderers[i]);
                     var bounds = item.Mesh.Bounds;
                     if (!SameBits(bounds.center, Centers[i]) || !SameBits(bounds.extents, Extents[i])) return Miss("bounds", g.Renderers[i]);
@@ -1612,7 +1612,7 @@ namespace OniMoono.Engine.UI
             if (barrierShaders.Add(name + " " + why)) EngineLog.Engine($"canvas order: barrier {why}: {name} ({material.name})");
         }
 
-        /// A mesh's bounds (centre and extents) through an affine object-to-world matrix, in
+        /// A mesh's bounds (center and extents) through an affine object-to-world matrix, in
         /// screen pixels (an overlay canvas's world space): false when not finite or the matrix
         /// projects.
         static bool ScreenRect(in Matrix4x4 m, Vector3 c, Vector3 e, out double minX, out double minY, out double maxX, out double maxY)
@@ -1623,7 +1623,7 @@ namespace OniMoono.Engine.UI
             double cy = (double)m.m10 * c.x + (double)m.m11 * c.y + (double)m.m12 * c.z + m.m13;
             double ex = Math.Abs((double)m.m00) * e.x + Math.Abs((double)m.m01) * e.y + Math.Abs((double)m.m02) * e.z;
             double ey = Math.Abs((double)m.m10) * e.x + Math.Abs((double)m.m11) * e.y + Math.Abs((double)m.m12) * e.z;
-            // The bounds' centre and extents round the mesh's minimum and maximum: a few units of
+            // The bounds' center and extents round the mesh's minimum and maximum: a few units of
             // the last place more either way.
             double pad = (Math.Abs(cx) + ex) * 1e-6;
             minX = cx - ex - pad;
@@ -1922,8 +1922,8 @@ namespace OniMoono.Engine.UI
         static readonly Vector4[][] mergeUvs = new Vector4[4][];
         static readonly List<SubMeshData> mergeSubMeshes = new();
 
-        /// The element's geometry in its canvas's space with its colour applied; rebuilt only
-        /// when the geometry, its placement or its colour changed.
+        /// The element's geometry in its canvas's space with its color applied; rebuilt only
+        /// when the geometry, its placement or its color changed.
         internal static MeshNative BuildMesh(CanvasRendererNative r, Matrix4x4 toSpace, Color color)
         {
             var g = r.Geometry;
@@ -1934,8 +1934,8 @@ namespace OniMoono.Engine.UI
             Rendering.RenderSplit.CanvasBakedVertices += n;
             var mesh = r.Baked ??= new MeshNative { Dynamic = true };
             // An element that only moved (world-space canvases follow their objects every frame)
-            // keeps its colours: the array is never written once made, so the new version can
-            // hold it too. The positions and colours made here are the baked mesh's alone and go
+            // keeps its colors: the array is never written once made, so the new version can
+            // hold it too. The positions and colors made here are the baked mesh's alone and go
             // back to the canvas copies' arrays (CanvasArrays), reused once the device has run
             // the uploads that hold them.
             bool sameColors = !MeshNative.ReuseOff && ReferenceEquals(r.BakedGeometry, g) && r.BakedColor.Equals(color) && mesh.Colors is { } kept && kept.Length == n;

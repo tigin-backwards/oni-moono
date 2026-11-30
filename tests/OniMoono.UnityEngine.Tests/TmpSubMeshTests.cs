@@ -31,7 +31,7 @@ namespace OniMoono.Tests
             return m_Canvas;
         }
 
-        /// A 400 x 100 GRAYSTROKE 12 pt text centred in a raycast canvas, laid out and drawn.
+        /// A 400 x 100 GRAYSTROKE 12 pt text centered in a raycast canvas, laid out and drawn.
         TextMeshProUGUI NewText(bool raycastTarget, string text = Fallback, bool maskable = true)
         {
             var canvas = NewRaycastCanvas();
@@ -51,7 +51,7 @@ namespace OniMoono.Tests
 
         static TMP_SubMeshUI SubMesh(TMP_Text t) => Assert.Single(SubMeshes(t));
 
-        /// Whether a raycast at the screen's centre (the text's and the sub-mesh's rect centre)
+        /// Whether a raycast at the screen's center (the text's and the sub-mesh's rect center)
         /// reaches the graphic.
         bool Hit(Graphic g)
         {

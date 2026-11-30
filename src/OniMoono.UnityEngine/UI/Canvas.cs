@@ -848,13 +848,13 @@ namespace OniMoono.Engine.UI
             return g;
         }
 
-        /// The mesh's colours as Color values. Colours given as bytes (uGUI's) are converted
+        /// The mesh's colors as Color values. Colors given as bytes (uGUI's) are converted
         /// straight into the copy, as the mesh's Colors would convert them, without the
         /// expanded array the mesh would keep.
         static Color[] CopyColors(MeshNative m, MeshNative spares)
         {
             if (m.Colors32 is not { } bytes || m.HasFloatColors) return Copy(m, m.Colors, spares);
-            // One colour for every vertex (a plain image): the shared array of it.
+            // One color for every vertex (a plain image): the shared array of it.
             if (spares != null && CanvasArrays.IsUniform<Color32>(bytes.AsSpan(0, m.VertexCount)))
                 return CanvasArrays.Shared((Color)bytes[0], m.VertexCount);
             var copy = spares != null ? CanvasArrays.Take<Color>(m.VertexCount) : new Color[m.VertexCount];
@@ -910,10 +910,10 @@ namespace OniMoono.Engine.UI
             }
         }
 
-        /// The answer found afresh from the colours (ONI_VERIFY_CANVAS_CULL).
+        /// The answer found afresh from the colors (ONI_VERIFY_CANVAS_CULL).
         public bool AllTransparent()
         {
-            // Without colours every vertex is white.
+            // Without colors every vertex is white.
             if (Colors == null || Colors.Length < Positions.Length) return false;
             for (int i = 0; i < Positions.Length; i++)
                 if (!ZeroAlpha(Colors[i].a)) return false;
@@ -948,8 +948,8 @@ namespace OniMoono.Engine.UI
         /// Property sheets of the element's draws by material and pop, with the state each was
         /// filled for (CanvasSystem.SheetFor).
         public List<(Material Material, bool Pop, PropertySheet Sheet, CanvasSystem.UiDrawState State)> DrawSheets;
-        /// The geometry baked into its canvas's space with its colour (CanvasSystem), reused
-        /// while geometry, placement and colour are unchanged.
+        /// The geometry baked into its canvas's space with its color (CanvasSystem), reused
+        /// while geometry, placement and color are unchanged.
         public MeshNative Baked;
         public CanvasGeometry BakedGeometry;
         public Matrix4x4 BakedToSpace;

@@ -1,6 +1,6 @@
 # Gas Storage of Grêmio Soccer Team (3336413541), class B.
 #
-# What it does: adds a gas reservoir in Grêmio's colours (GasStorageTeam), researched with Improved
+# What it does: adds a gas reservoir in Grêmio's colors (GasStorageTeam), researched with Improved
 # Oxygen (the Oxygen menu): metal, a gas input and output, 1000 kg of gas (the game's Gas
 # Reservoir holds 150 kg); a postfix on BuildingComplete.OnSpawn swaps its anim for the
 # team's.

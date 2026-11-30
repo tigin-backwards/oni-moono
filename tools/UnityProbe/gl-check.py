@@ -198,7 +198,7 @@ def rule_sizes(c, s):
         e = s.get(f'size {kind}.expandW.false')
         if e:
             c.check(rect(e['r'])[2] == math.ceil(rect(e['calc'])[0]), f'{kind}.expandW.false: width {e["r"]} != ceil(CalcSize.x)')
-    # Gaps along a vertical group: the larger of the neighbours' margins.
+    # Gaps along a vertical group: the larger of the neighbors' margins.
     margins = {
         'label': (4, 4, 4, 4),
         'button': (4, 4, 4, 4),
@@ -362,7 +362,7 @@ def rule_order(c, steps):
             frames.setdefault(f, []).append((p[0], p[1].lower(), p[2][4:].lower() if len(p) > 2 else ''))
         for f in sorted(frames):
             seq = frames[f]
-            # Events in order: split at each behaviour 'gui' line.
+            # Events in order: split at each behavior 'gui' line.
             events = []
             for who, ev, raw in seq:
                 if not events or events[-1][-1][1] != ev:
@@ -395,7 +395,7 @@ def rule_order(c, steps):
                     c.check(wins == list(reversed(lay)), f'{step} f{f}: repaint windows {wins} not the Layout order reversed {lay}')
                     pending += [x for x in calls if x[0] == f and x[2] == 'repaint']
                 elif ev in ('mousedown', 'mouseup'):
-                    # The front window under the mouse first, then the behaviours, the event not used.
+                    # The front window under the mouse first, then the behaviors, the event not used.
                     c.check(len(wins) <= 1, f'{step} f{f}: {ev} reached windows {wins}')
                     c.check(behs == ['gui', 'gui2'] and all(e == ev for _, e in evs), f'{step} f{f}: {ev} after the window: {evs}')
                     if wins and ev == 'mousedown':

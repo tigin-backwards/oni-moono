@@ -1,7 +1,7 @@
 # 多彩的雕塑Colorful Sculpture (3041121019), class V.
 #
 # What it does: a postfix on MarbleSculptureConfig.DoPostConfigureComplete gives the Marble
-# Sculpture a component (CC1MM20230924GG1) that tints it a random colour every ten minutes of
+# Sculpture a component (CC1MM20230924GG1) that tints it a random color every ten minutes of
 # wall-clock time (at minute 0, 10, 20, ... second 0), white in between since it spawned.
 # How a player reaches it: building a Marble Sculpture (Furniture menu).
 # What changes: the sculpture's tint.

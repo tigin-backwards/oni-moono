@@ -2,7 +2,7 @@
 #
 # What it does: the Wheezewort (ColdBreather) cools by 50 °C instead of 5, consumes 10 kg/s
 # of gas in a radius of 3 (capacity 8 kg), and a transpiler on ColdBreather.Exhale zeroes one
-# of its constants; the Mealwood (BasicSingleHarvestPlant) photosynthesises like an Oxyfern:
+# of its constants; the Mealwood (BasicSingleHarvestPlant) photosynthesizes like an Oxyfern:
 # it takes in carbon dioxide and gives out oxygen.
 # How a player reaches it: plant Wheezeworts and Mealwood.
 # What changes: a much colder Wheezewort, oxygen from Mealwood.

@@ -13,7 +13,7 @@
 #
 # The Liquid Sulfur Geyser west of the base is still buried in early-base; setup makes it
 # selectable (as uncovering it does), and the spec turns on instant analysis. The geyser is
-# selected, analysed with its button, its sliders shown with the mod's button, and a slider
+# selected, analyzed with its button, its sliders shown with the mod's button, and a slider
 # set by a click on its track.
 from: early-base
 mods: [3369395347]

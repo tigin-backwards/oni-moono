@@ -433,7 +433,7 @@ namespace OniMoono.Host
                     stack.Add(Kind.Float);
                     return;
             }
-            // The rest by their stack behaviour: what they push is never a float unless Cecil
+            // The rest by their stack behavior: what they push is never a float unless Cecil
             // says so (ldc.r4/r8, ldind.r4/r8, ldelem.r4/r8, conv.r4/r8/r.un).
             Pop(stack, op.StackBehaviourPop switch
             {
@@ -444,7 +444,7 @@ namespace OniMoono.Host
                 Cil.StackBehaviour.Popi_popi_popi or Cil.StackBehaviour.Popref_popi_popi or Cil.StackBehaviour.Popref_popi_popi8
                     or Cil.StackBehaviour.Popref_popi_popr4 or Cil.StackBehaviour.Popref_popi_popr8 or Cil.StackBehaviour.Popref_popi_popref => 3,
                 Cil.StackBehaviour.PopAll => stack.Count,
-                _ => throw new NotSupportedException($"stack behaviour of {op}"),
+                _ => throw new NotSupportedException($"stack behavior of {op}"),
             });
             switch (op.StackBehaviourPush)
             {
@@ -461,7 +461,7 @@ namespace OniMoono.Host
                     stack.Add(Kind.Other);
                     break;
                 default:
-                    throw new NotSupportedException($"stack behaviour of {op}");
+                    throw new NotSupportedException($"stack behavior of {op}");
             }
         }
 

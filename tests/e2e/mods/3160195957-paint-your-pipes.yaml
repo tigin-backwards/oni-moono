@@ -1,13 +1,13 @@
 # Paint your Pipes & Wires (3160195957), classes T, S, K, O, V.
 #
 # What it does: pipes, wires, rails, logic wires and their bridges get a ColorableConduit: a
-# selected one shows a row of colour swatches (the Pixel Pack's) under its side screen, and a
-# click on a swatch tints it (a double click sets a second colour); the copy-building tool
-# carries the colour. A "PAINT OVERLAYS" toggle beside the top-left controls (or its hotkey)
+# selected one shows a row of color swatches (the Pixel Pack's) under its side screen, and a
+# click on a swatch tints it (a double click sets a second color); the copy-building tool
+# carries the color. A "PAINT OVERLAYS" toggle beside the top-left controls (or its hotkey)
 # shows the tints in the utility overlays as well. Its PLib option OverlayOnly limits tints to
 # the overlays.
 # How a player reaches it: select a pipe or wire; the top-left PAINT OVERLAYS toggle.
-# What changes: utilities take the colours a player picks.
+# What changes: utilities take the colors a player picks.
 #
 # setup builds a Wire at (110, 208) in the dug-out corridor west of the printing pod. It is
 # selected: the swatch row shows, and a click on the fourth swatch tints the wire. Then the

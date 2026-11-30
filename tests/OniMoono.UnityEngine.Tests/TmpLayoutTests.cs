@@ -15,7 +15,7 @@ namespace OniMoono.Tests
         [Fact]
         public void CentredLabelMatchesTheMeasuredGeometry()
         {
-            // The main menu's QUIT button label (14 pt GRAYSTROKE, centred in a 256 × 51.61
+            // The main menu's QUIT button label (14 pt GRAYSTROKE, centered in a 256 × 51.61
             // rect, extra padding), as the shipped package generated it.
             var t = Text("QUIT");
             t.alignment = TextAlignmentOptions.Center;

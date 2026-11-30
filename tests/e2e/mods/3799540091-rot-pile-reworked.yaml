@@ -1,6 +1,6 @@
 # Rot Pile Reworked (3799540091), classes P, O (PLib options).
 #
-# What it does: rot piles become a hazard: they carry germs, give off a putrid odour every so
+# What it does: rot piles become a hazard: they carry germs, give off a putrid odor every so
 # often to Duplicants within a range (the "Smelled a Putrid Odor" effect), attract Morbs, and
 # change what they turn into, with exposure times by mass; each figure is an option. The codex's
 # element pages get a rot pile panel. Patches on RotPileConfig and the codex.

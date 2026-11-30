@@ -5,7 +5,7 @@ namespace OniMoono.Engine.Text
     /// Signed distance fields for the SDF glyph render modes.
     ///
     /// The distance transform is Gustavson's anti-aliased Euclidean distance transform
-    /// ("edtaa3": 8-neighbour sequential sweeps propagating closest-edge vectors, with the
+    /// ("edtaa3": 8-neighbor sequential sweeps propagating closest-edge vectors, with the
     /// sub-pixel edge position estimated from the coverage value and its gradient). On a
     /// binary (mono) raster it reduces to the classic 8SSEDT.
     ///
@@ -92,7 +92,7 @@ namespace OniMoono.Engine.Text
                 }
         }
 
-        /// Distance from a pixel centre to the edge through it, from its coverage `a` and the
+        /// Distance from a pixel center to the edge through it, from its coverage `a` and the
         /// edge normal (gx, gy).
         static double EdgeDistance(double gx, double gy, double a)
         {
@@ -119,14 +119,14 @@ namespace OniMoono.Engine.Text
         const double MaxEdgeShortening = 0.75;
 
         /// Sequential sweeps until no pixel changes: down the rows (each row left to right
-        /// against its left, upper-left, upper and upper-right neighbours, then right to left
-        /// against its right one), then up the rows mirrored. A neighbour proposes its closest
+        /// against its left, upper-left, upper and upper-right neighbors, then right to left
+        /// against its right one), then up the rows mirrored. A neighbor proposes its closest
         /// edge pixel; it is taken when it is closer by more than Epsilon.
         ///
-        /// A pixel's step depends only on its own state and its neighbours' in that pass, and
+        /// A pixel's step depends only on its own state and its neighbors' in that pass, and
         /// taking it twice in a row changes nothing (each candidate the second time is no
         /// closer by more than Epsilon than the result). So from the second sweep on, a pixel
-        /// whose state and neighbours have not changed since its step one sweep earlier is
+        /// whose state and neighbors have not changed since its step one sweep earlier is
         /// skipped: every step has a time, and each pixel the time of its last change.
         static unsafe void Sweep(double[] img, double[] gx, double[] gy, int w, int h, int[] distX, int[] distY, double[] dist)
         {
@@ -204,7 +204,7 @@ namespace OniMoono.Engine.Text
             public int* X, Y;
             public int W, N;
 
-            /// Pixel i against neighbour c at offset (nx, ny): the vector from i to c's closest
+            /// Pixel i against neighbor c at offset (nx, ny): the vector from i to c's closest
             /// edge pixel, taken when it gives a distance shorter by more than Epsilon. Far
             /// candidates (no edge pixel) are never taken, and one whose length alone rules it
             /// out is not evaluated further.

@@ -204,7 +204,7 @@ namespace OniMoono.Tests
         [Fact]
         public void PvrtcWithoutAlphaReadsOpaque()
         {
-            // Translucent colours with alpha 0 in every word.
+            // Translucent colors with alpha 0 in every word.
             var level = new byte[32];
             for (int i = 0; i < 4; i++) level[i * 8 + 5] = 0x0F;
             Assert.Equal(0f, TextureFormats.Decode(TextureFormat.PVRTC_RGBA4, level, 8, 3, 3).a);
@@ -234,7 +234,7 @@ namespace OniMoono.Tests
         [Fact]
         public void AstcBlocksTheLdrProfileCannotDecodeReadAsMagenta()
         {
-            // An HDR constant colour.
+            // An HDR constant color.
             Assert.Equal(new Color(1f, 0f, 1f, 1f), TextureFormats.Decode(TextureFormat.ASTC_4x4, AstcVoidExtent(true, 0x3C00, 0, 0, 0x3C00), 4, 1, 1));
             // A reserved block mode (low bits 00 with R = 0).
             Assert.Equal(new Color(1f, 0f, 1f, 1f), TextureFormats.Decode(TextureFormat.ASTC_4x4, new byte[16], 4, 0, 0));

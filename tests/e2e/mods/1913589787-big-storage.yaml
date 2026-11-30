@@ -3,7 +3,7 @@
 # What it does: adds bigger storage buildings to the Base menu: the Big Solid Storage
 # (BigSolidStorage, 1x2, raw metal, Refined Objects research; 100 t), the Big Beautiful
 # Storage (Smelting), the Big Liquid Storage (Liquid Tuning) and the Big Gas Reservoir
-# (Catalytics). Their capacities and tint colours come from the config.json beside the mod;
+# (Catalytics). Their capacities and tint colors come from the config.json beside the mod;
 # a postfix on FilteredStorage.OnFilterChanged tints the solid ones.
 # How a player reaches it: the build menu (Base), after the research.
 # What changes: storage that holds more than the game's.

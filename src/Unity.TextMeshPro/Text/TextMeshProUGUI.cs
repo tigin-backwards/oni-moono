@@ -50,7 +50,7 @@ namespace TMPro
                 && m_sharedMaterial.HasProperty(ShaderUtilities.ID_MainTex)
                 && m_sharedMaterial.GetTexture(ShaderUtilities.ID_MainTex) != m_fontAsset.atlasTexture)
                 m_sharedMaterial = m_fontAsset.material;
-            // The colour is m_fontColor; data may hold an older m_fontColor32.
+            // The color is m_fontColor; data may hold an older m_fontColor32.
             m_fontColor32 = m_fontColor;
             ConvertAlignment();
             // Sub-meshes saved with the object are adopted, in the order of their material slots.

@@ -5,7 +5,7 @@ using OniMoono.Desktop.Gl;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// The attachment formats a pipeline renders into (up to eight colours, as OpenGL's
+    /// The attachment formats a pipeline renders into (up to eight colors, as OpenGL's
     /// draw buffers here), and whether the target is a render texture, which Unity's Vulkan
     /// programs render into upside down (RenderConventions), so front faces wind the other way.
     internal readonly record struct VkTargetFormats(int Count, VkFormat C0, VkFormat C1, VkFormat C2, VkFormat C3, VkFormat C4, VkFormat C5, VkFormat C6, VkFormat C7,
@@ -46,7 +46,7 @@ namespace OniMoono.Desktop.Vulkan
 
     /// Pipelines made on first use and kept (with the driver's pipeline cache across launches),
     /// keyed by everything OpenGL sets as context state for a draw: the pass state ShaderLab
-    /// resolved (blend, colour mask, depth, cull, offset, stencil), the vertex layout and the
+    /// resolved (blend, color mask, depth, cull, offset, stencil), the vertex layout and the
     /// target formats. Unity's Vulkan conventions: depth is reversed (comparisons and the depth
     /// offset turned around, far at 0); front faces wind clockwise as seen on the screen, which
     /// is clockwise in Vulkan's framebuffer (y down) for the back buffer and counter-clockwise
@@ -62,13 +62,13 @@ namespace OniMoono.Desktop.Vulkan
 
         public VkPipelines(VkContext vk) => this.vk = vk;
 
-        /// The interleaved layout of immediate geometry (GL.Begin): position, colour, eight
+        /// The interleaved layout of immediate geometry (GL.Begin): position, color, eight
         /// texture coordinates, as GlDevice.DrawImmediate writes them.
         public const long ImmediateLayout = -1;
         public const int ImmediateStride = sizeof(float) * (3 + 4 + 32);
 
         /// A mesh layout as a pipeline key: per channel its components (4 bits each) and the
-        /// colours' kind.
+        /// colors' kind.
         public static long LayoutKey(MeshLayout layout)
         {
             long key = layout.ByteColors ? 1L << 48 : 0;
@@ -195,7 +195,7 @@ namespace OniMoono.Desktop.Vulkan
                 Back = StencilFace(s.BComp, s.BPass, s.BFail, s.BZFail, s),
                 MaxDepthBounds = 1f,
             };
-            // Blending: One/Zero for colour and alpha with Add is off. OpenGL's one blend state
+            // Blending: One/Zero for color and alpha with Add is off. OpenGL's one blend state
             // applies to every draw buffer.
             bool blend = !(s.Src == 1 && s.Dst == 0 && s.SrcA == 1 && s.DstA == 0 && s.Op == 0 && s.OpA == 0);
             var mask = ((s.Mask & 8) != 0 ? VkColorComponentFlags.RBit : 0) | ((s.Mask & 4) != 0 ? VkColorComponentFlags.GBit : 0)

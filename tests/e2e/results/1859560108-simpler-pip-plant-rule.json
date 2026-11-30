@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a smaller spec (no Pips on early-base): its options reach the Pip's seed-planting monitor and the plant query, and the query counts the plants in a centred square beside two wild Mealwood",
+ "note": "a smaller spec (no Pips on early-base): its options reach the Pip's seed-planting monitor and the plant query, and the query counts the plants in a centered square beside two wild Mealwood",
  "updated": "2026-10-23",
  "commit": "346361a",
  "mod_dlls": {

@@ -1,5 +1,5 @@
-# A tweak this game version can't run is off, and its Moono Tweaks row says so: greyed out,
-# labelled NOT AVAILABLE, its toggle doing nothing, its tooltips saying why. fast-jobs' reviewed
+# A tweak this game version can't run is off, and its Moono Tweaks row says so: grayed out,
+# labeled NOT AVAILABLE, its toggle doing nothing, its tooltips saying why. fast-jobs' reviewed
 # fingerprints are ignored (ONI_TWEAK_TEST_UNREVIEWED, test runs), as on a game build nobody has
 # reviewed, so its check fails as it would there; the game starts and the other tweaks install.
 # The tweaks as a player has them (ONI_TWEAK_SETTINGS): rows changeable, none set by the launch
@@ -18,7 +18,7 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
-  # fast-jobs is labelled, an available row is not; then the search box brings fast-jobs to the
+  # fast-jobs is labeled, an available row is not; then the search box brings fast-jobs to the
   # top of the list, wherever the catalog puts it.
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/fast-jobs/**/Version": {active: true, text: "NOT AVAILABLE"}

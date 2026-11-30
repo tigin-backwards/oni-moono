@@ -121,7 +121,7 @@ namespace PerfProbe
             Debug.Log("PERF census loose pickupables: " + string.Join(", ", lt.GetRange(0, System.Math.Min(15, lt.Count)).ConvertAll(kv => $"{kv.Key} {kv.Value}")));
         }
 
-        /// The centre of the 48×28-cell window (about the view at orthographic size 12) of a world
+        /// The center of the 48×28-cell window (about the view at orthographic size 12) of a world
         /// holding the fewest building cells, searched in steps of 8 cells.
         static int BuildingCells(int x, int y, int w, int h)
         {
@@ -1078,7 +1078,7 @@ namespace PerfProbe
         // An input field built in code with its text component assigned after it was enabled (as
         // ONI Together builds its chat field): whether the caret exists after a canvas update, a
         // frame, and a disable and enable, and whether anything is logged.
-        /// TMPro_ExtensionMethods' colour helpers (Paint Your Pipes multiplies pipe colours with
+        /// TMPro_ExtensionMethods' color helpers (Paint Your Pipes multiplies pipe colors with
         /// Multiply): every pair of a set of channel values, and the alpha rules.
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static void MeasureTmpColors()
@@ -1661,7 +1661,7 @@ namespace PerfProbe
             Debug.Log($"PERF measure formats: table{table}");
             Destroy(check);
 
-            // A render texture filled with one colour, read back asynchronously.
+            // A render texture filled with one color, read back asynchronously.
             var rt = new RenderTexture(4, 2, 0, RenderTextureFormat.ARGB32);
             rt.Create();
             var fill = new Texture2D(4, 2, TextureFormat.RGBA32, false);
@@ -1705,7 +1705,7 @@ namespace PerfProbe
             // `fpsclock.txt`, `noautosave.txt`, `actions.txt`: comparison videos (Video).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "fpsclock.txt"))) StartCoroutine(Video.Clock());
             if (Worldgen.Mode == "run") yield return Worldgen.Run();
-            // `measure.txt`: engine behaviours measured at the main menu, the same in either player
+            // `measure.txt`: engine behaviors measured at the main menu, the same in either player
             // (Measure).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "measure.txt")))
             {
@@ -1778,7 +1778,7 @@ namespace PerfProbe
                 else { yield return AutosaveFreeze(); yield break; }
             }
             // `camera.txt`: where the view stays, as world cells `x y` with an optional orthographic
-            // size, `top` (the active world's top centre), `quiet` (the discovered planetoid with
+            // size, `top` (the active world's top center), `quiet` (the discovered planetoid with
             // the fewest building cells made active, and its 48×28-cell window with the fewest, for
             // comparing a quiet view) or `busiest` (below). The view is put back if the game moves
             // it, except for `busiest`.
@@ -1870,7 +1870,7 @@ namespace PerfProbe
             // use; Unity's native allocations; in ours the .NET heap's and the working set).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "memory.txt"))) StartCoroutine(MemoryLog());
             // `select.txt`: an assembly-qualified component type; 200 frames into the colony the first
-            // selectable object with it on the active world is selected, the view centred on it,
+            // selectable object with it on the active world is selected, the view centered on it,
             // and 90 frames later the screen captured (select.png) and the details screen's active
             // side screens logged with their sizes: for comparing a mod's side screen in either
             // player.

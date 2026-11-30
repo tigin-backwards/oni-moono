@@ -4,7 +4,7 @@
 # (NuclearReactorConfig): it waits until its current batch is almost used up before asking for
 # the next (Reactor patches).
 # How a player reaches it: a built Research Reactor's side screen.
-# What changes: reactors fuelled in batches.
+# What changes: reactors fueled in batches.
 #
 # The mod loads, as its log says, and the colony plays for 30 s.
 from: early-base

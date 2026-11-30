@@ -10,7 +10,7 @@
 from: early-base
 mods: [1897096779]
 steps:
-  # The mod unlocks the tree's zoom from the screen centre: it zooms about the pointer while the
+  # The mod unlocks the tree's zoom from the screen center: it zooms about the pointer while the
   # screen opens, so the pointer is put in the screen's middle before R opens it.
   - driver: {camera.set: {cell: [122, 208], ortho: 10}}
   - key: {code: R, at: [122, 208]}

@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the mod's button on the Skills screen tags the Duplicant and greys its level, and a second click undoes it (dumps as in the original); after the click both players draw the HUD over the Skills screen (the first tooltip's canvas moving re-sorts the tied canvases), and the shot matches",
+ "note": "the mod's button on the Skills screen tags the Duplicant and grays its level, and a second click undoes it (dumps as in the original); after the click both players draw the HUD over the Skills screen (the first tooltip's canvas moving re-sorts the tied canvases), and the shot matches",
  "updated": "2026-10-24",
  "commit": "4f336c3",
  "mod_dlls": {

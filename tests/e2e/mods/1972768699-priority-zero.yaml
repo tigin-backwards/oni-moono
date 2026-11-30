@@ -6,7 +6,7 @@
 # never done: a precondition on every chore fails while its class is the mod's -2. The
 # Duplicant's to-do list shows such errands as "0".
 # How a player reaches it: any priority screen, the Prioritize tool (P).
-# What changes: errands that wait, without cancelling them.
+# What changes: errands that wait, without canceling them.
 #
 # A dig order is placed on a floor cell (algae) of the dug-out corridor west of the printing
 # pod. The Prioritize tool's priority screen shows the 0 button; with it, a drag over the cell

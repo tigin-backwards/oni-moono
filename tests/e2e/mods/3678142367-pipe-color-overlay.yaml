@@ -1,11 +1,11 @@
 # Pipe Network Overlay (3678142367), class V.
 #
 # What it does: in the liquid and gas plumbing overlays, each separate pipe network gets its own
-# colour. A postfix on ConduitMode.Update blends the tint of every overlay target that is part
+# color. A postfix on ConduitMode.Update blends the tint of every overlay target that is part
 # of a network (pipes, bridges) 70 % towards one of 16 hues picked by the network's id, and a
 # postfix on ConduitFlowVisualizer.GetCellTintColour does the same for the pipe contents.
 # How a player reaches it: the Liquid Plumbing (F6) or Gas Plumbing (F7) overlay.
-# What changes: the colours of pipes in those overlays.
+# What changes: the colors of pipes in those overlays.
 #
 # setup lays two separate two-cell liquid pipes in the dug-out corridor west of the printing
 # pod. The Liquid Plumbing overlay opens with F6: no pipe keeps a white tint, their tints are

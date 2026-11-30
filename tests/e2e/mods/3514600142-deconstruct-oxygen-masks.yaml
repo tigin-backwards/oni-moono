@@ -2,7 +2,7 @@
 #
 # What it does: gives oxygen masks (new and worn) a "Deconstruct" user-menu button. Clicked, a
 # Duplicant takes down the mask at a crafting-station work animation and gets its material back
-# as debris; clicked again before that, the order is cancelled ("Cancel Deconstruct"). A crafted
+# as debris; clicked again before that, the order is canceled ("Cancel Deconstruct"). A crafted
 # mask's primary element becomes its most massive solid ingredient, and its mass is the mod's
 # option (50 kg by default) instead of the game's.
 # How a player reaches it: an oxygen mask lying around, its user menu.

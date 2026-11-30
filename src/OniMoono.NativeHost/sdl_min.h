@@ -1,7 +1,7 @@
 /* The part of SDL 3 and SDL3_ttf 3.2 the Linux crash window uses (crash_window_linux.c), declared
  * here so the launcher builds with any C compiler and no SDL headers (setup.sh). Both libraries
  * are loaded at run time (dlopen) from beside the executable, and only after a crash. The values
- * and the layouts are SDL's (zlib licence); sdl_min_check.c asserts them against SDL's own
+ * and the layouts are SDL's (zlib license); sdl_min_check.c asserts them against SDL's own
  * headers in the release build (scripts/build-native-host-linux.sh). */
 #ifndef MOONO_SDL_MIN_H
 #define MOONO_SDL_MIN_H

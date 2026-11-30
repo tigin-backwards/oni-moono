@@ -3,7 +3,7 @@
 # What it does: Pokeshells turn compost: their prefabs get a FlippCompostMonitor that, every
 # 20 to 60 s, looks within 25 cells for a Compost waiting to be flipped and nobody working it,
 # walks beside it and does the flip in place of a Duplicant's errand (patches on the compost's
-# and the approach behaviour's state machines).
+# and the approach behavior's state machines).
 # How a player reaches it: keeping Pokeshells near a Compost.
 # What changes: no compost-turning errands for Duplicants.
 #

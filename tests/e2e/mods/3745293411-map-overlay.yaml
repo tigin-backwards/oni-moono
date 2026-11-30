@@ -1,10 +1,10 @@
 # Map Overlay_repair (3745293411), classes P, S, V (an overlay, a repair of 2271373459).
 #
 # What it does: a Map Overlay in the overlay bar (an OverlayMenu.InitializeToggles postfix adds
-# its toggle, an OverlayScreen.RegisterModes postfix its mode): the world drawn in flat colours
-# by the current filter, Geysers (by their output element's colour), Buildings (Gravitas
-# props, the pod, warp portals), Critters, Plants or Biomes (by zone colour), each object
-# listed in the legend with its colour; the legend's filters switch between them. PLib options
+# its toggle, an OverlayScreen.RegisterModes postfix its mode): the world drawn in flat colors
+# by the current filter, Geysers (by their output element's color), Buildings (Gravitas
+# props, the pod, warp portals), Critters, Plants or Biomes (by zone color), each object
+# listed in the legend with its color; the legend's filters switch between them. PLib options
 # reveal buried geysers and critters and count objects in the legend.
 # How a player reaches it: the overlay bar's Map Overlay toggle; the legend's filter buttons.
 # What changes: a new overlay, nothing in the world.

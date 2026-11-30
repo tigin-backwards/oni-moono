@@ -1,7 +1,7 @@
 # The Last Legacy (2161936214), class P.
 #
 # What it does: a Duplicant who dies leaves meat: a postfix on MinionModifiers.OnDeath spawns
-# a Meat in each of the nine cells around the body (moved to an open neighbour when solid),
+# a Meat in each of the nine cells around the body (moved to an open neighbor when solid),
 # and reports their calories as butchered.
 # How a player reaches it: a Duplicant dying.
 # What changes: nine pieces of meat beside every corpse.

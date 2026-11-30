@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace OniMoono.Engine
 {
-    /// A PNG written row by row: 8 bits a channel, greyscale (1 channel), RGB (3) or RGBA (4).
+    /// A PNG written row by row: 8 bits a channel, grayscale (1 channel), RGB (3) or RGBA (4).
     /// Each row gets the filter whose output has the smallest sum of absolute values (as bytes
     /// taken signed: libpng's heuristic), and the filtered rows are deflated (level 9 unless
     /// asked otherwise) with zlib's filtered strategy. The rows are cut into bands of about 2 MB;

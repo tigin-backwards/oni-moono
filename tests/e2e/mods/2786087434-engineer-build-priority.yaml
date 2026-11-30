@@ -5,7 +5,7 @@
 # steam turbines) get their own column in the Priorities screen. A postfix on
 # Constructable.PlaceDiggables swaps such a blueprint's Build chore for an EngBuild one.
 # How a player reaches it: the Priorities screen; any blueprint that needs a skill to build.
-# What changes: skilled construction can be prioritised apart from the rest.
+# What changes: skilled construction can be prioritized apart from the rest.
 #
 # setup grants Solid Transport research and drops cuprite in the corridor west of the printing
 # pod. A Conveyor Rail blueprint is placed there; once its cuprite is delivered, its build chore

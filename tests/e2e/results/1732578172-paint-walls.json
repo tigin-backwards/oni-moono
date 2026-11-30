@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "sandstone and granite drywall built west of the pod each take their material's colour (world shot); the Decor overlay opened and closed with F8, the colours stay (world shot)",
+ "note": "sandstone and granite drywall built west of the pod each take their material's color (world shot); the Decor overlay opened and closed with F8, the colors stay (world shot)",
  "updated": "2026-10-23",
  "commit": "c96947c",
  "mod_dlls": {

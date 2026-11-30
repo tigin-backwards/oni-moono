@@ -5,7 +5,7 @@ namespace TMPro
 {
     // The geometry of one material of a text: quads of four vertices (bottom-left, top-left,
     // top-right, bottom-right) with two triangles each, in arrays sized for a number of quads.
-    // A new buffer has every normal (0, 0, -1), tangent (-1, 0, 0, 1) and colour white, zero
+    // A new buffer has every normal (0, 0, -1), tangent (-1, 0, 0, 1) and color white, zero
     // positions and texture coordinates, and the triangles of all its quads.
     public partial struct TMP_MeshInfo
     {
@@ -20,7 +20,7 @@ namespace TMPro
             Allocate(size);
             // The mesh is emptied first: one that holds the triangles of more quads than the new
             // buffer would refuse the fewer positions. Only positions, normals, tangents and
-            // triangles go to the mesh; uv and colours wait for the first upload.
+            // triangles go to the mesh; uv and colors wait for the first upload.
             this.mesh.Clear();
             this.mesh.vertices = vertices;
             this.mesh.normals = normals;
@@ -77,7 +77,7 @@ namespace TMPro
             System.Array.Resize(ref uvs2, n);
             System.Array.Resize(ref colors32, n);
             System.Array.Resize(ref triangles, size * 6);
-            // The added vertices get the normal and tangent; their colour stays zero (measured:
+            // The added vertices get the normal and tangent; their color stays zero (measured:
             // the shipped package's grown buffers are so, unlike its new ones).
             for (int i = oldQuads * 4; i < n; i++)
             {

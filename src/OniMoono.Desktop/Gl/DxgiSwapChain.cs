@@ -9,7 +9,7 @@ namespace OniMoono.Desktop.Gl
     /// Windows: the D3D11 device and flip-model swap chain both devices present through
     /// (DxgiTarget for OpenGL, Vulkan.VkDxgiTarget for Vulkan), as the original (Unity 6 on D3D11)
     /// presents, so that Windows knows the game is SDR. The swap chain's settings are the
-    /// original's: R8G8B8A8_UNORM, FLIP_SEQUENTIAL, two buffers, the default colour space, a
+    /// original's: R8G8B8A8_UNORM, FLIP_SEQUENTIAL, two buffers, the default color space, a
     /// frame-latency waitable object at a latency of 2, tearing only without vsync (AttachWindow).
     /// Each device renders into a D3D11 texture of the target's, shared with it; Present copies
     /// it into the back buffer (CopySubresourceRegion) and presents.
@@ -291,7 +291,7 @@ namespace OniMoono.Desktop.Gl
             return $"present: DXGI on {AdapterName} ({how}), feature level {featureLevel >> 12}_{(featureLevel >> 8) & 0xF}: swap chain {actual.Width}x{actual.Height} "
                 + $"{(actual.Format == Dxgi.FormatR8G8B8A8Unorm ? "R8G8B8A8_UNORM" : actual.Format.ToString())}, "
                 + $"{(actual.SwapEffect == Dxgi.SwapEffectFlipDiscard ? "FLIP_DISCARD" : actual.SwapEffect == Dxgi.SwapEffectFlipSequential ? "FLIP_SEQUENTIAL" : actual.SwapEffect.ToString())}, "
-                + $"{actual.BufferCount} buffers, usage 0x{actual.BufferUsage:X}, alpha mode {actual.AlphaMode}, flags 0x{actual.Flags:X}, colour space RGB_FULL_G22_NONE_P709 (default, SDR), scaling {(actual.Scaling == Dxgi.ScalingStretch ? "STRETCH" : actual.Scaling.ToString())}, "
+                + $"{actual.BufferCount} buffers, usage 0x{actual.BufferUsage:X}, alpha mode {actual.AlphaMode}, flags 0x{actual.Flags:X}, color space RGB_FULL_G22_NONE_P709 (default, SDR), scaling {(actual.Scaling == Dxgi.ScalingStretch ? "STRETCH" : actual.Scaling.ToString())}, "
                 + $"maximum frame latency {MaximumFrameLatency} (waitable), tearing without vsync {(tearing ? "allowed" : "not supported")}; {shared}";
         }
 
@@ -335,7 +335,7 @@ namespace OniMoono.Desktop.Gl
         /// Copies the top-left Width x Height of `source` (a D3D11 texture of the device's) into
         /// the back buffer, presents it `interval` vertical blanks after the last (0: at once)
         /// and, with vsync, waits until the picture before it is on its way (MaximumFrameLatency
-        /// pictures in flight): the waitable object is signalled as each presented picture
+        /// pictures in flight): the waitable object is signaled as each presented picture
         /// retires; an occluded picture would not be queued and is not waited for. The
         /// caller has made `source` ready for D3D11 (the interop unlock, the keyed mutex).
         public bool Present(void* source, int interval)
@@ -424,7 +424,7 @@ namespace OniMoono.Desktop.Gl
         /// Repeats presented (StallRepeats).
         public int RepeatsPresented { get; private set; }
 
-        /// Whether the display has taken the last picture (its frame-latency wait is signalled),
+        /// Whether the display has taken the last picture (its frame-latency wait is signaled),
         /// without waiting: a repeat goes only then, so it never queues behind a picture or
         /// blocks in Present. Takes the signal; the next game picture counts the waitable anew.
         public bool LastPictureRetired()

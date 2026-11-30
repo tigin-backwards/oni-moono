@@ -82,12 +82,12 @@ namespace OniMoono.Host
         }
 
         /// The news tiles' frame: their FrameBG image's sprite (a sliced panel with a one-unit
-        /// dark edge) and colour, and how many screen pixels its border takes, read from the
+        /// dark edge) and color, and how many screen pixels its border takes, read from the
         /// first tile; null until there is one.
         (Sprite Sprite, Color Color, float Scale)? frame;
 
         /// Draws `tile` as the news tiles draw their frame: the same sprite, sliced with its
-        /// border at the same screen size, in the same translucent colour. False when the
+        /// border at the same screen size, in the same translucent color. False when the
         /// tiles' frame can't be read.
         bool DrawFrame(Rect tile)
         {
@@ -117,7 +117,7 @@ namespace OniMoono.Host
             var tex = s.texture;
             var r = s.textureRect;
             var b = s.border; // left, bottom, right, top, in sprite pixels
-            // Whole pixels, as the tiles come out: the pixels whose centres the rect covers, and
+            // Whole pixels, as the tiles come out: the pixels whose centers the rect covers, and
             // borders of at least a pixel (the tiles' one-unit edge is one dark pixel at 720p to
             // 1440p, measured in the original).
             static float Snap(float v) => Mathf.Ceil(v - 0.5f);
@@ -151,9 +151,9 @@ namespace OniMoono.Host
 
         void OnGUI()
         {
-            // Not a behaviour of the game's: it draws only, behind every other behaviour, so
+            // Not a behavior of the game's: it draws only, behind every other behavior, so
             // that input reaches the game's and mods' OnGUI as in the original player (the
-            // front behaviour is the one that gets an event a window used).
+            // front behavior is the one that gets an event a window used).
             GUI.depth = int.MaxValue;
             if (Event.current.type != EventType.Repaint || mainMenu() is not MonoBehaviour menu || menu == null || !menu.isActiveAndEnabled) return;
             if (videoScreen() is MonoBehaviour video && video != null && video.isActiveAndEnabled) return;

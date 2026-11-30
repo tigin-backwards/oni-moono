@@ -4,9 +4,9 @@
   co-check.py DIR [DIR2]    one line per co-*.png: the probe canvases bottom to top
                             (with DIR2, the two players side by side, '!' where they differ)
 
-Canvas i draws row i and column i in its own colour (CanvasOrder.cs); at the crossing of row i
+Canvas i draws row i and column i in its own color (CanvasOrder.cs); at the crossing of row i
 and column j the pixel shows whichever of canvases i and j is on top. The order is built from
-those pairs; '?' marks a pair that shows neither colour (a canvas not drawn)."""
+those pairs; '?' marks a pair that shows neither color (a canvas not drawn)."""
 
 import glob, os, sys
 from PIL import Image

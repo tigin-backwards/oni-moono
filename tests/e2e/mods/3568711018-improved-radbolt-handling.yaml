@@ -2,7 +2,7 @@
 #
 # What it does: the Radbolt Chamber (HEPBattery) gets a rotatable output (its anim swapped for
 # one with a direction arrow, the game's radbolt direction side screen, the output one cell
-# from its centre) and an activation range side screen for its logic output (send a signal
+# from its center) and an activation range side screen for its logic output (send a signal
 # between two fill levels); the Radbolt Generator, Radbolt Reflector and Radbolt Chamber's
 # first logic input becomes a ribbon whose bits set the direction; the Radbolt Joint Plate,
 # Materials Study Terminal and Diamond Press get the same fill-level logic.

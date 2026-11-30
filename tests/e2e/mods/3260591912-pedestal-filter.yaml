@@ -2,7 +2,7 @@
 #
 # What it does: adds a search bar (a copy of the build menu's) to the top of the receptacle
 # side screen of pedestals and other receptacles: typing filters the items on offer by name,
-# and categories with a match open; element items are tinted with their colour. A
+# and categories with a match open; element items are tinted with their color. A
 # SingleEntityReceptacle also accepts any directional item it would otherwise refuse.
 # How a player reaches it: selecting a Pedestal (Furniture) and typing in its side screen.
 # What changes: a filterable list of things to display.

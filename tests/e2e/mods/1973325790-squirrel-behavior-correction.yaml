@@ -1,6 +1,6 @@
 # squirrel behavior correction (1973325790), class P.
 #
-# What it does: a Pip rummaging a Storage Bin (TreeClimbStates, the "rummaging" behaviour the
+# What it does: a Pip rummaging a Storage Bin (TreeClimbStates, the "rummaging" behavior the
 # game gives Pips for trees and lockers) throws out only seeds: a prefix on
 # TreeClimbStates.Instance.Toss skips any other item, which stays stored. The game alone
 # tosses whatever it picks from the bin, a kilogram at a time.

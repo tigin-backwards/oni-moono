@@ -2,7 +2,7 @@
 #
 # What it does: the new game's destination screen gets a "Remove All Traits" button beside
 # Back, and a settings (gear) button on every asteroid's row that opens an editor of its world
-# traits; the chosen traits are kept through rerolls, customisation and the story traits tab,
+# traits; the chosen traits are kept through rerolls, customization and the story traits tab,
 # and used when the world is generated (SettingsCache.GetRandomTraits).
 # How a player reaches it: the main menu's New Game, a mode and an asteroid style, then the
 # destination screen (from a colony: the pause menu's Main Menu, then Quit Without Saving).

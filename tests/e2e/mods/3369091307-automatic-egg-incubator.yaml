@@ -30,7 +30,7 @@ steps:
   - expect_state:
       "selected:EggIncubator.EggNeedsAttention()": false
   - ui_wait: {path: "**/DetailsScreen/SideScreen/**/IncubatorSideScreen", cond: stable}
-  # The egg grid's toggles grey out by what the colony has discovered and stored, read over
+  # The egg grid's toggles gray out by what the colony has discovered and stored, read over
   # frames: only the toggles' count is compared.
   - expect_ui:
       "**/IncubatorSideScreen/**/GridLayout/Toggle": {count: "== original"}

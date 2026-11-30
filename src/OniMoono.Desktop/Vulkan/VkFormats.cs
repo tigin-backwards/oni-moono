@@ -88,7 +88,7 @@ namespace OniMoono.Desktop.Vulkan
             throw new NotSupportedException($"Texture format {f} has no Vulkan equivalent in this device.");
         }
 
-        /// Render texture colour formats, as OpenGL's device has them (GlTextures.InternalOf).
+        /// Render texture color formats, as OpenGL's device has them (GlTextures.InternalOf).
         public static VkFormat Color(GraphicsFormat f) => f switch
         {
             GraphicsFormat.R8G8B8A8_UNorm or GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_UNorm or GraphicsFormat.B8G8R8A8_SRGB => VkFormat.R8G8B8A8UNorm,

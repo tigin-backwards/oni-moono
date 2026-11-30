@@ -5,7 +5,7 @@
 # it watches. Its side screen (built from uGUI) has two dropdowns: the schedule, from the
 # colony's schedules, and the shift (Bathtime, Work, Downtime, Bedtime), which are meant to set
 # them but are never connected to the sensor (so it watches the first schedule's Bathtime).
-# Its meter shows the time of day tinted with the current block's colour.
+# Its meter shows the time of day tinted with the current block's color.
 # How a player reaches it: the build menu (Automation), then its side screen.
 # What changes: automation in step with the colony's schedule.
 #

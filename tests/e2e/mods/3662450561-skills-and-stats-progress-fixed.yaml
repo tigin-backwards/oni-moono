@@ -2,7 +2,7 @@
 #
 # What it does: a Duplicant's attributes panel (Personality tab) gets lines of its own: skill
 # experience towards the next skill point (Exp: N/M P%, SP: available/gained), each
-# attribute's experience towards its next level, radiation, distance travelled by way of
+# attribute's experience towards its next level, radiation, distance traveled by way of
 # moving today and in all, and speed; work results pop up over a Duplicant as they finish.
 # How a player reaches it: select a Duplicant, the Personality tab.
 # What changes: more numbers on the Duplicant panel.

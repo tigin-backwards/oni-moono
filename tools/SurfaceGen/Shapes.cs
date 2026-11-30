@@ -195,7 +195,7 @@ static class Shapes
         return sb.ToString();
     }
 
-    /// Attribute types whose presence on a Unity type is part of its contract (engine behaviour reads them).
+    /// Attribute types whose presence on a Unity type is part of its contract (engine behavior reads them).
     static readonly HashSet<string> ContractAttributes =
     [
         "UnityEngine.RequireComponent", "UnityEngine.DisallowMultipleComponent", "UnityEngine.ExecuteAlways",

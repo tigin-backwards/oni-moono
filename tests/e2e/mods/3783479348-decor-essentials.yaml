@@ -4,7 +4,7 @@
 # own (effects DecorMinus1 to DecorMinus3, thresholds and penalties in its options), the
 # positive levels' thresholds scale with the maximum decor (250 by default, the game's 120),
 # decor still counts at night while Duplicants sleep, a hard mode changes how decor sums at a
-# cell, decor colours change, and the decor tooltip in the vitals shows the cap. Patches on
+# cell, decor colors change, and the decor tooltip in the vitals shows the cap. Patches on
 # DecorMonitor, DecorProvider, GameUtil.GetDecorAtCell and the decor displayer.
 # How a player reaches it: Duplicants' decor expectations (the vitals screen, a Duplicant's
 # status); the decor overlay; the mod's options.

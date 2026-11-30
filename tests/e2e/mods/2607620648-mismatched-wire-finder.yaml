@@ -2,7 +2,7 @@
 #
 # What it does: adds a "Find Mismatched" button to the user menu of a wire whose circuit has a
 # lower-rated wire somewhere (its rating differs from the circuit's maximum safe wattage), and
-# of a pipe joined to pipes of another material. The button selects and centres on the first
+# of a pipe joined to pipes of another material. The button selects and centers on the first
 # such wire or pipe.
 # How a player reaches it: select a wire or pipe; its user menu (the details screen's buttons).
 # What changes: one click finds the weak link of a circuit.

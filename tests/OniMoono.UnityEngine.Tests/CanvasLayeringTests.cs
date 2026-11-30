@@ -18,7 +18,7 @@ namespace OniMoono.Tests
     {
         const int W = 1280, H = 720;
 
-        /// A draw: its state (or Barrier) and its pixel-centre ranges (x0 > x1: none).
+        /// A draw: its state (or Barrier) and its pixel-center ranges (x0 > x1: none).
         readonly record struct D(int State, int X0, int Y0, int X1, int Y1)
         {
             public static D Rect(int state, int x, int y, int w, int h) => new(state, x, y, x + w - 1, y + h - 1);
@@ -78,7 +78,7 @@ namespace OniMoono.Tests
         public void RowsOfTheSameElementsDrawTogether()
         {
             // The Load screen's colony view: each row a background, a text over it and an icon
-            // over that, rows one under the other (sharing an edge, not a pixel centre).
+            // over that, rows one under the other (sharing an edge, not a pixel center).
             var draws = new List<D>();
             for (int row = 0; row < 10; row++)
             {
@@ -153,20 +153,20 @@ namespace OniMoono.Tests
         [Fact]
         public void PixelCentresDecideWhatABoundsReaches()
         {
-            // Sharing an edge: no pixel centre in both.
+            // Sharing an edge: no pixel center in both.
             Assert.True(CanvasLayering.Covers(0, 0, 70, 10, W, H, out _, out _, out int a1, out _));
             Assert.True(CanvasLayering.Covers(70, 0, 140, 10, W, H, out int b0, out _, out _, out _));
             Assert.Equal(69, a1);
             Assert.Equal(70, b0);
-            // An edge on a pixel centre: both may reach it.
+            // An edge on a pixel center: both may reach it.
             Assert.True(CanvasLayering.Covers(0, 0, 69.5, 10, W, H, out _, out _, out a1, out _));
             Assert.True(CanvasLayering.Covers(69.5, 0, 140, 10, W, H, out b0, out _, out _, out _));
             Assert.True(a1 >= b0);
-            // Within an eighth of a pixel of a centre counts too (the device's rounding).
+            // Within an eighth of a pixel of a center counts too (the device's rounding).
             Assert.True(CanvasLayering.Covers(10.6, 0, 20.4, 10, W, H, out int c0, out _, out int c1, out _));
             Assert.Equal(10, c0);
             Assert.Equal(20, c1);
-            // Between two centres: none.
+            // Between two centers: none.
             Assert.False(CanvasLayering.Covers(10.65, 0, 11.35, 10, W, H, out _, out _, out _, out _));
             // Off the target, and clamped to it.
             Assert.False(CanvasLayering.Covers(0, -5000, 400, -4000, W, H, out _, out _, out _, out _));
@@ -293,7 +293,7 @@ namespace OniMoono.Tests
         static Material Ui() => new(Shader.Find("UI/Default"));
 
         /// A w × h quad at (x, y) of the parent's space (the root canvas's: 0 at the screen's
-        /// centre, 1024 × 768).
+        /// center, 1024 × 768).
         static CanvasRenderer Quad(Transform parent, string name, float x, float y, float w, float h, Material material)
         {
             var go = new GameObject(name, typeof(RectTransform));

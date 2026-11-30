@@ -249,7 +249,7 @@ const char *const cw_title = "OniMoono";
 const char *const cw_issue_base = "https://github.com/tigin-backwards/oni-moono/issues/new";
 const char *const cw_blocked_url = "https://github.com/tigin-backwards/oni-moono#unsigned-releases";
 
-/* ---- colours -------------------------------------------------------------------------------- */
+/* ---- colors -------------------------------------------------------------------------------- */
 
 cw_color cw_rgb(uint32_t v, float a)
 {
@@ -794,7 +794,7 @@ void cw_lay_out(const cw_canvas *c)
     lay_out_footer(c, y + cw_dip(16), t[report_label()]);
 }
 
-/* Report's button: its label, and its GitHub mark while it reads "Report on GitHub" (greyed
+/* Report's button: its label, and its GitHub mark while it reads "Report on GitHub" (grayed
  * while either choice runs, and after). */
 static int report_label(void)
 {
@@ -1431,7 +1431,7 @@ int cw_write_png(const char *path, const unsigned char *rgba, int width, int hei
     {
         unsigned char *line = raw + row * (size_t)y;
         const unsigned char *src = rgba + (size_t)stride * (size_t)y;
-        line[0] = 1;   /* the Sub filter: a pixel less its left neighbour */
+        line[0] = 1;   /* the Sub filter: a pixel less its left neighbor */
         for (int x = 0; x < width * 4; x++) line[1 + x] = (unsigned char)(src[x] - (x >= 4 ? src[x - 4] : 0));
     }
     /* zlib: its header, deflate, Adler-32 */

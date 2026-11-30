@@ -1,13 +1,13 @@
 # Swap Flow Colours (2006586451), class P; PLib options.
 #
-# What it does: a postfix on BuildingCellVisualizerResources.Initialize swaps the colours of
-# liquid and gas input and output ports, so inputs show the base game's output colour and
-# outputs its input colour; with the option Red/Blue, inputs are blue and outputs red.
+# What it does: a postfix on BuildingCellVisualizerResources.Initialize swaps the colors of
+# liquid and gas input and output ports, so inputs show the base game's output color and
+# outputs its input color; with the option Red/Blue, inputs are blue and outputs red.
 # How a player reaches it: the plumbing and ventilation overlays, a building's ports.
-# What changes: port icons' colours.
+# What changes: port icons' colors.
 #
-# With the default options, the liquid and gas input colours are the base game's output
-# colour (green, 107/211/132), the outputs its input colour (white). An Electrolyzer built by setup in the
+# With the default options, the liquid and gas input colors are the base game's output
+# color (green, 107/211/132), the outputs its input color (white). An Electrolyzer built by setup in the
 # corridor west of the printing pod shows its ports in the plumbing overlay.
 from: early-base
 mods: [2006586451]

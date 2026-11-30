@@ -1,7 +1,7 @@
 # AlwaysRequestSuitLocker fixed (3499114295), class P.
 #
 # What it does: a prefix replaces SuitLocker.EquipTo: the stored suit is dropped, assigned and
-# equipped at priority 5 even when it was marked at a lower one, its equip chore cancelled,
+# equipped at priority 5 even when it was marked at a lower one, its equip chore canceled,
 # and the locker asks for a returned suit at once (returnSuitWorkable's chore).
 # How a player reaches it: it is passive; Atmo Suit Docks behave so whenever a Duplicant
 # takes a suit.

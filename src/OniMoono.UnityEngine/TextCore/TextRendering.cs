@@ -22,7 +22,7 @@ namespace UnityEngine
         public Vector2 pivot;
         public bool generateOutOfBounds;
 
-        // Unity: floats (colour channels, scale factor, line spacing, extents, pivot) compare with
+        // Unity: floats (color channels, scale factor, line spacing, extents, pivot) compare with
         // Mathf.Approximately, everything else exactly, the font with UnityEngine.Object ==.
         // Unity does not override Equals(object)/GetHashCode here.
         public bool Equals(TextGenerationSettings other) =>

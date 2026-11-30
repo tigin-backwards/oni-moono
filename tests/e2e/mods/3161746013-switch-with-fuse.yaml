@@ -2,7 +2,7 @@
 #
 # What it does: every Power Switch gets a LogicPowerBuffer, a fuse: while the switch is on and
 # its circuit draws at least the fuse's limit for 10 s, it switches itself off. The limit is a
-# user-menu button labelled with it (1000 W at first) that cycles 1000, 2000, 4000, 20000 and
+# user-menu button labeled with it (1000 W at first) that cycles 1000, 2000, 4000, 20000 and
 # 50000 W.
 # How a player reaches it: select a Power Switch; its user menu.
 # What changes: power switches that trip on overload.

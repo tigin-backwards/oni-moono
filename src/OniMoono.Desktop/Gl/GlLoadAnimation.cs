@@ -150,7 +150,7 @@ namespace OniMoono.Desktop.Gl
             if (failed) return false;
             if (program != 0) return true;
             // One quad from gl_VertexID: `rect` (x0, y0, x1, y1, window pixels, y up); the
-            // colour's alpha takes the part of each pixel the rect covers, so its edges move
+            // color's alpha takes the part of each pixel the rect covers, so its edges move
             // smoothly at any speed.
             const string vs = "#version 330 core\nuniform vec4 rect;\nuniform vec2 size;\nvoid main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p = mix(floor(rect.xy), ceil(rect.zw), c); gl_Position = vec4(p / size * 2.0 - 1.0, 0.0, 1.0); }\n";
             const string fs = "#version 330 core\nuniform vec4 rect;\nuniform vec4 color;\nout vec4 o;\nvoid main() { vec2 p = gl_FragCoord.xy; vec2 a = clamp(min(p + 0.5, rect.zw) - max(p - 0.5, rect.xy), 0.0, 1.0); o = vec4(color.rgb, 1.0) * color.a * a.x * a.y; }\n";
@@ -361,7 +361,7 @@ namespace OniMoono.Desktop.Gl
             float alpha = (float)Math.Clamp((t - delay) / fadeIn, 0, 1);
             alpha = alpha * alpha * (3 - 2 * alpha);
             if (alpha <= 0) return;
-            // The start-up splash's bar: its place, size and colours.
+            // The start-up splash's bar: its place, size and colors.
             float barWidth = Math.Max(120, width * 2 / 5), barHeight = Math.Max(4, height / 160);
             float x = MathF.Round((width - barWidth) / 2), y = Math.Max(barHeight * 2, height / 14);
             float px0, px1;

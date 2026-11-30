@@ -183,9 +183,9 @@ namespace UnityEngine
             keys = list.ToArray();
         }
 
-        /// Both tangents become the neighbouring segments' slopes mixed by weight: (1 + w) / 2
+        /// Both tangents become the neighboring segments' slopes mixed by weight: (1 + w) / 2
         /// of the one before and (1 - w) / 2 of the one after (the only one at an end), and the
-        /// weights on the sides with a neighbour 1/3; a lone key is left as it is. Measured in
+        /// weights on the sides with a neighbor 1/3; a lone key is left as it is. Measured in
         /// the original (UnityProbe's apigaps "curve"): weights 0, ±1/2, 1, 2 and uneven spacing.
         public void SmoothTangents(int index, float weight)
         {

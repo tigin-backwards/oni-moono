@@ -15,9 +15,9 @@ namespace OniMoono.Engine.UI
     ///
     /// A line holds the element's path (then a tab), its rect and world corners, its canvas renderer's output
     /// (vertex and index counts, a hash of the geometry in vertex order and one independent of
-    /// triangle order, materials, texture, colour, clipping, culling), and the state of the package
+    /// triangle order, materials, texture, color, clipping, culling), and the state of the package
     /// components on it. That state is read through public members by name, so the dump does not
-    /// depend on which implementation is loaded. Positions are rounded to 0.01, colours to 1/255
+    /// depend on which implementation is loaded. Positions are rounded to 0.01, colors to 1/255
     /// and texture coordinates to 1e-4 before hashing: float rounding is not a difference.
     internal static class UiDump
     {
@@ -191,7 +191,7 @@ namespace OniMoono.Engine.UI
 
         static string C(Color c) => $"{Math.Round(c.r * 255)},{Math.Round(c.g * 255)},{Math.Round(c.b * 255)},{Math.Round(c.a * 255)}";
 
-        /// One vertex as rounded integers: position (0.01), colour (1/255), the four texture
+        /// One vertex as rounded integers: position (0.01), color (1/255), the four texture
         /// coordinate channels (1e-4), normal and tangent (1e-3). TextMeshPro's shaders read data
         /// from the extra channels, so all of them count.
         static long[] Vertex(CanvasGeometry g, int i)

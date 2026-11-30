@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "pinning Coal from All Resources saves the favourite in both; the mod's Populate postfix adds a second VerticalLayoutGroup, which both refuse with the same LogType.Log message, so the game carries on",
+ "note": "pinning Coal from All Resources saves the favorite in both; the mod's Populate postfix adds a second VerticalLayoutGroup, which both refuse with the same LogType.Log message, so the game carries on",
  "updated": "2026-10-23",
  "commit": "0db425f",
  "mod_dlls": {

@@ -1,6 +1,6 @@
 # ResearchQueue ShiftReverse (2683038637), class S (patches another mod's code).
 #
-# What it does: reverses the Shift-click behaviour of the Research Queue mod (1893887916): in
+# What it does: reverses the Shift-click behavior of the Research Queue mod (1893887916): in
 # OnAllModsLoaded it adds a transpiler to ResearchQueuePatches.OnResearchClicked (a type of
 # that mod) turning its "Shift held" test around, so a plain click queues a tech and a
 # Shift-click replaces the queue. It needs Research Queue: alone, the original reports the

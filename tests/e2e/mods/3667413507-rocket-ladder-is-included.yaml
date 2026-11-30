@@ -2,7 +2,7 @@
 #
 # What it does: every Rocket Platform (LaunchPad) gets a ScaffoldLadderManager. Once a second
 # it measures the rocket standing on it and keeps an invulnerable ladder, three cells right
-# of the pad's centre, as tall as the rocket's scaffolding; a user-menu button cycles the
+# of the pad's center, as tall as the rocket's scaffolding; a user-menu button cycles the
 # ladders' look (standard, plastic, ruins).
 # How a player reaches it: build a rocket on a platform.
 # What changes: rockets get a ladder up their side.

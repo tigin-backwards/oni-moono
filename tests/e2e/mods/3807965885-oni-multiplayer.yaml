@@ -35,6 +35,6 @@ steps:
   - click: {text: "Connect", under: "**/InfoDialog/Layout/Buttons"}
   - expect_ui:
       "**/InfoDialog/Layout/Content/InfoScreenPlainText": {any_text: "~Connecting to"}
-  # The client's TCP connect is refused (logged) and it retries every second until cancelled.
+  # The client's TCP connect is refused (logged) and it retries every second until canceled.
   - click: {text: "CANCEL", under: "**/InfoDialog/Layout/Buttons"}
   - ui_wait: {path: "**/InfoDialog/Layout/Content/OniMp_TextField", cond: gone, frames: 600}

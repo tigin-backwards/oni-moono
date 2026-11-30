@@ -29,6 +29,6 @@ steps:
   - expect: {blueprints: {HighWattageWire: 3}}
   - run: {seconds: 900, until: {pending_construction: 0}}
   - expect: {buildings: {HighWattageWire: 3}}
-  # The middle segment joins both of its neighbours, which lie inside the tiles.
+  # The middle segment joins both of its neighbors, which lie inside the tiles.
   - expect_state:
       "Game.Instance.electricalConduitSystem.GetConnections(133035, false)": "Left, Right"

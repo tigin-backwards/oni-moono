@@ -2,7 +2,7 @@
 #
 # What it does: the Grooming Station's ranch-complete callback is replaced: besides the
 # game's "Groomed" effect (lengthened by the rancher's skill), a fluffy critter drops a "Fur
-# Ball", a Reed Fiber item tinted in the critter's colour (a FloofColourHolder on the item),
+# Ball", a Reed Fiber item tinted in the critter's color (a FloofColourHolder on the item),
 # its amount by the critter's shed rate (a Sage Hatch 0.1 a groom, a Drecko 1/7, Pufts,
 # Cuddle Pips, Plug Slugs, Floxes, Bammoths and Husky Moos too) and the rancher's skill. PLib
 # options turn each critter off.
@@ -13,7 +13,7 @@
 # sandstone tiles at (116, 209..210) and a Door at (116, 207) wall it off from the printing
 # pod's side, and a Grooming Station stands at (112, 206). Two Duplicants learn Husbandry
 # (Ranching1, through Farming1) and a Sage Hatch is spawned at (108, 206). When the game runs
-# a Duplicant grooms the hatch, and a Fur Ball of its colour lies in the stable.
+# a Duplicant grooms the hatch, and a Fur Ball of its color lies in the stable.
 from: early-base
 mods: [2915844170]
 setup:

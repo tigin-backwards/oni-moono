@@ -5,7 +5,7 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// Where the window goes on Windows: windowed requests too tall for the work area are
-    /// maximized, and a maximized window made smaller is centred on its monitor.
+    /// maximized, and a maximized window made smaller is centered on its monitor.
     public class WindowPlacementTests
     {
         // A 3840x2160 monitor at 150% scaling, whose title bar and bottom border measured 45 + 11.

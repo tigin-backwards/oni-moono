@@ -67,7 +67,7 @@ namespace OniMoono.Engine
         }
     }
 
-    /// The per-phase lists of active-and-enabled MonoBehaviours (Unity's behaviour managers),
+    /// The per-phase lists of active-and-enabled MonoBehaviours (Unity's behavior managers),
     /// ordered by script execution order and, within an order, by the order in which they were
     /// enabled. Changes made while a phase is running take effect from the next phase.
     internal static class BehaviourManager
@@ -76,7 +76,7 @@ namespace OniMoono.Engine
 
         sealed class PhaseList(string name, Phase phase)
         {
-            // The phase's message, read from the script directly (a delegate call per behaviour
+            // The phase's message, read from the script directly (a delegate call per behavior
             // per phase before).
             Action<MonoBehaviour> MessageOf(ScriptInfo s) => phase switch
             {
@@ -93,12 +93,12 @@ namespace OniMoono.Engine
             /// sorted dictionary allocated its enumerator's stack every phase).
             List<Behaviour>[] ordered = [];
             Predicate<Behaviour> removing;
-            /// The behaviours added since the last Integrate, in order; a null is one removed
+            /// The behaviors added since the last Integrate, in order; a null is one removed
             /// again before it (a table screen's rows enable and then disable thousands of
             /// widgets' parts in the frame that builds them, and a search of this list for each
             /// took 113 ms of that frame on a colony of 200 Duplicants).
             readonly List<Behaviour> pendingAdd = new();
-            /// Each pending behaviour's place in pendingAdd.
+            /// Each pending behavior's place in pendingAdd.
             readonly Dictionary<Behaviour, int> pendingAddAt = new(ReferenceEqualityComparer.Instance);
             readonly HashSet<Behaviour> members = new(ReferenceEqualityComparer.Instance);
             readonly HashSet<Behaviour> pendingRemove = new(ReferenceEqualityComparer.Instance);
@@ -126,8 +126,8 @@ namespace OniMoono.Engine
             {
                 if (pendingRemove.Count > 0)
                 {
-                    // A behaviour's execution order is set when it is created, before it is
-                    // added: only the lists of the removed behaviours' orders hold them.
+                    // A behavior's execution order is set when it is created, before it is
+                    // added: only the lists of the removed behaviors' orders hold them.
                     foreach (var b in pendingRemove)
                         if (byOrder.TryGetValue(b.EngineExecutionOrder, out var list) && !touched.Contains(list))
                         {
@@ -174,7 +174,7 @@ namespace OniMoono.Engine
                             {
                                 // A member whose Start is still pending starts here, just before
                                 // its first callback of this phase, ahead of the pending Starts of
-                                // behaviours without this callback (measured in the original,
+                                // behaviors without this callback (measured in the original,
                                 // UnityProbe scenarios 13, 17, 18).
                                 if (!b.EngineStartPending) continue;
                                 RunStart(b);
@@ -208,7 +208,7 @@ namespace OniMoono.Engine
             update.Add(b);
             lateUpdate.Add(b);
             fixedUpdate.Add(b);
-            IMGUI.GUIManager.Register(b); // OnGUI behaviours
+            IMGUI.GUIManager.Register(b); // OnGUI behaviors
         }
 
         public static void Unregister(Behaviour b)
@@ -232,19 +232,19 @@ namespace OniMoono.Engine
             ByReference.Remove(startQueue, b);
         }
 
-        /// Runs Start for behaviours scheduled before this call, in the order they were scheduled
+        /// Runs Start for behaviors scheduled before this call, in the order they were scheduled
         /// (when their activation began, before Awake; or when enabled later), as Unity's
         /// delayed-call queue does: script
         /// execution order does not reorder pending Starts (measured in the original player while
         /// a large save loads: World, order 6, starts before Game, order -10, because it was
         /// enabled first). Execution order still shapes Start order indirectly, through the Awake/OnEnable
-        /// order of a batch activated together. A behaviour that is not active-and-enabled at
+        /// order of a batch activated together. A behavior that is not active-and-enabled at
         /// that point keeps its Start for when it is enabled.
         ///
         /// Starts scheduled while the pass runs (objects a Start creates) wait for a later pass,
         /// or for the first update callback of their own (PhaseList.Run), as measured in the
         /// original (UnityProbe scenarios 14 and 17): the game's SaveLoader loads a save from a
-        /// Start, and the Duplicants' behaviours with Update start before the others, all
+        /// Start, and the Duplicants' behaviors with Update start before the others, all
         /// Duplicants' together; their MinionIdentity spawns before their KPrefabID, so a
         /// dead Duplicant enters Components.LiveMinionIdentities and leaves it again, which
         /// reorders the list.
@@ -269,7 +269,7 @@ namespace OniMoono.Engine
             }
         }
 
-        /// Start for one behaviour, active and enabled, whose Start has not run. A queue entry it
+        /// Start for one behavior, active and enabled, whose Start has not run. A queue entry it
         /// leaves behind is skipped by the pass that reaches it.
         static void RunStart(Behaviour b)
         {

@@ -7,7 +7,7 @@ namespace OniMoono.Desktop.Gl
     ///
     /// - A texture property declared with a default Unity knows (white, black, grey, gray, bump,
     ///   red) reads that texture; one declared with "" or a name Unity does not know, and a sampler
-    ///   the shader does not declare, read grey (128).
+    ///   the shader does not declare, read gray (128).
     /// - Only the first kind keeps the globals out: the material's empty value stands. The others
     ///   read a global of the same name when the material has no texture.
     /// - A global set to a texture since destroyed counts as not set (Shader.GetGlobalTexture
@@ -22,7 +22,7 @@ namespace OniMoono.Desktop.Gl
         /// The default of "", of names Unity does not know and of undeclared samplers.
         public const string Unnamed = "";
 
-        /// Each default's colour (RGBA, 8 bits). The named greys are 127 and the unnamed one 128,
+        /// Each default's color (RGBA, 8 bits). The named grays are 127 and the unnamed one 128,
         /// as read back in the original.
         public static readonly (string Name, byte R, byte G, byte B, byte A)[] Colors =
         [

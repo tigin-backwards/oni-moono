@@ -1,7 +1,7 @@
 # 粉红灯 Pink lamp (2918431513), class P.
 #
 # What it does: a postfix on FloorLampConfig.DoPostConfigureComplete gives the Lamp a pink
-# light (colour 5, 0, 4) and an angle of 10.
+# light (color 5, 0, 4) and an angle of 10.
 # How a player reaches it: the Furniture menu's Lamp, powered.
 # What changes: lamps light pink.
 #

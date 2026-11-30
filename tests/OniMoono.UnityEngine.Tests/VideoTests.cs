@@ -97,7 +97,7 @@ namespace OniMoono.Tests
         [Fact]
         public unsafe void ConversionFollowsVideoDecodeAndFlipsRows()
         {
-            // 2×2 grey picture (one neutral chroma sample): top row Y 16 and Y 235, bottom row
+            // 2×2 gray picture (one neutral chroma sample): top row Y 16 and Y 235, bottom row
             // Y 81. VideoDecode's luma gain is 1.15625, so nominal white comes out as 253.
             byte[] y = [16, 235, 81, 81];
             byte[] u = [128];
@@ -277,7 +277,7 @@ namespace OniMoono.Tests
             var vp = go.AddComponent<VideoPlayer>();
             var native = (VideoPlayerNative)vp.EngineState;
             native.RenderMode = VideoRenderTarget.RenderTexture;
-            // A render texture described directly (its constructor reads the project's colour space).
+            // A render texture described directly (its constructor reads the project's color space).
             var rt = ObjectLoader.CreateNative<RenderTexture>(typeof(RenderTexture), new RenderTextureNative { Width = (int)clip.width, Height = (int)clip.height, DepthBits = 16 });
             vp.targetTexture = rt;
             vp.audioOutputMode = VideoAudioOutputMode.None;

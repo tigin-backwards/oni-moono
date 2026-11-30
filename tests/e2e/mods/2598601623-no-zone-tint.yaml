@@ -1,12 +1,12 @@
 # No Zone Tint (2598601623), class V.
 #
 # What it does: a prefix on SubworldZoneRenderData.GenerateTexture sets every biome's zone
-# colour but space's (index 7) to a neutral grey (220, 220, 220), so terrain and foreground
+# color but space's (index 7) to a neutral gray (220, 220, 220), so terrain and foreground
 # items are no longer tinted by their biome; backgrounds keep theirs.
 # How a player reaches it: nothing to do: the world view.
-# What changes: the world's colours.
+# What changes: the world's colors.
 #
-# The zone colours are read, and the base is shot with the UI hidden.
+# The zone colors are read, and the base is shot with the UI hidden.
 from: early-base
 mods: [2598601623]
 steps:

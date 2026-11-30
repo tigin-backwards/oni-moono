@@ -8,7 +8,7 @@ namespace OniMoono.Desktop.Vulkan
     /// Diagnostics (--gpu-profile, as GlGpuProfile on OpenGL): the GPU time of each rendering pass
     /// of a frame, from timestamps written at the start and end of every pass (stage ALL_COMMANDS:
     /// each one is written once the work recorded before it is done), read back once the frame's
-    /// fence has signalled. A pass is named by its target (the back buffer, or a render texture's
+    /// fence has signaled. A pass is named by its target (the back buffer, or a render texture's
     /// size and format) and the program of its first draw; the work between passes (barriers,
     /// copies, resolves, mips, uploads into textures the batch already used) is "outside passes".
     /// A batch's upload command buffer runs ahead of its rendering, so a later batch's uploads land

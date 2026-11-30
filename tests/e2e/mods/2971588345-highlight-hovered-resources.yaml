@@ -3,7 +3,7 @@
 # What it does: hovering a row of the pinned resources panel (top right) highlights every
 # loose item of that resource in the world: a postfix on PinnedResourcesPanel.CreateRow adds
 # onEnter and onExit handlers to the row and its pin toggle that hover and unhover the items'
-# KSelectables (their anim's highlight colour).
+# KSelectables (their anim's highlight color).
 # How a player reaches it: pointing at a row of the pinned resources panel.
 # What changes: the debris of that resource lights up.
 #

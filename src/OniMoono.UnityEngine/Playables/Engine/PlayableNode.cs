@@ -8,7 +8,7 @@ namespace OniMoono.Engine.Playables
     internal abstract class PlayablePayload
     {
         /// Called when an evaluation reaches the node through `output` while it is effectively
-        /// playing. Payloads whose Unity behaviour needs a media engine we do not have throw here,
+        /// playing. Payloads whose Unity behavior needs a media engine we do not have throw here,
         /// so a graph that would animate or play audio fails loudly instead of doing nothing.
         public virtual void CheckEvaluable(PlayableNode node, OutputNode output, float effectiveWeight) { }
     }

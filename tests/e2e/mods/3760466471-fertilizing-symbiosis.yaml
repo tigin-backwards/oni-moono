@@ -1,12 +1,12 @@
 # Fertilizing Symbiosis (3760466471), class P.
 #
 # What it does: a critter whose diet makes what a plant or a generator consumes poops into
-# it: plants that take a fertiliser some critter excretes get a poop station (their delivery
+# it: plants that take a fertilizer some critter excretes get a poop station (their delivery
 # capacity, the critters allowed), so do the Coal Generator (for the coal Hatches make) and
 # the Peat Burner; critters look for those stations when they poop, and the poop goes into
 # the station's storage.
 # How a player reaches it: it is passive; critters near such plants and generators.
-# What changes: critters fertilise farms and fuel generators.
+# What changes: critters fertilize farms and fuel generators.
 #
 # The Coal Generator's prefab is a poop station Hatches may use, with the coal delivery's
 # capacity, and Mealwood (which takes dirt) has a station as in the original.

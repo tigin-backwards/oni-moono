@@ -8,7 +8,7 @@
  "findings": [
   "float-intermediate-precision"
  ],
- "note": "the geyser is analysed with its button (instant analysis option) and its sliders shown with the mod's button; in ours the slider side screen lays out 166846 px tall (each slider's number field, a TMP_InputField, reports a preferred height of 82485, 24 in the original) and renders as an empty white column, so its last slider never settles",
+ "note": "the geyser is analyzed with its button (instant analysis option) and its sliders shown with the mod's button; in ours the slider side screen lays out 166846 px tall (each slider's number field, a TMP_InputField, reports a preferred height of 82485, 24 in the original) and renders as an empty white column, so its last slider never settles",
  "updated": "2026-10-23",
  "commit": "a974c48",
  "mod_dlls": {

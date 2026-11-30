@@ -472,7 +472,7 @@ namespace SemanticsProbe
             return t;
         }
 
-        /// Puts the rect's centre at y = edge + d (x: the rect from -100 to 100), whatever its pivot.
+        /// Puts the rect's center at y = edge + d (x: the rect from -100 to 100), whatever its pivot.
         static void Place(RectTransform rt, float edge, float d)
         {
             var h = rt.sizeDelta.y;
@@ -643,7 +643,7 @@ namespace SemanticsProbe
 
             // The Modify Difficulty Settings label: a toggle row (HorizontalLayoutGroup) whose
             // Label (LayoutElement, TMP) is placed by a VerticalLayoutGroup in a scroll content,
-            // canvas scale 1.032; the row's position puts the label's centre 0.5 below the mask.
+            // canvas scale 1.032; the row's position puts the label's center 0.5 below the mask.
             canvas.scaleFactor = 1.032f;
             yield return null;
             foreach (float d in new[] { -0.5f, 0.5f, -5f, -10f })
@@ -679,7 +679,7 @@ namespace SemanticsProbe
                 t.extraPadding = true;
                 t.textWrappingMode = TextWrappingModes.NoWrap;
                 t.text = "Care Packages";
-                // The row's centre (and the label's) at the mask's bottom + d: content top at
+                // The row's center (and the label's) at the mask's bottom + d: content top at
                 // -100 + d + 18.
                 content.anchoredPosition = new Vector2(0, -100 + d + 18);
                 string tag = "cull row d=" + F(d);

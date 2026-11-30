@@ -20,7 +20,7 @@ namespace OniMoono.Desktop.Vulkan
     /// auto every start with that key goes on to the next renderer (Direct3D 11 or OpenGL on Windows, else OpenGL). Another GPU, driver or build tries Vulkan
     /// again; `--renderer vulkan` always tries, and its clean start clears the key. A run whose
     /// device ran out of video memory (RanOutOfMemory, at any time) leaves `out of memory KEY`,
-    /// which auto honours the same way (#114). The Direct3D 11 device keeps its own file with the
+    /// which auto honors the same way (#114). The Direct3D 11 device keeps its own file with the
     /// same rules (`d3d11-start-guard.txt`, GuardNames.D3d11; Renderers.TryD3d11). Vulkan's
     /// instance has its own (`vulkan-instance-guard.txt`, GuardNames.VulkanInstance): from before
     /// the loader is touched until the GPUs are listed, keyed by the loader's version alone, as no
@@ -67,7 +67,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The guard's verdict on a start with `key`, from the file's lines: OpenGL's reason (when
-        /// `honour`, under auto, and that key crashed before), and the lines to write: every
+        /// `honor`, under auto, and that key crashed before), and the lines to write: every
         /// unfinished start becomes a crash, and this start, unless refused, is `starting`.
         public static (string Refusal, List<string> Lines) Enter(IReadOnlyList<string> lines, string key, bool honour, GuardNames names = null)
         {

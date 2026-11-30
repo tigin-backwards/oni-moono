@@ -8,7 +8,7 @@
  "findings": [
   "scroll-normalized-position"
  ],
- "note": "the overlay bar's Map Overlay toggle clicked: its mode on, its legend lists early-base's Liquid Sulfur Geyser (dumped, as in the original), the world drawn in its colours within the world-shot threshold; the legend's Biomes filter clicked: the legend lists the biomes around, the world redrawn by zone colour",
+ "note": "the overlay bar's Map Overlay toggle clicked: its mode on, its legend lists early-base's Liquid Sulfur Geyser (dumped, as in the original), the world drawn in its colors within the world-shot threshold; the legend's Biomes filter clicked: the legend lists the biomes around, the world redrawn by zone color",
  "updated": "2026-10-24",
  "commit": "42c7d0c",
  "mod_dlls": {

@@ -16,7 +16,7 @@ namespace OniMoono.Tests
     {
         readonly RenderDevice previous = GraphicsDevice.Current;
 
-        /// A RenderTexture reads the project's colour space (PlayerSettings) when it is made.
+        /// A RenderTexture reads the project's color space (PlayerSettings) when it is made.
         public AsyncReadbackTests()
         {
             OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);

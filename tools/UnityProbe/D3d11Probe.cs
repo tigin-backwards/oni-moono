@@ -541,12 +541,12 @@ namespace SemanticsProbe
             for (int i = 0; i < 16; i++) one[i] = (byte)(i * 16 + 5);
             Raw("Alpha8 byte[i]=i*16+5", TextureFormat.Alpha8, one);
             Raw("R8 byte[i]=i*16+5", TextureFormat.R8, one);
-            // BC1: color0 = 0xF800 (red), color1 = 0x001F (blue), so 4-colour mode. Index rows in
+            // BC1: color0 = 0xF800 (red), color1 = 0x001F (blue), so 4-color mode. Index rows in
             // memory order: row 0 all index 0, row 1 all 1, row 2 all 2, row 3 all 3.
             var bc1 = new byte[] { 0x00, 0xF8, 0x1F, 0x00, 0x00, 0x55, 0xAA, 0xFF };
             Raw("DXT1 c0=red c1=blue memrow0=idx0 memrow1=idx1 memrow2=idx2 memrow3=idx3", TextureFormat.DXT1, bc1);
             // BC3 (DXT5): alpha0 255, alpha1 0 (8-alpha mode); alpha index rows 0,1,2,3 by memory
-            // row (3 bits each: row k all index k), then the BC1 colour block above.
+            // row (3 bits each: row k all index k), then the BC1 color block above.
             var bc3 = new byte[16];
             bc3[0] = 255; bc3[1] = 0;
             ulong bits = 0;

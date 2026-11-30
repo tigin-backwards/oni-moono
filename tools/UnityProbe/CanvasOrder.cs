@@ -3,7 +3,7 @@
 // this probe runs; PROBE_CAPTURE_DIR receives a screenshot per step, which co-check.py reads.
 //
 // Each probe canvas is a root ScreenSpaceOverlay canvas at sorting order 31000 that draws a
-// horizontal stripe (its row) and a vertical stripe (its column) in its own colour. At the
+// horizontal stripe (its row) and a vertical stripe (its column) in its own color. At the
 // crossing of canvas i's row and canvas j's column only those two canvases draw, so the pixel
 // there shows which of the two is on top. co-check.py turns the pairs into an order.
 //

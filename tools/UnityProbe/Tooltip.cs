@@ -1,17 +1,17 @@
 // GUI.tooltip ("PROBE ... TT ..."), at the main menu. With PROBE_SCENARIO=tooltip only this
 // probe runs.
 //
-// One behaviour draws IMGUI controls whose GUIContent carries a tooltip ("tA" for control A) or
+// One behavior draws IMGUI controls whose GUIContent carries a tooltip ("tA" for control A) or
 // none: GUI.Button, Label, Box, Toggle, two overlapping buttons, a disabled button, GUILayout
 // controls in an area, a button in a GUI.BeginGroup and two in a GUI.BeginScrollView (one
 // scrolled out of view), and a button under a window. It opens GUI.Window 101 (buttons, a
 // label without tooltip, a group, a window title with a tooltip, and a GUI.Window 103 called
 // from inside its function), GUILayout.Window 102 (laid out as Customize Duplicant traits'
 // window: buttons and labels, a GUILayout scroll view of labels with tooltips, then a read of
-// GUI.tooltip) and GUI.Window 104 over part of 101. A second behaviour only reads.
+// GUI.tooltip) and GUI.Window 104 over part of 101. A second behavior only reads.
 //
 // The mouse is moved over each control in turn through XTest (as InputCaret's part "x" types),
-// at the centre of the control's screen rect as measured during Repaint. After it settles, two
+// at the center of the control's screen rect as measured during Repaint. After it settles, two
 // frames are recorded: every OnGUI call and window function logs one line per event, with
 // GUI.tooltip read at its start, after each control and at its end; Update, LateUpdate and the
 // end of the frame read it outside OnGUI. Then modes that set GUI.tooltip from code (at the
@@ -328,7 +328,7 @@ namespace SemanticsProbe
         }
     }
 
-    // The behaviour with the controls and windows.
+    // The behavior with the controls and windows.
     public class TooltipGui : MonoBehaviour
     {
         Rect w1 = new Rect(400f, 20f, 300f, 250f);
@@ -437,7 +437,7 @@ namespace SemanticsProbe
         }
     }
 
-    // A second behaviour, enabled after the first: it only reads.
+    // A second behavior, enabled after the first: it only reads.
     public class TooltipGui2 : MonoBehaviour
     {
         void OnGUI()

@@ -1,7 +1,7 @@
 # Planning Tool (2982316671), classes T, S, K, O, V.
 #
-# What it does: adds a Planning tool at the front of the toolbar: a drag paints coloured plan
-# marks (the shape and colour picked in its brush menu, or in a radial menu on a key) over
+# What it does: adds a Planning tool at the front of the toolbar: a drag paints colored plan
+# marks (the shape and color picked in its brush menu, or in a radial menu on a key) over
 # cells, saved with the colony; other modes remove, sample, copy, cut and paste plans; a plan
 # can go away once a building is built over it (an option).
 # How a player reaches it: the toolbar's Planning button (or its key).

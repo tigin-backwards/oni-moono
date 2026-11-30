@@ -65,7 +65,7 @@ def raw(path):
 
 
 def pivot(label):
-    # The probe's fitting layouts: "eq p0,1" (pivot 0,1) and "small c" (centred).
+    # The probe's fitting layouts: "eq p0,1" (pivot 0,1) and "small c" (centered).
     return (f32(0.5), f32(0.5)) if ' c' in label else (f32(0), f32(1))
 
 

@@ -89,7 +89,7 @@ namespace UnityEngine
         public static Rect Window(int id, Rect clientRect, WindowFunction func, string text, GUIStyle style) => Window(id, clientRect, func, GUIContent.Scratch(text), style);
         public static Rect Window(int id, Rect clientRect, WindowFunction func, Texture image, GUIStyle style) => Window(id, clientRect, func, GUIContent.Scratch(image), style);
 
-        /// A window: drawn after the calling behaviour's OnGUI with `style` and the title, its
+        /// A window: drawn after the calling behavior's OnGUI with `style` and the title, its
         /// function run for each event inside a clip at its rect. Returns its rect, moved by
         /// DragWindow since the last call.
         public static Rect Window(int id, Rect clientRect, WindowFunction func, GUIContent title, GUIStyle style)

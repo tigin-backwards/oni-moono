@@ -1,12 +1,12 @@
 # Varicoloured Balloons (2293939893), class P.
 #
-# What it does: Balloon Artists hand out balloons of random colours. After the Db is ready it
+# What it does: Balloon Artists hand out balloons of random colors. After the Db is ready it
 # makes two balloon facades from its own anims (an orange one with sparkles and a "Varicoloured"
 # one with every body symbol of a baby Puft mutant anim) and pools every unlocked facade's
 # symbols; a postfix on BalloonOverrideSymbolIter.Next picks one of the pool when a balloon
 # has no facade. EquippableBalloon gets a component that saves the modded symbol.
 # How a player reaches it: a Balloon Artist Duplicant, overjoyed, handing out balloons.
-# What changes: the colours of the balloons.
+# What changes: the colors of the balloons.
 #
 # A smaller spec: an overjoyed Balloon Artist is far from early-base. Its two facades are made,
 # the Varicoloured one reading many symbols from its anim (the patched

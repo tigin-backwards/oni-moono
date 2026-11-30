@@ -123,7 +123,7 @@ namespace UnityEngine.UI
             at[3] = length - padFar + start;
         }
 
-        /// Nine quads (the centre only with fillCenter), column by column, each column bottom to
+        /// Nine quads (the center only with fillCenter), column by column, each column bottom to
         /// top; quads without a positive width and height are left out. Trimmed pixels are left
         /// out of the outer edge.
         public static void Sliced(Image image, VertexHelper vh, Sprite s, float pixelsPerUnit, bool fillCenter)
@@ -155,7 +155,7 @@ namespace UnityEngine.UI
                 }
         }
 
-        /// The centre repeats at the sprite's centre size; borders as in Sliced. A wrapping,
+        /// The center repeats at the sprite's center size; borders as in Sliced. A wrapping,
         /// unpacked sprite without borders is one quad with repeating texture coordinates.
         public static void Tiled(Image image, VertexHelper vh, Sprite s, float pixelsPerUnit, bool fillCenter)
         {
@@ -274,7 +274,7 @@ namespace UnityEngine.UI
         }
 
         /// Linear fills cut the quad; radial fills sweep it around a corner (90), the middle of an
-        /// edge (180) or the centre (360), splitting it into the quarters each sweep crosses.
+        /// edge (180) or the center (360), splitting it into the quarters each sweep crosses.
         public static void Filled(Image image, VertexHelper vh, Sprite s, bool preserveAspect, Image.FillMethod method, float amount, int origin, bool clockwise)
         {
             vh.Clear();

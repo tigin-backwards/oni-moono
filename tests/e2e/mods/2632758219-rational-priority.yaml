@@ -3,7 +3,7 @@
 # What it does: Duplicants weigh an errand's priority against its distance instead of taking
 # priority first (prefixes on Chore.Precondition.Context.CompareTo, Fetch.IsBetterThan and
 # the global chore provider's comparers: a cost of personal priority x building priority x
-# travel), skilled Duplicants favour errands of their skill, and the Errands tab's tooltips
+# travel), skilled Duplicants favor errands of their skill, and the Errands tab's tooltips
 # explain the new order (a prefix on MinionTodoChoreEntry.TooltipForChore: "Task
 # Importance", "Errand Proximity"; an idle errand shows "Idle priority").
 # How a player reaches it: playing; a Duplicant's Errands tab.

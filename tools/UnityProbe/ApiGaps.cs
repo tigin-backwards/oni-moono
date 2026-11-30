@@ -165,7 +165,7 @@ namespace SemanticsProbe
             return sb.ToString();
         }
 
-        /// A single texel's colour name, when the texture is uniform.
+        /// A single texel's color name, when the texture is uniform.
         static string Uniform(RenderTexture rt)
         {
             var t = Texels(rt);
@@ -183,7 +183,7 @@ namespace SemanticsProbe
 
         static Material colorMat;
 
-        /// A quad over [0,1]² in GL.LoadOrtho's space, coloured c.
+        /// A quad over [0,1]² in GL.LoadOrtho's space, colored c.
         static void Quad(Color c)
         {
             if (colorMat == null) colorMat = new Material(Shader.Find("Hidden/Internal-Colored"));
@@ -483,7 +483,7 @@ namespace SemanticsProbe
             Describe("(16,8,17,R8G8B8A8_UNorm)", () => new RenderTexture(16, 8, 17, GraphicsFormat.R8G8B8A8_UNorm));
             Describe("(16,8,32,R8G8B8A8_UNorm)", () => new RenderTexture(16, 8, 32, GraphicsFormat.R8G8B8A8_UNorm));
             Describe("(-4,8,0,R8G8B8A8_UNorm,D24_UNorm_S8_UInt)", () => new RenderTexture(-4, 8, GraphicsFormat.R8G8B8A8_UNorm, GraphicsFormat.D24_UNorm_S8_UInt));
-            // Rendering into the sRGB variants: a mid grey cleared and read back.
+            // Rendering into the sRGB variants: a mid gray cleared and read back.
             foreach (var rw in new[] { RenderTextureReadWrite.Linear, RenderTextureReadWrite.sRGB, RenderTextureReadWrite.Default })
             {
                 var rt = new RenderTexture(4, 4, 0, RenderTextureFormat.ARGB32, rw) { name = "rw" };

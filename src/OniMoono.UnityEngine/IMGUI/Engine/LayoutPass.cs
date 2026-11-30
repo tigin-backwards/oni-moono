@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace OniMoono.Engine.IMGUI
 {
-    /// The GUILayout entries of one container (a behaviour's OnGUI or a window's function).
+    /// The GUILayout entries of one container (a behavior's OnGUI or a window's function).
     ///
     /// During a Layout event the GUILayout calls record entries: a leaf per control, Space,
     /// FlexibleSpace and GetRect, a group per Begin call, and areas in a list of their own.

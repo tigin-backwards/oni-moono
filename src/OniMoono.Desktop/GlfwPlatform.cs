@@ -510,7 +510,7 @@ namespace OniMoono.Desktop
         static extern int ShowWindow(IntPtr hwnd, int command);
 
         /// Test runs (`--input FRAME:monitor:N`, the D3D11 plan's monitor-move run): a windowed
-        /// window centred on monitor N (1-based, as -monitor), by the window's own position
+        /// window centered on monitor N (1-based, as -monitor), by the window's own position
         /// (GLFW's glfwSetWindowPos, which on Windows moves it with SWP_NOACTIVATE: no window is
         /// activated, the pointer and keyboard are not touched). Says where it went.
         public string MoveToMonitor(int n)
@@ -645,7 +645,7 @@ namespace OniMoono.Desktop
                 var m = window.Monitor;
                 if (!m.IsNull()) return m;
                 // A window (a fullscreen window too, which is a monitor-sized window): the
-                // monitor holding its centre, so a mode change keeps it on that monitor rather
+                // monitor holding its center, so a mode change keeps it on that monitor rather
                 // than moving it to the primary one.
                 var monitors = Glfw.GetMonitors();
                 if (MonitorHolding(monitors) is { } holding) return lastMonitor = holding;
@@ -657,7 +657,7 @@ namespace OniMoono.Desktop
             }
         }
 
-        /// The monitor CurrentMonitor last found the window's centre on.
+        /// The monitor CurrentMonitor last found the window's center on.
         GlfwMonitor lastMonitor;
 
         GlfwMonitor? MonitorHolding(ReadOnlySpan<GlfwMonitor> monitors)
@@ -793,7 +793,7 @@ namespace OniMoono.Desktop
             => size.X <= workArea.X && size.Y + frameHeight <= workArea.Y;
 
         /// Where a window's client area goes for its frame (as GLFW reports it, Windows' invisible
-        /// resize borders included) to be centred on the monitor.
+        /// resize borders included) to be centered on the monitor.
         internal static int2 CentredPosition(int2 monitorPosition, int2 monitorSize, int2 size, int left, int top, int right, int bottom)
             => new(monitorPosition.X + (monitorSize.X - (size.X + left + right)) / 2 + left,
                 monitorPosition.Y + (monitorSize.Y - (size.Y + top + bottom)) / 2 + top);
@@ -869,7 +869,7 @@ namespace OniMoono.Desktop
                     // monitor-sized client onto the next monitor, for 8-35 ms at each switch
                     // (measured: 2552,-31 to 5128,1448 for a monitor at 2560,0); the original's
                     // frame stays on its monitor. With no windowed position yet (it started
-                    // fullscreen), the client is centred without a frame here and again with it
+                    // fullscreen), the client is centered without a frame here and again with it
                     // below; at the monitor's corner its frame was off the monitor too (measured
                     // out of exclusive fullscreen: 2552,-31 for about 100 ms).
                     var target = windowedPositionKnown ? windowedPosition : CentredPosition(monitor.Position, new int2(desktop.Width, desktop.Height), size, 0, 0, 0, 0);
@@ -889,10 +889,10 @@ namespace OniMoono.Desktop
                         window.SetWindowed(windowedPosition, size);
                     else if (fromFullscreen || restored)
                     {
-                        // A maximized window made smaller is centred on the monitor it was
+                        // A maximized window made smaller is centered on the monitor it was
                         // maximized on, as Unity does (measured: the original maximized on a
                         // 2560x1440 second monitor at 2560,0, then 1024x768 windowed, gave a
-                        // 1024x768 client at 3328,347: its frame centred on the whole monitor).
+                        // 1024x768 client at 3328,347: its frame centered on the whole monitor).
                         // So is a window that started fullscreen and never had a windowed
                         // position: placed at the monitor's corner, its title bar was off it.
                         window.GetWindowFrameSize(out int left, out int top, out int right, out int bottom);
@@ -1100,7 +1100,7 @@ namespace OniMoono.Desktop
             }
         }
 
-        /// Locked: hidden and kept centred (GLFW disabled mode); Confined: kept inside the window.
+        /// Locked: hidden and kept centered (GLFW disabled mode); Confined: kept inside the window.
         void ApplyCursorMode()
         {
             var glfwMode = cursorLock switch
@@ -1392,7 +1392,7 @@ namespace OniMoono.Desktop
         }
 
         /// A click of the same button `seconds` after the last and `offset` pixels from it counts
-        /// on: on Windows within the system's double-click time and rectangle, which is centred
+        /// on: on Windows within the system's double-click time and rectangle, which is centered
         /// on the first click (GetDoubleClickTime; GetSystemMetrics SM_CXDOUBLECLK and
         /// SM_CYDOUBLECLK), read at each click as the user may change them. Elsewhere 0.5 s and
         /// 5 pixels, values of ours, not measured in Unity's Linux player: X11 itself has no such
@@ -1405,7 +1405,7 @@ namespace OniMoono.Desktop
         }
 
         /// Windows' rule (Microsoft Learn, About Mouse Input, "Double-Click Messages"): the second
-        /// click's hot spot still within the rectangle centred on the first's, and "the elapsed
+        /// click's hot spot still within the rectangle centered on the first's, and "the elapsed
         /// time does not exceed the double-click time-out value".
         internal static bool IsWithin(float seconds, Vector2 offset, float time, int width, int height)
             => seconds <= time && Math.Abs(offset.x) <= width / 2 && Math.Abs(offset.y) <= height / 2;

@@ -566,7 +566,7 @@ namespace OniMoono.Tests
             Frame();
             Assert.Equal("GUILayout: Mismatched LayoutGroup.repaint", caught);
             Assert.DoesNotContain("after begin", reached);
-            // Not logged, and the other behaviour still ran.
+            // Not logged, and the other behavior still ran.
             Assert.Contains("second", reached);
             alt = false;
             Frame();
@@ -617,7 +617,7 @@ namespace OniMoono.Tests
             Assert.True(clicked);
             Assert.NotEmpty(after);
             Assert.All(after, r => Assert.Equal(new Rect(0f, 0f, 1f, 1f), r));
-            // The event ended with the behaviour that used it.
+            // The event ended with the behavior that used it.
             Assert.DoesNotContain("MouseDown", secondSaw);
             Assert.DoesNotContain("MouseUp", secondSaw);
             Assert.DoesNotContain("Used", secondSaw);
@@ -841,7 +841,7 @@ namespace OniMoono.Tests
             // Over both: window 1 is in front (declared first).
             Queue(EventType.MouseDown, new Vector2(150f, 150f));
             Frame();
-            // Its own Layout first; a press on a window's empty area reaches the behaviours unused,
+            // Its own Layout first; a press on a window's empty area reaches the behaviors unused,
             // and the window comes to the front at once.
             Assert.Equal(new[]
             {
@@ -861,7 +861,7 @@ namespace OniMoono.Tests
             Queue(EventType.MouseMove, new Vector2(50f, 50f));
             Frame();
             Assert.DoesNotContain(log, l => l.EndsWith(":MouseMove"));
-            // Layout and Repaint only: two behaviours and two windows each.
+            // Layout and Repaint only: two behaviors and two windows each.
             Assert.Equal(8, log.Count);
         }
 

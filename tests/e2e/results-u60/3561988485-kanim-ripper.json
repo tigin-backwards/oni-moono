@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the mod attaches its behaviour at the colony's start (its log line); the colony runs on",
+ "note": "the mod attaches its behavior at the colony's start (its log line); the colony runs on",
  "updated": "2026-11-01",
  "commit": "77acb98f",
  "mod_dlls": {

@@ -3,7 +3,7 @@
 # What it does: removes Flatulence from the bad traits and adds eight flatulence traits
 # (hydrogen, chlorine, oxygen, polluted oxygen, carbon dioxide, natural gas, sour gas and
 # rainbow), one of which every new Duplicant gets; a trait adds a RainbowFlatulence component
-# that farts its gas now and then. On the printing pod's cards the trait is coloured purple.
+# that farts its gas now and then. On the printing pod's cards the trait is colored purple.
 # How a player reaches it: new Duplicants (the printing pod, a new colony).
 # What changes: every Duplicant farts some gas.
 #

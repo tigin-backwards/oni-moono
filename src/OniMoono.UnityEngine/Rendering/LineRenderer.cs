@@ -119,7 +119,7 @@ namespace UnityEngine
             }
         }
 
-        /// The gradient's colour at the start; setting it replaces the first keys (colour and
+        /// The gradient's color at the start; setting it replaces the first keys (color and
         /// alpha), keeping the end's.
         public Color startColor
         {
@@ -213,7 +213,7 @@ namespace OniMoono.Engine.Rendering
     /// - two vertices a point, at p − side × w/2 (uv v 1) and p + side × w/2 (uv v 0), side being
     ///   the unit cross of the view direction (camera forward, or the transform's Z for
     ///   TransformZ) with the line's direction; two triangles a segment;
-    /// - width = widthMultiplier × widthCurve, colour = colorGradient, both at the point's share
+    /// - width = widthMultiplier × widthCurve, color = colorGradient, both at the point's share
     ///   of the line's length;
     /// - corners are mitered, the offset at most three half-widths; a loop closes back to the first
     ///   point, mitered there too;
@@ -300,7 +300,7 @@ namespace OniMoono.Engine.Rendering
             MaskInteraction = f.Contains("m_MaskInteraction") ? I(f, "m_MaskInteraction") : 0;
         }
 
-        /// A blend-mode gradient as the original evaluates line colours: between keys quantized
+        /// A blend-mode gradient as the original evaluates line colors: between keys quantized
         /// to bytes, rounded (measured: alpha 255 → 128 halfway gives 192). Other modes as the
         /// gradient evaluates them.
         static Color32 Evaluate(Gradient gradient, float t)
@@ -366,7 +366,7 @@ namespace OniMoono.Engine.Rendering
 
         /// Fills target with the strip as seen from a camera at viewPosition looking along
         /// viewForward (orthographic when perspective is false): world-space vertices (objectToWorld
-        /// identity), positions, normals (towards the viewer), byte colours and uv0, one submesh.
+        /// identity), positions, normals (towards the viewer), byte colors and uv0, one submesh.
         /// False (target untouched) when there is nothing to draw.
         internal bool BuildGeometry(Vector3 viewPosition, Vector3 viewForward, Vector3 viewRight, Vector3 viewUp, bool perspective, MeshNative target)
         {

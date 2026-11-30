@@ -4,7 +4,7 @@
 # The table scrolls only with 12 or more discovered foods, so setup discovers the base game's
 # foods. Every row has its own horizontal ScrollRect; a change in one sets the others to the
 # same normalized position (TableScreen.SetScrollersDirty). The scroll is driven twice: a
-# click on the header scrollbar's track right of the handle (the original centres the handle
+# click on the header scrollbar's track right of the handle (the original centers the handle
 # there, value 0.5), then the wheel over a Duplicant's row.
 #
 # The `before` shot shows the portraits (Klei/BatchedAnimationUI in a nested canvas).

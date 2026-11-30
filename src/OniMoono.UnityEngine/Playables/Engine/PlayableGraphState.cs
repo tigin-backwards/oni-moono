@@ -281,7 +281,7 @@ namespace OniMoono.Engine.Playables
             StopBehaviours();
         }
 
-        // Pauses every behaviour that is playing (effectivePlayState Paused), then delivers
+        // Pauses every behavior that is playing (effectivePlayState Paused), then delivers
         // OnGraphStop to every playable that saw OnGraphStart.
         void StopBehaviours()
         {
@@ -493,7 +493,7 @@ namespace OniMoono.Engine.Playables
                 if (input.Source != null) visit(input);
         }
 
-        // Exceptions thrown by behaviour callbacks are logged and do not stop the evaluation, as
+        // Exceptions thrown by behavior callbacks are logged and do not stop the evaluation, as
         // with any script callback Unity makes; NotSupportedException from payload checks is not
         // caught because it is raised outside this wrapper.
         static void Invoke(PlayableNode node, Action<IPlayableBehaviour> callback)

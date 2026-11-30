@@ -2,7 +2,7 @@
 #
 # What it does: gives elements the game draws with a placeholder their own tile textures and
 # debris animations: aerogel, refined carbon (shiny), "creature" (the critter element), carbon
-# fibre, bitumen, solid naphtha and solid petroleum (shiny), frozen phyto oil, and a shine for
+# fiber, bitumen, solid naphtha and solid petroleum (shiny), frozen phyto oil, and a shine for
 # cobalt (a postfix on ElementLoader.Load sets each substance's material texture from the
 # mod's textures/ and its anim from the mod's kanims).
 # How a player reaches it: any cell or debris of those elements.

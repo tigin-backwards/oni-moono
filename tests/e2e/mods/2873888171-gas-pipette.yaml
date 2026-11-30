@@ -4,7 +4,7 @@
 # ToolMenu.CreateBasicTools patches, an unbound PAction for a hotkey): pressing on a gas
 # cell takes up to its capacity of that gas (SimMessages.ConsumeMass), and releasing over an
 # open cell puts it there (SimMessages.ReplaceElement, the cell's own gas merged into a
-# neighbour of the same gas). Its PLib option sets the capacity, 0.00001 to 100 g.
+# neighbor of the same gas). Its PLib option sets the capacity, 0.00001 to 100 g.
 # How a player reaches it: the toolbar's Gas Pipette tool; a press and release.
 # What changes: a small amount of gas moves from one cell to another.
 #

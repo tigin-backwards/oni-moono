@@ -6,7 +6,7 @@ using UnityEngine.U2D;
 
 namespace UnityEngine.UI
 {
-    /// Draws a sprite: whole (Simple), nine-sliced (Sliced), with a repeating centre (Tiled) or
+    /// Draws a sprite: whole (Simple), nine-sliced (Sliced), with a repeating center (Tiled) or
     /// partly (Filled).
     public partial class Image
     {

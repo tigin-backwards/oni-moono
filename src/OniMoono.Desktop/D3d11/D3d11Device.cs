@@ -58,7 +58,7 @@ namespace OniMoono.Desktop.D3d11
                 }
             });
 
-        /// SupportsRenderTextureFormat: a colour format D3d11Formats.Color makes that the device
+        /// SupportsRenderTextureFormat: a color format D3d11Formats.Color makes that the device
         /// renders to and samples (D3D11_FORMAT_SUPPORT_RENDER_TARGET and SHADER_SAMPLE); depth-only
         /// formats always. The original says yes to all 28 (d3d11-unity-probes.md §1).
         public override bool SupportsRenderTexture(RenderTextureFormat format)
@@ -260,7 +260,7 @@ namespace OniMoono.Desktop.D3d11
 
         // ----- Targets, viewport, clears (main thread records) -----
 
-        /// Name: the first colour texture's, for diagnostics.
+        /// Name: the first color texture's, for diagnostics.
         internal sealed record BoundTarget(DeviceTexture[] Colors, DeviceTexture Depth, int Level, bool ScreenRows, string Name)
         {
             /// The target as the logs name it, made only when a log line needs it (a bind names
@@ -342,7 +342,7 @@ namespace OniMoono.Desktop.D3d11
             return recorder.Record(program, recorder.StateOf(pass), inputs, worker.Arena);
         }
 
-        /// GL.Begin geometry, interleaved as VkDevice.DrawImmediate writes it (position, colour,
+        /// GL.Begin geometry, interleaved as VkDevice.DrawImmediate writes it (position, color,
         /// eight texture coordinates), quads as two triangles each.
         public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
         {

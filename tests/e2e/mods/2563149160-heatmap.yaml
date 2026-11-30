@@ -3,10 +3,10 @@
 # What it does: opening the Temperature overlay shows a PLib panel ("温度控制", temperature
 # control) on the tool menu with two sliders, the overlay's lower and upper temperature
 # bounds, a checkbox keeping their distance and a reset button. Moving a slider spreads the
-# overlay's colour thresholds (SimDebugView.temperatureThresholds) between the bounds;
+# overlay's color thresholds (SimDebugView.temperatureThresholds) between the bounds;
 # closing the overlay hides the panel.
 # How a player reaches it: the Temperature overlay (F3).
-# What changes: a temperature overlay with an adjustable colour range.
+# What changes: a temperature overlay with an adjustable color range.
 #
 # F3 opens the overlay and the panel (dumped, shot); a click on the lower slider's track
 # moves the lower bound and the thresholds follow; F3 again closes it.

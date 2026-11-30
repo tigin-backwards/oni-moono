@@ -3,7 +3,7 @@
 # What it does: adds the Forcefield Projector (FFT_ForceFieldProjector) to the Utilities build
 # menu, researched with Jetpacks: a 1x1 tile of refined metal that draws 50 W (PLib option)
 # while it charges and a fifth of that once full. While powered it projects a shield over its
-# cell, drawn as a mesh joined with neighbouring projectors: the shield blocks liquids and
+# cell, drawn as a mesh joined with neighboring projectors: the shield blocks liquids and
 # gases (pressure damages it), stops meteors (dropping part of their mass), lets Duplicants
 # through slowed, and overloads for a few seconds when its strength runs out.
 # How a player reaches it: the build menu (Utilities); the Mods screen's options.

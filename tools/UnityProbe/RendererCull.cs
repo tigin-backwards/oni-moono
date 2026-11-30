@@ -3,7 +3,7 @@
 // a tenth of them enabled on active objects.
 //
 // A disabled orthographic camera (size 8) at (5000, 5000, -10) renders layer 31 alone into a
-// 16 x 16 texture through Camera.Render(); quads in "Lines/Colored Blended" (vertex colours)
+// 16 x 16 texture through Camera.Render(); quads in "Lines/Colored Blended" (vertex colors)
 // at z 0 are read back as a character map (rows top to bottom, R / G / B: that channel above
 // 0.5 alone; '.': black; '?': other).
 //
@@ -124,7 +124,7 @@ namespace SemanticsProbe
             return sb.ToString();
         }
 
-        /// The colour at a pixel of the last map: R, G, B or '.'.
+        /// The color at a pixel of the last map: R, G, B or '.'.
         char At(string map, int x, int y) => map[(15 - y) * 17 + x];
 
         string Render()

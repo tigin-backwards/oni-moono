@@ -16,9 +16,9 @@ namespace OniMoono.Engine.UI
     /// batching orders draws so (the original draws the Load screen's colony view of 715 saves in
     /// about 61 draws).
     ///
-    /// A draw's pixels are given as the inclusive ranges of the pixel centres its geometry's
+    /// A draw's pixels are given as the inclusive ranges of the pixel centers its geometry's
     /// bounds can reach (Covers); a draw that reaches none (off the screen, or thinner than a
-    /// pixel between two centres) shares no pixel with any. A barrier (a stencil write or pop, a
+    /// pixel between two centers) shares no pixel with any. A barrier (a stencil write or pop, a
     /// draw whose pixels are not known from its geometry) keeps its place: the draws before it are
     /// ordered among themselves, then it, then those after it.
     ///
@@ -34,7 +34,7 @@ namespace OniMoono.Engine.UI
         public const int CellSize = 64;
 
         /// The draws: their number, each one's state (a dense id from 0 below StateCount, or
-        /// Barrier) and pixel-centre ranges (X0 > X1 or Y0 > Y1: none).
+        /// Barrier) and pixel-center ranges (X0 > X1 or Y0 > Y1: none).
         public int Count, StateCount;
         public int[] State = [], X0 = [], Y0 = [], X1 = [], Y1 = [];
         /// The result: the draws' indices in drawing order.
@@ -90,8 +90,8 @@ namespace OniMoono.Engine.UI
             a = b;
         }
 
-        /// The pixel-centre ranges a draw can reach on a target width × height pixels, given its
-        /// bounds in pixels: centres at k + 0.5, widened by slack for rounding (the device's and
+        /// The pixel-center ranges a draw can reach on a target width × height pixels, given its
+        /// bounds in pixels: centers at k + 0.5, widened by slack for rounding (the device's and
         /// the rasterizer's sub-pixel grid). False when it reaches none.
         public static bool Covers(double minX, double minY, double maxX, double maxY, int width, int height, out int x0, out int y0, out int x1, out int y1)
         {

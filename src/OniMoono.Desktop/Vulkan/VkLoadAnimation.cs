@@ -288,7 +288,7 @@ namespace OniMoono.Desktop.Vulkan
         bool verifyBgra, verifyBottomFirst;
 
         /// Copies the frame's area (the target, after its copy) and the tile into host buffers;
-        /// compared once the slot's fence has signalled (VerifyCompare).
+        /// compared once the slot's fence has signaled (VerifyCompare).
         void VerifyQueued(CommandBuffer cb, VkImage target, int x, int top, LoadingScreen.KanimFrames f, int sx, int sy)
         {
             int w = f.TileWidth, h = f.TileHeight;

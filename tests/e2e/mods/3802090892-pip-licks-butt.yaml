@@ -2,7 +2,7 @@
 #
 # What it does: gives Pips (squirrels on the squirrel nav grid) a monitor that, about three
 # times a cycle with a cooldown between, makes the Pip want to lick its butt, and a chore-table
-# behaviour that plays the mod's lick_butt animation (plb_pip_licks_butt_kanim, with a sound)
+# behavior that plays the mod's lick_butt animation (plb_pip_licks_butt_kanim, with a sound)
 # when it does.
 # How a player reaches it: watching a Pip.
 # What changes: an idle animation for Pips.

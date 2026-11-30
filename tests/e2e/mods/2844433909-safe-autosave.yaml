@@ -9,7 +9,7 @@
 #
 # setup sets the clock 2 s before the end of the cycle. The game is unpaused with Space, and a
 # Dig drag over the cuprite ceiling of the corridor west of the printing pod is held across the
-# cycle's end: the autosave runs and the drag is cancelled, so its release orders no digging.
+# cycle's end: the autosave runs and the drag is canceled, so its release orders no digging.
 # The same drag held again, with no autosave in it, orders its digs.
 from: early-base
 mods: [2844433909]

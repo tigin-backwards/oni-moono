@@ -272,7 +272,7 @@ namespace OniMoono.Desktop.Gl
             current = r;
             valid = true;
 
-            // Blending: One/Zero for both colour and alpha with Add is off.
+            // Blending: One/Zero for both color and alpha with Add is off.
             bool blend = !(r.Src == 1 && r.Dst == 0 && r.SrcA == 1 && r.DstA == 0 && r.Op == 0 && r.OpA == 0);
             GlApi.Enable(Blend, blend);
             if (blend)

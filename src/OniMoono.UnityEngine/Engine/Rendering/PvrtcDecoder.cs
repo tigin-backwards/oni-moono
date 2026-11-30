@@ -6,9 +6,9 @@ namespace OniMoono.Engine.Rendering
 {
     /// Texel reads from PVRTC (version 1) textures, 2 and 4 bits per texel (GetPixel on
     /// compressed readable textures, which Unity decodes on the CPU), following the format's
-    /// published decompression: words of 64 bits in Morton order, each holding two colours and
-    /// per-texel modulation; a texel blends the two colours, each upscaled bilinearly from the
-    /// four words around it. Unlike block formats a texel depends on its neighbours' words, so
+    /// published decompression: words of 64 bits in Morton order, each holding two colors and
+    /// per-texel modulation; a texel blends the two colors, each upscaled bilinearly from the
+    /// four words around it. Unlike block formats a texel depends on its neighbors' words, so
     /// reads take the whole level.
     internal static class PvrtcDecoder
     {
@@ -24,7 +24,7 @@ namespace OniMoono.Engine.Rendering
             int wordsY = level.Length / 8 / wordsX;
             int texelsX = wordsX * ww, texelsY = wordsY * wh;
 
-            // The 2×2 words whose colours this texel blends: the texel lies between their centres.
+            // The 2×2 words whose colors this texel blends: the texel lies between their centers.
             int rx = Mod(x - ww / 2, texelsX), ry = Mod(y - wh / 2, texelsY);
             int px = rx / ww, py = ry / wh, lx = rx % ww, ly = ry % wh;
             uint cp = ColourData(level, px, py, wordsX, wordsY), cq = ColourData(level, px + 1, py, wordsX, wordsY);
@@ -67,7 +67,7 @@ namespace OniMoono.Engine.Rendering
         static uint ColourData(ReadOnlySpan<byte> level, int wx, int wy, int wordsX, int wordsY)
             => BinaryPrimitives.ReadUInt32LittleEndian(level[(WordOffset(wx, wy, wordsX, wordsY) + 4)..]);
 
-        /// Colour A: RGB 5:5:4 when opaque, ARGB 3:4:4:3 when translucent; as 5-bit RGB, 4-bit alpha.
+        /// Color A: RGB 5:5:4 when opaque, ARGB 3:4:4:3 when translucent; as 5-bit RGB, 4-bit alpha.
         static (int R, int G, int B, int A) ColourA(uint c)
         {
             if ((c & 0x8000) != 0)
@@ -76,7 +76,7 @@ namespace OniMoono.Engine.Rendering
                 (int)(((c & 0xE) << 1) | ((c & 0xE) >> 2)), (int)((c & 0x7000) >> 11));
         }
 
-        /// Colour B: RGB 5:5:5 when opaque, ARGB 3:4:4:4 when translucent.
+        /// Color B: RGB 5:5:5 when opaque, ARGB 3:4:4:4 when translucent.
         static (int R, int G, int B, int A) ColourB(uint c)
         {
             if ((c & 0x80000000) != 0)
@@ -85,7 +85,7 @@ namespace OniMoono.Engine.Rendering
                 (int)(((c & 0xF0000) >> 15) | ((c & 0xF0000) >> 19)), (int)((c & 0x70000000) >> 27));
         }
 
-        /// Bilinear blend of the four words' colours at (lx, ly) from P's centre, widened to 8 bits.
+        /// Bilinear blend of the four words' colors at (lx, ly) from P's center, widened to 8 bits.
         static void Upscale((int R, int G, int B, int A) p, (int R, int G, int B, int A) q, (int R, int G, int B, int A) r, (int R, int G, int B, int A) s,
             int lx, int ly, int ww, int wh, Span<int> output)
         {
@@ -94,7 +94,7 @@ namespace OniMoono.Engine.Rendering
                 int top = ww * pv + lx * (qv - pv), bottom = ww * rv + lx * (sv - rv);
                 return wh * top + ly * (bottom - top);
             }
-            // The blend is the value scaled by ww·wh (16 or 32); 5-bit colour and 4-bit alpha widen to 8 bits.
+            // The blend is the value scaled by ww·wh (16 or 32); 5-bit color and 4-bit alpha widen to 8 bits.
             int colourShift = ww * wh == 32 ? 7 : 6, colourShift2 = ww * wh == 32 ? 2 : 1;
             int alphaShift = ww * wh == 32 ? 5 : 4, alphaShift2 = ww * wh == 32 ? 1 : 0;
             int red = Blend(p.R, q.R, r.R, s.R), green = Blend(p.G, q.G, r.G, s.G), blue = Blend(p.B, q.B, r.B, s.B), alpha = Blend(p.A, q.A, r.A, s.A);
@@ -106,7 +106,7 @@ namespace OniMoono.Engine.Rendering
 
         static readonly int[] TwoBitValues = [0, 3, 5, 8];
 
-        /// The texel's modulation, 0 to 8 (8: all colour B); 10 is added for punch-through texels.
+        /// The texel's modulation, 0 to 8 (8: all color B); 10 is added for punch-through texels.
         static int Modulation(ReadOnlySpan<byte> level, int x, int y, int wordsX, int wordsY, bool twoBpp)
         {
             if (!twoBpp)
@@ -128,12 +128,12 @@ namespace OniMoono.Engine.Rendering
             };
         }
 
-        /// A neighbouring stored texel's modulation (the level wraps).
+        /// A neighboring stored texel's modulation (the level wraps).
         static int Neighbour(ReadOnlySpan<byte> level, int x, int y, int wordsX, int wordsY)
             => TwoBitValues[TwoBppTexel(level, Mod(x, wordsX * 8), Mod(y, wordsY * 4), wordsX, wordsY).Value];
 
         /// A 2-bit-per-texel word's mode for its texels (0: one bit each; 1: stored texels in a
-        /// checkerboard, the others averaged from all four neighbours; 2: from horizontal ones;
+        /// checkerboard, the others averaged from all four neighbors; 2: from horizontal ones;
         /// 3: from vertical ones) and the texel's stored value (an index into TwoBitValues).
         static (int Mode, int Value) TwoBppTexel(ReadOnlySpan<byte> level, int x, int y, int wordsX, int wordsY)
         {
@@ -145,7 +145,7 @@ namespace OniMoono.Engine.Rendering
             if ((bits & 1) != 0)
             {
                 mode = (bits & (1u << 20)) != 0 ? 3 : 2;
-                // The centre texel's second bit doubles as the mode bit; its value repeats bit 21.
+                // The center texel's second bit doubles as the mode bit; its value repeats bit 21.
                 bits = (bits & (1u << 21)) != 0 ? bits | (1u << 20) : bits & ~(1u << 20);
             }
             bits = (bits & 2) != 0 ? bits | 1 : bits & ~1u;

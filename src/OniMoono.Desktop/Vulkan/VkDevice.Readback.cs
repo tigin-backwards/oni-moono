@@ -12,7 +12,7 @@ namespace OniMoono.Desktop.Vulkan
     {
         /// AsyncGPUReadback: the render texture is copied into a host buffer with the frame's
         /// work; the frame's fence covers the copy, and once the device thread has seen it
-        /// signalled (the frame slot's recycle, two frames on) the buffer's texels are the
+        /// signaled (the frame slot's recycle, two frames on) the buffer's texels are the
         /// request's (VkReadback). The main thread does not wait for the GPU.
         public override DeviceReadback BeginReadback(RenderTextureNative source, int width, int height, TextureFormat format)
         {

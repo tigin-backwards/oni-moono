@@ -145,7 +145,7 @@ namespace OniMoono.Host
                 if (NativeLibrary.TryGetExport(handle, "SYSINFO_Release", out var release)) ((delegate* unmanaged<void>)release)();
             }
             if (name.StartsWith("steam_api", StringComparison.Ordinal) && !NativeLibrary.TryGetExport(handle, "SteamAPI_ManualDispatch_Init", out _))
-                note = ": no SteamAPI_ManualDispatch_Init export (an older Steamworks SDK's), so Steam will not initialise";
+                note = ": no SteamAPI_ManualDispatch_Init export (an older Steamworks SDK's), so Steam will not initialize";
             EngineLog.Engine($"Native {name}: {path}{(what != null ? $" ({what})" : "")}{note}");
             return handle;
         }

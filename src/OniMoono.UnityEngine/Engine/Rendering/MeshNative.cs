@@ -74,7 +74,7 @@ namespace OniMoono.Engine.Rendering
 
         // Channels a layout-keeping Clear left without data: each comes back at the vertex count
         // when something reads it before it is set again (measured in the original player: after
-        // Clear() and 4 new positions a mesh that had normals, uv and colours reads 4 of each,
+        // Clear() and 4 new positions a mesh that had normals, uv and colors reads 4 of each,
         // their values whatever memory held; here zeros). Made only when read, so the usual
         // Clear, SetVertices, SetColors, SetUVs sequence allocates nothing it then drops.
         int kept;
@@ -115,7 +115,7 @@ namespace OniMoono.Engine.Rendering
             kept &= ~(KeptColors | KeptColorBytes);
         }
 
-        /// The vertex colours. Colours given as bytes (SetColors32) are kept as given and turned
+        /// The vertex colors. Colors given as bytes (SetColors32) are kept as given and turned
         /// into Colors only when something reads them: the device uploads the bytes.
         public Color[] Colors
         {
@@ -138,10 +138,10 @@ namespace OniMoono.Engine.Rendering
             }
         }
 
-        /// Colours held as Color values (given so, or expanded from bytes when read).
+        /// Colors held as Color values (given so, or expanded from bytes when read).
         internal bool HasFloatColors => colors != null;
 
-        /// The colours as given in bytes, or null when they were given otherwise.
+        /// The colors as given in bytes, or null when they were given otherwise.
         public Color32[] Colors32
         {
             get
@@ -182,7 +182,7 @@ namespace OniMoono.Engine.Rendering
             }
         }
 
-        /// Colours were given as Color32 (UNorm8 storage).
+        /// Colors were given as Color32 (UNorm8 storage).
         public bool ColorsAreBytes;
         public readonly UvSet Uvs;
         public readonly int[] UvDimensions = new int[UvChannels];
@@ -305,7 +305,7 @@ namespace OniMoono.Engine.Rendering
         internal static long Wanted, Taken, Retired;
 
         /// Reuse off (ONI_MESH_SPARES=off, or set while running by a measurement): every new
-        /// channel array is allocated, and canvas elements rebake their colours (CanvasSystem).
+        /// channel array is allocated, and canvas elements rebake their colors (CanvasSystem).
         internal static bool ReuseOff = Environment.GetEnvironmentVariable("ONI_MESH_SPARES") == "off";
 
         /// A new channel array of at least `length` for the mesh setters, which record the count
@@ -393,7 +393,7 @@ namespace OniMoono.Engine.Rendering
             AddSpare(current);
         }
 
-        /// Either colour setter replaces both colour arrays.
+        /// Either color setter replaces both color arrays.
         internal void RetireColors()
         {
             Retire(SlotColors, colors);

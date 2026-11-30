@@ -1,7 +1,7 @@
 # X4 (docs/research/u60-762107.md): the Study Tools' placement preview tiles with Study Tools
 # under construction. 762107's ResearchArchivesConfig.DoPostConfigurePreview lets the preview
 # tile with ResearchArchivesUnderConstruction as well as finished ones, with a partitioner range
-# of 2 and only neighbours whose cell is of interest (u762107:ResearchArchivesConfig.cs:109-114);
+# of 2 and only neighbors whose cell is of interest (u762107:ResearchArchivesConfig.cs:109-114);
 # AnimTilableSingleController keeps its extents' offset from the spawn cell instead of
 # recomputing it from the cell it is checked at (u762107:AnimTilableSingleController.cs:49-51,
 # 92-95). The preview's animation comes from RefreshTiledAnim: "place_right_2wide" beside one

@@ -96,7 +96,7 @@ class Gate(unittest.TestCase):
         files = onimaxxing(versions=[{'file': str(HANDLE), 'version': '1.1.1', 'reviewed': False}])
         result = self.run_gate(files)[MID]
         self.assertEqual(result['verdict'], 'skip')
-        self.assertIn('analysed, not reviewed', result['reason'])
+        self.assertIn('analyzed, not reviewed', result['reason'])
 
     def test_unpacked_copy_of_another_upload_is_skipped(self):
         self.mod(MID, {'DirectOrders.dll': DLL + b'changed'})
@@ -105,7 +105,7 @@ class Gate(unittest.TestCase):
         self.assertIn('DirectOrders.dll differ', result['reason'])
 
     def test_a_users_exception_passes_only_its_pinned_upload_and_files(self):
-        # Not analysed by onimaxxing at all; the exception pins the handle and every binary.
+        # Not analyzed by onimaxxing at all; the exception pins the handle and every binary.
         files = onimaxxing(versions=[])
         pinned = {MID: (str(HANDLE), {'DirectOrders.dll': SHA}, 'an exception')}
         with mock.patch.object(gate, 'USER_EXCEPTIONS', pinned):

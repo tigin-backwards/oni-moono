@@ -13,9 +13,9 @@ namespace OniMoono.Desktop.D3d11
     /// A texture or render texture on Direct3D 11 (DeviceTexture.D3d), device thread only.
     /// - A texture: one Texture2D (a 2D array's slices as its array) or Texture3D, usage DEFAULT,
     ///   bound as a shader resource, with a view of the whole resource.
-    /// - A render texture: its colour Texture2D (shader resource and render target, with
+    /// - A render texture: its color Texture2D (shader resource and render target, with
     ///   GENERATE_MIPS when it has levels), a render target view per level made on first use, a
-    ///   multisampled Texture2D and its view when it has samples (resolved into the colour one
+    ///   multisampled Texture2D and its view when it has samples (resolved into the color one
     ///   before it is read), and a depth surface (DepthStencil, with Dsv; DepthOnly: the texture
     ///   is the depth surface, sampled through Srv).
     internal sealed unsafe class D3d11Texture
@@ -109,7 +109,7 @@ namespace OniMoono.Desktop.D3d11
             foreach (var (name, r, g, bl, a) in DefaultTextures.Colors) MakeDefault(name, r, g, bl, a);
         }
 
-        /// A 1x1 texture of a colour for each sampler kind (as GlDevice's defaults).
+        /// A 1x1 texture of a color for each sampler kind (as GlDevice's defaults).
         void MakeDefault(string name, byte r, byte g, byte b, byte a)
         {
             uint texel = (uint)(r | g << 8 | b << 16 | a << 24);
@@ -200,7 +200,7 @@ namespace OniMoono.Desktop.D3d11
         }
 
         /// New render surfaces start cleared, as Unity's (and GlTextures.ClearNewSurfaces):
-        /// colour (0, 0, 0, 0), depth at the far plane (0, reversed), stencil 0.
+        /// color (0, 0, 0, 0), depth at the far plane (0, reversed), stencil 0.
         public void CreateRenderTexture(DeviceTexture g, RenderShape shape, string name)
         {
             var t = g.D3d ??= new D3d11Texture();

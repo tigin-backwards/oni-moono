@@ -10,7 +10,7 @@ namespace OniMoono.Tests
     // New mesh buffers on a mesh that holds more quads (docs/cleanroom/textmeshpro.md, "Mesh
     // buffers made on a mesh that holds more"): the constructor leaves the mesh holding the new
     // buffer's quads without a log, with positions, normals, tangents and triangles, zero bounds,
-    // and no uv or colours of its own making.
+    // and no uv or colors of its own making.
     public class TmpMeshInfoReuseTests : EngineTest
     {
         static Vector3[] Quads(int n)
@@ -35,7 +35,7 @@ namespace OniMoono.Tests
             return t;
         }
 
-        // 8 vertices with normals, uv and colours, and the triangles of two quads.
+        // 8 vertices with normals, uv and colors, and the triangles of two quads.
         static Mesh Two()
         {
             var m = new Mesh();
@@ -79,7 +79,7 @@ namespace OniMoono.Tests
             Assert.Same(m, mi.mesh);
             AssertHolds(m, 1);
             Assert.Equal(new[] { 0, 1, 2, 2, 3, 0 }, m.triangles);
-            // The shipped player keeps this mesh's uv and colours at 4 entries (its Mesh.Clear()
+            // The shipped player keeps this mesh's uv and colors at 4 entries (its Mesh.Clear()
             // keeps the vertex layout); this engine's Clear drops them, so they are not checked
             // here. The constructor sets neither: see the meshes without them below.
         }

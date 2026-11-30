@@ -1,7 +1,7 @@
 namespace UnityEngine
 {
     /// One state of a GUIStyle (normal, hover, active, focused and their "on" variants): its
-    /// background and text colour.
+    /// background and text color.
     public sealed partial class GUIStyleState
     {
         // Filled by the serializer's GUIStyle reader (ScriptData.ReadGUIStyle).

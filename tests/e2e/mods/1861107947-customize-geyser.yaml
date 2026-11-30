@@ -4,7 +4,7 @@
 # Geyser.json, written with its defaults on first start): the game's own get new values (the
 # steam geyser erupts at 105 C instead of 110), and new kinds are added (Ethanol Geyser and
 # Super Coolant Geyser; Aluminum, Tungsten, Glass and Steel volcanoes), which may replace a
-# geyser still in the fog of war. Its randomiser sets how often each kind appears, and the
+# geyser still in the fog of war. Its randomizer sets how often each kind appears, and the
 # Geotuner's side screen offers the new kinds too.
 # How a player reaches it: the config file; then a geyser, by selecting it.
 # What changes: what geysers erupt, and how.

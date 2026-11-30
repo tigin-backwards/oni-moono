@@ -189,7 +189,7 @@ namespace OniMoono.Engine.Serialization
                 var init = new ComponentInit(go) { HideFlags = c.EngineHideFlags };
                 if (c is Behaviour b)
                 {
-                    // Instantiate copies a behaviour awaiting destruction, and copies it disabled, as
+                    // Instantiate copies a behavior awaiting destruction, and copies it disabled, as
                     // observed in Unity's player: the clone keeps the enabled = false its source
                     // reports and lives on after the source's destruction.
                     init.Disabled = !(b.EngineEnabledSelf && !b.EngineDestroyPending);

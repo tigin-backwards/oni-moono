@@ -1,7 +1,7 @@
 # 吸收房间物质的黑洞 / A black hole that absorbs matter inside the room (3777914397), class B.
 #
 # What it does: adds the Black Hole and White Hole (BlackHole, WhiteHole, 1x1, 10 kg of raw
-# metal, in the Utilities menu, no research; one of each a save). Inside a recognised room
+# metal, in the Utilities menu, no research; one of each a save). Inside a recognized room
 # (a cavity whose room type is not None), the black hole swallows the room's gases, liquids
 # and debris at 10 kg/s into a shared void store (VoidStore); a white hole in another room
 # gives what the store holds back as gas, liquid or debris.

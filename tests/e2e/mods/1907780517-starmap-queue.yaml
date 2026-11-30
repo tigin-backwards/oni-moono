@@ -1,16 +1,16 @@
 # Starmap Queue (1907780517), class P.
 #
-# What it does: when a telescope finishes analysing the selected starmap destination, it
-# goes on with the nearest unanalysed one at the same or a greater distance instead of
+# What it does: when a telescope finishes analyzing the selected starmap destination, it
+# goes on with the nearest unanalyzed one at the same or a greater distance instead of
 # stopping, and posts a message naming the destination just discovered (a transpiler on
 # SpacecraftManager.EarnDestinationAnalysisPoints).
 # How a player reaches it: the base game's starmap and telescope.
-# What changes: which destination is analysed next.
+# What changes: which destination is analyzed next.
 #
 # Smaller spec: the base game's starmap does not exist in a Spaced Out colony (its telescopes
-# reveal the cluster map instead: no starmap destinations exist, none is being analysed), so the
+# reveal the cluster map instead: no starmap destinations exist, none is being analyzed), so the
 # feature cannot be reached from early-base. The spec checks that the mod loads, that nothing
-# is being analysed, and that the colony runs with it.
+# is being analyzed, and that the colony runs with it.
 from: early-base
 mods: [1907780517]
 steps:

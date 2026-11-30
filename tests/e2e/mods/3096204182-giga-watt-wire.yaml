@@ -3,7 +3,7 @@
 # What it does: adds the Jacketed Wire (5 kW), the Mega-watt Wire and its bridge (1 MW), a
 # 100 kW transformer (all Renewable Energy), the Giga-watt Wire and its bridge (1 GW) and a 2 MW
 # transformer (High Velocity Transport). The big wires are built from a "Conductor" metal
-# (copper, gold, aluminium and others, a tag the mod adds) and plastic, by a Duplicant who
+# (copper, gold, aluminum and others, a tag the mod adds) and plastic, by a Duplicant who
 # can power-tinker; a prefix on Wire.GetMaxWattageAsFloat gives the new ratings their wattage,
 # and wattages print in kW, MW and GW. PLib options toggle each wire and their passing walls.
 # How a player reaches it: the build menu (Power), after research; drag-building wires.

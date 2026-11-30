@@ -2,7 +2,7 @@
 #
 # What it does: Duplicants' attributes level past the game's 20, up to a cap (50 by default),
 # with a global and a per-attribute experience multiplier (a prefix replacing
-# AttributeLevel.AddExperience); each gain of experience above a threshold pops up a coloured
+# AttributeLevel.AddExperience); each gain of experience above a threshold pops up a colored
 # "DIGGING: ++N%/M% (level)" text over the Duplicant. Other options: the starting stats and
 # hit points of new Duplicants, a regenerative trait, injury penalties, "curses".
 # How a player reaches it: automatic as Duplicants work; the options on the Mods screen.

@@ -108,7 +108,7 @@ namespace UnityEngine.UI
             return (axis == 0 ? padding.left : padding.top) + surplus * GetAlignmentOnAxis(axis);
         }
 
-        /// 0, 0.5 or 1: left/centre/right horizontally, upper/middle/lower vertically.
+        /// 0, 0.5 or 1: left/center/right horizontally, upper/middle/lower vertically.
         protected float GetAlignmentOnAxis(int axis)
             => axis == 0 ? (int)childAlignment % 3 * 0.5f : (int)childAlignment / 3 * 0.5f;
 

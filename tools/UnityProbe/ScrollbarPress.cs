@@ -6,7 +6,7 @@
 // module's inputOverride, as in PointerMove.cs.
 //
 // Each case builds a fresh scrollbar on an overlay canvas of its own (scale 1): the track an
-// Image of 400 x 20 (20 x 400 vertical) at the screen centre, a "Sliding Area" child stretched
+// Image of 400 x 20 (20 x 400 vertical) at the screen center, a "Sliding Area" child stretched
 // over it, and a "Handle" child Image in it as handleRect. A case sets direction, size, value
 // and numberOfSteps, waits two frames, then presses at a fraction of the track's length (0 at
 // the track's left or bottom end), holds for a number of frames and releases. Each frame logs the
@@ -120,7 +120,7 @@ namespace SemanticsProbe
                 // Under and over the event system's drag threshold (20 px; 400 px track).
                 C("s0.2.v0.at0.5.moving10px.hold10", 0.2f, 0f, 0.5f, 10, moveTo: 0.525f),
                 C("s0.2.v0.at0.5.moving30px.hold10", 0.2f, 0f, 0.5f, 10, moveTo: 0.575f),
-                // A press on the handle, off its centre, then a drag.
+                // A press on the handle, off its center, then a drag.
                 C("s0.45.v0.at0.1.onhandle.dragto0.5", 0.45f, 0f, 0.1f, 10, moveTo: 0.5f),
             };
             foreach (var c in Part.StartsWith("clickrepeat") ? new List<Case>() : cases)

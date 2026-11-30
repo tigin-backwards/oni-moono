@@ -15,10 +15,10 @@ namespace OniMoono.Host
     /// player. The host lets the preparation of a P/Invoke go without its export; the detour is
     /// placed on the method's own entry, and calling the original still fails as on Mono.
     ///
-    /// CoreCLR's JIT also inlines the transition of a P/Invoke that needs no marshalling into
+    /// CoreCLR's JIT also inlines the transition of a P/Invoke that needs no marshaling into
     /// optimized callers (all game and mod code; not debug builds), which then call the native
     /// target directly and never reach the detour: the prefix is skipped and a missing export
-    /// throws. The host marks a P/Invoke it prepares for a patch as needing marshalling, so code
+    /// throws. The host marks a P/Invoke it prepares for a patch as needing marshaling, so code
     /// compiled later calls its entry, as MonoMod marks other patched methods not to be inlined.
     internal static class PInvokePatches
     {
@@ -48,7 +48,7 @@ namespace OniMoono.Host
             return __exception is EntryPointNotFoundException or DllNotFoundException ? null : __exception;
         }
 
-        /// Sets the cached "marshalling required" result on a prepared P/Invoke's MethodDesc, so the
+        /// Sets the cached "marshaling required" result on a prepared P/Invoke's MethodDesc, so the
         /// JIT does not inline its transition. False when the fields do not match the method's
         /// DllImport (entry point and library names, populated flags).
         internal static unsafe bool MarkMarshalingRequired(MethodBase method)

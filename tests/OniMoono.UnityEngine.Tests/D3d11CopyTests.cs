@@ -6,7 +6,7 @@ namespace OniMoono.Tests
 {
     /// The Direct3D 11 device's CopyTargetRect bounds (D3d11Device.CopyFits): a box outside the
     /// source, or placed outside the destination, is refused before CopySubresourceRegion, whose
-    /// behaviour is undefined there ("might result in ... the removal of the rendering device",
+    /// behavior is undefined there ("might result in ... the removal of the rendering device",
     /// its Remarks).
     public class D3d11CopyTests
     {

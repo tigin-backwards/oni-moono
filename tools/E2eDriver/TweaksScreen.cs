@@ -26,7 +26,7 @@ namespace E2eDriver
         /// while none is). A row matches as the game's searches match a list
         /// (StringSearchableListUtil): the whole query, or every word of it, lowercased, is in
         /// the row's name (its launch option), its title, its one-liner, its tooltip (without
-        /// colour tags) or its choices; an empty query matches every row.
+        /// color tags) or its choices; an empty query matches every row.
         public static string Problems
         {
             get

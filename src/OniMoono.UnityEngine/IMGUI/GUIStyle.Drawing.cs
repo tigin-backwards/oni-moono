@@ -55,9 +55,9 @@ namespace UnityEngine
             return false;
         }
 
-        /// The background and text colour of a state: a pressed control is active; otherwise a
+        /// The background and text color of a state: a pressed control is active; otherwise a
         /// focused one focused, a hovered one hover, else normal (the on… states when `on`). A
-        /// state without a background or text colour takes normal's (onNormal's).
+        /// state without a background or text color takes normal's (onNormal's).
         (Texture2D Background, Color Text) Look(bool isHover, bool isActive, bool on, bool focus)
         {
             var baseState = on ? m_OnNormal : m_Normal;
@@ -90,7 +90,7 @@ namespace UnityEngine
         }
 
         /// The image and text in the content rect, placed by imagePosition; the text aligned,
-        /// wrapped and clipped as the style says, coloured by the state × GUI.color ×
+        /// wrapped and clipped as the style says, colored by the state × GUI.color ×
         /// GUI.contentColor.
         void DrawContent(Rect position, GUIContent content, Color stateColor)
         {
@@ -154,8 +154,8 @@ namespace UnityEngine
             => DrawEditing(position, content, controlID, lastSelectedCharacter, firstSelectedCharacter, Vector2.zero, firstSelectedCharacter == lastSelectedCharacter);
 
         /// A text being edited: the background of its state, the selection in the skin's
-        /// selection colour, the text (rich text is not interpreted), the cursor in the skin's
-        /// cursor colour, all moved by `scroll` and clipped to the content rect.
+        /// selection color, the text (rich text is not interpreted), the cursor in the skin's
+        /// cursor color, all moved by `scroll` and clipped to the content rect.
         internal void DrawEditing(Rect position, GUIContent content, int controlID, int cursor, int select, Vector2 scroll, bool drawCursor)
         {
             if (!IsRepaint()) return;

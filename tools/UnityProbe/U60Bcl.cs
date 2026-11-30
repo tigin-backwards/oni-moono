@@ -24,7 +24,7 @@
 //   SetCharArray(char[], start, length), SetCharArray(ReadOnlySpan<char>) (new in U60's
 //   package) with the same characters, then with others, and LocText.SetContent with the same
 //   characters.
-// - AW: a behaviour whose Awake throws (LocText's does without a key): whether OnEnable, Start
+// - AW: a behavior whose Awake throws (LocText's does without a key): whether OnEnable, Start
 //   and Update run, enabled and isActiveAndEnabled after it, on a later deactivation and
 //   activation; added to an inactive object then activated, and added to an active one.
 //

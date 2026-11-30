@@ -1,7 +1,7 @@
 # R花瓣墙 Petal Wall (2931324205), class B.
 #
 # What it does: adds the Petal Wall (R039GG1) to the Furniture menu: a 1x1 backwall of any
-# buildable material, decor +3 within 2 cells, that tiles with its neighbours, with eight more
+# buildable material, decor +3 within 2 cells, that tiles with its neighbors, with eight more
 # flower facades (R039GG1L2 to L9).
 # How a player reaches it: the build menu (Furniture).
 # What changes: a decorative backwall.

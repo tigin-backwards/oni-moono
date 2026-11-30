@@ -88,7 +88,7 @@ namespace OniMoono.Host
             EngineLog.Engine($"Thread.Abort: thread {thread.ManagedThreadId} ({thread.Name ?? "unnamed"}) is interrupted at its next wait (D47)");
         }
 
-        /// Thread.ResetAbort(): the current thread's abort is cancelled, as on Mono, and an
+        /// Thread.ResetAbort(): the current thread's abort is canceled, as on Mono, and an
         /// interrupt that has not been raised yet is taken back.
         public static void ResetAbort()
         {

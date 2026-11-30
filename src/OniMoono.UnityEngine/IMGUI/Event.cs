@@ -129,7 +129,7 @@ namespace UnityEngine
             return t;
         }
 
-        /// Marks the event as handled: later controls and behaviours see it as Used.
+        /// Marks the event as handled: later controls and behaviors see it as Used.
         public void Use()
         {
             if (kind is EventType.Repaint or EventType.Layout)

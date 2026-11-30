@@ -4,7 +4,7 @@
 # pepper crop bonus), Grassy (Husky, Gas Grass only, plant fiber bonus), GlowStick (Radiance:
 # the plant emits light and radiation, by PLib options), each with its symbol overrides and
 # kanims; mutated branches skip the radiation effect.
-# How a player reaches it: analysing mutant seeds grown under radiation.
+# How a player reaches it: analyzing mutant seeds grown under radiation.
 # What changes: more mutations to find.
 #
 # The new mutations are in the game's PlantMutations, as many as in the original.

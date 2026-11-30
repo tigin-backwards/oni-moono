@@ -130,7 +130,7 @@ namespace OniMoono.Tests
         // Rocketry Expanded builds gradients with SetKeys: both key sets, sorted by time, evaluated
         // between them.
         // Measured in the original player (PerfProbe's measure mode); mods' shared UI code parses
-        // its colours so.
+        // its colors so.
         [Theory]
         [InlineData("#FF0000", 255, 0, 0, 255)]
         [InlineData("#f00", 255, 0, 0, 255)]
@@ -166,7 +166,7 @@ namespace OniMoono.Tests
         }
 
         // LineRenderer geometry as measured in the original player (BakeMesh with an orthographic
-        // camera at z -10 looking along +Z), start colour red, end colour half-transparent blue.
+        // camera at z -10 looking along +Z), start color red, end color half-transparent blue.
         static (Vector3[] Positions, Vector2[] Uvs, Color32[] Colors, int[] Indices) Line(Action<LineRenderer> setup)
         {
             var line = new GameObject("line").AddComponent<LineRenderer>();
@@ -542,7 +542,7 @@ namespace OniMoono.Tests
 
         // Fast Save's timelapse images (measured in the original player): RGBA32's graphics format
         // whatever isSRGB says, ARGB32's unnamed 88; PNGs from raw rows (bottom row first) with a
-        // row stride, BGRA swizzled and R8 as grey.
+        // row stride, BGRA swizzled and R8 as gray.
         [Fact]
         public void PngsOfRawTexelsDecodeTheirFormat()
         {
@@ -585,7 +585,7 @@ namespace OniMoono.Tests
             Object.DestroyImmediate(texture);
         }
 
-        // Color's named colours as the original player gives them (tools/UnityProbe,
+        // Color's named colors as the original player gives them (tools/UnityProbe,
         // PROBE_SCENARIO=statics): 157 of them, with float bits that are not always n / 255f.
         // A reported SkillsInfoScreen build calls Color.darkGreen (its Workshop build does not).
         [Fact]

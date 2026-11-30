@@ -95,7 +95,7 @@ namespace OniMoono.Engine.Text
         }
 
         /// Style bits of a face: FreeType's bold and italic flags. NotScalable marks a face
-        /// without outlines (colour bitmap fonts such as Noto Color Emoji), which the OS font
+        /// without outlines (color bitmap fonts such as Noto Color Emoji), which the OS font
         /// names leave out (measured).
         public const int Bold = 1, Italic = 2, NotScalable = 4;
 

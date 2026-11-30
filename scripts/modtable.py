@@ -617,10 +617,10 @@ not_run_in_ours |= {
 # Not installed: the user's rule plays only uploads onimaxxing has reviewed, as the
 # interim hashcheck.py finds them (id -> its reason); revisited once onimaxxing reviews them.
 skipped = {
-    '3827209375': 'upload analysed by onimaxxing (version 1.2.0) but not reviewed',
-    '3822615860': 'upload not analysed by onimaxxing (it has analysed a newer one)',
-    '3713252151': 'upload analysed by onimaxxing but not reviewed',
-    '2965290662': 'it needs 2679326313, which onimaxxing has not analysed',
+    '3827209375': 'upload analyzed by onimaxxing (version 1.2.0) but not reviewed',
+    '3822615860': 'upload not analyzed by onimaxxing (it has analyzed a newer one)',
+    '3713252151': 'upload analyzed by onimaxxing but not reviewed',
+    '2965290662': 'it needs 2679326313, which onimaxxing has not analyzed',
 }
 # Found by the e2e specs of the U60 catalog's ranks 2776 to 3047: each fails, or does nothing
 # it should, in the original on U60 (build 761015) as well, so ours did not run it.
@@ -764,7 +764,7 @@ def status(mid, flags):
     if mid in SWEPT:
         return sweep_status(*SWEPT[mid])
     if flags == 'unanalysed':
-        return N, N, N, 'not analysed by onimaxxing (no malware check); not tested'
+        return N, N, N, 'not analyzed by onimaxxing (no malware check); not tested'
     if flags in ONIMAXXING_BROKEN:
         return X, X, N, ONIMAXXING_BROKEN[flags]
     if flags:

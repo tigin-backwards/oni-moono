@@ -4,11 +4,11 @@
 # shown, with the skills it needs first; Shift+click on a queued skill takes it and the skills
 # after it out. Queued skills carry their place in the queue ("[1]", tinted along a rainbow)
 # in their names and tooltips, and the morale and expectation bars show what the queue will
-# cost. Whenever the Duplicant earns a skill point, the next queued skill is learnt, with a
+# cost. Whenever the Duplicant earns a skill point, the next queued skill is learned, with a
 # notification (SavedSkillQueue on every Duplicant; patches on SkillWidget and SkillsScreen).
 # PLib options switch the notifications and the rainbow.
 # How a player reaches it: the skills screen (L), Shift+click on a skill.
-# What changes: skills learnt in a planned order without the player's attention.
+# What changes: skills learned in a planned order without the player's attention.
 #
 # The skills screen opens on the first Duplicant, the bionic one, which has no skill point.
 # Shift+click on Improved Gears II queues Improved Gears I and II, numbered 1 and 2;

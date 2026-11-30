@@ -178,13 +178,13 @@ namespace OniMoono.Tests
         }
 
         /// Graphics.SetRenderTarget makes the texture (or null, the screen) RenderTexture.active,
-        /// and GL.sRGBWrite starts false (gamma colour space) and keeps what is set, as measured
+        /// and GL.sRGBWrite starts false (gamma color space) and keeps what is set, as measured
         /// in the original (tools/UnityProbe, drawmeshnow). Project Expedition's deposit coverage
         /// uses both from OnRenderImage.
         [Fact]
         public void SetRenderTargetMakesTheTextureActive()
         {
-            TmpTestSupport.LoadGameData(); // a render texture's colour space is the project's
+            TmpTestSupport.LoadGameData(); // a render texture's color space is the project's
             var texture = new RenderTexture(16, 16, 24);
             Graphics.SetRenderTarget(texture);
             Assert.Same(texture, RenderTexture.active);

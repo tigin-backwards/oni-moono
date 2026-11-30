@@ -455,7 +455,7 @@ namespace SemanticsProbe
                 foreach (var text in social)
                 {
                     // As Social Life's MakeText: an inactive object, a LocText given the font,
-                    // size, colour, wrapping and alignment, then activated; the text after.
+                    // size, color, wrapping and alignment, then activated; the text after.
                     var go = new GameObject("Summary", typeof(RectTransform));
                     go.SetActive(false);
                     go.transform.SetParent(root, false);

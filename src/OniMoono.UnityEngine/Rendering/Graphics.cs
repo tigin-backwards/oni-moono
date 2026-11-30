@@ -210,9 +210,9 @@ namespace UnityEngine
 
         static bool s_SRGBWrite;
 
-        /// Whether drawing converts linear colours to sRGB, kept as set; false at first, as in the
-        /// original (tools/UnityProbe, drawmeshnow). The game's colour space is gamma, where
-        /// colours are written as they are: the renderer converts nothing.
+        /// Whether drawing converts linear colors to sRGB, kept as set; false at first, as in the
+        /// original (tools/UnityProbe, drawmeshnow). The game's color space is gamma, where
+        /// colors are written as they are: the renderer converts nothing.
         public static bool sRGBWrite
         {
             get => s_SRGBWrite;
@@ -221,7 +221,7 @@ namespace UnityEngine
     }
 
     /// Gizmos are drawn only in the editor's scene and game views; in a player every drawing
-    /// call is a no-op. The colour and matrix are kept, as Unity does.
+    /// call is a no-op. The color and matrix are kept, as Unity does.
     public partial class Gizmos
     {
         static Color s_Color = UnityEngine.Color.white;
@@ -271,7 +271,7 @@ namespace OniMoono.Engine.Rendering
 
         /// While a camera renders, GL starts from its view and projection.
         /// While a camera renders, GL starts from its view and projection (the projection that
-        /// rasterises: a capture's window's, FrameRenderer).
+        /// rasterizes: a capture's window's, FrameRenderer).
         public static void BeginCamera(CameraNative cam, Matrix4x4 projection)
         {
             ModelView = cam.WorldToCamera;

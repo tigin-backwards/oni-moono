@@ -1,4 +1,4 @@
-# Issue #147: the Graphics options' colour mode dropdown in the game's Simplified Chinese
+# Issue #147: the Graphics options' color mode dropdown in the game's Simplified Chinese
 # (zh_klei), closed and open. It is a uGUI Dropdown whose caption and items are legacy Text
 # components (LegacyRuntime, "Arial"), which Klei's font swap leaves alone: their Chinese
 # glyphs come from the OS fonts Unity falls back to when the font's own lack them. Run on

@@ -336,7 +336,7 @@ namespace TMPro
             }
         }
 
-        // ----- Colour -----
+        // ----- Color -----
 
         public override Color color
         {
@@ -516,7 +516,7 @@ namespace TMPro
             }
         }
 
-        // The colours and thickness are set on an instance of the material.
+        // The colors and thickness are set on an instance of the material.
         private protected void SetFaceColor(Color32 color)
         {
             var material = fontMaterial;
@@ -667,7 +667,7 @@ namespace TMPro
         // the text first wakes, and is then marked converted.
         // The oldest format numbered the alignments 0-15: rows Top, Middle, Bottom and Baseline
         // of Left, Center, Right and Justified (measured: the game's data has texts with the
-        // values 0 and 5 that the shipped package shows top left and centred). Other values
+        // values 0 and 5 that the shipped package shows top left and centered). Other values
         // split into their bytes.
         private protected void ConvertAlignment()
         {

@@ -6,7 +6,7 @@ texture2ddecoder (AssetStudio's decoders, pip install texture2ddecoder) and, for
 Pillow as a second reference. ASTC blocks are instead those ARM's astcenc (pip install
 astc-encoder-py) encodes from varied images at several quality presets, with astcenc's own decode as
 the reference: random ASTC blocks have no reference (texture2ddecoder validates nothing, and astcenc
-rejects some blocks the specification decodes). PVRTC texels depend on neighbouring words, so its
+rejects some blocks the specification decodes). PVRTC texels depend on neighboring words, so its
 entries are whole random levels ("PVRTC_RGBA4 16x8"), square and not, whose "block" is the level. Output (little-endian): per format, its name (byte length, ASCII),
 the block size in bytes, the block's width and height in texels, the block count, whether Pillow's
 texels follow (0 or 1), the reference's bytes per texel (4: BGRA8; 8: RGBA half floats, for ASTC
@@ -72,8 +72,8 @@ for name, size, fn in [
 
 
 def astc_images(w, h):
-    """Images that lead the encoder to many block modes: noise, gradients, few colours,
-    greyscale, constant areas (void-extent blocks), with and without alpha."""
+    """Images that lead the encoder to many block modes: noise, gradients, few colors,
+    grayscale, constant areas (void-extent blocks), with and without alpha."""
 
     def image(f):
         return bytes(v for y in range(h) for x in range(w) for v in f(x, y))

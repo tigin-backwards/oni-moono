@@ -4,7 +4,7 @@
 # at every schedule block a Duplicant turns overjoyed (its joy reaction: the Overjoyed tag,
 # happy expression and walk), whatever its morale.
 # How a player reaches it: play; Duplicants are overjoyed all the time.
-# What changes: permanent joy behaviours.
+# What changes: permanent joy behaviors.
 #
 # After a minute of play every Duplicant is overjoyed.
 from: early-base

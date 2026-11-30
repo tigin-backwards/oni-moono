@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "smaller spec (the base game's starmap is not in a Spaced Out colony): the mod loads, nothing is being analysed, the colony runs 30 s with it",
+ "note": "smaller spec (the base game's starmap is not in a Spaced Out colony): the mod loads, nothing is being analyzed, the colony runs 30 s with it",
  "updated": "2026-10-22",
  "commit": "fd67309",
  "mod_dlls": {

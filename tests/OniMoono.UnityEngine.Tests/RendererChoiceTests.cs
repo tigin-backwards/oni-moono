@@ -172,7 +172,7 @@ namespace OniMoono.Tests
             static string Of(string choice, bool windows, bool integrated = false)
                 => string.Join(" ", System.Linq.Enumerable.Select(OniMoono.Desktop.Renderers.Attempts(choice, windows, integrated), a => a.Renderer + (a.Auto ? "(auto)" : "")));
             // Auto on Windows: Direct3D 11 after Vulkan (the M6 rule), first on an integrated
-            // GPU (the user's decision), its guard honoured either way.
+            // GPU (the user's decision), its guard honored either way.
             Assert.Equal("vulkan(auto) d3d11(auto) opengl", Of("auto", windows: true));
             Assert.Equal("d3d11(auto) vulkan(auto) opengl", Of("auto", windows: true, integrated: true));
             Assert.Equal("vulkan(auto) opengl", Of("auto", windows: false));

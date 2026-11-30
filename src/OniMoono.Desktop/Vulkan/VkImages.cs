@@ -259,10 +259,10 @@ namespace OniMoono.Desktop.Vulkan
         public VkImageResource Image;
         public VkSampler Sampler;
         /// Render textures: the depth-stencil surface (null without depth), and the
-        /// multisampled colour surface rendered into before a resolve into Image.
+        /// multisampled color surface rendered into before a resolve into Image.
         public VkImageResource DepthStencil, Multisampled;
         public bool RenderTarget, DepthOnly;
-        /// Rendered into together with other colour targets (logged when released).
+        /// Rendered into together with other color targets (logged when released).
         public bool MultiTarget;
         /// Rendered into since the last resolve or mip generation.
         public bool Dirty;

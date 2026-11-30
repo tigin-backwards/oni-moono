@@ -18,7 +18,7 @@ namespace OniMoono.Host.GameTweaks
     ///
     /// This compiles each template's field list once into a writer that reads the fields typed and
     /// writes plain values (integers, floats, booleans, int enums, Vector2I, Vector2, Vector3,
-    /// colours) with the same BinaryWriter calls the game's Helper.WriteValue makes for them;
+    /// colors) with the same BinaryWriter calls the game's Helper.WriteValue makes for them;
     /// every other field is boxed and handed to Helper.WriteValue as before. The callbacks, the
     /// properties, the custom serializer and the error reporting are the template's own, in its
     /// order. The bytes written are the game's (checked: SaveTest).

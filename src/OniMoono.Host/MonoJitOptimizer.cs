@@ -10,12 +10,12 @@ namespace OniMoono.Host
     /// An assembly's `[Debuggable(DebuggingModes)]` with `DisableOptimizations` is ignored, as
     /// Mono ignores it: Mono's JIT reads only the two-boolean constructor's
     /// `isJITOptimizerDisabled` (method-to-ir.c, is_jit_optimizer_disabled), and even then only
-    /// stops inlining. CoreCLR honours the DebuggingModes form and compiles every method of such
-    /// an assembly without optimisation and without tiering.
+    /// stops inlining. CoreCLR honors the DebuggingModes form and compiles every method of such
+    /// an assembly without optimization and without tiering.
     ///
     /// U60's public test is a development build: its Assembly-CSharp and -firstpass carry
     /// DebuggingModes 0x107 (U59: 0x2), and so do its FMOD, ImGui, LibNoiseDotNet and
-    /// ArabicSupport assemblies. Under CoreCLR the game's code ran unoptimised, while Unity's Mono
+    /// ArabicSupport assemblies. Under CoreCLR the game's code ran unoptimized, while Unity's Mono
     /// player compiles it as before. Debug builds of mods carry the same attribute.
     ///
     /// The attribute's value blob keeps its size: only the DisableOptimizations bit of its int32

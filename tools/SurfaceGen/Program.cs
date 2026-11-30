@@ -62,7 +62,7 @@ Type? Lookup(string asm, string fullName)
     return mlc.LoadFromAssemblyName(asm).GetType(fullName, throwOnError: true);
 }
 
-// Types no consumer names that the engine still provides: ones Unity's own behaviour creates
+// Types no consumer names that the engine still provides: ones Unity's own behavior creates
 // (e.g. the colliders GameObject.CreatePrimitive adds) and ones mod libraries use, listed as
 // "Module<TAB>FullName" with comments.
 if (args.Length > 3)

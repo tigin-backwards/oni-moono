@@ -9,8 +9,8 @@
 // canvas update, to which rect, for which change.
 //
 // CD <case> <step> msg <name> <message> after <phase> rebuildingLayout=<bool>
-//             one line per message a spy receives. The hierarchy: P (200 x 100, centred) holding
-//             C (50 x 50, centre anchors) holding GC (20 x 20), and S (stretched over P). Each of
+//             one line per message a spy receives. The hierarchy: P (200 x 100, centered) holding
+//             C (50 x 50, center anchors) holding GC (20 x 20), and S (stretched over P). Each of
 //             P, C, GC and S has a spy. One change to P per step: its anchoredPosition, sizeDelta,
 //             localScale, localPosition, pivot or localRotation, made in a coroutine (outside the
 //             canvas update), in Canvas.willRenderCanvases (after the layout and graphic

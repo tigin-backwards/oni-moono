@@ -8,7 +8,7 @@ using Xunit;
 
 namespace OniMoono.Tests
 {
-    /// A behaviour whose OnGUI runs a test-supplied body.
+    /// A behavior whose OnGUI runs a test-supplied body.
     public class GUIProbe : MonoBehaviour
     {
         public static Action<GUIProbe> Body;
@@ -48,8 +48,8 @@ namespace OniMoono.Tests
             return true;
         }
         public override void WarmupShaders() { }
-        /// The colour target of each SetRenderTarget (null: the back buffer), and each viewport
-        /// and colour clear, in order.
+        /// The color target of each SetRenderTarget (null: the back buffer), and each viewport
+        /// and color clear, in order.
         public readonly List<OniMoono.Engine.Rendering.RenderTextureNative> Targets = new();
         public readonly List<Rect> Viewports = new();
         public readonly List<(OniMoono.Engine.Rendering.RenderTextureNative Target, Color Color)> Clears = new();

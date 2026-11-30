@@ -25,7 +25,7 @@ class FakeGame:
 
     def add(self, path, rect, hit=None, as_name=None, **fields):
         """An element as ui.find describes it; RECT is [x, y, w, h], HIT the path on top at its
-        centre (default the element itself)."""
+        center (default the element itself)."""
         x, y, w, h = rect
         fields.setdefault('key', '/' + path)
         fields.setdefault('onscreen', True)

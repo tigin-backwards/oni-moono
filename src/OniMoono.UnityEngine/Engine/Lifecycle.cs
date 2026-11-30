@@ -7,18 +7,18 @@ namespace OniMoono.Engine
 {
     /// GameObject/component creation, activation and destruction with Unity's player semantics.
     ///
-    /// - Awake runs once per behaviour, when its GameObject first becomes active in the
-    ///   hierarchy (also for disabled behaviours). Objects outside scenes (prefab assets) never
+    /// - Awake runs once per behavior, when its GameObject first becomes active in the
+    ///   hierarchy (also for disabled behaviors). Objects outside scenes (prefab assets) never
     ///   become active in the hierarchy and are never Awakened.
     /// - OnEnable/OnDisable bracket the "active and enabled" state: GameObject active in the
     ///   hierarchy and Behaviour.enabled.
-    /// - Start runs once, before the behaviour's first Update, in the next Start phase.
+    /// - Start runs once, before the behavior's first Update, in the next Start phase.
     /// - Activation sets the active flags of the whole subtree first, then runs Awake/OnEnable
     ///   per component in hierarchy pre-order; deactivation clears the flags, then runs OnDisable
     ///   in the same order.
     /// - Destroy is deferred to the player loop's next destruction point (after the fixed steps,
     ///   after the Update pass, after LateUpdate); DestroyImmediate is synchronous.
-    ///   OnDestroy runs only for behaviours whose Awake ran.
+    ///   OnDestroy runs only for behaviors whose Awake ran.
     internal static class Lifecycle
     {
         // ---- Creation ----
@@ -326,11 +326,11 @@ namespace OniMoono.Engine
         ///
         /// When an Awake destroys its GameObject while the object activates (the game's
         /// PlantBranch does, from KPrefabID's Awake, for a branch whose cell is taken: issue #45),
-        /// that behaviour is not enabled after its Awake, and the behaviours not awake yet, the
+        /// that behavior is not enabled after its Awake, and the behaviors not awake yet, the
         /// object's and its direct children's, still get Awake, reporting enabled = false, and
         /// nothing else: none of them gets OnEnable or Start, and each gets OnDestroy at the
         /// destruction (measured in Unity's player, UnityProbe's PROBE_SCENARIO=awakedestroy). So
-        /// do the behaviours of an object destroyed while inactive and activated before its
+        /// do the behaviors of an object destroyed while inactive and activated before its
         /// destruction (the same probe).
         public static void AwakeAndEnable(Component c)
         {
@@ -342,7 +342,7 @@ namespace OniMoono.Engine
                     bn.EngineAwakeCalled = true;
                     // Start is queued when activation begins, before Awake (measured in Unity's
                     // player): objects an Awake creates start after their creator, although they
-                    // are enabled first. A behaviour that Awake leaves disabled is skipped when the
+                    // are enabled first. A behavior that Awake leaves disabled is skipped when the
                     // queue runs and queued again when enabled.
                     // Its place among the update callbacks is taken then too: a component that an
                     // Awake adds (the game's MyCmpAdd) is enabled before the component adding it,
@@ -364,7 +364,7 @@ namespace OniMoono.Engine
                     {
                         bn.EngineInAwake = false;
                     }
-                    // An Awake that throws leaves its behaviour disabled, with an OnDisable although
+                    // An Awake that throws leaves its behavior disabled, with an OnDisable although
                     // it had no OnEnable; enabling it later runs OnEnable and Start as for any
                     // (measured in Unity's player, UnityProbe's PROBE_SCENARIO=u60, AW lines).
                     if (threw && bn.EngineEnabledSelf && !bn.EngineDestroyPending && c.Alive)
@@ -444,7 +444,7 @@ namespace OniMoono.Engine
             }
         }
 
-        /// Coroutines stop when their GameObject is deactivated (not when the behaviour is disabled).
+        /// Coroutines stop when their GameObject is deactivated (not when the behavior is disabled).
         static void StopCoroutinesOn(GameObject go)
         {
             foreach (var c in go.Components)
@@ -512,7 +512,7 @@ namespace OniMoono.Engine
         }
 
         /// Destroy disables part of what it will destroy at once (OnDisable now, OnDestroy at the
-        /// next destruction point), as observed in Unity's player: the behaviours of the GameObject and
+        /// next destruction point), as observed in Unity's player: the behaviors of the GameObject and
         /// of its direct children, or the one component. Until destruction they report
         /// enabled = false and activation does not enable them again, while the GameObjects keep
         /// their active flags. Deeper descendants stay enabled until the destruction itself.
@@ -548,7 +548,7 @@ namespace OniMoono.Engine
                 }
         }
 
-        /// A behaviour whose Awake destroys its GameObject gets OnDisable then, although it had
+        /// A behavior whose Awake destroys its GameObject gets OnDisable then, although it had
         /// no OnEnable (measured in Unity's player, UnityProbe's PROBE_SCENARIO=awakedestroy). That
         /// a disabled one gets none is only a guard, not measured.
         static void DisableInAwake(Behaviour bn)

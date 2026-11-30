@@ -28,7 +28,7 @@ namespace OniMoono.Desktop.Gl
         /// Main thread: the render target last recorded for this texture alone, and as its own
         /// depth too (GlDevice.SetRenderTarget).
         public GlDevice.BoundTarget BoundAlone, BoundWithDepth;
-        /// The last target of several colour textures recorded with this one first (main thread).
+        /// The last target of several color textures recorded with this one first (main thread).
         public GlDevice.BoundTarget BoundFirst;
 
         public uint Id;
@@ -189,7 +189,7 @@ namespace OniMoono.Desktop.Gl
             u.SkipLevels(TextureQuality.SkippedLevels(t));
             if (t.Placeholder)
             {
-                // A stripped copy's texture (NoContent): 1×1 grey texels, each slice, instead of
+                // A stripped copy's texture (NoContent): 1×1 gray texels, each slice, instead of
                 // its declared size; shaders sample it by normalized coordinates all the same.
                 u.Format = TextureFormat.RGBA32;
                 u.Width = u.Height = 1;
@@ -387,7 +387,7 @@ namespace OniMoono.Desktop.Gl
         public static GlCaps Caps;
 
         /// Unity's texture formats in GL: ARGB32 is stored as its bytes and swizzled; Alpha8 is a
-        /// red-channel texture read as (0, 0, 0, a); gamma colour space uses no sRGB formats.
+        /// red-channel texture read as (0, 0, 0, a); gamma color space uses no sRGB formats.
         /// Compressed formats the context cannot sample are decoded on upload, as Unity
         /// decompresses them: to RGBA8, BC6H to half-float RGBA.
         /// `volume`: for a 3D texture (TEXTURE_3D). S3TC and RGTC images are 2D only:
@@ -457,7 +457,7 @@ namespace OniMoono.Desktop.Gl
             }
         }
 
-        /// Render texture colour formats.
+        /// Render texture color formats.
         public static uint InternalOf(GraphicsFormat f) => f switch
         {
             GraphicsFormat.R8G8B8A8_UNorm or GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_UNorm or GraphicsFormat.B8G8R8A8_SRGB => Rgba8,
@@ -922,14 +922,14 @@ namespace OniMoono.Desktop.Gl
             _ => Repeat,
         };
 
-        /// Colour texture (or depth texture for depth-only formats), depth-stencil buffer,
+        /// Color texture (or depth texture for depth-only formats), depth-stencil buffer,
         /// framebuffer, and multisampled surfaces when anti-aliased.
         internal static void EnsureRenderTexture(DeviceTexture g, RenderShape rt, string name)
         {
             bool depthOnly = rt.ColorFormat == GraphicsFormat.None;
             int levels = rt.Levels;
             int samples = rt.Samples;
-            // A colour format with no GL equivalent throws before the old surfaces are replaced
+            // A color format with no GL equivalent throws before the old surfaces are replaced
             // by a texture name with no image.
             uint internalFormat = depthOnly ? 0 : InternalOf(rt.ColorFormat);
             uint depthFormat = DepthFormat(rt.DepthBits);
@@ -963,7 +963,7 @@ namespace OniMoono.Desktop.Gl
             {
                 N.glFramebufferTexture2D(Framebuffer, ColorAttachment0, TexTarget2D, g.Id, 0);
                 // Multisampled, the depth buffer is the multisampled framebuffer's (below): this
-                // one only receives the colour resolve.
+                // one only receives the color resolve.
                 if (rt.DepthBits > 0 && samples <= 1) AttachDepth(g, depthFormat, 0, rt);
             }
             CheckFramebuffer(rt, name);
@@ -991,7 +991,7 @@ namespace OniMoono.Desktop.Gl
             g.SetBytes(color + depth + multisampled, RenderTargetKind(rt.ColorFormat), depth, multisampled);
         }
 
-        /// Bytes a pixel of a render texture colour format takes (estimates: diagnostics).
+        /// Bytes a pixel of a render texture color format takes (estimates: diagnostics).
         static int PixelBytes(uint internalFormat) => internalFormat switch
         {
             Rgba32F => 16,
@@ -1040,7 +1040,7 @@ namespace OniMoono.Desktop.Gl
             return counts;
         }
 
-        /// New render surfaces start cleared, as Unity's: colour (0, 0, 0, 0), depth at the far
+        /// New render surfaces start cleared, as Unity's: color (0, 0, 0, 0), depth at the far
         /// plane, stencil 0. GL leaves new storage undefined; a pass that depth-tests against a
         /// never-written depth buffer (an image effect blitting into a fresh camera target)
         /// must find it at the far plane.

@@ -5,7 +5,7 @@
 # entombed item, and an item stored while entombed kept its Entombed tag.
 #
 # Setup, in the corridor west of early-base's pod (floor at y 205): a powered Auto-Sweeper
-# (centre 108, 207; a dev generator above it), a Storage Bin at (106, 206) accepting only Sleet
+# (center 108, 207; a dev generator above it), a Storage Bin at (106, 206) accepting only Sleet
 # Wheat Grain, one grain loose on the floor at x 109 and one inside the floor tile below it
 # (109, 205), which the game entombs (a seed is no element chunk, so it stays an item). An
 # Arbor Acorn is entombed in the floor at x 114, out of the sweeper's reach, and after two

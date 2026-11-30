@@ -5,12 +5,12 @@
 # (AlertVignetteAlpha); hides the build watermark at the top left (postfixes on
 # BuildWatermark.OnPrefabInit and RefreshText); gives every management button at the top
 # right the small format (a transpiler on ManagementMenu.OnPrefabInit); and makes the
-# out-of-bounds warning a faint solid colour (LightBufferCompositor patches).
+# out-of-bounds warning a faint solid color (LightBufferCompositor patches).
 # How a player reaches it: the Mods screen's options; then the colony's HUD.
 # What changes: the HUD's look.
 #
 # Options here: a vignette of 25 %, alert vignettes of 20 %, no watermark, small buttons. The
-# vignette's colour and the watermark are read back; the management buttons are dumped and
+# vignette's color and the watermark are read back; the management buttons are dumped and
 # shot.
 from: early-base
 mods: [1909037839]

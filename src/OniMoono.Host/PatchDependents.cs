@@ -12,7 +12,7 @@ namespace OniMoono.Host
     /// later is marked not to be inlined from then on, but a replacement compiled before keeps the
     /// old body inlined, so the later patch never runs there. True Tiles patches
     /// BlockTileRenderer.GetConnectionBits, then adds a prefix to MatchesDef, which GetConnectionBits
-    /// calls: the prefix never ran, and no tile connected to its neighbours. Forever Eruption Geyser
+    /// calls: the prefix never ran, and no tile connected to its neighbors. Forever Eruption Geyser
     /// patches Geyser.GetEmitRate, then GetIterationPercent, which GetEmitRate reaches through
     /// GetOnDuration: the emit rate kept the unpatched share. On Mono the later patch takes effect in
     /// that caller (both mods work in the original player).

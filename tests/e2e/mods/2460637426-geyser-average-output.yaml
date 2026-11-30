@@ -3,13 +3,13 @@
 # What it does: a postfix on Geyser.GetDescriptors adds two lines to a geyser's descriptors
 # (its info panel): "Eruption Average", its emission rate averaged over an eruption cycle,
 # and "Total Average", averaged over its dormancy cycle as well, in g/s, or in kg/s with two
-# decimals above 1000 g/s. Until the geyser has been analysed both read "(Requires
+# decimals above 1000 g/s. Until the geyser has been analyzed both read "(Requires
 # Analysis)".
 # How a player reaches it: select a geyser.
 # What changes: a geyser's long-run output at a glance.
 #
 # early-base has no geyser in sight: setup places a cool steam vent in the dug-out corridor
-# west of the printing pod and marks it analysed (Studyable.OnCompleteWork, as a finished
+# west of the printing pod and marks it analyzed (Studyable.OnCompleteWork, as a finished
 # analysis does). Selected, it shows both averages. The figures follow the vent's random
 # configuration: they are checked by form and masked in the dump.
 from: early-base

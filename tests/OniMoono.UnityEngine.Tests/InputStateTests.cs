@@ -112,7 +112,7 @@ namespace OniMoono.Tests
             Assert.Equal("", InputStateFeed.TextOf(0x110000));
         }
 
-        // Windows' double clicks: within the time-out and the rectangle centred on the first click
+        // Windows' double clicks: within the time-out and the rectangle centered on the first click
         // (the defaults: 500 ms, 4x4 pixels).
         [Fact]
         public void AWindowsDoubleClickIsWithinTheSystemsTimeAndRectangle()

@@ -321,7 +321,7 @@ namespace OniMoono.Desktop.D3d11
         /// Repeats presented (StallRepeats).
         public long Repeats { get; private set; }
 
-        /// Whether the frame-latency waitable is signalled, without waiting: a repeat goes only
+        /// Whether the frame-latency waitable is signaled, without waiting: a repeat goes only
         /// then, so it does not queue behind a picture (as DxgiSwapChain.LastPictureRetired).
         /// Takes the signal; the next wait recounts (WaitForFrame's resync), so nothing rests on
         /// how a repeat discarded for a newer picture signals.
@@ -399,7 +399,7 @@ namespace OniMoono.Desktop.D3d11
                     uint bound = (uint)(period > 0 ? period * 1000 / System.Diagnostics.Stopwatch.Frequency : 34) + 2;
                     waited = Dxgi.WaitForSingleObjectEx(waitable, bound, 0);
                     waitedAtAll = false;
-                    // Not signalled within a refresh: the repeat was discarded without a signal,
+                    // Not signaled within a refresh: the repeat was discarded without a signal,
                     // or is still to retire; either way the next wait counts anew.
                     if (waited != Dxgi.WaitObject0) resync = true;
                 }

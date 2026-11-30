@@ -15,7 +15,7 @@ namespace OniMoono.Host.GameTweaks
     /// (STRINGS.MOONO.TWEAKS.GROUPS.KEY, TweakStrings). `Gain`: one shared by all of its rows
     /// (the save tweaks are measured together). `ChangesGameplay`: its tweaks change what the game
     /// does (left out of `exact`, off by default but where OnByDefault; the heading in the warning
-    /// colour, with a note under it).
+    /// color, with a note under it).
     internal sealed record TweakGroup(string Key, string Title, TweakGain? Gain = null, bool ChangesGameplay = false);
 
     /// One row of the Moono Tweaks screen and of docs/TWEAKS.md: `Title` in sentence case,
@@ -108,10 +108,10 @@ namespace OniMoono.Host.GameTweaks
         public static readonly TweakGroup Saving = new("SAVING", "Saving", SaveGain);
         public static readonly TweakGroup Simulation = new("SIMULATION", "Simulation");
         public static readonly TweakGroup Graphics = new("GRAPHICS", "Graphics & overlays");
-        /// The tweaks that change what the game does for speed: their group, in the warning colour.
+        /// The tweaks that change what the game does for speed: their group, in the warning color.
         public static readonly TweakGroup ChangesGameplay = new("CHANGES_GAMEPLAY", "Changes gameplay", ChangesGameplay: true);
         /// The tweaks that fix bugs in Klei's game: they change what the original does too, so
-        /// they are left out of `exact` as Changes gameplay's are; last, in the warning colour.
+        /// they are left out of `exact` as Changes gameplay's are; last, in the warning color.
         public static readonly TweakGroup BugFixes = new("BUG_FIXES", "Bug fixes", ChangesGameplay: true);
 
         public static readonly TweakGroup[] Groups = [General, Saving, Simulation, Graphics, ChangesGameplay, BugFixes];

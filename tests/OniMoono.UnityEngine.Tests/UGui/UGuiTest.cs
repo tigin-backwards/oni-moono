@@ -26,7 +26,7 @@ namespace OniMoono.Tests.UGui
             return canvas;
         }
 
-        /// A child rect of the given size, centred in its parent.
+        /// A child rect of the given size, centered in its parent.
         protected static RectTransform NewRect(string name, Transform parent, float width, float height, params System.Type[] components)
         {
             var go = new GameObject(name, typeof(RectTransform));

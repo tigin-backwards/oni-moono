@@ -9,7 +9,7 @@
 # What changes: broken tiles come back.
 #
 # setup destroys the floor tile at (126, 206) under the printing pod's room (cell 131142) as
-# neighbouring liquid pressure would (WorldDamage.ApplyDamage with the game's pop text). A
+# neighboring liquid pressure would (WorldDamage.ApplyDamage with the game's pop text). A
 # tile blueprint stands there at priority 7, the message is listed, and Duplicants rebuild the
 # tile. (The message is not opened: the list's order follows the fixture's other messages,
 # and the label's text sits beside the collider that takes the click.)

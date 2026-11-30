@@ -11,7 +11,7 @@ namespace OniMoono.Assets.Files
     /// A UnityFS archive's data read block by block, as Unity reads a chunked LZ4 bundle: each read
     /// decodes the blocks it covers from the archive's file, and nothing is held but the decoded
     /// blocks of a bounded cache (BlockCache). A block a read covers whole is decoded straight into
-    /// the reader's buffer; a block it covers in part goes through the cache, so neighbouring reads
+    /// the reader's buffer; a block it covers in part goes through the cache, so neighboring reads
     /// (the objects of a serialized file, the two ends of a texture) decode it once. The bytes a
     /// read gives are those the whole decode gives (UnityFsArchive.Parse): the same decoder, block
     /// by block. Thread-safe: readers on any threads (the main thread's objects, texture uploads).

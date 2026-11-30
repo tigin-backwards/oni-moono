@@ -10,7 +10,7 @@ namespace OniMoono.Engine.Platform
     /// size was the monitor's), and the PlayerSettings defaults they were saved under
     /// (`… Default`). Unity's player opens its window from them; ours does too, through PlayerPrefs,
     /// which keeps them where the original does. The window position Unity also saves
-    /// (`Screenmanager Window Position X/Y`) is neither saved nor used: ours centres the window.
+    /// (`Screenmanager Window Position X/Y`) is neither saved nor used: ours centers the window.
     internal static class ScreenManagerPrefs
     {
         public const string ModeKey = "Screenmanager Fullscreen mode";

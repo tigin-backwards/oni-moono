@@ -2,7 +2,7 @@
 #
 # What it does: adds the Luxury Drywall, LuxuryWall, to the Utilities menu after Hazard
 # Protection (Suits): a Drywall (backwall, insulating, a ZoneTile) drawn from the mod's
-# luxury_walls kanim in 20 patterns and 7 colours. Selected, it shows the mod's Luxury Wall
+# luxury_walls kanim in 20 patterns and 7 colors. Selected, it shows the mod's Luxury Wall
 # side screen (PLib): an icon of the look, a Type and a Color combo box; picking one plays
 # that pattern_colour animation on the wall. Copying settings carries the look.
 # How a player reaches it: the build menu (Utilities), after the research; selecting a wall.

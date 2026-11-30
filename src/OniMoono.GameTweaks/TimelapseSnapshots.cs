@@ -20,7 +20,7 @@ namespace OniMoono.GameTweaks
     ///   Camera.main at the screen's aspect, 2.67 times wider than the snapshot's. The light
     ///   compositor's heat, cold, dust, radiation and out-of-world effects land at the wrong
     ///   cells, and the build grid (GridCompositor) maps the left of the image to cells left of
-    ///   the grid, where its fmod keeps the sign and every column draws the full grid colour:
+    ///   the grid, where its fmod keeps the sign and every column draws the full grid color:
     ///   the vertical stripes, whenever a building is picked for placement (BuildTool and
     ///   PlaceTool turn the grid on; the Timelapser waits only for no drag).
     /// - The light buffer (LightBuffer, its camera into a screen-sized texture) is drawn

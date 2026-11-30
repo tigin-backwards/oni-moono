@@ -182,10 +182,10 @@ if [ "$which" != windows ]; then
 fi
 
 # The crash window drawn offscreen (--crash-dialog-render): the PNG's size at the scale and the
-# palette's colours where the title bar, the body and the footer are; then the zip "Report on
+# palette's colors where the title bar, the body and the footer are; then the zip "Report on
 # GitHub" writes (deflate, checked by Python's zipfile) and the issue link (under 7,500 characters
 # with a long note, the error in its title).
-png_check() { # png_check NAME FILE WIDTH CAPTION BODY FOOTER [X0,Y0,X1,Y1: a box drawn in, not the body's colour] (colours as RRGGBB)
+png_check() { # png_check NAME FILE WIDTH CAPTION BODY FOOTER [X0,Y0,X1,Y1: a box drawn in, not the body's color] (colors as RRGGBB)
     local out; out=$(python3 -I - "$@" <<'PY'
 import struct, sys, zlib
 name, path, width, caption, body, footer = sys.argv[1:7]
@@ -569,7 +569,7 @@ upload_cases() {
     done
 }
 # The Linux crash window: offscreen renders (as Windows'), the zip and the link; then live under
-# Xvfb (no window manager, so the keys reach the window under the pointer, the screen's centre,
+# Xvfb (no window manager, so the keys reach the window under the pointer, the screen's center,
 # where it opens): a crash with the window on, a note typed, Enter (Report on GitHub: the zip, its
 # copy in Downloads, the link opened, recorded through ONI_MOONO_CRASH_OPEN), Esc (the watcher
 # ends with the game's status). Then again as a release (ONI_MOONO_CRASH_UPLOAD_VERSION, with the

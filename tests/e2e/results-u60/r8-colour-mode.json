@@ -4,7 +4,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "Tritanopia picked through ColorModeID_v2: the colour sets and the picked set's temperature thresholds read, the Temperature overlay's legend dumped and the world shot",
+ "note": "Tritanopia picked through ColorModeID_v2: the color sets and the picked set's temperature thresholds read, the Temperature overlay's legend dumped and the world shot",
  "updated": "2026-11-02",
  "commit": "16526a74",
  "mod_dlls": {},

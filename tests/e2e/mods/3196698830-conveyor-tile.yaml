@@ -3,7 +3,7 @@
 # What it does: adds the Conveyor Tile to the Shipping menu behind the Conveyor Loader
 # (Solid Transport): a floor tile of refined metal, built by a Duplicant with the conveyor
 # skill, that draws power (4 W by default) and moves what lies or walks on it along its
-# direction (rotatable, with a ribbon logic input to stop it). Neighbouring tiles join into
+# direction (rotatable, with a ribbon logic input to stop it). Neighboring tiles join into
 # one belt when they run the same way. A PLib options dialog sets speed, wattage and whether
 # Duplicants and critters are carried.
 # How a player reaches it: the build menu (Shipping).

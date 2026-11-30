@@ -34,7 +34,7 @@ namespace OniMoono.Desktop.D3d11
         /// program explains (each a failure).
         static int checkUnselected, checkLayoutFailures, checkDebugMessages, checkNotCreated;
 
-        /// Every vertex channel present: positions and normals as 3 floats, tangents 4, colours
+        /// Every vertex channel present: positions and normals as 3 floats, tangents 4, colors
         /// as bytes, UVs as 2 floats. With no channel (every input a constant) and the immediate
         /// layout (GL.Begin), the three kinds of input layout a draw makes.
         static MeshLayout FullLayout()

@@ -1,4 +1,4 @@
-# The options screens: Graphics (the colour mode and resolution dropdowns opened and closed by the
+# The options screens: Graphics (the color mode and resolution dropdowns opened and closed by the
 # blocker, the UI scale slider dragged to 131%, which re-scales the whole UI), back to Options,
 # then Audio (a volume slider clicked on its track, another dragged by its handle, a checkbox).
 FRAMES=1620

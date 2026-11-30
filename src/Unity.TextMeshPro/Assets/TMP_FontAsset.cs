@@ -243,7 +243,7 @@ namespace TMPro
             return asset;
         }
 
-        // GlyphRasterModes bits of the render mode: SDF (0x20) and SDFAA (0x40) fields, colour (0x10000).
+        // GlyphRasterModes bits of the render mode: SDF (0x20) and SDFAA (0x40) fields, color (0x10000).
         internal static bool IsSdf(GlyphRenderMode mode) => ((int)mode & 0x60) != 0;
 
         static bool IsColor(GlyphRenderMode mode) => ((int)mode & 0x10000) != 0;

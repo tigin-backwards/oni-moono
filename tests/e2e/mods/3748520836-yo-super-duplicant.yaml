@@ -5,7 +5,7 @@
 # an attribute can gain (50), the cycles to reach it (200) and the experience multiplier (5)
 # from its PLib options (restart required).
 # How a player reaches it: the mod's options on the Mods screen; new Duplicants' interests.
-# What changes: stronger interests and faster attribute levelling.
+# What changes: stronger interests and faster attribute leveling.
 #
 # The options are set explicitly (9, 4, 2; 60 levels, 100 cycles, 3x): the tuning values carry
 # them once the colony has loaded.

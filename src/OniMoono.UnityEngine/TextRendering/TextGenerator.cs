@@ -853,7 +853,7 @@ namespace OniMoono.Engine.Text
             return list;
         }
 
-        // Unity's named rich-text colours.
+        // Unity's named rich-text colors.
         static readonly Dictionary<string, uint> Named = new(StringComparer.Ordinal)
         {
             ["aqua"] = 0x00ffffff, ["black"] = 0x000000ff, ["blue"] = 0x0000ffff, ["brown"] = 0xa52a2aff,
@@ -864,7 +864,7 @@ namespace OniMoono.Engine.Text
             ["white"] = 0xffffffff, ["yellow"] = 0xffff00ff,
         };
 
-        /// #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a colour name.
+        /// #RGB, #RGBA, #RRGGBB, #RRGGBBAA or a color name.
         static bool TryParseColor(string value, out Color32 color)
         {
             color = default;

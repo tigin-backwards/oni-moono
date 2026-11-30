@@ -11,7 +11,7 @@
 //   on a TMP_InputField and on Klei's KInputTextField. After each step it logs whether the
 //   caret's RectTransform matches the text's.
 // mesh: the protected TMP_InputField.m_Mesh (read by reflection) through the same life: null or
-//   not, its instance, vertex count, bounds and first vertex colour; beside the caret's state.
+//   not, its instance, vertex count, bounds and first vertex color; beside the caret's state.
 // dropdown: the private TMP_Dropdown.m_Dropdown through Show, Hide (frame by frame until it is
 //   gone), choosing an item, a second Show, disabling and destroying the dropdown.
 // chars: TMP_FontAsset.HasCharacters(string, out uint[], bool, bool) on a static and a dynamic

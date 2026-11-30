@@ -241,7 +241,7 @@ namespace OniMoono.Engine.Rendering
         public virtual string MemoryLine() => null;
     }
 
-    /// The colour and depth surfaces drawing goes to; null colours are the back buffer.
+    /// The color and depth surfaces drawing goes to; null colors are the back buffer.
     internal readonly record struct RenderTargetBinding(RenderTextureNative[] Colors, RenderTextureNative Depth, int MipLevel)
     {
         public static readonly RenderTargetBinding BackBuffer = new(null, null, 0);
@@ -256,7 +256,7 @@ namespace OniMoono.Engine.Rendering
         /// A camera's passes to the back buffer (CameraBackBuffer).
         public bool Camera { get; init; }
 
-        /// The texture as colour and depth (the array is the texture's, and never written).
+        /// The texture as color and depth (the array is the texture's, and never written).
         public static RenderTargetBinding Of(RenderTextureNative texture) => texture == null ? BackBuffer : new(texture.AsTarget ??= [texture], texture, 0);
     }
 
@@ -264,7 +264,7 @@ namespace OniMoono.Engine.Rendering
     {
         /// A tiled capture's window (FrameRenderer.CaptureTile): texture coordinates of the
         /// whole capture (its virtual screen) map onto the window's render targets as
-        /// `uv * xy + zw`. Projection is then the window's (what rasterises); programs that
+        /// `uv * xy + zw`. Projection is then the window's (what rasterizes); programs that
         /// derive screen positions themselves read the whole capture's (ScreenTiles). Zero
         /// outside a tiled capture.
         public Vector4 ScreenTile { get; init; }

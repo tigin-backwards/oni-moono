@@ -1,6 +1,6 @@
 # Every overlay of a loaded colony while paused, close up, against the original. Paused right
 # after a load, some globals name textures destroyed or never drawn (the gas offsets, the
-# coloured overlay buffer _MRT2), so samplers read the defaults Unity gives missing textures
+# colored overlay buffer _MRT2), so samplers read the defaults Unity gives missing textures
 # (tools/UnityProbe/TextureFallback.cs). A sweep of three colonies at three zooms matched the
 # original within 0.4% of pixels in every view; this keeps the gas fixture's at 1%.
 #

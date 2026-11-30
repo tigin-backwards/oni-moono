@@ -9,7 +9,7 @@ namespace UnityEngine
 {
     public partial class Behaviour
     {
-        // The behaviour's engine state, kept on the behaviour itself (docs/research/facade-merge.md,
+        // The behavior's engine state, kept on the behavior itself (docs/research/facade-merge.md,
         // step 2): private, so no derived type's reflected fields include them, and named apart
         // from Unity's members. Set before the constructor body runs (InitBehaviour).
         bool m_EngineEnabledSelf;
@@ -41,7 +41,7 @@ namespace UnityEngine
         /// Its coroutines (MonoBehaviours only).
         internal List<CoroutineState> EngineCoroutines { get => m_EngineCoroutines; set => m_EngineCoroutines = value; }
 
-        /// The state a behaviour starts with, as its record started (enabled, using GUILayout).
+        /// The state a behavior starts with, as its record started (enabled, using GUILayout).
         internal void InitBehaviour(in ComponentInit init)
         {
             m_EngineEnabledSelf = !init.Disabled;

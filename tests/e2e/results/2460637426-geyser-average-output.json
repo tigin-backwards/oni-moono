@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "an analysed steam vent shows the Eruption Average and Total Average lines (by form; the figures follow the vent's random configuration and are masked in the dump)",
+ "note": "an analyzed steam vent shows the Eruption Average and Total Average lines (by form; the figures follow the vent's random configuration and are masked in the dump)",
  "updated": "2026-10-24",
  "commit": "e235451",
  "mod_dlls": {

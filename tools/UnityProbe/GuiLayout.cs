@@ -12,7 +12,7 @@
 //   larger, Width / Height / MinHeight / MaxHeight / ExpandHeight / MinWidth options, the
 //   result fed back or not, content and given size changing between frames.
 // - order: the order of every OnGUI call and window function per event, with windows declared
-//   in a frame and declared later, two behaviours, BringWindowToFront / BringWindowToBack /
+//   in a frame and declared later, two behaviors, BringWindowToFront / BringWindowToBack /
 //   FocusWindow, and clicks (through XTest) on one window, on an overlap of all and outside.
 // - mm: what GUILayout does when an event's calls differ from those of the Layout before it.
 //   Bodies add, remove or regroup entries, in OnGUI, in a scroll view, in a GUI.Window, in a
@@ -340,7 +340,7 @@ namespace SemanticsProbe
         }
     }
 
-    // The behaviour that draws.
+    // The behavior that draws.
     public class GlGui : MonoBehaviour
     {
         internal static bool SizeLog;
@@ -994,7 +994,7 @@ namespace SemanticsProbe
         }
     }
 
-    // A second behaviour, enabled after the first.
+    // A second behavior, enabled after the first.
     public class GlGui2 : MonoBehaviour
     {
         void OnGUI()

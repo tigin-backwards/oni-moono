@@ -275,7 +275,7 @@ namespace OniMoono.Engine.Particles
             c.Size3D = B(init, "size3D");
             c.Rotation3D = B(init, "rotation3D");
             c.GravityModifier = MinMaxCurveData.Read(init.Struct("gravityModifier"));
-            // The project's 2D gravity is not modelled; no data combines it with a non-zero modifier.
+            // The project's 2D gravity is not modeled; no data combines it with a non-zero modifier.
             if (c.GravitySource != 0 && !c.GravityModifier.IsZero) Unsupported("2D-physics gravity (3D gravity used)");
 
             var shape = f.Struct("ShapeModule");

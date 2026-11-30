@@ -1,6 +1,6 @@
 # Instant Starmap Analysis (3625881598), classes P, O (PLib options; base game).
 #
-# What it does: the base game's starmap analyses a destination at once when its Analyze button
+# What it does: the base game's starmap analyzes a destination at once when its Analyze button
 # is clicked (a postfix on StarmapScreen.RefreshAnalyzeButton), by default only in sandbox mode
 # (option OnlyInSandbox).
 # How a player reaches it: the starmap (Z), a destination, its Analyze button.

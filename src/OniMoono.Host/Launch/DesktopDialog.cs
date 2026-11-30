@@ -50,7 +50,7 @@ namespace OniMoono.Host.Launch
 
         /// Asks which of `items` to use, when no terminal can (stdin is not one): Asked false when
         /// no chooser ran (the caller takes the first), else the index chosen, null when the
-        /// player cancelled.
+        /// player canceled.
         public (bool Asked, int? Index) Choose(string text, IReadOnlyList<string> items, bool test)
         {
             if (InputIsTerminal || !Available(test)) return (false, null);
@@ -71,7 +71,7 @@ namespace OniMoono.Host.Launch
         }
 
         /// The tool ran and the player saw it: 0 (OK, chosen; notify-send: sent) or 1 (closed,
-        /// cancelled). Other codes (zenity's 255, kdialog's 254, notify-send's 1 with no
+        /// canceled). Other codes (zenity's 255, kdialog's 254, notify-send's 1 with no
         /// notification server) mean it failed: the next one is tried.
         static bool Shown((int Exit, string Output)? result, string tool) =>
             result is { } r && (r.Exit == 0 || (r.Exit == 1 && tool != "notify-send"));

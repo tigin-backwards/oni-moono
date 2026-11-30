@@ -5,7 +5,7 @@
 # with other groups too.
 # How a player reaches it: nothing to click; the Priorities screen's Supply column has no
 # errands.
-# What changes: deliveries are prioritised as storage work or by their other group.
+# What changes: deliveries are prioritized as storage work or by their other group.
 #
 # The farm and repair fetches (Farming or Repair, and Supply, in the game) keep only their
 # other group; the colony runs two minutes of errands.

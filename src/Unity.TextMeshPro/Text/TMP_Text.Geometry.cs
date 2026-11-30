@@ -443,7 +443,7 @@ namespace TMPro
 
         void WriteSolidQuad(ref TMP_MeshInfo mi, TMP_FontAsset font, float x0, float y0, float x1, float y1, Color32 color, float w)
         {
-            // The centre of the underline glyph is solid face.
+            // The center of the underline glyph is solid face.
             float u = 0f, v = 0f;
             if (font.TryGetLocalCharacter('_', out var underscore))
             {

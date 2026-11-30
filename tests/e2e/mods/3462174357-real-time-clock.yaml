@@ -3,7 +3,7 @@
 # What it does: the cycle clock in the top left also shows the computer's time of day under
 # the cycle number (a postfix on GameClock.Render1000ms rewrites the DateTime widget's texts;
 # one on DateTime.OnSpawn makes the widget taller and moves and enlarges its labels). PLib
-# options: on or off, 24 or 12 hours (AM/PM), the digits' colour, the font size.
+# options: on or off, 24 or 12 hours (AM/PM), the digits' color, the font size.
 # How a player reaches it: always on screen in a colony; the options on the Mods screen.
 # What changes: the clock widget shows "hh:mm".
 #

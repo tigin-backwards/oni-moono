@@ -32,7 +32,7 @@ namespace OniMoono.Desktop
         public static string[] TweakChoices(bool windows) => windows ? [Auto, Vulkan, D3d11, OpenGl] : [Auto, Vulkan, OpenGl];
 
         /// One device to try: the renderer, and whether it is tried as `auto` (its start-up guard
-        /// honoured, software devices and Vulkan's deny list refused).
+        /// honored, software devices and Vulkan's deny list refused).
         internal readonly record struct Attempt(string Renderer, bool Auto);
 
         /// The devices a choice tries, in order, until one starts. `d3d11` tries Direct3D 11,
@@ -68,7 +68,7 @@ namespace OniMoono.Desktop
         /// the reason in the log. As auto, Vulkan also refuses software devices (lavapipe), the
         /// drivers on the deny list (VkDenyList) and a GPU, driver and build whose start never got
         /// its first frames on screen (VkStartGuard); Direct3D 11 refuses a software adapter and
-        /// honours its own start-up guard. `source` says where the choice came from.
+        /// honors its own start-up guard. `source` says where the choice came from.
         ///
         /// Integrated: auto on Windows starts with Vulkan, whose GPU choice (VkContext.Choose: a
         /// discrete GPU first, or the `--gpu` preference) is the GPU the game would draw on.
@@ -216,7 +216,7 @@ namespace OniMoono.Desktop
         }
 
         /// Direct3D 11 as TryVulkan: the adapter chosen, then (before its device is made) the
-        /// start-up guard (`d3d11-start-guard.txt`, honoured under `auto` only; `--renderer d3d11`
+        /// start-up guard (`d3d11-start-guard.txt`, honored under `auto` only; `--renderer d3d11`
         /// always tries and its clean start clears the key); a software adapter only when not
         /// `auto`. Any failure releases what was made, the guard's line going with it. No driver
         /// is on a deny list: Vulkan's two entries are Vulkan drivers' (VkDenyList), and no

@@ -185,7 +185,7 @@ namespace SemanticsProbe
                             + " scaleFactor=" + c.scaleFactor + " sortingOrder=" + c.sortingOrder + " renderMode=" + c.renderMode;
                 var g = rt.GetComponentInChildren<Graphic>(true);
                 line += " graphic.canvas=" + (g.canvas == null ? "null" : g.canvas.name);
-                // The raycast at the part's centre as placed while the root was live.
+                // The raycast at the part's center as placed while the root was live.
                 var centre = p.centre;
                 if (es != null)
                 {

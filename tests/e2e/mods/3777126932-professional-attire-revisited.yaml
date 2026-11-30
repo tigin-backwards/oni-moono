@@ -1,7 +1,7 @@
 # Professional Attire Revisited (3777126932), classes P, O (PLib options).
 #
 # What it does: twelve profession clothes (ArtistAttire, BuildingAttire and ten more), each +2 to
-# one Duplicant attribute while worn, made at the Textile Loom (ClothingFabricator) from fibre
+# one Duplicant attribute while worn, made at the Textile Loom (ClothingFabricator) from fiber
 # and a profession material (costs are options); patches on GeneratedEquipment, the loom's
 # recipes and the pilots' navigation efficiency.
 # How a player reaches it: a Textile Loom's recipe side screen; Duplicants' clothes.

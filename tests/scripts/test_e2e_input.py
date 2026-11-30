@@ -79,7 +79,7 @@ class Xtest(unittest.TestCase):
         self.assertFalse(any(self.pressed(n) for n in ('Shift_L', 'Control_L', 'b')))
 
     def test_grab(self):
-        """The screen read back as a PNG of its size: the root window painted one colour first
+        """The screen read back as a PNG of its size: the root window painted one color first
         (a 24-bit screen: xvfb-run -a -s '-screen 0 320x200x24')."""
         import tempfile
         from PIL import Image

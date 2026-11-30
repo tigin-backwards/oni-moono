@@ -8,7 +8,7 @@
  "findings": [
   "scroll-normalized-position"
  ],
- "note": "the Temperature overlay shows the mod's colours: its legend dumped and shot, and the base shot under it, as in the original",
+ "note": "the Temperature overlay shows the mod's colors: its legend dumped and shot, and the base shot under it, as in the original",
  "updated": "2026-10-23",
  "commit": "e6ee4a1",
  "mod_dlls": {

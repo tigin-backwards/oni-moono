@@ -6,7 +6,7 @@ using Xunit;
 namespace OniMoono.Tests
 {
     // MonoBehaviour.Invoke as measured in the original player (PerfProbe measure.txt), and named
-    // colours mods use (BlueprintsV2).
+    // colors mods use (BlueprintsV2).
     public class InvokeTests : EngineTest
     {
         sealed class Target : MonoBehaviour

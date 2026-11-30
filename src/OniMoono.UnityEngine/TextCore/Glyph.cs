@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace UnityEngine.TextCore
 {
-    // Unity declares Glyph with sequential layout (it is marshalled to the native font engine).
+    // Unity declares Glyph with sequential layout (it is marshaled to the native font engine).
     // Serialized as the elements of TMP_FontAsset.m_GlyphTable; field order is Unity's.
     [StructLayout(LayoutKind.Sequential)]
     public partial class Glyph

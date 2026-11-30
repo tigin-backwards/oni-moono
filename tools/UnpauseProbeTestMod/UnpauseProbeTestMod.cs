@@ -110,7 +110,7 @@ namespace UnpauseProbeTestMod
 
         // The pan: frames driven since the colony's first, the phase the current frame is in
         // (0 still, then speed 1 at ortho 20 and 50, speed 3 at ortho 20 and 50) and the save's
-        // view, the pan's centre.
+        // view, the pan's center.
         static int driven;
         static int phase;
         static int phaseFrame;

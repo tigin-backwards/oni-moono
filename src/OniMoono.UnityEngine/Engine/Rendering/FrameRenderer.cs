@@ -502,7 +502,7 @@ namespace OniMoono.Engine.Rendering
         /// windows.
         const long WindowPixels = 4096L * 2048;
 
-        /// Pixels each window renders past its edges, cropped: kernels reading neighbours
+        /// Pixels each window renders past its edges, cropped: kernels reading neighbors
         /// (the bloom's blur, the water's refraction, bilinear reads) see the pixels beyond.
         /// ONI_CAPTURE_GUARD=N (diagnostics) sets another.
         internal static int TileGuard = int.TryParse(Environment.GetEnvironmentVariable("ONI_CAPTURE_GUARD"), out int guard) && guard >= 0 ? guard : 64;
@@ -1024,7 +1024,7 @@ namespace OniMoono.Engine.Rendering
 
         static void SendToRendererObject(RendererNative r, Func<ScriptInfo, Action<MonoBehaviour>> select) => SendToEnabled(r.GameObject, select);
 
-        /// Camera and render messages go to the enabled behaviours of an active GameObject.
+        /// Camera and render messages go to the enabled behaviors of an active GameObject.
         static void SendToEnabled(GameObject go, Func<ScriptInfo, Action<MonoBehaviour>> select)
         {
             if (!go.ActiveInHierarchy) return;
@@ -1183,7 +1183,7 @@ namespace OniMoono.Engine.Rendering
                 case CameraClearFlags.Skybox:
                 case CameraClearFlags.SolidColor:
                     // No skybox material is set in this project's RenderSettings: the background
-                    // colour fills the target, as Unity does in that case.
+                    // color fills the target, as Unity does in that case.
                     device.Clear(true, true, cam.BackgroundColor, 1f);
                     break;
                 case CameraClearFlags.Depth:
@@ -1644,7 +1644,7 @@ namespace OniMoono.Engine.Rendering
             }
         }
 
-        /// The sprite's mesh with the renderer colour baked into vertex colours and flips into
+        /// The sprite's mesh with the renderer color baked into vertex colors and flips into
         /// positions; _RendererColor and _Flip are neutral so shaders using either path agree.
         static void CollectSprite(SpriteRendererNative r, List<DrawItem> draws)
         {

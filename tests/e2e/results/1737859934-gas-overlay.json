@@ -8,7 +8,7 @@
  "findings": [
   "scroll-normalized-position"
  ],
- "note": "F1 opens the renamed GAS OVERLAY with every gas in the legend; legend within 0.02 % and the overlay's colours over the base within 0.6 % of the original's pixels; its layout dump differs: two legend rows' HorizontalLayoutGroup preferredWidth 0.01 smaller (111.25 for 111.26, 148.25 for 148.26) and the legend's scrollbar value 1 (0 in the original) where its content fits",
+ "note": "F1 opens the renamed GAS OVERLAY with every gas in the legend; legend within 0.02 % and the overlay's colors over the base within 0.6 % of the original's pixels; its layout dump differs: two legend rows' HorizontalLayoutGroup preferredWidth 0.01 smaller (111.25 for 111.26, 148.25 for 148.26) and the legend's scrollbar value 1 (0 in the original) where its content fits",
  "updated": "2026-10-23",
  "commit": "319206f",
  "mod_dlls": {

@@ -9,7 +9,7 @@ namespace OniMoono.Tests
     // Overflow at white space (docs/cleanroom/textmeshpro.md, "Overflow at white space"): which
     // characters are checked against the height, the overflow index, the cuts of Truncate and
     // Ellipsis at the width and at the height, and the preferred height. Labels are set up as the
-    // game's SetTextStyleSetting does (kerning, extra padding), centred, as the measurements were.
+    // game's SetTextStyleSetting does (kerning, extra padding), centered, as the measurements were.
     public class TmpOverflowTests : EngineTest
     {
         const string Noto = "NotoSans-Regular";
@@ -204,7 +204,7 @@ namespace OniMoono.Tests
             Assert.Equal(height, t.preferredHeight);
         }
 
-        // "Further characters": the first verification table (NotoSans-Regular 14 pt, centred).
+        // "Further characters": the first verification table (NotoSans-Regular 14 pt, centered).
         // Each row: the character; whether a text of it alone overflows in 0 x 0 (index); "xA" in
         // 400 x 0; "A\nx" in 400 x 19.03125; the preferred size of x and of "A\nx" (NaN: the
         // table's value is a fallback height the section leaves unexplained, not checked here).
@@ -350,7 +350,7 @@ namespace OniMoono.Tests
                 c = Tabbed("\tA", font, size, width: width).textInfo.characterInfo;
                 Assert.Equal(stop, c[1].origin - c[0].origin, 3);
             }
-            // Centred, the line is laid out the same and then centred: "\t" from -T/2 to T/2.
+            // Centered, the line is laid out the same and then centered: "\t" from -T/2 to T/2.
             var centred = Tabbed("\t", font, size, TextAlignmentOptions.Top).textInfo.characterInfo[0];
             Assert.Equal(-stop / 2f, centred.origin, 3);
             Assert.Equal(stop / 2f, centred.xAdvance, 3);

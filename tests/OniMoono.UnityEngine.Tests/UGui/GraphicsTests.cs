@@ -163,7 +163,7 @@ namespace OniMoono.Tests.UGui
             var image = NewImage(100, 50, NewSprite(20, 20), Image.Type.Simple);
             image.preserveAspect = true;
             Canvas.ForceUpdateCanvases();
-            // Fitted at 1:1 inside 100x50, centred by the pivot.
+            // Fitted at 1:1 inside 100x50, centered by the pivot.
             Assert.Equal(new[] { new Vector2(-25, -25), new Vector2(-25, 25), new Vector2(25, 25), new Vector2(25, -25) }, Positions(image));
         }
 
@@ -190,7 +190,7 @@ namespace OniMoono.Tests.UGui
         [Fact]
         public void SlicedBordersShrinkTogetherAndEmptyQuadsAreLeftOut()
         {
-            // Borders of 10 + 30 in a rect 20 wide: scaled to 5 + 15, no centre column.
+            // Borders of 10 + 30 in a rect 20 wide: scaled to 5 + 15, no center column.
             var image = NewImage(20, 100, NewSprite(50, 50, new Vector4(10, 10, 30, 10)), Image.Type.Sliced);
             var p = Positions(image);
             Assert.Equal(24, p.Count);

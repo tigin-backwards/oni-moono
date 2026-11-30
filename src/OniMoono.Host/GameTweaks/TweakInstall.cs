@@ -12,7 +12,7 @@ namespace OniMoono.Host.GameTweaks
     /// How a game tweak installs (ARCHITECTURE "How game tweaks install"): checked against the
     /// game's files before anything is patched (Check, TweakChecks), then installed all or
     /// nothing (Guarded). A tweak that fails either is off for the run: a no-op, the game's own
-    /// code runs, one log line says why, and the Moono Tweaks screen shows its row greyed out.
+    /// code runs, one log line says why, and the Moono Tweaks screen shows its row grayed out.
     /// These checks run once, before anything is patched. A tweak's check for mods' patches
     /// (ForeignPatches) runs in play.
     internal static class TweakInstall

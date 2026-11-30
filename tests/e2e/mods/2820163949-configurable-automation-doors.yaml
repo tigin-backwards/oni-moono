@@ -1,7 +1,7 @@
 # Configurable Automation-controlled Doors (2820163949), classes P, S.
 #
 # What it does: a door wired to automation can pick what a green and a red signal do. Every door
-# gets a SmartLogicDoor (green Open and red Locked, the game's behaviour, by default); a
+# gets a SmartLogicDoor (green Open and red Locked, the game's behavior, by default); a
 # transpiler on Door.OnLogicValueChanged asks it for the requested state; and a PLib side screen
 # (SmartLogicDoorSideScreen), shown while the door's logic port is connected, offers three
 # checkboxes: Open / Locked, Open / Auto and Auto / Locked. The ports' descriptions and copied

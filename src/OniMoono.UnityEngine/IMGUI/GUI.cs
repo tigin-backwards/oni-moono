@@ -73,7 +73,7 @@ namespace UnityEngine
             }
         }
 
-        /// The calling behaviour's depth: behaviours with lower depths are in front.
+        /// The calling behavior's depth: behaviors with lower depths are in front.
         public static int depth
         {
             get => GUIStateData.Participant?.Depth ?? 0;

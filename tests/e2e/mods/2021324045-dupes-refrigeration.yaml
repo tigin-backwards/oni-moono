@@ -1,7 +1,7 @@
 # Dupes Refrigeration (2021324045), classes B, O.
 #
 # What it does: adds refrigerators to the Food menu: the Simple Fridge (1x2, raw minerals,
-# Agriculture), coloured and advanced 2x2 fridges, a fridge pod, a space box and high-tech
+# Agriculture), colored and advanced 2x2 fridges, a fridge pod, a space box and high-tech
 # fridges. Each keeps food cold (the Simple Fridge's contents at -21 °C) and has a capacity
 # and a power draw set by PLib options.
 # How a player reaches it: the build menu (Food), after research; the Mods screen's options.

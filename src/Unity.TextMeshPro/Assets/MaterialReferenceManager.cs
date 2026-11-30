@@ -4,7 +4,7 @@ using UnityEngine;
 namespace TMPro
 {
     // The registry rich-text tags find their assets in: font assets, sprite assets, font
-    // materials and colour gradients, each by an int key (an asset's hashCode, a material's
+    // materials and color gradients, each by an int key (an asset's hashCode, a material's
     // materialHashCode). Nothing is in it until code adds it (the game's fonts and its default
     // sprite asset are not). A key that is taken keeps its first entry, except a font's
     // material, whose add throws ArgumentException (measured).

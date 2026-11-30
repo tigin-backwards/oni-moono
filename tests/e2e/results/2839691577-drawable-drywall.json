@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a built drywall's PLib side screen tints the clicked part with the picked colour; side screen dump and shot match the original's",
+ "note": "a built drywall's PLib side screen tints the clicked part with the picked color; side screen dump and shot match the original's",
  "updated": "2026-10-29",
  "commit": "2d4aca2a",
  "mod_dlls": {

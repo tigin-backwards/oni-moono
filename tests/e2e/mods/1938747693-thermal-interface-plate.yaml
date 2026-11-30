@@ -3,8 +3,8 @@
 # What it does: adds the Thermal Interface Plate (1x1, 200 kg of refined metal, a backwall
 # building after the Drywall in the Utilities menu, researched with Suits). Every second it
 # moves heat between itself and the buildings in its cell, so buildings it sits behind share
-# their temperature with it (and, through neighbouring plates, with each other). It has a few
-# colour skins.
+# their temperature with it (and, through neighboring plates, with each other). It has a few
+# color skins.
 # How a player reaches it: the build menu (Utilities); the plate's details screen.
 # What changes: heat moves between buildings without touching gas or liquid.
 #

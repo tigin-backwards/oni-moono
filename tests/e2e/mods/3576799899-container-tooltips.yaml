@@ -1,7 +1,7 @@
 # Container Tooltips (3576799899), classes P, O.
 #
-# What it does: every building with a Storage gets a status item summarising what it holds
-# (sorted and shown by PLib options), and every filterable building one summarising its
+# What it does: every building with a Storage gets a status item summarizing what it holds
+# (sorted and shown by PLib options), and every filterable building one summarizing its
 # filter settings, so both show in the status panel and on hover.
 # How a player reaches it: selecting or hovering a storage building.
 # What changes: contents and filters at a glance.

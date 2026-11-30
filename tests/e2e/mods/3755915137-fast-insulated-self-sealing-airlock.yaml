@@ -5,7 +5,7 @@
 # Modulation): it opens Multiplier times faster than a manual airlock, conducts no heat
 # (ThermalConductivity), lets no gas or liquid through when open, and refunds its exact cost
 # when deconstructed. PLib options (config.json) set the speed, the conductivity and an extra
-# reed fibre or plastic cost.
+# reed fiber or plastic cost.
 # How a player reaches it: the build menu (Base); the door's side screen; the Mods screen.
 # What changes: a fast door that seals and insulates.
 #

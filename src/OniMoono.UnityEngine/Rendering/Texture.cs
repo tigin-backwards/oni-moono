@@ -212,7 +212,7 @@ namespace UnityEngine
         /// 4×4 transparent black (alpha 0), shared engine texture, readable (measured).
         public static Texture2D blackTexture => s_Black ??= Builtin("UnityBlack", new Color32(0, 0, 0, 0), readable: true);
 
-        /// 4×4 half-grey with half alpha, shared engine texture.
+        /// 4×4 half-gray with half alpha, shared engine texture.
         public static Texture2D grayTexture => s_Gray ??= Builtin("UnityGrey", new Color32(128, 128, 128, 128));
 
         static Texture2D Builtin(string name, Color32 color, bool readable = false)
@@ -262,7 +262,7 @@ namespace UnityEngine
 
         public Color GetPixelBilinear(float u, float v) => GetPixelBilinear(u, v, 0);
 
-        /// Bilinear sample at normalized coordinates, texel centres at (i + 0.5) / size.
+        /// Bilinear sample at normalized coordinates, texel centers at (i + 0.5) / size.
         public Color GetPixelBilinear(float u, float v, int mipLevel)
         {
             var t = Readable();

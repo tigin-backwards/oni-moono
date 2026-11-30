@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a selected wire shows the colour swatches and a swatch click tints it; the PAINT OVERLAYS toggle turns the overlay tint on",
+ "note": "a selected wire shows the color swatches and a swatch click tints it; the PAINT OVERLAYS toggle turns the overlay tint on",
  "updated": "2026-10-24",
  "commit": "79f5b1e",
  "mod_dlls": {

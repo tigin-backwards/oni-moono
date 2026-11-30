@@ -3,7 +3,7 @@
 # What it does: postfixes on the two Petroleum Engine configs (KeroseneEngineCluster and its
 # small sibling) make them burn any combustible liquid (the CombustibleLiquid tag, ethanol
 # included) instead of petroleum, and give them new module stats.
-# How a player reaches it: a rocket's Petroleum Engine fuelled with ethanol.
+# How a player reaches it: a rocket's Petroleum Engine fueled with ethanol.
 # What changes: ethanol flies rockets.
 #
 # The engines' prefabs take combustible liquid; setup builds a small petroleum engine module

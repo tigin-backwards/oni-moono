@@ -443,7 +443,7 @@ namespace UnityEngine.UI
             m_HandleRect.anchorMax = max;
         }
 
-        /// The value that puts the handle's centre at the screen point less `offset` (in the
+        /// The value that puts the handle's center at the screen point less `offset` (in the
         /// track's local units): with q the point's position along the track in the direction of
         /// the value, clamp01((q - size / 2) / (1 - size)). False when the point does not map
         /// onto the track or the handle fills it.
@@ -473,7 +473,7 @@ namespace UnityEngine.UI
         bool MayDrag(PointerEventData eventData) => IsActive() && IsInteractable() && eventData.button == PointerEventData.InputButton.Left;
 
         /// A drag keeps the point at which the handle was grabbed under the pointer; after a
-        /// press on the track it drags the handle by its centre.
+        /// press on the track it drags the handle by its center.
         public virtual void OnBeginDrag(PointerEventData eventData)
         {
             if (eventData.button == PointerEventData.InputButton.Left) pressHeld = false;
@@ -493,8 +493,8 @@ namespace UnityEngine.UI
         }
 
         /// A press holds its point until the release or a drag: at once, and again at the end of
-        /// every frame, a press point outside the handle centres the handle on it. A press on the
-        /// track therefore centres the handle in that frame; one on the handle changes nothing
+        /// every frame, a press point outside the handle centers the handle on it. A press on the
+        /// track therefore centers the handle in that frame; one on the handle changes nothing
         /// until something else moves the handle off the point.
         public override void OnPointerDown(PointerEventData eventData)
         {
@@ -514,7 +514,7 @@ namespace UnityEngine.UI
         protected IEnumerator ClickRepeat(PointerEventData eventData) => ClickRepeat(eventData.pointerPressRaycast.screenPosition, eventData.enterEventCamera);
 
         /// While a press holds (from a press until its release or a drag), each step puts the
-        /// handle's centre on the point when the handle does not cover it, then waits for the end
+        /// handle's center on the point when the handle does not cover it, then waits for the end
         /// of the frame. Once no press holds it ends; on a scrollbar never pressed, the first step
         /// throws NullReferenceException instead.
         protected IEnumerator ClickRepeat(Vector2 screenPosition, Camera camera)

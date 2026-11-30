@@ -2,7 +2,7 @@
 #
 # What it does: Pips plant seeds under a simpler rule. Where the game allows a seed when at
 # most 2 plants stand in the 12x12 square around the cell, the mod counts the plants in a
-# square of side 2 * radius + 1 centred on it (radius 1 by default) and allows none. Its PLib
+# square of side 2 * radius + 1 centered on it (radius 1 by default) and allows none. Its PLib
 # options set the radius, the plants allowed and the Pips' search interval (60 to 300 s by
 # default). Patches: the PlantableCellQuery and SeedPlantingMonitor.Def constructors, and
 # PlantableCellQuery.CountNearbyPlants.
@@ -25,7 +25,7 @@ steps:
       "PathFinderQueries.plantableCellQuery.maxPlantsInRadius": 1
       "Assets.GetPrefab(\"Squirrel\").GetComponent<StateMachineController>.cmpdef.defs[6].searchMinInterval": 30
       "Assets.GetPrefab(\"Squirrel\").GetComponent<StateMachineController>.cmpdef.defs[6].searchMaxInterval": 90
-      # The square is centred: at (110, 205) radius 1 reaches the plant at 111 (the game's
+      # The square is centered: at (110, 205) radius 1 reaches the plant at 111 (the game's
       # square, from x - 1 two cells wide, would not); at (114, 205) it reaches neither.
       "PlantableCellQuery.CountNearbyPlants(130490, 1)": 1
       "PlantableCellQuery.CountNearbyPlants(130491, 1)": 2

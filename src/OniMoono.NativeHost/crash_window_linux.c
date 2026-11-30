@@ -743,7 +743,7 @@ static void mark_cubic(void *context, float x1, float y1, float x2, float y2, fl
     m->py = y;
 }
 
-/* An SVG arc (to its centre form, SVG 1.1 F.6.5), flattened. */
+/* An SVG arc (to its center form, SVG 1.1 F.6.5), flattened. */
 static void mark_arc(void *context, float rx, float ry, float rotation, int large, int sweep, float x, float y)
 {
     mark_at *m = (mark_at *)context;
@@ -828,7 +828,7 @@ static void icon(void *context, float x, float y, int size)
     SDL_DestroySurface(s);
 }
 
-/* The window's picture (crash-moo.png, a sad Gassy Moo), fitted into the box and centred: SDL's
+/* The window's picture (crash-moo.png, a sad Gassy Moo), fitted into the box and centered: SDL's
  * PNG loader, as for the icon, then halved with linear filtering down to twice the size and scaled
  * linearly from there, which comes close to WIC's Fant scaling on Windows. */
 static void picture(void *context, cw_box b)

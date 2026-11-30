@@ -42,7 +42,7 @@ namespace OniMoono.Engine.UI
         }
 
         /// A copy of `values` (VertexCount values, every one of the same bits: uGUI's unused UV
-        /// sets, its default normal and tangent, a plain image's colour) as an array shared by
+        /// sets, its default normal and tangent, a plain image's color) as an array shared by
         /// every copy of that length and value, or null when they differ. Copies are never
         /// written once made, so they can share one; a shared array never goes back to the pool.
         public static T[] Uniform<T>(ReadOnlySpan<T> values) where T : unmanaged

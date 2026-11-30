@@ -3,7 +3,7 @@
 // SetPass, from NavPathDrawer.OnPostRender, under the camera's matrices loaded into GL.
 //
 // A 16 x 16 render texture is drawn into with pass 0 of a "Lines/Colored Blended" material
-// (vertex colours) and read back. Mesh "two" has two sub-meshes, a red quad (0,0)-(4,4) and a
+// (vertex colors) and read back. Mesh "two" has two sub-meshes, a red quad (0,0)-(4,4) and a
 // green one (8,0)-(12,4); "bar" one blue quad (0,0)-(4,2); "big" a red one (-1000,-1000)-
 // (1000,1000); "unit" a red one (0,0)-(0.25,0.25); each quad has both windings. A case's line
 // lists the map's rows top to bottom (R, G, B: that channel above 0.5 alone; '.': black; '?':
@@ -18,7 +18,7 @@
 //   modelview: GL.modelview after a draw (unchanged or not);
 //   null: a null mesh;
 //   after-set: (bar) after SetPass of a second material, on "Hidden/BlitCopy";
-//   big, big-white: the large quad in vertex colours and in BlitCopy's white;
+//   big, big-white: the large quad in vertex colors and in BlitCopy's white;
 //   ortho, clip: (unit) under GL.LoadOrtho, and a quad under identity GL matrices.
 // From Camera.onPostRender of a camera on the texture (orthographic, size 8, at (8, 8, -10), so
 // world (0,0)-(16,16) fills it), camera-* draws (two) with: asis, the matrices as the camera
@@ -43,7 +43,7 @@
 // projection bring to the target; GL.modelview plays no part (mv-z draws as asis, split draws
 // nothing), though GL.modelview reads back what was set. The overload without an index draws
 // every sub-mesh (asis). A null mesh throws ArgumentNullException. GL.sRGBWrite is false at first
-// (gamma colour space) and keeps what is set; SetRenderTarget makes the texture (or null)
+// (gamma color space) and keeps what is set; SetRenderTarget makes the texture (or null)
 // RenderTexture.active.
 // With PROBE_SCENARIO=drawmeshnow only this probe runs; it ends with a DrawMeshNowProbeDone
 // canvas.
@@ -256,7 +256,7 @@ namespace SemanticsProbe
                 Graphics.DrawMeshNow(clip, Matrix4x4.identity);
             });
             // Inside a camera's rendering, as Project Expedition draws: a camera on the texture,
-            // orthographic, centred on (8, 8) with size 8, so world (0, 0)-(16, 16) fills it.
+            // orthographic, centered on (8, 8) with size 8, so world (0, 0)-(16, 16) fills it.
             var cgo = new GameObject("DmnCamera");
             var cam = cgo.AddComponent<Camera>();
             cam.enabled = false;

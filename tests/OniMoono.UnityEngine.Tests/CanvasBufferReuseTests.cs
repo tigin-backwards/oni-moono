@@ -155,7 +155,7 @@ namespace OniMoono.Tests
             }
         }
 
-        /// Colours given as bytes are copied as the mesh's colours read.
+        /// Colors given as bytes are copied as the mesh's colors read.
         [Fact]
         public void ByteColoursAreCopiedAsTheMeshReadsThem()
         {

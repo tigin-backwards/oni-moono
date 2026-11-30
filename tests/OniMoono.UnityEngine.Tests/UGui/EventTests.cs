@@ -126,7 +126,7 @@ namespace OniMoono.Tests.UGui
             module.inputOverride = input;
             var canvas = NewCanvas();
             canvas.gameObject.AddComponent<GraphicRaycaster>();
-            // A panel holding a button at the screen's centre (512, 384).
+            // A panel holding a button at the screen's center (512, 384).
             var panel = NewRect("Panel", canvas.transform, 400, 400, typeof(Image), typeof(EventLog));
             var button = NewRect("Button", panel, 100, 50, typeof(Image), typeof(EventLog));
             Frame();

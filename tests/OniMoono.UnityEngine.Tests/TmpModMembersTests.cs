@@ -279,7 +279,7 @@ namespace OniMoono.Tests
             Assert.Equal("", mesh.name);
             Assert.Equal(HideFlags.None, mesh.hideFlags);
             Assert.Equal(0, mesh.vertexCount);
-            // Focused: one quad, the caret's width by the line's height, in the caret colour.
+            // Focused: one quad, the caret's width by the line's height, in the caret color.
             Focus(f);
             Assert.Same(mesh, MeshOf(f));
             Assert.Equal(4, mesh.vertexCount);
@@ -293,7 +293,7 @@ namespace OniMoono.Tests
             Assert.Equal(v[0].x, v[1].x);
             Assert.True(v[1].y > v[0].y);
             Assert.Equal(v[2].y, v[1].y);
-            // A selection: one quad in the selection colour, bottom left, bottom right, top right,
+            // A selection: one quad in the selection color, bottom left, bottom right, top right,
             // top left.
             f.text = "dabc";
             f.selectionStringAnchorPosition = 1;

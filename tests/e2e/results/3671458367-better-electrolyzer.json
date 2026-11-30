@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "options set the electrolyzer's power; after Air Systems the Oxygen menu lists it and a built one is selected; the menu's shot fails in ours now and then: one of its icons (a different one each time) is drawn grey, where its button's ui_dump matches the original's",
+ "note": "options set the electrolyzer's power; after Air Systems the Oxygen menu lists it and a built one is selected; the menu's shot fails in ours now and then: one of its icons (a different one each time) is drawn gray, where its button's ui_dump matches the original's",
  "updated": "2026-10-26",
  "commit": "bf85df2b",
  "mod_dlls": {

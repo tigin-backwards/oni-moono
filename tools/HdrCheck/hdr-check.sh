@@ -4,7 +4,7 @@
 # then Moono with Vulkan and with OpenGL, each presenting through DXGI (the default) and through
 # the renderer's own presentation (--dxgi off). The monitor is captured in FP16 (dupcap, Desktop
 # Duplication) and the luminance of its brightest UI (the white title and button text) printed in
-# nits, with the monitor's colour space at that moment (HDR or SDR). Run from WSL in a checkout
+# nits, with the monitor's color space at that moment (HDR or SDR). Run from WSL in a checkout
 # with the Windows player built (scripts/build-windows.sh) and the original's isolated copy set
 # up (scripts/original-windows.sh; ORIG_DIR names it). Test runs only: own run homes, the offline
 # Steam double; no setting is changed.

@@ -9,7 +9,7 @@ namespace GameStrip
         /// a non-readable one is only ever drawn. In ONI's code (U59 and U60) the reads of asset
         /// textures are:
         /// - CameraController.Awake: ColorCorrectionLookup.Convert(dayColourCube / nightColourCube)
-        ///   reads the day and night colour-grading LUTs with GetPixels into 3D textures, and
+        ///   reads the day and night color-grading LUTs with GetPixels into 3D textures, and
         ///   warns when their dimensions are not a LUT's;
         /// - UIPrimitiveBase.IsRaycastLocationValid (firstpass) and uGUI's Image with an alpha hit
         ///   threshold: GetPixelBilinear on a sprite's texture, deciding whether a click hits;

@@ -44,7 +44,7 @@ namespace OniMoono.Host
         public const string RootVariable = "ONI_MOONO_AUTO_HDR_ROOT";
 
         public const string GlobalName = "DirectXUserGlobalSettings";
-        /// The per-app value's tokens and the Direct3D key's behaviours, as ForceAutoHDR writes them.
+        /// The per-app value's tokens and the Direct3D key's behaviors, as ForceAutoHDR writes them.
         public static readonly (string Key, string Value)[] AppTokens = [("AppStatus", "1"), ("AutoHDREnable", "2097")];
         public static readonly (string Key, string Value)[] BehaviorTokens = [("BufferUpgradeOverride", "1"), ("BufferUpgradeEnable10Bit", "1")];
 

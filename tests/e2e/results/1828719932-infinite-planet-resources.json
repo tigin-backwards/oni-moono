@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "played on vanilla-base (base game): a fresh destination holds maximum - minimum and one second later its maximum (current mass minimum + maximum); with a telescope stood on the surface, the starmap's details for the analysed asteroid show the current mass above the maximum; a mission is not flown",
+ "note": "played on vanilla-base (base game): a fresh destination holds maximum - minimum and one second later its maximum (current mass minimum + maximum); with a telescope stood on the surface, the starmap's details for the analyzed asteroid show the current mass above the maximum; a mission is not flown",
  "updated": "2026-10-24",
  "commit": "8fd3812",
  "mod_dlls": {

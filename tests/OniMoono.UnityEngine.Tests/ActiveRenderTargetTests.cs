@@ -9,7 +9,7 @@ namespace OniMoono.Tests
     /// whole (also when it was active already), it is created, and null is the back buffer.
     public class ActiveRenderTargetTests : EngineTest
     {
-        /// A RenderTexture reads the project's colour space (PlayerSettings) when it is made.
+        /// A RenderTexture reads the project's color space (PlayerSettings) when it is made.
         public ActiveRenderTargetTests()
         {
             OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);

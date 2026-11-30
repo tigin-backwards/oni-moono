@@ -133,7 +133,7 @@ namespace OniMoono.Engine
             strip.Name = "loading animation frames";
             // Where the device copies rectangles between render textures (Vulkan), each frame is
             // drawn where the screen drew it, into a target of the screen's height (`spot`), and
-            // its area copied into its tile: Mesa's software rasteriser (llvmpipe) puts a few
+            // its area copied into its tile: Mesa's software rasterizer (llvmpipe) puts a few
             // edge pixels differently when the same draws land elsewhere in a target, even moved
             // by whole pixels. Both are rendered as the screen is (ScreenRows), rows top first.
             RenderTextureNative spot = null;

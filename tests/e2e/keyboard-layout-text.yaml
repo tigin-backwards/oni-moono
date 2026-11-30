@@ -3,11 +3,11 @@
 #
 # Keys are pressed by their X keycode (evdev numbering), as keyboard-layout.yaml does. The keys at
 # the US positions of P, U, Semicolon (fr M) and P give "pump". Ctrl with the key at the US Q
-# position (labelled A on AZERTY) and with the one at the US A position (labelled Q) then show
+# position (labeled A on AZERTY) and with the one at the US A position (labeled Q) then show
 # which of them TMP_InputField's select-all hears.
 #
-# The original (Linux, U57): "pump" is typed; Ctrl with the key labelled Q leaves the caret at 4;
-# Ctrl with the key labelled A selects all (anchor 4, focus 0), and the key then types "a" over it.
+# The original (Linux, U57): "pump" is typed; Ctrl with the key labeled Q leaves the caret at 4;
+# Ctrl with the key labeled A selects all (anchor 4, focus 0), and the key then types "a" over it.
 # Select-all follows the layout's A, as the key codes do (KeyboardLayout in OniMoono.Desktop).
 from: early-base
 keyboard: fr

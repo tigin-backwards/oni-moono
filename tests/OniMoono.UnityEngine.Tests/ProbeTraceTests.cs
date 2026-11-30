@@ -169,7 +169,7 @@ namespace OniMoono.Tests
             return evs;
         }
 
-        // ---- The tables (ProbeTrace's serialisations) ----
+        // ---- The tables (ProbeTrace's serializations) ----
 
         static Dictionary<int, Restriction> ParseRestr(byte[] b)
         {
@@ -221,7 +221,7 @@ namespace OniMoono.Tests
             return d;
         }
 
-        /// The cells whose entries differ between two serialised tables.
+        /// The cells whose entries differ between two serialized tables.
         static HashSet<int> TableDiff(byte[] a, byte[] b, char kind)
         {
             var ea = Entries(a, kind); var eb = Entries(b, kind);

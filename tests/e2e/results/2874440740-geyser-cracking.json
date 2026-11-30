@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "an analysed geyser's Start Cracking button (instant build mode) raises its rate; user menu as in the original",
+ "note": "an analyzed geyser's Start Cracking button (instant build mode) raises its rate; user menu as in the original",
  "updated": "2026-10-25",
  "commit": "bd353b5",
  "mod_dlls": {

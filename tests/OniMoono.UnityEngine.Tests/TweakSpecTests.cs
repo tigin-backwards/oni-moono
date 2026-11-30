@@ -245,7 +245,7 @@ namespace OniMoono.Tests
         static string OverlapTip(Func<string, string> strings, string tweak) =>
             ModOverlapsCore.Tooltip(TestModOverlaps().Where(o => o.Tweak == tweak), Ui(strings), "FFB040");
 
-        /// A row's measured gain (the tooltip wraps it in the game's positive colour).
+        /// A row's measured gain (the tooltip wraps it in the game's positive color).
         static string GainTip(Func<string, string> strings, string tweak) =>
             strings(TweakStrings.GainKey(GameTweakNames.GainText(GameTweakNames.Rows.First(r => r.Id == tweak))!.Value.Gain));
 

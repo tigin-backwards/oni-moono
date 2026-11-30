@@ -8,7 +8,7 @@ namespace OniMoono.Tests.UGui
 {
     // Scrollbar presses on the track (docs/cleanroom/ugui.md, "Scrollbar presses on the track"),
     // on the cases of tools/UnityProbe's scrollbar scenario: a fresh scrollbar per case, its track
-    // an Image of 400 x 20 (20 x 400 vertical) at the screen centre with a stretched "Sliding
+    // an Image of 400 x 20 (20 x 400 vertical) at the screen center with a stretched "Sliding
     // Area" and a "Handle" Image in it, pressed through the StandaloneInputModule at a fraction p
     // of the track's length (0 at the left or bottom end), held, sometimes moved, and released.
     public class ScrollbarPressTests : UGuiTest
@@ -150,7 +150,7 @@ namespace OniMoono.Tests.UGui
             Assert.All(run.Frames, v => Assert.Equal(value, v));
         }
 
-        /// While held, the handle follows the pointer by its centre, under the drag threshold
+        /// While held, the handle follows the pointer by its center, under the drag threshold
         /// too; off the track the value stays clamped.
         [Theory]
         [InlineData(0.9f, 0.3f, 1f, 0.25f)]
@@ -167,7 +167,7 @@ namespace OniMoono.Tests.UGui
             Near(followed, run.Changed[^1]);
         }
 
-        /// A press on the handle, off its centre, then a drag keeps the grabbed offset: the
+        /// A press on the handle, off its center, then a drag keeps the grabbed offset: the
         /// handle's start moves by 0.4 of the track, 0.4 / 0.55 of the value.
         [Fact]
         public void DraggingTheHandleKeepsTheGrabbedOffset()
@@ -195,7 +195,7 @@ namespace OniMoono.Tests.UGui
 
     // The press while held, ClickRepeat and Update (docs/cleanroom/ugui.md, "Scrollbar presses on
     // the track", rules 4 to 7), on the cases of the probe's clickrepeat parts: size 0.2, a 400 x 20
-    // track at the screen centre.
+    // track at the screen center.
     public class ScrollbarHeldPressTests : UGuiTest
     {
         static readonly Vector2 Centre = new(512f, 384f);

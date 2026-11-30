@@ -6,7 +6,7 @@ namespace UnityEngine
 {
     public partial class ParticleSystem
     {
-        /// A colour, a gradient, or a random pick between two of either (the mode says which).
+        /// A color, a gradient, or a random pick between two of either (the mode says which).
         /// The single-value constructors and setters use the "max" slot, as Unity's do.
         public partial struct MinMaxGradient
         {
@@ -60,7 +60,7 @@ namespace UnityEngine
 
             public Color Evaluate(float time) => Evaluate(time, 1f);
 
-            /// The colour at a normalized time; lerpFactor picks between the min and max values
+            /// The color at a normalized time; lerpFactor picks between the min and max values
             /// (and is the time on the gradient in RandomColor mode).
             public Color Evaluate(float time, float lerpFactor) => ToData().Evaluate(time, lerpFactor);
 
@@ -85,7 +85,7 @@ namespace UnityEngine
 
         public ColorOverLifetimeModule colorOverLifetime => new(this);
 
-        /// The colour each particle is multiplied by over its lifetime.
+        /// The color each particle is multiplied by over its lifetime.
         public partial struct ColorOverLifetimeModule
         {
             internal ParticleSystem m_ParticleSystem;
@@ -121,7 +121,7 @@ namespace UnityEngine
             set => Data.Config.SimulationSpeed = value;
         }
 
-        /// The main module's start colour as a single colour.
+        /// The main module's start color as a single color.
         public Color startColor
         {
             get => Data.Config.StartColor.MaxColor;

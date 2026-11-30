@@ -13,7 +13,7 @@ namespace OniMoono.Host
     /// LocString field back). CoreCLR refuses such writes once the type is initialized and its JIT
     /// may embed the values of initialized static readonly fields in compiled code.
     ///
-    /// Restoring Mono's behaviour means the runtime must not treat those fields as initonly, so
+    /// Restoring Mono's behavior means the runtime must not treat those fields as initonly, so
     /// the host clears `InitOnly` on the static fields of game assemblies as they are loaded. Only
     /// the 2-byte Flags column of Field table rows changes; IL, signatures and everything else in
     /// the image are byte-identical. C# compilers enforce readonly at compile time, so the game's

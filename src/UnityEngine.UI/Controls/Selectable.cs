@@ -308,7 +308,7 @@ namespace UnityEngine.UI
 
         /// The enabled, interactable, navigable selectable that best lies in the direction: the
         /// largest cosine of the angle over the distance, from the edge of this rect towards the
-        /// centre of the other. With wrap-around on a one-axis navigation, the farthest one
+        /// center of the other. With wrap-around on a one-axis navigation, the farthest one
         /// behind when there is none ahead.
         public Selectable FindSelectable(Vector3 dir)
         {
@@ -348,7 +348,7 @@ namespace UnityEngine.UI
             return wrap && pick == null ? pickBehind : pick;
         }
 
-        /// The point where a ray from the rect's centre in the direction leaves the rect.
+        /// The point where a ray from the rect's center in the direction leaves the rect.
         static Vector3 EdgePoint(RectTransform rect, Vector2 dir)
         {
             if (rect == null) return Vector3.zero;

@@ -1,13 +1,13 @@
 # Custom Pipe Colors (2167499088), classes V, O.
 #
-# What it does: at game start the colour set's conduit colours, which the plumbing and
-# ventilation overlays draw pipes in, are set from three PLib colour options: insulated pipes
-# orange (220, 144, 48), the former colour, normal ones grey (201, 201, 201) and radiant ones
+# What it does: at game start the color set's conduit colors, which the plumbing and
+# ventilation overlays draw pipes in, are set from three PLib color options: insulated pipes
+# orange (220, 144, 48), the former color, normal ones gray (201, 201, 201) and radiant ones
 # gold (231, 193, 68).
 # How a player reaches it: the Mods screen's options; the Plumbing and Ventilation overlays.
-# What changes: the colours of pipes in the overlays.
+# What changes: the colors of pipes in the overlays.
 #
-# options set insulated pipes green. The colour set holds the options' colours (alpha 0, as
+# options set insulated pipes green. The color set holds the options' colors (alpha 0, as
 # the game's), and the Plumbing overlay opens over the base.
 from: early-base
 mods: [2167499088]

@@ -17,7 +17,7 @@ namespace OniMoono.Host
     /// or maximized), `vsync:N` (QualitySettings.vSyncCount), `minimize` / `restore` (Windows: the
     /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `focus` / `focusother` (Windows: the
     /// window, or a small one of the process's own, asks for the foreground), `allowforeground` (any
-    /// process may take the foreground from this one), `monitor:N` (a windowed window centred on
+    /// process may take the foreground from this one), `monitor:N` (a windowed window centered on
     /// monitor N by its own position, nothing activated). A run
     /// with a script ignores the window's own mouse and keyboard, so it is reproducible.
     sealed class ScriptedInput

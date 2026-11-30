@@ -2,7 +2,7 @@
 #
 # What it does: a full-screen build menu in the manner of Satisfactory's: a "Build" button
 # (OpenButton) and a rebindable action open BuildMenuScreen, with categories, a search field
-# (BBM_Search), building cards with tooltips, favourites and "new" badges; picking a card
+# (BBM_Search), building cards with tooltips, favorites and "new" badges; picking a card
 # starts the game's build tool. The game's category panel stays hidden (a postfix on
 # PlanScreen.OpenCategoryPanel), and the Copy button is moved beside the mod's button.
 # How a player reaches it: its Build button; its hotkey.

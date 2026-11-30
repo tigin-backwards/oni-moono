@@ -6,7 +6,7 @@ using Object = UnityEngine.Object;
 
 namespace OniMoono.Tests
 {
-    /// A component's own state (its GameObject, its lifecycle flags, a behaviour's enabled state
+    /// A component's own state (its GameObject, its lifecycle flags, a behavior's enabled state
     /// and script) is on the component itself, merged from what was its record
     /// (docs/research/facade-merge.md, step 2): scripts and plain components have no record,
     /// engine components keep their subsystem's state in theirs. The values the game sees are

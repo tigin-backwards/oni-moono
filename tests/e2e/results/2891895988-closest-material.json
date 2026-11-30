@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "fails in ours: the mod's material-panel widget never comes up; ours throws 'ClosestMenuWidget did not chain to UnityEngine.Object's constructor' (Object.ConstructBound), because the widget's field initialisers create ColorStyleSetting ScriptableObjects before its base constructor runs, so the panel has no selected material and no Closest button",
+ "note": "fails in ours: the mod's material-panel widget never comes up; ours throws 'ClosestMenuWidget did not chain to UnityEngine.Object's constructor' (Object.ConstructBound), because the widget's field initializers create ColorStyleSetting ScriptableObjects before its base constructor runs, so the panel has no selected material and no Closest button",
  "updated": "2026-10-23",
  "commit": "7eb75da",
  "mod_dlls": {

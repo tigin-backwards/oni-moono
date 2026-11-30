@@ -72,7 +72,7 @@ int main(int argc, char **argv)
         if (!output) { IDXGIAdapter1_Release(adapter); adapter = NULL; }
     }
     if (!output) { fprintf(stderr, "dupcap: no output holds %d,%d\n", px, py); return 1; }
-    /* The monitor's colour space now: G2084/P2020 means Windows drives it in HDR. */
+    /* The monitor's color space now: G2084/P2020 means Windows drives it in HDR. */
     {
         IDXGIOutput6 *output6 = NULL;
         if (SUCCEEDED(IDXGIOutput_QueryInterface(output, &IID_IDXGIOutput6, (void **)&output6))) {

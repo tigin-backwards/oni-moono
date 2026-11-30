@@ -8,7 +8,7 @@
  "findings": [
   "scroll-normalized-position"
  ],
- "note": "the Temperature Overlay's typed range centre moves its scrollbar (legend dump, shot)",
+ "note": "the Temperature Overlay's typed range center moves its scrollbar (legend dump, shot)",
  "updated": "2026-10-29",
  "commit": "e5cbc118",
  "mod_dlls": {

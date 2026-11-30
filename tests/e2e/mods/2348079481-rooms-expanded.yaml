@@ -3,11 +3,11 @@
 # What it does: adds room types (Shower Room, Kitchenette, Gym Room, Nursery and Genetic
 # Nursery, Aquarium, Botanical Garden, Graveyard, Power Plant, Art, Space and History Museums,
 # Agricultural Room, Pilot Help Center, Bionic Pit Stop, Data Mining Shaft), each with its
-# bonus, colour and size limits, to the game's RoomTypes (a patch on its constructor); widens
+# bonus, color and size limits, to the game's RoomTypes (a patch on its constructor); widens
 # the largest room size; and lists each room's effect in the Rooms overlay's legend. A JSON
 # config sets which rooms are included and their sizes and bonuses.
 # How a player reaches it: building the rooms; the Rooms overlay (F11) and its legend.
-# What changes: the rooms the game recognises, their effects, and the overlay's legend.
+# What changes: the rooms the game recognizes, their effects, and the overlay's legend.
 #
 # The Rooms overlay is opened over the base; its legend lists the new room types.
 from: early-base

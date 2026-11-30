@@ -138,7 +138,7 @@ namespace SemanticsProbe
             var input = module.gameObject.AddComponent<ScriptedInput>();
             var before = module.inputOverride;
             module.inputOverride = input;
-            // The screen centre is the canvas centre (overlay, pivot at the middle).
+            // The screen center is the canvas center (overlay, pivot at the middle).
             var c = new Vector2(Screen.width / 2f, Screen.height / 2f);
             L("screen " + Screen.width + "x" + Screen.height + " scale=" + canvas.scaleFactor.ToString("R", Inv));
             var steps = new List<(string label, Vector2 pos, int mode)>

@@ -1,4 +1,4 @@
-// The order Update and LateUpdate reach behaviours of the same execution order that were made
+// The order Update and LateUpdate reach behaviors of the same execution order that were made
 // at different times, lines "PROBE ... UO ...". Found with Resize Dup UI (Workshop 2549295369):
 // OniMcp's main-thread bridge, made in its mod's OnLoad, opens the Vitals screen from its Update;
 // the screen's OnActivate sets its scale to 0 and KScreenManager.Update (TableScreen.ScreenUpdate)
@@ -8,7 +8,7 @@
 //
 // Run alone with PROBE_SCENARIO=updorder. Each "order" block lists, for one frame, every logged
 // callback in the order it ran:
-// - load: the behaviour made in OnLoad (UoA "onload"), KScreenManager (a Harmony prefix on its
+// - load: the behavior made in OnLoad (UoA "onload"), KScreenManager (a Harmony prefix on its
 //   Update), KProfilerEnd (a game type with empty Update and LateUpdate, also prefixed), at the
 //   main menu, 5 s in;
 // - made: UoA and UoB instances made in one frame in the order x1 (UoA), y1 (UoB), x2 (UoA),

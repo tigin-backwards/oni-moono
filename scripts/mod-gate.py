@@ -10,7 +10,7 @@ onimaxxing reviews its upload.
 A mod passes when
   1. SteamCMD's upload handle for it (the ugchandle in appworkshop_457140.acf, a signed 64-bit
      number, taken mod 2^64) is the `file` of a version in onimaxxing's mod/ID/index.json that
-     has `reviewed: true`. The same upload is the same files: every one of them was analysed,
+     has `reviewed: true`. The same upload is the same files: every one of them was analyzed,
      a standalone PLib.dll and archived_versions included;
   2. the unpacked folder (out/ws/ID) holds every DLL that version's facts (mod/ID/FILE.json)
      list in managed[], by SHA-256 (not by path: non-ASCII names come out of the zip in
@@ -43,7 +43,7 @@ FLAGS = ('malware', 'credentials', 'chatWebhook', 'obfuscated')
 # Local builds, not on the Workshop, that do not run on this game update: {id: why}. Specs that
 # install them are skipped with that reason. Fast Track's GitHub builds pass on master (U59).
 NOT_ON_THIS_UPDATE = {'9000000001': 'Fast Track does not run on U60 (its GitHub builds pass on U59 only)'}
-# The user's exceptions for mods a spec needs before onimaxxing has analysed their upload: {id:
+# The user's exceptions for mods a spec needs before onimaxxing has analyzed their upload: {id:
 # (upload handle, {relative path: SHA-256} of every binary, why)}. Such a mod passes only when
 # SteamCMD's handle is that upload and the unpacked binaries are exactly these files (none more,
 # none differing), and onimaxxing flags nothing. Each was read before it was pinned.
@@ -210,10 +210,10 @@ def check(mid, oni, handles, ws=WS):
     version = next((v for v in versions if str(v.get('file')) == handle), None)
     if not version:
         return verdict(
-            False, f'not reviewed by onimaxxing yet: upload {handle} is not analysed' + (f' (its current upload is {index.get("current")})' if index else '')
+            False, f'not reviewed by onimaxxing yet: upload {handle} is not analyzed' + (f' (its current upload is {index.get("current")})' if index else '')
         )
     if version.get('reviewed') is not True:
-        return verdict(False, f'not reviewed by onimaxxing yet: upload {handle} (version {version.get("version")}) is analysed, not reviewed')
+        return verdict(False, f'not reviewed by onimaxxing yet: upload {handle} (version {version.get("version")}) is analyzed, not reviewed')
     facts = oni.get(f'mod/{mid}/{handle}.json') or {}
     if str(facts.get('hcontentFile')) != handle:
         return verdict(False, f'onimaxxing has no facts for upload {handle}')

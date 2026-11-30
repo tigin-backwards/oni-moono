@@ -7,7 +7,7 @@ namespace OniMoono.Tests
     /// (D3d11Device.SourceOf). A channel the program reads but the mesh lacks reads a constant, as
     /// the original's own slot-1 default does, not the R8_UNORM filler at slot 0: that reads the
     /// first byte of the vertex's position, and Klei/DLC4/DemoliorBackground, which reads COLOR0
-    /// of a mesh without colours, drew black with it (d3d11-plan.md, "The orbital background").
+    /// of a mesh without colors, drew black with it (d3d11-plan.md, "The orbital background").
     public class D3d11LayoutTests
     {
         [Theory]

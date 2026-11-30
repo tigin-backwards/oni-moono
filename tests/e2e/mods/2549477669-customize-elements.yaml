@@ -1,7 +1,7 @@
 # Customize Elements (2549477669), classes P, O.
 #
 # What it does: a JSON config in the mods folder (written with defaults on first start) sets
-# any element's properties before the element table is finalised: heat capacity,
+# any element's properties before the element table is finalized: heat capacity,
 # conductivity, molar mass, strength, flow, hardness, transitions, sublimation, material
 # category, tags and attributes such as overheat temperature and decor. The defaults make
 # metals (copper, gold, iron, aluminum, cobalt, lead, tungsten, depleted uranium) buildable as

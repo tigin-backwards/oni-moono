@@ -3,7 +3,7 @@
 # What it does: every Storage Bin gets a StorageThresholdController with an activation-range
 # side screen, "Storage Refill Thresholds": "Stop Refilling" (default 100 %) and "Resume
 # Refilling" (default 0 %), in percent of the bin's user-set capacity. When the bin fills to
-# the stop level its delivery errands are cancelled (a prefix on FilteredStorage.
+# the stop level its delivery errands are canceled (a prefix on FilteredStorage.
 # OnFilterChanged), and they come back only once it has emptied to the resume level. The
 # thresholds are copied with copy settings; Chinese strings ship beside it.
 # How a player reaches it: select a Storage Bin, its side screen.

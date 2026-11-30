@@ -1,6 +1,6 @@
 namespace UnityEngine
 {
-    /// A skin's text-field behaviour and colours.
+    /// A skin's text-field behavior and colors.
     public sealed partial class GUISettings
     {
         [SerializeField] bool m_DoubleClickSelectsWord = true;

@@ -9,7 +9,7 @@
 // depth-writing shader; then a quad with the default UI material over that same depth, as the
 // control. A second row draws a depth-writing quad in the canvas at z 0, then the red quad at
 // z +500, -500 and 0 over it, and the writer alone; a third, the writer, then the red quad at
-// z -500 in a canvas sorted above. Each case's centre pixel is read back (ReadPixels) at the end of the frame.
+// z -500 in a canvas sorted above. Each case's center pixel is read back (ReadPixels) at the end of the frame.
 // With PROBE_SCENARIO=uiztest only this probe runs; it ends with a UiZTestProbeDone canvas.
 using System.Collections;
 using System.IO;
@@ -26,7 +26,7 @@ namespace SemanticsProbe
 
         static void L(string s) => Rec.Log("UZ " + s);
 
-        /// A quad over its rect in its colour, with the material it is given.
+        /// A quad over its rect in its color, with the material it is given.
         public class Quad : MaskableGraphic
         {
             protected override void OnPopulateMesh(VertexHelper vh)

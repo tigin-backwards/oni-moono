@@ -5,7 +5,7 @@ namespace OniMoono.Engine.IMGUI
 {
     /// The frame's input events. Each queued event goes to two independent places: the queue
     /// that Event.PopEvent reads (uGUI's and TextMeshPro's input fields), and the list the
-    /// frame's OnGUI pass sends to the behaviours. Popping does not take an event from OnGUI.
+    /// frame's OnGUI pass sends to the behaviors. Popping does not take an event from OnGUI.
     internal static class InputEvents
     {
         static readonly Queue<Event> pending = new();

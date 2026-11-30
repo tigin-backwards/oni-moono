@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "options set: interest bonuses and attribute levelling read the options",
+ "note": "options set: interest bonuses and attribute leveling read the options",
  "updated": "2026-10-29",
  "commit": "8103f113",
  "mod_dlls": {

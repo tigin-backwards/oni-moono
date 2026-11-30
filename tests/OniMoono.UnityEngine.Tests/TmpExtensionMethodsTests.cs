@@ -4,7 +4,7 @@ using Xunit;
 
 namespace OniMoono.Tests
 {
-    // TMPro_ExtensionMethods' colour helpers (Paint Your Pipes multiplies pipe colours).
+    // TMPro_ExtensionMethods' color helpers (Paint Your Pipes multiplies pipe colors).
     public class TmpExtensionMethodsTests
     {
         [Fact]

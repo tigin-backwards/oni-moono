@@ -94,8 +94,8 @@ namespace OniMoono.Engine
             return b;
         }
 
-        /// An oriented box (centre and half extents in the shape's frame, already scaled) under
-        /// the rotation, at a world centre.
+        /// An oriented box (center and half extents in the shape's frame, already scaled) under
+        /// the rotation, at a world center.
         public static Bounds Box(Vector3 worldCenter, Quaternion rotation, Vector3 half)
         {
             var r = Matrix4x4.Rotate(rotation);

@@ -1,11 +1,11 @@
 # Wallpaper (1717534457), classes B, V.
 #
 # What it does: adds Wallpaper (Furniture, researched with Art (Artistry)): a 1x1 background
-# wall of any solid, 1 kg, +5 decor, tinted with the colour of its material (the element's UI
-# colour, or one from the mod's Config.json). It is tinted again when the overlay goes back to
+# wall of any solid, 1 kg, +5 decor, tinted with the color of its material (the element's UI
+# color, or one from the mod's Config.json). It is tinted again when the overlay goes back to
 # none. (A Painted Drywall config is in the code but not in the build menu.)
 # How a player reaches it: the build menu (Furniture).
-# What changes: coloured background tiles, and decor.
+# What changes: colored background tiles, and decor.
 #
 # setup grants Art. Four wallpapers of sandstone are hung on the back wall of the dug-out room
 # west of the printing pod.
@@ -21,7 +21,7 @@ steps:
       "ElementLoader.FindElementByName(\"SandStone\").substance.uiColour.r": {save_as: r}
       "ElementLoader.FindElementByName(\"SandStone\").substance.uiColour.g": {save_as: g}
       "ElementLoader.FindElementByName(\"SandStone\").substance.uiColour.b": {save_as: b}
-  # Each wallpaper is tinted with sandstone's colour.
+  # Each wallpaper is tinted with sandstone's color.
   - click_world: {cell: [109, 209]}
   - ui_wait: {path: "**/DetailsScreen", cond: stable}
   - expect_ui: {"**/DetailsScreen/TitleBar/Border/LabelGroup/Label": {text: "~Wallpaper"}}

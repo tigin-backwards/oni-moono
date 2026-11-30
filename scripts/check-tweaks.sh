@@ -8,7 +8,7 @@
 # install and its transpilers' rewrite counts), other updates' builds are skipped; exit 1 when a
 # tweak would be off. --review: every build, each tweak that would be off and why, with the
 # fingerprints to add once its changed bodies are reviewed (a newly downloaded build), and the
-# bodies' normalised IL in out/tweak-review/BUILD/ for diffing two builds; exit 0.
+# bodies' normalized IL in out/tweak-review/BUILD/ for diffing two builds; exit 0.
 # ONI_CONFIG=release checks with the release host (CI's game tests build only that one).
 set -euo pipefail
 source "$(dirname "$0")/env.sh"

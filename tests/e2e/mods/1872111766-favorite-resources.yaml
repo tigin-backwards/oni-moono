@@ -1,12 +1,12 @@
 # Favorite Resources // by @Ony (1872111766), class S.
 #
-# What it does: a resource pinned in the All Resources screen also becomes a favourite, saved
+# What it does: a resource pinned in the All Resources screen also becomes a favorite, saved
 # in the mod's settings (mods/config/FavoriteResources/config.json) and pinned again in every
-# later game; the pinned list keeps the favourites' order (Shift/Ctrl-click on a pinned row
+# later game; the pinned list keeps the favorites' order (Shift/Ctrl-click on a pinned row
 # moves it up or down or removes it), and the tooltips say so. Opening the screen clears the
 # "NEW" marks. Its settings (update rate, background) are in its own config screen.
 # How a player reaches it: the Resources panel's settings button, a row's pin button.
-# What changes: the pinned resources panel, and the mod's saved favourites.
+# What changes: the pinned resources panel, and the mod's saved favorites.
 #
 # The first row of the screen in early-base is Coal.
 from: early-base

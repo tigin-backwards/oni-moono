@@ -1,15 +1,15 @@
 # Paint Walls (1732578172), class V.
 #
-# What it does: a built Drywall or Tempshift Plate is tinted with the colour of the material it
-# was built from (its element's UI colour), and tinted again whenever the Decor overlay, which
+# What it does: a built Drywall or Tempshift Plate is tinted with the color of the material it
+# was built from (its element's UI color), and tinted again whenever the Decor overlay, which
 # resets tints, is left.
 # How a player reaches it: building Drywall (Base, Textile Production) or a Tempshift Plate
 # from different materials; the Decor overlay.
-# What changes: the colour walls are drawn in.
+# What changes: the color walls are drawn in.
 #
 # setup grants Textile Production and spawns granite. A strip of sandstone drywall and one of
 # granite drywall are built in the dug-out room west of the printing pod: each takes its
-# material's colour. The Decor overlay is opened and closed again, and the colours stay. The
+# material's color. The Decor overlay is opened and closed again, and the colors stay. The
 # walls are shot, with the floor and the ceiling masked.
 from: early-base
 mods: [1732578172]

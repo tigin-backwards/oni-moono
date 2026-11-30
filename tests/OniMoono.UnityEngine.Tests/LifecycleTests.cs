@@ -225,7 +225,7 @@ namespace OniMoono.Tests
         }
 
         // Destroy's timing as observed in Unity's player (a probe mod in the original game):
-        // behaviours are disabled at the call, destroyed at the next destruction point in request
+        // behaviors are disabled at the call, destroyed at the next destruction point in request
         // order.
 
         [Fact]
@@ -358,9 +358,9 @@ namespace OniMoono.Tests
 
         /// Destroy(gameObject) from an Awake while the object activates, as the game's PlantBranch
         /// does from KPrefabID's Awake for a branch whose cell is taken (issue #45). Measured in
-        /// the original player (UnityProbe, PROBE_SCENARIO=awakedestroy): the destroying behaviour
+        /// the original player (UnityProbe, PROBE_SCENARIO=awakedestroy): the destroying behavior
         /// and those awake before it get OnDisable at once, the destroying one without an
-        /// OnEnable; the behaviours after it and the child's still get Awake, disabled; nothing
+        /// OnEnable; the behaviors after it and the child's still get Awake, disabled; nothing
         /// gets OnEnable after that or Start, and every one of them gets OnDestroy.
         [Theory]
         [InlineData(false)]
@@ -417,7 +417,7 @@ namespace OniMoono.Tests
         }
 
         /// An object never active, destroyed while inactive and activated before its destruction:
-        /// its behaviours get Awake, disabled, and OnDestroy, nothing else (the same probe).
+        /// its behaviors get Awake, disabled, and OnDestroy, nothing else (the same probe).
         [Fact]
         public void ActivatingAnObjectDestroyedWhileInactiveOnlyAwakensIt()
         {
@@ -1248,7 +1248,7 @@ namespace OniMoono.Tests
             Assert.Equal("Transform Recorder- BoxCollider LateRecorder+ /Keep /Gone", Parts(src));
             Assert.NotNull(src.GetComponent<Recorder>());
             Assert.Equal(2, src.transform.childCount);
-            // A clone made now copies them, the behaviours disabled; Instantiate(Component) and a
+            // A clone made now copies them, the behaviors disabled; Instantiate(Component) and a
             // clone of that clone alike.
             var clone = Object.Instantiate(src);
             var byComponent = Object.Instantiate(src.GetComponent<LateRecorder>()).gameObject;

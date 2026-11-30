@@ -20,7 +20,7 @@ namespace OniMoono.Host.GameTweaks
     ///   tweak would be off, patches something undeclared or reaches something undeclared.
     /// - review: the same, exit 0, and for each fingerprinted member whose body is not a reviewed
     ///   one, the fingerprint to add once it is reviewed (`--tweak-listings DIR`: every
-    ///   fingerprinted body's normalised IL, for diffing two builds).
+    ///   fingerprinted body's normalized IL, for diffing two builds).
     ///   The Moono Tweaks menu (GameTweakNames.Menu) is checked and installed the same way.
     /// - declare: every tweak installed without its checks, and each patched method printed as a
     ///   GameMember line with its fingerprint and rewrites (a tweak's first declarations).

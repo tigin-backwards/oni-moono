@@ -21,8 +21,8 @@ namespace OniMoono.Desktop.D3d11
     ///   Disabled (0), no test (as VkPipelines); ZWrite as the write mask; stencil enabled when a
     ///   face's comparison is set and the surface has stencil, ops and masks as ShaderLab gives
     ///   them.
-    /// - Blend: One/Zero with Add for colour and alpha is off; Unity's factors and ops as D3D11's
-    ///   (BlendMode and BlendOp numbering, d3d11.h's D3D11_BLEND and D3D11_BLEND_OP). Colour
+    /// - Blend: One/Zero with Add for color and alpha is off; Unity's factors and ops as D3D11's
+    ///   (BlendMode and BlendOp numbering, d3d11.h's D3D11_BLEND and D3D11_BLEND_OP). Color
     ///   factors in the alpha slots become their alpha forms: "Blend options that end in _COLOR
     ///   are not allowed" there (D3D11_RENDER_TARGET_BLEND_DESC), and the original sets Zero /
     ///   SrcColor's alpha as Zero / SrcAlpha (measured). One state for every render target

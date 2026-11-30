@@ -34,7 +34,7 @@ namespace OniMoono.Engine.Rendering
         public int Aniso = 1;
         public float MipBias;
         public TextureWrapMode WrapU, WrapV, WrapW;
-        /// Data is sRGB-encoded (only meaningful in a linear-colour-space project).
+        /// Data is sRGB-encoded (only meaningful in a linear-color-space project).
         public bool Srgb = true;
 
         /// Bumped when sampler state changes; the device re-applies it on next use.
@@ -506,13 +506,13 @@ namespace OniMoono.Engine.Rendering
         /// apigaps "rtctor"); a serialized one reads its settings.
         public RenderTextureNative() => WrapU = WrapV = WrapW = UnityEngine.TextureWrapMode.Clamp;
 
-        /// The texture alone as a target's colours (RenderTargetBinding.Of); never written.
+        /// The texture alone as a target's colors (RenderTargetBinding.Of); never written.
         internal RenderTextureNative[] AsTarget;
 
         /// Rendered as the back buffer is (LoadingScreen's kanim frames, drawn again into a tile
         /// of it as the screen drew them): on Vulkan, rows stored top first with the back
         /// buffer's conventions, not flipped as Unity renders render textures, so each draw
-        /// rasterises as it did on the screen. OpenGL renders both the same way already.
+        /// rasterizes as it did on the screen. OpenGL renders both the same way already.
         internal bool ScreenRows;
 
         public int VolumeDepth = 1;
@@ -542,7 +542,7 @@ namespace OniMoono.Engine.Rendering
         /// at 16x8 with mipmaps reads 5, and Create fails).
         public void MipsChanged() => MipCount = DeviceLevels;
         public bool EnableRandomWrite;
-        /// Made with an sRGB GraphicsFormat (Create warns in gamma colour space).
+        /// Made with an sRGB GraphicsFormat (Create warns in gamma color space).
         public bool SrgbFormatAsked;
 
         /// Created (IsCreated); released resources clear it.
@@ -640,7 +640,7 @@ namespace OniMoono.Engine.Rendering
             RenderTextureFormat.RGInt => GraphicsFormat.R32G32_SInt,
             RenderTextureFormat.RInt => GraphicsFormat.R32_SInt,
             RenderTextureFormat.RGBAUShort => GraphicsFormat.R16G16B16A16_UInt,
-            // Depth-only render textures have no colour buffer.
+            // Depth-only render textures have no color buffer.
             RenderTextureFormat.Depth or RenderTextureFormat.Shadowmap => GraphicsFormat.None,
             var f => throw new ArgumentException($"RenderTextureFormat {f} is not supported."),
         };
@@ -683,7 +683,7 @@ namespace OniMoono.Engine.Rendering
 
         public static bool IsSrgb(GraphicsFormat f) => f is GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_SRGB;
 
-        /// A colour format render textures can have here: one with a RenderTextureFormat the
+        /// A color format render textures can have here: one with a RenderTextureFormat the
         /// device renders to, but not the BGRA ones (the original's GLCore player refuses
         /// B8G8R8A8_UNorm, compressed formats and YUV2).
         public static bool CanRenderTo(GraphicsFormat f)

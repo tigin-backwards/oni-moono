@@ -3,12 +3,12 @@
 # What it does: adds two backwall buildings to the Base menu, after the Drywall: the
 # Decorative Backwall (Artistry) and the Sealed Backwall (Clothing). They sit on the backwall
 # layer behind everything, drawn by the mod's own renderer in any tile's pattern (every tile
-# with a block atlas, plus a plain one) and any colour. Their side screen (from the mod's
-# asset bundle: colour swatches, HSV sliders, the pattern gallery, favourites, copy toggles)
+# with a block atlas, plus a plain one) and any color. Their side screen (from the mod's
+# asset bundle: color swatches, HSV sliders, the pattern gallery, favorites, copy toggles)
 # sets them; the build tool's hover card and a smart build tool follow the selected pattern,
 # and the Mods screen gets a settings dialog.
 # How a player reaches it: the build menu (Base), then the wall's side screen.
-# What changes: the backwall's colour and pattern.
+# What changes: the backwall's color and pattern.
 #
 # setup grants Artistry; a Decorative Backwall is built in the dug-out corridor west of the
 # printing pod and selected, and a swatch and a pattern are picked on its side screen.

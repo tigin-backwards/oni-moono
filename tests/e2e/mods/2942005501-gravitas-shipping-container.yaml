@@ -1,6 +1,6 @@
 # Gravitas Shipping Container (2942005501), classes B, O.
 #
-# What it does: adds a 4x6 storage building of raw metal modelled on Jorge's hideout
+# What it does: adds a 4x6 storage building of raw metal modeled on Jorge's hideout
 # (GravitasBigStorage_Container, Base menu), holding any non-edible solid up to Capacity kg (a
 # PLib option, default 250000). It is POI-unlockable: completing the Lonely Minion story
 # unlocks it (GBS_UnlockableTechs on the hideout). Six facades (Alien, Padded, Red, Retro,

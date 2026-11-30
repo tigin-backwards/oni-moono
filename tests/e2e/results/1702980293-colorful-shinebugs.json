@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a blue and an orange Shinebug spawned in the colony: each one's light takes its morph's colour (blue 1, 1.6, 2.2; orange 2, 1.2, 0), and the other morphs' prefabs carry theirs",
+ "note": "a blue and an orange Shinebug spawned in the colony: each one's light takes its morph's color (blue 1, 1.6, 2.2; orange 2, 1.2, 0), and the other morphs' prefabs carry theirs",
  "updated": "2026-10-23",
  "commit": "e1b30a5",
  "mod_dlls": {

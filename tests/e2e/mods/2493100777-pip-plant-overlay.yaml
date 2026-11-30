@@ -1,12 +1,12 @@
 # Pip Plant Overlay (2493100777), classes S, K, V.
 #
 # What it does: adds a Pip Planting overlay (mode PIPPLANT) to the overlay menu: each cell is
-# coloured by whether a Pip could plant a seed there (a natural or farm tile below or above,
+# colored by whether a Pip could plant a seed there (a natural or farm tile below or above,
 # not too hard, few enough plants around, enough pressure, a fit temperature), with a legend
 # entry explaining the rules. An "Open Pip Planting Overlay" key can be bound (PLib action,
 # unbound by default).
 # How a player reaches it: the overlay buttons at the top right (its own icon).
-# What changes: the world view, coloured cell by cell, and the legend.
+# What changes: the world view, colored cell by cell, and the legend.
 from: early-base
 mods: [2493100777]
 steps:

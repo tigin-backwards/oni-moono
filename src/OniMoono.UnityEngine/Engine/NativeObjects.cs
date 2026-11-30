@@ -118,7 +118,7 @@ namespace OniMoono.Engine
     internal readonly record struct AssetSource(string File, long PathId);
 
     /// What a component starts with, set before its constructor body runs (Object.ConstructComponent):
-    /// its GameObject's record, its hide flags, and for a behaviour whether it starts disabled
+    /// its GameObject's record, its hide flags, and for a behavior whether it starts disabled
     /// or without GUILayout and its script. Defaults are a component's: enabled, using
     /// GUILayout.
     internal struct ComponentInit
@@ -164,8 +164,8 @@ namespace OniMoono.Engine
         }
     }
 
-    /// The record of an engine Behaviour (cameras, canvases, animators…): the behaviour's own
-    /// state is on the behaviour (UnityEngine.Behaviour); these read it there.
+    /// The record of an engine Behaviour (cameras, canvases, animators…): the behavior's own
+    /// state is on the behavior (UnityEngine.Behaviour); these read it there.
     internal class BehaviourNative : ComponentNative
     {
         public Behaviour Behaviour => Unsafe.As<Behaviour>(Managed);

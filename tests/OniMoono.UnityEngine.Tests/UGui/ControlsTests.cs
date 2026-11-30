@@ -7,7 +7,7 @@ namespace OniMoono.Tests.UGui
 {
     public class SelectableTests : UGuiTest
     {
-        /// The tint reached through the colour fade (a lerp to its end), within float rounding.
+        /// The tint reached through the color fade (a lerp to its end), within float rounding.
         static void Tinted(Color expected, Image image)
         {
             var c = image.canvasRenderer.GetColor();

@@ -29,7 +29,7 @@ namespace OniMoono.Tests
             Assert.True(o.HideLogPaths);
         }
 
-        /// A tweak that changes behaviour but is on by default (path-probe-repair): on without a
+        /// A tweak that changes behavior but is on by default (path-probe-repair): on without a
         /// choice, still left out of `exact`, and a choice of on is not recorded.
         [Fact]
         public void AChangingTweakCanBeOnByDefaultAndStayOutOfExact()

@@ -31,7 +31,7 @@ namespace UnityEngine
             }
         }
 
-        // Every named colour Unity 6 has, as the original player gives it (tools/UnityProbe,
+        // Every named color Unity 6 has, as the original player gives it (tools/UnityProbe,
         // PROBE_SCENARIO=statics; sv-check.py cs wrote these lines from its log). The values are
         // the measured float bits, which are not always n / 255f.
         public static Color aliceBlue => new Color(0.9411765f, 0.9725491f, 1f, 1f);
@@ -195,9 +195,9 @@ namespace UnityEngine
         public float grayscale => 0.299f * r + 0.587f * g + 0.114f * b;
         public float maxColorComponent => Mathf.Max(Mathf.Max(r, g), b);
 
-        /// Hexcone HSV of a colour: V is the largest component; the dominant component (blue when
+        /// Hexcone HSV of a color: V is the largest component; the dominant component (blue when
         /// it exceeds both others, else green when it exceeds red, else red) picks H's sector.
-        /// Black gives H = S = 0; a grey keeps the sector offset in H with S = 0.
+        /// Black gives H = S = 0; a gray keeps the sector offset in H with S = 0.
         public static void RGBToHSV(Color rgbColor, out float H, out float S, out float V)
         {
             float r = rgbColor.r, g = rgbColor.g, b = rgbColor.b;

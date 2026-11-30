@@ -3,7 +3,7 @@
 # What it does: puts an aptitude drop-down (a copy of the character card's archetype drop-down,
 # listing the skill groups) in the printing pod's "Reject All Printables?" confirmation. The
 # aptitude picked there is kept, and the next Duplicants the pod generates are made as starters
-# with that guaranteed aptitude (a prefix on CharacterContainer.GenerateCharacter); cancelling
+# with that guaranteed aptitude (a prefix on CharacterContainer.GenerateCharacter); canceling
 # or printing clears it.
 # How a player reaches it: the printing pod's screen, Reject All, the drop-down's button.
 # What changes: the kind of Duplicant the next printing offers.

@@ -193,7 +193,7 @@ namespace E2eDriver
                 var icon = (Image)ToggleIcon.GetValue(toggle);
                 var material = available ? screen.defaultUIMaterial : screen.desaturatedUIMaterial;
                 if (icon != null && icon.material != material)
-                    stale($"{pair.Key}: icon {(available ? "desaturated" : "in colour")}, wants {(available ? "in colour" : "desaturated")} ({now})");
+                    stale($"{pair.Key}: icon {(available ? "desaturated" : "in color")}, wants {(available ? "in color" : "desaturated")} ({now})");
                 if (toggle.fgImage != null && toggle.fgImage.gameObject.activeSelf != (now == PlanScreen.RequirementsState.Tech))
                     stale($"{pair.Key}: research overlay {(toggle.fgImage.gameObject.activeSelf ? "shown" : "hidden")} ({now})");
             }

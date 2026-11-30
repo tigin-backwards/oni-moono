@@ -7,7 +7,7 @@
 # What changes: a bridge's direction flips without deconstructing it.
 #
 # setup builds two liquid pipes at (110, 208) and (112, 208) in the dug-out corridor west of
-# the printing pod, and a Liquid Bridge over them centred at (111, 208). The bridge is
+# the printing pod, and a Liquid Bridge over them centered at (111, 208). The bridge is
 # selected and reversed: one bridge remains, turned R180.
 from: early-base
 mods: [2982311017]

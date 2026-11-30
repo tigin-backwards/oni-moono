@@ -1,4 +1,4 @@
-// uGUI/TMP behaviour that documentation leaves open, measured on small hierarchies built in code
+// uGUI/TMP behavior that documentation leaves open, measured on small hierarchies built in code
 // on an overlay canvas of scale 1, 10 s into the front end (after the front-end UI dump):
 //   UIS scroll ...  ScrollRect.normalizedPosition and its Scrollbars' value/size, content
 //                   smaller, equal and larger than the viewport, by pivot, offset, movement
@@ -318,7 +318,7 @@ namespace SemanticsProbe
             yield return Settle(all, 1, 5, 60);
             Clear(all);
 
-            // 6. Scaled content (Blueprints Expanded's preview: 400x400 at scale 0.25, centred).
+            // 6. Scaled content (Blueprints Expanded's preview: 400x400 at scale 0.25, centered).
             Rec.Log("UIS scroll --- scaled content");
             foreach (ScrollRect.MovementType mt in new[] { ScrollRect.MovementType.Elastic, ScrollRect.MovementType.Clamped, unr })
             {

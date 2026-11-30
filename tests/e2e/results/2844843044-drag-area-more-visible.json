@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the Dig tool's box and label take the mod's colours and 40-point font, a dig drag places its orders, and leaving the tool puts the font back to 18",
+ "note": "the Dig tool's box and label take the mod's colors and 40-point font, a dig drag places its orders, and leaving the tool puts the font back to 18",
  "updated": "2026-10-23",
  "commit": "e271778",
  "mod_dlls": {

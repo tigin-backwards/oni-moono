@@ -447,7 +447,7 @@ namespace OniMoono.Desktop.D3d11
 
         /// A quad into `quads`: the rectangle (x0, y0)-(x1, y1) in the back buffer's pixels, rows
         /// top first, with texture coordinates (u0, v0) at its top left and (u1, v1) at its
-        /// bottom right (Direct3D's: v down the texture's rows as stored), and the colour's
+        /// bottom right (Direct3D's: v down the texture's rows as stored), and the color's
         /// `mul` and `add` (texel * mul + add).
         void Quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, (float, float, float, float) mul, (float, float, float, float) add)
         {

@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "a Dig drag held through the end-of-cycle autosave is cancelled and orders nothing; the same drag held without an autosave orders its digs",
+ "note": "a Dig drag held through the end-of-cycle autosave is canceled and orders nothing; the same drag held without an autosave orders its digs",
  "updated": "2026-10-24",
  "commit": "79f5b1e",
  "mod_dlls": {

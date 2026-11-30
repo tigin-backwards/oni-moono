@@ -6,7 +6,7 @@ namespace OniMoono.Engine
 {
     /// How far a save load is (game tweak `loading-animation`), for the presenter's bar
     /// (GlLoadAnimation). The main thread only marks where it is: each mark is a timestamp and an
-    /// int written, and the Start pass counts the behaviours it has started; the presenter
+    /// int written, and the Start pass counts the behaviors it has started; the presenter
     /// thread reads them and works out the bar (Value). Nothing here is game state.
     ///
     /// The phases, each weighted by how long it took the last time this save was loaded
@@ -51,7 +51,7 @@ namespace OniMoono.Engine
         /// Presenter thread: SaveManager.Load's progress (0 to 1) when it can be read; null: none.
         public static Func<double> ObjectsFraction;
 
-        /// The Start pass under way (main thread writes, the presenter reads): behaviours started
+        /// The Start pass under way (main thread writes, the presenter reads): behaviors started
         /// and in all.
         static volatile int startsDone, startsTotal;
 
@@ -79,7 +79,7 @@ namespace OniMoono.Engine
             phase = index;
         }
 
-        /// The Start pass begins with `count` behaviours (main thread, BehaviourManager): after
+        /// The Start pass begins with `count` behaviors (main thread, BehaviourManager): after
         /// SaveManager.Load, it is the Start phase.
         public static void StartPass(int count)
         {
@@ -95,7 +95,7 @@ namespace OniMoono.Engine
             startsTotal = count;
         }
 
-        /// One more behaviour of the Start pass started (main thread).
+        /// One more behavior of the Start pass started (main thread).
         public static void Started(int done)
         {
             if (phase == Starts) startsDone = done;

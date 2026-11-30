@@ -28,7 +28,7 @@ namespace OniMoono.GameTweaks
     /// a layout pass no longer scrolls a row, so a row that was not scrolled does not move the
     /// others. Scrolling (the wheel, a drag, the header's scrollbar), the table zeroing its
     /// columns when it opens, and rows made afresh (the target is then 0, the layout's own
-    /// place) behave as before. The tweak stands down, leaving the game's behaviour, when
+    /// place) behave as before. The tweak stands down, leaving the game's behavior, when
     /// another mod patches the methods that keep the rows in step.
     [GameMember(GameUse.Postfix, "System.Void UnityEngine.UI.HorizontalOrVerticalLayoutGroup::SetChildrenAlongAxis(System.Int32,System.Boolean)")]
     [GameMember(GameUse.Uses, "System.Single TableScreen::targetScrollerPosition")]

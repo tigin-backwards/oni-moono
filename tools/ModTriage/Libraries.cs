@@ -1,6 +1,6 @@
 // Merged libraries are not the mod's own code. PLib is merged (ILRepack) into many mods, sometimes
-// renamed into the mod's namespace, so it is recognised by its type names, not its namespace.
-// Harmony and Newtonsoft are recognised the same way. UtilLibs (Sgt_Imalas) is deliberately not a
+// renamed into the mod's namespace, so it is recognized by its type names, not its namespace.
+// Harmony and Newtonsoft are recognized the same way. UtilLibs (Sgt_Imalas) is deliberately not a
 // library here: it is those mods' UI. It and other authors' shared code are "helpers" instead
 // (IsSharedHelper): scanned, but kept apart from the mod's own code.
 namespace ModTriage;

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace OniMoono.Engine.IMGUI
 {
     /// The IMGUI state that GUI, GUIUtility and the controls read and write: the per-call state
-    /// (skin, colours, enabled, matrix, changed), reset at the start of each OnGUI call, and the
+    /// (skin, colors, enabled, matrix, changed), reset at the start of each OnGUI call, and the
     /// state kept across calls (mouse and keyboard control, state objects).
     internal static class GUIStateData
     {
@@ -37,13 +37,13 @@ namespace OniMoono.Engine.IMGUI
         /// GUIUtility.ExitGUI was called and the call it leaves has not ended yet.
         public static bool Exiting;
 
-        /// The behaviour whose OnGUI (or whose window's function) is running.
+        /// The behavior whose OnGUI (or whose window's function) is running.
         public static GUIParticipant Participant;
         /// The window whose function is running.
         public static WindowRecord Window;
         /// The control-ID container of the running call.
         public static ControlScope Scope;
-        /// The GUILayout state of the running call; null when the behaviour does not use
+        /// The GUILayout state of the running call; null when the behavior does not use
         /// GUILayout.
         public static LayoutPass Layout;
 

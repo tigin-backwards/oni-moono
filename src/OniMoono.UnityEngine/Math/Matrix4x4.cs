@@ -134,7 +134,7 @@ namespace UnityEngine
         // exact in double, so only the adds round, as in Dot: the same bits as the scalar
         // arithmetic for every input whose result is not NaN, and NaN where it is NaN
         // (MatrixProductTests). Which NaN, when two NaN operands meet, depends on the order the
-        // JIT puts them in, which changes with optimisation: the two agreed on every payload in a
+        // JIT puts them in, which changes with optimization: the two agreed on every payload in a
         // debug build and not in a release one.
         // MultiplyPoint3x4 is about three times as fast, and six times over a mesh's vertices
         // (MultiplyPoints3x4). Matrix times matrix stays scalar: four columns this way measured

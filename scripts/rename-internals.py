@@ -10,7 +10,7 @@ Idempotent: a second run changes nothing, and a branch from before the rename is
 line by running it there too (before merging or rebasing onto the renamed master). It never
 commits. What keeps the old name, and why, is the KEEP list; hand-written changes that a
 plain replacement can't make (migrations, compatibility with older players) are FIXUPS.
-BRUTAL (Ahwoo's framework: its packages, namespaces, licence and credit) is a different name
+BRUTAL (Ahwoo's framework: its packages, namespaces, license and credit) is a different name
 and is left alone, as are the ONI_* environment variables (except the host's ONI_BRUTAL_RESTART_*
 for the Restarter, which ship together) and the machine-wide lock folder ~/.cache/oni-brutal-e2e
 that every checkout's e2e and QA runs share.

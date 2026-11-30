@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace E2eDriver
 {
-    /// An IMGUI scroll view for specs (`imgui.scrollview`, README.md): 300 by 300 pixels centred on
+    /// An IMGUI scroll view for specs (`imgui.scrollview`, README.md): 300 by 300 pixels centered on
     /// the screen over content 3000 high, scrolled by the wheel. A spec reads its scroll position
     /// as state (`type:E2eDriver.ImguiProbe::ScrollY`), so the wheel's IMGUI scrolling compares
     /// like any other value.

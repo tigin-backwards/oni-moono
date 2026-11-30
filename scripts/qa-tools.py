@@ -170,8 +170,8 @@ def compare_images(reference, new, diff, crop=None, crop_new=None, masks=(), lev
     the crop that do not count. Sizes up to SIZE_TOLERANCE pixels apart are trimmed to the
     smaller. SPECKS (odd, 3 or more) leaves out differing pixels that no SPECKS x SPECKS square
     of differing pixels covers (a morphological opening of the difference): particles, outlines
-    and edges moved a few pixels, while a missing panel or a wrongly coloured sprite still counts.
-    DIFF gets the mask image: differing pixels white, specks dark grey, masked ones grey."""
+    and edges moved a few pixels, while a missing panel or a wrongly colored sprite still counts.
+    DIFF gets the mask image: differing pixels white, specks dark gray, masked ones gray."""
     from PIL import Image, ImageChops, ImageFilter
     import os
     import numpy as np

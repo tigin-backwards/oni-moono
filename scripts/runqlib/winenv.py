@@ -167,7 +167,7 @@ def mute_prefs(home):
         f.write('\n'.join(out).rstrip('\n') + '\n')
 
 
-BACKGROUND = '--' + 'background'  # the flag, spelt so that a grep of the sources finds no use of it
+BACKGROUND = '--' + 'background'  # the flag, spelled so that a grep of the sources finds no use of it
 
 
 def violations(cmdline, monitor):

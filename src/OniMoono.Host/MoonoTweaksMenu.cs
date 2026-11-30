@@ -44,7 +44,7 @@ namespace OniMoono.Host
             // Windows' options (Auto HDR) only on Windows.
             var rows = GameTweakNames.Rows.Where(r => !r.WindowsOnly || OperatingSystem.IsWindows()).ToArray();
             (int Value, bool Locked, int Default) State(TweakInfo row) => TweakRowState.Of(row, effective, file);
-            // A tweak this game version can't run (GameTweaks.Unavailable): shown off, greyed out
+            // A tweak this game version can't run (GameTweaks.Unavailable): shown off, grayed out
             // and not changeable, its setting left as the file has it.
             var unavailable = GameTweaks.GameTweaks.Unavailable;
             var off = rows.Select(r => r.IsTweak && unavailable.ContainsKey(r.Id)).ToArray();

@@ -8,13 +8,13 @@ namespace OniMoono.Tests
     /// Bindless handles' residency (src/OniMoono.Desktop/Gl/GlBindless.cs, BindlessResidency):
     /// every handle is resident when a draw samples it, or the draw binds the texture instead;
     /// a handle is made non-resident once (never twice: GL's INVALID_OPERATION), and only after
-    /// a fence placed after the last frame that may have sampled it has signalled; names with
+    /// a fence placed after the last frame that may have sampled it has signaled; names with
     /// resident handles are deleted after that fence too.
     [Collection(nameof(BindlessResidencyTests))]
     public sealed class BindlessResidencyTests : IDisposable
     {
         /// GL as the residency code sees it: handles by (name, sampler), residency (Live), deleted
-        /// names, fences signalled up to SignalledUpTo; FailResident makes residency fail.
+        /// names, fences signaled up to SignalledUpTo; FailResident makes residency fail.
         sealed class Calls : BindlessResidency.ICalls
         {
             public readonly HashSet<ulong> Live = new();
@@ -77,7 +77,7 @@ namespace OniMoono.Tests
             return h;
         }
 
-        /// Frames end; the GPU keeps up (every fence signalled) unless `gpuDone` is false.
+        /// Frames end; the GPU keeps up (every fence signaled) unless `gpuDone` is false.
         void Frames(int n, bool gpuDone = true)
         {
             for (int i = 0; i < n; i++)
@@ -129,7 +129,7 @@ namespace OniMoono.Tests
             Assert.Contains(201UL, calls.Live);
             Assert.Empty(calls.Deleted);
             Assert.Equal(1, BindlessResidency.Waiting);
-            // The fence placed when that frame ended has signalled.
+            // The fence placed when that frame ended has signaled.
             calls.SignalledUpTo = 1;
             Frames(1, gpuDone: false);
             Assert.Equal(new HashSet<ulong> { 301 }, calls.Live);

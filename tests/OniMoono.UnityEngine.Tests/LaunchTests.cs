@@ -441,7 +441,7 @@ namespace OniMoono.Tests
             // zenity prints the hidden index column of the row chosen.
             Assert.Equal(1, StandaloneLaunch.Choose(installs, Machine(), false, Dialog(new() { ["zenity"] = (0, "1\n") }, ran)));
             Assert.Contains("--hide-column=1 --print-column=1 --width=640 --height=320 0 /a/OxygenNotIncluded 1 /b/OxygenNotIncluded", ran[0]);
-            // Cancelled: none chosen.
+            // Canceled: none chosen.
             Assert.Null(StandaloneLaunch.Choose(installs, Machine(), false, Dialog(new() { ["zenity"] = (1, "") }, ran)));
             // kdialog's menu prints the tag.
             ran.Clear();

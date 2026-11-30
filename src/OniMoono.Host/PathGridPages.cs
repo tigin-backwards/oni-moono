@@ -25,7 +25,7 @@ namespace OniMoono.Host
     /// Flat mode (decided once, at the first PathGrid: Decide) is the same rewritten code with
     /// one page, the game's array itself, which `Cells` then holds: an access the rewrite did not
     /// see reads and writes the same elements. The page size is a constant of the session
-    /// (PageMode, read only once decided, so the optimised code folds it).
+    /// (PageMode, read only once decided, so the optimized code folds it).
     ///
     /// Threads. AsyncPathProber's worker writes the grid it took from the pool while the main
     /// thread reads the navigators' grids, as in the game; nothing locks. A page is published with

@@ -567,7 +567,7 @@ namespace OniMoono.Engine.Particles
                     break;
                 case ShapeKind.Sphere:
                 {
-                    // Outward from the centre, uniform over the shell's volume (thickness 1 fills the
+                    // Outward from the center, uniform over the shell's volume (thickness 1 fills the
                     // sphere, 0 emits from its surface); the arc sweeps around Z as the circle's does.
                     float z = 2f * R(Salt.ShapeA) - 1f;
                     float angle = R(Salt.ShapeC) * s.Arc * Mathf.Deg2Rad;

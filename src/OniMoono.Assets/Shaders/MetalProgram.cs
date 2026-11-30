@@ -5,7 +5,7 @@ using System.Text;
 namespace OniMoono.Assets.Shaders
 {
     /// A vertex input of a Metal vertex program: the mesh channel (ShaderChannel: 0 position,
-    /// 1 normal, 2 tangent, 3 colour, 4 + n texcoord n) feeding `[[ attribute(Attribute) ]]`.
+    /// 1 normal, 2 tangent, 3 color, 4 + n texcoord n) feeding `[[ attribute(Attribute) ]]`.
     public readonly record struct MetalVertexInput(int Channel, int Attribute);
 
     /// One Metal program entry (platform 14): a single stage, as MSL source. Its layout, inferred

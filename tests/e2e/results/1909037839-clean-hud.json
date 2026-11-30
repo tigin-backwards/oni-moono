@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "options set the vignette to 25 %, the alert vignettes to 20 %, the watermark off and small management buttons; colours and watermark read back, the button row dumped and shot",
+ "note": "options set the vignette to 25 %, the alert vignettes to 20 %, the watermark off and small management buttons; colors and watermark read back, the button row dumped and shot",
  "updated": "2026-10-23",
  "commit": "4d36e91",
  "mod_dlls": {

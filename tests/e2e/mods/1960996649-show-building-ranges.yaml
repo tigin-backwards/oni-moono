@@ -2,7 +2,7 @@
 #
 # What it does: a building that takes in gas or liquid around it (an ElementConsumer: algae
 # terrarium, scrubbers, pumps) shows the cells it draws from when it is selected or on the
-# build cursor: a coloured overlay, drawn after the frame by a renderer on the overlay camera
+# build cursor: a colored overlay, drawn after the frame by a renderer on the overlay camera
 # (GL quads in OnPostRender with the game's range shader), stopped at solid cells.
 # How a player reaches it: select such a building (built or a blueprint), or pick it to build.
 # What changes: the range drawn over the world.

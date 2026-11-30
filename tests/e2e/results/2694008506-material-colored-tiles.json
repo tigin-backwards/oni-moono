@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "with Tiles and Doors on, early-base's door is tinted its sandstone's colour, again after an overlay is opened and closed; a world shot of the base",
+ "note": "with Tiles and Doors on, early-base's door is tinted its sandstone's color, again after an overlay is opened and closed; a world shot of the base",
  "updated": "2026-10-24",
  "commit": "488e319",
  "mod_dlls": {

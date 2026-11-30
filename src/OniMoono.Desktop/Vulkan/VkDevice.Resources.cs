@@ -83,7 +83,7 @@ namespace OniMoono.Desktop.Vulkan
             foreach (var (name, r, g, b, a) in DefaultTextures.Colors) MakeDefault(name, r, g, b, a);
         }
 
-        /// A 1x1 texture of a colour for each sampler kind (as GlDevice's defaults).
+        /// A 1x1 texture of a color for each sampler kind (as GlDevice's defaults).
         void MakeDefault(string name, byte r, byte g, byte b, byte a)
         {
             var cb = frames.Uploads;
@@ -208,7 +208,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// New render surfaces start cleared, as Unity's (and GlTextures.ClearNewSurfaces):
-        /// colour (0, 0, 0, 0), depth at the far plane, stencil 0.
+        /// color (0, 0, 0, 0), depth at the far plane, stencil 0.
         void ClearColor(CommandBuffer cb, VkImageResource image)
         {
             image.ForTransferWrite(cb);
@@ -272,7 +272,7 @@ namespace OniMoono.Desktop.Vulkan
             // The storage this burst replaced (a mipmap limit's change uploads every loaded
             // texture again) is freed now rather than at the frame's end, so the textures made
             // next take its place in VMA's blocks. Made while the old was still held, they took
-            // new blocks, and the old storage's surviving neighbours kept the old ones: 2 GB more
+            // new blocks, and the old storage's surviving neighbors kept the old ones: 2 GB more
             // video memory and commit than the original at the menu with Low Res Textures on
             // (#114).
             frames.ReleaseStorage();

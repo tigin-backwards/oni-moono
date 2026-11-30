@@ -66,9 +66,9 @@ namespace OniMoono.Desktop.Vulkan
     }
 
     /// The device thread's frames in flight (two): each has its command buffers, a fence
-    /// signalled when the GPU has executed it, a host-visible stream for the frame's transient
+    /// signaled when the GPU has executed it, a host-visible stream for the frame's transient
     /// data (uniform blocks, staging copies, immediate geometry), descriptor pools, and the
-    /// resources released while it was recorded, destroyed once its fence has signalled. A frame
+    /// resources released while it was recorded, destroyed once its fence has signaled. A frame
     /// is recorded in batches: the work recorded since the last submission, submitted when the
     /// main thread needs a result (a readback) or at present. Each batch has two command
     /// buffers, submitted in order: uploads into resources the batch has not used yet (fresh

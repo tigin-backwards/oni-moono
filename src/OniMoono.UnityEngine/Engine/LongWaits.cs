@@ -29,7 +29,7 @@ namespace OniMoono.Engine
     /// waits for, thread, since when), and the tags of the waits going on are what the quit
     /// deadline's thread dump prints (Current). A wait still going after 10 s is logged, and
     /// again each minute, as one [engine] line; one that was logged logs its end too. A hang in
-    /// a GPU wait (a fence on WSL's /dev/dxg that never signalled) once left no word of where.
+    /// a GPU wait (a fence on WSL's /dev/dxg that never signaled) once left no word of where.
     internal static class LongWaits
     {
         public const double FirstReport = 10;

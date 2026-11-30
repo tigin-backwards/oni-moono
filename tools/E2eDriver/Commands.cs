@@ -230,7 +230,7 @@ namespace E2eDriver
             throw new DriverError("cell is N or [x, y]");
         }
 
-        /// The world position of {cell} (its centre) or {pos: [x, y(, z)]}.
+        /// The world position of {cell} (its center) or {pos: [x, y(, z)]}.
         static Vector3 WorldPos(JObject a)
         {
             if (a["pos"] is JArray p && p.Count >= 2) return new Vector3((float)p[0], (float)p[1], p.Count > 2 ? (float)p[2] : 0f);

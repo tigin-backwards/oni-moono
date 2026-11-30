@@ -8,7 +8,7 @@
 # constructor, run by KPrefabID's Awake (OnPrefabInit, CreateSMIS) as the save's objects
 # activate, logs "PlantBranch.SetOccupyGridSpace already occupied by SpaceTree" and destroys the
 # branch: StateMachineController drops its state machines, and Destroy waits for the next
-# destruction point. In Unity a behaviour whose Awake destroys its object is not enabled after
+# destruction point. In Unity a behavior whose Awake destroys its object is not enabled after
 # it and never starts; ours enabled it, so KPrefabID started, StartSMIS found the SpaceTreeBranch
 # machine created after the drop, and it ran without its PlantBranch. Both players now drop the
 # branch at load and count the same branches and trees: no SpaceTreeBranch exception (a log

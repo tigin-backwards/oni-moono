@@ -1,11 +1,11 @@
-// hdrtoggle: each active display's advanced colour (HDR) state, and switching it, through the
+// hdrtoggle: each active display's advanced color (HDR) state, and switching it, through the
 // display configuration API (wingdi.h): QueryDisplayConfig, DisplayConfigGetDeviceInfo with
 // DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO and _GET_SOURCE_NAME, and
 // DisplayConfigSetDeviceInfo with DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE (and _GET_ADVANCED_COLOR_INFO_2). No registry,
 // no settings app. A test tool of the HDR check (README.md), not part of the product.
 //   hdrtoggle list                       one line per display: GDI name, supported, enabled
 //   hdrtoggle set \\.\DISPLAY1 on|off    switch HDR (SET_HDR_STATE, Windows 11 24H2); exit 0 when
-//                                        the active colour mode read back is the one asked for
+//                                        the active color mode read back is the one asked for
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -38,10 +38,10 @@ static void SourceName(const DISPLAYCONFIG_PATH_INFO *p, wchar_t name[CCHDEVICEN
     if (DisplayConfigGetDeviceInfo(&s.header) == ERROR_SUCCESS) wcsncpy(name, s.viewGdiDeviceName, CCHDEVICENAME);
 }
 
-// Windows 11 24H2's view (SDK 10.0.26100): which advanced colour mode is active (SDR, wide colour,
-// HDR) and whether HDR itself is supported, apart from wide colour; DISPLAYCONFIG_SET_HDR_STATE
-// switches HDR alone. The older info's advancedColorEnabled is also set for wide colour (automatic
-// colour management) on an SDR panel, which is what j0009165 switched on.
+// Windows 11 24H2's view (SDK 10.0.26100): which advanced color mode is active (SDR, wide color,
+// HDR) and whether HDR itself is supported, apart from wide color; DISPLAYCONFIG_SET_HDR_STATE
+// switches HDR alone. The older info's advancedColorEnabled is also set for wide color (automatic
+// color management) on an SDR panel, which is what j0009165 switched on.
 static LONG ColorInfo2(const DISPLAYCONFIG_PATH_INFO *p, DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 *c)
 {
     memset(c, 0, sizeof *c);
@@ -97,7 +97,7 @@ int wmain(int argc, wchar_t **argv)
         if (_wcsicmp(name, argv[2]) != 0) continue;
         found = 1;
         if (r != ERROR_SUCCESS || !c.advancedColorSupported) { wprintf(L"%ls does not support advanced colour\n", name); rc = 3; continue; }
-        // HDR itself (SET_HDR_STATE), not wide colour: only on a display that supports HDR.
+        // HDR itself (SET_HDR_STATE), not wide color: only on a display that supports HDR.
         DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 c2;
         if (ColorInfo2(&paths[i], &c2) != ERROR_SUCCESS || !c2.highDynamicRangeSupported) { wprintf(L"%ls does not support HDR\n", name); rc = 3; continue; }
         DISPLAYCONFIG_SET_HDR_STATE s = {0};

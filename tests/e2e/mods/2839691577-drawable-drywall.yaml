@@ -3,14 +3,14 @@
 # What it does: adds the Drawable Drywall (DrawableWall, a copy of the game's Drywall with its
 # own nine-part anim, Utilities menu, researched with Hazard Protection). Its side screen
 # (PLib, "Drawable Wall") shows a 3x3 grid of the wall's parts and a 7x16 palette: a part
-# clicked, then a colour, tints that symbol of the wall's anim; the colours are saved and
+# clicked, then a color, tints that symbol of the wall's anim; the colors are saved and
 # copied with Copy Settings.
 # How a player reaches it: the Utilities menu, then the built wall's side screen.
-# What changes: drywall in any colours.
+# What changes: drywall in any colors.
 #
 # Hazard Protection is researched in setup and a wall built in the corridor west of the
-# printing pod. Selected, its side screen shows the grid; the centre part is clicked, then a
-# palette colour, and the wall's centre colour follows.
+# printing pod. Selected, its side screen shows the grid; the center part is clicked, then a
+# palette color, and the wall's center color follows.
 from: early-base
 mods: [2839691577]
 setup:

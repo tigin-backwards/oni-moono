@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the rations meter shows the wall clock in the mod's colours after the calories, before and after a run (matched as a pattern; not dumped, as its width follows the clock)",
+ "note": "the rations meter shows the wall clock in the mod's colors after the calories, before and after a run (matched as a pattern; not dumped, as its width follows the clock)",
  "updated": "2026-10-23",
  "commit": "e5eccc5",
  "mod_dlls": {

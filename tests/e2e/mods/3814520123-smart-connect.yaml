@@ -2,7 +2,7 @@
 #
 # What it does: connecting a new pipe, rail or wire to an existing line no longer rebuilds the
 # existing line's end in the new material or type (a patch on BaseUtilityBuildTool.BuildPath);
-# dragging along a line still replaces it. Options: a coloured preview of kept and rebuilt tiles
+# dragging along a line still replaces it. Options: a colored preview of kept and rebuilt tiles
 # while dragging, and protection of other pipe and wire types.
 # How a player reaches it: the wire, pipe or rail tools, dragging onto an existing line.
 # What changes: lines extended without replacing their ends.

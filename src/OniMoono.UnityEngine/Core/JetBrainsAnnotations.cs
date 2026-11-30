@@ -1,6 +1,6 @@
 // The members of the JetBrains code annotations Unity's core module carries (shapes generated in
 // Generated/UnityEngine.CoreModule/JetBrains.Annotations.cs); mods built against it reference
-// them. They describe code for analysers and do nothing at run time.
+// them. They describe code for analyzers and do nothing at run time.
 namespace JetBrains.Annotations
 {
     public sealed partial class PublicAPIAttribute

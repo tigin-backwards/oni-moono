@@ -570,7 +570,7 @@ namespace OniMoono.Engine.Particles
         /// turned by the particle's rotation (Quaternion.Euler of its 3D rotation; its z rotation
         /// alone without 3D rotation) and then by the alignment's (View: the camera's, Local: the
         /// emitter's, World: none), and placed at the particle. Normals and tangents turn with it
-        /// (tangents keep w); a particle flipped on x mirrors the mesh's x. Colours are the mesh's
+        /// (tangents keep w); a particle flipped on x mirrors the mesh's x. Colors are the mesh's
         /// times the particle's, or the particle's; UV is the mesh's uv, UV2 its second; channels
         /// the mesh lacks read 0. A texture sheet maps UV into the frame's tile and UV2 into the
         /// next frame's (j0010438).
@@ -585,7 +585,7 @@ namespace OniMoono.Engine.Particles
             var positions = mesh.Positions;
             var normals = mesh.Normals;
             var tangents = mesh.Tangents;
-            // Colours given as bytes are read as bytes: reading Colors would keep a float copy
+            // Colors given as bytes are read as bytes: reading Colors would keep a float copy
             // on the mesh.
             var bytes = mesh.Colors32;
             var colors = bytes == null ? mesh.Colors : null;
@@ -729,7 +729,7 @@ namespace OniMoono.Engine.Particles
                 Ribbons.Clear();
             }
 
-            /// Colours are given quantized to bytes (Color)(Color32), and uploaded as the bytes
+            /// Colors are given quantized to bytes (Color)(Color32), and uploaded as the bytes
             /// they convert back to, as the device converted them before. With custom streams a
             /// vertex (a trail's) gets its uv in the UV stream and 0 in the others.
             public void Add(Vector3 position, Vector3 normal, Color color, Vector2 uv)

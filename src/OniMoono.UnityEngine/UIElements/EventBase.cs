@@ -37,7 +37,7 @@ namespace UnityEngine.UIElements
         /// The type's id; EventBase&lt;T&gt; gives each event type its own. -1 for the base.
         public virtual long eventTypeId => -1;
 
-        /// A fresh id each time the event is initialised, from one increasing counter.
+        /// A fresh id each time the event is initialized, from one increasing counter.
         internal ulong InstanceSerial { get; private set; }
 
         /// The InstanceSerial of the event that caused this one, or 0.

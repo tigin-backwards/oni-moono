@@ -1,7 +1,7 @@
 # Duplicant Status Bar - All DLC Status HUD (3682732647), classes S, O, V.
 #
 # What it does: a bar at the top of the screen with a card per Duplicant of the active world:
-# its portrait (drawn from its animation, with expressions), its name, a border coloured by
+# its portrait (drawn from its animation, with expressions), its name, a border colored by
 # stress, and alert effects (suffocating, low health, scalding, starving, stuck, idle, ...).
 # Hovering a card shows a tooltip of its status; clicking it selects that Duplicant and moves
 # the camera to it. The header has a sort and filter popup, a grip to drag the bar, and a

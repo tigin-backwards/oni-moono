@@ -197,7 +197,7 @@ namespace OniMoono.Engine.Text
             generator.Populate(Text, settings);
             // The generator places lines in a zero-size rect; move the block so its anchor point
             // (horizontal from Anchor, which may differ from the line alignment) is the origin.
-            // rectExtents holds the block's size (its x and y read 0); the generator centred the
+            // rectExtents holds the block's size (its x and y read 0); the generator centered the
             // block on the origin by the pivot (0.5, 0.5).
             var extents = generator.rectExtents;
             int anchor = (int)Anchor;

@@ -191,9 +191,9 @@ namespace SemanticsProbe
                     foreach (bool wrap in new[] { false, true })
                         foreach (var text in new[] { "1915", "ab\ncd", "abc def ghi jkl mno" })
                             cases.Add(new Cfg { Name = "line " + line + " limit=" + limit + (wrap ? " wrap" : "") + " \"" + Esc(text) + "\"", Line = line, Limit = limit, Wrap = wrap, Text = text });
-            // The viewport's part: anchored to the field's centre at a fixed size (its offsets and
+            // The viewport's part: anchored to the field's center at a fixed size (its offsets and
             // the difference of the rects then differ), anchored to part of the field, moved off
-            // centre, larger than the field, with RectMask2D padding, and not assigned.
+            // center, larger than the field, with RectMask2D padding, and not assigned.
             foreach (var size in new[] { new Vector2(64, 24), new Vector2(200, 100) })
             {
                 string z = " " + R(size.x) + "x" + R(size.y);

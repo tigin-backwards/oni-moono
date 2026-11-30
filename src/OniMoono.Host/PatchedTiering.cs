@@ -10,7 +10,7 @@ using OniMoono.Engine;
 namespace OniMoono.Host
 {
     /// Keeps a method Harmony patches before its first compile off tiered compilation, so it is
-    /// compiled once, optimised, and never again (issue #127; docs/research/detours-across-tier-up.md).
+    /// compiled once, optimized, and never again (issue #127; docs/research/detours-across-tier-up.md).
     ///
     /// MonoMod detours a patched method by writing a jump into its code. Each time tiered
     /// compilation recompiles the method, MonoMod writes the jump again into the new code
@@ -64,7 +64,7 @@ namespace OniMoono.Host
         internal static bool Available { get; private set; }
 
         /// Patched methods kept off tier-up; patched methods compiled before their patch, which keep
-        /// tiering; patched methods not tiered anyway (stubs, generic code, optimised or debug code).
+        /// tiering; patched methods not tiered anyway (stubs, generic code, optimized or debug code).
         internal static int kept, compiledFirst, notTiered;
 
         public static void Install()

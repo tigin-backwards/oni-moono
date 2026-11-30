@@ -44,7 +44,7 @@ namespace OniMoono.Host
         /// What makes the session flat: a mod's access to the arrays other than a lock.
         internal static readonly List<string> Problems = new();
 
-        /// The assemblies analysed, by simple name (the mode decision checks every loaded
+        /// The assemblies analyzed, by simple name (the mode decision checks every loaded
         /// assembly that names the fields is among them).
         internal static readonly HashSet<string> Analysed = new(StringComparer.Ordinal);
 

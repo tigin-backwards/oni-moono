@@ -16,7 +16,7 @@ steps:
   - expect_state:
       "Research.Instance.GetResearchQueue().Count": 0
       # Where the tree opened, recorded for comparison. The clicks below go to each panel's
-      # centre, clear of the screen's top shadow wherever the tree opens.
+      # center, clear of the screen's top shadow wherever the tree opens.
       "ui:**/ScrollRectRoot/ScrollContent::GetComponent<RectTransform>.anchoredPosition": {save_as: view}
       "ui:**/ScrollRectRoot/ScrollContent::transform.localScale": {save_as: zoom}
   # Shift+click: Agriculture with its two prerequisites, then Animal Control behind them.

@@ -1,10 +1,10 @@
 # MaterialColor (1739635014), classes S, K, V.
 #
-# What it does: buildings and built tiles are tinted with the colour of the material they are
-# made of (from a JSON of element colours; filters and factors in its config); an overlay
+# What it does: buildings and built tiles are tinted with the color of the material they are
+# made of (from a JSON of element colors; filters and factors in its config); an overlay
 # button ("Toggle MaterialColor", also on a key) switches the tinting off and on.
 # How a player reaches it: the overlay buttons in the top right.
-# What changes: the colours buildings are drawn with.
+# What changes: the colors buildings are drawn with.
 #
 # early-base's manual generator, of copper ore, is tinted copper; the overlay button switches
 # the tinting off, and the generator's tint goes back.

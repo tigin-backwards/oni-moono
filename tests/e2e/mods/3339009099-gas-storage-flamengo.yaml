@@ -1,6 +1,6 @@
 # Gas Storage of Flamengo Team (3339009099), class B.
 #
-# What it does: adds a gas reservoir in Flamengo's colours (GasStorageTeamFla), researched with Improved
+# What it does: adds a gas reservoir in Flamengo's colors (GasStorageTeamFla), researched with Improved
 # Oxygen (the Oxygen menu): metal, a gas input and output, 1000 kg of gas (the game's Gas
 # Reservoir holds 150 kg); a postfix on BuildingComplete.OnSpawn swaps its anim for the
 # team's.

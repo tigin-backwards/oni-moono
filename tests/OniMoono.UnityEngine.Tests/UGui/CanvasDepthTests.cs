@@ -149,7 +149,7 @@ namespace OniMoono.Tests.UGui
         const string Numbered = "A=0 B=1 B2child=2 C=3 D=4 E=-1 F1=5 G1=6 H1=7 H2=8 I=9 J1=10/0 K1=0 K2=1 P=11 Q=12 Q1=13 R=15 S1=16 S2=17 Z=18";
 
         /// Every renderer on an active object is numbered: without a Graphic, a disabled Graphic,
-        /// alpha 0 by colour or through a group (blocking raycasts or not), culled by a
+        /// alpha 0 by color or through a group (blocking raycasts or not), culled by a
         /// RectMask2D, off-screen, zero-size. A Mask takes one more number after its subtree
         /// (Q1=13, R=15). A nested canvas continues its parent's numbers, its relativeDepth from
         /// 0; an override-sorting canvas numbers its own from 0.

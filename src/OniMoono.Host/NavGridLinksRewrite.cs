@@ -776,7 +776,7 @@ namespace OniMoono.Host
                     return;
                 }
             }
-            // The rest by their stack behaviour: none of them may take a link array or element.
+            // The rest by their stack behavior: none of them may take a link array or element.
             int pops = op.StackBehaviourPop switch
             {
                 Cil.StackBehaviour.Pop0 => 0,
@@ -786,7 +786,7 @@ namespace OniMoono.Host
                 Cil.StackBehaviour.Popi_popi_popi or Cil.StackBehaviour.Popref_popi_popi or Cil.StackBehaviour.Popref_popi_popi8
                     or Cil.StackBehaviour.Popref_popi_popr4 or Cil.StackBehaviour.Popref_popi_popr8 or Cil.StackBehaviour.Popref_popi_popref => 3,
                 Cil.StackBehaviour.PopAll => stack.Count,
-                _ => throw new NotSupportedException($"stack behaviour of {op}"),
+                _ => throw new NotSupportedException($"stack behavior of {op}"),
             };
             for (int k = 0; k < pops; k++) Plain(Pop(stack), $"taken by {op.Name}");
             switch (op.StackBehaviourPush)
@@ -802,7 +802,7 @@ namespace OniMoono.Host
                     stack.Add(Slot.Other);
                     break;
                 default:
-                    throw new NotSupportedException($"stack behaviour of {op}");
+                    throw new NotSupportedException($"stack behavior of {op}");
             }
         }
 

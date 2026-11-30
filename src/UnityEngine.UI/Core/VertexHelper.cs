@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace UnityEngine.UI
 {
-    /// Builds a UI mesh vertex by vertex: positions, colours, four texture coordinate sets,
+    /// Builds a UI mesh vertex by vertex: positions, colors, four texture coordinate sets,
     /// normals and tangents, and triangle indices.
     public partial class VertexHelper
     {

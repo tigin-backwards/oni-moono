@@ -4,7 +4,7 @@
 # MaterialSelector lists every discovered element of the recipe's kind and shows the world
 # inventory's amount of it, and WorldInventory counts only fetchable items (FetchableMonitor
 # adds an item when it becomes reachable and removes it when it no longer is): an element whose
-# items are all out of reach stays listed, greyed with 0. Setup digs a one-cell pocket in the
+# items are all out of reach stays listed, grayed with 0. Setup digs a one-cell pocket in the
 # rock under the base and drops 500 kg of cuprite in it, beside the 1595 kg the base dug. Both
 # players count 1595 kg in the inventory and in the wire's material list.
 from: early-base

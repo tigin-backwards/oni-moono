@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace OniMoono.Engine.IMGUI
 {
-    /// The control IDs of one container (a behaviour's OnGUI, or one window's function), kept
+    /// The control IDs of one container (a behavior's OnGUI, or one window's function), kept
     /// across events so that the same control gets the same ID each time.
     ///
     /// Each pass walks the list from the start: a call whose hint matches the entry at the
@@ -97,7 +97,7 @@ namespace OniMoono.Engine.IMGUI
             return 0;
         }
 
-        /// The container is gone (its behaviour or window): its IDs no longer route anywhere.
+        /// The container is gone (its behavior or window): its IDs no longer route anywhere.
         public void Release()
         {
             foreach (var (_, id) in entries) owners.Remove(id);

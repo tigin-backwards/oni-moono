@@ -185,7 +185,7 @@ namespace OniMoono.Engine.IMGUI
         }
 
         /// A value dragged with a thumb between `start` and `end` (either order). Clicking the
-        /// track jumps the thumb's centre to the mouse. `size` is the part of the range the
+        /// track jumps the thumb's center to the mouse. `size` is the part of the range the
         /// thumb covers (0 for a slider).
         public static float Slider(Rect position, float value, float size, float start, float end, GUIStyle slider, GUIStyle thumb, bool horizontal, int id)
         {

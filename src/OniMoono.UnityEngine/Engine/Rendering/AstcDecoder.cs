@@ -9,7 +9,7 @@ namespace OniMoono.Engine.Rendering
     ///
     /// LDR formats use the LDR profile: channels are the top 8 bits of the 16-bit interpolation,
     /// as in decoding to an 8-bit format, and blocks it cannot decode (reserved encodings, HDR
-    /// endpoint modes or HDR constant colours) read as the error colour, magenta. HDR formats use
+    /// endpoint modes or HDR constant colors) read as the error color, magenta. HDR formats use
     /// the HDR profile: channels are half floats, from logarithmic (LNS) values for HDR endpoints
     /// and from 16-bit unsigned normalized values for LDR ones; errors read as NaN.
     internal static class AstcDecoder
@@ -52,7 +52,7 @@ namespace OniMoono.Engine.Rendering
             var b = new Block(data);
             int mode = b.Bits(0, 11);
 
-            // Void-extent block: one constant colour, half floats when flagged HDR.
+            // Void-extent block: one constant color, half floats when flagged HDR.
             if ((mode & 0x1FF) == 0x1FC)
             {
                 if (b.Bits(10, 2) != 3) return null; // reserved bits not set
@@ -535,7 +535,7 @@ namespace OniMoono.Engine.Rendering
             SetHdr(e0, red - scale, green - scale, blue - scale, 0x7800);
         }
 
-        /// HDR RGB direct (mode 11, and the colour of modes 14 and 15).
+        /// HDR RGB direct (mode 11, and the color of modes 14 and 15).
         static void Rgb(Span<int> v, Span<int> e0, Span<int> e1)
         {
             int modeval = ((v[1] & 0x80) >> 7) | (((v[2] & 0x80) >> 7) << 1) | (((v[3] & 0x80) >> 7) << 2);

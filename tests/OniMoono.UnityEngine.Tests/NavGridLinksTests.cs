@@ -433,7 +433,7 @@ namespace OniMoono.Tests
                 }
                 Assert.Equal(new NavLinkCommits(Empty: 96, InPlace: 48, Moved: 1, Wrong: 0, First: null), store.Commits);
                 Assert.Equal(bytes, store.Size().Bytes);
-                // Never written, then emptied: still no block; its neighbours untouched.
+                // Never written, then emptied: still no block; its neighbors untouched.
                 CreateLinks(handle, 8, max, []);
                 Assert.Empty(Bounded(handle, 8, max, walk: true, ref cursor));
                 Assert.Equal(1 + 49 % 8, Bounded(handle, 7, max, walk: true, ref cursor).Count);

@@ -83,8 +83,8 @@ namespace SemanticsProbe
             foreach (var text in Texts)
             {
                 string label = tag + " \"" + text + "\"";
-                // 1. Alone, in a fixed 400-wide rect: centred (its left edge at -200), at pivot 0
-                //    (the edge at 0) and at pivot 0.37 (-148), labelled "@0" and "@0.37".
+                // 1. Alone, in a fixed 400-wide rect: centered (its left edge at -200), at pivot 0
+                //    (the edge at 0) and at pivot 0.37 (-148), labeled "@0" and "@0.37".
                 foreach (float px in new[] { 0.5f, 0f, 0.37f })
                 {
                     label = tag + (px == 0.5f ? "" : "@" + R(px)) + " \"" + text + "\"";

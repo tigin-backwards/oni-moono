@@ -1,11 +1,11 @@
 # R5 (docs/research/u60-qa-spec.md): the world camera's render targets.
 #
 # U60's MultipleRenderTargetProxy reuses its copies when the size, format and depth match, and
-# destroys the third target and its copy when the coloured overlay buffer goes off (all of them
-# with the camera). Camera.SetTargetBuffers then switches between two and three colour buffers,
+# destroys the third target and its copy when the colored overlay buffer goes off (all of them
+# with the camera). Camera.SetTargetBuffers then switches between two and three color buffers,
 # and a render texture is destroyed while bound.
 #
-# From early-base: the Temperature overlay (it draws into the coloured buffer)
+# From early-base: the Temperature overlay (it draws into the colored buffer)
 # toggled on and off ten times by its key, a world shot with it on and one with it off; then the
 # colony is loaded again through the pause menu's Load screen (the camera and its targets made
 # anew) and shot again. The window's resize is the qa resize scenario's.

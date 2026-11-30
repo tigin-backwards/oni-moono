@@ -293,7 +293,7 @@ static class D3d11Survey
         }
     }
 
-    /// The mesh channel (Unity's VertexAttribute order: position, normal, tangent, colour,
+    /// The mesh channel (Unity's VertexAttribute order: position, normal, tangent, color,
     /// texcoord 0–7) an input semantic carries; -1 for any other semantic or index.
     static int ChannelOf(string semantic, uint index) => (semantic.ToUpperInvariant(), index) switch
     {

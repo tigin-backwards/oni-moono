@@ -5,17 +5,17 @@ using OniMoono.Tweaks;
 
 namespace OniMoono.GameTweaks
 {
-    /// Game tweak `off-screen-conveyors` (changes behaviour, see below). Every frame
-    /// SolidConduitFlow.RenderEveryTick moves every item travelling on a conveyor rail a step along
+    /// Game tweak `off-screen-conveyors` (changes behavior, see below). Every frame
+    /// SolidConduitFlow.RenderEveryTick moves every item traveling on a conveyor rail a step along
     /// it (a late-game colony: about 950 items a frame, 85% of them off screen), and each move
     /// marks the item for the cell-change monitor and its animation for an update.
     ///
     /// This makes the same moves, in the same order, for items whose rail section (the chunk of
     /// their cell or the cell they come from) is on screen, and skips them for the rest. An item
-    /// skipped while moving is placed at its cell's centre once it stops (where a finished move
+    /// skipped while moving is placed at its cell's center once it stops (where a finished move
     /// leaves it); one that comes on screen moves from there on as before.
     ///
-    /// What changes: while off screen, a travelling item's transform (and with it the cell the game
+    /// What changes: while off screen, a traveling item's transform (and with it the cell the game
     /// files it under for partitioner lookups, decor and radiation) lags behind its place in the
     /// conveyor's flow until it stops or comes on screen. The flow itself — what is carried where,
     /// and when it arrives — is the conveyor grid's and is not affected.
@@ -50,7 +50,7 @@ namespace OniMoono.GameTweaks
             if (pickupable == null) return;
             // Where the game's last move put it: an item is drawn by the conduit it came from, whose
             // last flow points into this cell, between that conduit's cell and this one (as in
-            // RenderEveryTick); an item that did not move this step rests at the cell's centre.
+            // RenderEveryTick); an item that did not move this step rests at the cell's center.
             Vector3 at = Grid.CellToPosCCC(cell_idx, Grid.SceneLayer.SolidConduitContents);
             foreach (int source in new[] { Grid.CellAbove(cell_idx), Grid.CellBelow(cell_idx), Grid.CellLeft(cell_idx), Grid.CellRight(cell_idx) })
             {
@@ -104,7 +104,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// An item in `cell` (at rest, or leaving the rail) that was skipped while moving goes to the
-        /// cell's centre.
+        /// cell's center.
         static void PlaceIfSkipped(SolidConduitFlow flow, int cell)
         {
             var contents = flow.GetContents(cell);

@@ -2,7 +2,7 @@
 #
 # What it does: every loose item (debris, ore) gets a Forbid Item button in its user menu.
 # A forbidden item carries the Forbidden tag and an "Item Forbidden" status, its sweep order is
-# cancelled, and no Duplicant or Auto-Sweeper picks it up (patches on ChoreConsumer.CanReach,
+# canceled, and no Duplicant or Auto-Sweeper picks it up (patches on ChoreConsumer.CanReach,
 # FetchableMonitor.IsFetchable and Pickupable.CouldBePickedUp*) until Reclaim Item takes the
 # tag off again. Auto-Sweepers get an "Allow Forbidden Items" toggle.
 # How a player reaches it: select the item; its user menu, Forbid Item / Reclaim Item.

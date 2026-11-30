@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "liquid and gas port colours are swapped (state); plumbing overlay world shot of an Electrolyzer",
+ "note": "liquid and gas port colors are swapped (state); plumbing overlay world shot of an Electrolyzer",
  "updated": "2026-10-27",
  "commit": "d52da26d",
  "mod_dlls": {

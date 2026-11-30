@@ -2,7 +2,7 @@
 #
 # What it does: adds gas and liquid reservoirs with three input and three output pipe ports
 # (horizontal 5x3 and vertical versions, Base menu, researched with Ventilation and Liquid
-# Tuning), tinted, with a storage sensor logic output; sizes, costs, capacities and colours come
+# Tuning), tinted, with a storage sensor logic output; sizes, costs, capacities and colors come
 # from its HighFlowStorageConfig.json. The older single-version buildings stay, deprecated, for
 # old saves. The extra ports are drawn in the pipe overlays.
 # How a player reaches it: the build menu (Base), after the research.

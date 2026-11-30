@@ -58,7 +58,7 @@ namespace UnityEngine.Playables
             }
         }
 
-        /// The behaviour type for script playables, otherwise the playable's struct type; null for
+        /// The behavior type for script playables, otherwise the playable's struct type; null for
         /// an invalid handle.
         internal Type GetPlayableType() => PlayableGraphState.Resolve(this)?.PlayableType;
 

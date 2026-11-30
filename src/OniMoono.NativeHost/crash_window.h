@@ -78,7 +78,7 @@ extern const char *const cw_blocked_url;
  * start. */
 int cw_blocked_file(const char *error, char *file, size_t most);
 
-/* Colours as Direct2D has them: 0 to 1 per channel. */
+/* Colors as Direct2D has them: 0 to 1 per channel. */
 typedef struct { float r, g, b, a; } cw_color;
 cw_color cw_rgb(uint32_t v, float a);
 cw_color cw_mix(cw_color a, cw_color b, float t);
@@ -129,7 +129,7 @@ typedef struct
 {
     void *context;
     /* A text in `font` (CW_F_*), wrapped to `width` (unless !wrap) in lines `line_height` px
-     * apart, the font's ascent and descent centred in each, as CSS lays out line-height. */
+     * apart, the font's ascent and descent centered in each, as CSS lays out line-height. */
     cw_text *(*make_text)(void *context, const char *text, int font, float width, float line_height, int wrap);
     void (*set_spacing)(void *context, cw_text *t, float spacing);    /* letter-spacing, px */
     void (*set_align)(void *context, cw_text *t, int align);
@@ -139,7 +139,7 @@ typedef struct
     void (*set_offset)(void *context, float y);
     void (*fill)(void *context, cw_box b, cw_color c);
     void (*fill_round)(void *context, cw_box b, float radius, cw_color c);
-    /* Direct2D's DrawRoundedRectangle: a line `width` wide centred on the rounded box's edge;
+    /* Direct2D's DrawRoundedRectangle: a line `width` wide centered on the rounded box's edge;
      * `dashed`: 4 on, 3 off, times the width. */
     void (*stroke_round)(void *context, cw_box b, float radius, float width, cw_color c, int dashed);
     void (*draw_text)(void *context, cw_text *t, float x, float y, cw_color c);
@@ -149,7 +149,7 @@ typedef struct
     void (*mark)(void *context, float x, float y, float k, cw_color c);
     /* The application's icon, size x size px at x, y (the PNG's title bar). */
     void (*icon)(void *context, float x, float y, int size);
-    /* The window's picture (a sad Gassy Moo), fitted into the box and centred; null: none. */
+    /* The window's picture (a sad Gassy Moo), fitted into the box and centered; null: none. */
     void (*picture)(void *context, cw_box b);
 } cw_canvas;
 
@@ -281,7 +281,7 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset);
 extern void (*cw_overlay)(int part, cw_box b);
 /* The title bar a window manager draws, for the PNG: the icon, the title, the close glyph. */
 void cw_draw_caption(const cw_canvas *c, float height);
-/* The keyboard focus: 2 DIPs in the ink colour, 2 DIPs out from the control. */
+/* The keyboard focus: 2 DIPs in the ink color, 2 DIPs out from the control. */
 void cw_focus_ring(const cw_canvas *c, cw_box b, float radius);
 
 /* ---- the zip and the issue ------------------------------------------------------------------- */

@@ -739,7 +739,7 @@ namespace OniMoono.Engine.Rendering
         (Sprite Sprite, Color Color, bool FlipX, bool FlipY, SpriteDrawKind Mode, Vector2 Size, SpriteRenderData Render) geometryKey;
 
         /// The drawn geometry: the sprite's mesh (Simple) or a 9-slice grid of `Size` (Sliced),
-        /// with flips applied to positions and the colour in vertex colours.
+        /// with flips applied to positions and the color in vertex colors.
         public MeshNative GeometryMesh(SpriteNative s)
         {
             var key = (Sprite, Color, FlipX, FlipY, DrawMode, Size, s.Render);
@@ -781,7 +781,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         /// 4×4 vertices: borders keep their size in units (scaled down when Size is smaller than
-        /// both borders), the centre stretches.
+        /// both borders), the center stretches.
         void SlicedGrid(SpriteNative s, out Vector2[] positions, out Vector2[] uvs, out int[] triangles)
         {
             float ppu = s.PixelsPerUnit;
@@ -890,7 +890,7 @@ namespace OniMoono.Engine.Rendering
             Intensity = l.Intensity;
         }
 
-        /// Light (class 108): colour and intensity (the game reads only the colour).
+        /// Light (class 108): color and intensity (the game reads only the color).
         public override void Bind(Fields f, IReferenceResolver resolver)
         {
             Serialized = null;

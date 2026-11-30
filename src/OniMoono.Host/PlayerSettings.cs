@@ -247,7 +247,7 @@ namespace OniMoono.Host
         public static bool DefaultOn(string name, IReadOnlyCollection<string> offByDefault) => !offByDefault.Contains(name);
 
         /// A tweak as the command line's `--game-tweak` values have it: on when named, or by `all`,
-        /// or by `exact` unless it changes behaviour; `-NAME` leaves it out of `all` or `exact`;
+        /// or by `exact` unless it changes behavior; `-NAME` leaves it out of `all` or `exact`;
         /// `none` turns on nothing (alone, it asks for the game without tweaks).
         public static bool OnByCommandLine(IReadOnlyCollection<string> values, string name, IReadOnlyCollection<string> changing)
             => !values.Contains("-" + name) && (values.Contains(name) || values.Contains("all") || values.Contains("exact") && !changing.Contains(name));

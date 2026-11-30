@@ -38,7 +38,7 @@ namespace OniMoono.Engine.Rendering
         public static readonly Vector4 IdentityScaleOffset = new(1f, 1f, 0f, 0f);
     }
 
-    /// Property values of a material, property block or the global shader state. Colours and
+    /// Property values of a material, property block or the global shader state. Colors and
     /// vectors share one store, as do SetFloat and SetInt (Unity's SetInt writes a float).
     ///
     /// Each store is made at its first write: most sheets set one or two kinds (a block's

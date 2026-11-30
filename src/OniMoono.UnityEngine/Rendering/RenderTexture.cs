@@ -138,10 +138,10 @@ namespace UnityEngine
         }
 
         // The constructors below were measured in the original (UnityProbe's apigaps "rtctor",
-        // GLCore, gamma colour space): none checks its arguments; Create does (sizes, mip count,
-        // formats), and an unsupported colour format leaves the object destroyed.
+        // GLCore, gamma color space): none checks its arguments; Create does (sizes, mip count,
+        // formats), and an unsupported color format leaves the object destroyed.
 
-        /// readWrite asks for sRGB only in a linear-colour-space project (in the game's gamma
+        /// readWrite asks for sRGB only in a linear-color-space project (in the game's gamma
         /// space sRGB is false whatever it asks for); a BGRA32 format falls back to ARGB32 with
         /// a warning; mipCount above 0 is the descriptor's mipCount, else -1.
         public RenderTexture(int width, int height, int depth, RenderTextureFormat format, RenderTextureReadWrite readWrite)
@@ -167,7 +167,7 @@ namespace UnityEngine
             Bind(t);
         }
 
-        /// DefaultFormat.LDR and HDR are colour formats with the depth asked for; DepthStencil
+        /// DefaultFormat.LDR and HDR are color formats with the depth asked for; DepthStencil
         /// (the device's: 24 bits, 32 on Direct3D 11) and Shadow (16) are depth-only formats of
         /// their own depth; Video's YUV2
         /// cannot be rendered to.
@@ -193,7 +193,7 @@ namespace UnityEngine
         public RenderTexture(int width, int height, int depth, GraphicsFormat format)
             : this(width, height, depth, format, -1) { }
 
-        /// A depth-stencil format as the colour format is an error and gives R8G8B8A8_UNorm.
+        /// A depth-stencil format as the color format is an error and gives R8G8B8A8_UNorm.
         public RenderTexture(int width, int height, int depth, GraphicsFormat format, int mipCount)
             => ConstructGraphics(width, height, format, RenderTextureFormats.DepthFormat(DepthBufferBits(depth)), mipCount);
 
@@ -253,7 +253,7 @@ namespace UnityEngine
             Bind(t);
         }
 
-        /// RenderTextureReadWrite.Default: sRGB in a linear-colour-space project only.
+        /// RenderTextureReadWrite.Default: sRGB in a linear-color-space project only.
         internal static RenderTextureNative Describe(int width, int height, int depth, RenderTextureFormat format)
             => Describe(width, height, depth, format, RenderTextureReadWrite.Default);
 
@@ -416,8 +416,8 @@ namespace UnityEngine
 
         /// The device resource is created on first use; Create marks the texture as created.
         /// It fails, with the original's errors, for a size of 0 or less, a mip count over the
-        /// full chain, and neither a colour nor a depth format; an sRGB GraphicsFormat given to a
-        /// constructor in the game's gamma colour space is a warning.
+        /// full chain, and neither a color nor a depth format; an sRGB GraphicsFormat given to a
+        /// constructor in the game's gamma color space is a warning.
         public bool Create()
         {
             var t = Data;
@@ -446,7 +446,7 @@ namespace UnityEngine
 
         public void DiscardContents(bool discardColor, bool discardDepth) { }
 
-        /// Unity's RenderBuffer identifies a render texture's colour or depth surface.
+        /// Unity's RenderBuffer identifies a render texture's color or depth surface.
         public RenderBuffer colorBuffer => new() { m_RenderTextureInstanceID = GetInstanceID(), m_BufferPtr = RenderBufferTags.Color };
 
         public RenderBuffer depthBuffer => new() { m_RenderTextureInstanceID = GetInstanceID(), m_BufferPtr = RenderBufferTags.Depth };
@@ -552,7 +552,7 @@ namespace UnityEngine
             }
         }
 
-        /// The colour format stores sRGB-encoded values; setting it picks the sRGB or linear
+        /// The color format stores sRGB-encoded values; setting it picks the sRGB or linear
         /// variant of the format.
         public bool sRGB
         {
@@ -571,7 +571,7 @@ namespace UnityEngine
 
         public RenderTextureDescriptor(int width, int height, RenderTextureFormat colorFormat) : this(width, height, colorFormat, 0) { }
 
-        /// RenderTextureReadWrite.Default: sRGB in a linear-colour-space project only.
+        /// RenderTextureReadWrite.Default: sRGB in a linear-color-space project only.
         public RenderTextureDescriptor(int width, int height, RenderTextureFormat colorFormat, int depthBufferBits)
             : this(width, height, RenderTextureFormats.ToGraphicsFormat(colorFormat, QualitySettings.activeColorSpace == ColorSpace.Linear), depthBufferBits) { }
 

@@ -491,7 +491,7 @@ namespace OniMoono.Tests
             Assert.Equal(16, mesh.VertexCount);
             Assert.Equal(24, mesh.SubMeshes[0].Indices.Length);
             Assert.All(mesh.Colors, c => Assert.Equal(Color.red, c));
-            // Middle centre: the block is centred on the origin; 20 px at 0.05 units per pixel.
+            // Middle center: the block is centered on the origin; 20 px at 0.05 units per pixel.
             var b = mesh.Bounds;
             Assert.InRange(b.center.x, -0.15f, 0.15f);
             Assert.InRange(b.center.y, -0.3f, 0.3f);

@@ -215,13 +215,13 @@ namespace OniMoono.Engine.Rendering
         static float H(ReadOnlySpan<byte> p, int i) => (float)BinaryPrimitives.ReadHalfLittleEndian(p[(i * 2)..]);
         static float F(ReadOnlySpan<byte> p, int i) => BinaryPrimitives.ReadSingleLittleEndian(p[(i * 4)..]);
 
-        /// The 8-bit formats StoreRgba8 writes: what Encode gives for colours read from 8-bit
+        /// The 8-bit formats StoreRgba8 writes: what Encode gives for colors read from 8-bit
         /// channels, without going through floats.
         public static bool ReadPixelsBytes(TextureFormat format)
             => format is TextureFormat.RGBA32 or TextureFormat.ARGB32 or TextureFormat.BGRA32 or TextureFormat.RGB24;
 
         /// RGBA 8-bit rows (`rows` of `width` texels, bottom first) into a level at (x, y), as
-        /// Encode writes each texel's colour read from them.
+        /// Encode writes each texel's color read from them.
         public static void StoreRgba8(TextureFormat format, Span<byte> mip, int mipWidth, int x, int y, ReadOnlySpan<byte> rgba, int width, int rows)
         {
             TryGetBlock(format, out _, out _, out int bpp);

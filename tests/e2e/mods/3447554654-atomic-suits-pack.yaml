@@ -2,7 +2,7 @@
 #
 # What it does: no code. With Outfits Included (3447551899, which it requires), its
 # outfits_included/clothing_items.json adds Atomic Age clothing and atmo suit pieces
-# (adventurer and cadet helmets, bodies, tanks, gloves and boots in several colours) with
+# (adventurer and cadet helmets, bodies, tanks, gloves and boots in several colors) with
 # their kanims, and clothing_outfits.json assembles them into outfits.
 # How a player reaches it: the Supply Closet and a Duplicant's wardrobe.
 # What changes: more clothing to dress Duplicants in.

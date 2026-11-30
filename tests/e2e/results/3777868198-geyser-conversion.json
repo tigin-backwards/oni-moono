@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "an analysed geyser's conversion button opens its target list (dump, shot)",
+ "note": "an analyzed geyser's conversion button opens its target list (dump, shot)",
  "updated": "2026-10-27",
  "commit": "d2afe5dd",
  "mod_dlls": {

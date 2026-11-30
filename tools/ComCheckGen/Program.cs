@@ -230,7 +230,7 @@ sealed class Generator(Assembly assembly)
             Error($"{where}: {t} is not a blittable native type");
     }
 
-    /// A DllImport's parameters are marshalled: a char by value is ANSI by default
+    /// A DllImport's parameters are marshaled: a char by value is ANSI by default
     /// (learn.microsoft.com/dotnet/standard/native-interop/charset), so none is allowed there (a
     /// char* is a pointer, passed as it is).
     static void NoChar(Type t, string where)

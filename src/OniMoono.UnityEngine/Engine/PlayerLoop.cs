@@ -240,7 +240,7 @@ namespace OniMoono.Engine
 
             Mark(4);
             BehaviourManager.RunUpdate();
-            // Update.ScriptRunDelayedDynamicFrameRate: Start for behaviours enabled before or
+            // Update.ScriptRunDelayedDynamicFrameRate: Start for behaviors enabled before or
             // during Update (so they start before LateUpdate), then the destruction point, Invoke
             // calls due and the coroutines resumed after Update.
             //

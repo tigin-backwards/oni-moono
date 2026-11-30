@@ -183,7 +183,7 @@ namespace OniMoono.Desktop.Gl
                 return token;
             }
 
-            /// The fence has signalled (it is deleted then); a failed wait counts as signalled.
+            /// The fence has signaled (it is deleted then); a failed wait counts as signaled.
             public bool Signalled(long token)
             {
                 var fence = fences[token];
@@ -214,7 +214,7 @@ namespace OniMoono.Desktop.Gl
     /// - A texture deleted or given a new name (its image specified anew) while resident keeps
     ///   its old name and resident handles until the GPU has finished every frame that may
     ///   have sampled it: they go with the frame's fence, and are made non-resident and deleted
-    ///   once it has signalled. ARB_bindless_texture leaves open whether
+    ///   once it has signaled. ARB_bindless_texture leaves open whether
     ///   MakeTextureHandleNonResidentARB waits for draws already issued, and sampling a handle
     ///   that is not resident is undefined and may terminate the program (sections 3.9.X and
     ///   2.14.6); the frames in flight are the current one and up to two queued behind the
@@ -225,7 +225,7 @@ namespace OniMoono.Desktop.Gl
     ///   ones, are made non-resident the same way, after a fence, and resident again when next
     ///   sampled, as the extension's own example does with a handle it "doesn't need to use
     ///   [...] for a while", "to reduce the overall memory footprint" (Overview). A texture
-    ///   sampled again before its fence has signalled simply stays resident.
+    ///   sampled again before its fence has signaled simply stays resident.
     internal static class BindlessResidency
     {
         /// The residency calls (GL's, or a test's).
@@ -240,7 +240,7 @@ namespace OniMoono.Desktop.Gl
             void Delete(uint name);
             /// A fence after the commands issued so far.
             long Fence();
-            /// Whether the fence has signalled (it is forgotten then).
+            /// Whether the fence has signaled (it is forgotten then).
             bool Signalled(long fence);
         }
 
@@ -398,7 +398,7 @@ namespace OniMoono.Desktop.Gl
 
         /// The GL thread's frame ended (its present is about to be posted): idle textures are
         /// queued to go non-resident, the frame's retirements get a fence, and those of earlier
-        /// frames whose fence has signalled are done.
+        /// frames whose fence has signaled are done.
         public static void EndFrame<T>(T calls) where T : ICalls
         {
             frame++;

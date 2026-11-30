@@ -485,7 +485,7 @@ namespace OniMoono.Desktop.Gl
     ///
     /// Such a program gets the projection and `_ProjectionParams` Direct3D gives it (y negated
     /// and -1 into a render texture, as UniformSource values with UniformBinding.Direct3DClip),
-    /// and after its own main its vertex stage turns gl_Position's y back, so the rasterised
+    /// and after its own main its vertex stage turns gl_Position's y back, so the rasterized
     /// position is OpenGL's and only what the program derives from clip y changes. Windows
     /// only: the original on Linux is GLCore, as is this device.
     internal static class Direct3DClip
@@ -511,7 +511,7 @@ namespace OniMoono.Desktop.Gl
 
         /// The projection a Direct3D program reads (GL.GetGPUProjectionMatrix's y): into a render
         /// texture y negated. Depth stays OpenGL's: no program of these reads it, and the
-        /// rasterised depth must be the device's.
+        /// rasterized depth must be the device's.
         public static Matrix4x4 Projection(Matrix4x4 p, bool renderTexture)
         {
             if (renderTexture)
@@ -529,7 +529,7 @@ namespace OniMoono.Desktop.Gl
     /// position mirrored about the world's middle row: with lights on screen there, as Beakons
     /// swimming a tank above, an animation far from any light brightens and darkens as the lights
     /// move. Measured on Windows (the reporter's colony, its Beakon tank and the farm below it on
-    /// screen): a building's light-grey parts vary by up to 13 levels on `-force-glcore` and by
+    /// screen): a building's light-gray parts vary by up to 13 levels on `-force-glcore` and by
     /// none on Direct3D 11. On Windows the device drops the turn, so the position is the pixel's
     /// own. Linux keeps GLCore's, which the original draws there.
     internal static class AnimationLight
@@ -812,7 +812,7 @@ namespace OniMoono.Desktop.Gl
             // A compiled GLCore program reads OpenGL's projection; its epilogue does the rest.
             var conventions = u.OpenGlClip ? default : d.Conventions;
             // A tiled capture: the camera's own projection is the whole capture's; what
-            // rasterises is the window's, but for programs that move into the window themselves
+            // rasterizes is the window's, but for programs that move into the window themselves
             // (CaptureTiles).
             var whole = cam.VirtualProjection;
             var placed = u.WholeCapture ? whole : cam.Projection;
@@ -887,7 +887,7 @@ namespace OniMoono.Desktop.Gl
                 {
                     // With reversed Z (Vulkan) the documented form: x = -1 + far / near, y = 1.
                     // Compiled GLCore programs take it too: they sample the depth Vulkan
-                    // stores (1 - OpenGL's), which this form linearises as OpenGL's form does
+                    // stores (1 - OpenGL's), which this form linearizes as OpenGL's form does
                     // OpenGL's depth.
                     float x = d.Conventions.Vulkan ? -1f + cam.Far / cam.Near : 1f - cam.Far / cam.Near, y = d.Conventions.Vulkan ? 1f : cam.Far / cam.Near;
                     v = new Vector4(x, y, x / cam.Far, y / cam.Far);

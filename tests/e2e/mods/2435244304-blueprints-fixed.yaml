@@ -3,9 +3,9 @@
 # What it does: adds New Blueprint, Use Blueprint and Take Snapshot to the toolbar. New
 # Blueprint: a drag over buildings (with a filter menu of what to take), then a name dialog
 # (the game's FileNameDialog); the blueprint is written to blueprints/NAME.blueprint. Use
-# Blueprint puts the current blueprint on the cursor, its cells coloured by whether they can
+# Blueprint puts the current blueprint on the cursor, its cells colored by whether they can
 # be built (BlockTileRenderer.GetCellColour); a click places its buildings as blueprints. Keys
-# cycle blueprints and folders, rename and delete them; PLib options set the colours.
+# cycle blueprints and folders, rename and delete them; PLib options set the colors.
 # How a player reaches it: the toolbar (or its keys).
 # What changes: a blueprint file, then construction sites where it is placed.
 #

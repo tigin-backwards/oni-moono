@@ -143,7 +143,7 @@ namespace OniMoono.Tests.UGui
             b.sizeDelta += new Vector2(30, 0);
             Frame();
             Assert.Equal(110f, b.rect.width, 3);
-            // Upper left: the group's left edge (-150) plus half the width, the pivot at its centre.
+            // Upper left: the group's left edge (-150) plus half the width, the pivot at its center.
             Assert.Equal(-150f + 55f, b.localPosition.x, 3);
         }
 

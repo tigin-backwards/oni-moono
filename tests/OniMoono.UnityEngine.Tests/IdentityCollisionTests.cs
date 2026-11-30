@@ -15,7 +15,7 @@ namespace OniMoono.Tests
     /// (docs/research/facade-merge.md, category 2). Under a facade's Equals every destroyed object
     /// equals every other, so two destroyed objects whose hashes collide would stand for each
     /// other: a set would keep one of them for the other, a dictionary give one's value for the
-    /// other. Object hashes are random, so the tests below make two behaviours whose keys collide
+    /// other. Object hashes are random, so the tests below make two behaviors whose keys collide
     /// and put them through the phase lists together.
     public class IdentityCollisionTests : EngineTest
     {
@@ -26,10 +26,10 @@ namespace OniMoono.Tests
             void LateUpdate() => LateUpdates++;
         }
 
-        /// The object the behaviour manager keeps for a behaviour: the behaviour itself.
+        /// The object the behavior manager keeps for a behavior: the behavior itself.
         static object Key(MonoBehaviour b) => b;
 
-        /// Two behaviours, each on an inactive object of its own, whose keys have the same hash
+        /// Two behaviors, each on an inactive object of its own, whose keys have the same hash
         /// (a hash has 26 bits: about 10,000 objects give a collision).
         static (Ticks, Ticks) Colliding()
         {

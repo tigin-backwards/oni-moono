@@ -2,7 +2,7 @@
 #
 # What it does: Tutorial.LongTravelTimes always answers true (a Harmony prefix), so the "Long
 # Commutes" warning, raised when Duplicants spent more than 40 % of the last three cycles
-# travelling, never shows.
+# traveling, never shows.
 # How a player reaches it: nothing to press; it acts once three cycle reports exist.
 # What changes: no "Long Commutes" notification, whatever the travel times.
 #

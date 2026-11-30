@@ -13,7 +13,7 @@ namespace OniMoono.Tests
     /// LoadImage's own PNG decoder (src/OniMoono.UnityEngine/Core/PngDecode.cs) against stb_image,
     /// which decoded every PNG before it and still decodes what it leaves: the same answer, size,
     /// format and texels for every file, whichever of the two decodes it. Generated files cover
-    /// each filter, colour type and chunk layout, and the files it must leave to stb (and those
+    /// each filter, color type and chunk layout, and the files it must leave to stb (and those
     /// both refuse); ONI_PNG_CORPUS (directories, ':'-separated) adds every .png under them.
     public class PngDecodeTests(ITestOutputHelper output) : EngineTest
     {
@@ -50,7 +50,7 @@ namespace OniMoono.Tests
             }
         }
 
-        // ---- A PNG writer for the tests: any colour type and depth, chosen filters, chunks.
+        // ---- A PNG writer for the tests: any color type and depth, chosen filters, chunks.
 
         sealed class Png
         {

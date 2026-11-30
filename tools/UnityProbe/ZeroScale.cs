@@ -7,7 +7,7 @@
 // original's Vitals scrollbar ends at size 1 and value 0 in four runs of five.
 //
 // Each case builds, on an overlay canvas of its own (scale 1): S (1116 x 610, anchored and pivoted
-// at the canvas's top right), holding SV (1114 x 500, its top 43 below S's, centre pivot) with a
+// at the canvas's top right), holding SV (1114 x 500, its top 43 below S's, center pivot) with a
 // ZsScrollRect (vertical, Elastic, elasticity 0.2, inertia, deceleration 0.02, as KScrollRect's
 // Awake sets), its Viewport (stretched, 4 in from each side, a RectMask2D) and Content (anchored
 // along the viewport's top, pivot (0.5, 1), height 16), and a vertical Scrollbar (BottomToTop,
@@ -20,7 +20,7 @@
 // - one: the same with S at scale 1 throughout;
 // - zero-later: SV active for five frames first, then S at scale 0 for one frame;
 // - zero-update, zero-update-slow: as zero and zero-slow, but the activation made from the
-//   Update of a behaviour made at mod load (as OniMcp's bridge runs its requests).
+//   Update of a behavior made at mod load (as OniMcp's bridge runs its requests).
 // The scroll rect logs before and after its LateUpdate (content anchoredPosition, the bounds it
 // holds, velocity, the scrollbar's value and size, normalizedPosition), and each end of frame
 // logs the same; eight frames per case.

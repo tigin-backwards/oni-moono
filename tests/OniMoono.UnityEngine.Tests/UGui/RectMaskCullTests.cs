@@ -7,8 +7,8 @@ namespace OniMoono.Tests.UGui
 {
     /// Culling under a RectMask2D (ugui.md and textmeshpro.md, "RectMask2D culling" and "Culling
     /// under a RectMask2D", measured with UnityProbe's layoutcull scenario, `LC cull` lines). A
-    /// 600 x 200 mask at the canvas's centre; each subject a 200 x 30 rect (or 100 high) whose
-    /// centre is placed at the mask's bottom (or top) edge plus d.
+    /// 600 x 200 mask at the canvas's center; each subject a 200 x 30 rect (or 100 high) whose
+    /// center is placed at the mask's bottom (or top) edge plus d.
     public class RectMaskCullTests : UGuiTest
     {
         RectTransform NewMask(Vector4 padding = default, Vector2Int softness = default)

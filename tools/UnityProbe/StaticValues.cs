@@ -1,6 +1,6 @@
 // Static values mods read (lines "PROBE ... SV ..."): every public static property and field of
 // Color and Color32, found by reflection, so the same DLL lists what each player has. Each line
-// gives the name, the components' bits (hex) and their "R" form, and the colour as Color32.
+// gives the name, the components' bits (hex) and their "R" form, and the color as Color32.
 // Then GarbageCollector.isIncremental, and a new TextMesh's alignment and what reads back after
 // each value is set. Checked with sv-check.py (diff of two players, and
 // the C# for the engine's table from a log).

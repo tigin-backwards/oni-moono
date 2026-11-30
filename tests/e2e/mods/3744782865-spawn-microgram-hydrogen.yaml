@@ -8,7 +8,7 @@
 #
 # Ctrl + = with the pointer over a corridor cell west of the printing pod (paused): the mod logs
 # its replacement of that cell (132402), as in the original. (The microgram does not last: the
-# simulation merges it into the neighbouring gas within a second, in the original too.)
+# simulation merges it into the neighboring gas within a second, in the original too.)
 from: early-base
 mods: [3744782865]
 require_log: ['\[HydrogenMod\] .*132402']

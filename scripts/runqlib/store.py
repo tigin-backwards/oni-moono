@@ -134,7 +134,7 @@ class Store:
 
 
 def cancel_text(by):
-    """Who cancelled, in words, from a job's cancelled_by."""
+    """Who canceled, in words, from a job's cancelled_by."""
     if not by:
         return 'unknown'
     parts = [by.get('owner') or '?']

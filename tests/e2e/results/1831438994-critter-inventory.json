@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the All Resources screen opened from See All lists Critter (Wild) with hatch, shine bug and sweetle rows, and its shot matches; the ui_dump differs: the second row's background (the screen's alternate row colour) is 230,230,230 in ours, 229,229,229 in the original, in both runs",
+ "note": "the All Resources screen opened from See All lists Critter (Wild) with hatch, shine bug and sweetle rows, and its shot matches; the ui_dump differs: the second row's background (the screen's alternate row color) is 230,230,230 in ours, 229,229,229 in the original, in both runs",
  "updated": "2026-10-23",
  "commit": "74d6f91",
  "mod_dlls": {

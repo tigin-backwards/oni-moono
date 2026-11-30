@@ -3,7 +3,7 @@
 # What it does: a prefix and a postfix on SimTemperatureTransfer.DoOreMeltTransition: when an
 # item melts while it rides a conveyor rail, the rail cells around it are checked afterwards
 # and any whose item is no longer active is emptied, so the melted item leaves no empty basket
-# travelling the rail.
+# traveling the rail.
 # How a player reaches it: send items that melt along a conveyor rail.
 # What changes: melted items no longer clog conveyors.
 #

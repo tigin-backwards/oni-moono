@@ -72,7 +72,7 @@ namespace OniMoono.Tests
         [Fact]
         public void ACaptureKeepsTheRowsInPlace()
         {
-            // Each row reads as its own colour; the PNG's rows run top to bottom, the device's
+            // Each row reads as its own color; the PNG's rows run top to bottom, the device's
             // bottom to top, read in bands.
             var device = Install(600, 9000);
             device.OnReadPixels = (_, rect, destination, x, y) =>

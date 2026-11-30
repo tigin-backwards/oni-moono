@@ -1,7 +1,7 @@
 # Skilled Enough (3540078795), classes S, P.
 #
 # What it does: the Skills screen gets a button (a PLib PButton, "SuppressButton") on the
-# selected Duplicant's level box: it tags the Duplicant SkilledEnough, which greys out the
+# selected Duplicant's level box: it tags the Duplicant SkilledEnough, which grays out the
 # level and the green skill point count on its row, keeps its new skill points from raising
 # the "Skill Points Available" notification (a prefix on MinionResume.
 # ShowNewSkillPointNotification), and from lighting the skill-point marks on the Skills
@@ -11,7 +11,7 @@
 # What changes: no nagging about Duplicants a player is done training.
 #
 # The Skills screen opens on the first Duplicant; the button on its level box tags it, the
-# level turns grey, and the tooltip offers to show the notification again. A second click
+# level turns gray, and the tooltip offers to show the notification again. A second click
 # clears the tag.
 from: early-base
 mods: [3540078795]

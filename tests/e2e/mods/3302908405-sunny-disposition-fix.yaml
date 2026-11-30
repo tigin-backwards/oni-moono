@@ -1,7 +1,7 @@
 # 乐观阳光不再傻乐 (SunnyDispositionFix) (3302908405), class M.
 #
 # What it does: the Sunny Disposition trait keeps its attribute effect but loses its added
-# behaviour (the cheerful emotes and joy reactions): a prefix on
+# behavior (the cheerful emotes and joy reactions): a prefix on
 # TraitUtil.CreateAttributeEffectTrait drops the trait's on-add callback.
 # How a player reaches it: a Duplicant with Sunny Disposition.
 # What changes: no forced cheerfulness from that trait.

@@ -8,7 +8,7 @@ namespace OniMoono.GameTweaks
 {
     using BrainGroup = BrainScheduler.BrainGroup;
 
-    /// Game tweak `brain-rate` (**changes behaviour**): brain updates held to a rate of real time
+    /// Game tweak `brain-rate` (**changes behavior**): brain updates held to a rate of real time
     /// instead of one batch per rendered frame.
     ///
     /// BrainScheduler updates one Duplicant brain and five critter brains every rendered frame (its
@@ -34,7 +34,7 @@ namespace OniMoono.GameTweaks
     /// the cap alone a gas-eater in a large colony got too few turns to stay fed (issue #85).
     ///
     /// What differs: above 30 fps a Duplicant re-evaluates its errands, and a critter its
-    /// behaviours, as often per real second as the game would at 30 fps; critters ready to inhale
+    /// behaviors, as often per real second as the game would at 30 fps; critters ready to inhale
     /// or excrete act sooner than the game's order has them, the others that much later.
     ///
     /// Measured (Linux, 2026-10-25): a late-game colony at 35–39 fps, 6.0 → 4.7–5.1 brain updates a

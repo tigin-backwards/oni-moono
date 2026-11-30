@@ -5,7 +5,7 @@
 # options in Controler.json, which the mod ships set to 1800), and the Gas Vent's
 # overpressure too (in g, 2000).
 # How a player reaches it: the Mods screen's options; the buildings as before.
-# What changes: oxygen makers that pressurise rooms without heating them.
+# What changes: oxygen makers that pressurize rooms without heating them.
 #
 # With the diffuser's limit set to 5 kg in the options, the diffuser's def gives off no heat,
 # and one built by setup in the dug-out corridor west of the printing pod stops at 5 kg (its

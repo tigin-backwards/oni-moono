@@ -74,7 +74,7 @@ namespace OniMoono.Desktop.Vulkan
             return frames.Main;
         }
 
-        /// Begins a pass on the current target: its colours (null entries stay empty) and
+        /// Begins a pass on the current target: its colors (null entries stay empty) and
         /// depth-stencil, combined as GlDevice.BindTarget combines them, loaded or cleared.
         void BeginRendering(Color? clearColor = null, float? clearDepth = null)
         {
@@ -309,7 +309,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The constant an absent channel reads, as OpenGL's constant attributes (GlDevice
-        /// SetAbsentChannels): white colour, position (0, 0, 0, 1), zero normal, tangent and
+        /// SetAbsentChannels): white color, position (0, 0, 0, 1), zero normal, tangent and
         /// texture coordinates; inputs no channel feeds OpenGL's initial (0, 0, 0, 1).
         static int ConstantOffset(int channel) => channel switch
         {

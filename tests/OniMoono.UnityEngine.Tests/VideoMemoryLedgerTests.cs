@@ -6,7 +6,7 @@ namespace OniMoono.Tests
 {
     /// --frame-stats' video memory by kind (src/OniMoono.Desktop/Gl/VideoMemoryLedger.cs): a
     /// texture's bytes move between kinds as its storage changes, a render texture's depth and
-    /// multisampled surfaces count apart from its colour, and nothing is left once it is freed.
+    /// multisampled surfaces count apart from its color, and nothing is left once it is freed.
     [Collection(nameof(VideoMemoryLedgerTests))]
     public sealed class VideoMemoryLedgerTests : IDisposable
     {

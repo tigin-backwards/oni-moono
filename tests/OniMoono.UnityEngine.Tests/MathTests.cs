@@ -183,7 +183,7 @@ namespace OniMoono.Tests
         [Fact]
         public void HsvEdgeCases()
         {
-            // Grey: no saturation, the value is the grey level.
+            // Gray: no saturation, the value is the gray level.
             Color.RGBToHSV(new Color(0.4f, 0.4f, 0.4f), out float h, out float s, out float v);
             Assert.Equal(0f, h); Assert.Equal(0f, s); Near(0.4f, v);
             Assert.Equal(new Color(0.4f, 0.4f, 0.4f, 1f), Color.HSVToRGB(0.7f, 0f, 0.4f));

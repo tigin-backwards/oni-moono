@@ -270,7 +270,7 @@ namespace OniMoono.Tests
             Assert.True(wrong.Count == 0, string.Join("\n", wrong));
         }
 
-        /// What the sampler reads: a default's colour, or the texture's (Live, or Again for one
+        /// What the sampler reads: a default's color, or the texture's (Live, or Again for one
         /// made again at another size).
         static string Read(Shader shader, string route, string state)
         {

@@ -9,7 +9,7 @@
 // An overlay canvas (sorting order 30000, a canvas unit a pixel) holds a black quad under a grid
 // of 20 x 20 quads, each drawn red with Hidden/Internal-Colored set to blend One Zero: the quad's
 // pixels are red when it is drawn, whatever its alpha, and black when it is not. Each case's
-// centre pixel is read back at the end of the frame (ReadPixels), with its renderer's
+// center pixel is read back at the end of the frame (ReadPixels), with its renderer's
 // absoluteDepth and whether the canvas's GraphicRaycaster hits it there. A second shot follows
 // changes made after the first (flag flipped, alpha raised or lowered, a sibling added first so
 // the canvas renumbers). With PROBE_SCENARIO=cullalpha only this probe runs; it ends with a
@@ -33,7 +33,7 @@ namespace SemanticsProbe
 
         static void L(string s) => Rec.Log("CA " + s);
 
-        /// A quad over its rect in its colour, each vertex's alpha byte given (or the colour's).
+        /// A quad over its rect in its color, each vertex's alpha byte given (or the color's).
         public class AlphaQuad : MaskableGraphic
         {
             public byte[] Alphas;
@@ -129,7 +129,7 @@ namespace SemanticsProbe
             return c;
         }
 
-        /// A case drawn by a bare CanvasRenderer from a mesh whose colours are red with alpha a.
+        /// A case drawn by a bare CanvasRenderer from a mesh whose colors are red with alpha a.
         void AddMesh(string name, float a)
         {
             var at = NextSlot(out var centre);
@@ -206,7 +206,7 @@ namespace SemanticsProbe
             Add("mixed_0_0_0_255_on", true, new byte[] { 0, 0, 0, 255 });
             Add("mixed_0_0_0_1_on", true, new byte[] { 0, 0, 0, 1 });
             Add("mixed_255_0_0_0_on", true, new byte[] { 255, 0, 0, 0 });
-            // Float vertex colours (Mesh.colors) set straight on a renderer: which alpha counts as zero.
+            // Float vertex colors (Mesh.colors) set straight on a renderer: which alpha counts as zero.
             var below = System.BitConverter.Int32BitsToSingle(System.BitConverter.SingleToInt32Bits(0.001f) - 1);
             foreach (float f in new[] { -0.01f, 0f, 1e-6f, 0.0005f, 0.0006f, 0.0007f, 0.0008f, 0.0009f, 0.00095f, 0.00099f, 0.000999f, 0.0009999f, below, 0.001f, 0.0015f, 0.002f })
                 AddMesh("fmesh" + f.ToString("R") + "_on", f);
@@ -247,7 +247,7 @@ namespace SemanticsProbe
             Shot("1");
 
             // Second shot: changes without rebuilding the graphic (flag, renderer alpha, groups)
-            // and with it (vertex colours through the graphic's colour).
+            // and with it (vertex colors through the graphic's color).
             flipOff.Graphic.canvasRenderer.cullTransparentMesh = false;
             flipOn.Graphic.canvasRenderer.cullTransparentMesh = true;
             alphaUp.Graphic.canvasRenderer.SetAlpha(1f);

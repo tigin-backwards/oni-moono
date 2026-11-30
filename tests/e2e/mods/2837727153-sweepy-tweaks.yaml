@@ -1,6 +1,6 @@
 # Sweepy Tweaks (2837727153), classes P, S.
 #
-# What it does: a Sweepy gets user menu buttons for its behaviour (a SweepyExtraModes
+# What it does: a Sweepy gets user menu buttons for its behavior (a SweepyExtraModes
 # component): "Mode: Standard / Sweeper / Mop" (sweep and mop, only sweep, only mop), with
 # "Patrol: Roaming / Cleaning" while it sweeps, "Allow / Forbid Open Doors" and "Allow /
 # Forbid Navigate Platforms". Its own nav grid and a door transition layer let it pass doors

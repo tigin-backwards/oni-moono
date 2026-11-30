@@ -3,7 +3,7 @@
 # What it does: a storage network: a Storage Network Core (one per world), solid, liquid, gas,
 # particle, battery and cold-storage servers in three sizes, input and output ports for each
 # kind, an energy sensor, a programmable logic block with a web editor, a relay module and an
-# order production centre; eight research techs of its own unlock them, and a panel lists
+# order production center; eight research techs of its own unlock them, and a panel lists
 # what the network holds.
 # How a player reaches it: the research screen, then the build menu; the buildings' side
 # screens and the network panel.

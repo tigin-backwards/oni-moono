@@ -91,7 +91,7 @@ restore() {
     fi
     after="$(toggle list | grep -F "$name supported")"
     echo "HDR after: $after"
-    # The display's whole state as before (HDR and wide colour, on or off, the active mode).
+    # The display's whole state as before (HDR and wide color, on or off, the active mode).
     [ "$after" = "$before" ] || { echo "RESTORE FAILED: the display's state differs from before ($before)"; restore_failed=1; }
     [ $saved -eq 1 ] && reg show -State "$state" | tee -a "$out/registry-after.txt"
     cp "$work/state.json" "$out/" 2>/dev/null

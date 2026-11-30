@@ -8,7 +8,7 @@
  "findings": [
   "scroll-normalized-position"
  ],
- "note": "a smaller spec (at 1280x720 the game keeps the build menu below the mod's raised row limit): the Base panel opens in grid and list view at the original's height; it fails on two differences: the search bar's preferred width 100 (100.01 in the original), and in the list view, straight after the load, ours shows the buildable rows as affordable (blue, colour icons) where the original greys them (106,105,102) until the colony's inventory has been counted (23 % of the panel's pixels)",
+ "note": "a smaller spec (at 1280x720 the game keeps the build menu below the mod's raised row limit): the Base panel opens in grid and list view at the original's height; it fails on two differences: the search bar's preferred width 100 (100.01 in the original), and in the list view, straight after the load, ours shows the buildable rows as affordable (blue, color icons) where the original grays them (106,105,102) until the colony's inventory has been counted (23 % of the panel's pixels)",
  "updated": "2026-10-23",
  "commit": "8f094b0",
  "mod_dlls": {

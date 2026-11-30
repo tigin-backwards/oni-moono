@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the immigrant screen's bottom button, labelled Reroll, deals four new cards without a confirmation and the screen stays open; the bottom buttons' layout and pixels match",
+ "note": "the immigrant screen's bottom button, labeled Reroll, deals four new cards without a confirmation and the screen stays open; the bottom buttons' layout and pixels match",
  "updated": "2026-10-23",
  "commit": "95300c8",
  "mod_dlls": {

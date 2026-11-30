@@ -1,6 +1,6 @@
 # 喷泉改造 / Geyser Conversion (3777868198), classes S, U; its own JSON config.
 #
-# What it does: an analysed geyser, tidal spring or (Aquatic) thermal vent gets two user-menu
+# What it does: an analyzed geyser, tidal spring or (Aquatic) thermal vent gets two user-menu
 # buttons, conversion and relocation. Conversion opens a side screen (a few-option list of the
 # geyser types whose element is discovered, each with its steel cost, and a start button);
 # once High-Temperature Forging is researched, Duplicants deliver the steel (100 kg for a
@@ -8,7 +8,7 @@
 # for 30 s; a reroll never gives a worse output. Relocation moves a geyser within or between
 # worlds. With the debug instant build mode on, conversion is immediate and free. The mod's
 # texts are Chinese.
-# How a player reaches it: select an analysed geyser, then its conversion button.
+# How a player reaches it: select an analyzed geyser, then its conversion button.
 # What changes: a player can change and move geysers.
 #
 # setup places a cool steam vent in the dug-out corridor west of the printing pod and

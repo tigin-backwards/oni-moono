@@ -14,7 +14,7 @@ OUT = os.path.join(ROOT, 'docs', 'media', 'frame-flamegraph.svg')
 COLONY = 'U57'
 
 WIDTH, ROW, PAD, TOP = 1000, 26, 1, 46
-# Warm flame colours by depth, light enough for dark text.
+# Warm flame colors by depth, light enough for dark text.
 COLOURS = ['#f2a65a', '#f4b86e', '#f6c983', '#f8d898', '#fae5ad']
 REST = '#d9d2c5'
 

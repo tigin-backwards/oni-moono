@@ -2,7 +2,7 @@
 #
 # What it does: adds a research node (AgriculturalBioRefineryTech, after Basic Farming) that
 # unlocks the Agricultural Bio-Refinery (3x2, the Fertilizer Synthesizer's art, Refinement
-# menu), a fabricator that synthesises seeds from dirt and fertilizer (recipes for discovered
+# menu), a fabricator that synthesizes seeds from dirt and fertilizer (recipes for discovered
 # seeds, which a patch on its recipe side screen reveals), and the Greenhouse Farm Tile (Food
 # menu, after the Farm Tile), a farm tile that keeps its plant's temperature in range.
 # How a player reaches it: research the new node; the Refinement and Food menus.

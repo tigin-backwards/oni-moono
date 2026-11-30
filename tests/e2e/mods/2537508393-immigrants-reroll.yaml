@@ -1,6 +1,6 @@
 # Immigrants Reroll (2537508393), class S.
 #
-# What it does: the printing pod's Reject All button becomes a reroll: it is labelled with the
+# What it does: the printing pod's Reject All button becomes a reroll: it is labeled with the
 # game's Shuffle string, and a prefix on ImmigrantScreen.OnRejectAll destroys the offered cards
 # and deals new ones (InitializeContainers) without the confirmation box, the screen staying
 # open. Clicks less than half a second apart are ignored.

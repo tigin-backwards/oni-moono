@@ -397,7 +397,7 @@ namespace OniMoono.Desktop.Gl
             N.glTexParameteri(TexTarget2D, TextureMinFilter, (int)Linear);
             N.glTexParameteri(TexTarget2D, TextureMaxLevel, 0);
             defaults[name] = t;
-            // Array and 3D defaults with the same colour.
+            // Array and 3D defaults with the same color.
             var array = new DeviceTexture { Id = GlApi.GenTexture(), Target = TexTarget2DArray, RecordedTarget = TexTarget2DArray };
             GlBindings.BindTexture(TexTarget2DArray, array.Id);
             N.glTexImage3D(TexTarget2DArray, 0, (int)Rgba8, 1, 1, 1, 0, Rgba, UnsignedByte, px);
@@ -409,7 +409,7 @@ namespace OniMoono.Desktop.Gl
             N.glTexParameteri(TexTarget3D, TextureMaxLevel, 0);
             defaults["3d:" + name] = volume;
             // Cube samplers (Standard-shader reflections, point-light cookies): the textures
-            // never give them a cube map, so they read a default cube of the same colour.
+            // never give them a cube map, so they read a default cube of the same color.
             var cube = new DeviceTexture { Id = GlApi.GenTexture(), Target = TexTargetCubeMap, RecordedTarget = TexTargetCubeMap, Width = 1, Height = 1 };
             GlBindings.BindTexture(TexTargetCubeMap, cube.Id);
             for (uint face = 0; face < 6; face++)
@@ -427,14 +427,14 @@ namespace OniMoono.Desktop.Gl
 
         // ----- Targets -----
 
-        /// A render target as recorded: the device textures (null colours: the back buffer, of
+        /// A render target as recorded: the device textures (null colors: the back buffer, of
         /// the window's framebuffer size when recorded).
         /// Its values are never written once made: the GL thread only reads them, so one with
         /// the same values can be recorded again (DeviceTexture.BoundAlone and BoundFirst,
         /// backBufferTarget).
         internal sealed record BoundTarget(DeviceTexture[] Colors, DeviceTexture Depth, int BackBufferWidth, int BackBufferHeight)
         {
-            /// The framebuffer last bound for it, of several colour textures (GL thread).
+            /// The framebuffer last bound for it, of several color textures (GL thread).
             internal MrtFramebuffer Mrt;
 
             /// Whether it is a target of these textures, in this order, at this size.
@@ -461,7 +461,7 @@ namespace OniMoono.Desktop.Gl
             BoundTarget bound;
             if (binding.Colors is { Length: 1 } single && single[0] != null && (binding.Depth == null || binding.Depth == single[0]))
             {
-                // One colour texture, as its own depth or with none (a camera's texture, a
+                // One color texture, as its own depth or with none (a camera's texture, a
                 // blit's destination): the target recorded for it last, when the same.
                 var texture = GlTextures.Prepare(worker, single[0]);
                 bool withDepth = binding.Depth != null;
@@ -521,13 +521,13 @@ namespace OniMoono.Desktop.Gl
         // GL thread.
         static bool framebufferValid;
         BoundTarget target = new(null, null, 1, 1);
-        /// A framebuffer combining several colour textures (and a depth buffer), with what is
+        /// A framebuffer combining several color textures (and a depth buffer), with what is
         /// attached to it.
         internal sealed class MrtFramebuffer
         {
             public string Key;
             public uint Name;
-            /// The key's numbers: the colour textures' names, then the depth buffer's.
+            /// The key's numbers: the color textures' names, then the depth buffer's.
             public uint[] Ids;
             /// Deleted with one of its textures (ForgetFramebuffers).
             public bool Deleted;
@@ -585,7 +585,7 @@ namespace OniMoono.Desktop.Gl
                 GlApi.BindFramebuffer(Framebuffer, GlTextures.RenderFramebuffer(t.Colors[0]));
                 return;
             }
-            // Multiple render targets: a framebuffer combining the colour textures with the depth
+            // Multiple render targets: a framebuffer combining the color textures with the depth
             // buffer of the depth target. The one bound last for this target, while it is of
             // the same names (looking it up by its key made the key's string at every bind).
             if (t.Mrt is { } last && last.IsOf(t))
@@ -627,7 +627,7 @@ namespace OniMoono.Desktop.Gl
                 if (t.Depth != null && !mrt.Attached.Contains(t.Depth)) mrt.Attached.Add(t.Depth);
                 foreach (var a in mrt.Attached) (a.MrtFramebuffers ??= new()).Add(mrt);
                 mrtFramebuffers[mrt.Key] = mrt;
-                OniMoono.Engine.EngineLog.Engine($"multi-target framebuffer for {t.Colors.Length} colour targets made; {mrtFramebuffers.Count} kept");
+                OniMoono.Engine.EngineLog.Engine($"multi-target framebuffer for {t.Colors.Length} color targets made; {mrtFramebuffers.Count} kept");
             }
             t.Mrt = mrt;
             GlApi.BindFramebuffer(Framebuffer, mrt.Name);
@@ -836,7 +836,7 @@ namespace OniMoono.Desktop.Gl
             else N.glDisableVertexAttribArray((uint)location);
         }
 
-        /// Channels a mesh lacks read Unity's defaults (white colour, position (0,0,0,1), zero
+        /// Channels a mesh lacks read Unity's defaults (white color, position (0,0,0,1), zero
         /// normal/tangent/uv) from the context's constant attribute values, which the vertex
         /// array leaves disabled.
         void SetAbsentChannels(DeviceProgram program, MeshLayout layout)
@@ -853,7 +853,7 @@ namespace OniMoono.Desktop.Gl
         /// their next use. OpenGL leaves them as they were: "If an array is enabled, the
         /// corresponding current vertex attribute value is unaffected by the execution of"
         /// the draw (OpenGL 4.5 section 10.4). Observed otherwise: with them cached across such
-        /// draws, the background planes' colour, a constant attribute, washed out to white on
+        /// draws, the background planes' color, a constant attribute, washed out to white on
         /// long runs of Regrettable Dimension, on the Linux lane's Mesa d3d12 driver then, and
         /// setting them again ended it (871f6e2b, PARITY.md).
         void ForgetConstantsOfArrays(DeviceProgram program, MeshLayout layout)
@@ -896,7 +896,7 @@ namespace OniMoono.Desktop.Gl
             var recorded = RecordPass(modelView, Matrix4x4.identity, projection, out var shader);
             if (recorded == null) return;
 
-            // Interleaved: position, colour, eight texture coordinates; in the frame's arena,
+            // Interleaved: position, color, eight texture coordinates; in the frame's arena,
             // which the GL thread reads until the frame has run.
             const int stride = sizeof(float) * (3 + 4 + 32);
             int length = vertices.Length * (stride / 4);

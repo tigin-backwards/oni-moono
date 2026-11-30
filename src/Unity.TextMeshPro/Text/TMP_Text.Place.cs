@@ -121,7 +121,7 @@ namespace TMPro
                 // Lines align in their width plus 0.0001 (the tolerance that lets a line fill its
                 // width exactly).
                 float available = line.Width + 0.0001f;
-                // A tab counts to its end (measured: a centred "\t" spans -T/2 to T/2).
+                // A tab counts to its end (measured: a centered "\t" spans -T/2 to T/2).
                 float used = line.StartX + Mathf.Max(line.LastVisible >= 0 ? line.Length : 0f, line.TabEnd);
                 var align = line.Align;
                 bool lastOfParagraph = line.EndsWithLineFeed || k == lineCount - 1;
@@ -355,7 +355,7 @@ namespace TMPro
 
         static Color32 Opaque(Color32 tag, Color32 fallback) => tag.a == 0 && tag.r == 0 && tag.g == 0 && tag.b == 0 ? fallback : tag;
 
-        // The vertex colour of a character: the text's colour or a colour tag, with <alpha>,
+        // The vertex color of a character: the text's color or a color tag, with <alpha>,
         // and for sprites white unless tinted.
         Color32 CharacterColor(ref ParsedElement el)
         {
@@ -363,7 +363,7 @@ namespace TMPro
             Color32 c = m_overrideHtmlColors || !state.ColorFromTag ? m_fontColor32 : state.Color;
             if (!m_overrideHtmlColors && state.ColorFromTag)
             {
-                // A tag's colour keeps the text's alpha unless the tag gives one.
+                // A tag's color keeps the text's alpha unless the tag gives one.
                 c = state.Color;
             }
             if (state.HasAlphaOverride) c.a = state.AlphaOverride;

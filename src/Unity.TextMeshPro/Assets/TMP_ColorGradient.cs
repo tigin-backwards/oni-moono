@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace TMPro
 {
-    // A colour preset for the vertex gradient: four corner colours and how they apply.
+    // A color preset for the vertex gradient: four corner colors and how they apply.
     public partial class TMP_ColorGradient
     {
         public TMP_ColorGradient()

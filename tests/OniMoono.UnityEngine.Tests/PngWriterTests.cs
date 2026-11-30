@@ -49,7 +49,7 @@ namespace OniMoono.Tests
             return into == null ? png.ToArray() : null;
         }
 
-        /// A PNG read by the test: its size, colour type, each row's filter type and the rows.
+        /// A PNG read by the test: its size, color type, each row's filter type and the rows.
         static (int W, int H, int ColourType, List<int> Filters, byte[] Rows, int Idats) Read(byte[] png)
         {
             Assert.Equal(PngWriter.Signature.ToArray(), png[..8]);

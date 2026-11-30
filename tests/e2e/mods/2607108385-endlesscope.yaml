@@ -5,7 +5,7 @@
 # How a player reaches it: building a Telescope.
 # What changes: one telescope reveals most of the starmap.
 #
-# The Telescope's prefab analyses a radius of 20.
+# The Telescope's prefab analyzes a radius of 20.
 from: early-base
 mods: [2607108385]
 steps:

@@ -168,7 +168,7 @@ namespace UnityEngine.EventSystems
     }
 
     // The hit object is the struct's one private field; field order across the partial
-    // declarations is irrelevant (the struct is never marshalled).
+    // declarations is irrelevant (the struct is never marshaled).
 #pragma warning disable CS0282
     public partial struct RaycastResult
 #pragma warning restore CS0282

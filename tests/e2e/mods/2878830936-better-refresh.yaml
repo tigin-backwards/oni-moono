@@ -3,7 +3,7 @@
 # What it does: tunes printed Duplicants by its PLib options (Config.json): a bonus to the
 # attribute points of their interests (DUPLICANTSTATS.APTITUDE_ATTRIBUTE_BONUSES, set1),
 # no good or no bad traits (set2, set3), always three interests (set4, a postfix on
-# MinionStartingStats.GenerateAptitudes), attribute levelling limits (set6..8), and (set5) a
+# MinionStartingStats.GenerateAptitudes), attribute leveling limits (set6..8), and (set5) a
 # "Reshuffle All" button on the printing pod's screen that rerolls every card, its reject
 # button rerolling instead of closing (ImmigrantScreen patches).
 # How a player reaches it: the printing pod's side screen, "View" for the new Duplicants;

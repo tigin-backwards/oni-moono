@@ -20,7 +20,7 @@ namespace OniMoono.Engine.IMGUI
         static readonly List<ImmediateVertex> vertices = new();
         static readonly TextGenerator generator = new() { GuiMetrics = true };
 
-        /// Hidden/Internal-GUITextureClip: texture × vertex colour, alpha × the clip texture.
+        /// Hidden/Internal-GUITextureClip: texture × vertex color, alpha × the clip texture.
         /// Clipping is done on the geometry here, so the clip texture is plain white.
         static Material TextureMaterial
         {
@@ -48,7 +48,7 @@ namespace OniMoono.Engine.IMGUI
             }
         }
 
-        /// Hidden/Internal-GUITextureClipText: vertex colour with the font texture's alpha.
+        /// Hidden/Internal-GUITextureClipText: vertex color with the font texture's alpha.
         static Material TextMaterial
         {
             get
@@ -95,7 +95,7 @@ namespace OniMoono.Engine.IMGUI
 
         /// Draws `texture` over `rect` (local GUI coordinates) using the normalized source rect
         /// `uv`, sliced by `border` (left, right, top, bottom in texture pixels: corners keep
-        /// their size, edges stretch along one axis, the centre along both).
+        /// their size, edges stretch along one axis, the center along both).
         public static void DrawTexture(Rect rect, Texture texture, Rect uv, Color color, RectOffset border, Material material = null)
         {
             if (!CanDraw || !texture || rect.width <= 0f || rect.height <= 0f) return;

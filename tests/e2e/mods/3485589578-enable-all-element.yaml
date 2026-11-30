@@ -5,7 +5,7 @@
 # ElementLoader.CollectElementsFromYAML and CopyEntryToElement, and a prefix on
 # DiscoveredResources.IsDiscovered that answers true.
 # How a player reaches it: the resources list, the codex, material pickers.
-# What changes: all elements available (the mod warns of odd behaviour).
+# What changes: all elements available (the mod warns of odd behavior).
 #
 # Algae, not discovered in early-base, counts as discovered; the elements loaded are as many as
 # in the original; the colony runs on.

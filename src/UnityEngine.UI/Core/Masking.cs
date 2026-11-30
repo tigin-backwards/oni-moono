@@ -33,7 +33,7 @@ namespace UnityEngine.UI
             => Add(baseMat, stencilID, operation, compareFunction, colorWriteMask, 255, 255);
 
         /// The base material with the stencil state set; the base material itself when there is
-        /// nothing to change (no stencil reference and every colour channel written) or when its
+        /// nothing to change (no stencil reference and every color channel written) or when its
         /// shader has no stencil properties.
         public static Material Add(Material baseMat, int stencilID, StencilOp operation, CompareFunction compareFunction, ColorWriteMask colorWriteMask, int readMask, int writeMask)
         {

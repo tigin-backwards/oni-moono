@@ -99,7 +99,7 @@ namespace SemanticsProbe
         void Start() => GetComponent<DestroyPhase>().FromStart();
     }
 
-    /// Logs whether DestroyPhase's target lost its parts, from another behaviour's Update.
+    /// Logs whether DestroyPhase's target lost its parts, from another behavior's Update.
     public class DestroyWatch : MonoBehaviour
     {
         public DestroyPhase Of;
@@ -427,12 +427,12 @@ namespace SemanticsProbe
         //   enabled = false, other components are unchanged.
         // - Instantiate(GameObject), Instantiate(Component), Instantiate under a parent and a
         //   clone of that clone, made before the destruction, copy those parts, active or
-        //   inactive source alike; the copied behaviours are disabled (enabled = false), and
+        //   inactive source alike; the copied behaviors are disabled (enabled = false), and
         //   they stay in the clone, still disabled, after the source loses them. A clone made
         //   after the destruction has none of them. Destroy(go) then Instantiate(go): the clone
-        //   copies every behaviour disabled and lives on.
+        //   copies every behavior disabled and lives on.
         // - Destruction points ("destroy phases"): Destroy called in Start or Update is carried
-        //   out when the Update pass ends (another behaviour's Update later in the pass still
+        //   out when the Update pass ends (another behavior's Update later in the pass still
         //   finds the parts; a `yield return null` coroutine, LateUpdate and the end of the
         //   frame do not); called in FixedUpdate, before Update; in a coroutine resumed after
         //   Update or in LateUpdate, after LateUpdate (LateUpdate still finds a coroutine's

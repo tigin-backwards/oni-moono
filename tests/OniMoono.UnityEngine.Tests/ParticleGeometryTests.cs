@@ -14,7 +14,7 @@ namespace OniMoono.Tests
     /// streams, the custom data module, flipping, stretched particles and mesh particles. Each
     /// expected value is UnityProbe particlestreams's (tools/UnityProbe/ParticleStreams.cs; runs
     /// j0010421, j0010424, j0010426): a camera at (0, 0, -10), particles of size 2 at (1, 2, 0)
-    /// unless said, coloured (255, 128, 64, 200).
+    /// unless said, colored (255, 128, 64, 200).
     public class ParticleGeometryTests : EngineTest
     {
         static ParticleSystem Scripted()

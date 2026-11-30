@@ -12,7 +12,7 @@ using System.Runtime.Intrinsics;
 namespace OniMoono.Engine
 {
     /// The PNGs that ImageConversion.LoadImage decodes itself instead of through stb_image: 8 bits
-    /// a channel, not interlaced, grey, grey and alpha, RGB or RGBA, without a palette or a tRNS
+    /// a channel, not interlaced, gray, gray and alpha, RGB or RGBA, without a palette or a tRNS
     /// chunk (the game's colony previews and timelapse images, and most PNGs in mods). The
     /// pixels are stb's for such a file, as PNG is lossless: zlib-inflated with .NET's zlib, the
     /// rows unfiltered, then written straight into the texture's ARGB32 rows, bottom to top.
@@ -276,7 +276,7 @@ namespace OniMoono.Engine
         }
 
         /// A row of 1-4 channels as ARGB32 texels (A, R, G, B in memory), as stb expands them to
-        /// four: grey to R = G = B, alpha 255 where the image has none.
+        /// four: gray to R = G = B, alpha 255 where the image has none.
         static void Convert(ReadOnlySpan<byte> row, Span<uint> texels, int bpp)
         {
             int w = texels.Length;

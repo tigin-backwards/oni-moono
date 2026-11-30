@@ -3,7 +3,7 @@
 # What it does: new Duplicant emotes and reactions, each a PLib option: kicking a lazy sleeper
 # awake, cheering a stressed friend, double and moonwalk greetings, a full-bladder dance and
 # laughing passers-by, a starving "eat hand", other sleep and narcolepsy animations, a putting-
-# off look at corpses and respect at graves, an odour emote after the shower, and a
+# off look at corpses and respect at graves, an odor emote after the shower, and a
 # contusion: a Duplicant that falls 6 cells or more lands hard ("fall_hard_pst") and gets the
 # Contusion effect (30 s, plus 5 s per extra cell), with a dizzy animation and stars over its
 # head (the ContusionFX state machine the mod adds to each Duplicant) while it lasts.

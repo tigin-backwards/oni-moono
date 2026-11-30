@@ -4,7 +4,7 @@
                                as scripts/env.sh), and copy the mod into DEST (default
                                out/local-tools/onimcp, where qa.env's E2E_ONIMCP points)
 It is fetched from its author's repository (github.com/LIghtJUNction/OniMods) and built here
-rather than kept in this one: its licence (AUL-1.0-draft.1) puts duties on copies kept and
+rather than kept in this one: its license (AUL-1.0-draft.1) puts duties on copies kept and
 changed. The specs depend on its tools' arguments and protocol, which change between commits (its
 v0.2.5 release takes coordinates only in coordinate_control; from 2026-10-23 it takes only MCP
 2025-11-25), so a new commit is taken by changing COMMIT after the e2e specs pass with it.
@@ -13,7 +13,7 @@ It loads only beside Jlib (github.com/LIghtJUNction/Jlib, MIT), its author's PLi
 since 2026-10-26 is a mod of its own (staticID LIghtJUNction.Jlib) rather than merged into
 OniMcp: the commit's mods/Jlib submodule is fetched and built with it, and goes into DEST/Jlib,
 which e2e.py installs as a mod beside OniMcp. Both are built from the author's source unchanged
-(this commit reads U60's report notes itself), so the built mod carries the author's licence
+(this commit reads U60's report notes itself), so the built mod carries the author's license
 files and no list of changes (AUL-1.0-draft.1, section 3, applies to changed copies)."""
 
 import os, shutil, subprocess, sys
