@@ -438,8 +438,7 @@ namespace OniMoono.Engine.Rendering
                 var unread = new List<TexelTextureNative>();
                 foreach (var t in textures)
                     if (t is TexelTextureNative tt && tt.TexelsUnread) unread.Add(tt);
-                System.Threading.Tasks.Parallel.ForEach(unread, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) },
-                    t => _ = t.Memory);
+                ReadTexels(unread, t => _ = t.Memory);
             }
             long sinceFlush = 0;
             foreach (var texture in textures)
@@ -462,6 +461,28 @@ namespace OniMoono.Engine.Rendering
                 }
             }
             StartupStats.UploadTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+        }
+
+        /// Runs `read` on each texture on worker threads. On the main thread it waits for them
+        /// taking the window's messages: the first frame's reads (thousands of textures, about
+        /// 2 GB) take minutes from a slow disk, and Windows calls a window hung after 5 s without
+        /// its messages and offers to close it (#149).
+        internal static void ReadTexels<T>(List<T> textures, Action<T> read)
+        {
+            var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+            if (!Threads.IsMainThread || !Platform.MainThreadPump.Enabled)
+            {
+                System.Threading.Tasks.Parallel.ForEach(textures, options, read);
+                return;
+            }
+            var reads = System.Threading.Tasks.Task.Run(() => System.Threading.Tasks.Parallel.ForEach(textures, options, read));
+            while (!reads.IsCompleted)
+            {
+                ((IAsyncResult)reads).AsyncWaitHandle.WaitOne(50);
+                Platform.MainThreadPump.Maybe();
+            }
+            // Parallel.ForEach's own AggregateException, as when it ran here.
+            reads.GetAwaiter().GetResult();
         }
 
         static int collectionsAtLastScan = -1;
