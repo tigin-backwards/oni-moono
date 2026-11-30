@@ -75,6 +75,11 @@ done < <(grep -vE '^\s*(#|$)' "$specs")
 status=0
 python3 -I "$root/scripts/e2e.py" --player ours --lanes "${CI_E2E_LANES:-2}" --no-perf-wait --run-id "ci-$list" --list "$specs" || status=$?
 [ $status -eq 0 ] || failed+=(e2e)
+# A player killed in a step (e2e.py names the signal): the kernel's OOM-killer lines, which name
+# processes and memory only. Runners allow sudo; elsewhere this prints nothing.
+if [ $status -ne 0 ]; then
+    sudo -n dmesg 2> /dev/null | grep -E 'Out of memory|oom-kill|Killed process' | tail -8 || true
+fi
 # A failed spec's new log signatures: normalized error and exception lines, no game content.
 for result in "$E2E_OUT"/*/ci-"$list"/ours-1/result.json; do
     python3 -I -c 'import json, sys

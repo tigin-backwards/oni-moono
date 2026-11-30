@@ -432,12 +432,14 @@ namespace OniMoono.Engine.Rendering
             while (pendingUploads.TryDequeue(out var weak))
                 if (weak.TryGetTarget(out var texture) && !texture.Destroyed && !Current.UploadInBackground(texture)) textures.Add(texture);
             // Many textures at once (a scene or bundle load): their texels are read from the
-            // asset files on worker threads first. Each texture's own reads, nothing else.
+            // asset files on worker threads first. Each texture's own reads, nothing else. A
+            // stripped copy's placeholder (NoContent) is left out: the device uploads it as 1×1
+            // texels, and reading it would make zeros of its declared size (a scene's 1.8 GB).
             if (Pipelined && textures.Count >= ParallelReadThreshold)
             {
                 var unread = new List<TexelTextureNative>();
                 foreach (var t in textures)
-                    if (t is TexelTextureNative tt && tt.TexelsUnread) unread.Add(tt);
+                    if (t is TexelTextureNative tt && tt.TexelsUnread && !tt.Placeholder) unread.Add(tt);
                 ReadTexels(unread, t => _ = t.Memory);
             }
             long sinceFlush = 0;

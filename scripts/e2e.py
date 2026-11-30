@@ -4157,6 +4157,16 @@ def build_results(report):
     return found
 
 
+def player_end(code):
+    """How a player that died in a step ended, from its process's exit status: a step's
+    connection error alone does not tell a crash from a kill (CI keeps no player log)."""
+    if code is not None and code < 0:
+        name = signal.Signals(-code).name if -code in signal.valid_signals() else f'signal {-code}'
+        hint = ': the kernel OOM killer sends it to a test player when memory runs out' if -code == signal.SIGKILL else ''
+        return f'the player was killed by {name}{hint}'
+    return f'the player exited with code {code}'
+
+
 def run(mcp, seconds, until=None, log=None, speed=3):
     """Game time at `speed` (1-3) in steps of up to a minute, until `until` holds or the time is
     spent; the game is paused again afterwards (UI steps happen in paused time)."""
@@ -5278,6 +5288,8 @@ class Run:
                 raise SpecFailure(f'E2eDriver logged {len(errors)} error(s): {errors[0][:300]}')
         except (SpecFailure, urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
             outcome = f'step {label}: {e}'
+            if self.player and self.player.process and not self.player.alive() and not self.exited:
+                outcome += f' ({player_end(self.player.process.returncode)})'
             watchdog = self.player and self.player.watchdog
             if watchdog and self.player.alive() and watchdog.stalled() >= watchdog.HANG_ON_FAIL:
                 watchdog.capture(f'no log output or OniMcp/E2eDriver reply for {watchdog.stalled():.0f} s when the step failed')

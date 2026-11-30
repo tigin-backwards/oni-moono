@@ -64,5 +64,18 @@ class WatchdogTests(unittest.TestCase):
         self.assertFalse(self.player.killed)
 
 
+class PlayerEndTests(unittest.TestCase):
+    """A step's connection error with the player gone names how it ended (CI keeps no log)."""
+
+    def test_a_kill_names_the_signal_and_the_oom_killer(self):
+        text = e2e.player_end(-9)
+        self.assertIn('SIGKILL', text)
+        self.assertIn('OOM killer', text)
+
+    def test_another_signal_or_an_exit_code(self):
+        self.assertEqual(e2e.player_end(-6), 'the player was killed by SIGABRT')
+        self.assertEqual(e2e.player_end(134), 'the player exited with code 134')
+
+
 if __name__ == '__main__':
     unittest.main()
