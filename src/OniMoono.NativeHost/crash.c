@@ -886,7 +886,9 @@ static DWORD WINAPI hang_ender(void *unused)
  * then TerminateProcess with 0xC0000005, an end with
  * another code than the noted fault's that no handler saw (#117); `hang` a window (test_window)
  * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-recover` one
- * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most).
+ * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most),
+ * `hang-later` that, then answering for 12 s (past HANG_LATE_MS) before an end with 0xCFFFFFFF
+ * (#136's: a session's hang dumps, and an end no episode explains).
  * Returns 0 for an unknown name (or a hang case without the watcher). No error dialog either way. */
 __declspec(dllexport) int moono_crash_test(const wchar_t *what)
 {
@@ -912,7 +914,7 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
         HeapFree(heap, 0, block);
     }
     else if (wcscmp(what, L"terminate") == 0) TerminateProcess(GetCurrentProcess(), 1);
-    else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0)
+    else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0 || wcscmp(what, L"hang-later") == 0)
     {
         if (!shared) return 0;
         HWND window = test_window();
@@ -926,6 +928,11 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
         }
         Sleep(9000);
         pump(25000, 1);
+        if (what[5] == L'l')
+        {
+            pump(12000, 0);
+            TerminateProcess(GetCurrentProcess(), 0xCFFFFFFF);
+        }
         shared->window = 0;
         DestroyWindow(window);
     }
@@ -951,6 +958,10 @@ static CRITICAL_SECTION dump_lock;
 static int dumped;
 static wchar_t dump_path[PATH_MOST];
 static ULONG64 dump_size;
+/* The hang dumps this watcher wrote (this session's), oldest first: pruning keeps them, and the
+ * crash window's zip takes them (crash_dialog.h's CRASH_HANG_DUMPS_MOST, HANG_DUMPS_MOST below). */
+static wchar_t session_hangs[CRASH_HANG_DUMPS_MOST][PATH_MOST];
+static int session_hang_count;
 static crash_runtime_text runtime;   /* the runtime's text on standard error (crash_common.c) */
 
 /* A heap failure (0xC0000374): the exception's first parameter points at ntdll's record of it
@@ -1315,9 +1326,23 @@ static int is_dump_name(const wchar_t *name, const wchar_t *prefix)
     return *name == 0;
 }
 
+/* Whether `name` is one of this session's hang dumps. */
+static int session_hang(const wchar_t *name)
+{
+    for (int i = 0; i < session_hang_count; i++)
+    {
+        const wchar_t *slash = wcsrchr(session_hangs[i], L'\\'), *other = wcsrchr(session_hangs[i], L'/');
+        if (other > slash) slash = other;
+        if (!_wcsicmp(slash ? slash + 1 : session_hangs[i], name)) return 1;
+    }
+    return 0;
+}
+
 /* Before the dump `name` is written (`folder` its folder, with the separator): our older dumps
  * of its kind (`prefix`) there deleted but the newest (last written; the name breaks a tie), so
- * two remain with the new one; a hang dump never deletes a crash dump, nor the other way round.
+ * two remain with the new one; a hang dump never deletes a crash dump, nor the other way round,
+ * nor one of this session's hang dumps (session_hangs, kept besides), which the crash's zip
+ * takes.
  * Before, not after: a full dump is GBs, and the space comes back first; a write that fails
  * still leaves the newest older dump. Plain files only (no directories, links or other reparse
  * points); one in use or read-only stays. */
@@ -1337,7 +1362,7 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_
         do
         {
             if ((found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
-                || !is_dump_name(found.cFileName, prefix) || !wcscmp(found.cFileName, name)) continue;
+                || !is_dump_name(found.cFileName, prefix) || !wcscmp(found.cFileName, name) || session_hang(found.cFileName)) continue;
             if (pass == 0)
             {
                 LONG later = CompareFileTime(&found.ftLastWriteTime, &newest_time);
@@ -1506,7 +1531,7 @@ static void game_monitor(RECT *monitor)
  * and, on the first tick that sees it, writes one small dump: what the main thread was doing. An
  * episode ends after two ticks not hung in a row. */
 #define HANG_RULE_MS 5000
-#define HANG_DUMPS_MOST 3
+#define HANG_DUMPS_MOST CRASH_HANG_DUMPS_MOST
 #define HANG_LATE_MS 10000   /* an end this soon after an episode counts as during it */
 
 static struct
@@ -1615,7 +1640,11 @@ static void hang_tick(void)
             EnterCriticalSection(&dump_lock);
             if (!dumped) dump_file(L"hang", 0, 0, 0, comment, hang.path, &hang.size, &hang.paused);
             LeaveCriticalSection(&dump_lock);
-            if (hang.path[0]) hang.dump_at = GetTickCount64();
+            if (hang.path[0])
+            {
+                hang.dump_at = GetTickCount64();
+                if (session_hang_count < CRASH_HANG_DUMPS_MOST) wcscpy_s(session_hangs[session_hang_count++], PATH_MOST, hang.path);
+            }
             else hang.no_dump = "it could not be written";
         }
         InterlockedExchange(&shared->hang.state, HANG_HUNG);
@@ -1677,6 +1706,14 @@ static int hang_record(out_t *o, ULONGLONG end)
         put(o, " KB)\r\n");
     }
     return 1;
+}
+
+/* This session's hang dump `i` (session_hangs): its size now, 0 when it is gone. */
+static ULONG64 session_hang_size(int i)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(session_hangs[i], GetFileExInfoStandard, &data) || (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    return ((ULONG64)data.nFileSizeHigh << 32) | data.nFileSizeLow;
 }
 
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
@@ -2034,6 +2071,12 @@ static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int act
     wcscpy_s(r.log_path, _countof(r.log_path), shared->log_path);
     wcscpy_s(r.dump_path, _countof(r.dump_path), dump_path);
     r.dump_size = dump_path[0] ? dump_size : 0;
+    r.hang_dump_count = session_hang_count;
+    for (int i = 0; i < session_hang_count; i++)
+    {
+        wcscpy_s(r.hang_dumps[i], _countof(r.hang_dumps[i]), session_hangs[i]);
+        r.hang_dump_sizes[i] = session_hang_size(i);
+    }
     wcscpy_s(r.save_path, _countof(r.save_path), shared->save_path);
     GetLocalTime(&r.crashed);
     r.monitor = *monitor;
@@ -2192,6 +2235,21 @@ int crash_watch(int argc, wchar_t **argv)
         put(&o, " (");
         put_dec(&o, (dump_size + 1023) / 1024);
         put(&o, dump_via_wer ? " KB; through Windows Error Reporting)\r\n" : " KB)\r\n");
+    }
+    /* This session's other hang dumps, newest first, which the crash window's zip takes too. */
+    {
+        int listed = 0;
+        for (int i = session_hang_count - 1; i >= 0; i--)
+        {
+            ULONG64 size = session_hang_size(i);
+            if (!size || !_wcsicmp(session_hangs[i], dump_path)) continue;
+            put(&o, listed++ ? ", " : "[engine] native crash: earlier hang dumps this session: ");
+            put_path(&o, shared, session_hangs[i]);
+            put(&o, " (");
+            put_dec(&o, (size + 1023) / 1024);
+            put(&o, " KB)");
+        }
+        if (listed) put(&o, "\r\n");
     }
     write_log(text, o.length);
     int activate = dialog_wanted(code, hang_dumped);

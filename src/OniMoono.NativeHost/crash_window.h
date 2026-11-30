@@ -24,6 +24,17 @@ enum { CW_ENGLISH, CW_CHINESE, CW_KOREAN, CW_RUSSIAN, CW_GERMAN, CW_PORTUGUESE, 
  * by its first two letters; English for any other. */
 int cw_language_of(const char *code);
 
+/* The hang dumps a session can have (the watcher writes 3 at most); the report takes more,
+ * for cw_pick_hang_dumps to cap. */
+#define CW_HANG_DUMPS_MOST 3
+#define CW_SESSION_DUMPS_MOST 8
+
+typedef struct
+{
+    char path[1024];
+    uint64_t size;               /* 0: gone */
+} cw_dump;
+
 /* What the watcher knows of a crash, for the window. */
 typedef struct
 {
@@ -38,6 +49,10 @@ typedef struct
     char log_path[1024];
     char dump_path[1024];        /* empty: no dump */
     uint64_t dump_size;
+    /* The hang dumps the watcher wrote this session, oldest first; after cw_prepare
+     * (cw_pick_hang_dumps) those the report takes, newest first. Never another session's. */
+    cw_dump hang_dumps[CW_SESSION_DUMPS_MOST];
+    int hang_dump_count;
     char save_path[1024];        /* the save last loaded or written (NativeCrashes.Describe "save"); empty: none */
     int year, month, day, hour, minute, second;   /* local time */
     int monitor[4];              /* the game window's monitor: x, y, width, height; width 0: unknown */
@@ -196,6 +211,7 @@ typedef struct
     float extra_cause, extra_details;   /* px the selectable text needs beyond the drawn lines */
     cw_palette pal;
     int details_open, reported, include_dump, can_include_dump, render_only;
+    uint64_t dumps_size;          /* the dump's and the hang dumps' sizes together (the check box's) */
     /* Windows blocked a file (cw_blocked_file): no report, the note or the dump; what to do and a
      * link to the README instead. */
     int blocked;
@@ -266,6 +282,14 @@ void cw_prepare(const cw_report *r);
 /* The text under the headline: the error line, or for a blocked file what to do. */
 const char *cw_cause_text(void);
 
+/* The session's hang dumps for the report (`dumps`, `n` of them, oldest first, as the watcher
+ * wrote them), in place: those gone (size 0) and the report's own dump (`primary`, its size
+ * `primary_size`) left out, newest first, at most CW_HANG_DUMPS_MOST, each only while the dump
+ * and they stay within cw_dump_most together. Their count. */
+int cw_pick_hang_dumps(cw_dump *dumps, int n, const char *primary, uint64_t primary_size);
+/* Whether the report has a dump to include: its own or a hang dump. */
+int cw_has_dump(void);
+
 void cw_format_size(uint64_t bytes, char *out, size_t most);
 const char *cw_file_name(const char *path);
 /* The details, one fact a line, in `language`. */
@@ -301,9 +325,9 @@ extern const uint64_t cw_save_most;   /* the endpoint takes zips up to 1 GiB */
 int cw_save_entry(const char *path, char *name, size_t most, uint64_t *size);
 
 /* The zip at `path`: Player.log (a log over 32 MB cut to its first 4 MB and last 28 MB), the dump
- * if `with_dump`, the save (stored, as it is compressed already) if `with_save`. With `most`, the
- * zip for GitHub: the dump only if the log and it fit under `most`, then the save only if it
- * fits too. Its size in `written`, whether it holds the save in `saved` (may be null). */
+ * and the session's hang dumps (newest first) if `with_dump`, the save (stored, as it is
+ * compressed already) if `with_save`. With `most`, the zip for GitHub: each dump only if it fits
+ * under `most` with what is in already, then the save only if it fits too. Its size in `written`, whether it holds the save in `saved` (may be null). */
 int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, uint64_t *written, int *saved);
 /* Report's zip at `path` (cw.chip_path, cw.chip_size, cw.zip_save): everything for the upload,
  * the zip for GitHub otherwise; with the dump when cw.zip_dump. */
@@ -328,15 +352,18 @@ typedef struct
     int upload, send;             /* any --upload, any --send */
     int upload_state;             /* --upload-state: CW_UPLOADING, ... of Report, drawn from a sample ID */
     const char *save;             /* --save FILE: the report's save */
+    const char *hang_dumps[CW_SESSION_DUMPS_MOST];   /* --hang-dump FILE...: the session's, oldest first */
+    int hang_count;
     int send_state;               /* --send-state: CW_SENDING, ... drawn from a sample ID */
     float scale, text;
 } cw_render_options;
 
 /* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked]
  * [--language en|zh|ko|ru|de|pt|ja|fr|es] [--text-size 1-2.25] [--details-open] [--reported] [--zip OUT.zip --log FILE
- * [--dump FILE] [--save FILE] [--upload|--send]...] [--upload-state uploading|uploaded|failed]
+ * [--dump FILE|none] [--hang-dump FILE]... [--save FILE] [--upload|--send]...] [--upload-state uploading|uploaded|failed]
  * [--send-state sending|sent|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):
- * the options and the sample report (paths as `windows`' or Linux's), 0 when they are wrong. */
+ * the options and the sample report (paths as `windows`' or Linux's), 0 when they are wrong.
+ * --hang-dump: the session's hang dumps as the watcher gives them, oldest first. */
 int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_report *r);
 /* The state for a render: the sample's facts, the theme, scale and the rest set. */
 void cw_render_state(const cw_render_options *o, const cw_report *r, int windows);

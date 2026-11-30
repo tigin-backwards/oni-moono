@@ -884,7 +884,7 @@ void place_children()
     if (g.child[C_DETAILS]) style_field(g.child[C_DETAILS], g.mono_font, cw.pal.fg2, cw.pal.panel, details_line);
     cw_box note = { l.note.l + l.line + snap(dip(10)), l.note.t + l.line + snap(dip(8)), l.note.r - l.line - snap(dip(10)), l.note.b - l.line - snap(dip(8)) };
     place(C_NOTE, note, 0, !cw.blocked);
-    place(C_CHECK, l.check, ring, cw.report.dump_path[0] != 0 && !cw.blocked);
+    place(C_CHECK, l.check, ring, cw_has_dump() && !cw.blocked);
     place(C_CHIP, l.chip, ring, cw_chip_shown() != 0);
     place(C_SEND, l.send, ring, cw_w(l.send) > 0);
     place(C_CLOSE, l.close, ring, true);
@@ -1421,6 +1421,12 @@ void prepare(const crash_report_t *r)
     to_utf8(r->log_path, c.log_path, sizeof c.log_path);
     to_utf8(r->dump_path, c.dump_path, sizeof c.dump_path);
     c.dump_size = r->dump_size;
+    for (int i = 0; i < r->hang_dump_count && i < CRASH_HANG_DUMPS_MOST && i < CW_SESSION_DUMPS_MOST; i++)
+    {
+        to_utf8(r->hang_dumps[i], c.hang_dumps[i].path, sizeof c.hang_dumps[i].path);
+        c.hang_dumps[i].size = r->hang_dump_sizes[i];
+        c.hang_dump_count = i + 1;
+    }
     to_utf8(r->save_path, c.save_path, sizeof c.save_path);
     c.year = r->crashed.wYear; c.month = r->crashed.wMonth; c.day = r->crashed.wDay;
     c.hour = r->crashed.wHour; c.minute = r->crashed.wMinute; c.second = r->crashed.wSecond;
@@ -1516,10 +1522,10 @@ extern "C" void crash_dialog_show(const crash_report_t *r)
     }
     SendMessageW(g.child[C_NOTE], EM_LIMITTEXT, 3000, 0);
     set_name(g.child[C_NOTE], W(cw.t[S_NOTE]));
-    if (cw.report.dump_path[0] && !cw.blocked)
+    if (cw_has_dump() && !cw.blocked)
     {
         char size[32], label[200];
-        cw_format_size(cw.report.dump_size, size, sizeof size);
+        cw_format_size(cw.dumps_size, size, sizeof size);
         snprintf(label, sizeof label, cw.t[S_INCLUDE_DUMP], size);
         SetWindowTextW(g.child[C_CHECK], W(label));
         SendMessageW(g.child[C_CHECK], BM_SETCHECK, cw.include_dump ? BST_CHECKED : BST_UNCHECKED, 0);

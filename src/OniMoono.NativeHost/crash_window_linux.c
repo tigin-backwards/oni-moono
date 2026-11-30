@@ -1299,7 +1299,7 @@ static cw_box part_box(int part)
     case C_TOGGLE: return l->toggle;
     case C_DETAILS: return cw.details_open ? l->details : none;
     case C_NOTE: return l->note;
-    case C_CHECK: return cw.report.dump_path[0] ? l->check : none;
+    case C_CHECK: return cw_has_dump() ? l->check : none;
     case C_CHIP: return cw_chip_shown() ? l->chip : none;
     case C_FOLDER: return cw_chip_shown() && cw.links ? l->folder : none;
     case C_COPY: return cw_chip_shown() && cw.links ? l->copy : none;

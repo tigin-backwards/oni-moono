@@ -239,8 +239,8 @@ namespace OniMoono.Host
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
         /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's; `fastfail`, `gs`,
         /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
-        /// Windows' "Close the program") and `hang-recover` (a window that stops answering for
-        /// 9 s and goes on) are Windows'.
+        /// Windows' "Close the program"), `hang-recover` (a window that stops answering for
+        /// 9 s and goes on) and `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) are Windows'.
         public static void Test(string what)
         {
             EngineLog.Engine($"test native crash: {what}");

@@ -4610,6 +4610,20 @@ with the game.
     [engine] native crash: the process ended with 0xCFFFFFFF (ended by Windows as not responding (a hang))
     [engine] native crash dump: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\hang-20261128-135340.dmp (4870 KB)
     ```
+  - **The session's hang dumps** go with any crash the window reports, not only one that ends
+    during an episode or up to 10 s after it. So a colony that hung five times and was ended in
+    a sixth, with no dump left for it (3 a session), still reports the dumps of the first
+    three. The watcher keeps the paths of the hang dumps it wrote and names the ones that are
+    not the crash's dump after the end's lines, newest first:
+
+    ```
+    [engine] native crash: earlier hang dumps this session: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\hang-20261130-204025.dmp (6044 KB), %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\hang-20261130-203724.dmp (2646 KB)
+    ```
+
+    The window takes them as it takes the dump (`cw_pick_hang_dumps`): newest first, at most 3,
+    each while the dumps stay within 96 MB together, never one that is gone or the crash's dump
+    a second time. Dumps of earlier sessions beside them are never taken: only the paths this
+    watcher wrote count.
   - **Ended from outside.** An end with 0xFFFFFFFF (`Stop-Process`, `Process.Kill`) shows no
     crash window, unless a hang dump was written in that episode: then there is something to
     report. `EndTask(window, FALSE, TRUE)` on a hung window, the call Task Manager's End task
@@ -4668,7 +4682,8 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
   sends it only by attaching it to a report, and `--crash-dumps off` leaves it out.
 - **Kept dumps.** The watcher keeps the two newest dumps of each kind, full ones included:
   before it writes one, it deletes all but the newest of the older `crash-*.dmp` (or
-  `hang-*.dmp`) files beside the log.
+  `hang-*.dmp`) files beside the log. It never deletes the session's own hang dumps, so all 3
+  of a session stay for its crash's zip.
 - The watcher's lines hide personal paths as the log's own are hidden (`--log-paths`): module
   and dump paths, the runtime's text, the user name as a path segment (`crash_scrub`,
   crash_common.c, with the folders and name the player gives it).
@@ -4785,7 +4800,8 @@ has:
 - **Show details:** Moono's release, the game's build, Windows, the GPU and its driver,
   installed memory, the session's length, the enabled mods, the files.
 - A box for what the player was doing.
-- A check box to include the dump (its size; left out when there is none, grayed over 96 MB).
+- A check box to include the dump and the session's hang dumps (their size together; left out
+  when there are none, grayed when the dump is over 96 MB).
 - **Close** and **Report on GitHub**, and under Report a smaller text button, **Send without a
   GitHub account** (shown whenever there can be an upload).
 
@@ -4798,7 +4814,8 @@ Reporting. Nothing is sent before the player picks one of the two:
   the other is grayed.
 
 1. It packs `Player.log` (a log over 32 MB keeps its first 4 and last 28 MB, with a line
-   between), the dump if ticked and the save into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the
+   between), the dumps if ticked (the crash's, then the session's hang dumps, newest first) and
+   the save into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the
    log (our own deflate; the save stored, as it is compressed inside). The save is the one the
    game last loaded or wrote:
    - `NativeCrashes.DescribeGame` patches `SaveLoader.Load(string)` (a prefix, so a crash while
@@ -4875,8 +4892,10 @@ Moono's maintainers can open it; the window shows no line about it. The player s
 issue, sends it without an account, or neither.
 
 The uploaded zip always holds the save, up to the endpoint's 1 GiB. The zip for GitHub (no
-upload, or a failed one) stays under 24 MB, as GitHub takes files up to 25 MB: the dump only if
-it fits beside the log, then the save only if it fits too. After a failed upload of a larger zip
+upload, or a failed one) stays under 24 MB, as GitHub takes files up to 25 MB: each dump only
+if it fits beside what is in already (the crash's, then the hang dumps newest first), then the
+save only if it fits too. The uploaded zip holds every dump: hang dumps are small (2-6 MB each
+in a colony), and the endpoint splits a large zip into parts. After a failed upload of a larger zip
 the window writes it again that way (`cw_upload_done`).
 
 Maintainers fetch a zip by its ID with `scripts/crash-zip ID [DIR]`: `gh release download

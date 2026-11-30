@@ -546,20 +546,56 @@ void cw_details_text(const cw_report *r, const cw_system *sys, int language, cha
     char files[600];
     snprintf(files, sizeof files, "%s", cw_file_name(r->log_path));
     if (r->dump_path[0]) { append(files, sizeof files, t[S_LIST]); append(files, sizeof files, cw_file_name(r->dump_path)); }
+    for (int i = 0; i < r->hang_dump_count && i < CW_SESSION_DUMPS_MOST; i++)
+    {
+        append(files, sizeof files, t[S_LIST]);
+        append(files, sizeof files, cw_file_name(r->hang_dumps[i].path));
+    }
     if (r->save_path[0]) { append(files, sizeof files, t[S_LIST]); append(files, sizeof files, cw_file_name(r->save_path)); }
     snprintf(part, sizeof part, t[S_FILES], files);
     append(out, most, "\n");
     append(out, most, part);
 }
 
+int cw_pick_hang_dumps(cw_dump *dumps, int n, const char *primary, uint64_t primary_size)
+{
+    static cw_dump picked[CW_HANG_DUMPS_MOST];
+    int count = 0;
+    uint64_t total = primary && primary[0] ? primary_size : 0;
+    if (n > CW_SESSION_DUMPS_MOST) n = CW_SESSION_DUMPS_MOST;
+    for (int i = n - 1; i >= 0 && count < CW_HANG_DUMPS_MOST; i--)
+    {
+        const cw_dump *d = &dumps[i];
+        if (!d->path[0] || d->size == 0 || (primary && strcmp(d->path, primary) == 0)) continue;
+        int again = 0;
+        for (int j = 0; j < count; j++) again |= strcmp(picked[j].path, d->path) == 0;
+        if (again || total + d->size > cw_dump_most) continue;
+        picked[count++] = *d;
+        total += d->size;
+    }
+    for (int i = 0; i < count; i++) dumps[i] = picked[i];
+    for (int i = count; i < n; i++) memset(&dumps[i], 0, sizeof dumps[i]);
+    return count;
+}
+
+int cw_has_dump(void)
+{
+    return cw.report.dump_path[0] || cw.report.hang_dump_count > 0;
+}
+
 void cw_prepare(const cw_report *r)
 {
     cw.report = *r;
+    cw_report *c = &cw.report;
+    c->hang_dump_count = cw_pick_hang_dumps(c->hang_dumps, c->hang_dump_count, c->dump_path, c->dump_size);
+    cw.dumps_size = c->dump_path[0] ? c->dump_size : 0;
+    for (int i = 0; i < c->hang_dump_count; i++) cw.dumps_size += c->hang_dumps[i].size;
     cw.t = cw_strings[r->language];
     if (r->error[0]) snprintf(cw.error, sizeof cw.error, "%s", r->error);
     else snprintf(cw.error, sizeof cw.error, cw.t[S_EXIT_CODE], (unsigned long)r->exit_code);
     cw.blocked = cw_blocked_file(cw.error, cw.blocked_file, sizeof cw.blocked_file);
-    cw.can_include_dump = !cw.blocked && r->dump_path[0] && r->dump_size <= cw_dump_most;
+    /* The hang dumps fit by their pick; the dump alone may not (--crash-dumps full). */
+    cw.can_include_dump = !cw.blocked && cw_has_dump() && cw.dumps_size <= cw_dump_most;
     cw.include_dump = cw.can_include_dump;
     if (!cw.chip_hint) cw.chip_hint = S_DRAG;
     cw.upload_why[0] = 0;
@@ -738,11 +774,11 @@ void cw_lay_out(const cw_canvas *c)
     l->note = cw_pixel_box(pad, y, pad + inner, y + h);
     y = l->note.b;
 
-    if (cw.report.dump_path[0])
+    if (cw_has_dump())
     {
         y += cw_dip(12);
         char size[32], label[200];
-        cw_format_size(cw.report.dump_size, size, sizeof size);
+        cw_format_size(cw.dumps_size, size, sizeof size);
         snprintf(label, sizeof label, t[S_INCLUDE_DUMP], size);
         l->t_check = text_of(c, label, CW_F_SMALL, inner - cw_tdip(13) - cw_dip(6), cw_tdip(18), 1);
         h = metrics(c, l->t_check).height;
@@ -995,7 +1031,7 @@ void cw_draw(const cw_canvas *c, const cw_look *look, float offset)
         overlay(c, C_NOTE, l->note);
     }
 
-    if (cw.report.dump_path[0] && !cw.blocked)
+    if (cw_has_dump() && !cw.blocked)
     {
         int disabled = !cw.can_include_dump;
         draw_check_box(c, l->check.l, l->check.t + cw_tdip(9), look->checked, look->hot[C_CHECK], disabled);
@@ -1266,16 +1302,20 @@ static int put_all(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, f)
 
 int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, uint64_t *written, int *saved)
 {
-    const char *sources[2] = { cw.report.log_path, with_dump ? cw.report.dump_path : NULL };
-    zip_entry entries[3];
+    /* The log, the dump, the session's hang dumps (newest first), then the save. */
+    enum { SOURCES_MOST = 2 + CW_HANG_DUMPS_MOST };
+    const char *sources[SOURCES_MOST] = { cw.report.log_path, with_dump ? cw.report.dump_path : NULL };
+    int sources_n = 2;
+    for (int i = 0; with_dump && i < cw.report.hang_dump_count && sources_n < SOURCES_MOST; i++) sources[sources_n++] = cw.report.hang_dumps[i].path;
+    zip_entry entries[SOURCES_MOST + 1];
     int count = 0;
-    unsigned char *packed[2] = { NULL, NULL };
+    unsigned char *packed[SOURCES_MOST] = { NULL };
     uint64_t total = 0;
     const cw_report *t = &cw.report;
     unsigned short dos_time = (unsigned short)((t->hour << 11) | (t->minute << 5) | (t->second / 2));
     unsigned short dos_date = (unsigned short)(((t->year - 1980) << 9) | (t->month << 5) | t->day);
     if (saved) *saved = 0;
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < sources_n; i++)
     {
         if (!sources[i] || !sources[i][0]) continue;
         size_t n = 0;
@@ -1293,7 +1333,8 @@ int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, 
         e->time = dos_time;
         e->date = dos_date;
         free(data);
-        if (i == 1 && most && total + e->packed > most) { free(out); break; }
+        /* For GitHub, each dump only if it fits beside what is in already. */
+        if (i >= 1 && most && total + e->packed > most) { free(out); continue; }
         packed[count++] = out;
         total += e->packed;
     }
@@ -1359,7 +1400,7 @@ int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, 
     }
     if (ok)
     {
-        unsigned char *directory = (unsigned char *)malloc(3 * (46 + 300) + 22), *d = directory;
+        unsigned char *directory = (unsigned char *)malloc((SOURCES_MOST + 1) * (46 + 300) + 22), *d = directory;
         ok = directory != NULL;
         for (int i = 0; ok && i < count; i++)
         {
@@ -1381,7 +1422,7 @@ int cw_write_zip(const char *path, int with_dump, int with_save, uint64_t most, 
         free(directory);
     }
     if (f && fclose(f) != 0) ok = 0;
-    for (int i = 0; i < 2; i++) free(packed[i]);
+    for (int i = 0; i < SOURCES_MOST; i++) free(packed[i]);
     if (!ok) remove(path);
     /* The save couldn't be read through: the zip without it. */
     if (save_failed) return cw_write_zip(path, with_dump, 0, most, written, saved);
@@ -1767,6 +1808,12 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         else if (strcmp(a, "--zip") == 0) { o->zip_out = v; i++; }
         else if (strcmp(a, "--log") == 0) { o->log = v; i++; }
         else if (strcmp(a, "--dump") == 0) { o->dump = v; i++; }
+        else if (strcmp(a, "--hang-dump") == 0)
+        {
+            if (o->hang_count >= CW_SESSION_DUMPS_MOST) return 0;
+            o->hang_dumps[o->hang_count++] = v;
+            i++;
+        }
         else if (strcmp(a, "--url") == 0) { o->url_out = v; i++; }
         else if (strcmp(a, "--note") == 0) { o->note = v; i++; }
         else if (strcmp(a, "--details-open") == 0) o->details = 1;
@@ -1832,11 +1879,25 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
     else return 0;
     if (o->log) snprintf(r->log_path, sizeof r->log_path, "%s", o->log);
     if (o->save) snprintf(r->save_path, sizeof r->save_path, "%s", o->save);
-    if (o->dump)
+    if (o->dump && strcmp(o->dump, "none") == 0)
+    {
+        r->dump_path[0] = 0;
+        r->dump_size = 0;
+    }
+    else if (o->dump)
     {
         snprintf(r->dump_path, sizeof r->dump_path, "%s", o->dump);
         FILE *f = cw_open(o->dump, "rb");
         r->dump_size = f ? cw_file_size(f) : 0;
+        if (f) fclose(f);
+    }
+    /* The session's hang dumps as the watcher gives them: oldest first, size 0 when gone. */
+    for (int i = 0; i < o->hang_count; i++)
+    {
+        cw_dump *d = &r->hang_dumps[r->hang_dump_count++];
+        snprintf(d->path, sizeof d->path, "%s", o->hang_dumps[i]);
+        FILE *f = cw_open(o->hang_dumps[i], "rb");
+        d->size = f ? cw_file_size(f) : 0;
         if (f) fclose(f);
     }
     return 1;

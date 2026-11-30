@@ -265,6 +265,58 @@ PY
 )
     [ "${linked%% *}" = ok ] && pass "${platform:-windows} crash window link: $linked" || fail "${platform:-windows} crash window link: $linked"
 }
+# hang_dump_cases RENDER WROOT STAGE SEP: the session's hang dumps in the crash zip (#136), as
+# the watcher gives them (--hang-dump, oldest first), with RENDER's paths under WROOT (STAGE
+# here): newest first after the crash's dump, at most 3, none gone or from another session (an
+# older one beside them stays out), the crash's dump never twice; the zip for GitHub takes each
+# only while it fits under 24 MB. The details' Files line names them in the zip's order.
+hang_dump_cases() {
+    local r=$1 w=$2 st=$3 sep=$4 out
+    python3 -I - "$st/hd-in" <<'PY'
+import os, random, sys
+d = sys.argv[1]; os.makedirs(d, exist_ok=True); random.seed(11)
+open(os.path.join(d, 'Player.log'), 'wb').write(b'[engine] hang: the window did not answer Windows for 14 s\r\n')
+for n, size in (('20261129-100000', 1 << 16), ('20261130-203724', 1 << 17), ('20261130-204025', 3 << 16), ('20261130-204154', 1 << 18), ('20261130-204349', 5 << 16)):
+    open(os.path.join(d, 'hang-%s.dmp' % n), 'wb').write(b'MDMP' + random.randbytes(size))
+for n in ('20261130-210000', '20261130-210100', '20261130-210200'):
+    open(os.path.join(d, 'big-hang-%s.dmp' % n), 'wb').write(b'MDMP' + random.randbytes(9 << 20))
+PY
+    local in="$w${sep}hd-in${sep}"
+    # hang_zip NAME WANT...: NAME.zip's entries, in order, and the bytes of each dump; the link's Files line.
+    hang_zip() {
+        python3 -I - "$st/$1.zip" "$st/hd-in" "$st/$1-url.txt" "${@:2}" <<'PY'
+import os, sys, urllib.parse, zipfile
+z = zipfile.ZipFile(sys.argv[1]); want = sys.argv[4:]
+if z.testzip(): print('bad entry'); sys.exit()
+if z.namelist() != want: print('entries %s, not %s' % (z.namelist(), want)); sys.exit()
+for n in want[1:]:
+    if z.read(n) != open(os.path.join(sys.argv[2], n), 'rb').read(): print(n, 'differs'); sys.exit()
+details = urllib.parse.parse_qs(urllib.parse.urlsplit(open(sys.argv[3], encoding='utf-8').read()).query)['details'][0]
+line = 'Files: ' + ', '.join(want)
+print('ok %s' % ', '.join(want[1:]) if line in details.split('\n') else 'no line %r in the details' % line)
+PY
+    }
+    # Four this session (one more than the watcher writes) and one gone since; an older one beside them.
+    $r "$w${sep}hd-session.png" --sample managed --dump none --zip "$w${sep}hd-session.zip" --log "${in}Player.log" --url "$w${sep}hd-session-url.txt" \
+        --hang-dump "${in}hang-20261130-203724.dmp" --hang-dump "${in}hang-20261130-204025.dmp" --hang-dump "${in}hang-20261130-204154.dmp" \
+        --hang-dump "${in}hang-20261130-204349.dmp" --hang-dump "${in}hang-20261130-204500.dmp" || true
+    out=$(hang_zip hd-session Player.log hang-20261130-204349.dmp hang-20261130-204154.dmp hang-20261130-204025.dmp) || true
+    [ "${out%% *}" = ok ] && pass "${platform:-windows} crash window: a session's hang dumps, newest 3 first, none older ($out)" \
+        || fail "${platform:-windows} crash window: session hang dumps: ${out:-none}"
+    # The end during the last episode: its dump is the crash's, then the earlier ones.
+    $r "$w${sep}hd-primary.png" --sample managed --dump "${in}hang-20261130-204154.dmp" --zip "$w${sep}hd-primary.zip" --log "${in}Player.log" \
+        --url "$w${sep}hd-primary-url.txt" --hang-dump "${in}hang-20261130-203724.dmp" --hang-dump "${in}hang-20261130-204025.dmp" \
+        --hang-dump "${in}hang-20261130-204154.dmp" || true
+    out=$(hang_zip hd-primary Player.log hang-20261130-204154.dmp hang-20261130-204025.dmp hang-20261130-203724.dmp) || true
+    [ "${out%% *}" = ok ] && pass "${platform:-windows} crash window: the crash's hang dump once, then the earlier ones ($out)" \
+        || fail "${platform:-windows} crash window: hang dump as the crash's: ${out:-none}"
+    # The zip for GitHub (24 MB): three 9 MB dumps, the newest two fit.
+    $r "$w${sep}hd-big.png" --sample managed --dump none --zip "$w${sep}hd-big.zip" --log "${in}Player.log" --url "$w${sep}hd-big-url.txt" \
+        --hang-dump "${in}big-hang-20261130-210000.dmp" --hang-dump "${in}big-hang-20261130-210100.dmp" --hang-dump "${in}big-hang-20261130-210200.dmp" || true
+    out=$(python3 -I -c "import sys, zipfile; print(','.join(zipfile.ZipFile(sys.argv[1]).namelist()))" "$st/hd-big.zip" 2> /dev/null) || true
+    [ "$out" = "Player.log,big-hang-20261130-210200.dmp,big-hang-20261130-210100.dmp" ] && [ "$(stat -c %s "$st/hd-big.zip")" -le $((24 << 20)) ] \
+        && pass "${platform:-windows} crash window: the zip for GitHub takes the hang dumps that fit" || fail "${platform:-windows} crash window: zip for GitHub: ${out:-none}"
+}
 # xvfb DISPLAY keys KEY... (X keysym names, text:WORDS) or xvfb DISPLAY shown FBDIR: XTest key
 # presses, or whether Xvfb's frame buffer (its -fbdir XWD file) shows anything on its black root.
 xvfb() {
@@ -601,6 +653,7 @@ linux_crash_window() {
     lrender "$lstage/zip.png" --zip "$lstage/crash.zip" --log "$lstage/zip-in/Player.log" --dump "$lstage/zip-in/crash-20261107-141502.dmp" \
         --url "$lstage/url.txt" --note "$(printf 'what I was doing %.0s' $(seq 600))" || fail "linux crash window: zip and link"
     zip_checks "$lstage" 'Crash: SIGSEGV (invalid memory access) in libnvidia-glcore.so.580.95.05' 'SIGSEGV (invalid memory access) in libnvidia-glcore.so.580.95.05'
+    hang_dump_cases lrender "$lstage" "$lstage" /
     # The page for a file Windows blocked lays out the same here (#135): the Gassy Moo, the README's link.
     lrender "$lstage/blocked.png" --theme light --scale 1 --sample blocked --url "$lstage/blocked-url.txt" \
         && png_check "blocked file, light" "$lstage/blocked.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "linux crash window: blocked render"
@@ -748,6 +801,7 @@ print('ok' if q.get('title') == [title] else 'title %s' % q.get('title'))
 PY
 ) || true
     [ "${hung%% *}" = ok ] && pass "windows crash window: a hang's zip holds its hang dump, titled as a hang" || fail "windows crash window: hang zip: ${hung:-none}"
+    hang_dump_cases render "$wstage" "$stage" "\\"
     local link; link=$(cat "$stage/blocked-url.txt" 2> /dev/null) || true
     [ "$link" = 'https://github.com/tigin-backwards/oni-moono#unsigned-releases' ] && pass "windows crash window: a blocked file's button opens the README, no issue" \
         || fail "windows crash window: a blocked file's link: ${link:-none}"
@@ -937,6 +991,21 @@ if [ "$which" != linux ]; then
         extra='--crash-dumps off' name=hang-off run hang && { expect "windows hang (dumps off): record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); no dump \(--crash-dumps off\)'
             refuse "windows hang (dumps off): no dump line" "$log" 'native crash dump:'
             [ -z "$hdump$dump" ] && pass "windows hang (dumps off): no dump" || fail "windows hang (dumps off): a dump"; }
+        # #136's: a hang with a dump, the game answering again, then an end with 0xCFFFFFFF 12 s
+        # later that no episode explains. The record names the session's hang dump for the crash
+        # window's zip; an older session's, beside it, is neither named nor pruned (the newest
+        # older one stays).
+        ldir="$stage/hang-later/AppData/LocalLow/Klei/Oxygen Not Included"
+        mkdir -p "$ldir"
+        for d in 01 02; do echo old > "$ldir/hang-202001$d-000000.dmp"; touch -d "2020-01-$d" "$ldir/hang-202001$d-000000.dmp"; done
+        run hang-later && { refuse "windows hang-later: no episode in the record" "$log" 'native crash: the window (stopped|did not) answer'
+            expect "windows hang-later: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+            refuse "windows hang-later: no dump line" "$log" 'native crash dump:'
+            expect "windows hang-later: the session's hang dump named" "$log" "native crash: earlier hang dumps this session: [^,]*${hdump##*/} \([0-9]+ KB\)[[:space:]]*\$"
+            refuse "windows hang-later: no older session's dump named" "$log" 'hang-2020'
+            [ "$(cd "$ldir" && ls hang-*.dmp | tr '\n' ' ')" = "hang-20200102-000000.dmp ${hdump##*/} " ] \
+                && pass "windows hang-later: the session's dump and the newest older one kept" || fail "windows hang-later: hang dumps left $(cd "$ldir" && ls hang-*.dmp | tr '\n' ' ')"
+            hang_dump_checks hang-later; }
         # Hang and crash dumps are pruned apart: the crashes above left the old hang dumps; a hang
         # there keeps the newest old one and its own, and the two crash dumps.
         hangs_left() { (cd "$pdir" && find . -maxdepth 1 -type f -regextype posix-extended -regex "./$1-[0-9]{8}-[0-9]{6}\.dmp" -printf '%f\n' | sort | tr '\n' ' '); }

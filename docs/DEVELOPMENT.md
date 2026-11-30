@@ -175,12 +175,13 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   purpose with `--test-native-crash WHERE` and checks the crash lines and minidump in its log
   (ARCHITECTURE §7, "Native crashes"). It runs on Linux, and on Windows with `out/win/host`, in
   run homes under `%TEMP%`, before any window opens (`ONI_WIN_GAME_DIR` names the game, as for
-  `run-windows.sh`). On Windows it also checks hangs: `hang` and `hang-recover` make a window
-  off every screen (never activated, not on the taskbar) whose thread stops taking its messages,
-  and check the hang dump, the record of an end by Windows (0xCFFFFFFF) or the line the game
-  logs once it answers again, `--crash-dumps off`, and that hang and crash dumps are pruned
-  apart. It checks the crash window offscreen (`--crash-dialog-render` PNGs, its zip and issue
-  link, a hang's zip with its hang dump, the page for a file Windows blocked) and that no crash
+  `run-windows.sh`). On Windows it also checks hangs: `hang`, `hang-recover` and `hang-later` make a
+  window off every screen (never activated, not on the taskbar) whose thread stops taking its
+  messages, and check the hang dump, the record of an end by Windows (0xCFFFFFFF) or the line
+  the game logs once it answers again, an end 12 s after a hang naming the session's hang dump,
+  `--crash-dumps off`, and that hang and crash dumps are pruned apart. It checks the crash
+  window offscreen (`--crash-dialog-render` PNGs, its zip and issue link, a hang's zip with its
+  hang dump, a session's hang dumps picked into the zip (`--hang-dump`), the page for a file Windows blocked) and that no crash
   case leaves one open. `fastfail-reported`, `gs` and `abort` run with Windows Error Reporting
   on, so its helper (`OniMoonoWer.dll`) has the watcher write their dump; with
   `ONI_MOONO_WER_HELPER=off` or without the DLL a fast fail has none. These runs write the

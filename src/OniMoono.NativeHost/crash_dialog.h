@@ -36,6 +36,9 @@ static inline int crash_language(const wchar_t *code)
     }
 }
 
+/* The hang dumps a session can have (crash.c's HANG_DUMPS_MOST, crash_window.h's CW_HANG_DUMPS_MOST). */
+#define CRASH_HANG_DUMPS_MOST 3
+
 /* What the watcher knows of a crash, for the window. */
 typedef struct
 {
@@ -50,6 +53,10 @@ typedef struct
     wchar_t log_path[1024];
     wchar_t dump_path[1024];     /* empty: no dump */
     ULONG64 dump_size;
+    /* The hang dumps the watcher wrote this session, oldest first (the window picks from them). */
+    wchar_t hang_dumps[CRASH_HANG_DUMPS_MOST][1024];
+    ULONG64 hang_dump_sizes[CRASH_HANG_DUMPS_MOST];
+    int hang_dump_count;
     wchar_t save_path[1024];     /* the save last loaded or written; empty: none */
     SYSTEMTIME crashed;          /* local time */
     RECT monitor;                /* the game window's monitor (screen rectangle); empty: unknown */
