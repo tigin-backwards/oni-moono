@@ -192,7 +192,13 @@ namespace OniMoono.Host.Install
         /// What the player is told when an installed version is missing files: up to five of them.
         public static string MissingMessage(string version, string versionDir, IReadOnlyList<string> missing)
         {
-            var lines = new List<string> { $"Moono's installed version {version} is missing {missing.Count} files:" };
+            // Only program files gone after a whole install: an antivirus quarantine, likely.
+            var lines = new List<string>
+            {
+                missing.All(PlayerFiles.IsProgram)
+                    ? $"Moono's installed version {version} is missing {missing.Count} files, likely removed by your antivirus:"
+                    : $"Moono's installed version {version} is missing {missing.Count} files:",
+            };
             lines.AddRange(missing.Take(5));
             if (missing.Count > 5) lines.Add($"…and {missing.Count - 5} more (Player.log lists them all).");
             lines.Add("");

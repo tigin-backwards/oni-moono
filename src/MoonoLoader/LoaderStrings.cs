@@ -18,7 +18,7 @@ namespace MoonoLoader
             DisableHint = "DISABLE_HINT", NotNow = "NOT_NOW", Copy = "COPY", Installing = "INSTALLING", Copied = "COPIED", Installed = "INSTALLED",
             CopyLine = "COPY_LINE", CloseGame = "CLOSE_GAME",
             ModsButton = "MODS_BUTTON", ModsTip = "MODS_TIP",
-            ErrorTitle = "ERROR_TITLE", Damaged = "DAMAGED", DamagedHelp = "DAMAGED_HELP", NoPlayer = "NO_PLAYER",
+            ErrorTitle = "ERROR_TITLE", Damaged = "DAMAGED", DamagedHelp = "DAMAGED_HELP", NoPlayer = "NO_PLAYER", Antivirus = "ANTIVIRUS",
             Permission = "PERMISSION", PermissionHelp = "PERMISSION_HELP", DiskFull = "DISK_FULL", DiskFullHelp = "DISK_FULL_HELP",
             Other = "OTHER", OtherHelp = "OTHER_HELP", Details = "DETAILS", TryAgain = "TRY_AGAIN";
 
@@ -44,6 +44,7 @@ namespace MoonoLoader
             (Damaged, "Moono's download is incomplete or damaged.", "The failed install's reason: files of the Workshop item are missing or don't match"),
             (DamagedHelp, "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again.", "What to do about it, under the reason"),
             (NoPlayer, "This version of Moono has no files for your system.", "The failed install's reason: the Workshop item lacks this platform's (Windows or Linux) files"),
+            (Antivirus, "Your antivirus blocked or removed a Moono file by mistake.", "The failed install's reason: an antivirus wrongly quarantined one of its program files (a false positive)"),
             (Permission, "Moono can't write to its install folder.", "The failed install's reason: permission denied"),
             (PermissionHelp, "Check that you can write to {0}, then try again.", "What to do about it; {0}: the folder"),
             (DiskFull, "There isn't enough disk space to install Moono.", "The failed install's reason: the disk is full"),

@@ -92,16 +92,19 @@ namespace OniMoono.Host.Install
         /// not keep their mode.
         public static string? Copy(string platformDir, byte[] manifest, string manifestName, byte[] marker, byte[] modInfo, string playerDir, string version,
             string entryFile, int processId, Action<string>? makeExecutable) =>
-            Copy(platformDir, manifest, manifestName, marker, modInfo, playerDir, version, entryFile, processId, makeExecutable, out _, out _);
+            Copy(platformDir, manifest, manifestName, marker, modInfo, playerDir, version, entryFile, processId, makeExecutable, out _, out _, out _);
 
         /// Copy, saying also where a failure came from: `inItem` when the item's own files are at
         /// fault (the manifest, a file missing, not matching or unreadable), else the install's
-        /// side (writing the copy); `error` the I/O exception behind it, when there was one. The
+        /// side (writing the copy); `error` the I/O exception behind it, when there was one, and
+        /// `file` the manifest's path of the player file it came on (null for another). The
         /// loader's dialog advises by them (ItemInstall.Failure.Kind).
         public static string? Copy(string platformDir, byte[] manifest, string manifestName, byte[] marker, byte[] modInfo, string playerDir, string version,
-            string entryFile, int processId, Action<string>? makeExecutable, out Exception? error, out bool inItem)
+            string entryFile, int processId, Action<string>? makeExecutable, out Exception? error, out bool inItem, out string? file)
         {
             error = null;
+            file = null;
+            string? current = null;
             inItem = true;
             var lines = ParseManifest(manifest);
             if (lines == null) return $"its manifest {manifestName} is malformed";
@@ -121,6 +124,7 @@ namespace OniMoono.Host.Install
                 var buffer = new byte[1 << 16];
                 foreach (var (hash, path) in player)
                 {
+                    current = path;
                     var from = Path.Combine(platformDir, path);
                     var to = Path.Combine(incoming, path.Substring("player/".Length));
                     if (!File.Exists(from)) return $"{path} is missing (the download is incomplete)";
@@ -148,6 +152,7 @@ namespace OniMoono.Host.Install
                     if (got != hash) return $"{path} doesn't match the manifest";
                     if (makeExecutable != null && IsExecutable(to)) makeExecutable(to);
                 }
+                current = null;
                 // What choosing among installed versions reads, beside the player.
                 File.WriteAllBytes(Path.Combine(incoming, ModInfoFile), modInfo);
                 File.WriteAllBytes(Path.Combine(incoming, MarkerFile), marker);
@@ -160,6 +165,7 @@ namespace OniMoono.Host.Install
             {
                 error = e;
                 inItem = reading;
+                file = current;
                 return e.Message;
             }
             finally
@@ -171,6 +177,21 @@ namespace OniMoono.Host.Install
                 }
             }
         }
+
+        /// A program file by its name: what antivirus software quarantines (Moono's .dll files
+        /// are flagged by some engines), as opposed to data. .exe, .dll and .so files, and the
+        /// Linux player's own OniMoono.
+        public static bool IsProgram(string path)
+        {
+            var name = path.Substring(path.Replace('\\', '/').LastIndexOf('/') + 1);
+            var ext = Path.GetExtension(name).ToLowerInvariant();
+            return ext == ".exe" || ext == ".dll" || ext == ".so" || name == "OniMoono";
+        }
+
+        /// An I/O error Windows reports for a file its antivirus blocked: ERROR_VIRUS_INFECTED
+        /// (225) or ERROR_VIRUS_DELETED (226), as .NET and Mono give them (HRESULT_FROM_WIN32).
+        public static bool IsVirusError(Exception? e) =>
+            e != null && (e.HResult == unchecked((int)0x800700E1) || e.HResult == unchecked((int)0x800700E2));
 
         /// An ELF file or a script (`#!`): what is made executable on Linux.
         public static bool IsExecutable(string path)

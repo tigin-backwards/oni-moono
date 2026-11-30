@@ -1,9 +1,10 @@
 # The loader's dialog when the install fails (docs/INSTALL-MODES.md, "The loader mod"), run with
 # --player original: the made-up item of workshop-loader.yaml, with the loader's test hook
-# (ONI_MOONO_LOADER_TEST_FAILURE) failing the first five installs, one way each. A failure turns
-# the dialog into an error: COULDN'T INSTALL MOONO, the reason, what to do, the error in a muted
-# line, no launch-option line or steps. A damaged download and a version without this
-# platform's files have OK alone, as trying again can't help; OK closes the dialog, and the
+# (ONI_MOONO_LOADER_TEST_FAILURE) failing the first six installs, one way each. A failure turns
+# the dialog into an error: COULDN'T INSTALL MOONO, the reason, what to do where the player can
+# do something, the error in a muted line, no launch-option line or steps. A damaged download,
+# a version without this platform's files and a file the antivirus took have OK alone, as
+# trying again can't help; OK closes the dialog, and the
 # Mods screen's button shows the steps again. A permission error, a full disk and any other
 # error have OK and Try again; Try again runs the install again, and once it succeeds the dialog
 # shows the steps, installed, with the line copied. workshop-loader-errors-zh.yaml is the same
@@ -11,10 +12,11 @@
 from: main-menu
 moono_item: true
 env:
-  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,permission,disk-full,other"
+  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,antivirus,permission,disk-full,other"
 expect_log:
   - '\[MoonoLoader\] not installed \(Damaged\): player/OniMoono is missing \(the download is incomplete\)'
   - '\[MoonoLoader\] not installed \(NoPlayer\): version 2026\.11\.10\.01 has no linux-x64 player'
+  - '\[MoonoLoader\] not installed \(Antivirus\): player/OniMoono\.dll is missing or empty'
   - '\[MoonoLoader\] not installed \(Permission\): Access to the path .* is denied\.'
   - '\[MoonoLoader\] not installed \(DiskFull\): Disk full\. Path .*'
   - '\[MoonoLoader\] not installed \(Other\): Sharing violation on path .*'
@@ -38,7 +40,7 @@ steps:
   - expect_ui:
       "**/MoonoDialog/**/Reason": {text: "Moono's download is incomplete or damaged."}
       "**/MoonoDialog/**/Help": {text: "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."}
-      "**/MoonoDialog/**/Details": {text: "~player/OniMoono is missing"}
+      "**/MoonoDialog/**/Details": {text: "~player/OniMoono is missing.</noparse>"}
       "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "OK"}
       "**/MoonoDialog/**/LaunchOptionRow": {exists: false}
       "**/MoonoDialog/**/LeftButton_Prefab": {exists: false}
@@ -57,9 +59,22 @@ steps:
   - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "This version of Moono has no files for your system.", frames: 600}
   - expect_ui:
       "**/MoonoDialog/**/Help": {exists: false}
-      "**/MoonoDialog/**/Details": {text: "~has no linux-x64 player"}
+      "**/MoonoDialog/**/Details": {text: "~Version 2026.11.10.01 has no linux-x64 player.</noparse>"}
       "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "OK"}
   - shot: {name: no-player}
+  - click: {text: "OK", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  # A program file the antivirus took: the reason and the file, OK alone.
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - click: {text: "Install & copy launch option", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "Your antivirus blocked or removed a Moono file by mistake.", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Help": {exists: false}
+      "**/MoonoDialog/**/Details": {text: "~player/OniMoono.dll is missing or empty.</noparse>"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "OK"}
+      "**/MoonoDialog/**/LeftButton_Prefab": {exists: false}
+  - shot: {name: antivirus}
   - click: {text: "OK", under: "**/MoonoDialog"}
   - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
   # The install folder not writable: OK and Try again.

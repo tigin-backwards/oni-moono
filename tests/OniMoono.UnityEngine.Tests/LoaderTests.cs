@@ -57,6 +57,8 @@ namespace OniMoono.Tests
             File.WriteAllText(Path.Combine(platform, "player", "OniMoono"), "#!/bin/sh\necho " + version + "\n");
             File.WriteAllText(Path.Combine(platform, "player", "OniMoono.dll"), "dll");
             File.WriteAllText(Path.Combine(platform, "player", "packages", "UnityEngine.UI.dll"), "ui");
+            Directory.CreateDirectory(Path.Combine(platform, "player", "translations"));
+            File.WriteAllText(Path.Combine(platform, "player", "translations", "zh.po"), "po");
             File.WriteAllText(Path.Combine(platform, "setup.sh"), "setup");
             var lines = Directory.GetFiles(platform, "*", SearchOption.AllDirectories)
                 .Select(f => Path.GetRelativePath(platform, f).Replace('\\', '/')).OrderBy(p => p, StringComparer.Ordinal)
@@ -290,10 +292,10 @@ namespace OniMoono.Tests
             ItemInstall.FailureKind KindOf(Action install) => Assert.Throws<ItemInstall.Failure>(install).Kind;
 
             FakeItem();
-            File.Delete(Path.Combine(Item, "linux-x64", "player", "packages", "UnityEngine.UI.dll"));
+            File.Delete(Path.Combine(Item, "linux-x64", "player", "translations", "zh.po"));
             var install = new ItemInstall(Item, Root, windows: false);
             Assert.Equal(ItemInstall.FailureKind.Damaged, KindOf(() => install.Install(1, null)));
-            Assert.Contains("player/packages/UnityEngine.UI.dll is missing", Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null)).Message);
+            Assert.Contains("player/translations/zh.po is missing", Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null)).Message);
             File.Delete(Path.Combine(Item, "oni-moono-2026.11.10.01-u60-linux-x64.SHA256SUMS"));
             Assert.Equal(ItemInstall.FailureKind.Damaged, KindOf(() => install.Install(1, null)));
             File.WriteAllText(Path.Combine(Item, "moono.json"), "{");
@@ -316,6 +318,90 @@ namespace OniMoono.Tests
             Assert.Equal(ItemInstall.FailureKind.DiskFull, ItemInstall.KindOf(new IOException("No space left on device", 28)));
             Assert.Equal(ItemInstall.FailureKind.Other, ItemInstall.KindOf(new IOException("Sharing violation", unchecked((int)0x80070020))));
             Assert.Equal(ItemInstall.FailureKind.Other, ItemInstall.KindOf(null));
+            // Windows' ERROR_VIRUS_INFECTED and ERROR_VIRUS_DELETED, whatever the exception's type.
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, ItemInstall.KindOf(new IOException("virus", unchecked((int)0x800700E1))));
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, ItemInstall.KindOf(new IOException("virus", unchecked((int)0x800700E2))));
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, ItemInstall.KindOf(new Denied(unchecked((int)0x800700E1))));
+            Assert.Equal(ItemInstall.FailureKind.Permission, ItemInstall.KindOf(new Denied(unchecked((int)0x80070005))));
+        }
+
+        /// The details line: one plain sentence, whatever the failure's text; file lists in prose.
+        [Fact]
+        public void DetailsReadAsOneSentence()
+        {
+            Assert.Equal("player/OniMoono is missing.", ItemInstall.Plain("player/OniMoono is missing (the download is incomplete)"));
+            Assert.Equal("The manifest can't be read: denied.", ItemInstall.Plain("its manifest can't be read (the download is incomplete?): denied"));
+            Assert.Equal("The manifest oni.SHA256SUMS is malformed.", ItemInstall.Plain("its manifest oni.SHA256SUMS is malformed"));
+            Assert.Equal("Version 1 has no linux-x64 player.", ItemInstall.Plain("version 1 has no linux-x64 player"));
+            Assert.Equal("moono.json doesn't name a version of Moono.", ItemInstall.Plain("moono.json doesn't name a version of Moono"));
+            Assert.Equal("Access to the path '/x' is denied.", ItemInstall.Plain("Access to the path '/x' is denied."));
+            Assert.Equal("Your antivirus wrongly flagged player/OniMoono.dll and blocked it.", ItemInstall.Plain("Your antivirus wrongly flagged player/OniMoono.dll and blocked it"));
+            Assert.Equal("a", ItemInstall.Names(["a"]));
+            Assert.Equal("a and b", ItemInstall.Names(["a", "b"]));
+            Assert.Equal("a, b and c", ItemInstall.Names(["a", "b", "c"]));
+            Assert.Equal("a, b, c, d, e and 2 more", ItemInstall.Names(["a", "b", "c", "d", "e", "f", "g"]));
+        }
+
+        sealed class Denied : UnauthorizedAccessException
+        {
+            public Denied(int hresult) : base("denied") => HResult = hresult;
+        }
+
+        /// Program files alone missing or empty, with no Steam copy to compare: an antivirus. A
+        /// program file only changed, or any data file bad too, is a damaged download.
+        [Fact]
+        public void ProgramFilesAloneGoneAreTheAntivirus()
+        {
+            ItemInstall.Failure Fails() => Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Root, windows: false).Install(1, null));
+            var player = Path.Combine(Item, "linux-x64", "player");
+
+            FakeItem();
+            File.Delete(Path.Combine(player, "OniMoono.dll"));
+            var e = Fails();
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, e.Kind);
+            Assert.Equal("player/OniMoono.dll is missing or empty", e.Message);
+            File.WriteAllText(Path.Combine(player, "OniMoono.dll"), "");
+            File.WriteAllText(Path.Combine(player, "packages", "UnityEngine.UI.dll"), "");
+            e = Fails();
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, e.Kind);
+            Assert.Equal("player/OniMoono.dll and player/packages/UnityEngine.UI.dll are missing or empty", e.Message);
+            // A data file bad too: damaged.
+            File.Delete(Path.Combine(player, "translations", "zh.po"));
+            Assert.Equal(ItemInstall.FailureKind.Damaged, Fails().Kind);
+            Directory.Delete(Item, true);
+
+            // A program file changed, not gone: damaged.
+            FakeItem(tamper: "OniMoono.dll");
+            Assert.Equal(ItemInstall.FailureKind.Damaged, Fails().Kind);
+            Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player")));
+        }
+
+        /// With Steam's copy of the item: a program file bad in the game's copy but whole in
+        /// Steam's was taken after the download (an antivirus); bad in both, the download is.
+        [Fact]
+        public void SteamsCopyTellsAQuarantineFromABadDownload()
+        {
+            FakeItem();
+            var steams = Path.Combine(dir, "steams");
+            Directory.CreateDirectory(steams);
+            foreach (var file in Directory.GetFiles(Item, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(steams, Path.GetRelativePath(Item, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(file, to);
+            }
+            var player = Path.Combine(Item, "linux-x64", "player");
+            File.WriteAllText(Path.Combine(player, "OniMoono.dll"), "changed");
+            var install = new ItemInstall(Item, Root, windows: false) { SteamCopy = steams };
+            var e = Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null));
+            Assert.Equal(ItemInstall.FailureKind.Antivirus, e.Kind);
+            Assert.Equal("player/OniMoono.dll was removed after download", e.Message);
+
+            File.Delete(Path.Combine(steams, "linux-x64", "player", "OniMoono.dll"));
+            Assert.Equal(ItemInstall.FailureKind.Damaged, Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null)).Kind);
+            // Steam's copy being the game's own folder, or gone, tells nothing: the file is changed, not gone.
+            Assert.Equal(ItemInstall.FailureKind.Damaged, Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Root, windows: false) { SteamCopy = Item }.Install(1, null)).Kind);
+            Assert.Equal(ItemInstall.FailureKind.Damaged, Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Root, windows: false) { SteamCopy = Path.Combine(dir, "none") }.Install(1, null)).Kind);
         }
 
         [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
@@ -347,7 +433,8 @@ namespace OniMoono.Tests
             foreach (var (name, kind) in new[]
             {
                 ("damaged", ItemInstall.FailureKind.Damaged), ("no-player", ItemInstall.FailureKind.NoPlayer),
-                ("permission", ItemInstall.FailureKind.Permission), ("disk-full", ItemInstall.FailureKind.DiskFull), ("other", ItemInstall.FailureKind.Other),
+                ("permission", ItemInstall.FailureKind.Permission), ("disk-full", ItemInstall.FailureKind.DiskFull), ("antivirus", ItemInstall.FailureKind.Antivirus),
+                ("other", ItemInstall.FailureKind.Other),
             })
                 Assert.Equal(kind, Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null, name)).Kind);
             Assert.False(Directory.Exists(Root));

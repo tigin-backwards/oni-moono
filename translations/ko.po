@@ -926,6 +926,10 @@ msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
 msgid "This version of Moono has no files for your system."
 msgstr "이 버전의 Moono에는 사용 중인 시스템용 파일이 없습니다."
 
+msgctxt "STRINGS.MOONO.LOADER.ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr "백신 프로그램이 Moono 파일을 잘못 차단하거나 삭제했습니다."
+
 msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
 msgid "Moono can't write to its install folder."
 msgstr "Moono가 설치 폴더에 쓸 수 없습니다."

@@ -1155,6 +1155,11 @@ msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
 msgid "This version of Moono has no files for your system."
 msgstr ""
 
+#. The failed install's reason: an antivirus wrongly quarantined one of its program files (a false positive)
+msgctxt "STRINGS.MOONO.LOADER.ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr ""
+
 #. The failed install's reason: permission denied
 msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
 msgid "Moono can't write to its install folder."

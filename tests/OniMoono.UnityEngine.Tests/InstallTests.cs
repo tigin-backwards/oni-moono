@@ -632,13 +632,16 @@ namespace OniMoono.Tests
             File.Delete(Path.Combine(installed, ui));
             Assert.Equal([ui], VersionedInstall.MissingFiles(installed));
             Assert.Equal(2, Start());
-            Assert.Equal(($"Moono's installed version {version} is missing 1 files:\n{ui}\n\nTo repair, delete {installed} and start the game again.", true), Assert.Single(told));
+            // Program files alone: likely the antivirus.
+            Assert.Equal(($"Moono's installed version {version} is missing 1 files, likely removed by your antivirus:\n{ui}\n\nTo repair, delete {installed} and start the game again.", true), Assert.Single(told));
+            Assert.Equal($"Moono's installed version {version} is missing 2 files:\n{ui}\ntranslations{Path.DirectorySeparatorChar}zh.po\n\nTo repair, delete {installed} and start the game again.",
+                VersionedStart.MissingMessage(version!, installed, [ui, Path.Combine("translations", "zh.po")]));
             Assert.Contains(log, l => l.Contains("is missing 1 files") && l.Contains(ui));
 
             // More than five: the first five, then how many more; the log has them all.
             var many = Enumerable.Range(1, 8).Select(i => $"extra{i}.dll").ToList();
             var message = VersionedStart.MissingMessage(version!, installed, many);
-            Assert.Equal(string.Join("\n", [$"Moono's installed version {version} is missing 8 files:", .. many.Take(5), "…and 3 more (Player.log lists them all).", "", $"To repair, delete {installed} and start the game again."]), message);
+            Assert.Equal(string.Join("\n", [$"Moono's installed version {version} is missing 8 files, likely removed by your antivirus:", .. many.Take(5), "…and 3 more (Player.log lists them all).", "", $"To repair, delete {installed} and start the game again."]), message);
             File.AppendAllLines(Path.Combine(installed, VersionedInstall.SavedManifestFile), many.Select(m => new string('0', 64) + "  player/" + m));
             told.Clear();
             Assert.Equal(2, Start());

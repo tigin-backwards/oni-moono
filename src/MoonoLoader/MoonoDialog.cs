@@ -25,8 +25,8 @@ namespace MoonoLoader
     /// about it, the error itself in a muted line, and OK, which closes it. The launch-option
     /// line and the steps go, as they only apply once Moono is installed. Try again is beside OK
     /// where trying again can help (permissions, a full disk, a file in use); for a damaged
-    /// download or a version without this platform's player it can't, as the game's copy of the
-    /// item stays as it is until the game starts again. Try again that succeeds brings back the
+    /// download, a version without this platform's player or a file the antivirus took it
+    /// can't, as the game's copy of the item stays as it is until the game starts again. Try again that succeeds brings back the
     /// steps, installed.
     internal static class MoonoDialog
     {
@@ -49,7 +49,33 @@ namespace MoonoLoader
         /// The install the loader's version makes, into the folder Moono's installers use.
         static ItemInstall CurrentInstall() =>
             new ItemInstall(Loader.VersionDir, ItemInstall.DefaultRoot(ItemInstall.ItemRootOf(Loader.VersionDir), Loader.OnWindows,
-                Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), Loader.OnWindows);
+                Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), Loader.OnWindows)
+            {
+                SteamCopy = SteamCopy(),
+            };
+
+        /// Steam's own copy of the item, where Steam says it installed it (SteamUGC.GetItemInstallInfo,
+        /// as the game's KMod.Steam.MakeMod asks): null for a local mod, or when Steam doesn't say.
+        static string? SteamCopy()
+        {
+            try
+            {
+                if (Loader.Own is not { } own || own.label.distribution_platform != KMod.Label.DistributionPlatform.Steam
+                    || !ulong.TryParse(own.label.id, out var id)) return null;
+                // Steamworks.NET by name: not among the loader's build references.
+                var ugc = Type.GetType("Steamworks.SteamUGC, com.rlabrecque.steamworks.net");
+                var fileId = Type.GetType("Steamworks.PublishedFileId_t, com.rlabrecque.steamworks.net");
+                var info = ugc?.GetMethod("GetItemInstallInfo");
+                if (fileId == null || info == null) return null;
+                var args = new object?[] { Activator.CreateInstance(fileId, id), null, null, 1024u, null };
+                return info.Invoke(null, args) is true && args[2] is string folder && System.IO.Directory.Exists(folder) ? folder : null;
+            }
+            catch (Exception e)
+            {
+                global::Debug.LogWarning("[MoonoLoader] Steam's copy of the item could not be found: " + e.Message);
+                return null;
+            }
+        }
 
         /// One of LoaderStrings' strings in the game's language.
         internal static string Text(string name) => LoaderStrings.Text(Translation(CurrentInstall()), name);
@@ -228,6 +254,7 @@ namespace MoonoLoader
                 {
                     ItemInstall.FailureKind.Damaged => (T(LoaderStrings.Damaged), T(LoaderStrings.DamagedHelp), false),
                     ItemInstall.FailureKind.NoPlayer => (T(LoaderStrings.NoPlayer), null, false),
+                    ItemInstall.FailureKind.Antivirus => (T(LoaderStrings.Antivirus), null, false),
                     ItemInstall.FailureKind.Permission => (T(LoaderStrings.Permission), string.Format(T(LoaderStrings.PermissionHelp), folder), true),
                     ItemInstall.FailureKind.DiskFull => (T(LoaderStrings.DiskFull), string.Format(T(LoaderStrings.DiskFullHelp), folder), true),
                     _ => (T(LoaderStrings.Other), T(LoaderStrings.OtherHelp), true),
@@ -239,7 +266,7 @@ namespace MoonoLoader
                     AddText(dialog, "Help", help);
                 }
                 dialog.AddSpacer(4f);
-                Muted(AddText(dialog, "Details", string.Format(T(LoaderStrings.Details), "<noparse>" + detail + "</noparse>")));
+                Muted(AddText(dialog, "Details", string.Format(T(LoaderStrings.Details), "<noparse>" + ItemInstall.Plain(detail) + "</noparse>")));
 
                 // OK closes it, as in the game's own error dialogs: on the right alone, or on the
                 // left with Try again the main button.

@@ -302,6 +302,8 @@ namespace OniMoono.Tests
             ("workshop-loader-errors.yaml", "Moono's download is incomplete or damaged.", s => Loader(s, "DAMAGED")),
             ("workshop-loader-errors.yaml", "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again.", s => Loader(s, "DAMAGED_HELP")),
             ("workshop-loader-errors.yaml", "This version of Moono has no files for your system.", s => Loader(s, "NO_PLAYER")),
+            ("workshop-loader-errors.yaml", "Your antivirus blocked or removed a Moono file by mistake.", s => Loader(s, "ANTIVIRUS")),
+            ("workshop-loader-errors-zh.yaml", "你的杀毒软件误拦截或误删除了一个 Moono 文件。", s => Loader(s, "ANTIVIRUS")),
             ("workshop-loader-errors.yaml", "Moono can't write to its install folder.", s => Loader(s, "PERMISSION")),
             ("workshop-loader-errors.yaml", "~/moono-install/versioned</noparse>, then try again.", s => string.Format(Loader(s, "PERMISSION_HELP"), "<noparse>/home/moono-install/versioned</noparse>")),
             ("workshop-loader-errors.yaml", "Try again", s => Loader(s, "TRY_AGAIN")),
@@ -370,7 +372,7 @@ namespace OniMoono.Tests
             "~2026.11.22.02", // a release title in the "Updated" badge's notes (fixtures/update-notes.json)
             "OK", "好的", // the game's own OK (UI.CONFIRMDIALOG.OK), on the loader's error dialog
             "模组", // the game's main menu button, in Chinese
-            "~player/OniMoono is missing", "~has no linux-x64 player", "~Sharing violation on path", // the loader's error details, in English
+            "~player/OniMoono is missing.</noparse>", "~Version 2026.11.10.01 has no linux-x64 player.</noparse>", "~player/OniMoono.dll is missing or empty.</noparse>", "~Sharing violation on path", // the loader's error details, in English
         ];
 
         [Fact]

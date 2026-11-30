@@ -898,6 +898,10 @@ msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
 msgid "This version of Moono has no files for your system."
 msgstr "此版本的 Moono 不含适用于你的系统的文件。"
 
+msgctxt "STRINGS.MOONO.LOADER.ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr "你的杀毒软件误拦截或误删除了一个 Moono 文件。"
+
 msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
 msgid "Moono can't write to its install folder."
 msgstr "Moono 无法写入其安装文件夹。"

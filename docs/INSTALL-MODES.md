@@ -396,6 +396,8 @@ nothing installed yet, it says "Moono could not be installed: …" and exits.
 - A message box (Windows) or desktop dialog (Linux) names up to five of them, and says to delete
   the version's folder (`%LOCALAPPDATA%\oni-moono\versioned\player\<version>`) and start the
   game again.
+- When every missing file is a program file (`.exe`, `.dll`, `.so`, `OniMoono`), its first
+  line says they were likely removed by your antivirus.
 - Player.log lists them all.
 
 Versions installed before Moono kept the manifest aren't checked.
@@ -475,8 +477,9 @@ list anyway.
 - **When the install fails,** the dialog becomes an error, as the game's own error dialogs read
   (`KMod.Manager.Dialog`: a title in capitals, the message, OK). It shows the title "COULDN'T
   INSTALL MOONO", the reason, what to do about it where the player can do something, and the
-  error itself in a muted line ("Details: …", in English). The launch-option line and the steps go, as they apply only once
-  Moono is installed. **OK** closes the dialog. Where trying again can help, **Try again** sits
+  error itself in a muted line ("Details: …", one plain sentence in English, `ItemInstall.Plain`;
+  Player.log keeps the text as it came). The launch-option line and the steps go, as they
+  apply only once Moono is installed. **OK** closes the dialog. Where trying again can help, **Try again** sits
   beside it and runs the install again. When that succeeds, the dialog shows the steps,
   installed, with the line copied. By reason (`ItemInstall.FailureKind`):
 
@@ -484,11 +487,35 @@ list anyway.
   |---|---|---|---|
   | Moono's download is incomplete or damaged. | A file of the version is missing or doesn't match its manifest; `moono.json`, the manifest or a file can't be read | In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again. | No |
   | This version of Moono has no files for your system. | `moono.json` names no player for the platform | Nothing: the reason and the details only | No |
+  | Your antivirus blocked or removed a Moono file by mistake. | See below | Nothing: the reason, and the files in the details | No |
   | Moono can't write to its install folder. | Permission denied writing the install | Check that you can write to the install folder, then try again. | Yes |
   | There isn't enough disk space to install Moono. | A full disk (Windows' `ERROR_DISK_FULL` or `ERROR_HANDLE_DISK_FULL`, ENOSPC) | Free up space on the drive that holds the install folder, then try again. | Yes |
   | Moono could not be installed. | Any other error (a file in use, an unexpected exception) | Close other copies of the game and Moono, then try again. | Yes |
 
-  Trying again can't fix the first two: the loader reads the game's copy of the item, which the
+  **An antivirus** is the reason (`ItemInstall.Diagnose`; some engines flag Moono's
+  `player/OniMoono.dll`) when:
+
+  - Reading, copying or writing a file fails with Windows' `ERROR_VIRUS_INFECTED` (225) or
+    `ERROR_VIRUS_DELETED` (226): HResult `0x800700E1` or `0x800700E2`, whatever the exception's
+    type (`PlayerFiles.IsVirusError`).
+  - The copy finds a file missing or not matching, and the files that are bad are all program
+    files (`.exe`, `.dll`, `.so`, the Linux `OniMoono`; `PlayerFiles.IsProgram`), every other
+    player file matching. Steam's copy of the item decides where the loader can find it (where
+    Steam says it installed the item, `SteamUGC.GetItemInstallInfo`, as `KMod.Steam.MakeMod`
+    asks): each bad file whole there means it was taken after the download, an antivirus; bad
+    there too, a damaged download. Without a Steam copy (a local mod, or Steam not saying), each
+    bad file must be missing or empty. A program file that is there but different stays a
+    damaged download, as a truncated file can't be told from a damaged one without its size.
+
+  Moono's files are not malware: such a detection is a false positive, and the text says so. The
+  details line names the files: "Your antivirus wrongly flagged player/OniMoono.dll and blocked
+  it." (Windows' error), "player/OniMoono.dll was removed after download." (whole in Steam's
+  copy), or "player/OniMoono.dll and player/OniMoono.exe are missing or empty." (up to five, then
+  "and N more"). At each start, Moono's own check for missing files
+  ([What the installer verifies](#what-the-installer-verifies)) says the same when only program
+  files are missing: "…is missing N files, likely removed by your antivirus:".
+
+  Trying again can't fix the first three: the loader reads the game's copy of the item, which the
   game copies again only when the item's version changes (`KMod.Manager.Subscribe`).
   Unsubscribing deletes that copy (`Mod.Uninstall`), which waits while the game has the loader
   loaded, hence the restart; subscribing again then copies the item afresh. Player.log
@@ -497,7 +524,8 @@ list anyway.
 
   **Test hook:** `ONI_MOONO_LOADER_TEST_FAILURE` fails the installs the dialog starts, in turn,
   one way each, through the same classification as a real failure (`ItemInstall.TestFailure`):
-  a comma-separated list of `damaged`, `no-player`, `permission`, `disk-full` and `other`. Once
+  a comma-separated list of `damaged`, `no-player`, `antivirus`, `permission`, `disk-full` and
+  `other`. Once
   the list is used up, installs run as usual. `tests/e2e/workshop-loader-errors.yaml` (and
   `-zh`) uses it.
 - **The Mods screen:** the item's row has a **Play with Moono** button beside its Manage

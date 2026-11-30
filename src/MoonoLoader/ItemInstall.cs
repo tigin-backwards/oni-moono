@@ -1,7 +1,9 @@
 #nullable enable
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using OniMoono.Host.Install;
 
@@ -53,6 +55,11 @@ namespace MoonoLoader
             var data = env("XDG_DATA_HOME") is { Length: > 0 } xdg ? xdg : home + "/.local/share";
             return data + "/oni-moono/versioned";
         }
+
+        /// Steam's own copy of the item (steamapps/workshop/content/457140/<id>), when the dialog
+        /// found it: a file missing from the game's copy but whole there was removed after the
+        /// download (Diagnose).
+        public string? SteamCopy;
 
         public string Platform => Windows ? "windows-x64" : "linux-x64";
         public string EntryPath => Path.Combine(Root, Windows ? "OniMoono.exe" : "OniMoono");
@@ -142,11 +149,17 @@ namespace MoonoLoader
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
+                    if (PlayerFiles.IsVirusError(e)) throw new Failure(FailureKind.Antivirus, $"Your antivirus wrongly flagged {info.Manifest} and blocked it");
                     throw new Failure(FailureKind.Damaged, $"its manifest can't be read (the download is incomplete?): {e.Message}");
                 }
                 problem = PlayerFiles.Copy(Path.Combine(VersionDir, info.Folder), manifest, info.Manifest, marker, modInfo, playerDir, info.Version,
-                    Windows ? "OniMoono.exe" : "OniMoono", processId, makeExecutable, out var error, out bool inItem);
-                if (problem != null) throw new Failure(inItem ? FailureKind.Damaged : KindOf(error), problem);
+                    Windows ? "OniMoono.exe" : "OniMoono", processId, makeExecutable, out var error, out bool inItem, out var file);
+                if (problem != null)
+                {
+                    if (PlayerFiles.IsVirusError(error)) throw new Failure(FailureKind.Antivirus, $"Your antivirus wrongly flagged {file ?? "a Moono file"} and blocked it");
+                    if (inItem && error == null && Diagnose(info, manifest) is { } blocked) throw new Failure(FailureKind.Antivirus, blocked);
+                    throw new Failure(inItem ? FailureKind.Damaged : KindOf(error), problem);
+                }
                 done = $"Moono {info.Version} installed in {Root}";
             }
             try
@@ -160,9 +173,11 @@ namespace MoonoLoader
             return done;
         }
 
-        /// What an error writing the install says to do: free space, permissions, or neither.
+        /// What an error writing the install says to do: free space, permissions, or neither; or
+        /// that the antivirus blocked a file.
         public static FailureKind KindOf(Exception? e)
         {
+            if (PlayerFiles.IsVirusError(e)) return FailureKind.Antivirus;
             if (e is UnauthorizedAccessException) return FailureKind.Permission;
             return e is IOException && IsDiskFull(e.HResult) ? FailureKind.DiskFull : FailureKind.Other;
         }
@@ -171,6 +186,84 @@ namespace MoonoLoader
         /// .NET on Windows; Mono on Linux maps ENOSPC to the latter), or .NET on Unix's ENOSPC.
         public static bool IsDiskFull(int hresult) =>
             hresult == unchecked((int)0x80070070) || hresult == unchecked((int)0x80070027) || hresult == 28;
+
+        /// Why the copy found a file missing or not matching, when it looks like an antivirus's
+        /// doing: the details for the dialog, else null (a damaged download). Every player file
+        /// of the manifest is checked, and only program files (PlayerFiles.IsProgram) may be bad.
+        /// With Steam's copy of the item at hand, each must be whole there (taken after the
+        /// download); without one, each must be missing or empty (a quarantine's marks; a
+        /// truncated file can't be told from a damaged one without its size). Any other file bad,
+        /// or the same files bad in Steam's copy too, is a damaged download.
+        public string? Diagnose(VersionInfo info, byte[] manifest)
+        {
+            var lines = PlayerFiles.ParseManifest(manifest);
+            if (lines == null) return null;
+            var player = lines.Where(l => l.Path.StartsWith("player/", StringComparison.Ordinal) && PlayerFiles.IsPlainRelative(l.Path)).ToList();
+            var bad = player.Where(l => !Whole(Path.Combine(VersionDir, info.Folder, l.Path), l.Hash)).ToList();
+            if (bad.Count == 0 || !bad.All(l => PlayerFiles.IsProgram(l.Path))) return null;
+            string names = Names(bad.Select(l => l.Path).ToList());
+            bool one = bad.Count == 1;
+            var steam = SteamVersionDir();
+            if (steam == null)
+                return bad.All(l => Gone(Path.Combine(VersionDir, info.Folder, l.Path))) ? $"{names} {(one ? "is" : "are")} missing or empty" : null;
+            if (!bad.All(l => Whole(Path.Combine(steam, info.Folder, l.Path), l.Hash))) return null;
+            return $"{names} {(one ? "was" : "were")} removed after download";
+        }
+
+        /// Up to five names in a list ("a", "a and b", "a, b and c"), then how many more.
+        public static string Names(IReadOnlyList<string> names)
+        {
+            var shown = names.Take(5).ToList();
+            if (names.Count > 5) return string.Join(", ", shown) + $" and {names.Count - 5} more";
+            return shown.Count == 1 ? shown[0] : string.Join(", ", shown.Take(shown.Count - 1)) + " and " + shown[shown.Count - 1];
+        }
+
+        /// A failure's text as the dialog's details line: one plain sentence, in English (the
+        /// log keeps it as it came). The installer's "its manifest" becomes "The manifest", the
+        /// download remark the reason line already makes goes, and it ends with a period.
+        public static string Plain(string detail)
+        {
+            var text = detail.Trim().Replace(" (the download is incomplete?)", "").Replace(" (the download is incomplete)", "");
+            if (text.StartsWith("its ", StringComparison.Ordinal)) text = "The " + text.Substring(4);
+            int space = text.IndexOf(' ');
+            var first = space < 0 ? text : text.Substring(0, space);
+            if (first.Length > 0 && first.All(char.IsLetter) && char.IsLower(first[0])) text = char.ToUpperInvariant(text[0]) + text.Substring(1);
+            return text.Length == 0 || ".!?".IndexOf(text[text.Length - 1]) >= 0 ? text : text + ".";
+        }
+
+        /// This version's folder in Steam's copy of the item, when there is one apart from this.
+        string? SteamVersionDir()
+        {
+            if (string.IsNullOrEmpty(SteamCopy)) return null;
+            try
+            {
+                var steam = Path.GetFullPath(SteamCopy).TrimEnd('/', '\\');
+                if (string.Equals(steam, ItemRoot, Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) || !Directory.Exists(steam)) return null;
+                var dir = Path.Combine(steam, Path.GetRelativePath(ItemRoot, VersionDir));
+                return Directory.Exists(dir) ? dir : null;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException) { return null; }
+        }
+
+        /// Whether the file at `path` is missing or empty.
+        static bool Gone(string path)
+        {
+            try { return !File.Exists(path) || new FileInfo(path).Length == 0; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
+
+        /// Whether the file at `path` is there, not empty, and has the manifest's hash.
+        static bool Whole(string path, string hash)
+        {
+            try
+            {
+                if (!File.Exists(path) || new FileInfo(path).Length == 0) return false;
+                using var stream = File.OpenRead(path);
+                using var sha = SHA256.Create();
+                return string.Concat(sha.ComputeHash(stream).Select(b => b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture))) == hash;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
 
         /// The failure the test hook names: each as the real one comes, through the same
         /// classification (KindOf), with a made-up detail.
@@ -183,6 +276,7 @@ namespace MoonoLoader
                 "no-player" => new Failure(FailureKind.NoPlayer, $"version 2026.11.10.01 has no {Platform} player"),
                 "permission" => FromError(new UnauthorizedAccessException($"Access to the path '{player}' is denied.")),
                 "disk-full" => FromError(new IOException($"Disk full. Path {player}", unchecked((int)0x80070027))),
+                "antivirus" => new Failure(FailureKind.Antivirus, "player/OniMoono.dll is missing or empty"),
                 _ => FromError(new IOException($"Sharing violation on path {player}")),
             };
             static Failure FromError(Exception e) => new Failure(KindOf(e), e.Message);
@@ -249,6 +343,9 @@ namespace MoonoLoader
             Permission,
             /// The disk is full.
             DiskFull,
+            /// An antivirus blocked or removed a file: Windows said so, or only program files are
+            /// missing or damaged (ItemInstall.Diagnose).
+            Antivirus,
             /// Anything else (an error the install did not expect).
             Other,
         }

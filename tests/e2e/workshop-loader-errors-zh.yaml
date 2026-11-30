@@ -5,7 +5,7 @@ from: main-menu
 language: zh_klei
 moono_item: true
 env:
-  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,permission,disk-full,other"
+  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,antivirus,permission,disk-full,other"
 expect_log:
   - '\[MoonoLoader\] not installed \(Other\): Sharing violation on path .*'
   - '\[MoonoLoader\] Moono 2026\.11\.10\.01 installed in .*/moono-install/versioned; launch option copied: .*'
@@ -33,6 +33,13 @@ steps:
   - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
   - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "此版本的 Moono 不含适用于你的系统的文件。", frames: 600}
   - shot: {name: no-player}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "你的杀毒软件误拦截或误删除了一个 Moono 文件。", frames: 600}
+  - shot: {name: antivirus}
   - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
   - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
   - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
