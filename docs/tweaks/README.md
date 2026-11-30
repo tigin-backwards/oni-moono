@@ -11,6 +11,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Past days' report entries](compact-report-entries.md) (`compact-report-entries`)
 - [The report history in a save](compact-report-history.md) (`compact-report-history`)
 - [Critter turns](critter-needs-first.md) (`critter-needs-first`)
+- [The sim after a save fails to load](defer-failed-load-shutdown.md) (`defer-failed-load-shutdown`)
 - [Conveyor bridge moves](direct-rail-bridges.md) (`direct-rail-bridges`)
 - [Animation events](fast-anim-events.md) (`fast-anim-events`)
 - [The Load screen](fast-load-screen.md) (`fast-load-screen`)

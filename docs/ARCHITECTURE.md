@@ -5058,6 +5058,18 @@ It stands down for the session, with a line, when another Harmony owner patches 
 with anything but a postfix. With `ONI_TWEAK_VERIFY=1`, `ONI_TEST_SIMDATA_SKIP=N` puts the
 previous step's pointers back after the Nth step, to see the line.
 
+**The sim after a failed load** (`src/OniMoono.GameTweaks/FailedLoadShutdown.cs`, always on,
+#150). A save that fails after the sim started (`SaveLoader.mustRestartOnFail`) shuts the sim
+down in `SaveLoader.Load` and `SaveLoader.OnSpawn`, and the rest of that frame (the loaded
+objects' spawns, `Game.StopBE`'s third shutdown, World's ground drawing through
+`BackwallManager`) reads Grid's and BackwallManager's pointers into the freed sim memory. On
+Windows the original's heap kept the freed pages committed and ours decommitted them (an access
+violation ended the process). From that first shutdown on, `Sim.Shutdown` only nulls
+`Grid.mass`, as the game's does, and the sim's memory is freed once at
+`SceneManager.sceneUnloaded` (or the quit). Until then `SimMessages.NewGameFrame` keeps only its
+assert and `Sim.HandleMessage` returns null, as from a shut-down sim
+([design note](tweaks/defer-failed-load-shutdown.md)).
+
 Development diagnostics (host options, never needed by players):
 
 - `--trace-exceptions` logs every first-chance exception with per-frame IL offsets (the game
