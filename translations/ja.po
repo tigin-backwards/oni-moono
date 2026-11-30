@@ -826,6 +826,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
 msgid "Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game."
 msgstr "大量のがれきが落ちても、複製人間がアイテムと作業を取り違えたり、ゲームがクラッシュしたりしません。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.TITLE"
+msgid "Release the last colony on load"
+msgstr "ロード時に前のコロニーを解放"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
+msgid "Loading a save no longer keeps the colony before it in memory."
+msgstr "セーブデータをロードしても、前のコロニーがメモリに残らなくなります。"
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Moonoでプレイしますか？"

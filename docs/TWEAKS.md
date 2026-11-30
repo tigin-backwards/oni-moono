@@ -287,8 +287,8 @@ Launch options still work and win over the screen, which then shows those rows a
 launch options:
 - `--game-tweak exact`: every tweak that leaves the game as the original plays it: all but the
   Changes gameplay and Bug fixes groups (so without `path-probe-repair`, `instant-reachability`,
-  `fix-load-screen-clicks`, `fix-sound-piles`, `fix-table-scroll` and
-  `partitioner-slot-quarantine`, which are on by default).
+  `fix-load-screen-clicks`, `fix-sound-piles`, `fix-table-scroll`,
+  `partitioner-slot-quarantine` and `fix-old-colony-memory`, which are on by default).
 - `--game-tweak all`: every tweak.
 - `--game-tweak none`: no tweaks.
 - Tweaks by name: `--game-tweak exact --game-tweak brain-rate`. `--game-tweak -NAME` leaves
@@ -414,4 +414,5 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **[Correct daily colony snapshots](tweaks/fix-timelapse-snapshots.md)** (`fix-timelapse-snapshots`): Daily colony snapshots don't get stripes, squeezed lights or stray effects. *On by default.*
 - **[Keep table columns where they were scrolled](tweaks/fix-table-scroll.md)** (`fix-table-scroll`): Scrolled table columns don't jump back to the start every second. *On by default.*
 - **[No mixed-up errands when debris drops](tweaks/partitioner-slot-quarantine.md)** (`partitioner-slot-quarantine`): Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game. *On by default.*
+- **[Release the last colony on load](tweaks/fix-old-colony-memory.md)** (`fix-old-colony-memory`): Loading a save no longer keeps the colony before it in memory. *On by default.*
 <!-- tweaks:end -->

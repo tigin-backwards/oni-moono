@@ -758,6 +758,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
 msgid "Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game."
 msgstr "大量下落的碎屑不会让复制人弄混物品和任务，也不会让游戏崩溃。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.TITLE"
+msgid "Release the last colony on load"
+msgstr "读档时释放上一个殖民地"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
+msgid "Loading a save no longer keeps the colony before it in memory."
+msgstr "读取存档时不再把上一个殖民地留在内存中。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
 msgid "Share identical data"
 msgstr "共享相同的数据"
