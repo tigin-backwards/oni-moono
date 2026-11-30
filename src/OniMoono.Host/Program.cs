@@ -255,6 +255,7 @@ namespace OniMoono.Host
                 MonoTypeByName.Install();
                 GameTweaks.GameTweaks.Install(effective.EnabledTweaks.ToHashSet(StringComparer.Ordinal));
                 if (effective.FrameStats) GameTweaks.GameTweaks.InstallFrameStats();
+                GameTweaks.GameTweaks.InstallMemoryLine();
                 if (!options.NoTweaksMenu) MoonoTweaksMenu.Install(effective, settings, settingsPath);
                 StateMachineSaveNames.Install(dataDir, AppContext.BaseDirectory);
                 NativeCrashes.DescribeGame();

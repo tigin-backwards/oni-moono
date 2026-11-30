@@ -274,6 +274,9 @@ When the game closes unexpectedly, a small window says so, with the error from t
   system's dark or light mode and its text size.
 - **Turning it off.** `--crash-dialog off` turns the window off. `Player.log` still records the
   crash.
+- **Memory.** Every 10 minutes in a colony, `Player.log` gets a `memory:` line and a `memory
+  counts:` line: where the game's memory is and how much of each thing the colony holds. If
+  the game runs out of memory after a long session, they show what grew.
 
 On Linux the window needs Moono's own `OniMoono`, which releases have. A player built by
 `setup.sh` without a C compiler records no crash in native code and shows no window.

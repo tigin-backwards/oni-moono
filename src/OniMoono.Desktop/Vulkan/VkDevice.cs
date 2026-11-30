@@ -735,6 +735,8 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
+        public override string MemoryLine() => VideoMemoryLedger.Compact(3);
+
         public override string MemoryCounters() => worker.Call(() =>
         {
             var memory = vk.Physical.GetMemoryProperties();

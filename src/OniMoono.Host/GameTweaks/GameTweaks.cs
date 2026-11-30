@@ -167,6 +167,27 @@ namespace OniMoono.Host.GameTweaks
             }
         }
 
+        /// The memory line's game side (always on; MemoryLine): OniMoono.GameTweaks'
+        /// MemoryCounts, its counts and its Game.OnSpawn postfix that starts the line's schedule.
+        /// Without it the engine writes no line (it has no colony to tell).
+        public static void InstallMemoryLine()
+        {
+            try
+            {
+                var counts = TypedAssembly.GetType("OniMoono.GameTweaks.MemoryCounts", throwOnError: true)!;
+                var names = (string[])counts.GetField("Names")!.GetValue(null)!;
+                var take = counts.GetMethod("Take")!.CreateDelegate<Action<long[]>>();
+                counts.GetMethod("Install")!.Invoke(null, [new Harmony("OniMoono.Host.MemoryLine"), (Action)MemoryLine.Loaded]);
+                MemoryLine.GameNames = names;
+                MemoryLine.Game = take;
+            }
+            catch (Exception e)
+            {
+                var cause = e is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : e;
+                EngineLog.Engine($"memory line: off, the game's side did not install: {cause.GetType().Name}: {cause.Message}");
+            }
+        }
+
         /// ONI_FETCH_STATS=1 (measurements): times FetchManager.UpdatePickups and its groups
         /// (OniMoono.GameTweaks.FetchByCell), whatever tweaks are on.
         static void InstallFetchStats()

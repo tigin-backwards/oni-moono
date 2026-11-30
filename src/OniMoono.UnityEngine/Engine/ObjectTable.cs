@@ -29,6 +29,12 @@ namespace OniMoono.Engine
         static int nextPersistentId; // objects loaded from files: positive ids
         /// Instance id → slot index.
         static readonly Dictionary<int, int> byInstanceId = new();
+        static int gameObjects;
+
+        /// Registered objects, and the GameObjects among them (the memory line, MemoryLine): read
+        /// without the lock, so a count may be a registration behind.
+        public static int Count => Math.Max(0, Volatile.Read(ref highWater) - 1 - Volatile.Read(ref freeCount));
+        public static int GameObjects => Volatile.Read(ref gameObjects);
 
         /// A slot holds null, a UnityEngine.Object or a WeakReference<UnityEngine.Object>, nothing
         /// else. Every handle lookup comes through here, so it tests the sealed weak-reference type
@@ -56,6 +62,7 @@ namespace OniMoono.Engine
                 int generation = ++nextGeneration;
                 Volatile.Write(ref slots[index], obj);
                 byInstanceId[obj.EngineInstanceId] = index;
+                if (obj is UnityEngine.GameObject) gameObjects++;
                 return Pack(index, generation);
             }
         }
@@ -67,6 +74,7 @@ namespace OniMoono.Engine
             lock (gate)
             {
                 if (slot <= 0 || !ReferenceEquals(At(slots[slot]), obj)) return;
+                if (obj is UnityEngine.GameObject) gameObjects--;
                 Free(slot, obj.EngineInstanceId);
             }
         }
@@ -95,7 +103,7 @@ namespace OniMoono.Engine
         }
 
         /// An object whose slot is weak during a probe.
-        public readonly record struct Probe(int Slot, int InstanceId);
+        public readonly record struct Probe(int Slot, int InstanceId, bool GameObject = false);
 
         /// Makes the given objects' slots weak references; the caller then drops its own
         /// references, collects, and calls Strengthen. Resolution keeps working meanwhile.
@@ -108,7 +116,7 @@ namespace OniMoono.Engine
                     int slot = SlotOf(o.Handle);
                     if (slot <= 0 || !ReferenceEquals(slots[slot], o)) continue;
                     Volatile.Write(ref slots[slot], new WeakReference<UnityEngine.Object>(o));
-                    probed.Add(new Probe(slot, o.EngineInstanceId));
+                    probed.Add(new Probe(slot, o.EngineInstanceId, o is UnityEngine.GameObject));
                 }
             return probed;
         }
@@ -119,12 +127,13 @@ namespace OniMoono.Engine
         {
             int freed = 0;
             lock (gate)
-                foreach (var (slot, instanceId) in probed)
+                foreach (var (slot, instanceId, gameObject) in probed)
                 {
                     if (slots[slot] is not WeakReference<UnityEngine.Object> weak) continue;
                     if (weak.TryGetTarget(out var o)) Volatile.Write(ref slots[slot], o);
                     else
                     {
+                        if (gameObject) gameObjects--;
                         Free(slot, instanceId);
                         freed++;
                     }

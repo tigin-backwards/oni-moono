@@ -234,6 +234,11 @@ namespace OniMoono.Engine.Rendering
         /// Diagnostics: the video memory the driver reports free (and, where it counts them,
         /// evictions to system memory); null when the driver reports none.
         public virtual string MemoryCounters() => null;
+
+        /// The memory line's GPU part (MemoryLine): the device memory asked for, by kind, from
+        /// running totals only (any thread, no call to the device's thread); null when the
+        /// device keeps none.
+        public virtual string MemoryLine() => null;
     }
 
     /// The colour and depth surfaces drawing goes to; null colours are the back buffer.

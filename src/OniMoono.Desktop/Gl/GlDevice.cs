@@ -321,6 +321,8 @@ namespace OniMoono.Desktop.Gl
         /// context was made), or the AMD one's free memory in the texture pool and the auxiliary
         /// (system memory) pool. A driver short of video memory moves allocations to system
         /// memory, after which drawing from them is much slower.
+        public override string MemoryLine() => VideoMemoryLedger.Compact(3);
+
         public override string MemoryCounters()
         {
             var gl = GlMemoryCounters();

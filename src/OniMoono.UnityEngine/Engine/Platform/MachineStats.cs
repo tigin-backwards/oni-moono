@@ -55,6 +55,117 @@ namespace OniMoono.Engine
             return s;
         }
 
+        /// The process's memory for the memory line (MemoryLine), bytes and counts, -1 where
+        /// unknown. Linux: /proc/self/status's VmData (private, writable mappings: what the
+        /// process has committed), VmRSS and Threads, and the entries of /proc/self/fd.
+        /// Windows: GetProcessMemoryInfo's PrivateUsage and WorkingSetSize, and
+        /// GetProcessHandleCount; the thread count is left out (Windows counts a process's threads
+        /// only in a snapshot of every process's, milliseconds).
+        public static void ProcessMemory(out long privateBytes, out long workingSet, out long handles, out long threads)
+        {
+            privateBytes = workingSet = handles = threads = -1;
+            if (OperatingSystem.IsLinux())
+            {
+                var status = ParseStatus(File.ReadAllText("/proc/self/status"));
+                privateBytes = status.Data;
+                workingSet = status.Rss;
+                threads = status.Threads;
+                handles = OpenFiles();
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                var process = GetCurrentProcess();
+                var counters = new ProcessMemoryCountersEx { cb = (uint)Marshal.SizeOf<ProcessMemoryCountersEx>() };
+                if (K32GetProcessMemoryInfo(process, ref counters, counters.cb))
+                {
+                    privateBytes = (long)counters.PrivateUsage;
+                    workingSet = (long)counters.WorkingSetSize;
+                }
+                if (GetProcessHandleCount(process, out uint count)) handles = count;
+            }
+        }
+
+        /// The system's memory, bytes, -1 where unknown: RAM available and in all, committed and
+        /// the commit limit (as Sample has them).
+        public static void SystemMemory(out long ramAvailable, out long ramTotal, out long committed, out long commitLimit)
+        {
+            ramAvailable = ramTotal = committed = commitLimit = -1;
+            if (OperatingSystem.IsLinux())
+            {
+                var memory = ParseMemInfo(File.ReadAllText("/proc/meminfo"));
+                (ramAvailable, ramTotal, committed, commitLimit) = (memory.Available, memory.Total, memory.Committed, memory.CommitLimit);
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+                if (GlobalMemoryStatusEx(ref status))
+                {
+                    ramAvailable = (long)status.ullAvailPhys;
+                    ramTotal = (long)status.ullTotalPhys;
+                    commitLimit = (long)status.ullTotalPageFile;
+                    committed = (long)(status.ullTotalPageFile - status.ullAvailPageFile);
+                }
+            }
+        }
+
+        static bool openFilesFailed;
+
+        /// The entries of /proc/self/fd, read with readdir (.NET's enumeration stats each entry's
+        /// target: 0.7 ms in a test process), less ".", ".." and the directory's own; -1 when it
+        /// cannot be read.
+        static long OpenFiles()
+        {
+            if (openFilesFailed) return -1;
+            try
+            {
+                IntPtr dir = opendir("/proc/self/fd");
+                if (dir == IntPtr.Zero) return -1;
+                long entries = 0;
+                try
+                {
+                    while (readdir(dir) != IntPtr.Zero) entries++;
+                }
+                finally
+                {
+                    closedir(dir);
+                }
+                return Math.Max(0, entries - 3);
+            }
+            catch (Exception)
+            {
+                // No libc of that name (musl's is libc.so too, but a stripped system may lack it).
+                openFilesFailed = true;
+                return -1;
+            }
+        }
+
+        [DllImport("libc", CharSet = CharSet.Ansi)] static extern IntPtr opendir(string name);
+        [DllImport("libc")] static extern IntPtr readdir(IntPtr dir);
+        [DllImport("libc")] static extern int closedir(IntPtr dir);
+
+        internal readonly record struct ProcStatus(long Data, long Rss, long Threads);
+
+        /// /proc/[pid]/status's VmData and VmRSS (bytes) and Threads; -1 for one it lacks.
+        internal static ProcStatus ParseStatus(string text)
+        {
+            long data = -1, rss = -1, threads = -1;
+            foreach (var line in text.Split('\n'))
+            {
+                int colon = line.IndexOf(':');
+                if (colon < 0) continue;
+                var key = line.AsSpan(0, colon);
+                if (key is not ("VmData" or "VmRSS" or "Threads")) continue;
+                var value = line.AsSpan(colon + 1).Trim();
+                bool kib = value.EndsWith(" kB", StringComparison.Ordinal);
+                if (kib) value = value[..^3].TrimEnd();
+                if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n)) continue;
+                if (key is "VmData") data = n * 1024;
+                else if (key is "VmRSS") rss = n * 1024;
+                else threads = n;
+            }
+            return new ProcStatus(data, rss, threads);
+        }
+
         /// The window's line: rates between two samples, and the later one's state.
         public static string Describe(MachineSample then, MachineSample now, double seconds)
         {
@@ -395,6 +506,14 @@ namespace OniMoono.Engine
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        struct ProcessMemoryCountersEx
+        {
+            public uint cb, PageFaultCount;
+            public nuint PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage,
+                QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage, PrivateUsage;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         struct MemoryStatusEx
         {
             public uint dwLength, dwMemoryLoad;
@@ -420,6 +539,8 @@ namespace OniMoono.Engine
         [DllImport("kernel32")] static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32")] static extern bool K32GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCounters counters, uint size);
         [DllImport("kernel32")] static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+        [DllImport("kernel32")] static extern bool K32GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCountersEx counters, uint size);
+        [DllImport("kernel32")] static extern bool GetProcessHandleCount(IntPtr process, out uint count);
         [DllImport("kernel32")] static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
         [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr memory);
         [DllImport("powrprof")] static extern uint PowerGetActiveScheme(IntPtr rootKey, out IntPtr scheme);

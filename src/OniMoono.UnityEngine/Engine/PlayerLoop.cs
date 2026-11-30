@@ -70,6 +70,7 @@ namespace OniMoono.Engine
             Threads.SetMainThread();
             started = true;
             ObjectCensus.Install();
+            MemoryLine.Install();
         }
 
         /// Diagnostics (`--frame-stats`): average phase times logged every 60 frames.

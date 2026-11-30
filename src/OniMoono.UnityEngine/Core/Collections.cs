@@ -28,6 +28,7 @@ namespace Unity.Collections
             nuint bytes = (nuint)length * (nuint)Unsafe.SizeOf<T>();
             void* p = NativeMemory.AlignedAlloc(bytes == 0 ? 1 : bytes, 16);
             NativeMemory.Clear(p, bytes);
+            System.Threading.Interlocked.Add(ref OniMoono.Engine.NativeAllocations.ArrayBytes, (long)bytes);
             return new NativeArray<T>(p, length, owned: true);
         }
 
@@ -46,6 +47,7 @@ namespace Unity.Collections
             }
             nuint bytes = (nuint)length * (nuint)Unsafe.SizeOf<T>();
             m_Buffer = NativeMemory.AlignedAlloc(bytes == 0 ? 1 : bytes, 16);
+            System.Threading.Interlocked.Add(ref OniMoono.Engine.NativeAllocations.ArrayBytes, (long)bytes);
             if ((options & NativeArrayOptions.ClearMemory) != 0) NativeMemory.Clear(m_Buffer, bytes);
             m_Length = length;
             m_AllocatorLabel = 1;
@@ -102,7 +104,11 @@ namespace Unity.Collections
         public void Dispose()
         {
             if (m_Buffer == null) throw new ObjectDisposedException("The NativeArray is already disposed.");
-            if (m_AllocatorLabel == 1) NativeMemory.AlignedFree(m_Buffer);
+            if (m_AllocatorLabel == 1)
+            {
+                NativeMemory.AlignedFree(m_Buffer);
+                System.Threading.Interlocked.Add(ref OniMoono.Engine.NativeAllocations.ArrayBytes, -(long)m_Length * Unsafe.SizeOf<T>());
+            }
             m_Buffer = null;
             m_Length = 0;
         }

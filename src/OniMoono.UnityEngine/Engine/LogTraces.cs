@@ -193,8 +193,9 @@ namespace OniMoono.Engine
         /// The engine's lines that go after a logged exception's text, for what the original's
         /// format leaves out: an exception thrown in the engine's own code (an engine fault) has
         /// only engine frames, all left out above, so its .NET text follows with them; and an
-        /// OutOfMemoryException comes with the process's and the system's memory, which tell a
-        /// single allocation too big from memory running out. Empty for any other exception.
+        /// OutOfMemoryException comes with the memory line (MemoryLine) and the process's and the
+        /// system's memory, which tell a single allocation too big from memory running out. Empty
+        /// for any other exception.
         public static List<string> EngineDetails(Exception exception)
         {
             var lines = new List<string>();
@@ -215,7 +216,19 @@ namespace OniMoono.Engine
                     }
                     engine |= shown > 0 && ours == shown;
                 }
-                if (outOfMemory) lines.Add(MemoryAtOutOfMemory(MachineStats.Sample()));
+                if (outOfMemory)
+                {
+                    // The memory line's last sample, then the system's figures.
+                    try
+                    {
+                        lines.AddRange(MemoryLine.Lines());
+                    }
+                    catch (Exception)
+                    {
+                        // Out of memory for it: the line below is shorter.
+                    }
+                    lines.Add(MemoryAtOutOfMemory(MachineStats.Sample()));
+                }
                 if (engine) lines.Add("engine fault: " + exception);
             }
             catch (Exception)

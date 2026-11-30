@@ -67,6 +67,24 @@ namespace OniMoono.Desktop.Gl
             }
         }
 
+        /// The memory line's part (MemoryLine): "asked for N GB (kind x MB, kind y MB, ...)", the
+        /// `top` largest kinds now; the peaks stay as they are.
+        public static string Compact(int top)
+        {
+            lock (kinds)
+            {
+                var list = new List<(string Kind, long Bytes)>(kinds.Count);
+                foreach (var (k, e) in kinds)
+                    if (e.Bytes > 0) list.Add((k, e.Bytes));
+                list.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
+                var text = new StringBuilder("asked for ").Append(OniMoono.Engine.MemoryLine.Bytes(total));
+                for (int i = 0; i < list.Count && i < top; i++)
+                    text.Append(i == 0 ? " (" : ", ").Append(list[i].Kind).Append(' ').Append(OniMoono.Engine.MemoryLine.Bytes(list[i].Bytes));
+                if (list.Count > 0) text.Append(')');
+                return text.ToString();
+            }
+        }
+
         static string Mib(long bytes) => (bytes / 1048576.0).ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
 
         /// Tests: forgets everything.
