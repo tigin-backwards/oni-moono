@@ -269,6 +269,12 @@ namespace OniMoono.Desktop
                 // meanwhile) would otherwise take those of the last event GLFW has seen.
                 window.OnKey += (w, key, scancode, action, mods) =>
                 {
+                    var step = OperatingSystem.IsWindows() ? altGr.Step(key, action, mods, ControlKeyDown()) : AltGrStep.None;
+                    if (step == AltGrStep.ControlRepeats) action = GlfwKeyAction.Repeat;
+                    // AltGr's Left Ctrl goes down before its Right Alt and up before it, as
+                    // Windows sends them.
+                    if (step == AltGrStep.PressControlFirst) ReportAltGrControl(GlfwKeyAction.Press, mods, Modifiers(rightAlt: false));
+                    if (step == AltGrStep.ReleaseControlFirst) ReportAltGrControl(GlfwKeyAction.Release, mods, Modifiers(rightAlt: true));
                     var held = Modifiers();
                     Report(() => OnKey(key, scancode, action, mods, held));
                 };
@@ -1227,16 +1233,29 @@ namespace OniMoono.Desktop
         /// The modifier keys held as GLFW has them now: read in the callback, the state just
         /// after the event (a Shift press holds Shift). GLFW's own `mods` would differ on X11,
         /// whose events carry the state from before them (translateState of the event's state).
-        EventModifiers Modifiers()
+        /// AltGr's Left Ctrl counts as held (Windows). `rightAlt` stands in for GLFW's Right Alt
+        /// state, for the AltGr Left Ctrl events that come before Right Alt's own.
+        EventModifiers Modifiers(bool? rightAlt = null)
         {
             EventModifiers m = 0;
             bool Down(GlfwKey k) => window.GetKey(k) == GlfwKeyAction.Press;
             if (Down(GlfwKey.LeftShift) || Down(GlfwKey.RightShift)) m |= EventModifiers.Shift;
-            if (Down(GlfwKey.LeftControl) || Down(GlfwKey.RightControl)) m |= EventModifiers.Control;
-            if (Down(GlfwKey.LeftAlt) || Down(GlfwKey.RightAlt)) m |= EventModifiers.Alt;
+            if (ControlKeyDown() || altGr.Held) m |= EventModifiers.Control;
+            if (Down(GlfwKey.LeftAlt) || (rightAlt ?? Down(GlfwKey.RightAlt))) m |= EventModifiers.Alt;
             if (Down(GlfwKey.LeftSuper) || Down(GlfwKey.RightSuper)) m |= EventModifiers.Command;
             return m;
         }
+
+        bool ControlKeyDown() => window.GetKey(GlfwKey.LeftControl) == GlfwKeyAction.Press || window.GetKey(GlfwKey.RightControl) == GlfwKeyAction.Press;
+
+        /// The Left Ctrl Windows sends with AltGr, which GLFW drops.
+        AltGrControl altGr;
+
+        /// Left Ctrl's scancode on Windows (GLFW's: the scan code with the extended bit).
+        const int LeftControlScancode = 0x1D;
+
+        void ReportAltGrControl(GlfwKeyAction action, GlfwModifier mods, EventModifiers held)
+            => Report(() => OnKey(GlfwKey.LeftControl, LeftControlScancode, action, mods, held));
 
         /// What each held key's press reported, by scancode: its release reports the same, even
         /// when the layout changed in between.
@@ -1428,6 +1447,59 @@ namespace OniMoono.Desktop
                 e.button = button;
                 e.clickCount = clicks;
             });
+        }
+    }
+
+    internal enum AltGrStep
+    {
+        None,
+        /// Report a Left Ctrl press before this Right Alt press.
+        PressControlFirst,
+        /// Report a Left Ctrl release before this Right Alt release.
+        ReleaseControlFirst,
+        /// A real Left Ctrl press while AltGr's is held: it is down already, so a repeat.
+        ControlRepeats,
+    }
+
+    /// AltGr on Windows. With a layout that has AltGr (KLLF_ALTGR), Windows sends AltGr as a
+    /// Left Ctrl message followed by a Right Alt one with the same time, and the same pair on
+    /// release; with one that has none (US), Right Alt alone. GLFW's Win32 backend discards that
+    /// Left Ctrl (windowProc, "Alt Gr sends Left Ctrl followed by Right Alt"), so AltGr reached
+    /// us as Right Alt only. Unity's Windows player reports both keys, as Windows' key state
+    /// has them: in ONI AltGr stands for Ctrl+Alt (KInputController.CheckModifier reads
+    /// Input.GetKey of LeftControl/RightControl and LeftAlt/RightAlt), and uGUI and TMP input
+    /// fields type the character of a Ctrl+Alt key (their Ctrl shortcuts need Ctrl alone).
+    /// Windows already applied the discarded Left Ctrl to the thread's key state, so GLFW's
+    /// modifiers for the Right Alt press (GetKeyState(VK_CONTROL)) have Control while neither
+    /// Ctrl key is down for GLFW: that Left Ctrl is AltGr's.
+    internal struct AltGrControl
+    {
+        /// AltGr's Left Ctrl is down.
+        public bool Held { get; private set; }
+
+        /// `controlKeyDown`: GLFW has Left or Right Ctrl down, read in the callback.
+        public AltGrStep Step(GlfwKey key, GlfwKeyAction action, GlfwModifier mods, bool controlKeyDown)
+        {
+            if (key == GlfwKey.RightAlt)
+            {
+                if (action == GlfwKeyAction.Press && !Held && !controlKeyDown && (mods & GlfwModifier.Control) != 0)
+                {
+                    Held = true;
+                    return AltGrStep.PressControlFirst;
+                }
+                if (action == GlfwKeyAction.Release && Held)
+                {
+                    Held = false;
+                    return AltGrStep.ReleaseControlFirst;
+                }
+            }
+            else if (key == GlfwKey.LeftControl && action == GlfwKeyAction.Press && Held)
+            {
+                // The real key takes over: its release is GLFW's own.
+                Held = false;
+                return AltGrStep.ControlRepeats;
+            }
+            return AltGrStep.None;
         }
     }
 
