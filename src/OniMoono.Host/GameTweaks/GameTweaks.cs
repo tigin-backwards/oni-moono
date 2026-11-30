@@ -38,6 +38,7 @@ namespace OniMoono.Host.GameTweaks
             backgroundSave = enabled.Contains(BackgroundSave.Name) && Available(BackgroundSave.Name);
             foreach (var (name, install, log) in Installers(n => (enabled.Contains(n) || GameTweakNames.AlwaysOn.Contains(n)) && Available(n)))
             {
+                OniMoono.Engine.Platform.MainThreadPump.Maybe();
                 bool on = TweakInstall.Guarded(name, install, () => typed, log);
                 if (name == BackgroundSave.Name) backgroundSave = on;
             }

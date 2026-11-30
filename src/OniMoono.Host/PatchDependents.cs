@@ -208,6 +208,9 @@ namespace OniMoono.Host
         /// the JIT compiled before with it inlined (D34, PatchInliners).
         static void Updated(MethodBase original, MethodInfo __result)
         {
+            // Each patch compiles code: a run of them (the tweaks', a mod's) is no stretch
+            // without window messages (MainThreadPump).
+            OniMoono.Engine.Platform.MainThreadPump.Maybe();
             PatchInliners.Replaced(original, __result, copy: copying);
             if (rebuilding) return;
             var key = Key(original);
@@ -268,6 +271,7 @@ namespace OniMoono.Host
             {
                 foreach (var method in methods)
                 {
+                    OniMoono.Engine.Platform.MainThreadPump.Maybe();
                     var info = getPatchInfo.Invoke(null, [method]);
                     bool copy = info == null;
                     if (copy && !anyCopy && !PatchInliners.IsCopy(method) && !PatchInliners.Copyable(method, out var not))

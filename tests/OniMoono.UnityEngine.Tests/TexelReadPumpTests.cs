@@ -63,6 +63,25 @@ namespace OniMoono.Tests
             Assert.Equal(0, platform.Pumps);
         }
 
+        // Start-up's long steps (the host's patches, RuntimeInitialize hooks) call Maybe between
+        // their pieces; start-up's longest gap is measured from the window's opening.
+        [Fact]
+        public void StartUpStepsTakeMessagesAndTheLongestGapIsReported()
+        {
+            MainThreadPump.WindowOpened();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 450)
+            {
+                Thread.Sleep(10); // a step of start-up
+                MainThreadPump.Maybe();
+            }
+            Assert.InRange(platform.Pumps, 1, 5);
+            string line = MainThreadPump.FirstFrameEnded();
+            var gap = int.Parse(System.Text.RegularExpressions.Regex.Match(line, @"was (\d+) ms").Groups[1].Value);
+            Assert.InRange(gap, 100, 400);
+            Assert.Null(MainThreadPump.FirstFrameEnded());
+        }
+
         sealed class CountingPlatform : IPlatform
         {
             readonly HeadlessPlatform inner = new(64, 64);

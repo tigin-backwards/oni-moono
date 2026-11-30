@@ -46,6 +46,7 @@ namespace OniMoono.Host
                 OniMoono.Desktop.Gl.DxgiSwapChain.Repeats = options.StallRepeats != false;
                 (platform, var device) = OpenDevice(options);
                 OniMoono.Engine.Platform.PlatformLoop.Install(platform);
+                OniMoono.Engine.Platform.MainThreadPump.Maybe();
                 OniMoono.Engine.Rendering.GraphicsDevice.Install(device);
                 // The crash window opens on the game window's monitor (Windows) and names its GPU.
                 if (OperatingSystem.IsWindows()) NativeCrashes.Describe("window", ((long)platform.Win32Handle).ToString("x"));
@@ -94,6 +95,7 @@ namespace OniMoono.Host
                 if (frame == options.TestNativeCrashFrame) NativeCrashes.Test(options.TestNativeCrash!);
                 PlayerLoop.RunFrame(dt);
                 StartupStats.FrameEnd(frame);
+                if (frame == 0 && OniMoono.Engine.Platform.MainThreadPump.FirstFrameEnded() is { } startupGaps) EngineLog.Engine(startupGaps);
                 StartupProgress.FrameEnded(frame);
                 if (options.LogPointerHits) PointerHitLog.Frame(frame);
                 NativeCrashes.Frame(frame);
@@ -372,6 +374,7 @@ namespace OniMoono.Host
             foreach (var (p, asmName, typeName, methodName) in entries)
             {
                 if (p != (int)phase) continue;
+                OniMoono.Engine.Platform.MainThreadPump.Maybe();
                 // Hooks of assemblies the player does not load (Unity's support packages) don't run.
                 var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == asmName);
                 if (asm == null) continue;

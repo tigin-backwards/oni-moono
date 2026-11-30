@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using OniMoono.Engine;
+using OniMoono.Engine.Platform;
 using OniMoono.Tweaks;
 
 namespace OniMoono.Host.GameTweaks
@@ -85,6 +86,7 @@ namespace OniMoono.Host.GameTweaks
         {
             if (pending == null) return;
             var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!pending.Wait(50)) MainThreadPump.Maybe();
             var (checks, failure, ms) = pending.Result;
             double waited = wait.Elapsed.TotalMilliseconds;
             pending = null;

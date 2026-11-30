@@ -89,11 +89,39 @@ namespace OniMoono.Engine.Platform
         /// The frame polled its events (PlatformLoop).
         public static void Polled() => Note(System.Diagnostics.Stopwatch.GetTimestamp());
 
+        // From the window's opening to the end of the first frame (WindowOpened, FirstFrameEnded):
+        // the longest gap, and the pumps.
+        static bool startingUp;
+        static long startupLongest, startupPumps;
+
+        /// The window was shown and took its messages (GlfwPlatform): start-up's gaps are measured
+        /// from here.
+        public static void WindowOpened()
+        {
+            last = System.Diagnostics.Stopwatch.GetTimestamp();
+            startupLongest = startupPumps = 0;
+            startingUp = true;
+        }
+
+        /// The first frame ended: start-up's longest gap, for the log (null without a window).
+        public static string FirstFrameEnded()
+        {
+            if (!startingUp) return null;
+            startingUp = false;
+            return $"start-up: from the window's opening to the end of the first frame, the longest gap without window messages was {startupLongest * 1000 / System.Diagnostics.Stopwatch.Frequency} ms ({startupPumps} pumps)";
+        }
+
         static void Note(long now)
         {
             long gap = now - last;
             if (gap > LongestTicks) LongestTicks = gap;
             last = now;
+            if (!startingUp) return;
+            startupPumps++;
+            if (gap > startupLongest) startupLongest = gap;
+            // Where each long gap of start-up ended (ONI_STARTUP_STATS=1).
+            if (StartupStats.Enabled && gap > System.Diagnostics.Stopwatch.Frequency / 4)
+                EngineLog.Engine($"[startup {StartupStats.Now,8:F0} ms] {gap * 1000 / System.Diagnostics.Stopwatch.Frequency} ms without window messages, to:\n{new System.Diagnostics.StackTrace(2, false).ToString().TrimEnd()}");
         }
 
         public static void Maybe()

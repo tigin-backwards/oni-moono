@@ -3119,6 +3119,12 @@ its messages for 5 s as not responding.
 - Long engine steps (loading an object, instantiating, adding a component, a log line,
   recording uploads, waiting for a bundle's decode) therefore pump them at most every 100 ms on
   the main thread (`MainThreadPump`, `ONI_PUMP_EVENTS=0` turns it off).
+- The window takes its messages once as it is shown, and so do the host's steps between then
+  and the first frame: waiting for the patches made on another thread and for the tweaks'
+  checks, each tweak's install, each Harmony patch and each rebuild of a patch's dependents,
+  and each `RuntimeInitializeOnLoadMethod` hook. The log's `start-up:` line gives the longest
+  gap without messages from the window's opening to the end of the first frame;
+  `ONI_STARTUP_STATS=1` adds where each gap over 250 ms ended.
 - Nothing a pump receives reaches the engine or the game within the frame. GLFW's callbacks
   (keys, characters, mouse buttons, movement, scroll, cursor entering, close, framebuffer size,
   window position, monitors) are kept in order and replayed at the start of the next frame's

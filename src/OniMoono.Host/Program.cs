@@ -239,7 +239,8 @@ namespace OniMoono.Host
             gamePatches.Start();
             return Player.Run(options, dataDir, () =>
             {
-                gamePatches.Join();
+                // The window answers Windows meanwhile (MainThreadPump), as through the rest of start-up.
+                while (!gamePatches.Join(50)) OniMoono.Engine.Platform.MainThreadPump.Maybe();
                 if (patchFailure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(patchFailure);
                 MonoEnumFormat.Install();
                 // Special folders' paths are given whether or not they exist, as Mono gives them (D24).

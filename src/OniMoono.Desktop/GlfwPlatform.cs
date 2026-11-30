@@ -335,6 +335,10 @@ namespace OniMoono.Desktop
                 Glfw.PInvoke.GetCursorPos(window, out double x, out double y);
                 feed.MouseMoved(ToPixels(new double2(x, y)));
             }
+            // Shown, the window answers Windows from here on: the device, the host's patches and
+            // the first scene take seconds before the first frame's poll (MainThreadPump).
+            PumpEvents();
+            OniMoono.Engine.Platform.MainThreadPump.WindowOpened();
         }
 
         /// The window's contents may need presenting again (main thread, during PollEvents).
