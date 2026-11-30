@@ -12,13 +12,16 @@ namespace OniMoono.Engine
     /// crash zip after hours of play shows which part grew. The same two lines go before the
     /// line an OutOfMemoryException adds (LogTraces.EngineDetails).
     ///
-    /// Each figure is a counter read: no heap walk, no collection, no object table scan. The
-    /// process's figures are one /proc/self/status read on Linux (and /proc/self/fd's entries
-    /// for the handle count), two calls on Windows; the system's are /proc/meminfo or
-    /// GlobalMemoryStatusEx (MachineStats). The game's counts come from the host
-    /// (OniMoono.GameTweaks' MemoryCounts), each a list's Count. The main thread checks a
-    /// deadline once a frame and reads the time, the object table's counts and the game's; a
-    /// pool thread reads the rest and writes the lines.
+    /// Each figure is a counter read: no heap walk, no collection, no object table scan.
+    /// - The main thread checks a deadline once a frame. When a line is due it reads the time,
+    ///   the object table's two counts and the game's (OniMoono.GameTweaks' MemoryCounts, each a
+    ///   list's Count) into an array, and hands them to a pool thread.
+    /// - The pool thread reads the rest: the process's figures (Linux: /proc/self/status into a
+    ///   buffer kept for it; Windows: GetProcessMemoryInfo, GetProcessHandleCount), the
+    ///   system's (/proc/meminfo, GlobalMemoryStatusEx), the GC's, the native totals, FMOD's,
+    ///   the GPU ledger; it builds both lines and writes them in one call.
+    /// - Each load also runs both parts once without a line, so their methods are compiled
+    ///   during the load, not on the first line's frame.
     internal static class MemoryLine
     {
         /// Real seconds after a load to the first line (the baseline), and between lines after it
@@ -62,11 +65,14 @@ namespace OniMoono.Engine
         static long started = Stopwatch.GetTimestamp();
         static bool installed;
 
-        /// The game's counts (set by the host, read on the main thread): their names, and what
-        /// fills an array of that length (-1: unknown). "cycle" and "game seconds" go to the
-        /// line's start, "fmod bytes" to the native part, the others to the counts line in order.
+        /// The game's counts (set by the host): their names, and what fills an array of that
+        /// length on the main thread (-1: unknown). "colony" (0 without a Game) stops the lines,
+        /// "cycle" and "game seconds" go to the line's start, the others to the counts line.
         public static string[] GameNames;
         public static Action<long[]> Game;
+        /// FMOD's allocated bytes, any thread (-1: unknown); set by the host.
+        public static Func<long> Fmod;
+        static int colonyIndex = -2;
 
         public static void Install()
         {
@@ -76,8 +82,32 @@ namespace OniMoono.Engine
             PlayerLoop.FrameStart += Frame;
         }
 
-        /// A colony has loaded (main thread: the host's Game.OnSpawn postfix).
-        public static void Loaded() => schedule.Loaded(Stopwatch.GetTimestamp(), Stopwatch.Frequency);
+        /// A colony has loaded (main thread: the host's Game.OnSpawn postfix). Both parts run
+        /// once without a line, so the first line's frame does not compile them.
+        public static void Loaded()
+        {
+            schedule.Loaded(Stopwatch.GetTimestamp(), Stopwatch.Frequency);
+            try
+            {
+                var warm = TakeMain(game: true);
+                ThreadPool.UnsafeQueueUserWorkItem(static w =>
+                {
+                    try
+                    {
+                        var s = (Sample)w;
+                        TakeRest(s);
+                        Format(s);
+                    }
+                    catch (Exception)
+                    {
+                        // The line itself reports what fails.
+                    }
+                }, warm);
+            }
+            catch (Exception)
+            {
+            }
+        }
 
         static void Frame()
         {
@@ -90,24 +120,24 @@ namespace OniMoono.Engine
                 schedule.Unloaded();
                 return;
             }
-            // The rest (the /proc reads, the GC's figures) and the lines on a pool thread.
-            double main = Stopwatch.GetElapsedTime(now).TotalMilliseconds;
-            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            sample.MainTicks = Stopwatch.GetTimestamp() - now;
+            ThreadPool.UnsafeQueueUserWorkItem(static state =>
             {
+                var s = (Sample)state;
                 long rest = Stopwatch.GetTimestamp();
                 try
                 {
-                    TakeRest(sample);
-                    var (memory, counts) = Format(sample);
+                    TakeRest(s);
+                    var (memory, counts) = Format(s);
                     var c = CultureInfo.InvariantCulture;
-                    EngineLog.Engine(memory);
-                    EngineLog.Engine($"{counts}; taken in {main.ToString("F2", c)} ms on the main thread, {Stopwatch.GetElapsedTime(rest).TotalMilliseconds.ToString("F2", c)} ms on a worker");
+                    double main = s.MainTicks * 1000.0 / Stopwatch.Frequency;
+                    EngineLog.Engine($"{memory}\n[engine] {counts}; taken in {main.ToString("F2", c)} ms on the main thread, {Stopwatch.GetElapsedTime(rest).TotalMilliseconds.ToString("F2", c)} ms on a worker");
                 }
                 catch (Exception e)
                 {
                     EngineLog.Engine($"memory line failed: {e.GetType().Name}: {e.Message}");
                 }
-            }, null);
+            }, sample);
         }
 
         /// The two lines now, for the OutOfMemoryException's report; the game's counts only on
@@ -126,8 +156,13 @@ namespace OniMoono.Engine
             public long Cycle = -1;
             public double GameSeconds = -1;
             public bool GameGone;
+            /// The game's counts as the main thread read them (GameNames' order), and its time.
+            public long[] GameValues;
+            public long MainTicks;
 
             public long Private = -1, WorkingSet = -1, Handles = -1, Threads = -1;
+            /// Linux: Handles is the size of the fd table (/proc/self/status's FDSize), not a count.
+            public bool FdTable;
             public long SystemCommitted = -1, CommitLimit = -1, RamAvailable = -1;
 
             public long HeapSize = -1, HeapCommitted = -1, Fragmented = -1;
@@ -154,12 +189,45 @@ namespace OniMoono.Engine
             return s;
         }
 
-        /// The process's, the runtime's, the native and the GPU figures: any thread.
+        /// The time, the engine's objects and the game's counts: the main thread (the game's
+        /// counts only with `game`). Field reads and the game's Counts into one array.
+        internal static Sample TakeMain(bool game)
+        {
+            long now = Stopwatch.GetTimestamp();
+            var s = new Sample
+            {
+                UpSeconds = (now - started) / (double)Stopwatch.Frequency,
+                Loads = schedule.Loads,
+                SinceLoadSeconds = schedule.Loads > 0 ? (now - schedule.LoadedAt) / (double)Stopwatch.Frequency : -1,
+                Objects = ObjectTable.Count,
+                GameObjects = ObjectTable.GameObjects,
+            };
+            if (game && Game is { } fill && GameNames is { } names)
+            {
+                var values = new long[names.Length];
+                values.AsSpan().Fill(-1);
+                try
+                {
+                    fill(values);
+                }
+                catch (Exception)
+                {
+                    // Each count is guarded where it is read; whatever is filled stays.
+                }
+                s.GameValues = values;
+                if (colonyIndex == -2) colonyIndex = Array.IndexOf(names, "colony");
+                s.GameGone = colonyIndex >= 0 && values[colonyIndex] == 0;
+            }
+            return s;
+        }
+
+        /// The process's, the runtime's, the native and the GPU figures, and the game's counts
+        /// sorted into the line's parts: any thread.
         internal static void TakeRest(Sample s)
         {
             try
             {
-                MachineStats.ProcessMemory(out s.Private, out s.WorkingSet, out s.Handles, out s.Threads);
+                MachineStats.ProcessMemory(out s.Private, out s.WorkingSet, out s.Handles, out s.Threads, out s.FdTable);
                 MachineStats.SystemMemory(out s.RamAvailable, out _, out s.SystemCommitted, out s.CommitLimit);
             }
             catch (Exception)
@@ -193,63 +261,50 @@ namespace OniMoono.Engine
             s.NativeArrays = Interlocked.Read(ref NativeAllocations.ArrayBytes);
             try
             {
+                s.Fmod = Fmod?.Invoke() ?? -1;
+            }
+            catch (Exception)
+            {
+                s.Fmod = -1;
+            }
+            try
+            {
                 s.Gpu = Rendering.GraphicsDevice.Current.MemoryLine();
             }
             catch (Exception)
             {
                 s.Gpu = null;
             }
-        }
 
-        /// The time, the engine's objects and the game's counts: the main thread (the game's
-        /// counts only with `game`).
-        internal static Sample TakeMain(bool game)
-        {
-            long now = Stopwatch.GetTimestamp();
-            var s = new Sample
+            if (s.GameValues is { } values && GameNames is { } names)
             {
-                UpSeconds = (now - started) / (double)Stopwatch.Frequency,
-                Loads = schedule.Loads,
-                SinceLoadSeconds = schedule.Loads > 0 ? (now - schedule.LoadedAt) / (double)Stopwatch.Frequency : -1,
-            };
-            s.Objects = ObjectTable.Count;
-            s.GameObjects = ObjectTable.GameObjects;
-
-            if (game && Game is { } fill && GameNames is { } names)
-            {
-                var values = new long[names.Length];
-                Array.Fill(values, -1);
-                try
-                {
-                    fill(values);
-                }
-                catch (Exception)
-                {
-                    // Each count is guarded where it is read; whatever is filled stays.
-                }
-                var counts = new System.Collections.Generic.List<(string, long)>(names.Length);
-                for (int i = 0; i < names.Length; i++)
+                var counts = new (string, long)[names.Length];
+                int n = 0;
+                for (int i = 0; i < names.Length && i < values.Length; i++)
                 {
                     switch (names[i])
                     {
                         case "cycle": s.Cycle = values[i]; break;
                         case "game seconds": s.GameSeconds = values[i]; break;
-                        case "fmod bytes": s.Fmod = values[i]; break;
-                        case "colony": s.GameGone = values[i] == 0; break;
-                        default: counts.Add((names[i], values[i])); break;
+                        case "colony": break;
+                        default: counts[n++] = (names[i], values[i]); break;
                     }
                 }
-                s.GameCounts = counts.ToArray();
+                s.GameCounts = counts.AsSpan(0, n).ToArray();
             }
-            return s;
         }
 
         static readonly string[] GenerationNames = ["gen0", "gen1", "gen2", "LOH", "POH"];
 
+        /// The two lines' builders, kept between lines (one line at a time: Frame's worker and
+        /// the load's warm-up are seconds apart; an OutOfMemoryException's report makes its own).
+        [ThreadStatic] static StringBuilder memoryText, countsText;
+
         internal static (string Memory, string Counts) Format(Sample s)
         {
             var c = CultureInfo.InvariantCulture;
-            var m = new StringBuilder("memory: ", 640);
+            var m = memoryText ??= new StringBuilder(768);
+            m.Clear().Append("memory: ");
             if (s.Cycle >= 0) m.Append("cycle ").Append(s.Cycle.ToString("N0", c)).Append(", ");
             if (s.GameSeconds >= 0) m.Append("game time ").Append(s.GameSeconds.ToString("N0", c)).Append(" s, ");
             m.Append("up ").Append(Duration(s.UpSeconds));
@@ -270,14 +325,15 @@ namespace OniMoono.Engine
             if (other != long.MinValue) m.Append("; other native (SimDLL, mods, drivers, code) ").Append(Bytes(other));
             if (s.Gpu != null) m.Append("; GPU ").Append(s.Gpu);
 
-            var n = new StringBuilder("memory counts: ", 512);
+            var n = countsText ??= new StringBuilder(640);
+            n.Clear().Append("memory counts: ");
             n.Append("collections ").Append(s.Gen0.ToString("N0", c)).Append('/').Append(s.Gen1.ToString("N0", c)).Append('/').Append(s.Gen2.ToString("N0", c));
             if (s.PausedSeconds >= 0) n.Append(", GC paused ").Append(s.PausedSeconds.ToString("N1", c)).Append(" s");
             if (s.Allocated >= 0) n.Append(", allocated ").Append(Bytes(s.Allocated));
             if (s.LastPromoted >= 0) n.Append("; last GC gen").Append(s.LastGeneration).Append(" promoted ").Append(Bytes(s.LastPromoted));
             if (s.FullPromoted >= 0) n.Append(s.LastPromoted >= 0 ? ", last gen2 promoted " : "; last gen2 promoted ").Append(Bytes(s.FullPromoted));
             n.Append("; finalizers pending ").Append(s.FinalizationPending.ToString("N0", c)).Append(", pinned ").Append(s.Pinned.ToString("N0", c));
-            if (s.Handles >= 0) n.Append("; handles ").Append(s.Handles.ToString("N0", c));
+            if (s.Handles >= 0) n.Append(s.FdTable ? "; fd table " : "; handles ").Append(s.Handles.ToString("N0", c));
             if (s.Threads >= 0) n.Append(s.Handles >= 0 ? ", threads " : "; threads ").Append(s.Threads.ToString("N0", c));
             n.Append("; engine objects ").Append(s.Objects.ToString("N0", c)).Append(", game objects ").Append(s.GameObjects.ToString("N0", c))
                 .Append(", colony loads ").Append(s.Loads);

@@ -180,6 +180,7 @@ namespace OniMoono.Host.GameTweaks
                 counts.GetMethod("Install")!.Invoke(null, [new Harmony("OniMoono.Host.MemoryLine"), (Action)MemoryLine.Loaded]);
                 MemoryLine.GameNames = names;
                 MemoryLine.Game = take;
+                MemoryLine.Fmod = counts.GetMethod("Fmod")!.CreateDelegate<Func<long>>();
             }
             catch (Exception e)
             {

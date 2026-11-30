@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -68,21 +69,33 @@ namespace OniMoono.Desktop.Gl
         }
 
         /// The memory line's part (MemoryLine): "asked for N GB (kind x MB, kind y MB, ...)", the
-        /// `top` largest kinds now; the peaks stay as they are.
+        /// `top` (at most 3) largest kinds now, found in one pass; the peaks stay as they are.
         public static string Compact(int top)
         {
+            top = Math.Clamp(top, 0, 3);
+            string k0 = null, k1 = null, k2 = null;
+            long b0 = 0, b1 = 0, b2 = 0, all;
             lock (kinds)
             {
-                var list = new List<(string Kind, long Bytes)>(kinds.Count);
+                all = total;
                 foreach (var (k, e) in kinds)
-                    if (e.Bytes > 0) list.Add((k, e.Bytes));
-                list.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
-                var text = new StringBuilder("asked for ").Append(OniMoono.Engine.MemoryLine.Bytes(total));
-                for (int i = 0; i < list.Count && i < top; i++)
-                    text.Append(i == 0 ? " (" : ", ").Append(list[i].Kind).Append(' ').Append(OniMoono.Engine.MemoryLine.Bytes(list[i].Bytes));
-                if (list.Count > 0) text.Append(')');
-                return text.ToString();
+                {
+                    long b = e.Bytes;
+                    if (b <= 0) continue;
+                    if (b > b0) { (k2, b2) = (k1, b1); (k1, b1) = (k0, b0); (k0, b0) = (k, b); }
+                    else if (b > b1) { (k2, b2) = (k1, b1); (k1, b1) = (k, b); }
+                    else if (b > b2) { (k2, b2) = (k, b); }
+                }
             }
+            var text = new StringBuilder("asked for ", 128).Append(OniMoono.Engine.MemoryLine.Bytes(all));
+            if (top > 0 && k0 != null)
+            {
+                text.Append(" (").Append(k0).Append(' ').Append(OniMoono.Engine.MemoryLine.Bytes(b0));
+                if (top > 1 && k1 != null) text.Append(", ").Append(k1).Append(' ').Append(OniMoono.Engine.MemoryLine.Bytes(b1));
+                if (top > 2 && k2 != null) text.Append(", ").Append(k2).Append(' ').Append(OniMoono.Engine.MemoryLine.Bytes(b2));
+                text.Append(')');
+            }
+            return text.ToString();
         }
 
         static string Mib(long bytes) => (bytes / 1048576.0).ToString("F0", System.Globalization.CultureInfo.InvariantCulture);

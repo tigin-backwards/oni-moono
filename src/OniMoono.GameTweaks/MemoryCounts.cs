@@ -13,17 +13,17 @@ namespace OniMoono.GameTweaks
     public static class MemoryCounts
     {
         /// The counts' names, in the order Take fills them. The engine takes "colony" (1 while
-        /// a Game exists), "cycle", "game seconds" and "fmod bytes" for the line's other parts.
+        /// a Game exists), "cycle" and "game seconds" for the line's other parts.
         public static readonly string[] Names =
         [
-            "colony", "cycle", "game seconds", "fmod bytes",
+            "colony", "cycle", "game seconds",
             "duplicants", "other brains", "pickupables", "entombed", "falling",
             "notifications", "report days", "partitioner entries", "anim updates",
         ];
 
         static readonly Func<long>[] readers =
         [
-            Colony, Cycle, GameSeconds, FmodBytes,
+            Colony, Cycle, GameSeconds,
             Duplicants, OtherBrains, Pickupables, Entombed, Falling,
             Notifications, ReportDays, PartitionerEntries, AnimUpdates,
         ];
@@ -43,6 +43,23 @@ namespace OniMoono.GameTweaks
 
         static void Spawned() => loaded?.Invoke();
 
+        /// FMOD's allocated bytes (its own count, any thread; non-blocking, so it may lag a call
+        /// behind); -1 when FMOD does not say.
+        public static long Fmod()
+        {
+            try
+            {
+                return FmodBytes();
+            }
+            catch (Exception)
+            {
+                return -1;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static long FmodBytes() => FMOD.Memory.GetStats(out int current, out _, false) == FMOD.RESULT.OK ? current : -1;
+
         /// Fills `values` (as long as Names; -1 where unknown).
         public static void Take(long[] values)
         {
@@ -53,10 +70,16 @@ namespace OniMoono.GameTweaks
                 {
                     values[i] = readers[i]();
                 }
+                catch (Exception e) when (e is MemberAccessException or TypeLoadException)
+                {
+                    // A member this game lacks (MissingFieldException, MissingMethodException):
+                    // this count goes for the session.
+                    failed[i] = true;
+                    values[i] = -1;
+                }
                 catch (Exception)
                 {
-                    // A member this game lacks, or a manager half torn down: this count goes.
-                    if (i != 0) failed[i] = true;
+                    // A manager half torn down (leaving a colony): unknown this time.
                     values[i] = -1;
                 }
             }
@@ -71,9 +94,6 @@ namespace OniMoono.GameTweaks
         [MethodImpl(MethodImplOptions.NoInlining)]
         static long GameSeconds() => GameClock.Instance is { } c && c != null ? (long)c.GetTime() : -1;
 
-        /// FMOD's allocations (its own count; non-blocking, so it may lag a call behind).
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static long FmodBytes() => FMOD.Memory.GetStats(out int current, out _, false) == FMOD.RESULT.OK ? current : -1;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static long Duplicants() => Components.LiveMinionIdentities?.Count ?? -1;

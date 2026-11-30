@@ -57,20 +57,26 @@ namespace OniMoono.Engine
 
         /// The process's memory for the memory line (MemoryLine), bytes and counts, -1 where
         /// unknown. Linux: /proc/self/status's VmData (private, writable mappings: what the
-        /// process has committed), VmRSS and Threads, and the entries of /proc/self/fd.
-        /// Windows: GetProcessMemoryInfo's PrivateUsage and WorkingSetSize, and
-        /// GetProcessHandleCount; the thread count is left out (Windows counts a process's threads
-        /// only in a snapshot of every process's, milliseconds).
-        public static void ProcessMemory(out long privateBytes, out long workingSet, out long handles, out long threads)
+        /// process has committed), VmRSS, Threads and FDSize (the fd table's size: counting the
+        /// open files is a kernel walk of /proc/self/fd, ~1 µs a file, so `fdTable` says the
+        /// handle figure is the table's size). Windows: GetProcessMemoryInfo's PrivateUsage and
+        /// WorkingSetSize, and GetProcessHandleCount; the thread count is left out (Windows counts
+        /// a process's threads only in a snapshot of every process's, milliseconds).
+        public static void ProcessMemory(out long privateBytes, out long workingSet, out long handles, out long threads, out bool fdTable)
         {
             privateBytes = workingSet = handles = threads = -1;
+            fdTable = false;
             if (OperatingSystem.IsLinux())
             {
-                var status = ParseStatus(File.ReadAllText("/proc/self/status"));
-                privateBytes = status.Data;
-                workingSet = status.Rss;
-                threads = status.Threads;
-                handles = OpenFiles();
+                lock (procBuffer)
+                {
+                    var status = ParseStatus(ReadProc("/proc/self/status"));
+                    privateBytes = status.Data;
+                    workingSet = status.Rss;
+                    threads = status.Threads;
+                    handles = status.FdSize;
+                    fdTable = status.FdSize >= 0;
+                }
             }
             else if (OperatingSystem.IsWindows())
             {
@@ -92,8 +98,14 @@ namespace OniMoono.Engine
             ramAvailable = ramTotal = committed = commitLimit = -1;
             if (OperatingSystem.IsLinux())
             {
-                var memory = ParseMemInfo(File.ReadAllText("/proc/meminfo"));
-                (ramAvailable, ramTotal, committed, commitLimit) = (memory.Available, memory.Total, memory.Committed, memory.CommitLimit);
+                lock (procBuffer)
+                {
+                    var text = ReadProc("/proc/meminfo");
+                    ramTotal = Kib(Field(text, "MemTotal:"u8));
+                    ramAvailable = Kib(Field(text, "MemAvailable:"u8));
+                    committed = Kib(Field(text, "Committed_AS:"u8));
+                    commitLimit = Kib(Field(text, "CommitLimit:"u8));
+                }
             }
             else if (OperatingSystem.IsWindows())
             {
@@ -108,62 +120,53 @@ namespace OniMoono.Engine
             }
         }
 
-        static bool openFilesFailed;
+        /// The buffer the memory line reads /proc files into (under its lock): status and meminfo
+        /// are 1-2 KB.
+        static readonly byte[] procBuffer = new byte[16384];
 
-        /// The entries of /proc/self/fd, read with readdir (.NET's enumeration stats each entry's
-        /// target: 0.7 ms in a test process), less ".", ".." and the directory's own; -1 when it
-        /// cannot be read.
-        static long OpenFiles()
+        /// A /proc file's text, in procBuffer (as much as fits).
+        static ReadOnlySpan<byte> ReadProc(string path)
         {
-            if (openFilesFailed) return -1;
-            try
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            int length = 0;
+            while (length < procBuffer.Length)
             {
-                IntPtr dir = opendir("/proc/self/fd");
-                if (dir == IntPtr.Zero) return -1;
-                long entries = 0;
-                try
-                {
-                    while (readdir(dir) != IntPtr.Zero) entries++;
-                }
-                finally
-                {
-                    closedir(dir);
-                }
-                return Math.Max(0, entries - 3);
+                int read = RandomAccess.Read(handle, procBuffer.AsSpan(length), length);
+                if (read <= 0) break;
+                length += read;
             }
-            catch (Exception)
-            {
-                // No libc of that name (musl's is libc.so too, but a stripped system may lack it).
-                openFilesFailed = true;
-                return -1;
-            }
+            return procBuffer.AsSpan(0, length);
         }
 
-        [DllImport("libc", CharSet = CharSet.Ansi)] static extern IntPtr opendir(string name);
-        [DllImport("libc")] static extern IntPtr readdir(IntPtr dir);
-        [DllImport("libc")] static extern int closedir(IntPtr dir);
+        static long Kib(long kib) => kib < 0 ? -1 : kib * 1024;
 
-        internal readonly record struct ProcStatus(long Data, long Rss, long Threads);
+        internal readonly record struct ProcStatus(long Data, long Rss, long Threads, long FdSize = -1);
 
-        /// /proc/[pid]/status's VmData and VmRSS (bytes) and Threads; -1 for one it lacks.
-        internal static ProcStatus ParseStatus(string text)
+        /// /proc/[pid]/status's VmData and VmRSS (bytes), Threads and FDSize; -1 for one it lacks.
+        internal static ProcStatus ParseStatus(ReadOnlySpan<byte> text) =>
+            new(Kib(Field(text, "VmData:"u8)), Kib(Field(text, "VmRSS:"u8)), Field(text, "Threads:"u8), Field(text, "FDSize:"u8));
+
+        /// The number after `key` (with its colon) at a line's start in /proc's "Key:  value [kB]"
+        /// text; -1 when there is none.
+        internal static long Field(ReadOnlySpan<byte> text, ReadOnlySpan<byte> key)
         {
-            long data = -1, rss = -1, threads = -1;
-            foreach (var line in text.Split('\n'))
+            int at = 0;
+            while (true)
             {
-                int colon = line.IndexOf(':');
-                if (colon < 0) continue;
-                var key = line.AsSpan(0, colon);
-                if (key is not ("VmData" or "VmRSS" or "Threads")) continue;
-                var value = line.AsSpan(colon + 1).Trim();
-                bool kib = value.EndsWith(" kB", StringComparison.Ordinal);
-                if (kib) value = value[..^3].TrimEnd();
-                if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n)) continue;
-                if (key is "VmData") data = n * 1024;
-                else if (key is "VmRSS") rss = n * 1024;
-                else threads = n;
+                int found = text.Slice(at).IndexOf(key);
+                if (found < 0) return -1;
+                found += at;
+                if (found == 0 || text[found - 1] == (byte)'\n')
+                {
+                    int i = found + key.Length;
+                    while (i < text.Length && (text[i] == (byte)' ' || text[i] == (byte)'\t')) i++;
+                    if (i >= text.Length || (uint)(text[i] - '0') > 9) return -1;
+                    long value = 0;
+                    while (i < text.Length && (uint)(text[i] - '0') <= 9) value = value * 10 + (text[i++] - '0');
+                    return value;
+                }
+                at = found + key.Length;
             }
-            return new ProcStatus(data, rss, threads);
         }
 
         /// The window's line: rates between two samples, and the later one's state.

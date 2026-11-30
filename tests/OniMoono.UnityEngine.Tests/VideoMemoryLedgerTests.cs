@@ -31,6 +31,19 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheMemoryLinesPartHasTheThreeLargestKinds()
+        {
+            Assert.Equal("asked for 0 KB", VideoMemoryLedger.Compact(3));
+            VideoMemoryLedger.Add("a", 2_000_000, 1);
+            VideoMemoryLedger.Add("b", 9_000_000, 1);
+            VideoMemoryLedger.Add("c", 5_000_000, 1);
+            VideoMemoryLedger.Add("d", 7_000_000, 1);
+            VideoMemoryLedger.Add("e", 0, 1);
+            Assert.Equal("asked for 23 MB (b 9 MB, d 7 MB, c 5 MB)", VideoMemoryLedger.Compact(3));
+            Assert.Equal("asked for 23 MB (b 9 MB)", VideoMemoryLedger.Compact(1));
+        }
+
+        [Fact]
         public void RenderTextureSurfacesCountApart()
         {
             var t = new DeviceTexture();

@@ -4357,8 +4357,8 @@ after each load and then every 10 minutes of real time, Player.log gets two line
 zip after hours of play shows which part of memory grew:
 
 ```
-[engine] memory: cycle 1,991, game time 1,194,782 s, up 2 min, 2 min since load 1; process private 6.6 GB, working set 9.0 GB; system committed 24.5 GB of 50.9 GB, RAM 47.9 GB free; managed heap 2.9 GB (committed 3.4 GB, fragmented 661 MB; gen0 19 MB, gen1 152 MB, gen2 1.4 GB, LOH 1.1 GB, POH 251 MB); native: texels 623 MB, native arrays 0 KB, FMOD 331 MB; other native (SimDLL, mods, drivers, code) 2.3 GB; GPU asked for 3.8 GB (texture DXT5 2.4 GB, texture RGBAFloat 515 MB, texture RGBA32 357 MB)
-[engine] memory counts: collections 88/66/52, GC paused 2.0 s, allocated 10.0 GB; last GC gen2 promoted 2.9 GB; finalizers pending 222, pinned 0; handles 370, threads 115; engine objects 998,534, game objects 93,845, colony loads 1; duplicants 50, other brains 602, pickupables 7,041, entombed 0, falling 1, notifications 98, report days 1,991, partitioner entries 127,683, anim updates 1,199; taken in 0.11 ms on the main thread, 0.63 ms on a worker
+[engine] memory: cycle 1,991, game time 1,194,793 s, up 2 min, 2 min since load 1; process private 6.8 GB, working set 9.0 GB; system committed 18.5 GB of 50.9 GB, RAM 53.6 GB free; managed heap 3.0 GB (committed 3.4 GB, fragmented 756 MB; gen0 3 MB, gen1 152 MB, gen2 1.4 GB, LOH 1.2 GB, POH 286 MB); native: texels 623 MB, native arrays 0 KB, FMOD 331 MB; other native (SimDLL, mods, drivers, code) 2.4 GB; GPU asked for 3.8 GB (texture DXT5 2.4 GB, texture RGBAFloat 515 MB, texture RGBA32 357 MB)
+[engine] memory counts: collections 93/64/53, GC paused 2.1 s, allocated 10.0 GB; last GC gen2 promoted 2.9 GB; finalizers pending 228, pinned 0; fd table 512, threads 115; engine objects 1,000,230, game objects 94,227, colony loads 1; duplicants 50, other brains 599, pickupables 7,037, entombed 0, falling 4, notifications 96, report days 1,991, partitioner entries 127,802, anim updates 1,190; taken in 0.04 ms on the main thread, 0.34 ms on a worker
 ```
 
 - **Context.** The cycle and game seconds (GameClock), real time since the engine started and
@@ -4380,7 +4380,9 @@ zip after hours of play shows which part of memory grew:
   the formats and sizes asked for), with its three largest kinds. Direct3D 11 keeps no ledger,
   so its lines have no GPU part. On a discrete GPU this memory is not in private bytes; on an
   integrated one, or Vulkan's host-visible staging, part of it is, inside "other native".
-- **Counts.** Handles (Windows' handle count, Linux's open files), threads (Linux only: Windows
+- **Counts.** Handles on Windows (GetProcessHandleCount); on Linux the fd table's size
+  (`/proc/self/status`'s FDSize, which grows as files open: counting the open files walks
+  `/proc/self/fd` in the kernel, about 1 µs a file), named `fd table`; threads (Linux only: Windows
   counts them only in a snapshot of every process), the engine's object table and the
   GameObjects in it, and the game's lists (OniMoono.GameTweaks' MemoryCounts): live
   Duplicants, other brains (critters and robots), Components.Pickupables, entombed items,
@@ -4390,12 +4392,17 @@ zip after hours of play shows which part of memory grew:
 - **Not counted.** SimDLL's, the drivers' and the mods' native allocations by themselves (only
   inside "other native"), the GL driver's own copies of textures, and EventSystem subscriptions
   (the game keeps no total, and counting them would walk every object).
-- **Cost.** Counters only: no heap walk, no collection, no object table scan. The main thread
-  compares a timestamp once a frame; when a line is due it reads the time, the object table's
-  counts and the game's (0.1 ms in a 50-Duplicant colony on Linux; the session's first line
-  about 3 ms, its methods compiled), and a pool thread reads the rest and writes the lines
-  (0.6 ms, most of it the `/proc` reads). The lines end with both times. "Last gen2 promoted"
-  is left out when the last collection was that gen2.
+- **Cost.** Counters only: no heap walk, no collection, no object table scan, no
+  enumeration. The lines end with what each thread took.
+  - The main thread compares a timestamp once a frame. When a line is due it reads the
+    time, the object table's two counts and the game's Counts into an array (0.04 ms in a
+    50-Duplicant colony on Linux).
+  - A pool thread does the rest and writes both lines in one call (0.35 ms on a busy test
+    machine; 0.03 ms in a test process). Most of it is `/proc/self/status` and
+    `/proc/meminfo`, read into one buffer and parsed as bytes.
+  - Each load runs both parts once without a line, so the first line's frame compiles none
+    of their methods (it took 3 ms before).
+  - "Last gen2 promoted" is left out when the last collection was that gen2.
 - **Out of memory.** The same two lines go before the line an OutOfMemoryException adds
   ("memory at an OutOfMemoryException: ..."), so the last sample is always there; logged off
   the main thread they leave out the game's counts.

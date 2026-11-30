@@ -142,11 +142,31 @@ namespace OniMoono.Tests
         [Fact]
         public void ProcStatus()
         {
-            var status = MachineStats.ParseStatus("Name:\tOniMoono\nVmPeak:\t 9000 kB\nVmData:\t 29000000 kB\nVmRSS:\t  2500 kB\nThreads:\t88\nVmDataX:\t1 kB\n");
+            var status = MachineStats.ParseStatus("Name:\tOniMoono\nVmPeak:\t 9000 kB\nFDSize:\t512\nVmData:\t 29000000 kB\nVmRSS:\t  2500 kB\nThreads:\t88\nXVmData:\t1 kB\n"u8);
             Assert.Equal(29_000_000L * 1024, status.Data);
             Assert.Equal(2500L * 1024, status.Rss);
             Assert.Equal(88, status.Threads);
-            Assert.Equal(new MachineStats.ProcStatus(-1, -1, -1), MachineStats.ParseStatus("Name:\tx\n"));
+            Assert.Equal(512, status.FdSize);
+            Assert.Equal(new MachineStats.ProcStatus(-1, -1, -1, -1), MachineStats.ParseStatus("Name:\tx\n"u8));
+        }
+
+        [Fact]
+        public void ProcFieldsAtALinesStartOnly()
+        {
+            var text = "SwapCommitted_AS: 5 kB\nCommitted_AS:   123456 kB\nCommitLimit:\t9 kB\nEmpty:\nLast: 7"u8;
+            Assert.Equal(123456, MachineStats.Field(text, "Committed_AS:"u8));
+            Assert.Equal(9, MachineStats.Field(text, "CommitLimit:"u8));
+            Assert.Equal(-1, MachineStats.Field(text, "Empty:"u8));
+            Assert.Equal(-1, MachineStats.Field(text, "Missing:"u8));
+            Assert.Equal(7, MachineStats.Field(text, "Last:"u8));
+        }
+
+        [Fact]
+        public void LinuxNamesTheFdTable()
+        {
+            var s = Example();
+            s.FdTable = true;
+            Assert.Contains("; fd table 1,234, threads 88;", MemoryLine.Format(s).Counts);
         }
 
         [Fact]
@@ -162,7 +182,11 @@ namespace OniMoono.Tests
                 Assert.True(s.Handles > 0);
                 Assert.True(s.RamAvailable > 0);
             }
-            if (OperatingSystem.IsLinux()) Assert.True(s.Threads > 0);
+            if (OperatingSystem.IsLinux())
+            {
+                Assert.True(s.Threads > 0);
+                Assert.True(s.FdTable);
+            }
             var (memory, counts) = MemoryLine.Format(s);
             Assert.StartsWith("memory: up ", memory);
             Assert.StartsWith("memory counts: collections ", counts);
