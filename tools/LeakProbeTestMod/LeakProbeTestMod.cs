@@ -112,5 +112,109 @@ namespace LeakProbeTestMod
             if (!go.scene.IsValid()) return " (no scene)";
             return go.activeInHierarchy ? "" : " (inactive)";
         }
+
+        /// What keeps destroyed objects referenced: from every static field of the loaded
+        /// assemblies' types and from every field of every live Unity object, a walk through plain
+        /// (non-Unity) objects to at most DEPTH references, stopping at Unity objects. Each
+        /// destroyed object reached is put down to the first root field that reached it. Lines
+        /// `H static|live TYPE.FIELD=N first=TYPE`, the most first. Slow (seconds to minutes): for
+        /// diagnosis only.
+        public static string Holders(int depth)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var visited = new HashSet<object>(ReferenceComparer.Instance);
+            var held = new Dictionary<string, int>();
+            var first = new Dictionary<string, string>();
+            void Walk(string root, object value, int left)
+            {
+                if (value == null || value is string || value is Type || value is MemberInfo || value is Assembly || value is Pointer) return;
+                var type = value.GetType();
+                if (type.IsPrimitive || type.IsEnum || type.IsPointer) return;
+                if (value is Object u)
+                {
+                    if (u != null || !visited.Add(value)) return; // live: a root of its own
+                    held[root] = held.TryGetValue(root, out int n) ? n + 1 : 1;
+                    if (!first.ContainsKey(root)) first[root] = type.FullName;
+                    return;
+                }
+                if (!type.IsValueType && !visited.Add(value)) return;
+                if (left <= 0) return;
+                if (value is Array array)
+                {
+                    var element = type.GetElementType();
+                    if (element.IsPrimitive || element.IsEnum || element == typeof(string)) return;
+                    foreach (var item in array) Walk(root, item, left - 1);
+                    return;
+                }
+                foreach (var f in Fields(type))
+                {
+                    object v;
+                    try { v = f.GetValue(value); } catch { continue; }
+                    Walk(root, v, left - 1);
+                }
+            }
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                // The game's, the mods' and Moono's statics; reading another's runs its type
+                // initializers (Unity's AdaptivePerformance crashes the original player).
+                string an = assembly.GetName().Name;
+                if (an.StartsWith("Unity") || an.StartsWith("System") || an.StartsWith("Mono") || an == "mscorlib" || an == "netstandard" || an.StartsWith("Microsoft")) continue;
+                Type[] types;
+                try { types = assembly.GetTypes(); } catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+                foreach (var t in types)
+                {
+                    if (t.ContainsGenericParameters) continue;
+                    FieldInfo[] statics;
+                    try { statics = t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly); } catch { continue; }
+                    foreach (var f in statics)
+                    {
+                        if (f.IsLiteral) continue;
+                        object v;
+                        try { v = f.GetValue(null); } catch { continue; }
+                        Walk("static " + t.FullName + "." + f.Name, v, depth);
+                    }
+                }
+            }
+            foreach (var o in Resources.FindObjectsOfTypeAll(typeof(Object)))
+            {
+                if (o == null) continue;
+                visited.Add(o);
+                foreach (var f in Fields(o.GetType()))
+                {
+                    object v;
+                    try { v = f.GetValue(o); } catch { continue; }
+                    Walk("live " + f.DeclaringType.FullName + "." + f.Name, v, depth);
+                }
+            }
+            var text = new StringBuilder();
+            text.Append("M holders depth=").Append(depth).Append(" visited=").Append(visited.Count).Append(" ms=").Append(watch.ElapsedMilliseconds).Append('\n');
+            foreach (var kv in held.OrderByDescending(kv => kv.Value).Take(80))
+                text.Append("H ").Append(kv.Key).Append('=').Append(kv.Value).Append(" first=").Append(first[kv.Key]).Append('\n');
+            Debug.Log($"LeakProbe: holders: {held.Values.Sum()} destroyed objects under {held.Count} root fields, {watch.ElapsedMilliseconds} ms");
+            return text.ToString();
+        }
+
+        static readonly Dictionary<Type, FieldInfo[]> fieldsOf = new Dictionary<Type, FieldInfo[]>();
+
+        static FieldInfo[] Fields(Type type)
+        {
+            if (fieldsOf.TryGetValue(type, out var found)) return found;
+            var list = new List<FieldInfo>();
+            for (var t = type; t != null && t != typeof(object); t = t.BaseType)
+                foreach (var f in t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    var ft = f.FieldType;
+                    if (ft.IsPrimitive || ft.IsEnum || ft == typeof(string) || ft.IsPointer || ft == typeof(IntPtr)) continue;
+                    list.Add(f);
+                }
+            return fieldsOf[type] = list.ToArray();
+        }
+
+        sealed class ReferenceComparer : IEqualityComparer<object>
+        {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+            public new bool Equals(object a, object b) => ReferenceEquals(a, b);
+            public int GetHashCode(object o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+        }
     }
 }
