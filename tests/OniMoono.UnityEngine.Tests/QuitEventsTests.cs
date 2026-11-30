@@ -92,6 +92,53 @@ namespace OniMoono.Tests
             }
         }
 
+        public class ThrowingQuit : MonoBehaviour
+        {
+            void OnApplicationQuit()
+            {
+                calls.Add("throws");
+                throw new InvalidOperationException("OnApplicationQuit");
+            }
+        }
+
+        /// A released transform left in a live parent's child list (a crash report's quit,
+        /// 2026-11-30: GameObject.Find and OnApplicationQuit's walk both met one) and a handler
+        /// that throws: in Unity an OnApplicationQuit exception is logged and the quit goes on.
+        /// Ours passes over the released transform and goes on to quitting too.
+        [Fact]
+        public void AQuitGoesOnPastAReleasedChildAndAThrowingHandler()
+        {
+            calls.Clear();
+            var logged = new List<string>();
+            Application.LogCallback log = (condition, _, type) => { if (type == LogType.Exception) logged.Add(condition); };
+            Action quitting = () => calls.Add("quitting");
+            var first = new GameObject("first");
+            first.AddComponent<ThrowingQuit>();
+            var parent = new GameObject("parent");
+            var released = new GameObject("released");
+            var releasedTransform = released.transform;
+            releasedTransform.SetParent(parent.transform, false);
+            var after = new GameObject("after");
+            after.AddComponent<QuitMessage>();
+            releasedTransform.Unbind();
+            Application.quitting += quitting;
+            Application.logMessageReceived += log;
+            try
+            {
+                Assert.Same(after, GameObject.Find("after"));
+                PlayerLoop.SendApplicationQuit();
+                Assert.Equal(new[] { "throws", "OnApplicationQuit", "quitting" }, calls);
+                Assert.Equal(new[] { "InvalidOperationException: OnApplicationQuit" }, logged);
+            }
+            finally
+            {
+                Application.logMessageReceived -= log;
+                Application.quitting -= quitting;
+                parent.transform.RemoveChildAt(0);
+                PlayerLoop.ForgetQuit();
+            }
+        }
+
         [Fact]
         public void AQuitKeepsTheFirstError()
         {

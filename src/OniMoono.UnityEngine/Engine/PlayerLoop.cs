@@ -311,13 +311,41 @@ namespace OniMoono.Engine
         /// Unity sends OnApplicationQuit to every active MonoBehaviour before shutting down, then
         /// raises Application.quitting (UnityProbe's quitevents), then saves PlayerPrefs, with the
         /// window's mode and size (ScreenManagerPrefs).
+        /// As in Unity, nothing here ends the quit: a handler's exception is logged (Lifecycle.Invoke,
+        /// RaiseQuitting) and the quit goes on, and so does a failure of the engine's own steps.
         public static void SendApplicationQuit()
         {
-            foreach (var go in Finder.AllSceneGameObjects())
-                Messages.SendToComponents(go, s => s.OnApplicationQuit);
+            IEnumerable<GameObject> objects;
+            try
+            {
+                objects = Finder.AllSceneGameObjects();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                objects = [];
+            }
+            foreach (var go in objects)
+            {
+                try
+                {
+                    Messages.SendToComponents(go, s => s.OnApplicationQuit);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                }
+            }
             Application.RaiseQuitting();
-            Platform.ScreenManagerPrefs.RecordCurrent();
-            PlayerPrefs.SaveOnQuit();
+            try
+            {
+                Platform.ScreenManagerPrefs.RecordCurrent();
+                PlayerPrefs.SaveOnQuit();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
         }
 
         public static void SendApplicationFocus(bool focus)

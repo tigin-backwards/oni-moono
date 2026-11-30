@@ -22,11 +22,15 @@ namespace OniMoono.Engine
             foreach (var scene in Scenes.WithDontDestroyOnLoad())
                 foreach (var root in scene.Roots.ToArray())
                 {
-                    stack.Push(root.Transform);
+                    if (root?.Transform is not { } rootTransform) continue;
+                    stack.Push(rootTransform);
                     while (stack.Count > 0)
                     {
                         var t = stack.Pop();
-                        var go = t.GameObject;
+                        // A released transform left in a child list (or a scene's roots) has no
+                        // GameObject: it and what is under it are passed over, as the original's
+                        // hierarchy holds no destroyed object.
+                        if (t is null || !t.Alive || t.GameObject is not { } go) continue;
                         if (activeOnly && !go.ActiveInHierarchy) continue;
                         result.Add(go);
                         var children = t.Children;
