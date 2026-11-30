@@ -1,0 +1,15 @@
+# anim-sample-checks.yaml's checks find a real difference. Ours only. A mid-game Spaced Out
+# colony (50 Duplicants) with ONI_TWEAK_TEST_SAMPLE_CORRUPT=1: at a sampled check, each tweak
+# spoils one of its shortcuts' results once, as a missed write would leave it
+# (fast-symbol-overrides: a block entry a kept call wrote, changed without the write log seeing
+# it; fast-anim-batches: a byte of a worker's instance write). The check must report it in detail.
+from: 2minnow
+env: {ONI_TWEAK_TEST_SAMPLE_CORRUPT: "1"}
+expect_log:
+  - 'fast-symbol-overrides: sampled check mismatch 1: entry \d+ of .+ no longer holds its kept call''s value and was not logged'
+  - 'fast-anim-batches: sampled check mismatch 1: instance data of .+ differs from the game''s write at byte 0'
+steps:
+  - run: {seconds: 60}
+  - expect_state:
+      "type:OniMoono.GameTweaks.FastSymbolOverrides::SampledMismatches": ">= 1"
+      "type:OniMoono.GameTweaks.FastAnimBatches::SampledMismatches": ">= 1"

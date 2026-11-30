@@ -1,0 +1,19 @@
+# The always-on sampled checks of fast-symbol-overrides and fast-anim-batches
+# (src/OniMoono.GameTweaks/SampleChecks.cs; docs/tweaks/README.md, "Sampled checks"). Ours only
+# (`--player ours`): the original has neither tweak.
+#
+# A late-game Spaced Out colony at speed 3 for three game minutes, with the users' default
+# tweaks: Duplicants' override lists change as they work (the timing lines' Sort misses) while
+# their kept applications are checked. Each tweak checks a sample of its shortcuts, none may
+# differ, and the log has no mismatch line. ONI_TWEAK_TIMING adds the checks'
+# cost to the log (`sampled checks over N frames`).
+from: U57
+env: {ONI_TWEAK_TIMING: "1"}
+expect_log: ['fast-symbol-overrides: sampled checks on', 'fast-anim-batches: sampled checks on']
+steps:
+  - run: {seconds: 180}
+  - expect_state:
+      "type:OniMoono.GameTweaks.FastSymbolOverrides::SampledChecks": "> 100"
+      "type:OniMoono.GameTweaks.FastSymbolOverrides::SampledMismatches": 0
+      "type:OniMoono.GameTweaks.FastAnimBatches::SampledChecks": "> 1000"
+      "type:OniMoono.GameTweaks.FastAnimBatches::SampledMismatches": 0

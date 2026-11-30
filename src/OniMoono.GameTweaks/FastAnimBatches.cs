@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using System.Threading;
 using HarmonyLib;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using OniMoono.Tweaks;
 
@@ -44,7 +45,9 @@ namespace OniMoono.GameTweaks
     /// compared byte for byte with the worker's; the symbol slot's version is checked against the
     /// controller's; a written controller the game's loop never reached is a mismatch; each
     /// override block written after the loop must still have the version it had when the loop
-    /// reached it.
+    /// reached it. Without it, the same checks run on a sample (SampleChecks;
+    /// ONI_TWEAK_SAMPLE_VERIFY=0 turns them off): a frame's one skipped controller (both its
+    /// writes), one deferred override block and one batch's unreached controllers.
     ///
     /// Measured (a pile-heavy colony, Linux, steady windows): 1.92–2.01 → 1.49–1.65 ms a frame.
     /// What stays on the main thread is mostly applying the overrides.
@@ -233,6 +236,7 @@ namespace OniMoono.GameTweaks
             frames++;
             pass++;
             pending.Clear();
+            sampleBatch = null;
             int dirty = 0;
             foreach (var set in __instance.activeBatchSets)
             {
@@ -317,6 +321,7 @@ namespace OniMoono.GameTweaks
                     firstUploads.Clear();
                     if (timing) ticksParallel += System.Diagnostics.Stopwatch.GetTimestamp() - t1;
                     if (verify) VerifyDeferred();
+                    else if (SampleChecks.On) SampleDeferred();
                     deferring.Clear();
                 }
                 if (verify)
@@ -331,6 +336,19 @@ namespace OniMoono.GameTweaks
                             }
                     if (frames % 600 == 0)
                         global::Debug.Log($"{Name}: {written} written ahead, {consumed} skipped in the loop, {deferred} override blocks written after it, {checks} checks, {mismatches} mismatches");
+                }
+                else if (SampleChecks.On && pending.Count > 0)
+                {
+                    // One batch a frame: none of its controllers written ahead was left unreached.
+                    var work = pending[(int)((uint)(Time.frameCount * -1640531535) % (uint)pending.Count)];
+                    long t = samples.Begin();
+                    for (int i = 0; i < work.DonePass.Length; i++)
+                        if (work.DonePass[i] == work.Pass)
+                        {
+                            work.DonePass[i] = 0;
+                            samples.Mismatch($"controller {i} of batch {work.Batch.id} ({work.Controller[i]?.GetName()}) was written ahead and not reached by the game's loop");
+                        }
+                    samples.End(t);
                 }
                 // A controller written ahead and not reached by the game's loop, or a deferred
                 // block's, would stay in its batch's work until that batch's next write: one
@@ -389,16 +407,41 @@ namespace OniMoono.GameTweaks
         static void VerifyDeferred()
         {
             foreach (var work in deferring)
+                for (int k = 0; k < work.Deferred.Count; k++)
+                    if (DeferredDiff(work, k) is { } why)
+                        global::Debug.Log($"{Name}: {why} ({++mismatches})");
+        }
+
+        /// The sampled check (SampleChecks) of one block written after the loop a frame.
+        static void SampleDeferred()
+        {
+            int n = 0;
+            foreach (var work in deferring) n += work.Deferred.Count;
+            if (n == 0) return;
+            int pick = (int)((uint)(Time.frameCount * -1640531535) % (uint)n);
+            foreach (var work in deferring)
             {
-                var slots = work.Batch.symbolOverrideInfoSlots;
-                foreach (var (i, controller, version) in work.Deferred)
+                if (pick >= work.Deferred.Count)
                 {
-                    checks++;
-                    var gpu = controller.symbolOverrideInfoGpuData;
-                    if (gpu.version != version || slots[i].symbolOverrideInfo != gpu || slots[i].dataVersion != version)
-                        global::Debug.Log($"{Name}: override block of {controller.GetName()} changed after the game's loop reached it ({++mismatches})");
+                    pick -= work.Deferred.Count;
+                    continue;
                 }
+                long t = samples.Begin();
+                if (DeferredDiff(work, pick) is { } why) samples.Mismatch(why);
+                samples.End(t);
+                return;
             }
+        }
+
+        static string DeferredDiff(Work work, int k)
+        {
+            var (i, controller, version) = work.Deferred[k];
+            var slot = work.Batch.symbolOverrideInfoSlots[i];
+            checks++;
+            var gpu = controller.symbolOverrideInfoGpuData;
+            if (gpu.version == version && slot.symbolOverrideInfo == gpu && slot.dataVersion == version) return null;
+            return $"override block of {Describe(controller)} changed after the game's loop reached it: version {version} then, {gpu.version} now, "
+                   + $"slot {(slot.symbolOverrideInfo == gpu ? "its" : "another")} block at {slot.dataVersion}";
         }
 
         static long timedFrames;
@@ -467,6 +510,17 @@ namespace OniMoono.GameTweaks
             return work;
         }
 
+        static readonly SampleChecks samples = new SampleChecks(Name);
+        /// The sampled checks made and the mismatches they found (test runs read them).
+        public static long SampledChecks => samples.Checks;
+        public static long SampledMismatches => samples.Mismatches;
+        static readonly SampleChecks.Picker sampled = new SampleChecks.Picker();
+        /// The controller whose writes are checked this pass (sampled checks), between its
+        /// instance write and its symbol write.
+        static KAnimBatch sampleBatch;
+        static int sampleIndex = -1;
+        static bool corrupted;
+
         /// KAnimBatch.WriteBatchedAnimInstanceData, skipped when a worker wrote it this pass.
         static void WriteInstance(KAnimBatch batch, int index, KAnimConverter.IAnimConverter controller, NativeArray<byte> data)
         {
@@ -479,15 +533,23 @@ namespace OniMoono.GameTweaks
             consumed++;
             if (verify)
             {
-                if (scratchTexture == null)
+                if (InstanceDiff(index, controller, data) is { } why) global::Debug.Log($"{Name}: {why} ({++mismatches})");
+            }
+            else if (SampleChecks.On && sampled.Take())
+            {
+                long t = samples.Begin();
+                if (SampleChecks.TestCorrupt && !corrupted)
                 {
-                    scratchTexture = new Texture2D(64, 64, TextureFormat.RGBAFloat, false);
-                    scratch = scratchTexture.GetRawTextureData<byte>();
+                    // ONI_TWEAK_TEST_SAMPLE_CORRUPT: the worker's write spoiled once (one frame of
+                    // one controller), as a wrong write would leave it.
+                    corrupted = true;
+                    data[index * InstanceBytes] ^= 0x55;
+                    global::Debug.Log($"{Name}: test: instance data of {controller.GetName()} changed after the worker's write");
                 }
-                controller.GetBatchInstanceData().WriteToTexture(scratch, 0, index);
-                checks++;
-                if (!Same(scratch, 0, data, index * InstanceBytes, InstanceBytes))
-                    global::Debug.Log($"{Name}: instance data of {controller.GetName()} differs from the game's write ({++mismatches})");
+                if (InstanceDiff(index, controller, data) is { } why) samples.Mismatch(why);
+                samples.End(t);
+                sampleBatch = batch;
+                sampleIndex = index;
             }
         }
 
@@ -501,28 +563,85 @@ namespace OniMoono.GameTweaks
             work.Controller[index] = null;
             if (verify)
             {
-                // The game would find the slot current now, and the texture holds the block.
-                var slot = batch.symbolInstanceSlots[index];
-                var gpu = controller.symbolInstanceGpuData;
-                checks++;
-                if (slot.symbolInstanceData != gpu || slot.dataVersion != gpu.version)
-                    global::Debug.Log($"{Name}: symbol block of {controller.GetName()} changed after the worker's write ({++mismatches})");
-                int size = batch.group.data.maxSymbolsPerBuild * 8 * 4;
-                if (size <= scratch.Length)
-                {
-                    gpu.WriteToTexture(scratch, 0, index);
-                    if (!Same(scratch, 0, data, index * size, size))
-                        global::Debug.Log($"{Name}: symbol block of {controller.GetName()} differs from the game's write ({++mismatches})");
-                }
+                if (SymbolDiff(batch, index, controller, data) is { } why) global::Debug.Log($"{Name}: {why} ({++mismatches})");
+            }
+            else if (sampleIndex == index && ReferenceEquals(sampleBatch, batch))
+            {
+                sampleBatch = null;
+                sampleIndex = -1;
+                long t = samples.Begin();
+                if (SymbolDiff(batch, index, controller, data) is { } why) samples.Mismatch(why);
+                samples.End(t);
             }
             return work.SymbolsWritten[index];
         }
 
-        static bool Same(NativeArray<byte> a, int aStart, NativeArray<byte> b, int bStart, int length)
+        static NativeArray<byte> Scratch()
         {
+            if (scratchTexture == null)
+            {
+                scratchTexture = new Texture2D(64, 64, TextureFormat.RGBAFloat, false);
+                scratch = scratchTexture.GetRawTextureData<byte>();
+            }
+            return scratch;
+        }
+
+        /// The worker's instance write redone at its place: null when it gave the same bytes,
+        /// else what differs.
+        static string InstanceDiff(int index, KAnimConverter.IAnimConverter controller, NativeArray<byte> data)
+        {
+            var mine = Scratch();
+            controller.GetBatchInstanceData().WriteToTexture(mine, 0, index);
+            checks++;
+            int at = FirstDiff(mine, 0, data, index * InstanceBytes, InstanceBytes);
+            return at < 0 ? null : $"instance data of {Describe(controller)} differs from the game's write at byte {at} of {InstanceBytes}";
+        }
+
+        /// The game would find the controller's symbol slot current now, and the texture holds its
+        /// block: null when so, else what differs.
+        static string SymbolDiff(KAnimBatch batch, int index, KAnimConverter.IAnimConverter controller, NativeArray<byte> data)
+        {
+            var slot = batch.symbolInstanceSlots[index];
+            var gpu = controller.symbolInstanceGpuData;
+            checks++;
+            if (slot.symbolInstanceData != gpu || slot.dataVersion != gpu.version)
+                return $"symbol block of {Describe(controller)} changed after the worker's write: version {gpu.version}, slot "
+                       + $"{(slot.symbolInstanceData == gpu ? "its" : "another")} block at {slot.dataVersion}";
+            int size = batch.group.data.maxSymbolsPerBuild * 8 * 4;
+            var mine = Scratch();
+            if (size > mine.Length) return null;
+            gpu.WriteToTexture(mine, 0, index);
+            int at = FirstDiff(mine, 0, data, index * size, size);
+            return at < 0 ? null : $"symbol block of {Describe(controller)} differs from the game's write at byte {at} of {size} (symbol {at / 32})";
+        }
+
+        /// A controller for a mismatch's line: its object's name and prefab, its animation.
+        static string Describe(KAnimConverter.IAnimConverter controller)
+        {
+            string name = "?", prefab = "-", playing = "-";
+            try
+            {
+                name = controller.GetName();
+                if (controller is KAnimControllerBase k)
+                {
+                    prefab = k.GetComponent<KPrefabID>()?.PrefabTag.Name ?? "-";
+                    playing = k.curAnim?.name ?? "-";
+                }
+            }
+            catch (Exception) { }
+            return $"{name} ({prefab}, anim {playing})";
+        }
+
+        /// The first byte where the two ranges differ, or -1.
+        static unsafe int FirstDiff(NativeArray<byte> a, int aStart, NativeArray<byte> b, int bStart, int length)
+        {
+            if (aStart + length > a.Length || bStart + length > b.Length) return -1;
+            var x = new ReadOnlySpan<byte>((byte*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(a) + aStart, length);
+            var y = new ReadOnlySpan<byte>((byte*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(b) + bStart, length);
+            if (x.SequenceEqual(y)) return -1;
             for (int i = 0; i < length; i++)
-                if (a[aStart + i] != b[bStart + i]) return false;
-            return true;
+                if (x[i] != y[i]) return i;
+            return -1;
         }
     }
 }

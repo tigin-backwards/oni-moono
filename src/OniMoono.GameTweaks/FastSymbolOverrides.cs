@@ -40,7 +40,8 @@ namespace OniMoono.GameTweaks
     /// another Harmony owner patches the methods the kept calls stand for. ONI_SYMBOL_PLANS=0
     /// leaves only part 1. ONI_TWEAK_VERIFY=1 checks each shortened application against a full one:
     /// the lookups are redone and must give the same calls, and every entry the calls write must
-    /// hold what they write.
+    /// hold what they write. Without it, one kept application every 8 frames is checked that way
+    /// (SampleChecks; ONI_TWEAK_SAMPLE_VERIFY=0 turns that off).
     [GameMember(GameUse.Postfix, "System.Boolean KAnimBatch::WriteSymbolOverrideInfoTex(System.Int32,KAnimConverter/IAnimConverter,Unity.Collections.NativeArray`1<System.Byte>)", Conditional = true)]
     [GameMember(GameUse.Postfix, "System.Void KAnimBatchManager::CreateInstance()")]
     [GameMember(GameUse.Postfix, "System.Void KAnimBatchManager::DestroyInstance()")]
@@ -217,6 +218,8 @@ namespace OniMoono.GameTweaks
             public Texture2D Texture;
             public int Start, Frames, Atlas, SourceStart, SourceFrames;
             public KBatchGroupData Source;
+            /// The target symbol (for a mismatch's line).
+            public KAnimHashedString Symbol;
         }
 
         /// A controller's last application: its inputs and calls.
@@ -450,7 +453,7 @@ namespace OniMoono.GameTweaks
                     if (symbol != null)
                         plan.Add(new Step
                         {
-                            Start = symbol.firstFrameIdx, Frames = symbol.numFrames, Atlas = info.Atlas, Source = info.Data,
+                            Start = symbol.firstFrameIdx, Frames = symbol.numFrames, Atlas = info.Atlas, Source = info.Data, Symbol = symbol.hash,
                             SourceStart = entry.sourceSymbol.firstFrameIdx, SourceFrames = entry.sourceSymbol.numFrames,
                         });
                 }
@@ -488,6 +491,7 @@ namespace OniMoono.GameTweaks
         {
             if (timing) kept++;
             if (verify) Verify(soc, anim, plan);
+            else if (SampleChecks.On && sampled.Take()) Sample(soc, anim, plan);
             Run(soc, anim, plan, plan.Block, full: false);
             return true;
         }
@@ -570,57 +574,128 @@ namespace OniMoono.GameTweaks
             }
         }
 
-        /// ONI_TWEAK_VERIFY: the lookups redone give the kept calls, and every entry they write
-        /// holds what they write (but the logged ones, whose steps are redone).
+        /// ONI_TWEAK_VERIFY: every kept application checked before it is used.
         static void Verify(SymbolOverrideController soc, KBatchedAnimController anim, Plan plan)
         {
             verified++;
+            if (Compare(soc, anim, plan, false) is { } why) global::Debug.Log($"{Name}: {why} ({++mismatches})");
+        }
+
+        static readonly SampleChecks samples = new SampleChecks(Name);
+        /// The sampled checks made and the mismatches they found (test runs read them).
+        public static long SampledChecks => samples.Checks;
+        public static long SampledMismatches => samples.Mismatches;
+        /// One kept application every 8 frames: a check costs about 20 replayed applications
+        /// (the lookups made again, every entry the calls wrote read).
+        static readonly SampleChecks.Picker sampled = new SampleChecks.Picker(8);
+        static bool corrupted;
+
+        /// The sampled check (SampleChecks): one kept application, as Verify checks it.
+        static void Sample(SymbolOverrideController soc, KBatchedAnimController anim, Plan plan)
+        {
+            long t = samples.Begin();
+            if (Compare(soc, anim, plan, SampleChecks.TestCorrupt && !corrupted) is { } why) samples.Mismatch(why);
+            samples.End(t);
+        }
+
+        // Compare's scratch (main thread), by block entry: the last step writing it, and the
+        // pass that found it logged.
+        static readonly Plan redone = new Plan();
+        static int[] lastStep = new int[0], loggedPass = new int[0];
+        static int comparePass;
+
+        /// Whether a kept application stands for the full one: the lookups redone give the kept
+        /// calls, and every entry they write holds what they write (but the logged ones, whose
+        /// steps are redone). Null when it does, else what differs. `corrupt`
+        /// (ONI_TWEAK_TEST_SAMPLE_CORRUPT): first, one entry a kept call wrote is changed behind
+        /// the log's back, as a write the tweak missed would leave it.
+        static string Compare(SymbolOverrideController soc, KBatchedAnimController anim, Plan plan, bool corrupt)
+        {
             checks++;
-            var redo = new Plan();
-            if (!Lookups(soc, anim, anim.GetBatch(), redo))
+            redone.StepCount = 0;
+            if (!Lookups(soc, anim, anim.GetBatch(), redone))
+                return $"the lookups failed for {Describe(soc, anim)}, kept calls used";
+            int differs = redone.StepCount == plan.StepCount ? -1 : Math.Min(redone.StepCount, plan.StepCount);
+            for (int i = 0; differs < 0 && i < plan.StepCount; i++)
             {
-                global::Debug.Log($"{Name}: the lookups failed for {anim.name}, kept calls used ({++mismatches})");
-                return;
+                ref var a = ref plan.Steps[i];
+                ref var b = ref redone.Steps[i];
+                if (!(ReferenceEquals(a.Texture, b.Texture) && a.Start == b.Start && a.Frames == b.Frames && a.Atlas == b.Atlas
+                      && ReferenceEquals(a.Source, b.Source) && a.SourceStart == b.SourceStart && a.SourceFrames == b.SourceFrames))
+                    differs = i;
             }
-            bool same = redo.StepCount == plan.StepCount;
-            for (int i = 0; same && i < plan.StepCount; i++)
-            {
-                var a = plan.Steps[i];
-                var b = redo.Steps[i];
-                same = ReferenceEquals(a.Texture, b.Texture) && a.Start == b.Start && a.Frames == b.Frames && a.Atlas == b.Atlas
-                       && ReferenceEquals(a.Source, b.Source) && a.SourceStart == b.SourceStart && a.SourceFrames == b.SourceFrames;
-            }
-            if (!same)
-            {
-                global::Debug.Log($"{Name}: the kept calls of {anim.name} differ from its lookups ({++mismatches})");
-                return;
-            }
+            if (differs >= 0)
+                return $"the kept calls of {Describe(soc, anim)} differ from its lookups: {plan.StepCount} kept, {redone.StepCount} redone, "
+                       + $"call {differs} kept {StepText(plan, differs)}, redone {StepText(redone, differs)}";
             // Steps writing a logged entry are redone next; every other entry must hold its value.
+            var infos = plan.Block.symbolOverrideInfoConverter.symbolOverrideInfos;
+            if (lastStep.Length < infos.Length)
+            {
+                lastStep = new int[infos.Length];
+                loggedPass = new int[infos.Length];
+            }
+            if (++comparePass == int.MaxValue)
+            {
+                Array.Clear(loggedPass, 0, loggedPass.Length);
+                comparePass = 1;
+            }
+            int pass = comparePass;
             var log = plan.Log;
             int n = log.TakeWritten(out var entries);
-            var written = new HashSet<int>();
             for (int e = 0; e < n; e++)
             {
-                written.Add(entries[e]);
+                if ((uint)entries[e] < (uint)loggedPass.Length) loggedPass[entries[e]] = pass;
                 log.Written(entries[e]);
             }
-            var infos = plan.Block.symbolOverrideInfoConverter.symbolOverrideInfos;
-            var last = new Dictionary<int, int>();
+            var steps = plan.Steps;
             for (int i = 0; i < plan.StepCount; i++)
-                if (plan.Steps[i].Texture == null)
-                    for (int f = 0; f < plan.Steps[i].Frames; f++) last[plan.Steps[i].Start + f] = i;
-            foreach (var pair in last)
+                if (steps[i].Texture == null)
+                    for (int k = steps[i].Start, end = k + steps[i].Frames; k < end; k++) lastStep[k] = i;
+            for (int i = 0; i < plan.StepCount; i++)
             {
-                if (written.Contains(pair.Key)) continue;
-                var s = plan.Steps[pair.Value];
-                var frame = s.Source.symbolFrameInstances[s.SourceStart + Math.Min(s.SourceFrames - 1, pair.Key - s.Start)];
-                checks++;
-                if (!Holds(infos[pair.Key], s.Atlas, frame))
+                ref var s = ref steps[i];
+                if (s.Texture != null) continue;
+                for (int f = 0; f < s.Frames; f++)
                 {
-                    global::Debug.Log($"{Name}: entry {pair.Key} of {anim.name} no longer holds its kept call's value and was not logged ({++mismatches})");
-                    return;
+                    int k = s.Start + f;
+                    // Written by a later step, or logged (its step is redone next).
+                    if (lastStep[k] != i || loggedPass[k] == pass) continue;
+                    var frame = s.Source.symbolFrameInstances[s.SourceStart + Math.Min(s.SourceFrames - 1, f)];
+                    if (corrupt)
+                    {
+                        corrupt = false;
+                        corrupted = true;
+                        infos[k].atlas += 1f;
+                        global::Debug.Log($"{Name}: test: entry {k} of {anim.name} changed behind the log's back");
+                    }
+                    checks++;
+                    if (!Holds(infos[k], s.Atlas, frame))
+                    {
+                        var info = infos[k];
+                        return $"entry {k} of {Describe(soc, anim)} (symbol {s.Symbol}, call {i}) no longer holds its kept call's value and was not logged: "
+                               + $"atlas {info.atlas} (kept {s.Atlas}), overridden {info.isoverriden}, bbox {info.bboxMin}-{info.bboxMax} (kept {frame.bboxMin}-{frame.bboxMax}), "
+                               + $"uv {info.uvMin}-{info.uvMax} (kept {frame.uvMin}-{frame.uvMax})";
+                    }
                 }
             }
+            return null;
+        }
+
+        /// A controller for a mismatch's line: its object's name and prefab, its animation.
+        static string Describe(SymbolOverrideController soc, KBatchedAnimController anim)
+        {
+            string prefab = "?", playing = "?";
+            try { prefab = anim.GetComponent<KPrefabID>()?.PrefabTag.Name ?? "-"; } catch (Exception) { }
+            try { playing = anim.curAnim?.name ?? "-"; } catch (Exception) { }
+            return $"{anim.name} ({prefab}, anim {playing}, {soc.symbolOverrides.Count} overrides)";
+        }
+
+        static string StepText(Plan plan, int i)
+        {
+            if (i >= plan.StepCount) return "none";
+            ref var s = ref plan.Steps[i];
+            return s.Texture != null ? $"atlas add {s.Texture.name}"
+                : $"symbol {s.Symbol} entries {s.Start}+{s.Frames} atlas {s.Atlas} from {s.SourceStart}+{s.SourceFrames}";
         }
     }
 }

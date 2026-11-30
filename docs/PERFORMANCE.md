@@ -155,7 +155,9 @@ start-up; none is needed to play):
   camera's time and the canvas update's parts (`render split`;
   [research/main-thread-rendering.md](research/main-thread-rendering.md)).
 - `ONI_TWEAK_TIMING=1`: `fast-anim-batches` and `fast-symbol-overrides` log their time a frame
-  every 600 frames.
+  every 600 frames, and their sampled checks' time.
+- `ONI_TWEAK_SAMPLE_VERIFY=0`: `fast-anim-batches` and `fast-symbol-overrides` make no sampled
+  checks ([tweaks/README.md](tweaks/README.md#sampled-checks); on by default).
 - `ONI_FAST_ANIM_BATCHES_SERIAL=1`: `fast-anim-batches` leaves every write to the game's loop.
 - `ONI_SYMBOL_PLANS=0`: `fast-symbol-overrides` only skips unchanged writes, and keeps no
   applications.

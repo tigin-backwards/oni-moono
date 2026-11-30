@@ -44,6 +44,41 @@ but the game's own work is done as well and the two are compared, bit for bit wh
 is data. QA's verify stage runs a late-game colony with every tweak on in this mode, every
 overlay opened in turn, for at least 10 game minutes, and fails on any mismatch.
 
+### Sampled checks
+
+`fast-symbol-overrides` and `fast-anim-batches` also check themselves in every session, so a
+player's `Player.log` shows whether they drifted from the original game on that machine. Each
+of them runs its verify mode's checks on a sample instead of on everything:
+
+- `fast-symbol-overrides`: one kept application (a Duplicant's override application replayed
+  from its kept calls) every 8 frames, picked anew each time. The lookups are redone and must
+  give the kept calls, and every block entry the calls wrote must still hold its value. A check
+  costs about as much as 20 replayed applications.
+- `fast-anim-batches`: each frame, one controller a worker wrote ahead (its instance data redone
+  and compared byte for byte, its symbol block's slot and bytes), one override block written
+  after the game's loop (its version unchanged since the loop reached it), and one batch's
+  controllers (none written ahead and left unreached by the loop).
+
+The checks allocate nothing and log nothing while they find no difference, but a line at the
+first check (`NAME: sampled checks on`). The first 5 mismatches are logged in detail
+(`NAME: sampled check mismatch N: ...`, with the object's name, prefab, animation, the symbol or
+byte and both values); after that, a line a minute while more come (`NAME: sampled checks: N
+mismatches in M checks over the last minute`). With `ONI_TWEAK_TIMING=1` each tweak adds the
+checks' time a frame and the longest check every 600 frames.
+
+- `ONI_TWEAK_SAMPLE_VERIFY=0` turns them off. `ONI_TWEAK_VERIFY=1` replaces them with the full
+  checks.
+- `ONI_TWEAK_TEST_SAMPLE_CORRUPT=1` (test runs) spoils one result of each tweak once, at a
+  sampled check, which must report it ([`anim-sample-checks-detect.yaml`](../../tests/e2e/anim-sample-checks-detect.yaml)).
+
+Measured on a late-game Spaced Out colony (Linux, `ONI_TWEAK_TIMING=1`, steady 600-frame
+windows): `fast-symbol-overrides` 0.005 ms a frame, its longest check 0.09 ms;
+`fast-anim-batches` 0.003 ms a frame, its longest check 0.03 to 0.15 ms. The first check of
+each costs more once, in the first seconds of the colony (1.7 and 0.5 ms: compiling the check,
+and the scratch texture). Specs: [`anim-sample-checks.yaml`](../../tests/e2e/anim-sample-checks.yaml)
+and [`anim-sample-checks-vanilla.yaml`](../../tests/e2e/anim-sample-checks-vanilla.yaml) (no
+mismatch).
+
 ## Writing a tweak
 
 A tweak's class (the one with its `Name` constant) declares every game member it relies on with

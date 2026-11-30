@@ -1,0 +1,11 @@
+# anim-sample-checks.yaml's checks in a base-game colony (no Spaced Out). Ours only. A small
+# colony: fast-symbol-overrides checks one kept application every 8 frames, fast-anim-batches
+# only its frames large enough for the workers. None may differ.
+from: vanilla-base
+expect_log: ['fast-symbol-overrides: sampled checks on']
+steps:
+  - run: {seconds: 120}
+  - expect_state:
+      "type:OniMoono.GameTweaks.FastSymbolOverrides::SampledChecks": "> 50"
+      "type:OniMoono.GameTweaks.FastSymbolOverrides::SampledMismatches": 0
+      "type:OniMoono.GameTweaks.FastAnimBatches::SampledMismatches": 0
