@@ -1,0 +1,413 @@
+# macOS with a Metal renderer: verified facts and a sized plan (2026-11-30)
+
+**Scope.** A feasibility check before a long goal: what the current macOS game build (764961)
+is, what our dependencies give us on macOS, what the host would need, what GitHub's macOS
+runners can test, and what the port would cost. Nothing in the player changed. This builds on
+the October studies, [macos-feasibility.md](macos-feasibility.md) ("the study", build 744825)
+and [metal-backend-design.md](metal-backend-design.md) ("the design"), and corrects them where
+U60 changed the facts.
+
+**Inputs.**
+- The macOS build, downloaded with DepotDownloader (app 457140, `-os macos`, public branch,
+  8 depots, 4.3 GB) to `E:\oni-builds\oni-mac-764961\OxygenNotIncluded.app`, read only.
+- The frozen Windows and Linux 764961 builds (`E:\oni-builds\oni-win-764961`,
+  `~/projects/oni-linux-764961`).
+- The repository's own tools: `tools/ShaderSurvey`, `tools/AssemblyDiff`, the host's
+  `--check-natives`, and a new `tools/MacProbe` run on GitHub's runners by
+  `.github/workflows/macos-probe.yml`.
+- Mach-O headers read with a small Python parser (`python3 -I`), not `file` or `lipo`.
+
+## 0. Summary
+
+| Question | Answer |
+|---|---|
+| Build | 764961 (`KleiVersion.ChangeList` in all three builds' Assembly-CSharp), branch `release`, Unity **6000.3.17f1** (`Info.plist`, `globalgamemanagers`), `LSMinimumSystemVersion` 12.0. |
+| Architecture | **Universal (x86_64 + arm64) throughout**, Klei's SimDLL included. The study's central problem (SimDLL x86_64 only, hence onimaxxing-sim for arm64) is gone since U60: 761015's Mac build is universal too. |
+| Managed code | Byte-different from Windows and Linux, but **Assembly-CSharp has the same shape as Linux's (0 differences)**: the ImGui dev tools are no longer compiled out, and cimgui ships. Firstpass differs only in the EOS library name. |
+| Shaders | Platforms **14 (Metal) and 15 (GLCore) only**, on all 122 shaders. No SPIR-V, no DXBC. Metal programs are **MSL source text**, not metallib: 1067 subprograms (527 vertex, 540 fragment), 848 distinct MSL texts. Reflection checks 1067/1067 consistent. |
+| BRUTAL | Every native package we use ships **osx-arm64 only** (thin arm64, minos 15.0, ad-hoc signed). No osx-x64. **No Metal package** on the feed (74 Ahwoo packages listed). |
+| .NET 10 | Runs on both runner architectures; the host already cross-publishes osx-arm64 and osx-x64 in `check.sh`. The SDK ad-hoc signs the apphost on Linux. |
+| Harmony | **Harmony 2.4.2 patches work on CoreCLR 10 on macOS arm64**, x64 under Rosetta and Intel (probe, §5): before first call, after tier-up, prefix skip, unpatch. |
+| Runner Metal | `macos-latest` (macOS 26.7, M1 virtual, 3 CPUs, 7.5 GB) has the **Apple Paravirtual device**: families Apple1–5, Mac2, Common1–3, no Metal3; BC textures supported. An MSL pair in Unity's form compiles, draws, reads back pixel-exact. GLFW 3.5.1 (BRUTAL's) opens a window, a CAMetalLayer presents 120 frames. The Intel runner does the same (Mac1/Common2 family). |
+| Estimate | **About 9–15 engineer-weeks** to a tested Apple Silicon build, down from the study's 21–29: no sim port, D3D11 already solved Unity's top-left conventions, the device seam is shared, Harmony is verified. Riskiest: no Mac hardware in the loop, Steam's launch on macOS, Gatekeeper for the Workshop item. |
+
+## 1. The build
+
+### 1.1 Identity
+
+- `Contents/Info.plist`: `CFBundleGetInfoString` "Unity Player version 6000.3.17f1
+  (cf0352b38e81)", `UnityBuildNumber` cf0352b38e81, `CFBundleIdentifier`
+  `unity.Klei.Oxygen Not Included`, `CFBundleExecutable` "Oxygen Not Included".
+- `globalgamemanagers` header: 6000.3.17f1, as Linux 764961.
+- `KleiVersion` constants, read from metadata (as `Install/GameBuild.cs` does): ChangeList
+  **764961**, BuildBranch `release`, in the Mac, Windows and Linux Assembly-CSharp alike.
+
+### 1.2 Mach-O files
+
+| File | Slices | minos | Install name |
+|---|---|---|---|
+| `MacOS/Oxygen Not Included` | x86_64 + arm64, executable | 12.0 | links `@executable_path/../Frameworks/UnityPlayer.dylib` |
+| `MacOS/Restarter` | x86_64 + arm64 | 13.0 | |
+| `Frameworks/UnityPlayer.dylib` | x86_64 + arm64 | 12.0 | |
+| `Frameworks/libmonobdwgc-2.0.dylib`, `libmono-native`, `libMonoPosixHelper` | x86_64 + arm64 | 10.12 / 11.0 | |
+| `PlugIns/SimDLL.bundle/Contents/MacOS/SimDLL` | **x86_64 + arm64** | 10.13 / 11.0 | `@rpath/libSimDLL.dylib`; links libc++ and libSystem |
+| `PlugIns/fmodstudio.bundle/…/fmodstudio` | x86_64 + arm64 | 10.13 / 11.0 | `@rpath/libfmodstudio.dylib` |
+| `PlugIns/fmod_haptics.bundle/…/fmod_haptics` | x86_64 + arm64 | 11.5 | `@rpath/fmod_haptics.dylib` |
+| `PlugIns/resonanceaudio.bundle/…/resonanceaudio` | x86_64 + arm64 | 10.7 / 11.0 | `@rpath/resonanceaudio.dylib` |
+| `PlugIns/steam_api.bundle/…/libsteam_api.dylib` | x86_64 + arm64 | 10.10 / 11.0 | `@loader_path/libsteam_api.dylib` |
+| `PlugIns/cimgui.dylib` | x86_64 + arm64 | 11.0 | `cimgui.dylib` |
+
+All Klei and third-party code carries a Developer ID signature (CMS blob) with the hardened
+runtime flag. 761015's Mac build is universal as well, so this is U60's state, not a hotfix.
+
+**Counterparts.**
+
+| Mac | Windows (`Plugins/x86_64`) | Linux (`Plugins/x86_64`, `AnyCPU`) |
+|---|---|---|
+| `SimDLL.bundle` | `SimDLL.dll` | `libSimDLL.so` |
+| `fmodstudio.bundle` | `fmodstudio.dll` | `libfmodstudio.so` |
+| `resonanceaudio.bundle` | `resonanceaudio.dll` | `libresonanceaudio.so` |
+| `fmod_haptics.bundle` | — | — |
+| `steam_api.bundle` (`libsteam_api.dylib`) | `steam_api64.dll` | `AnyCPU/libsteam_api.so` |
+| `cimgui.dylib` | `cimgui.dll` | `cimgui.so` |
+| — | `sdkencryptedappticket64.dll` | `libsdkencryptedappticket.so` |
+
+**Our native check agrees.** `OniMoono --game <the .app> --check-natives --native-arch arm64
+--native-dir out/publish/osx-arm64` (the host as it stands): SimDLL **32 of 32** from Klei's
+arm64 slice, fmodstudio 571/571, cimgui 609/609, steam_api 924/930 (the 6 missing on Linux too),
+BRUTAL's glfw 138/154 (the 16 are other platforms' accessors), freetype 15/15, stb 17/17,
+glad 2/2; "every entry point of the install's plugins is exported, or its absence expected".
+`--native-arch x86_64` finds Klei's slices complete and BRUTAL's dylibs without x86_64 code.
+
+### 1.3 Managed assemblies
+
+Of 134 files in `Contents/Resources/Data/Managed`, 2 are byte-identical to both Windows and
+Linux, 13 more to Linux alone (0Harmony, Newtonsoft.Json, Ionic.Zip, VYaml, …), and 119 differ
+from both. The differences are compile defines, measured with `tools/AssemblyDiff`:
+
+| Assembly | Linux against Mac | Linux against Windows |
+|---|---|---|
+| Assembly-CSharp | **0** | 1 (a Windows-only field) |
+| Assembly-CSharp-firstpass | 1274: the 637 EOS P/Invokes name `libEOSSDK-Mac-Shipping` | 1432 |
+| UnityEngine.CoreModule | 0 | 7 (Windows input and webcam) |
+| FMODUnity | 0 | 0 |
+| Steamworks.NET | 0 | 2302 (`steam_api64`) |
+
+The Mac adds `UnityEngine.ARModule` and `InsightsModule` (the study's note stands). So mods built
+against the Linux or Windows Assembly-CSharp bind on the Mac's, dev-tool types included.
+
+### 1.4 Data
+
+1048 MB of the data folder is byte-identical to Linux 764961, 2.4 GB differs (the serialized
+files with shaders, `sharedassets0.assets.resS` atlas packing, `hires_base_bundle`'s platform
+tag), and 733 MB is Mac-only: the DLC audio banks, which the frozen Linux copy lacks (the Mac
+download took all 8 depots). Texture formats match (the study, §1.6).
+
+## 2. Shaders
+
+`ShaderSurvey summary` over the Mac data folder:
+
+- **122 shaders, every one with platform 14 (Metal, 6.79 MB) and 15 (GLCore, 6.32 MB) only.**
+  No platform 18 (Vulkan SPIR-V) and no 4 (D3D11 DXBC): the Vulkan device's and the D3D11 device's
+  program sources do not exist in this build.
+- Subprograms: GLCore 528 + 1 + 66 (types 6, 7, 8), Metal 527 vertex (23) and 540 fragment (24).
+- `ShaderSurvey dump '*' … 14`: 955 MSL blobs per shader, **848 distinct texts**, all starting
+  `#include <metal_stdlib>`. No `MTLB` (metallib) magic anywhere. Unity compiles them at run time
+  with `newLibraryWithSource`, as a Metal device in the player would.
+- `ShaderSurvey check-metal`: **1067 Metal subprograms checked, 0 inconsistent** (bindings and
+  vertex attribute tables against what the MSL declares).
+- `ShaderSurvey compare-metal`: "every difference is explained" (the same classes as in the
+  design §2).
+- `ShaderSurvey bundles`: `expansion1_bundle`'s two shaders (Klei/Substance, LiquidSubstance)
+  carry 14 and 15, Unity 6000.3.17f1.
+
+Example, `Klei/PostFX/FullScreen` (blob 2, fragment):
+
+```
+xlatMtlMain
+#include <metal_stdlib>
+#include <metal_texture>
+using namespace metal;
+constant uint32_t rp_output_remap_mask [[ function_constant(1) ]];
+constant const uint rp_output_remap_0 = (rp_output_remap_mask >> 0) & 0xF;
+struct Mtl_FragmentIn
+{
+    float2 TEXCOORD0 [[ user(TEXCOORD0) ]] ;
+};
+struct Mtl_FragmentOut
+{
+    float4 SV_Target0 [[ color(rp_output_remap_0) ]];
+};
+fragment Mtl_FragmentOut xlatMtlMain(
+    sampler sampler_MainTex [[ sampler (0) ]],
+    texture2d<float, access::sample > _MainTex [[ texture(0) ]] ,
+    Mtl_FragmentIn input [[ stage_in ]])
+```
+
+The vertex stage passes its UV unchanged, where GLCore's flips it: the Metal programs expect
+Unity's "UV starts at top" conventions, **the same ones the DXBC programs expect**, which the
+D3D11 device already implements (`D3d11Device.cs`, `D3d11Execute.cs`: `_ProjectionParams.x`
+−1 into render textures, top-left viewports, flipped winding).
+
+The repository already reads all of this: `src/OniMoono.Assets/Shaders/` decodes Metal entries
+and parameter blobs, `ShaderPrograms.Load(shader, 14)` selects per-stage variants, and
+`src/OniMoono.Desktop/Metal/MetalConstantBuffers.cs` packs constant buffers (design §1).
+`check.sh` runs the Metal checks against `ONI_MAC_APP`, which defaults to a 761015 copy; pointing
+it at 764961 is a one-line change when the gate should check the current build.
+
+## 3. Dependencies
+
+### 3.1 BRUTAL
+
+Every Ahwoo package with natives in `~/.nuget/packages` has `runtimes/{linux-x64,osx-arm64,win-x64}`
+and no osx-x64. The osx-arm64 dylibs (glfw 3.5, freetype with png and zlib, stb, glad, SDL3,
+SDL3_ttf, shaderc, VulkanEx, vma) are thin arm64, minos 15.0, `@rpath` install names with
+`@loader_path` rpaths, ad-hoc signed. The NuGet search for owner Ahwoo lists 74 packages, none
+for Metal. Consequences:
+
+- An Apple Silicon build needs nothing new from BRUTAL; its minimum macOS is **15.0** (BRUTAL's
+  minos), above the game's 12.0.
+- An Intel build needs x86_64 glfw, freetype, png, zlib and stb from elsewhere (built by us, or
+  asked of BRUTAL's maintainers). Homebrew's glfw 3.5.1 worked on the Intel runner.
+- VulkanEx links `@rpath/libvulkan.1.dylib`: Vulkan on macOS would need MoltenVK/KosmicKrisp,
+  and the Mac build has no SPIR-V to run anyway. Not a path (study §2.4).
+
+### 3.2 .NET 10 and the runtime setup
+
+- .NET 10.0.13 ran natively on the arm64 runner (macOS 26.7.2), as x64 under Rosetta there
+  (`sysctl.proc_translated` 1), and on the Intel runner (macOS 15.7.9).
+- `check.sh` already publishes the host self-contained for osx-x64 and osx-arm64 and checks the
+  apphosts' CPU types. The published apphost carries an ad-hoc signature made on Linux by the
+  SDK; the runtime's dylibs carry Microsoft's Developer ID signature with the hardened runtime.
+- **What the host does to the runtime is not OS-specific.** `PatchedTiering` writes a
+  MethodDesc flag by CoreCLR 10's layout (same on 64-bit arm64 and x64); `GcMode` and
+  `MonoStackOverflow` have Windows and Linux branches (libc, pthread attributes) that need a
+  macOS case (pthread_get_stacksize_np, sysctl). No runtime fork is in use.
+- **W^X.** CoreCLR on Apple Silicon always maps JIT code with `MAP_JIT` and toggles write
+  protection per thread; Harmony's detours worked under it in the probe (§5). The player's own
+  game patches (D1, D3, D11 and the tweaks) still need a run on a Mac with the game.
+- `Matrix4x4` and `MonoConvert` use Avx2/Sse2 with scalar fallbacks: correct on arm64, slower
+  until AdvSimd paths exist (a perf item, not a blocker).
+- **Worldgen parity (D25).** `MonoFloatWidening` reproduces Mono's `-O=-float32` evaluation.
+  Klei's Mac player on Apple Silicon is arm64 Mono, so the reference for "the same seed draws
+  the same map" on a Mac is arm64 Mono with macOS's libm. To verify with the `exact-worldgen`
+  spec on a Mac.
+
+## 4. Host audit
+
+### 4.1 What is Windows- or Linux-only today
+
+| Area | Code | Lines | macOS needs |
+|---|---|---|---|
+| Native host (Windows) | `NativeHost/host.c`, `crash.c`, `crash_window.c`, `crash_dialog.cpp`, `wer_helper.c`, `crash_wer.h`, `dxbc_check.cpp` | 534 + 2170 + 1390 + 1560 + 88 + 38 + 105 | — |
+| Native host (Linux) | `host_linux.c`, `crash_linux.c`, `crash_window_linux.c`, `crash_linux.h`, `sdl_min.h` | 445 + 1484 + 1902 + 23 + 197 | A `host_mac.c`: hostfxr start as on Linux (about 300 lines). Crash watcher: Mach exception ports or signal handlers plus `createdump` (macOS supports it); the SDL crash window ports as is (BRUTAL ships SDL3 for osx-arm64). Can start with the SDK apphost, which already works, and add the watcher later. |
+| Shared crash code | `crash_common.c/.h`, `crash_dialog.h`, `crash_window.h` | 98 + 56 + 66 + 275 | reused |
+| Managed crash side | `NativeCrashes.cs` | 323 | a macOS branch |
+| Win32 windowing | `Win32Cursor.cs`, `Win32Ime.cs`, `Gl/Win32GlWindow.cs`, `Gl/Dxgi.cs`, `Gl/DxgiWindowReport.cs`, `Vulkan/VkDxgiSupport.cs`, `VkDxgiTarget.cs`, `WindowsConsole.cs`, `MainApartment.cs` | 194 + 298 + 253 + 461 + 226 + 106 + 362 + 72 + 48 | — (GLFW's Cocoa cursors; IME through GLFW's Cocoa text input, to verify) |
+| X11 | `X11Errors.cs`, the Xrandr parts of `GlfwPlatform.cs`, `KeyboardLayout.cs` (201, X11 and Win32 layouts) | 103 + parts | a Cocoa keyboard-layout query (TIS) if the game's key names need it |
+| D3D11 | `Desktop/D3d11/` | 7217 | — |
+| Platform values | `SystemInfo.cs`, `Application.cs`, `MachineStats.cs` (555), `PlayerPrefsStores.cs` (320, registry and file), `SystemFonts.cs` (197), `FontNative.cs` | | `OSXPlayer`/`MacOSX`; machine stats from sysctl; Unity's Mac PlayerPrefs are a plist in `~/Library/Preferences` (to verify which keys the game reads); system font paths |
+| Paths and layout | `GameLayout.cs` (249), `Program.cs` `ConfigureMac`, `AssemblyPolicy.cs`, `GamePlugins.cs` | | **Mostly done** (the study's groundwork): `.app` layout, `Contents/Resources/Data`, bundle plugin resolution by `CFBundleExecutable`, Mac user folders. Needs a run on a Mac. |
+| Launch | `Launch/` (SteamLibrary, StandaloneLaunch, SteamClient, DesktopDialog, StartText, Vdf, LaunchStep) | 1197 | Steam root `~/Library/Application Support/Steam`, `open -a Steam` or `steam://` to start it, `osascript` dialogs instead of zenity |
+| Install and updater | `Install/` (1254), `UpdateCheck.cs` (314), `src/OniMoono.Restarter`, `src/MoonoLoader` (746) | | the versioned install's entry point on macOS; the loader mod's install step; quarantine and signing (§6) |
+| GPU choice | `GpuChoice.cs` (149) | | nothing to set on Apple Silicon; `MTLCopyAllDevices` on Intel Macs with two GPUs |
+| Scripts | `setup.sh` (263), `scripts/contain.sh` (41, systemd slice), `run.sh`, e2e lanes | | a Mac branch of `setup.sh`; contain.sh has no macOS equivalent and is not needed on CI runners |
+
+`Steamworks.NET.csproj` needs osx RIDs with `UNITY_STANDALONE_OSX` (the study §5.4; `check.sh`'s
+osx publishes already build it).
+
+### 4.2 Loading the game's plugins on macOS
+
+- The game P/Invokes bare names (`SimDLL`, `fmodstudio`, `steam_api`, `cimgui`). `GamePlugins`
+  maps them per assembly; on a bundle the file is `Contents/PlugIns/<name>.bundle/Contents/MacOS/<CFBundleExecutable>`
+  or `Contents/PlugIns/<name>.dylib` (cimgui). `NativeLibrary.Load` of an MH_DYLIB by full path
+  needs no rpath set-up: SimDLL, fmodstudio and resonanceaudio link only system libraries, and
+  steam_api's `@loader_path` id is self-relative.
+- FMOD loads `resonanceaudio` and `fmod_haptics` itself from its plugin folder.
+- Library validation: our process (ad-hoc signed, no hardened runtime) may load Klei's
+  Developer-ID dylibs. A hardened-runtime host would need the `disable-library-validation`
+  entitlement to load them and BRUTAL's ad-hoc ones (to verify on a Mac, see §6).
+- Every slice the arm64 process needs exists, so **no replacement SimDLL is needed**. The
+  `plugins/` replacement rule (`GameLayout.Native`) stays as a fallback only.
+
+### 4.3 Steam's launch on macOS
+
+- Steam's library on macOS is `~/Library/Application Support/Steam/steamapps`, the game in
+  `common/OxygenNotIncluded/OxygenNotIncluded.app` (to verify on a Mac).
+- Launch options with `%command%` exist on macOS: BepInEx documents `"<dir>/run_bepinex.sh"
+  %command%` for Mac Unity games ([steam_interop](https://docs.bepinex.dev/articles/advanced/steam_interop.html)).
+  Its script ([run_bepinex_mono.sh](https://github.com/BepInEx/BepInEx/blob/master/Runtimes/Unity/Doorstop/run_bepinex_mono.sh))
+  accepts either a `.app` path, resolving `CFBundleExecutable` with `defaults read`, or a
+  `Contents/MacOS/…` executable, so our launcher should take both.
+- The same script records two macOS-specific facts: Steam's `DYLD_INSERT_LIBRARIES` (its overlay
+  and loader) is stripped when a platform binary like `/bin/sh` runs in between, and Steam
+  repeats it as `STEAM_DYLD_INSERT_LIBRARIES`; and a universal executable runs as x86_64
+  whenever its parent does. Our player is arm64-only, so the second doesn't apply to it; the
+  first decides whether the Steam overlay appears in Moono.
+- `SteamAppId=457140` in the environment works as on Linux (`StandaloneLaunch`).
+
+## 5. The probe (approved, committed bc934fb7d)
+
+`tools/MacProbe` (one C# file, no bindings package: `objc_msgSend` function pointers, as a
+device in the player would use) and `.github/workflows/macos-probe.yml` (workflow_dispatch; three
+jobs: arm64 on macos-latest, the osx-x64 build under Rosetta on the same image, x64 on
+macos-15-intel; no secrets, no game files).
+
+**Run [46539959947](https://github.com/tigin-backwards/oni-moono/actions/runs/46539959947):
+all three jobs passed every check.**
+
+| | arm64 (macos-latest) | x64 under Rosetta | x64 (macos-15-intel) |
+|---|---|---|---|
+| OS, machine | macOS 26.7.2, Apple M1 (Virtual), VirtualMac2,1, 3 CPUs, 7.5 GB | same image, `proc_translated` 1 | macOS 15.7.9, i7-8700B, Macmini6,2, 4 CPUs, 15 GB |
+| Metal device | Apple Paravirtual device, unified memory, working set 5010 MB, argument buffers tier 2 | same | Apple Paravirtual device, not unified, 1073 MB, tier 1 |
+| GPU families | Apple1–5, Mac1, Mac2, Common1–3 (no Apple7+, no Metal3) | same | Mac1, Common1, Common2 |
+| BC textures | yes | yes | yes |
+| MSL compile (one small library, first compile) | 505 ms | 478 ms | 1380 ms |
+| Pipeline state | 22 ms | 38 ms | 44 ms |
+| Draw + readback | pixel-exact: BC3 texel × FGlobals = (255, 128, 0), clear (0, 0, 255) below and in the corner | same | same |
+| GLFW | BRUTAL's 3.5.1 Cocoa; window 640x360, framebuffer 640x360, scale 1; CAMetalLayer, 120 frames presented in 2.5 s, no nil drawable, last drawable read back exact | skipped: no x86_64 GLFW (BRUTAL) | Homebrew's 3.5.1; same checks pass, 120 frames in 4.5 s |
+| Harmony 2.4.2 | postfix before first call, postfix after tier-up, prefix skipping the original, still patched after more calls, unpatch: all pass | all pass | all pass |
+
+What it shows:
+
+- **The Metal path the design describes works as designed on a runner**: an MSL pair in
+  HLSLcc's form (stage_in with a vertex descriptor at buffer 1, `VGlobals`/`FGlobals` via
+  `set*Bytes`, a sampled texture and sampler at slot 0, the `rp_output_remap_mask` function
+  constant specialized to identity, `invariant` position with `preserveInvariance`), private
+  render target, blit to a shared buffer, readback. The first texture row is clip-space top:
+  the convention the Metal programs assume (§2).
+- `MTLCreateSystemDefaultDevice` returned a device before CoreGraphics was loaded explicitly in a
+  .NET process, on all three, so that documented caveat costs nothing here.
+- The runners' paravirtual GPU is enough for compile, pipeline and correctness tests. It is not
+  a performance reference, and lacks Apple7+/Metal3 features, which the shipped MSL does not use.
+- A window server is running on the runners: GLFW windows and CAMetalLayer presentation work, so
+  rendered-frame tests can run there.
+- Rosetta is installed on macos-latest.
+
+## 6. Signing, Gatekeeper and distribution
+
+- **Apple Silicon requires arm64 code to be signed; ad-hoc is enough.** Ours already is: the
+  SDK's apphost (made on Linux) and BRUTAL's dylibs carry ad-hoc signatures, the runtime's
+  Microsoft's. Our own native host, when it comes, needs `codesign -s -` on a Mac or
+  `rcodesign` (apple-codesign) on Linux CI.
+- **Quarantine.** A browser download of the release archive gets `com.apple.quarantine`, and
+  since macOS 15 the user must allow it in System Settings → Privacy & Security, or run
+  `xattr -dr com.apple.quarantine`. Notarization removes that, and needs an Apple Developer ID
+  (paid) and the hardened runtime, which a JIT needs `allow-jit` (or `allow-unsigned-executable-memory`)
+  for, plus `disable-library-validation` to load Klei's and BRUTAL's dylibs.
+- **The Workshop item.** Files Steam downloads and files the loader mod writes from inside the
+  game process are not, as far as documented, quarantined: quarantine is set by apps that opt in
+  (`LSFileQuarantineEnabled`) or use the download APIs. **To verify on a Mac**, first thing in
+  Phase 4. If they aren't, the Workshop route needs only ad-hoc signatures, the same as `setup.sh`
+  builds.
+- **Size.** A self-contained osx-arm64 player is about 85–100 MB (the study measured 84 MB for
+  osx-x64, before BRUTAL's dylibs; SDL3 and SDL3_ttf add 4.9 MB for a crash window). With the
+  Workshop item at about 404 MB, a Mac player adds roughly a quarter.
+- **SLSA and releases.** `release.yml` would gain a macos-latest job; the archive is built and
+  attested the same way.
+
+## 7. The game build for CI, privately
+
+Not uploaded yet; the design:
+
+| Tier | Contents | Size | Enough for |
+|---|---|---|---|
+| A. Shader pack | The Mac build's shader objects (platform 14 and 15 blobs, parameter blobs, pass state), extracted by a new `ShaderSurvey pack` | 6.9 MB raw, about 0.15 MB with xz (the dumped Metal blobs) | compiling every MSL variant and building pipelines on the runner's device (a Metal `--check-shaders`) |
+| B. Stripped Mac copy | `tools/GameStrip` taught the `.app` layout: serialized files and headers, Managed (51 MB), PlugIns (11.9 MB universal; 6 MB arm64 slices), StreamingAssets without bank samples; no `.resS` payloads, no Unity player or Mono | estimate 120–130 MB with zstd (Linux's U60 copy is 115.7 MB) | the headless player and `ONI_NO_CONTENT` rendered smoke tests, as Linux's game job |
+| C. Full build | everything | 4.3 GB (a release asset is limited to 2 GB a file) | nothing CI needs |
+
+Tier B goes where the Linux copy is: a release asset `game/764961-mac-<sha16>` of
+`tigin-backwards/oni-moono-refs`, named by a `"macos"` entry in `ci/game-content.json`, fetched
+by `scripts/fetch-game-content.py` with the refs-reader app's short-lived token, never cached or
+uploaded. Tier A can ride along in the same release. The Mac Assembly-CSharp has the Linux one's
+shape (§1.3), so `ci/game-refs.json`'s reference assemblies serve the Mac build's compile as
+they are.
+
+## 8. Plan and estimate
+
+Calibration from this repository's own renderers:
+
+| Device | Lines | Commits | Calendar |
+|---|---|---|---|
+| OpenGL (`Desktop/Gl`) | 12,675 | 140 | from the start |
+| Vulkan (`Desktop/Vulkan`) | 9,206 | 101 | 2026-10-30 to 11-25, the first second backend: the device seam, shared recording and presentation patterns |
+| Direct3D 11 (`Desktop/D3d11`) | 7,217 | 65 | 2026-11-22 to 11-26 (merged 28d484bff): reuses GL's draw recorder and worker, Vulkan's pipeline and presentation shapes, a Windows machine to test on |
+
+A Metal device is closest to D3D11: the same Unity conventions (top-left, z in [0, 1], RT flip),
+shipped programs with offline reflection (parameter blobs, like DXBC's), an explicit API. It
+differs in having no test hardware here: each iteration is a CI run of minutes, not a local
+launch.
+
+| Phase | Work | Lines (est.) | Weeks |
+|---|---|---|---|
+| 0. CI and data | Tier A and B game data in the refs repository; a macos-latest job in `build.yml` (osx-arm64 publish, unit tests); `check.sh`'s Mac checks on 764961 | 300 | 0.5–1 |
+| 1. Platform port | Host on macOS with the SDK apphost: paths (mostly done), plugin bundles, `SystemInfo`/`Application.platform`, machine stats, PlayerPrefs plist, fonts, `GcMode`/stack sizes, Steamworks.NET osx, Mach-O Steam double, launch and Steam library on macOS. **Milestone:** the headless player loads a save and runs N frames on the arm64 runner with Klei's SimDLL and the host's Harmony patches. | 1,500–2,500 | 2–3 |
+| 2. Metal device | Objective-C layer (about 150 selectors, autorelease pools); GLFW `NO_API` window with CAMetalLayer, Retina sizing, vsync; `MetalDevice`: caps, textures and samplers (BC native), render textures, MSAA resolve, meshes and vertex descriptors, constant-buffer ring from parameter blobs, pipeline and depth-stencil caches, passes and clears, readback and async readback, splash and loading animation, GPU timing; the D3D11 convention code shared rather than copied. **Milestone:** menu and a colony render on the runner, compared loosely with Linux GL captures. | 6,000–8,000 | 4–6 |
+| 3. Shader compile and cache | Off-thread MSL compile per variant, `MTLBinaryArchive` in the cache folder, warm-up; a Metal `--check-shaders` over all 1067 programs on CI | 800–1,200 | 1–2 |
+| 4. Mac-only polish and packaging | Native host with crash watcher (Mach exceptions, createdump, SDL window), `setup.sh` Mac branch, release archive and Workshop item with an osx-arm64 player, ad-hoc signing, quarantine checks, the loader mod's macOS install, full screen and multi-monitor | 2,000–3,000 | 2–3 |
+| **Total** | Apple Silicon, macOS 15+ | **10,600–14,700** | **9–15** |
+
+Out of the total: an Intel build (x86_64 BRUTAL natives, a second runner lane: about 1 week),
+mod parity sweeps on macOS, and performance tuning, which needs a real Mac.
+
+### 8.1 Riskiest unknowns
+
+1. **No Mac in the loop.** Runners give a paravirtual M1-class GPU at 3 CPUs: fine for
+   correctness, useless for frame rates, HDR, Retina, full screen or input feel. Someone has to
+   run builds on real Apple Silicon before any release. Biggest schedule risk: every Metal bug
+   found by pixel diffs costs a CI round trip.
+2. **Steam's launch path.** The exact `%command%` form, the overlay's `DYLD_INSERT_LIBRARIES`,
+   and how Steam starts a non-bundle arm64 executable need a Mac with Steam (§4.3).
+3. **Gatekeeper for the Workshop item and the archive** (§6). If Steam- or loader-written files
+   are quarantined, the in-game install needs a notarized build (a paid Developer ID) or a manual
+   step.
+4. **MSL compile cost at load.** 505 ms for one tiny library on the runner (the compiler's first
+   start included); 848 distinct programs. Unity pays the same, but the device must compile off
+   the main thread and keep an `MTLBinaryArchive`, or loading stalls.
+5. **Worldgen parity on arm64** (§3.2): against which original (arm64 Mono with macOS libm),
+   and whether D25's widening still gives the same maps there.
+6. **The game's own Harmony use under arm64 W^X at scale.** The probe patched a handful of
+   methods; the host patches hundreds and mods thousands, some with transpilers. Expected to work
+   (MonoMod.Core supports macOS arm64), first thing to confirm in Phase 1.
+7. **Original-player probes.** The D3D11 goal measured the original's behavior on the frozen
+   build. Klei's Mac player cannot run on the runners (it needs Steam and the full data), so
+   Metal parity questions (SystemInfo values, render-texture formats) need a Mac too.
+
+### 8.2 How CI would test it
+
+On `macos-latest` (arm64, paravirtual Metal), private data from the refs repository:
+
+- the osx-arm64 publish and the unit tests, on every push to master;
+- a Metal `--check-shaders`: compile all 1067 programs and build their pipelines (tier A);
+- the headless player on the stripped copy with the push list's specs that need no pixels
+  (tier B);
+- a short rendered run (`ONI_NO_CONTENT`, captures) with loose comparisons against Linux GL, in
+  the nightly;
+- MacProbe stays as the canary for runner image changes.
+
+Avoid MSAA on the Intel image, which the study found faulting there; on arm64 it is untested.
+
+## 9. Corrections to the October study
+
+| Study said | Now |
+|---|---|
+| Klei's Mac SimDLL is x86_64 only; arm64 needs onimaxxing-sim | Universal since U60; Klei's arm64 slice passes 32/32. The port, its speed gap and its update lag are off the critical path. |
+| Mac Assembly-CSharp lacks the ImGui dev tools; no cimgui | Same shape as Linux; cimgui ships, universal. |
+| 120 shaders, 1057 Metal subprograms, 945 distinct MSL texts (744825) | 122 shaders, 1067 subprograms, 848 distinct texts (764961). |
+| Unity 6000.3.5f2 | 6000.3.17f1. |
+| The repository has no CI | It has CI and a private refs repository; Mac data fits the existing scheme (§7). |
+| Hosted runners' Metal "fragile" | Compile, draw, readback and CAMetalLayer presentation pass on arm64 and Intel runners (§5). |
+| 21–29 weeks | 9–15 weeks, for the reasons above. |
+
+## Appendix: commands
+
+```
+python3 -I macho.py <files>                                   # slices, minos, ids (scratch script)
+dotnet out/bin/ShaderSurvey/release/ShaderSurvey.dll summary|check-metal|compare-metal|bundles DATADIR
+dotnet out/bin/ShaderSurvey/release/ShaderSurvey.dll dump DATADIR '*' OUT 14
+dotnet out/bin/AssemblyDiff/release/AssemblyDiff.dll LINUX.dll LINUXDIR MAC.dll MACDIR
+OniMoono --game OxygenNotIncluded.app --check-natives --native-arch arm64 --native-dir out/publish/osx-arm64
+gh workflow run macos-probe.yml --ref master
+```
+
+DATADIR is `OxygenNotIncluded.app/Contents/Resources/Data`.
