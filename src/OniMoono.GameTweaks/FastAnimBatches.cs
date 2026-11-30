@@ -332,6 +332,14 @@ namespace OniMoono.GameTweaks
                     if (frames % 600 == 0)
                         global::Debug.Log($"{Name}: {written} written ahead, {consumed} skipped in the loop, {deferred} override blocks written after it, {checks} checks, {mismatches} mismatches");
                 }
+                // A controller written ahead and not reached by the game's loop, or a deferred
+                // block's, would stay in its batch's work until that batch's next write: one
+                // destroyed meanwhile kept alive what it reaches (after a load, the old colony).
+                foreach (var work in pending)
+                {
+                    Array.Clear(work.Controller, 0, work.Controller.Length);
+                    work.Deferred.Clear();
+                }
                 pending.Clear();
             }
             if (timing)
