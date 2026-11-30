@@ -866,10 +866,6 @@ msgctxt "STRINGS.MOONO.LOADER.INSTALLED"
 msgid "Moono installed. Launch option copied."
 msgstr "Moono 已安装，启动选项已复制。"
 
-msgctxt "STRINGS.MOONO.LOADER.FAILED"
-msgid "Moono could not be installed: {0}"
-msgstr "无法安装 Moono：{0}"
-
 msgctxt "STRINGS.MOONO.LOADER.COPY_LINE"
 msgid "Copy"
 msgstr "复制"
@@ -885,6 +881,54 @@ msgstr "使用 Moono"
 msgctxt "STRINGS.MOONO.LOADER.MODS_TIP"
 msgid "Install Moono and copy the launch option for Steam"
 msgstr "安装 Moono 并复制 Steam 启动选项"
+
+msgctxt "STRINGS.MOONO.LOADER.ERROR_TITLE"
+msgid "COULDN'T INSTALL MOONO"
+msgstr "无法安装 Moono"
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED"
+msgid "Moono's download is incomplete or damaged."
+msgstr "Moono 的下载不完整或已损坏。"
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
+msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
+msgstr "请在 Steam 创意工坊中取消订阅 Moono，重启游戏，然后重新订阅。"
+
+msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
+msgid "This version of Moono has no files for your system."
+msgstr "此版本的 Moono 不含适用于你的系统的文件。"
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono 无法写入其安装文件夹。"
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION_HELP"
+msgid "Check that you can write to {0}, then try again."
+msgstr "请确认你可以写入 {0}，然后重试。"
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL"
+msgid "There isn't enough disk space to install Moono."
+msgstr "磁盘空间不足，无法安装 Moono。"
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL_HELP"
+msgid "Free up space on the drive that holds {0}, then try again."
+msgstr "请在 {0} 所在的驱动器上释放空间，然后重试。"
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER"
+msgid "Moono could not be installed."
+msgstr "无法安装 Moono。"
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER_HELP"
+msgid "Close other copies of the game and Moono, then try again."
+msgstr "请关闭游戏和 Moono 的其他副本，然后重试。"
+
+msgctxt "STRINGS.MOONO.LOADER.DETAILS"
+msgid "Details: {0}"
+msgstr "详细信息：{0}"
+
+msgctxt "STRINGS.MOONO.LOADER.TRY_AGAIN"
+msgid "Try again"
+msgstr "重试"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
 msgid "Simulation not tied to FPS"

@@ -1,0 +1,103 @@
+# The loader's dialog when the install fails (docs/INSTALL-MODES.md, "The loader mod"), run with
+# --player original: the made-up item of workshop-loader.yaml, with the loader's test hook
+# (ONI_MOONO_LOADER_TEST_FAILURE) failing the first five installs, one way each. A failure turns
+# the dialog into an error: COULDN'T INSTALL MOONO, the reason, what to do, the error in a muted
+# line, no launch-option line or steps. A damaged download and a version without this
+# platform's files have OK alone, as trying again can't help; OK closes the dialog, and the
+# Mods screen's button shows the steps again. A permission error, a full disk and any other
+# error have OK and Try again; Try again runs the install again, and once it succeeds the dialog
+# shows the steps, installed, with the line copied. workshop-loader-errors-zh.yaml is the same
+# in Simplified Chinese.
+from: main-menu
+moono_item: true
+env:
+  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,permission,disk-full,other"
+expect_log:
+  - '\[MoonoLoader\] not installed \(Damaged\): player/OniMoono is missing \(the download is incomplete\)'
+  - '\[MoonoLoader\] not installed \(NoPlayer\): version 2026\.11\.10\.01 has no linux-x64 player'
+  - '\[MoonoLoader\] not installed \(Permission\): Access to the path .* is denied\.'
+  - '\[MoonoLoader\] not installed \(DiskFull\): Disk full\. Path .*'
+  - '\[MoonoLoader\] not installed \(Other\): Sharing violation on path .*'
+  - '\[MoonoLoader\] Moono 2026\.11\.10\.01 installed in .*/moono-install/versioned; launch option copied: ".*/moono-install/versioned/OniMoono" -- %command%'
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  # The dialog before any install, unchanged.
+  - expect_ui:
+      "**/MoonoDialog/**/Header/Label": {text: "Play with Moono?"}
+      "**/MoonoDialog/**/Step1": {text: "1. Click Install & copy launch option to install Moono and copy:"}
+      "**/MoonoDialog/**/LeftButton_Prefab/Text": {text: "Not now"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "Install & copy launch option"}
+  - shot: {name: normal}
+  # A damaged download: OK alone.
+  - click: {text: "Install & copy launch option", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Header/Label", cond: text, value: "COULDN'T INSTALL MOONO", frames: 600}
+  - ui_wait: {path: "**/MoonoDialog/**/Step1", cond: gone, frames: 60}
+  - expect_ui:
+      "**/MoonoDialog/**/Reason": {text: "Moono's download is incomplete or damaged."}
+      "**/MoonoDialog/**/Help": {text: "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."}
+      "**/MoonoDialog/**/Details": {text: "~player/OniMoono is missing"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "OK"}
+      "**/MoonoDialog/**/LaunchOptionRow": {exists: false}
+      "**/MoonoDialog/**/LeftButton_Prefab": {exists: false}
+  - ui_dump: {name: damaged, root: "**/MoonoDialog"}
+  - shot: {name: damaged}
+  - click: {text: "OK", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  # No files for this platform: OK alone. Shown again from the Mods screen, it asks again.
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Header/Label": {text: "Play with Moono?"}
+  - click: {text: "Install & copy launch option", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "This version of Moono has no files for your system.", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Help": {exists: false}
+      "**/MoonoDialog/**/Details": {text: "~has no linux-x64 player"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "OK"}
+  - shot: {name: no-player}
+  - click: {text: "OK", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  # The install folder not writable: OK and Try again.
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - click: {text: "Install & copy launch option", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "Moono can't write to its install folder.", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Help": {text: "~/moono-install/versioned</noparse>, then try again."}
+      "**/MoonoDialog/**/LeftButton_Prefab/Text": {text: "OK"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "Try again"}
+  - ui_dump: {name: permission, root: "**/MoonoDialog"}
+  - shot: {name: permission}
+  # Try again: a full disk.
+  - click: {text: "Try again", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "There isn't enough disk space to install Moono.", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Help": {text: "~Free up space on the drive that holds"}
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "Try again"}
+  - shot: {name: disk-full}
+  # Try again: any other error.
+  - click: {text: "Try again", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "Moono could not be installed.", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Help": {text: "Close other copies of the game and Moono, then try again."}
+      "**/MoonoDialog/**/Details": {text: "~Sharing violation on path"}
+  - shot: {name: other}
+  # Try again, the hook used up: installed, the steps back, the line copied.
+  - click: {text: "Try again", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog/**/RightButton_Prefab/Text", cond: text, value: "Close game", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Header/Label": {text: "Play with Moono?"}
+      "**/MoonoDialog/**/Step1": {text: "1. Moono installed. Launch option copied."}
+      "**/MoonoDialog/**/LeftButton_Prefab/Text": {text: "Not now"}
+      "**/MoonoDialog/**/Reason": {exists: false}
+  - expect_state:
+      "file:moono-install/versioned/player/2026.11.10.01/OniMoono": exists
+      "type:MoonoLoader.MoonoDialog::LastCopied": {contains: "/moono-install/versioned/OniMoono\" -- %command%"}
+  - shot: {name: retried}
+  - click: {text: "Not now", under: "**/MoonoDialog"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}

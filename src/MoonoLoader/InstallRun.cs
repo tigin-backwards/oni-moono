@@ -17,6 +17,7 @@ namespace MoonoLoader
     {
         readonly Func<string> install;
         string? done, failure;
+        ItemInstall.FailureKind failureKind;
         volatile bool finished;
 
         InstallRun(Func<string> install) => this.install = install;
@@ -29,6 +30,10 @@ namespace MoonoLoader
 
         /// Why the install failed, once it did.
         public string? Failure => finished ? failure : null;
+
+        /// What kind of failure it was, once it failed (by ItemInstall.KindOf for an exception
+        /// the install did not expect).
+        public ItemInstall.FailureKind FailureKind => failureKind;
 
         /// The run in progress when there is one (a second click, or the dialog shown again
         /// from the Mods screen, joins it: two runs would share the same incoming folder);
@@ -46,9 +51,17 @@ namespace MoonoLoader
         void Run()
         {
             try { done = install(); }
-            catch (ItemInstall.Failure e) { failure = e.Message; }
+            catch (ItemInstall.Failure e)
+            {
+                failureKind = e.Kind;
+                failure = e.Message;
+            }
             // Anything else too: an exception escaping a thread of its own would end the game.
-            catch (Exception e) { failure = e.GetType().Name + ": " + e.Message; }
+            catch (Exception e)
+            {
+                failureKind = ItemInstall.KindOf(e);
+                failure = e.GetType().Name + ": " + e.Message;
+            }
             finally { finished = true; }
         }
     }

@@ -461,7 +461,7 @@ list anyway.
   install above.
 
   Then the whole line goes on the clipboard, the Copy button says "Copied ✓", step 1 says "Moono
-  installed. Launch option copied." (or why it could not be installed), and the button becomes
+  installed. Launch option copied.", and the button becomes
   **Close game**, so the player can switch to Steam, paste and come back. Close game quits as
   the main menu's Quit to Desktop does (`App.Quit`). Shown again in the same start, the dialog
   opens that way. Each button keeps one width for all its labels, so nothing moves between
@@ -472,6 +472,34 @@ list anyway.
 
   Steam's properties can be changed while the game runs. No helper process is started and
   Steam's configuration is not touched: the player pastes the line.
+- **When the install fails,** the dialog becomes an error, as the game's own error dialogs read
+  (`KMod.Manager.Dialog`: a title in capitals, the message, OK). It shows the title "COULDN'T
+  INSTALL MOONO", the reason, what to do about it where the player can do something, and the
+  error itself in a muted line ("Details: …", in English). The launch-option line and the steps go, as they apply only once
+  Moono is installed. **OK** closes the dialog. Where trying again can help, **Try again** sits
+  beside it and runs the install again. When that succeeds, the dialog shows the steps,
+  installed, with the line copied. By reason (`ItemInstall.FailureKind`):
+
+  | Reason | When | What to do | Try again |
+  |---|---|---|---|
+  | Moono's download is incomplete or damaged. | A file of the version is missing or doesn't match its manifest; `moono.json`, the manifest or a file can't be read | In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again. | No |
+  | This version of Moono has no files for your system. | `moono.json` names no player for the platform | Nothing: the reason and the details only | No |
+  | Moono can't write to its install folder. | Permission denied writing the install | Check that you can write to the install folder, then try again. | Yes |
+  | There isn't enough disk space to install Moono. | A full disk (Windows' `ERROR_DISK_FULL` or `ERROR_HANDLE_DISK_FULL`, ENOSPC) | Free up space on the drive that holds the install folder, then try again. | Yes |
+  | Moono could not be installed. | Any other error (a file in use, an unexpected exception) | Close other copies of the game and Moono, then try again. | Yes |
+
+  Trying again can't fix the first two: the loader reads the game's copy of the item, which the
+  game copies again only when the item's version changes (`KMod.Manager.Subscribe`).
+  Unsubscribing deletes that copy (`Mod.Uninstall`), which waits while the game has the loader
+  loaded, hence the restart; subscribing again then copies the item afresh. Player.log
+  has `[MoonoLoader] not installed (KIND): …`. Shown again from the Mods screen after a failure,
+  the dialog asks again with the steps.
+
+  **Test hook:** `ONI_MOONO_LOADER_TEST_FAILURE` fails the installs the dialog starts, in turn,
+  one way each, through the same classification as a real failure (`ItemInstall.TestFailure`):
+  a comma-separated list of `damaged`, `no-player`, `permission`, `disk-full` and `other`. Once
+  the list is used up, installs run as usual. `tests/e2e/workshop-loader-errors.yaml` (and
+  `-zh`) uses it.
 - **The Mods screen:** the item's row has a **Play with Moono** button beside its Manage
   button, which shows the same dialog.
 - **Translations:** its text is in the game's language where Moono has a translation: the
@@ -480,7 +508,8 @@ list anyway.
   folder.
 - **Built** by `workshop.yml` from its run's commit, against U60's reference assemblies
   (`ci/game-refs.json`, build 764961), and attested with the rest of the item.
-- **Tests:** `LoaderTests` (the install and the line, without the game);
+- **Tests:** `LoaderTests` (the install, its failures' kinds and the line, without the game);
   `tests/e2e/workshop-loader.yaml` in the original game with a made-up item as a local mod
-  (`workshop-loader-zh.yaml` in Simplified Chinese), and
+  (`workshop-loader-zh.yaml` in Simplified Chinese), `workshop-loader-errors.yaml` for the
+  error dialog (`-zh` too), and
   `workshop-loader-moono.yaml` in Moono with it also as a Workshop subscription.

@@ -894,10 +894,6 @@ msgctxt "STRINGS.MOONO.LOADER.INSTALLED"
 msgid "Moono installed. Launch option copied."
 msgstr "Moono installiert. Startoption kopiert."
 
-msgctxt "STRINGS.MOONO.LOADER.FAILED"
-msgid "Moono could not be installed: {0}"
-msgstr "Moono konnte nicht installiert werden: {0}"
-
 msgctxt "STRINGS.MOONO.LOADER.COPY_LINE"
 msgid "Copy"
 msgstr "Kopieren"
@@ -913,6 +909,54 @@ msgstr "Mit Moono spielen"
 msgctxt "STRINGS.MOONO.LOADER.MODS_TIP"
 msgid "Install Moono and copy the launch option for Steam"
 msgstr "Moono installieren und die Startoption für Steam kopieren"
+
+msgctxt "STRINGS.MOONO.LOADER.ERROR_TITLE"
+msgid "COULDN'T INSTALL MOONO"
+msgstr "MOONO KONNTE NICHT INSTALLIERT WERDEN"
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED"
+msgid "Moono's download is incomplete or damaged."
+msgstr "Der Download von Moono ist unvollständig oder beschädigt."
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
+msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
+msgstr "Deabonniere Moono im Steam-Workshop, starte das Spiel neu und abonniere Moono erneut."
+
+msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
+msgid "This version of Moono has no files for your system."
+msgstr "Diese Version von Moono enthält keine Dateien für dein System."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono kann nicht in seinen Installationsordner schreiben."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION_HELP"
+msgid "Check that you can write to {0}, then try again."
+msgstr "Prüfe, ob du in {0} schreiben darfst, und versuche es dann erneut."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL"
+msgid "There isn't enough disk space to install Moono."
+msgstr "Es ist nicht genug Speicherplatz frei, um Moono zu installieren."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL_HELP"
+msgid "Free up space on the drive that holds {0}, then try again."
+msgstr "Schaffe Platz auf dem Laufwerk mit {0} und versuche es dann erneut."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER"
+msgid "Moono could not be installed."
+msgstr "Moono konnte nicht installiert werden."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER_HELP"
+msgid "Close other copies of the game and Moono, then try again."
+msgstr "Schließe andere laufende Kopien des Spiels und von Moono und versuche es dann erneut."
+
+msgctxt "STRINGS.MOONO.LOADER.DETAILS"
+msgid "Details: {0}"
+msgstr "Details: {0}"
+
+msgctxt "STRINGS.MOONO.LOADER.TRY_AGAIN"
+msgid "Try again"
+msgstr "Erneut versuchen"
 
 msgctxt "STRINGS.MOONO.START.GAME_IS_OTHER"
 msgid "Your game is the {1} update of Oxygen Not Included, and this Moono build is for {2}, the current update.\n\nTo use this build, switch the game to {2}: in Steam, right-click Oxygen Not Included → Properties → Betas, and choose None.\n\nOr get Moono for {1}:\n{0}\n\nTo play now without Moono, clear the game's launch options in Steam."

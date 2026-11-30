@@ -294,6 +294,34 @@ namespace OniMoono.Tests
             ("workshop-loader-zh.yaml", "已复制 ✓", s => Loader(s, "COPIED")),
             ("workshop-loader-zh.yaml", "退出游戏", s => Loader(s, "CLOSE_GAME")),
             ("workshop-loader-zh.yaml", "1. Moono 已安装，启动选项已复制。", s => "1. " + Loader(s, "INSTALLED")),
+            ("workshop-loader-errors.yaml", "Play with Moono?", s => Loader(s, "TITLE")),
+            ("workshop-loader-errors.yaml", "1. Click Install & copy launch option to install Moono and copy:", s => "1. " + Loader(s, "STEP_COPY")),
+            ("workshop-loader-errors.yaml", "Not now", s => Loader(s, "NOT_NOW")),
+            ("workshop-loader-errors.yaml", "Install & copy launch option", s => Loader(s, "COPY")),
+            ("workshop-loader-errors.yaml", "COULDN'T INSTALL MOONO", s => Loader(s, "ERROR_TITLE")),
+            ("workshop-loader-errors.yaml", "Moono's download is incomplete or damaged.", s => Loader(s, "DAMAGED")),
+            ("workshop-loader-errors.yaml", "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again.", s => Loader(s, "DAMAGED_HELP")),
+            ("workshop-loader-errors.yaml", "This version of Moono has no files for your system.", s => Loader(s, "NO_PLAYER")),
+            ("workshop-loader-errors.yaml", "Moono can't write to its install folder.", s => Loader(s, "PERMISSION")),
+            ("workshop-loader-errors.yaml", "~/moono-install/versioned</noparse>, then try again.", s => string.Format(Loader(s, "PERMISSION_HELP"), "<noparse>/home/moono-install/versioned</noparse>")),
+            ("workshop-loader-errors.yaml", "Try again", s => Loader(s, "TRY_AGAIN")),
+            ("workshop-loader-errors.yaml", "There isn't enough disk space to install Moono.", s => Loader(s, "DISK_FULL")),
+            ("workshop-loader-errors.yaml", "~Free up space on the drive that holds", s => Loader(s, "DISK_FULL_HELP")),
+            ("workshop-loader-errors.yaml", "Moono could not be installed.", s => Loader(s, "OTHER")),
+            ("workshop-loader-errors.yaml", "Close other copies of the game and Moono, then try again.", s => Loader(s, "OTHER_HELP")),
+            ("workshop-loader-errors.yaml", "Close game", s => Loader(s, "CLOSE_GAME")),
+            ("workshop-loader-errors.yaml", "1. Moono installed. Launch option copied.", s => "1. " + Loader(s, "INSTALLED")),
+            ("workshop-loader-errors-zh.yaml", "使用 Moono 游玩？", s => Loader(s, "TITLE")),
+            ("workshop-loader-errors-zh.yaml", "无法安装 Moono", s => Loader(s, "ERROR_TITLE")),
+            ("workshop-loader-errors-zh.yaml", "Moono 的下载不完整或已损坏。", s => Loader(s, "DAMAGED")),
+            ("workshop-loader-errors-zh.yaml", "请在 Steam 创意工坊中取消订阅 Moono，重启游戏，然后重新订阅。", s => Loader(s, "DAMAGED_HELP")),
+            ("workshop-loader-errors-zh.yaml", "此版本的 Moono 不含适用于你的系统的文件。", s => Loader(s, "NO_PLAYER")),
+            ("workshop-loader-errors-zh.yaml", "Moono 无法写入其安装文件夹。", s => Loader(s, "PERMISSION")),
+            ("workshop-loader-errors-zh.yaml", "重试", s => Loader(s, "TRY_AGAIN")),
+            ("workshop-loader-errors-zh.yaml", "磁盘空间不足，无法安装 Moono。", s => Loader(s, "DISK_FULL")),
+            ("workshop-loader-errors-zh.yaml", "无法安装 Moono。", s => Loader(s, "OTHER")),
+            ("workshop-loader-errors-zh.yaml", "退出游戏", s => Loader(s, "CLOSE_GAME")),
+            ("workshop-loader-errors-zh.yaml", "1. Moono 已安装，启动选项已复制。", s => "1. " + Loader(s, "INSTALLED")),
         ];
 
         /// The double-quoted YAML scalars of a spec, as YAML reads them, with where each starts.
@@ -340,6 +368,9 @@ namespace OniMoono.Tests
             "~OniMoono\" -- %command%", // the launch-option line, a path
             @"/^Moono (\d{4}\.\d\d\.\d\d\.\d\d|[0-9a-f]{1,9})$/", // the header's version (UpdateCheck.VersionLabel)
             "~2026.11.22.02", // a release title in the "Updated" badge's notes (fixtures/update-notes.json)
+            "OK", "好的", // the game's own OK (UI.CONFIRMDIALOG.OK), on the loader's error dialog
+            "模组", // the game's main menu button, in Chinese
+            "~player/OniMoono is missing", "~has no linux-x64 player", "~Sharing violation on path", // the loader's error details, in English
         ];
 
         [Fact]

@@ -103,11 +103,11 @@ namespace OniMoono.Tests
             var zh = new Dictionary<string, string>
             {
                 [LoaderStrings.Prefix + LoaderStrings.Copy] = "安装并复制启动选项",
-                [LoaderStrings.Prefix + LoaderStrings.Failed] = "无法安装 Moono",
+                [LoaderStrings.Prefix + LoaderStrings.Details] = "详细信息",
             };
             Assert.Equal("安装并复制启动选项", LoaderStrings.Text(zh, LoaderStrings.Copy));
             Assert.Equal("Installing…", LoaderStrings.Text(zh, LoaderStrings.Installing));
-            Assert.Equal("Moono could not be installed: {0}", LoaderStrings.Text(zh, LoaderStrings.Failed));
+            Assert.Equal("Details: {0}", LoaderStrings.Text(zh, LoaderStrings.Details));
             Assert.Equal("Not now", LoaderStrings.Text(zh, LoaderStrings.NotNow));
             Assert.Equal("Play with Moono?", LoaderStrings.Text(null, LoaderStrings.Title));
         }
@@ -203,6 +203,7 @@ namespace OniMoono.Tests
             FakeItem(tamper: "OniMoono.dll");
             var e = Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Root, windows: false).Install(4242, null));
             Assert.Contains("player/OniMoono.dll doesn't match the manifest", e.Message);
+            Assert.Equal(ItemInstall.FailureKind.Damaged, e.Kind);
             Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player")));
             Assert.False(File.Exists(Path.Combine(Root, "OniMoono")));
         }
@@ -270,10 +271,87 @@ namespace OniMoono.Tests
             Assert.True(SpinWait.SpinUntil(() => run.Finished, TimeSpan.FromSeconds(30)));
             Assert.Null(run.Done);
             Assert.Contains("player/OniMoono.dll doesn't match the manifest", run.Failure);
+            Assert.Equal(ItemInstall.FailureKind.Damaged, run.FailureKind);
             // Not ItemInstall's own Failure: still an outcome, never an exception on the thread.
             var odd = InstallRun.Join(run, () => true, () => throw new UnauthorizedAccessException("denied"));
             Assert.True(SpinWait.SpinUntil(() => odd.Finished, TimeSpan.FromSeconds(30)));
             Assert.Equal("UnauthorizedAccessException: denied", odd.Failure);
+            Assert.Equal(ItemInstall.FailureKind.Permission, odd.FailureKind);
+            var other = InstallRun.Join(odd, () => false, () => throw new InvalidOperationException("odd"));
+            Assert.Equal(ItemInstall.FailureKind.Other, other.FailureKind);
+        }
+
+        /// Each failure has the kind the dialog advises on: the item's files (missing, not
+        /// matching, unreadable metadata) damaged; no player for the platform; the install
+        /// folder not writable; a full disk; anything else.
+        [Fact]
+        public void FailuresSayWhatKindTheyAre()
+        {
+            ItemInstall.FailureKind KindOf(Action install) => Assert.Throws<ItemInstall.Failure>(install).Kind;
+
+            FakeItem();
+            File.Delete(Path.Combine(Item, "linux-x64", "player", "packages", "UnityEngine.UI.dll"));
+            var install = new ItemInstall(Item, Root, windows: false);
+            Assert.Equal(ItemInstall.FailureKind.Damaged, KindOf(() => install.Install(1, null)));
+            Assert.Contains("player/packages/UnityEngine.UI.dll is missing", Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null)).Message);
+            File.Delete(Path.Combine(Item, "oni-moono-2026.11.10.01-u60-linux-x64.SHA256SUMS"));
+            Assert.Equal(ItemInstall.FailureKind.Damaged, KindOf(() => install.Install(1, null)));
+            File.WriteAllText(Path.Combine(Item, "moono.json"), "{");
+            Assert.Equal(ItemInstall.FailureKind.Damaged, KindOf(() => install.Install(1, null)));
+            Directory.Delete(Item, true);
+
+            FakeItem();
+            var json = Path.Combine(Item, "moono.json");
+            File.WriteAllText(json, File.ReadAllText(json).Replace("\"linux-x64\": {", "\"osx-x64\": {"));
+            Assert.Equal(ItemInstall.FailureKind.NoPlayer, KindOf(() => install.Install(1, null)));
+            Directory.Delete(Item, true);
+            FakeItem();
+
+            // The install folder read-only (unless this runs as root, which writes anyway).
+            if (!OperatingSystem.IsWindows()) ReadOnlyRootIsAPermissionFailure(install);
+
+
+            Assert.Equal(ItemInstall.FailureKind.DiskFull, ItemInstall.KindOf(new IOException("Disk full", unchecked((int)0x80070070))));
+            Assert.Equal(ItemInstall.FailureKind.DiskFull, ItemInstall.KindOf(new IOException("Disk full", unchecked((int)0x80070027))));
+            Assert.Equal(ItemInstall.FailureKind.DiskFull, ItemInstall.KindOf(new IOException("No space left on device", 28)));
+            Assert.Equal(ItemInstall.FailureKind.Other, ItemInstall.KindOf(new IOException("Sharing violation", unchecked((int)0x80070020))));
+            Assert.Equal(ItemInstall.FailureKind.Other, ItemInstall.KindOf(null));
+        }
+
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        void ReadOnlyRootIsAPermissionFailure(ItemInstall install)
+        {
+            Directory.CreateDirectory(Root);
+            File.SetUnixFileMode(Root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                bool writable;
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(Root, "probe"));
+                    writable = true;
+                }
+                catch (UnauthorizedAccessException) { writable = false; }
+                if (!writable) Assert.Equal(ItemInstall.FailureKind.Permission, Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null)).Kind);
+            }
+            finally { File.SetUnixFileMode(Root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+        }
+
+        /// The test hook (ItemInstall.TestFailureVariable) fails each way without touching the
+        /// item or the install folder.
+        [Fact]
+        public void TestHookFailsEachWay()
+        {
+            FakeItem();
+            var install = new ItemInstall(Item, Root, windows: false);
+            foreach (var (name, kind) in new[]
+            {
+                ("damaged", ItemInstall.FailureKind.Damaged), ("no-player", ItemInstall.FailureKind.NoPlayer),
+                ("permission", ItemInstall.FailureKind.Permission), ("disk-full", ItemInstall.FailureKind.DiskFull), ("other", ItemInstall.FailureKind.Other),
+            })
+                Assert.Equal(kind, Assert.Throws<ItemInstall.Failure>(() => install.Install(1, null, name)).Kind);
+            Assert.False(Directory.Exists(Root));
+            Assert.Equal($"Moono 2026.11.10.01-u60 installed in {Root}", install.Install(1, null, ""));
         }
     }
 }

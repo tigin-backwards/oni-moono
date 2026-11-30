@@ -70,9 +70,14 @@ namespace MoonoLoader
         static readonly Regex version = new Regex("\"version\"\\s*:\\s*\"([A-Za-z0-9.-]{1,64})\"");
 
         /// moono.json as scripts/workshop-item.py writes it, or null with why not.
-        public static VersionInfo? ReadInfo(string versionDir, string platform, out string? problem)
+        public static VersionInfo? ReadInfo(string versionDir, string platform, out string? problem) =>
+            ReadInfo(versionDir, platform, out problem, out _);
+
+        /// ReadInfo, saying also when the file is whole but names no player for `platform`.
+        public static VersionInfo? ReadInfo(string versionDir, string platform, out string? problem, out bool noPlayer)
         {
             problem = null;
+            noPlayer = false;
             string text;
             try { text = File.ReadAllText(Path.Combine(versionDir, PlayerFiles.MarkerFile)); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -92,6 +97,7 @@ namespace MoonoLoader
             if (!block.Success || !PlainName(info.Folder) || !PlainName(info.Manifest))
             {
                 problem = $"version {info.Version} has no {platform} player";
+                noPlayer = true;
                 return null;
             }
             return info;
@@ -100,14 +106,20 @@ namespace MoonoLoader
         static bool PlainName(string name) =>
             name.Length > 0 && name != "." && name != ".." && name.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_');
 
+        /// The test hook (docs/INSTALL-MODES.md, "The loader mod"): the failure Install then
+        /// fails with, whatever the item holds.
+        public const string TestFailureVariable = "ONI_MOONO_LOADER_TEST_FAILURE";
+
         /// Installs the version when it isn't yet, the entry point, and the state Moono reads.
         /// Returns what was done, or throws Failure with why not. The game runs the loader
         /// from its copy of the item, which can be older than Steam's (only the original game
         /// refreshes it): a newer version already installed stays the current one, and a
-        /// recorded source that isn't older stays.
-        public string Install(int processId, Action<string>? makeExecutable)
+        /// recorded source that isn't older stays. `testFailure`: TestFailureVariable's value.
+        public string Install(int processId, Action<string>? makeExecutable, string? testFailure = null)
         {
-            var info = ReadInfo(VersionDir, Platform, out var problem) ?? throw new Failure(problem!);
+            if (!string.IsNullOrEmpty(testFailure)) throw TestFailure(testFailure!);
+            var info = ReadInfo(VersionDir, Platform, out var problem, out bool noPlayer)
+                ?? throw new Failure(noPlayer ? FailureKind.NoPlayer : FailureKind.Damaged, problem!);
             var playerDir = Path.Combine(Root, "player");
             var state = Path.Combine(Root, "state");
             var installed = Path.Combine(playerDir, info.Version);
@@ -128,10 +140,13 @@ namespace MoonoLoader
                     marker = File.ReadAllBytes(Path.Combine(VersionDir, PlayerFiles.MarkerFile));
                     modInfo = File.ReadAllBytes(Path.Combine(VersionDir, PlayerFiles.ModInfoFile));
                 }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new Failure($"its manifest can't be read (the download is incomplete?): {e.Message}"); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    throw new Failure(FailureKind.Damaged, $"its manifest can't be read (the download is incomplete?): {e.Message}");
+                }
                 problem = PlayerFiles.Copy(Path.Combine(VersionDir, info.Folder), manifest, info.Manifest, marker, modInfo, playerDir, info.Version,
-                    Windows ? "OniMoono.exe" : "OniMoono", processId, makeExecutable);
-                if (problem != null) throw new Failure(problem);
+                    Windows ? "OniMoono.exe" : "OniMoono", processId, makeExecutable, out var error, out bool inItem);
+                if (problem != null) throw new Failure(inItem ? FailureKind.Damaged : KindOf(error), problem);
                 done = $"Moono {info.Version} installed in {Root}";
             }
             try
@@ -141,8 +156,36 @@ namespace MoonoLoader
                 if (!KeepsSource(ReadState(Path.Combine(state, "source")), info.Version)) File.WriteAllText(Path.Combine(state, "source"), ItemRoot + "\n");
                 if (!newer) File.WriteAllText(Path.Combine(state, "current"), info.Version + "\n");
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new Failure(e.Message); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { throw new Failure(KindOf(e), e.Message); }
             return done;
+        }
+
+        /// What an error writing the install says to do: free space, permissions, or neither.
+        public static FailureKind KindOf(Exception? e)
+        {
+            if (e is UnauthorizedAccessException) return FailureKind.Permission;
+            return e is IOException && IsDiskFull(e.HResult) ? FailureKind.DiskFull : FailureKind.Other;
+        }
+
+        /// A full disk's HResult: Windows' ERROR_DISK_FULL or ERROR_HANDLE_DISK_FULL (Mono and
+        /// .NET on Windows; Mono on Linux maps ENOSPC to the latter), or .NET on Unix's ENOSPC.
+        public static bool IsDiskFull(int hresult) =>
+            hresult == unchecked((int)0x80070070) || hresult == unchecked((int)0x80070027) || hresult == 28;
+
+        /// The failure the test hook names: each as the real one comes, through the same
+        /// classification (KindOf), with a made-up detail.
+        Failure TestFailure(string name)
+        {
+            var player = Path.Combine(Root, "player");
+            return name switch
+            {
+                "damaged" => new Failure(FailureKind.Damaged, $"player/{(Windows ? "OniMoono.exe" : "OniMoono")} is missing (the download is incomplete)"),
+                "no-player" => new Failure(FailureKind.NoPlayer, $"version 2026.11.10.01 has no {Platform} player"),
+                "permission" => FromError(new UnauthorizedAccessException($"Access to the path '{player}' is denied.")),
+                "disk-full" => FromError(new IOException($"Disk full. Path {player}", unchecked((int)0x80070027))),
+                _ => FromError(new IOException($"Sharing violation on path {player}")),
+            };
+            static Failure FromError(Exception e) => new Failure(KindOf(e), e.Message);
         }
 
         /// Whether Install copies a version, the slow part (about 100 MB, every file hashed),
@@ -194,9 +237,27 @@ namespace MoonoLoader
             else PlayerFiles.InstallLinuxEntry(Root, versionDir, makeExecutable);
         }
 
+        /// Why an install failed, as the dialog advises on it.
+        public enum FailureKind
+        {
+            /// The item's files the game loaded the loader from: missing, not matching their
+            /// manifest, or unreadable.
+            Damaged,
+            /// The item's version has no player for this platform.
+            NoPlayer,
+            /// The install folder can't be written to.
+            Permission,
+            /// The disk is full.
+            DiskFull,
+            /// Anything else (an error the install did not expect).
+            Other,
+        }
+
         public sealed class Failure : Exception
         {
-            public Failure(string message) : base(message) { }
+            public readonly FailureKind Kind;
+
+            public Failure(FailureKind kind, string message) : base(message) => Kind = kind;
         }
     }
 }

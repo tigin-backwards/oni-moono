@@ -1,0 +1,57 @@
+# workshop-loader-errors.yaml's dialogs in the game's Simplified Chinese (zh_klei), its strings
+# from the made-up item's translations/zh.po and OK the game's own: the dialog before the
+# install, then each failure the test hook makes, then the install that succeeds on Try again.
+from: main-menu
+language: zh_klei
+moono_item: true
+env:
+  ONI_MOONO_LOADER_TEST_FAILURE: "damaged,no-player,permission,disk-full,other"
+expect_log:
+  - '\[MoonoLoader\] not installed \(Other\): Sharing violation on path .*'
+  - '\[MoonoLoader\] Moono 2026\.11\.10\.01 installed in .*/moono-install/versioned; launch option copied: .*'
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Header/Label": {text: "使用 Moono 游玩？"}
+  - shot: {name: normal}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "Moono 的下载不完整或已损坏。", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Header/Label": {text: "无法安装 Moono"}
+      "**/MoonoDialog/**/Help": {text: "请在 Steam 创意工坊中取消订阅 Moono，重启游戏，然后重新订阅。"}
+      "**/MoonoDialog/**/LeftButton_Prefab": {exists: false}
+  - shot: {name: damaged}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  - click: {text: "模组", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "此版本的 Moono 不含适用于你的系统的文件。", frames: 600}
+  - shot: {name: no-player}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}
+  - click: {ui: "**/ModsScreen/**/Content/Moono/**/MoonoButton"}
+  - ui_wait: {path: "**/MoonoDialog", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "Moono 无法写入其安装文件夹。", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/RightButton_Prefab/Text": {text: "重试"}
+  - shot: {name: permission}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "磁盘空间不足，无法安装 Moono。", frames: 600}
+  - shot: {name: disk-full}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/Reason", cond: text, value: "无法安装 Moono。", frames: 600}
+  - shot: {name: other}
+  - click: {ui: "**/MoonoDialog/**/RightButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog/**/RightButton_Prefab/Text", cond: text, value: "退出游戏", frames: 600}
+  - expect_ui:
+      "**/MoonoDialog/**/Step1": {text: "1. Moono 已安装，启动选项已复制。"}
+  - shot: {name: retried}
+  - click: {ui: "**/MoonoDialog/**/LeftButton_Prefab"}
+  - ui_wait: {path: "**/MoonoDialog", cond: gone, frames: 600}

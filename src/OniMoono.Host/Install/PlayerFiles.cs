@@ -91,8 +91,18 @@ namespace OniMoono.Host.Install
         /// `makeExecutable` (Linux) is given each ELF file and script, as a Workshop download need
         /// not keep their mode.
         public static string? Copy(string platformDir, byte[] manifest, string manifestName, byte[] marker, byte[] modInfo, string playerDir, string version,
-            string entryFile, int processId, Action<string>? makeExecutable)
+            string entryFile, int processId, Action<string>? makeExecutable) =>
+            Copy(platformDir, manifest, manifestName, marker, modInfo, playerDir, version, entryFile, processId, makeExecutable, out _, out _);
+
+        /// Copy, saying also where a failure came from: `inItem` when the item's own files are at
+        /// fault (the manifest, a file missing, not matching or unreadable), else the install's
+        /// side (writing the copy); `error` the I/O exception behind it, when there was one. The
+        /// loader's dialog advises by them (ItemInstall.Failure.Kind).
+        public static string? Copy(string platformDir, byte[] manifest, string manifestName, byte[] marker, byte[] modInfo, string playerDir, string version,
+            string entryFile, int processId, Action<string>? makeExecutable, out Exception? error, out bool inItem)
         {
+            error = null;
+            inItem = true;
             var lines = ParseManifest(manifest);
             if (lines == null) return $"its manifest {manifestName} is malformed";
             var player = lines.Where(l => l.Path.StartsWith("player/", StringComparison.Ordinal)).ToList();
@@ -102,6 +112,7 @@ namespace OniMoono.Host.Install
             if (!player.Any(l => l.Path == "player/" + entryFile)) return $"its manifest has no player/{entryFile}";
 
             var incoming = Path.Combine(playerDir, $"{IncomingPrefix}{version}-{processId}");
+            bool reading = false;
             try
             {
                 Directory.CreateDirectory(playerDir);
@@ -115,13 +126,19 @@ namespace OniMoono.Host.Install
                     if (!File.Exists(from)) return $"{path} is missing (the download is incomplete)";
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                     string got;
+                    reading = true;
                     using (var input = File.OpenRead(from))
-                    using (var output = File.Create(to))
-                    using (var sha = SHA256.Create())
                     {
+                        reading = false;
+                        using var output = File.Create(to);
+                        using var sha = SHA256.Create();
                         int n;
-                        while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                        while (true)
                         {
+                            reading = true;
+                            n = input.Read(buffer, 0, buffer.Length);
+                            reading = false;
+                            if (n <= 0) break;
                             sha.TransformBlock(buffer, 0, n, null, 0);
                             output.Write(buffer, 0, n);
                         }
@@ -141,6 +158,8 @@ namespace OniMoono.Host.Install
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
+                error = e;
+                inItem = reading;
                 return e.Message;
             }
             finally

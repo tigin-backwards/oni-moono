@@ -19,6 +19,15 @@ namespace MoonoLoader
     /// (InstallRun), the button disabled and saying Installing… meanwhile. Each button keeps
     /// one width for all its labels, so nothing moves between states. The text is in the
     /// game's language where Moono has a translation.
+    ///
+    /// When the install fails, the same dialog becomes an error, as the game's own error dialogs
+    /// read (a title in capitals, the message, OK): COULDN'T INSTALL MOONO, the reason, what to do
+    /// about it, the error itself in a muted line, and OK, which closes it. The launch-option
+    /// line and the steps go, as they only apply once Moono is installed. Try again is beside OK
+    /// where trying again can help (permissions, a full disk, a file in use); for a damaged
+    /// download or a version without this platform's player it can't, as the game's copy of the
+    /// item stays as it is until the game starts again. Try again that succeeds brings back the
+    /// steps, installed.
     internal static class MoonoDialog
     {
         /// The line the last Copy put on the clipboard (the e2e spec reads it).
@@ -49,89 +58,9 @@ namespace MoonoLoader
         {
             var install = CurrentInstall();
             var strings = Translation(install);
-            string T(string name) => LoaderStrings.Text(strings, name);
-
             var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
             dialog.name = "MoonoDialog";
-            dialog.SetHeader(T(LoaderStrings.Title));
-            AddText(dialog, "Intro", T(LoaderStrings.Intro));
-            var step1 = AddText(dialog, "Step1", "1. " + T(installed ? LoaderStrings.Installed : LoaderStrings.StepCopy));
-            dialog.AddSpacer(4f);
-            var copyLine = AddLine(dialog, LoaderStrings.Shorten(install.LaunchOption, ShownLength), T(LoaderStrings.CopyLine), T(LoaderStrings.Copied));
-            void CopyNow()
-            {
-                SetClipboard(install.LaunchOption);
-                LastCopied = install.LaunchOption;
-                copyLine?.ShowCopied(CopiedSeconds);
-            }
-            if (copyLine != null) copyLine.Button.onClick += () =>
-            {
-                CopyNow();
-                global::Debug.Log("[MoonoLoader] launch option copied again: " + install.LaunchOption);
-            };
-            dialog.AddSpacer(8f);
-            AddText(dialog, "Step2", "2. " + T(LoaderStrings.StepPaste));
-            dialog.AddSpacer(8f);
-            AddText(dialog, "Step3", "3. " + T(LoaderStrings.StepRestart));
-            var hint = AddText(dialog, "Hint", T(LoaderStrings.DisableHint));
-            hint.color = new Color(hint.color.r, hint.color.g, hint.color.b, 0.55f);
-            hint.fontSize *= 0.85f;
-
-            dialog.AddOption(false, out var notNow, out var notNowLabel);
-            notNowLabel.text = T(LoaderStrings.NotNow);
-            notNow.onClick += dialog.Deactivate;
-            dialog.AddOption(true, out var main, out var mainLabel);
-            FixWidth(main, mainLabel, T(LoaderStrings.Copy), T(LoaderStrings.Installing), T(LoaderStrings.CloseGame));
-            mainLabel.text = T(installed ? LoaderStrings.CloseGame : LoaderStrings.Copy);
-            void Finish(InstallRun run)
-            {
-                if (run.Failure is { } failure)
-                {
-                    main.isInteractable = true;
-                    mainLabel.text = T(LoaderStrings.Copy);
-                    step1.text = "1. " + string.Format(T(LoaderStrings.Failed), failure);
-                    global::Debug.LogWarning("[MoonoLoader] not installed: " + failure);
-                    return;
-                }
-                CopyNow();
-                installed = true;
-                main.isInteractable = true;
-                mainLabel.text = T(LoaderStrings.CloseGame);
-                step1.text = "1. " + T(LoaderStrings.Installed);
-                global::Debug.Log($"[MoonoLoader] {run.Done}; launch option copied: {install.LaunchOption}");
-            }
-            // Until the copy ends: no second click, the button says so, and the dialog's own
-            // Update shows the outcome on the main thread.
-            void Wait(InstallRun run)
-            {
-                main.isInteractable = false;
-                mainLabel.text = T(LoaderStrings.Installing);
-                var watch = dialog.gameObject.GetComponent<InstallWatch>();
-                if (watch == null) watch = dialog.gameObject.AddComponent<InstallWatch>();
-                watch.Watch(run, () => Finish(run));
-            }
-            main.onClick += () =>
-            {
-                if (!main.isInteractable) return;
-                if (installed)
-                {
-                    global::Debug.Log("[MoonoLoader] closing the game to play with Moono");
-                    App.Quit();
-                    return;
-                }
-                int pid = Process.GetCurrentProcess().Id;
-                var run = running = InstallRun.Join(running, install.NeedsCopy,
-                    () => install.Install(pid, Loader.OnWindows ? null : (Action<string>)Loader.MakeExecutable));
-                if (run.Finished)
-                {
-                    Finish(run);
-                    return;
-                }
-                global::Debug.Log("[MoonoLoader] installing Moono off the main thread");
-                Wait(run);
-            };
-            // Shown again while an install it started still runs: it waits for that one.
-            if (!installed && running != null && !running.Finished) Wait(running);
+            new Contents(dialog, install, name => LoaderStrings.Text(strings, name)).Ask();
             // As little room above the buttons as below the title: the button row's own top
             // padding goes.
             if (Traverse.Create(dialog).Field("rightButtonPanel").GetValue() is GameObject panel
@@ -140,6 +69,211 @@ namespace MoonoLoader
             // Escape closes it too.
             Traverse.Create(dialog).Field("escapeCloses").SetValue(true);
             global::Debug.Log("[MoonoLoader] asked whether to play with Moono");
+        }
+
+        /// What one dialog shows: the steps (Ask) or a failed install (Failed), each built in
+        /// place of the other's text and buttons.
+        sealed class Contents
+        {
+            readonly InfoDialogScreen dialog;
+            readonly ItemInstall install;
+            readonly Func<string, string> T;
+            /// What the dialog's content and button panels hold before anything is added (the
+            /// prefab's own templates, if any), which Clear leaves alone.
+            readonly HashSet<GameObject> own = new HashSet<GameObject>();
+            static readonly string[] holders = { "contentContainer", "leftButtonPanel", "rightButtonPanel" };
+
+            public Contents(InfoDialogScreen dialog, ItemInstall install, Func<string, string> text)
+            {
+                this.dialog = dialog;
+                this.install = install;
+                T = text;
+                foreach (var child in Added()) own.Add(child);
+            }
+
+            IEnumerable<GameObject> Added()
+            {
+                var found = new List<GameObject>();
+                foreach (var field in holders)
+                    if (Traverse.Create(dialog).Field(field).GetValue() is GameObject holder)
+                        foreach (Transform child in holder.transform)
+                            if (!own.Contains(child.gameObject)) found.Add(child.gameObject);
+                return found;
+            }
+
+            /// The text and buttons added go, for the other state's. Taken out of the layout at
+            /// once, destroyed at the frame's end (a button's own click may be running).
+            void Clear()
+            {
+                foreach (var child in Added())
+                {
+                    child.SetActive(false);
+                    UnityEngine.Object.Destroy(child);
+                }
+            }
+
+            void CopyNow(CopyLine? copyLine)
+            {
+                SetClipboard(install.LaunchOption);
+                LastCopied = install.LaunchOption;
+                copyLine?.ShowCopied(CopiedSeconds);
+            }
+
+            /// The steps, with Not now and the main button (Install & copy launch option, or
+            /// Close game once installed). `copy`: the line goes on the clipboard at once (Try
+            /// again's install succeeded).
+            public void Ask(bool copy = false)
+            {
+                Clear();
+                dialog.SetHeader(T(LoaderStrings.Title));
+                AddText(dialog, "Intro", T(LoaderStrings.Intro));
+                var step1 = AddText(dialog, "Step1", "1. " + T(installed ? LoaderStrings.Installed : LoaderStrings.StepCopy));
+                dialog.AddSpacer(4f);
+                var copyLine = AddLine(dialog, LoaderStrings.Shorten(install.LaunchOption, ShownLength), T(LoaderStrings.CopyLine), T(LoaderStrings.Copied));
+                if (copyLine != null) copyLine.Button.onClick += () =>
+                {
+                    CopyNow(copyLine);
+                    global::Debug.Log("[MoonoLoader] launch option copied again: " + install.LaunchOption);
+                };
+                dialog.AddSpacer(8f);
+                AddText(dialog, "Step2", "2. " + T(LoaderStrings.StepPaste));
+                dialog.AddSpacer(8f);
+                AddText(dialog, "Step3", "3. " + T(LoaderStrings.StepRestart));
+                Muted(AddText(dialog, "Hint", T(LoaderStrings.DisableHint)));
+
+                dialog.AddOption(false, out var notNow, out var notNowLabel);
+                notNowLabel.text = T(LoaderStrings.NotNow);
+                notNow.onClick += dialog.Deactivate;
+                dialog.AddOption(true, out var main, out var mainLabel);
+                FixWidth(main, mainLabel, T(LoaderStrings.Copy), T(LoaderStrings.Installing), T(LoaderStrings.CloseGame));
+                mainLabel.text = T(installed ? LoaderStrings.CloseGame : LoaderStrings.Copy);
+                main.onClick += () =>
+                {
+                    if (!main.isInteractable) return;
+                    if (installed)
+                    {
+                        global::Debug.Log("[MoonoLoader] closing the game to play with Moono");
+                        App.Quit();
+                        return;
+                    }
+                    Start(main, mainLabel, run =>
+                    {
+                        CopyNow(copyLine);
+                        main.isInteractable = true;
+                        mainLabel.text = T(LoaderStrings.CloseGame);
+                        step1.text = "1. " + T(LoaderStrings.Installed);
+                    });
+                };
+                // Shown again while an install it started still runs: it waits for that one.
+                if (!installed && running != null && !running.Finished) Wait(running, main, mainLabel, run =>
+                {
+                    CopyNow(copyLine);
+                    main.isInteractable = true;
+                    mainLabel.text = T(LoaderStrings.CloseGame);
+                    step1.text = "1. " + T(LoaderStrings.Installed);
+                });
+                if (copy) CopyNow(copyLine);
+            }
+
+            /// Starts the install (or joins the one running) from `button`; `succeeded` updates
+            /// the dialog when it succeeds, a failure turns it into the error.
+            void Start(KButton button, LocText label, Action<InstallRun> succeeded)
+            {
+                int pid = Process.GetCurrentProcess().Id;
+                var test = NextTestFailure();
+                var run = running = InstallRun.Join(running, install.NeedsCopy,
+                    () => install.Install(pid, Loader.OnWindows ? null : (Action<string>)Loader.MakeExecutable, test));
+                if (run.Finished)
+                {
+                    Finish(run, succeeded);
+                    return;
+                }
+                global::Debug.Log("[MoonoLoader] installing Moono off the main thread");
+                Wait(run, button, label, succeeded);
+            }
+
+            /// Until the copy ends: no second click, the button says so, and the dialog's own
+            /// Update shows the outcome on the main thread.
+            void Wait(InstallRun run, KButton button, LocText label, Action<InstallRun> succeeded)
+            {
+                button.isInteractable = false;
+                label.text = T(LoaderStrings.Installing);
+                var watch = dialog.gameObject.GetComponent<InstallWatch>();
+                if (watch == null) watch = dialog.gameObject.AddComponent<InstallWatch>();
+                watch.Watch(run, () => Finish(run, succeeded));
+            }
+
+            void Finish(InstallRun run, Action<InstallRun> succeeded)
+            {
+                if (run.Failure is { } failure)
+                {
+                    global::Debug.LogWarning($"[MoonoLoader] not installed ({run.FailureKind}): {failure}");
+                    Failed(run.FailureKind, failure);
+                    return;
+                }
+                installed = true;
+                succeeded(run);
+                global::Debug.Log($"[MoonoLoader] {run.Done}; launch option copied: {install.LaunchOption}");
+            }
+
+            /// The error: its title, the reason, what to do (none for a version without this
+            /// platform's files: nothing the player does fixes it), the error itself muted, and OK
+            /// (with Try again where it can help).
+            void Failed(ItemInstall.FailureKind kind, string detail)
+            {
+                Clear();
+                dialog.SetHeader(T(LoaderStrings.ErrorTitle));
+                string folder = "<noparse>" + install.Root + "</noparse>";
+                (string reason, string? help, bool retry) = kind switch
+                {
+                    ItemInstall.FailureKind.Damaged => (T(LoaderStrings.Damaged), T(LoaderStrings.DamagedHelp), false),
+                    ItemInstall.FailureKind.NoPlayer => (T(LoaderStrings.NoPlayer), null, false),
+                    ItemInstall.FailureKind.Permission => (T(LoaderStrings.Permission), string.Format(T(LoaderStrings.PermissionHelp), folder), true),
+                    ItemInstall.FailureKind.DiskFull => (T(LoaderStrings.DiskFull), string.Format(T(LoaderStrings.DiskFullHelp), folder), true),
+                    _ => (T(LoaderStrings.Other), T(LoaderStrings.OtherHelp), true),
+                };
+                AddText(dialog, "Reason", reason);
+                if (help != null)
+                {
+                    dialog.AddSpacer(8f);
+                    AddText(dialog, "Help", help);
+                }
+                dialog.AddSpacer(4f);
+                Muted(AddText(dialog, "Details", string.Format(T(LoaderStrings.Details), "<noparse>" + detail + "</noparse>")));
+
+                // OK closes it, as in the game's own error dialogs: on the right alone, or on the
+                // left with Try again the main button.
+                dialog.AddOption(!retry, out var ok, out var okLabel);
+                okLabel.text = global::STRINGS.UI.CONFIRMDIALOG.OK.text;
+                ok.onClick += dialog.Deactivate;
+                if (!retry) return;
+                dialog.AddOption(true, out var again, out var againLabel);
+                FixWidth(again, againLabel, T(LoaderStrings.TryAgain), T(LoaderStrings.Installing));
+                againLabel.text = T(LoaderStrings.TryAgain);
+                again.onClick += () =>
+                {
+                    if (!again.isInteractable) return;
+                    global::Debug.Log("[MoonoLoader] trying the install again");
+                    Start(again, againLabel, run => Ask(copy: true));
+                };
+            }
+        }
+
+        /// The test hook's failures (ItemInstall.TestFailureVariable, comma-separated), one per
+        /// install started, in turn; none once they are used up.
+        static int testInstalls;
+
+        static string? NextTestFailure()
+        {
+            var names = Environment.GetEnvironmentVariable(ItemInstall.TestFailureVariable)?.Split(',');
+            return names != null && testInstalls < names.Length ? names[testInstalls++].Trim() : null;
+        }
+
+        /// The dialog's muted style: the hint's and the error's details.
+        static void Muted(LocText text)
+        {
+            text.color = new Color(text.color.r, text.color.g, text.color.b, 0.55f);
+            text.fontSize *= 0.85f;
         }
 
         /// One width for a button whatever its label says: its widest label's, plus the

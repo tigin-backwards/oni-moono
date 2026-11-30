@@ -3439,6 +3439,8 @@ class Player:
             if self.moono_item:
                 # E2E_MOONO_INSTALL_ROOT: elsewhere, for a screenshot with a short path in its line.
                 env['ONI_MOONO_INSTALL_ROOT'] = os.environ.get('E2E_MOONO_INSTALL_ROOT') or os.path.join(self.profile, 'moono-install', 'versioned')
+                # The loader's test hooks from the spec's `env` (the rest of it is ours only).
+                env.update({k: v for k, v in self.extra_env.items() if k.startswith('ONI_MOONO_LOADER_')})
         # `blocked_plugins`, `stray_plugins`: each player runs a copy of its install with those
         # plugins unreadable and those files added. The copy is the lane's (both players of a run
         # use it in turn), at the same path for both, so the plugin's path in a load error is the

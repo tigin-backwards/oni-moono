@@ -894,10 +894,6 @@ msgctxt "STRINGS.MOONO.LOADER.INSTALLED"
 msgid "Moono installed. Launch option copied."
 msgstr "Moono가 설치되었습니다. 시작 옵션이 복사되었습니다."
 
-msgctxt "STRINGS.MOONO.LOADER.FAILED"
-msgid "Moono could not be installed: {0}"
-msgstr "Moono를 설치할 수 없습니다: {0}"
-
 msgctxt "STRINGS.MOONO.LOADER.COPY_LINE"
 msgid "Copy"
 msgstr "복사"
@@ -913,6 +909,54 @@ msgstr "Moono로 플레이"
 msgctxt "STRINGS.MOONO.LOADER.MODS_TIP"
 msgid "Install Moono and copy the launch option for Steam"
 msgstr "Moono를 설치하고 Steam용 시작 옵션을 복사합니다"
+
+msgctxt "STRINGS.MOONO.LOADER.ERROR_TITLE"
+msgid "COULDN'T INSTALL MOONO"
+msgstr "Moono를 설치할 수 없음"
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED"
+msgid "Moono's download is incomplete or damaged."
+msgstr "Moono 다운로드가 완료되지 않았거나 손상되었습니다."
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
+msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
+msgstr "Steam 창작마당에서 Moono 구독을 취소하고 게임을 다시 시작한 뒤 다시 구독하세요."
+
+msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
+msgid "This version of Moono has no files for your system."
+msgstr "이 버전의 Moono에는 사용 중인 시스템용 파일이 없습니다."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono가 설치 폴더에 쓸 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION_HELP"
+msgid "Check that you can write to {0}, then try again."
+msgstr "{0}에 쓸 수 있는지 확인한 뒤 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL"
+msgid "There isn't enough disk space to install Moono."
+msgstr "Moono를 설치할 디스크 공간이 부족합니다."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL_HELP"
+msgid "Free up space on the drive that holds {0}, then try again."
+msgstr "{0}이(가) 있는 드라이브의 공간을 확보한 뒤 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER"
+msgid "Moono could not be installed."
+msgstr "Moono를 설치할 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER_HELP"
+msgid "Close other copies of the game and Moono, then try again."
+msgstr "실행 중인 다른 게임이나 Moono를 닫은 뒤 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LOADER.DETAILS"
+msgid "Details: {0}"
+msgstr "자세한 내용: {0}"
+
+msgctxt "STRINGS.MOONO.LOADER.TRY_AGAIN"
+msgid "Try again"
+msgstr "다시 시도"
 
 msgctxt "STRINGS.MOONO.START.GAME_IS_OTHER"
 msgid "Your game is the {1} update of Oxygen Not Included, and this Moono build is for {2}, the current update.\n\nTo use this build, switch the game to {2}: in Steam, right-click Oxygen Not Included → Properties → Betas, and choose None.\n\nOr get Moono for {1}:\n{0}\n\nTo play now without Moono, clear the game's launch options in Steam."

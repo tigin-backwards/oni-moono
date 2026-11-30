@@ -1115,11 +1115,6 @@ msgctxt "STRINGS.MOONO.LOADER.INSTALLED"
 msgid "Moono installed. Launch option copied."
 msgstr ""
 
-#. Step 1's text when the install fails; {0}: why (in English)
-msgctxt "STRINGS.MOONO.LOADER.FAILED"
-msgid "Moono could not be installed: {0}"
-msgstr ""
-
 #. The small button beside the launch-option line: it copies the line again
 msgctxt "STRINGS.MOONO.LOADER.COPY_LINE"
 msgid "Copy"
@@ -1138,6 +1133,66 @@ msgstr ""
 #. That button's tooltip
 msgctxt "STRINGS.MOONO.LOADER.MODS_TIP"
 msgid "Install Moono and copy the launch option for Steam"
+msgstr ""
+
+#. The dialog's title when the install failed (in capitals, as the game's dialog titles)
+msgctxt "STRINGS.MOONO.LOADER.ERROR_TITLE"
+msgid "COULDN'T INSTALL MOONO"
+msgstr ""
+
+#. The failed install's reason: files of the Workshop item are missing or don't match
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED"
+msgid "Moono's download is incomplete or damaged."
+msgstr ""
+
+#. What to do about it, under the reason
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
+msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
+msgstr ""
+
+#. The failed install's reason: the Workshop item lacks this platform's (Windows or Linux) files
+msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
+msgid "This version of Moono has no files for your system."
+msgstr ""
+
+#. The failed install's reason: permission denied
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr ""
+
+#. What to do about it; {0}: the folder
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION_HELP"
+msgid "Check that you can write to {0}, then try again."
+msgstr ""
+
+#. The failed install's reason: the disk is full
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL"
+msgid "There isn't enough disk space to install Moono."
+msgstr ""
+
+#. What to do about it; {0}: the install folder
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL_HELP"
+msgid "Free up space on the drive that holds {0}, then try again."
+msgstr ""
+
+#. The failed install's reason when it is none of the others
+msgctxt "STRINGS.MOONO.LOADER.OTHER"
+msgid "Moono could not be installed."
+msgstr ""
+
+#. What to do about it (a file Moono writes may be in use)
+msgctxt "STRINGS.MOONO.LOADER.OTHER_HELP"
+msgid "Close other copies of the game and Moono, then try again."
+msgstr ""
+
+#. A small line under the advice; {0}: the error, in English
+msgctxt "STRINGS.MOONO.LOADER.DETAILS"
+msgid "Details: {0}"
+msgstr ""
+
+#. The failed install's main button: it runs the install again
+msgctxt "STRINGS.MOONO.LOADER.TRY_AGAIN"
+msgid "Try again"
 msgstr ""
 
 #. Message box before the game starts: this build is for the current game update, the game is another one it knows (an older update kept as a Steam beta); {0}: the download page of Moono for the game's update, {1}: the game's update (U59), {2}: this build's (U60). None is the choice in Steam's Betas list

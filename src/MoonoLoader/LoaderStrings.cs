@@ -15,9 +15,12 @@ namespace MoonoLoader
         public const string Prefix = "STRINGS.MOONO.LOADER.";
 
         public const string Title = "TITLE", Intro = "INTRO", StepCopy = "STEP_COPY", StepPaste = "STEP_PASTE", StepRestart = "STEP_RESTART",
-            DisableHint = "DISABLE_HINT", NotNow = "NOT_NOW", Copy = "COPY", Installing = "INSTALLING", Copied = "COPIED", Installed = "INSTALLED", Failed = "FAILED",
+            DisableHint = "DISABLE_HINT", NotNow = "NOT_NOW", Copy = "COPY", Installing = "INSTALLING", Copied = "COPIED", Installed = "INSTALLED",
             CopyLine = "COPY_LINE", CloseGame = "CLOSE_GAME",
-            ModsButton = "MODS_BUTTON", ModsTip = "MODS_TIP";
+            ModsButton = "MODS_BUTTON", ModsTip = "MODS_TIP",
+            ErrorTitle = "ERROR_TITLE", Damaged = "DAMAGED", DamagedHelp = "DAMAGED_HELP", NoPlayer = "NO_PLAYER",
+            Permission = "PERMISSION", PermissionHelp = "PERMISSION_HELP", DiskFull = "DISK_FULL", DiskFullHelp = "DISK_FULL_HELP",
+            Other = "OTHER", OtherHelp = "OTHER_HELP", Details = "DETAILS", TryAgain = "TRY_AGAIN";
 
         /// Each string's name (the key's last part), English and where it shows.
         public static readonly (string Name, string English, string Note)[] All =
@@ -33,11 +36,22 @@ namespace MoonoLoader
             (Installing, "Installing…", "The main button's text while it installs Moono (a few seconds the first time)"),
             (Copied, "Copied ✓", "The small Copy button's text for a moment after it (or the main button) copied the line"),
             (Installed, "Moono installed. Launch option copied.", "Step 1's text once the button installed Moono and copied the line"),
-            (Failed, "Moono could not be installed: {0}", "Step 1's text when the install fails; {0}: why (in English)"),
             (CopyLine, "Copy", "The small button beside the launch-option line: it copies the line again"),
             (CloseGame, "Close game", "The main button's text once it installed Moono and copied the line: it quits the game"),
             (ModsButton, "Play with Moono", "The button on the item's row in the Mods screen that shows the dialog"),
             (ModsTip, "Install Moono and copy the launch option for Steam", "That button's tooltip"),
+            (ErrorTitle, "COULDN'T INSTALL MOONO", "The dialog's title when the install failed (in capitals, as the game's dialog titles)"),
+            (Damaged, "Moono's download is incomplete or damaged.", "The failed install's reason: files of the Workshop item are missing or don't match"),
+            (DamagedHelp, "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again.", "What to do about it, under the reason"),
+            (NoPlayer, "This version of Moono has no files for your system.", "The failed install's reason: the Workshop item lacks this platform's (Windows or Linux) files"),
+            (Permission, "Moono can't write to its install folder.", "The failed install's reason: permission denied"),
+            (PermissionHelp, "Check that you can write to {0}, then try again.", "What to do about it; {0}: the folder"),
+            (DiskFull, "There isn't enough disk space to install Moono.", "The failed install's reason: the disk is full"),
+            (DiskFullHelp, "Free up space on the drive that holds {0}, then try again.", "What to do about it; {0}: the install folder"),
+            (Other, "Moono could not be installed.", "The failed install's reason when it is none of the others"),
+            (OtherHelp, "Close other copies of the game and Moono, then try again.", "What to do about it (a file Moono writes may be in use)"),
+            (Details, "Details: {0}", "A small line under the advice; {0}: the error, in English"),
+            (TryAgain, "Try again", "The failed install's main button: it runs the install again"),
         };
 
         /// The text of the string `name`: `translated` (key → text, as the game's
