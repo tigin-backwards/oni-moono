@@ -66,8 +66,15 @@ namespace OniMoono.GameTweaks
         static bool[] stale = new bool[4096];
         static int nextWatch;
         /// Rows by the game's entry list; weak, as each colony's manager has lists of its own.
-        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<AnimEventManager.EventPlayerData>, Row[]> mirrors =
-            new System.Runtime.CompilerServices.ConditionalWeakTable<List<AnimEventManager.EventPlayerData>, Row[]>();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<AnimEventManager.EventPlayerData>, Mirror> mirrors =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<List<AnimEventManager.EventPlayerData>, Mirror>();
+
+        /// One entry list's rows, and how many of them the last update filled.
+        sealed class Mirror
+        {
+            public Row[] Rows;
+            public int Used;
+        }
         static long checks, wrong, addedDuringLoop;
 
         /// A controller's inputs to the loop, as last read.
@@ -192,7 +199,8 @@ namespace OniMoono.GameTweaks
                 if (state != State.On) return true;
             }
             if (dt <= 0f) return false;
-            mirrors.TryGetValue(event_data, out var rows);
+            var mirror = mirrors.GetValue(event_data, static _ => new Mirror());
+            var rows = mirror.Rows;
             var finished = __instance.finishedCalls;
             int i = 0, startCount = event_data.Count;
             // The count is read on every pass, as the game's loop does: an event can start an
@@ -200,7 +208,7 @@ namespace OniMoono.GameTweaks
             // in this same update.
             for (; i < event_data.Count; i++)
             {
-                if (rows == null || rows.Length <= i) rows = Grow(event_data, rows);
+                if (rows == null || rows.Length <= i) rows = mirror.Rows = Grow(event_data, rows);
                 var data = event_data[i];
                 ref var row = ref rows[i];
                 if (!ReferenceEquals(row.Controller, data.controller) || stale[row.Watch]) Refresh(ref row, data.controller);
@@ -228,6 +236,15 @@ namespace OniMoono.GameTweaks
                     finished.Add(data.controller);
                 }
             }
+            // The rows past the entries: the game's list shrinks as animations stop (KCompactedVector
+            // moves its last entry into the freed place), and a row left there would keep its
+            // controller, and through it the colony it was in, alive after the game let go of it:
+            // after a load, every object of the colony before it (#146). They are cleared up to the
+            // last update's count, so this costs nothing while the list does not shrink.
+            if (rows != null)
+                for (int j = event_data.Count; j < mirror.Used; j++)
+                    rows[j] = default;
+            mirror.Used = Math.Min(event_data.Count, rows?.Length ?? 0);
             if (verify)
             {
                 // Entries started by an event during this update, visited in it as the game does.
@@ -240,7 +257,6 @@ namespace OniMoono.GameTweaks
         {
             var grown = new Row[Math.Max(event_data.Count, Math.Max(16, (rows?.Length ?? 0) * 2))];
             if (rows != null) Array.Copy(rows, grown, rows.Length);
-            mirrors.AddOrUpdate(event_data, grown);
             return grown;
         }
 
