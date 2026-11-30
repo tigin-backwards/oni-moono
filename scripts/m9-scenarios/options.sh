@@ -1,5 +1,5 @@
 # The options screens: Graphics (the color mode and resolution dropdowns opened and closed by the
-# blocker, the UI scale slider dragged to 131%, which re-scales the whole UI), back to Options,
+# blocker, the UI scale slider dragged to 135%, which re-scales the whole UI), back to Options,
 # then Audio (a volume slider clicked on its track, another dragged by its handle, a checkbox).
 FRAMES=1620
 DUMPS="700 800 980 1150 1300 1450 1600"
@@ -11,3 +11,5 @@ ARGS=(--input 420:click:891,531 --input 520:click:511,262
       --input 1470:click:450,267
       --input 1500:press:725,218 --input 1510:move:680,218 --input 1520:move:600,218 --input 1530:release:600,218
       --input 1550:click:251,504)
+# The news tiles, at 100% and then at the 135% the slider leaves.
+MASKS=("700,800,980:$MENU_TILES" "1150,1300,1450,1600:18,26,352,742")

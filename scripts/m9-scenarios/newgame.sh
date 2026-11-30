@@ -13,3 +13,4 @@ ARGS=(--input 420:click:891,198 --input 640:click:428,360 --input 820:click:428,
       --input 1370:click:686,388 --input 1390:click:483,293
       --input 1460:click:857,232 --input 1480:click:812,742
       --input 3920:click:848,699)
+MASKS=("620,800,1150,1250,1350,1450:$MENU_TILES")

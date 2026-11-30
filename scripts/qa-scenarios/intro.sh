@@ -6,3 +6,4 @@ FRAMES=900
 DUMPS="300 450 600 880"
 MOVING="300 450 600" # each a different moment of the video (its timing follows its audio clock)
 ARGS=(--input 800:click:948,75)
+MASKS=("880:$MENU_TILES_DLC")

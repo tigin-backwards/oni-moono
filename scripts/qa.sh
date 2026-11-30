@@ -174,6 +174,14 @@ stage_unit()
 SCENARIOS=(menu options newgame colony colony-glcore codex management research naming overlays saveload resize burst intro)
 [ -n "${QA_SCENARIOS:-}" ] && read -ra SCENARIOS <<< "$QA_SCENARIOS"
 
+# The main menu's news tiles (Klei's MOTD, fetched live: they change from day to day), in
+# capture pixels at the scenarios' 1024x768 (and 800x600, where they keep their place), UI scale
+# 100%: the base game's menu (a column on the left) and the Spaced Out menu's (a row at the
+# bottom right). Scenarios mask them with MASKS.
+# shellcheck disable=SC2034  # read by the scenario files run_scenario sources
+MENU_TILES="12,18,262,566"
+# shellcheck disable=SC2034
+MENU_TILES_DLC="220,560,786,190"
 run_scenario() # NAME
 {
     local name=$1 out="$run/dogfood/$1" file
@@ -188,8 +196,11 @@ run_scenario() # NAME
     # ENV: NAME=VALUE settings for the player. REFERENCE: another scenario whose references this
     # one is compared with (a variant of it; never blessed). VULKAN=1: skipped when the player
     # cannot start Vulkan.
+    # MASKS: "FRAMES:X,Y,W,H" rectangles (capture pixels, top left origin) left out of the
+    # comparison of those captures (FRAMES: a comma list, or * for all): content that changes
+    # without a change of ours, as the main menu's news tiles (MENU_TILES).
     SAVE=""; FRAMES=0; DUMPS=""; ARGS=(); TOLERANCE=0.03; DLC=0; KEPT_MAX=1; REQUIRE=(); MOVING=""
-    ENV=(); REFERENCE=""; VULKAN=0
+    ENV=(); REFERENCE=""; VULKAN=0; MASKS=()
     DUMP_MATCH=(); DUMP_ABSENT=()
     # shellcheck source=/dev/null  # a scenario file (scripts/qa-scenarios, scripts/m9-scenarios)
     source "$file"
@@ -253,7 +264,11 @@ run_scenario() # NAME
     for f in $DUMPS; do
         case " $MOVING " in *" $f "*) continue ;; esac
         if [ ! -f "$out/f$f.png" ]; then bad="$bad f$f(missing)"; continue; fi
-        local r; r=$(python3 "$tools" image "$rdir/f$f.png" "$out/f$f.png" "$out/f$f-diff.png" | cut -d' ' -f1)
+        local masks=() m
+        for m in "${MASKS[@]}"; do
+            case ",${m%%:*}," in ",*,"|*",$f,"*) masks+=(--mask "${m#*:}") ;; esac
+        done
+        local r; r=$(python3 "$tools" image "$rdir/f$f.png" "$out/f$f.png" "$out/f$f-diff.png" "${masks[@]}" | cut -d' ' -f1)
         [ -n "$r" ] || r=1.0000 # an unreadable capture or reference is a difference
         awk -v r="$r" -v t="$TOLERANCE" 'BEGIN { exit !(r > t) }' && bad="$bad f$f($r)"
         awk -v r="$r" -v w="$worst" 'BEGIN { exit !(r > w) }' && worst=$r

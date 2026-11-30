@@ -4,3 +4,4 @@
 FRAMES=900
 DUMPS="560 760 880"
 ARGS=(--input 420:burst:891,531,2 --input 620:burst:511,262,2 --input 800:click:150,700)
+MASKS=("*:$MENU_TILES")
