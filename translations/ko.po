@@ -134,6 +134,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_TIP"
 msgid "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which."
 msgstr "일부 모드가 Moono의 조정과 같은 코드를 패치합니다. Moono Tweaks를 열어 어떤 모드인지 확인하세요."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_TITLE"
+msgid "COULDN'T LOAD THE SAVE"
+msgstr "저장 파일을 불러올 수 없음"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MISSING"
+msgid "It uses things from mods that aren't enabled:"
+msgstr "활성화되지 않은 모드의 항목을 사용합니다:"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_UNNAMED"
+msgid "It may use things from mods that aren't enabled."
+msgstr "활성화되지 않은 모드의 항목을 사용하고 있을 수 있습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
+msgid "and {0} more"
+msgstr "외 {0}개"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "일반"

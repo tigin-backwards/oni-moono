@@ -165,6 +165,26 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_TIP"
 msgid "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which."
 msgstr ""
 
+#. The title of the dialog on the main menu after a save failed to load
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_TITLE"
+msgid "COULDN'T LOAD THE SAVE"
+msgstr ""
+
+#. That dialog's text, above the list of what the save uses (one ID a line)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MISSING"
+msgid "It uses things from mods that aren't enabled:"
+msgstr ""
+
+#. That dialog's text when the game logged no names
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_UNNAMED"
+msgid "It may use things from mods that aren't enabled."
+msgstr ""
+
+#. That dialog's last line when the list is cut; {0}: how many more
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
+msgid "and {0} more"
+msgstr ""
+
 #. Section heading (shown in capitals)
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"

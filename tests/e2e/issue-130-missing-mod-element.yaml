@@ -2,20 +2,30 @@
 # the mod's elements has no element then, and with germs on it PrimaryElement.OnDeserialized
 # reaches DiseaseContainers.Add, which reads the element and throws. SaveManager.Load logs
 # "Error deserializing prefabs" and rethrows; SaveLoader shuts the sim down and asks App for the
-# frontend scene, and KCrashReporter opens its error dialog. The objects loaded so far spawn in
-# the same frame (the loaded starmap inventories find the ones the cluster made first and destroy
-# themselves), and App.LateUpdate calls Game.StopBE, which reads each SaveLoadRoot's gameObject,
-# before it loads the frontend. In the original the inventories are still there then: the
-# frontend loads, the error dialog goes with the game scene, and its OnDestroy quits the game
-# with exit code 1 (terminateOnError). Ours used to have destroyed them already (ARCHITECTURE
-# D67): StopBE threw every frame, the frontend never loaded, and the game scene ran on over the
-# freed sim grid (an algae chunk's DissolvingAlgae.Update read it; on the reporter's machine an
-# AccessViolationException ended the process).
+# frontend scene. The objects loaded so far spawn in the same frame (the loaded starmap
+# inventories find the ones the cluster made first and destroy themselves), and App.LateUpdate
+# calls Game.StopBE, which reads each SaveLoadRoot's gameObject, before it loads the frontend.
+# Ours used to have destroyed them already (ARCHITECTURE D67): StopBE threw every frame, the
+# frontend never loaded, and the game scene ran on over the freed sim grid.
 #
+# In the original, KCrashReporter opens its error screen in the game scene, the frontend's load
+# destroys it, and its OnDestroy quits the game with exit code 1 (terminateOnError). Ours stays
+# on the main menu (failed-load-dialog, #150, docs/tweaks/failed-load-dialog.md): the error
+# screen is never made (KCrashReporter.ShowDialog is never called), and the main menu shows the
+# game's confirm dialog. The drop-off's element is the only thing missing and the log does not
+# name it, so the dialog says the save may use things from mods that aren't enabled. OK closes
+# it, and another colony (prehistoric1) then loads and plays, its state machines running. The
+# Load screen lists prehistoric1 first here (the runner copies it last): the expect_ui after each
+# colony's click checks which one opened.
+#
+# Ours only: scripts/e2e.py --player ours tests/e2e/issue-130-missing-mod-element.yaml.
 # issue-130-modded (issue-130-modded-save.yaml) is opened from the main menu's Load screen with
 # no mods but OniMcp and E2eDriver.
 from: main-menu
-extra_saves: [issue-130-modded]
+extra_saves: [issue-130-modded, prehistoric1]
+allowed_signatures: ['.*']
+setup:
+  - driver: {count: {methods: ["KCrashReporter:ShowDialog"]}}
 steps:
   - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
   - click: {ui: "**/VideoScreen/CloseButton"}
@@ -23,7 +33,44 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - click: {text: "LOAD GAME", under: "**/MainMenuButtons"}
   - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable, frames: 3000}
-  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton"}
+  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", index: 1}
   - ui_wait: {path: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton", cond: stable, frames: 3000}
+  - expect_ui:
+      "**/LoadScreen/Panel/ColonyView/**": {any_text: "~issue-130-modded"}
   - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
-  - expect_exit: {seconds: 90, code: 1}
+  - ui_wait: {path: "**/MoonoLoadFailedDialog/**/OKButton", cond: stable, frames: 3000}
+  - expect_ui:
+      "**/MoonoLoadFailedDialog/**": {any_text: "COULDN'T LOAD THE SAVE"}
+  - expect_ui:
+      "**/MoonoLoadFailedDialog/**": {any_text: "It may use things from mods that aren't enabled."}
+  - expect_ui:
+      "**/ErrorCanvas": {exists: false}
+  - shot: {name: dialog, crop: "**/MoonoLoadFailedDialog/GameObject"}
+  - click: {ui: "**/MoonoLoadFailedDialog/**/OKButton"}
+  - ui_wait: {path: "**/MoonoLoadFailedDialog", cond: gone, frames: 600}
+  # Under it, the load's MOD DIFFERENCES dialog (Game.OnSpawn, on the global canvas).
+  - key: {code: Escape, until: "Canvas/ConfirmDialog", cond: gone}
+  - expect_state:
+      'E2eDriver.Counting.Of("KCrashReporter:ShowDialog")': 0
+      "type:OniMoono.GameTweaks.FailedLoadDialog::Shown": 1
+      "type:OniMoono.GameTweaks.FailedLoadDialog::Dropped": "> 0"
+      "type:KCrashReporter::hasCrash": false
+  - click: {text: "LOAD GAME", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable, frames: 3000}
+  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", index: 0}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton", cond: stable, frames: 3000}
+  - expect_ui:
+      "**/LoadScreen/Panel/ColonyView/**": {any_text: "~prehistoric1"}
+  - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen", cond: gone, frames: 6000}
+  - ui_wait: {path: "**/ConfirmDialog/**/OKButton", cond: stable, frames: 3000}
+  - click: {ui: "**/ConfirmDialog/**/OKButton"}
+  - ui_wait: {path: "**/ConfirmDialog", cond: gone}
+  - run: {seconds: 30}
+  - expect: {duplicants: ">=3"}
+  # The drop-off's state machines threw in the failed load's frame; the latch that set (which
+  # stops every state machine) was set back, so the Duplicants have their monitors.
+  - expect_state:
+      'E2eDriver.Counting.Of("KCrashReporter:ShowDialog")': 0
+      "type:StateMachine+Instance::error": false
+      'Components.LiveMinionIdentities.Items[0].GetComponent<StateMachineController>.GetSMI("ConversationMonitor+Instance")': exists

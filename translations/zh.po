@@ -134,6 +134,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_TIP"
 msgid "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which."
 msgstr "有些模组修补了与 Moono 调整项相同的代码。打开 Moono 调整项查看是哪些。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_TITLE"
+msgid "COULDN'T LOAD THE SAVE"
+msgstr "无法载入存档"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MISSING"
+msgid "It uses things from mods that aren't enabled:"
+msgstr "此存档用到了未启用的模组中的内容："
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_UNNAMED"
+msgid "It may use things from mods that aren't enabled."
+msgstr "此存档可能用到了未启用的模组中的内容。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
+msgid "and {0} more"
+msgstr "以及另外 {0} 项"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "通用"

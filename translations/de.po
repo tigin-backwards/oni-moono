@@ -134,6 +134,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_TIP"
 msgid "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which."
 msgstr "Einige Mods patchen denselben Code wie die Optimierungen von Moono. Öffne Moono Tweaks, um zu sehen, welche."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_TITLE"
+msgid "COULDN'T LOAD THE SAVE"
+msgstr "SPIELSTAND KONNTE NICHT GELADEN WERDEN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MISSING"
+msgid "It uses things from mods that aren't enabled:"
+msgstr "Er nutzt Inhalte aus Mods, die nicht aktiviert sind:"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_UNNAMED"
+msgid "It may use things from mods that aren't enabled."
+msgstr "Er nutzt möglicherweise Inhalte aus Mods, die nicht aktiviert sind."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
+msgid "and {0} more"
+msgstr "und {0} weitere"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "Allgemein"

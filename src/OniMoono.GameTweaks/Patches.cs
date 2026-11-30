@@ -47,6 +47,7 @@ namespace OniMoono.GameTweaks
                 case PartitionerSlotQuarantine.Name: PartitionerSlotQuarantine.Install(harmony); return true;
                 case SimDataCheck.Name: SimDataCheck.Install(harmony); return true;
                 case FailedLoadShutdown.Name: FailedLoadShutdown.Install(harmony); return true;
+                case FailedLoadDialog.Name: FailedLoadDialog.Install(harmony); return true;
                 case LazyTableRefresh.Name: LazyTableRefresh.Install(harmony); return true;
                 case FastOverlayRemovals.Name: FastOverlayRemovals.Install(harmony); return true;
                 case FastTableRows.Name: FastTableRows.Install(harmony); return true;

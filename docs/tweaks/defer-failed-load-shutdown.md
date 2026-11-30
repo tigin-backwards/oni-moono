@@ -17,8 +17,9 @@ the game scene at the start of the next frame. The rest of that frame still uses
 `Sim.Shutdown` frees the sim's memory and sets only `Grid.mass` to null, so all of these read
 freed memory. On Windows the original survives: its process heap happens to keep the freed
 pages committed, and the reads get the old values. It logs the load errors and goes back to the
-main menu. Ours decommits them, on the same SimDLL, and the first read was an access violation
-that ended the process (#150).
+main menu, where it closes ([failed-load-dialog](failed-load-dialog.md) keeps ours open). Ours
+decommits them, on the same SimDLL, and the first read was an access violation that ended the
+process (#150).
 
 `defer-failed-load-shutdown` is always on, whatever tweaks are chosen, and has no row in Moono
 Tweaks. When a shutdown comes from `SaveLoader.OnSpawn` after the sim started (the game's

@@ -122,6 +122,7 @@
     <!-- The path-probe-repair game tweak's search (ProbeRepairTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/ProbeRepairCore.cs" Link="GameTweaks/ProbeRepairCore.cs" />
     <Compile Include="../../src/OniMoono.GameTweaks/FetchByCellCore.cs" Link="GameTweaks/FetchByCellCore.cs" />
+    <Compile Include="../../src/OniMoono.GameTweaks/FailedLoadList.cs" Link="GameTweaks/FailedLoadList.cs" />
     <!-- The compact-report-history game tweak's store of past days' notes (CompactReportsTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/CompactReportsCore.cs" Link="GameTweaks/CompactReportsCore.cs" />
     <!-- fast-serialization's writer for the report history (ReportEntriesTests). -->

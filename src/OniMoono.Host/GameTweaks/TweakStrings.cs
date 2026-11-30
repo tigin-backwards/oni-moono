@@ -60,6 +60,10 @@ namespace OniMoono.Host.GameTweaks
             ("OVERLAPS_ONE", "1 overlap", "The main menu's badge beside the Moono Tweaks button: one tweak overlaps a mod"),
             ("OVERLAPS_MANY", "{0} overlaps", "The main menu's badge; {0}: how many tweaks and mods overlap"),
             ("OVERLAPS_TIP", "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which.", "The main menu's overlap badge's tooltip"),
+            ("LOAD_FAILED_TITLE", "COULDN'T LOAD THE SAVE", "The title of the dialog on the main menu after a save failed to load"),
+            ("LOAD_FAILED_MISSING", "It uses things from mods that aren't enabled:", "That dialog's text, above the list of what the save uses (one ID a line)"),
+            ("LOAD_FAILED_UNNAMED", "It may use things from mods that aren't enabled.", "That dialog's text when the game logged no names"),
+            ("LOAD_FAILED_MORE", "and {0} more", "That dialog's last line when the list is cut; {0}: how many more"),
         ];
 
         public static string GroupKey(TweakGroup group) => Prefix + "GROUPS." + group.Key;

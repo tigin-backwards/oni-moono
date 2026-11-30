@@ -5090,6 +5090,19 @@ violation ended the process). From that first shutdown on, `Sim.Shutdown` only n
 assert and `Sim.HandleMessage` returns null, as from a shut-down sim
 ([design note](tweaks/defer-failed-load-shutdown.md)).
 
+**The main menu after a failed load** (`src/OniMoono.GameTweaks/FailedLoadDialog.cs`, always on,
+#150). In the original, that failure's first error opens `KCrashReporter`'s error screen in the
+game scene, the scene change destroys it, and its `OnDestroy` quits the game
+(`terminateOnError`). A prefix on `KCrashReporter.HandleLog` holds back the Error and Exception
+logs while `SaveLoader.OnSpawn` runs: they go through `HandleLog` when the load succeeds (or
+falls back to the world-gen file), and are dropped when it fails with the main menu to follow,
+with every Error and Exception after them until the next scene has loaded. `MainMenu.OnSpawn`
+then shows the game's confirm dialog with the prefab IDs `SaveManager.Load` could not find.
+Once that scene has loaded, `StateMachine.Instance.error`, `JobManager.errorOccured` and
+`RestartWarning.ShouldWarn` go back to their values before the load: the broken colony's state
+machine exceptions would otherwise stop every state machine of the next colony
+([design note](tweaks/failed-load-dialog.md)).
+
 Development diagnostics (host options, never needed by players):
 
 - `--trace-exceptions` logs every first-chance exception with per-frame IL offsets (the game
