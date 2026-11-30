@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- macOS only: what a Metal port would stand on, on GitHub's macOS runners
+         (.github/workflows/macos-probe.yml, docs/research/macos-metal.md). Not in the solution:
+         nothing else builds or runs it. -->
+    <OutputType>Exe</OutputType>
+    <!-- Its two packages are its own, outside Directory.Packages.props. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The game's 0Harmony.dll is Harmony 2.4.2. -->
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+    <!-- BRUTAL's GLFW build, as the player ships it (osx-arm64 only). -->
+    <PackageReference Include="Ahwoo.BRUTAL.Glfw.Native" Version="2026.10.5" />
+  </ItemGroup>
+</Project>

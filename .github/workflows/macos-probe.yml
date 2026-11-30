@@ -1,0 +1,68 @@
+# What a macOS port would stand on, on GitHub's macOS runners (docs/research/macos-metal.md):
+# tools/MacProbe reports the machine, then Metal through objc_msgSend alone (the default device,
+# its GPU families, an MSL program pair in Unity's form drawing a BC3-textured triangle into a
+# texture that is read back and checked), a GLFW window with a CAMetalLayer presenting frames, and
+# Harmony 2.4.2 patches. Native arm64, the x64 build under Rosetta on the same runner, and an
+# Intel runner. By hand only; no secrets, no game files.
+name: macOS probe
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  probe:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64 (macos-latest)
+            os: macos-latest
+            rid: osx-arm64
+          - name: x64 under Rosetta (macos-latest)
+            os: macos-latest
+            rid: osx-x64
+          - name: x64 (macos-15-intel)
+            os: macos-15-intel
+            rid: osx-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - name: The machine
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string hw.model hw.memsize hw.ncpu
+          system_profiler SPDisplaysDataType SPHardwareDataType | grep -v -i -E 'serial|uuid|provisioning'
+          if pgrep -x WindowServer > /dev/null; then echo "WindowServer: running"; else echo "WindowServer: none"; fi
+          if arch -x86_64 /usr/bin/true 2> /dev/null; then echo "Rosetta: runs x86_64"; else echo "Rosetta: no"; fi
+      # BRUTAL ships GLFW for osx-arm64 alone; the Intel runner takes Homebrew's.
+      - if: matrix.os == 'macos-15-intel'
+        run: brew install glfw
+      - name: Build
+        env:
+          RID: ${{ matrix.rid }}
+        run: dotnet publish tools/MacProbe -c Release -r "$RID" --self-contained -o "$RUNNER_TEMP/probe"
+      - name: Probe
+        run: |
+          file "$RUNNER_TEMP/probe/MacProbe"
+          "$RUNNER_TEMP/probe/MacProbe"
