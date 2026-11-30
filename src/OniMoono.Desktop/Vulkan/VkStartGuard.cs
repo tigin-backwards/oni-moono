@@ -23,8 +23,13 @@ namespace OniMoono.Desktop.Vulkan
     /// which auto honours the same way (#114). The Direct3D 11 device keeps its own file with the
     /// same rules (`d3d11-start-guard.txt`, GuardNames.D3d11; Renderers.TryD3d11). Vulkan's
     /// instance has its own (`vulkan-instance-guard.txt`, GuardNames.VulkanInstance): from before
-    /// the loader is touched until the GPUs are listed, keyed by the loader's version and the
-    /// build, as no GPU is known yet (#139).
+    /// the loader is touched until the GPUs are listed, keyed by the loader's version alone, as no
+    /// GPU is known yet (#139). A crash there is an implicit layer's (an overlay's) or a driver's,
+    /// which no Moono build fixes, so the record holds across Moono updates (#148) until the loader
+    /// changes (a Vulkan runtime or driver update). To retry before that, set Moono Tweaks'
+    /// Renderer row to Vulkan, or start with `--renderer vulkan`: a clean start clears the record.
+    /// Lines written by v2026.11.30.01 (`instance loader VERSION build BUILD`) count for that
+    /// loader version whatever the build (InstanceKeyOfLine).
     internal sealed class VkStartGuard
     {
         public const int FramesToClear = 60;
@@ -47,8 +52,19 @@ namespace OniMoono.Desktop.Vulkan
             => $"gpu {id.VendorId:x4}:{id.DeviceId:x4} driver {id.DriverVersion:x8} ({id.DriverName}) build {build}";
 
         /// The instance's key (GuardNames.VulkanInstance): no GPU is known before the instance
-        /// lists them, so the loader's version and Moono's build.
-        public static string InstanceKeyOf(string loader, string build) => $"instance loader {loader} build {build}";
+        /// lists them, so the loader's version (System32's vulkan-1.dll), not Moono's build.
+        public static string InstanceKeyOf(string loader) => $"instance loader {loader}";
+
+        const string InstancePrefix = "instance loader ", OldBuildSuffix = " build ";
+
+        /// A key as read from the file: v2026.11.30.01's instance keys named the build too
+        /// (`instance loader VERSION build BUILD`), and count as the loader version's alone.
+        static string InstanceKeyOfLine(string key)
+        {
+            if (!key.StartsWith(InstancePrefix, StringComparison.Ordinal)) return key;
+            int build = key.IndexOf(OldBuildSuffix, InstancePrefix.Length, StringComparison.Ordinal);
+            return build < 0 ? key : key[..build];
+        }
 
         /// The guard's verdict on a start with `key`, from the file's lines: OpenGL's reason (when
         /// `honour`, under auto, and that key crashed before), and the lines to write: every
@@ -62,15 +78,15 @@ namespace OniMoono.Desktop.Vulkan
             {
                 string k = line.StartsWith(Starting, StringComparison.Ordinal) ? line[Starting.Length..]
                     : line.StartsWith(Crashed, StringComparison.Ordinal) ? line[Crashed.Length..] : null;
-                if (k != null && !crashed.Contains(k)) crashed.Add(k);
-                if (line.StartsWith(OutOfMemory, StringComparison.Ordinal) && !outOfMemory.Contains(line[OutOfMemory.Length..]))
-                    outOfMemory.Add(line[OutOfMemory.Length..]);
+                if (k != null && !crashed.Contains(InstanceKeyOfLine(k))) crashed.Add(InstanceKeyOfLine(k));
+                string oom = line.StartsWith(OutOfMemory, StringComparison.Ordinal) ? InstanceKeyOfLine(line[OutOfMemory.Length..]) : null;
+                if (oom != null && !outOfMemory.Contains(oom)) outOfMemory.Add(oom);
             }
             var kept = crashed.Select(k => Crashed + k).Concat(outOfMemory.Select(k => OutOfMemory + k)).ToList();
             if (honour && crashed.Contains(key))
-                return ($"{names.Api} did not finish starting in an earlier run with {names.Subject} ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
+                return ($"{names.Api} did not finish starting in an earlier run with {names.Subject} ({key}); {names.Instead} is used until {names.Changes} (--renderer {names.Option} tries {names.Api} again)", kept);
             if (honour && outOfMemory.Contains(key))
-                return ($"{names.Api} ran out of video memory in an earlier run with {names.Subject} ({key}); {names.Instead} is used until one of them changes (--renderer {names.Option} tries {names.Api} again)", kept);
+                return ($"{names.Api} ran out of video memory in an earlier run with {names.Subject} ({key}); {names.Instead} is used until {names.Changes} (--renderer {names.Option} tries {names.Api} again)", kept);
             kept.Add(Starting + key);
             return (null, kept);
         }
@@ -152,12 +168,13 @@ namespace OniMoono.Desktop.Vulkan
     }
 
     /// The renderer a start-up guard is for: its file and how its messages name it.
-    internal sealed record GuardNames(string Api, string Option, string Instead, string File, string LogPrefix, string Subject = "this GPU, driver and Moono build")
+    internal sealed record GuardNames(string Api, string Option, string Instead, string File, string LogPrefix, string Subject = "this GPU, driver and Moono build", string Changes = "one of them changes")
     {
         public static readonly GuardNames Vulkan = new("Vulkan", "vulkan", OperatingSystem.IsWindows() ? "Direct3D 11 or OpenGL" : "OpenGL", "vulkan-start-guard.txt", "vulkan");
         /// Vulkan's instance, before a GPU is known (#139): a start that ended while the loader
         /// made the instance or listed the GPUs (an implicit layer's or a driver's crash there).
-        public static readonly GuardNames VulkanInstance = Vulkan with { File = "vulkan-instance-guard.txt", Subject = "this Vulkan loader and Moono build" };
+        /// Keyed by the loader alone (#148): Moono updates keep the record.
+        public static readonly GuardNames VulkanInstance = Vulkan with { File = "vulkan-instance-guard.txt", Subject = "this Vulkan loader", Changes = "the loader changes" };
         /// Under auto a refused Direct3D 11 start goes on to the next renderer (Renderers.Open).
         public static readonly GuardNames D3d11 = new("Direct3D 11", "d3d11", "the next renderer", "d3d11-start-guard.txt", "d3d11");
     }

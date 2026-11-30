@@ -304,7 +304,8 @@ launch options:
   ([ARCHITECTURE.md](ARCHITECTURE.md#2-process-and-assembly-structure), "The GPU option").
 - `--renderer auto|vulkan|opengl|d3d11`: the graphics API; auto is Vulkan, or OpenGL when
   Vulkan can't start, the driver is on a short deny list, or an earlier start with this graphics
-  card, driver and Moono build never got its first frames on screen. On Windows auto's order is
+  card, driver and Moono build never got its first frames on screen (or, on Windows, crashed in
+  this version of the Vulkan loader before any graphics card was found). On Windows auto's order is
   Vulkan, Direct3D 11, then OpenGL, and Direct3D 11 first when the GPU it would draw on is
   integrated (the GPU Vulkan's choice picks, a discrete one first, is an integrated one;
   [PERFORMANCE.md](PERFORMANCE.md#direct3d-11-against-vulkan)). vulkan always tries Vulkan;

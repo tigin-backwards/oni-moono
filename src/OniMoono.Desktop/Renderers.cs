@@ -154,7 +154,7 @@ namespace OniMoono.Desktop
             VkStartGuard instance = null;
             if (cacheDirectory != null)
             {
-                instance = new VkStartGuard(VkStartGuard.FileIn(cacheDirectory, GuardNames.VulkanInstance), VkStartGuard.InstanceKeyOf(VkContext.LoaderVersion(), build), GuardNames.VulkanInstance);
+                instance = new VkStartGuard(VkStartGuard.FileIn(cacheDirectory, GuardNames.VulkanInstance), VkStartGuard.InstanceKeyOf(VkContext.LoaderVersion()), GuardNames.VulkanInstance);
                 if (instance.Enter(honour: auto) is { } refusedInstance) return (null, null, refusedInstance, null);
                 if (VkFault.Has("crash-in-instance"))
                 {

@@ -2319,10 +2319,14 @@ DriverDenyList).
 - **The instance's guard** (#139). A start can also end before any GPU is known: in the loader
   while it makes the instance or lists the GPUs, where it runs the implicit layers (overlays)
   and every installed driver. So from before the loader is touched until the GPUs are listed, a
-  second file, `vulkan-instance-guard.txt`, holds `starting instance loader VERSION build
-  BUILD` (System32's `vulkan-1.dll` version and Moono's build), with the same rules: under auto
-  a start that never got past it goes on to the next renderer until the loader or the build
-  changes.
+  second file, `vulkan-instance-guard.txt`, holds `starting instance loader VERSION`
+  (System32's `vulkan-1.dll` version), with the same rules: under auto a start that never got
+  past it goes on to the next renderer until the loader changes (a Vulkan runtime or driver
+  update). Its key leaves out Moono's build (#148): a crash there is an overlay's layer or a
+  driver, which a Moono update doesn't fix, and with the build in the key every update crashed
+  such players once more. Lines from v2026.11.30.01, `instance loader VERSION build BUILD`,
+  count for that loader version whatever the build. To retry sooner, set Moono Tweaks' Renderer
+  row to Vulkan (or start with `--renderer vulkan`); a clean start clears the record.
 - **`--renderer vulkan`** always tries Vulkan, and its clean start clears the key.
 - **A clean fallback** (Vulkan unavailable) leaves no line.
 - **Out of video memory.** A run whose device ran out of video memory, at any time, leaves

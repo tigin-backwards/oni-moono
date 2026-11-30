@@ -146,25 +146,27 @@ namespace OniMoono.Tests
         }
 
         /// #139: a start that ended while the loader made the instance (a fast fail with no GPU
-        /// listed yet) keeps auto off Vulkan for that loader and build, in its own file.
+        /// listed yet) keeps auto off Vulkan for that loader, in its own file. #148: the key is
+        /// the loader's version alone, so a Moono update keeps the record.
         [Fact]
         public void TheInstanceGuardKeepsAutoOffVulkan()
         {
             var dir = Path.Combine(Path.GetTempPath(), "oni-guard-" + Guid.NewGuid().ToString("N"));
             try
             {
-                string key = VkStartGuard.InstanceKeyOf("1.4.321.0", "b1");
-                Assert.Equal("instance loader 1.4.321.0 build b1", key);
+                string key = VkStartGuard.InstanceKeyOf("1.4.321.0");
+                Assert.Equal("instance loader 1.4.321.0", key);
                 var path = VkStartGuard.FileIn(dir, GuardNames.VulkanInstance);
                 Assert.NotEqual(VkStartGuard.FileIn(dir), path);
                 var crashed = new VkStartGuard(path, key, GuardNames.VulkanInstance);
                 Assert.Null(crashed.Enter(honour: true));
-                // The process ended there: the next auto start refuses Vulkan.
+                // The process ended there: the next auto start refuses Vulkan, whatever Moono
+                // build it is.
                 var refusal = new VkStartGuard(path, key, GuardNames.VulkanInstance).Enter(honour: true);
-                Assert.Equal($"Vulkan did not finish starting in an earlier run with this Vulkan loader and Moono build ({key}); "
-                             + $"{GuardNames.Vulkan.Instead} is used until one of them changes (--renderer vulkan tries Vulkan again)", refusal);
+                Assert.Equal($"Vulkan did not finish starting in an earlier run with this Vulkan loader ({key}); "
+                             + $"{GuardNames.Vulkan.Instead} is used until the loader changes (--renderer vulkan tries Vulkan again)", refusal);
                 // Another loader tries; --renderer vulkan tries, and once the GPUs are listed the key goes.
-                Assert.Null(new VkStartGuard(path, VkStartGuard.InstanceKeyOf("1.4.335.0", "b1"), GuardNames.VulkanInstance).Enter(honour: true));
+                Assert.Null(new VkStartGuard(path, VkStartGuard.InstanceKeyOf("1.4.335.0"), GuardNames.VulkanInstance).Enter(honour: true));
                 var forced = new VkStartGuard(path, key, GuardNames.VulkanInstance);
                 Assert.Null(forced.Enter(honour: false));
                 forced.Clear();
@@ -174,6 +176,32 @@ namespace OniMoono.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        /// #148: v2026.11.30.01 keyed the instance guard by the loader and the build; its lines
+        /// count for the loader version whatever the build, so a player it guarded stays guarded
+        /// after updating Moono, until the loader changes.
+        [Fact]
+        public void TheInstanceGuardReadsBuildKeyedLines()
+        {
+            string key = VkStartGuard.InstanceKeyOf("1.4.321.0");
+            foreach (var old in new[] { "crashed\tinstance loader 1.4.321.0 build 2026.11.30.01+abc", "starting\tinstance loader 1.4.321.0 build 2026.11.30.01+abc" })
+            {
+                var (refusal, lines) = VkStartGuard.Enter([old], key, honour: true, GuardNames.VulkanInstance);
+                Assert.StartsWith("Vulkan did not finish starting", refusal);
+                Assert.Equal(["crashed\t" + key], lines);
+                // Another loader version tries Vulkan; the old record stays, rewritten.
+                (refusal, lines) = VkStartGuard.Enter([old], VkStartGuard.InstanceKeyOf("1.4.335.0"), honour: true, GuardNames.VulkanInstance);
+                Assert.Null(refusal);
+                Assert.Equal(["crashed\t" + key, "starting\tinstance loader 1.4.335.0"], lines);
+                // --renderer vulkan tries, and its clean start clears the old record too.
+                (refusal, lines) = VkStartGuard.Enter([old], key, honour: false, GuardNames.VulkanInstance);
+                Assert.Null(refusal);
+                Assert.Empty(VkStartGuard.Cleared(lines, key));
+            }
+            // The device guard's keys are unchanged: another build tries.
+            string device = VkStartGuard.KeyOf(Rtx, "b1");
+            Assert.Null(VkStartGuard.Enter(["crashed\t" + device], VkStartGuard.KeyOf(Rtx, "b2"), honour: true).Refusal);
         }
 
         static uint Intel(int major, int build) => (uint)(major << 14 | build);
