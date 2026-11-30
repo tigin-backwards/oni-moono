@@ -1,0 +1,53 @@
+# Leak windows (three reloads through the game's own Load screen): as leak-reloads.yaml, but each
+# load goes through the pause menu's Load, the colony and the save's Load button, as a player
+# loads, instead of OniMcp. The colony's victory message comes up as it loads: PROCEED and the
+# video's close button take it away, and the save made after that does not show it again. Not a
+# check: run it with `--player original` and `--player ours` and compare the two with
+# scripts/leak-report.py, whose header says how.
+from: 2minnow
+test_mods: [LeakProbeTestMod]
+env: {ONI_OBJECT_DESTROYED: "1"}
+allowed_signatures: ['.*']
+steps:
+  - wait_state: {state: {"count:all:StoryMessageScreen::[*] if .isActiveAndEnabled == true": ">= 1"}, seconds: 60}
+  - click: {text: "PROCEED", under: "**/StoryMessageScreen*"}
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  # warm-up
+  - run: {seconds: 180}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w0", true)': {save_as: w0}}
+  - save: leak-ui-reload
+  # window: the same save loaded through the Load screen, then 60 game seconds idle
+  - key: {code: Escape, until: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton", cond: stable}
+  - click: {ui: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable}
+  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/TitleContainer/SaveText", cond: text, value: leak-ui-reload}
+  - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen", cond: gone, frames: 6000}
+  - run: {seconds: 60}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w1-ui-load-1", true)': {save_as: w1}}
+  # window: the same save loaded through the Load screen, then 60 game seconds idle
+  - key: {code: Escape, until: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton", cond: stable}
+  - click: {ui: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable}
+  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/TitleContainer/SaveText", cond: text, value: leak-ui-reload}
+  - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen", cond: gone, frames: 6000}
+  - run: {seconds: 60}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w2-ui-load-2", true)': {save_as: w2}}
+  # window: the same save loaded through the Load screen, then 60 game seconds idle
+  - key: {code: Escape, until: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton", cond: stable}
+  - click: {ui: "**/PauseScreen/LayoutContent/ButtonContent/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable}
+  - click: {ui: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton"}
+  - ui_wait: {path: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/TitleContainer/SaveText", cond: text, value: leak-ui-reload}
+  - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
+  - ui_wait: {path: "**/LoadScreen", cond: gone, frames: 6000}
+  - run: {seconds: 60}
+  - expect_state: {'type:LeakProbeTestMod.Census::Take("w3-ui-load-3", true)': {save_as: w3}}

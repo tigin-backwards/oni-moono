@@ -12,18 +12,29 @@ in the Bug fixes group and left out of `exact`.
 - **Why.** The game tears a colony down in `Game.DestroyInstances`, which resets its static
   managers. The scene's objects skip their own clean-up while a scene loads
   (`KMonoBehaviour.OnDestroy` calls `OnLoadLevel`, not `OnCleanUp`), so whatever a static keeps
-  of them stays. `TemperatureOverlayInfraredVisualizerBase` keeps the visualizers in sight, the
-  tinted ones and those being cleared in three static sets that `DestroyInstances` does not reset;
-  every building, Duplicant and item has a visualizer, and each reaches the rest of its colony.
-  `LeakProbeTestMod`'s holder census (tests/e2e/leak/) finds the same holders in both players.
-- **The fix.** After `DestroyInstances`, the tweak empties the three sets. The new colony's
-  visualizers add themselves as they spawn, as on the first load of a session, and the
-  temperature overlay draws them as before.
-- **What is left.** With the tweak the same four loads add +530, +359, +21 and +7 MB: about one
-  colony (some 155,000 destroyed objects) stays referenced through smaller holders the original
-  has too (prefab objects' cached KObjects, the disease containers, event subscriptions), and each
-  load replaces it rather than adding to it.
+  of them stays. Two statics are left out of that reset:
+  - `TemperatureOverlayInfraredVisualizerBase` keeps the visualizers in sight, the tinted ones and
+    those being cleared in three static sets. Every building, Duplicant and item has a
+    visualizer, and each reaches the rest of its colony.
+  - `Game.SpawnFXParams.Pool` keeps the effect requests it got back with their last fields set:
+    the Game's pool of that effect's objects, whose factory holds the Game, and with it the
+    colony. It held the colony before the last load, about 155,000 destroyed objects, replaced
+    at each load.
+
+  `LeakProbeTestMod`'s holder census (tests/e2e/leak/) finds the same infrared holders in both
+  players; the effect pool's chain is longer than its walk and showed in a heap dump.
+- **The fix.** After `DestroyInstances`, the tweak empties the three sets and the effect request
+  pool. The new colony's visualizers add themselves as they spawn, as on the first load of a
+  session, and the temperature overlay draws them as before; the next effect makes a new request,
+  as the pool does when it is empty.
+- **After.** With the tweak the same four loads add +423, +26, +26 and +11 MB, the first load's
+  being one-time caches (the Load screen's previews, textures the new colony makes). About 3,500
+  destroyed objects stay referenced, as before the first load. Loads through the Load screen
+  (pause menu, colony, save) measure the same as OniMcp's: +559, +439 and +524 MB without the
+  tweak (the original: +1,984, +1,894, +1,586 MB), +394, +23 and +26 MB with it.
 - **Checks.** [`tests/e2e/fix-old-colony-memory.yaml`](../../tests/e2e/fix-old-colony-memory.yaml)
   loads the colony again and compares the temperature overlay with the original's;
   [`tests/e2e/leak/leak-reloads.yaml`](../../tests/e2e/leak/leak-reloads.yaml) measures the
-  memory (`scripts/leak-report.py`).
+  memory (`scripts/leak-report.py`), and
+  [`tests/e2e/leak/leak-ui-reloads.yaml`](../../tests/e2e/leak/leak-ui-reloads.yaml) loads through
+  the Load screen.
