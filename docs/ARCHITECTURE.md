@@ -3146,6 +3146,16 @@ second and throw off the game's time-based UI animation.
 - **Other textures.** Readable textures, and textures loaded on other threads, are uploaded by
   the main thread before the next frame renders. When many are pending at once their texels are
   read on worker threads first and the uploads go to the GL thread in batches.
+- **On Vulkan** the queue, the readers and the taking back are the same; the device thread does
+  the uploads while it has no frame to execute (`VkDevice.Background`, through
+  `IBackgroundUploader`). Each texture is one submission of its own, with its own command
+  buffer, host staging and fence, ahead of the frame being recorded: a frame's staging and
+  command buffers are recycled only at its end. At most 33.6 MB of these uploads are on the queue
+  at once; their fences give the staging back. A frame that samples one comes after its
+  submission on the one queue, ordered by its last barrier (to shader reads). Such an upload
+  always makes new storage. The storage it replaces (a mipmap limit's change) is destroyed with
+  its fence when no batch being recorded uses it, else with the frame. The staging chunks kept
+  between uploads are released at a present once none is queued.
 - `ONI_BACKGROUND_UPLOADS=0` turns the background uploads off.
 - **The quality level's texture settings** (`TextureQuality`). The game's Low Res Textures
   option is `QualitySettings.SetQualityLevel(1)`: the project's level "Low", with a global mipmap
@@ -3157,7 +3167,7 @@ second and throw off the game's time-based UI animation.
   - *What it does.* The device copy starts at level `limit`, and at least one level is kept.
     `width`, `height`, `mipmapCount` and the CPU copy stay the asset's.
     - Both renderers take the uploaded levels from the texels' memory (`TexelUpload.SkipLevels`).
-    - OpenGL's background uploads read only those levels of a 2D texture from its file.
+    - The background uploads read only those levels of a 2D texture from its file.
     - The device ledger counts the smaller storage.
   - *Changing the level at run time* uploads every affected texture on the device again. One
     with no CPU copy reads its texels from its asset file again. A changed anisotropic mode

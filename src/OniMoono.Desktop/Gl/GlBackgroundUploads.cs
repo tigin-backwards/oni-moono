@@ -13,7 +13,7 @@ namespace OniMoono.Desktop.Gl
 {
     /// One non-readable texture loaded from an asset file, on its way to the GPU in the background
     /// (GlBackgroundUploads). Its state moves Queued → Reading → Ready → Taken; whoever takes it
-    /// (the GL thread between frames, or the main thread when a draw needs it first) uploads it.
+    /// (the device thread between frames, or the main thread when a draw needs it first) uploads it.
     internal sealed class BackgroundUpload
     {
         public const int Queued = 0, Reading = 1, Ready = 2, Taken = 3;
@@ -45,14 +45,15 @@ namespace OniMoono.Desktop.Gl
     }
 
     /// Textures loaded from asset files go to the GPU in the background, in load order: worker
-    /// threads read their texels, and the GL thread uploads them one at a time whenever it has no
-    /// frame to execute (so a frame waits at most for one texture's upload). A draw that samples
-    /// one not yet uploaded takes it, and the upload is recorded into its frame ahead of the draw
-    /// (GlTextures.Prepare), as every upload was before; a texture released first is dropped. So
-    /// the first scene shows without waiting for its 2 GiB of animation textures, and a DLC
-    /// bundle's textures go up while the game's start-up goes on. Only non-readable textures go
-    /// this way: the game never reads their texels, which the texture gives up when queued.
-    /// ONI_BACKGROUND_UPLOADS=0 turns it off.
+    /// threads read their texels, and the device thread (OpenGL's GL thread, or the Vulkan or
+    /// Direct3D 11 device's thread: IBackgroundUploader) uploads them one at a time whenever it
+    /// has no frame to execute (so a frame waits at most for one texture's upload). A draw that
+    /// samples one not yet uploaded takes it, and the upload is recorded into its frame ahead of
+    /// the draw (GlTextures.Prepare), as every upload was before; a texture released first is
+    /// dropped (the device's ReleaseResource). So the first scene shows without waiting for its
+    /// 2 GiB of animation textures, and a DLC bundle's textures go up while the game's start-up
+    /// goes on. Only non-readable textures go this way: the game never reads their texels, which
+    /// the texture gives up when queued. ONI_BACKGROUND_UPLOADS=0 turns it off.
     internal static unsafe class GlBackgroundUploads
     {
         public static readonly bool Enabled = Environment.GetEnvironmentVariable("ONI_BACKGROUND_UPLOADS") != "0";
@@ -75,11 +76,31 @@ namespace OniMoono.Desktop.Gl
         static long queued, queuedBytes, uploaded, uploadedBytes, longestTicks;
         static int pending;
 
-        public static void Start(GlWorker glWorker)
+        static IBackgroundUploader uploader;
+
+        /// Textures queued and not yet uploaded or taken back (any thread).
+        public static bool Pending => Volatile.Read(ref pending) > 0;
+
+        /// Starts the readers and puts the uploads on `glWorker`'s idle work, ahead of the idle
+        /// work it has (a Direct3D 11 presenter's pictures go first when due); `device` uploads
+        /// on its thread (OpenGL's own when null).
+        public static void Start(GlWorker glWorker, IBackgroundUploader device = null)
         {
             worker = glWorker;
-            worker.IdleWork = RunOne;
-            worker.HasIdleWork = () => !ready.IsEmpty;
+            uploader = device ?? GlUploader.Instance;
+            var otherWork = worker.IdleWork;
+            var hasOtherWork = worker.HasIdleWork;
+            if (otherWork == null)
+            {
+                worker.IdleWork = RunOne;
+                worker.HasIdleWork = () => !ready.IsEmpty;
+            }
+            else
+            {
+                worker.IdleWork = () => (hasOtherWork?.Invoke() == true && otherWork()) || RunOne();
+                worker.HasIdleWork = () => hasOtherWork?.Invoke() == true || !ready.IsEmpty;
+            }
+            if (readers != null) return;
             int count = Math.Max(2, Environment.ProcessorCount / 4);
             readers = new Thread[count];
             for (int i = 0; i < count; i++)
@@ -211,34 +232,15 @@ namespace OniMoono.Desktop.Gl
             // Reported when the queue runs empty after a large load (a scene's, a bundle's).
             if (Interlocked.Decrement(ref pending) != 0 || Interlocked.Read(ref queued) < 100) return;
             StartupStats.Mark($"background uploads drained: {Interlocked.Exchange(ref uploaded, 0)} of {Interlocked.Exchange(ref queued, 0)} textures " +
-                              $"({Interlocked.Exchange(ref uploadedBytes, 0) >> 20} of {Interlocked.Exchange(ref queuedBytes, 0) >> 20} MiB) by the GL thread, " +
+                              $"({Interlocked.Exchange(ref uploadedBytes, 0) >> 20} of {Interlocked.Exchange(ref queuedBytes, 0) >> 20} MiB) by the device thread, " +
                               $"the longest {Interlocked.Exchange(ref longestTicks, 0) * 1000.0 / Stopwatch.Frequency:F0} ms");
         }
 
-        /// One background upload (GL thread, no frame to execute); false when there was none.
-        // The GPU is kept at most this far behind the uploads handed to it: a fence follows each
-        // such amount, and no more is uploaded until it has passed. Without it Mesa's d3d12
-        // driver let a backlog of uploads build up and then blocked one small upload for
-        // seconds (the GL thread with it, and the frame waiting behind).
-        const long InFlightBytes = 32L << 20;
-        static long sinceFence;
-        static GlSync fence;
-        static bool fenced;
-        const uint SyncGpuCommandsComplete = 0x9117, TimeoutExpired = 0x911B;
-
-        /// The GPU has caught up with the uploads before the last fence (GL thread).
-        static bool CaughtUp()
-        {
-            if (!fenced) return true;
-            if (N.glClientWaitSync(fence, default, 0) == TimeoutExpired) return false;
-            N.glDeleteSync(fence);
-            fenced = false;
-            return true;
-        }
-
+        /// One background upload (device thread, no frame to execute); false when there was none,
+        /// or the GPU is too far behind for another.
         static bool RunOne()
         {
-            if (!CaughtUp()) return false;
+            if (!uploader.CaughtUp()) return false;
             while (ready.TryDequeue(out var job))
             {
                 if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Taken, BackgroundUpload.Ready) != BackgroundUpload.Ready) continue;
@@ -248,23 +250,19 @@ namespace OniMoono.Desktop.Gl
                 {
                     try
                     {
-                        job.Upload.Execute(job.Device);
-                        GlTextures.ApplySamplerNow(job.Sampler, job.Device);
+                        uploader.Upload(job.Device, job.Upload, job.Sampler, job.Bytes);
                     }
                     catch (Exception e)
                     {
                         EngineLog.Engine($"background upload failed: {e.Message}");
                     }
+                    finally
+                    {
+                        job.Upload.Memory?.Free();
+                        job.Upload.Memory = null;
+                    }
                 }
                 else job.Upload.Memory?.Free();
-                sinceFence += job.Bytes;
-                if (sinceFence >= InFlightBytes)
-                {
-                    fence = N.glFenceSync(SyncGpuCommandsComplete, default);
-                    N.glFlush();
-                    fenced = true;
-                    sinceFence = 0;
-                }
                 long ticks = GlTimings.Now - start;
                 GlTimings.TextureUploads += ticks;
                 Interlocked.Add(ref StartupStats.GlUploadTicks, ticks);
@@ -276,6 +274,65 @@ namespace OniMoono.Desktop.Gl
                 return true;
             }
             return false;
+        }
+    }
+
+    /// The device thread's side of the background uploads (GlBackgroundUploads), on the device
+    /// thread while it has no frame to execute.
+    internal interface IBackgroundUploader
+    {
+        /// The GPU is near enough behind the uploads handed to it for another (false: try again
+        /// soon).
+        bool CaughtUp();
+
+        /// Uploads the texels into the texture and applies its sampler settings. The caller frees
+        /// what is left of the texels.
+        void Upload(DeviceTexture texture, TexelUpload upload, GlTextures.SamplerSettings sampler, long bytes);
+    }
+
+    /// OpenGL's background uploads: on the GL thread, a fence after each 32 MiB.
+    internal sealed unsafe class GlUploader : IBackgroundUploader
+    {
+        public static readonly GlUploader Instance = new();
+
+        // The GPU is kept at most this far behind the uploads handed to it: a fence follows each
+        // such amount, and no more is uploaded until it has passed. Without it Mesa's d3d12
+        // driver let a backlog of uploads build up and then blocked one small upload for
+        // seconds (the GL thread with it, and the frame waiting behind).
+        const long InFlightBytes = 32L << 20;
+        long sinceFence;
+        GlSync fence;
+        bool fenced;
+        const uint SyncGpuCommandsComplete = 0x9117, TimeoutExpired = 0x911B;
+
+        /// The GPU has caught up with the uploads before the last fence (GL thread).
+        public bool CaughtUp()
+        {
+            if (!fenced) return true;
+            if (N.glClientWaitSync(fence, default, 0) == TimeoutExpired) return false;
+            N.glDeleteSync(fence);
+            fenced = false;
+            return true;
+        }
+
+        public void Upload(DeviceTexture texture, TexelUpload upload, GlTextures.SamplerSettings sampler, long bytes)
+        {
+            try
+            {
+                upload.Execute(texture);
+                GlTextures.ApplySamplerNow(sampler, texture);
+            }
+            finally
+            {
+                sinceFence += bytes;
+                if (sinceFence >= InFlightBytes)
+                {
+                    fence = N.glFenceSync(SyncGpuCommandsComplete, default);
+                    N.glFlush();
+                    fenced = true;
+                    sinceFence = 0;
+                }
+            }
         }
     }
 }

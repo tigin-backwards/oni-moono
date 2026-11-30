@@ -22,7 +22,7 @@ namespace OniMoono.Tests
         }
 
         /// A Texture2D as an asset file has it (texels inline), bound into a texture made here.
-        static Texture2D Asset(int width, int height, TextureFormat format, int mips, bool readable, bool? ignoreLimit = false)
+        internal static Texture2D Asset(int width, int height, TextureFormat format, int mips, bool readable, bool? ignoreLimit = false)
         {
             var t = new Texture2D(1, 1);
             long size = TextureFormats.ImageSize(format, width, height, mips);

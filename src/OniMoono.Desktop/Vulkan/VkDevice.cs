@@ -142,6 +142,7 @@ namespace OniMoono.Desktop.Vulkan
                 PlatformOf = VkPrograms.PlatformOf,
                 Conventions = new RenderConventions(Vulkan: true, Flipped: false),
             };
+            GlBackgroundUploads.Start(worker, this);
             platform.Closing += Shutdown;
             EngineLog.Engine($"vulkan: device ready ({caps.Name}, depth {depthFormat}, swapchain {presenter.SwapchainFormat})");
         }
@@ -230,25 +231,7 @@ namespace OniMoono.Desktop.Vulkan
         /// pass ended, and the frame goes on; a lost device ends the game (see DeviceLost).
         void CommandFailed(Exception e)
         {
-            System.Threading.Interlocked.Increment(ref failedCommands);
-            if (IsDeviceLost(e))
-            {
-                if (deviceLost) return;
-                deviceLost = true;
-                EngineLog.Engine($"vulkan: the device was lost ({caps.Name}, {vk.DriverInfo}): {e.Message}\n{e.StackTrace}");
-                return;
-            }
-            if (failuresLogged.Add($"{e.GetType().FullName}: {e.Message}")) Debug.LogException(e);
-            // VMA has tried every memory type the resource allows: the game cannot keep its
-            // textures in this device's memory (#114: a 1.9 GB heap). The next start under auto
-            // uses OpenGL, whose driver places and moves allocations itself.
-            if (!outOfMemoryNoted && (e is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory } || e.InnerException is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory }))
-            {
-                outOfMemoryNoted = true;
-                guard?.RanOutOfMemory();
-                EngineLog.Engine($"vulkan: out of video memory ({caps.Name}, {vk.DriverInfo}): {e.Message}; {HeapUsage()}; "
-                                 + (guard != null ? "the next start under the auto renderer goes without Vulkan" : "start with --renderer opengl if it keeps happening"));
-            }
+            if (!NoteFailure(e)) return;
             if (rendering && frames.MainOpen)
             {
                 try
@@ -262,6 +245,32 @@ namespace OniMoono.Desktop.Vulkan
             rendering = false;
             ready.PassEnded();
             boundPipeline = default;
+        }
+
+        /// A failure counted and logged (CommandFailed, a background upload's); false for a lost
+        /// device, which ends the game.
+        bool NoteFailure(Exception e)
+        {
+            System.Threading.Interlocked.Increment(ref failedCommands);
+            if (IsDeviceLost(e))
+            {
+                if (deviceLost) return false;
+                deviceLost = true;
+                EngineLog.Engine($"vulkan: the device was lost ({caps.Name}, {vk.DriverInfo}): {e.Message}\n{e.StackTrace}");
+                return false;
+            }
+            if (failuresLogged.Add($"{e.GetType().FullName}: {e.Message}")) Debug.LogException(e);
+            // VMA has tried every memory type the resource allows: the game cannot keep its
+            // textures in this device's memory (#114: a 1.9 GB heap). The next start under auto
+            // uses OpenGL, whose driver places and moves allocations itself.
+            if (!outOfMemoryNoted && (e is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory } || e.InnerException is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory }))
+            {
+                outOfMemoryNoted = true;
+                guard?.RanOutOfMemory();
+                EngineLog.Engine($"vulkan: out of video memory ({caps.Name}, {vk.DriverInfo}): {e.Message}; {HeapUsage()}; "
+                                 + (guard != null ? "the next start under the auto renderer goes without Vulkan" : "start with --renderer opengl if it keeps happening"));
+            }
+            return true;
         }
 
         /// Set on the device thread when the device is lost: no more work is recorded, and the
@@ -552,7 +561,11 @@ namespace OniMoono.Desktop.Vulkan
         {
             switch (gpu)
             {
-                case DeviceTexture t: worker.Post(() => ReleaseTexture(t)); break;
+                case DeviceTexture t:
+                    // Still queued for the background uploads: dropped.
+                    if (t.Background != null) GlBackgroundUploads.Claim(t, null);
+                    worker.Post(() => ReleaseTexture(t));
+                    break;
                 case DeviceMesh m: worker.Post(() => ReleaseMesh(m)); break;
                 case DeviceProgramSet p: worker.Post(() => ReleasePrograms(p)); break;
             }
@@ -695,6 +708,7 @@ namespace OniMoono.Desktop.Vulkan
             string text = (profile != null ? profile + "\n" : "") + VkTimings.Take(n) + $"; draws {draws / n}, pipeline binds {pipelineBinds / n}, render passes {renderPasses / n}, passes broken by uploads {uploadBreaks / n}, "
                 + $"submits {frames.Submits / (double)n:F1}, programs built {programs.Built}, pipelines made {pipelines.Created} ({pipelines.CreateTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms), "
                 + $"texture uploads {textureUploads / (double)n:F1} ({textureUploadBytes / n / 1024} KiB), unchanged {unchangedUploads / (double)n:F1}, staging waits {stagingWaits}, "
+                + $"background {GlBackgroundUploads.TakeCounters()}, "
                 + $"descriptor sets made {descriptorCache.Made / (double)n:F1}, found {descriptorCache.Found / n}, kept {descriptorCache.Count}, "
                 + $"image barriers {System.Threading.Interlocked.Exchange(ref VkImageResource.Barriers, 0) / n} ({System.Threading.Interlocked.Exchange(ref VkImageResource.FromUndefined, 0) / (double)n:F1} from UNDEFINED); "
                 + OniMoono.Desktop.Gl.PresenterTimings.Take() + VkDrawAlternation.EndWindow();
@@ -823,6 +837,7 @@ namespace OniMoono.Desktop.Vulkan
             {
             }
             UploadBuffers.ReturnAll(returnedUploads);
+            DestroyBackground();
             foreach (var t in defaults.Values) DestroyTexture(t.Vk);
             defaults.Clear();
             DestroyShared();

@@ -312,8 +312,10 @@ namespace OniMoono.Desktop.Vulkan
             var vt = g.Vk ??= new VkTexture();
             liveTextures.Add(vt);
             var image = vt.Image;
-            bool same = image != null && !vt.RenderTarget && vt.StorageFormat == u.Format && image.ViewType == type && image.Width == u.Width && image.Height == u.Height
-                        && image.Levels == levels && image.Layers == layers && image.Depth == depth;
+            // A background upload (VkDevice.Background) always makes new storage: its commands go
+            // to the queue ahead of the batch being recorded, which may use the old.
+            bool same = background == null && image != null && !vt.RenderTarget && vt.StorageFormat == u.Format && image.ViewType == type && image.Width == u.Width
+                        && image.Height == u.Height && image.Levels == levels && image.Layers == layers && image.Depth == depth;
             if (!same)
             {
                 // Made before the old storage is retired: a failure (out of memory) leaves the
@@ -324,7 +326,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (image != null)
                 {
                     var (old, oldDepth, oldMulti) = (image, vt.DepthStencil, vt.Multisampled);
-                    frames.RetireStorage(() => { old.Destroy(vk); oldDepth?.Destroy(vk); oldMulti?.Destroy(vk); });
+                    RetireReplaced(vt, () => { old.Destroy(vk); oldDepth?.Destroy(vk); oldMulti?.Destroy(vk); });
                 }
                 vt.DepthStencil = vt.Multisampled = null;
                 vt.RenderTarget = vt.DepthOnly = false;
@@ -335,7 +337,13 @@ namespace OniMoono.Desktop.Vulkan
                 vt.Sampler = default;
             }
             var memory = u.Memory;
-            var cb = ForUpdate(vt);
+            CommandBuffer cb;
+            if (background != null) cb = background.Cb;
+            else
+            {
+                cb = ForUpdate(vt);
+                vt.UploadedBatch = frames.Batch;
+            }
             if (memory == null)
             {
                 // No texels (a texture made and not filled): cleared, as drivers do new OpenGL
@@ -404,7 +412,7 @@ namespace OniMoono.Desktop.Vulkan
         VkBufferImageCopy Stage(byte* texels, long length, TextureFormat format, VkTextureFormat f, int w, int h, int d, int level, int layer, int z)
         {
             var data = VkFormats.Convert(f.Conversion, format, texels, length, w, h, ref conversionScratch);
-            var (buffer, offset) = frames.Staging(data, Math.Max(16, f.BlockBytes));
+            var (buffer, offset) = background != null ? BackgroundStaging(data, Math.Max(16, f.BlockBytes)) : frames.Staging(data, Math.Max(16, f.BlockBytes));
             textureUploadBytes += data.Length;
             stagedBuffers.Add(buffer);
             return new VkBufferImageCopy

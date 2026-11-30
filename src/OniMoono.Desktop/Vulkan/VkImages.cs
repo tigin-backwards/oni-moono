@@ -269,6 +269,8 @@ namespace OniMoono.Desktop.Vulkan
         /// The last batch whose commands use it (VkFrames.Batch): an update in a later batch
         /// can go ahead of that batch's rendering.
         public long LastUsedBatch = -1;
+        /// The last batch an upload into it was recorded in (VkDevice.RetireReplaced).
+        public long UploadedBatch = -1;
         /// Uploads into unchanged storage update it in place.
         public UnityEngine.TextureFormat StorageFormat = (UnityEngine.TextureFormat)(-1);
         /// The texels last uploaded (partial updates, as GlTextures.UploadChanged).
