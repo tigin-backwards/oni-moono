@@ -3156,6 +3156,10 @@ second and throw off the game's time-based UI animation.
   always makes new storage. The storage it replaces (a mipmap limit's change) is destroyed with
   its fence when no batch being recorded uses it, else with the frame. The staging chunks kept
   between uploads are released at a present once none is queued.
+- **On Direct3D 11** the device thread makes each texture with its texels as initial data (or
+  writes them into its storage), in order with the immediate context's other work, when it has
+  no frame to execute and the presenter no picture due (`D3d11Device.Background`). As OpenGL's
+  fence, an event query after each 33.6 MB keeps the GPU no further behind.
 - `ONI_BACKGROUND_UPLOADS=0` turns the background uploads off.
 - **The quality level's texture settings** (`TextureQuality`). The game's Low Res Textures
   option is `QualitySettings.SetQualityLevel(1)`: the project's level "Low", with a global mipmap

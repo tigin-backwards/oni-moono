@@ -205,6 +205,8 @@ namespace OniMoono.Desktop.D3d11
             };
             platform.Closing += Shutdown;
             StartPresenting();
+            // After the presenter's idle work, which goes first when a picture is due.
+            GlBackgroundUploads.Start(worker, this);
             if (OperatingSystem.IsWindows()) platform.AdoptDeviceExclusive(this);
         }
 
@@ -477,7 +479,11 @@ namespace OniMoono.Desktop.D3d11
         {
             switch (gpu)
             {
-                case DeviceTexture t: worker.Post(() => ReleaseTexture(t)); break;
+                case DeviceTexture t:
+                    // Still queued for the background uploads: dropped.
+                    if (t.Background != null) GlBackgroundUploads.Claim(t, null);
+                    worker.Post(() => ReleaseTexture(t));
+                    break;
                 case DeviceMesh m: worker.Post(() => ReleaseMesh(m)); break;
                 case DeviceProgramSet p: worker.Post(() => ReleasePrograms(p)); break;
             }

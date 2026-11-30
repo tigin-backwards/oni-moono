@@ -738,6 +738,7 @@ namespace OniMoono.Desktop.D3d11
                 r.Fail();
             }
             pendingReadbacks.Clear();
+            ReleaseBackground();
             foreach (var t in liveTextures) t.Release();
             liveTextures.Clear();
             foreach (var m in liveMeshes) m.Release();
