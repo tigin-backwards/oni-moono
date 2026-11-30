@@ -335,6 +335,41 @@ implementations, one functional specification per area. The implementations may 
 (UI shaders, default resources) remain the only Unity data, and they are read from the user's
 install.
 
+### M10 — macOS and Metal (started 2026-11-30)
+
+Findings (`docs/research/macos-metal.md`, build 764961): the macOS build is universal (x86_64 and
+arm64), Klei's SimDLL included, and the host's native check finds every entry point it needs in
+the arm64 SimDLL, FMOD, cimgui and Steam slices. Its 122 shaders carry Metal (platform 14) and
+GLCore (platform 15) programs only: 1,067 Metal subprograms as MSL source, with Unity's top-left
+conventions, which the D3D11 device already implements. Assembly-CSharp has the same shape as
+Linux's, so the existing reference assemblies serve. BRUTAL ships osx-arm64 natives (macOS 15+),
+no osx-x64 and no Metal package. The public macos-latest runner (an M1 VM, "Apple Paravirtual
+device", Apple1–5/Mac2, BC textures) compiled a Unity-style MSL pair, drew offscreen with an
+exact readback, presented through GLFW, and ran Harmony patches (`.github/workflows/macos-probe.yml`).
+
+Scope of this milestone (phases 0–2 of the research note's plan; Apple Silicon, macOS 15+):
+
+1. CI and private game data: the Mac build's shader pack and a stripped `.app` copy in
+   `oni-moono-refs`, fetched like the Linux copy; an osx-arm64 build and the unit tests on
+   macos-latest.
+2. Platform port: Mac paths, PlayerPrefs as a plist, plugins from `.bundle`s, Steam library and
+   launch paths, `GcMode` and `MonoStackOverflow` branches; the SDK apphost to start with. A
+   headless player on the runner runs the launch scene through worldgen and a colony load.
+3. Metal device behind the shared device seam: Objective-C runtime bindings for the calls used,
+   MSL compiled at runtime from the game's programs, the D3D11 device's conventions, background
+   texture uploads as on the other devices, presentation through GLFW's Metal layer.
+
+Not in scope until someone can try it on a Mac: the native host and Mach-exception crash
+watcher, setup and the Workshop item on macOS, signing and notarization, the MSL binary-archive
+cache, an Intel build, frame-rate work.
+
+**Exit:** on macos-latest, every one of the 1,067 Metal programs compiles and builds its
+pipelines; the player reaches the main menu and loads a late-game colony through Metal with no
+exceptions; captured frames of the menu and the colony match the GLCore device's captures of the
+same build within the dogfood tolerances (the original Mac player can't run on the runner, so
+the reference is our own GL device on the same data, plus Linux original captures where the
+frames are platform-independent); unit tests and check.sh green on Linux and the Mac job green.
+
 ## Game tweaks (separate from the engine)
 
 Game tweaks are changes to Klei's own code (Harmony patches in `src/OniMoono.Host/GameTweaks`
