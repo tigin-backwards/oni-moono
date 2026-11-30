@@ -1524,9 +1524,9 @@ void cw_issue_url(const char *note, char *url, size_t most)
 
 /* ---- the report without a GitHub account ------------------------------------------------------ */
 
-/* The crash record's lines in the log ("[engine] native crash...", the watcher's, with the
- * runtime's text and the native stack), from its last 256 KB, without "[engine] ": the last of
- * them that fit in `most` bytes, whole lines. */
+/* The crash record's lines in the log ("[engine] native crash: ...", "... crash stack: ...",
+ * the watcher's, with the runtime's text and the native stack), from its last 256 KB, without
+ * "[engine] ": the last of them that fit in `most` bytes, whole lines. */
 static void crash_lines(char *out, size_t most)
 {
     out[0] = 0;
@@ -1548,7 +1548,9 @@ static void crash_lines(char *out, size_t most)
             if (!end) end = text + n;
             size_t length = (size_t)(end - line);
             if (length && line[length - 1] == '\r') length--;
-            if (length >= sizeof mark - 1 && memcmp(line, mark, sizeof mark - 1) == 0)
+            /* "native crash:", "native crash stack", "native crash dump", ..., not the start-up
+             * line "native crashes: recorded in this log..." */
+            if (length > sizeof mark - 1 && memcmp(line, mark, sizeof mark - 1) == 0 && (line[sizeof mark - 1] == ':' || line[sizeof mark - 1] == ' '))
             {
                 memcpy(kept + k, line + 9, length - 9);
                 k += length - 9;

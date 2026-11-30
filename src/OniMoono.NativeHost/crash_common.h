@@ -49,6 +49,21 @@ int crash_runtime_line(crash_runtime_text *r, const char *line, const char *cons
  * 0 (nothing written) when there was none. */
 int crash_managed_error(const crash_runtime_text *r, crash_out *o);
 
+#define CRASH_HIDE_MOST 6
+
+/* The personal paths the log hides (LogScrubber.cs; empty with --log-paths full), UTF-8: each a
+ * folder (the profile, Documents) or, with no slash in it, the user name, hidden as a path
+ * segment; and what stands for it. `windows`: either slash, any case. */
+typedef struct
+{
+    int windows, count;
+    const char *path[CRASH_HIDE_MOST], *replacement[CRASH_HIDE_MOST];
+} crash_hide;
+
+/* `n` bytes of `text` with the hidden paths replaced, as LogScrubber replaces them in the log's
+ * own lines, into `out` (always NUL-terminated, cut at its end); its length. */
+size_t crash_scrub(const crash_hide *h, const char *text, size_t n, char *out, size_t most);
+
 #ifdef __cplusplus
 }
 #endif

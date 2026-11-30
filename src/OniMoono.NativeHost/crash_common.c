@@ -96,3 +96,100 @@ int crash_managed_error(const crash_runtime_text *r, crash_out *o)
     if (colon) { crash_put(o, ": "); crash_put(o, colon + 2); }
     return 1;
 }
+
+/* ---- the hidden paths (LogScrubber.cs's path rules) ---------------------------------------- */
+
+static int hide_separator(const crash_hide *h, char c) { return c == '/' || (h->windows && c == '\\'); }
+
+static int hide_word_char(unsigned char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80;
+}
+
+/* A character a file or folder name continues with. */
+static int hide_name_char(unsigned char c) { return hide_word_char(c) || c == '.' || c == '-' || c == '~' || c == '$'; }
+
+static int hide_same(const crash_hide *h, char a, char b)
+{
+    if (h->windows)
+    {
+        if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+        if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+    }
+    return a == b;
+}
+
+/* A name ends at `at`: the end, a slash, or a character no name continues with. */
+static int hide_ends_name(const crash_hide *h, const char *text, size_t n, size_t at)
+{
+    return at == n || hide_separator(h, text[at]) || !hide_name_char((unsigned char)text[at]);
+}
+
+/* Where `folder` ends if it starts at `at` (its folders with any run of slashes between them,
+ * not inside a longer name), else 0. */
+static size_t hide_folder(const crash_hide *h, const char *text, size_t n, size_t at, const char *folder)
+{
+    if (at > 0 && (h->windows ? hide_word_char((unsigned char)text[at - 1]) : hide_name_char((unsigned char)text[at - 1]))) return 0;
+    size_t i = at;
+    const char *f = folder;
+    if (hide_separator(h, *f))
+    {
+        if (i >= n || !hide_separator(h, text[i])) return 0;
+        while (i < n && hide_separator(h, text[i])) i++;
+    }
+    for (int first = 1;; first = 0)
+    {
+        while (*f && hide_separator(h, *f)) f++;
+        if (!*f) break;
+        if (!first)
+        {
+            size_t from = i;
+            while (i < n && hide_separator(h, text[i])) i++;
+            if (i == from) return 0;
+        }
+        for (; *f && !hide_separator(h, *f); f++, i++)
+            if (i >= n || !hide_same(h, text[i], *f)) return 0;
+    }
+    return i > at && hide_ends_name(h, text, n, i) ? i : 0;
+}
+
+/* Where the user name as a path segment ends if it starts at `at`, else 0. */
+static size_t hide_segment(const crash_hide *h, const char *text, size_t n, size_t at, const char *name)
+{
+    if (at == 0 || !hide_separator(h, text[at - 1])) return 0;
+    size_t i = at;
+    for (; *name; name++, i++)
+        if (i >= n || !hide_same(h, text[i], *name)) return 0;
+    return i > at && hide_ends_name(h, text, n, i) ? i : 0;
+}
+
+static int hide_is_name(const char *path)
+{
+    for (; *path; path++) if (*path == '/' || *path == '\\') return 0;
+    return 1;
+}
+
+size_t crash_scrub(const crash_hide *h, const char *text, size_t n, char *out, size_t most)
+{
+    crash_out o = { out, 0, (uint32_t)most };
+    if (most) out[0] = 0;
+    for (size_t at = 0; at < n;)
+    {
+        /* At one position, the longest match wins (the more specific folder). */
+        size_t end = 0;
+        int rule = -1;
+        for (int i = 0; h && i < h->count; i++)
+        {
+            if (!h->path[i] || !h->path[i][0]) continue;
+            size_t e = hide_is_name(h->path[i]) ? hide_segment(h, text, n, at, h->path[i]) : hide_folder(h, text, n, at, h->path[i]);
+            if (e > end) { end = e; rule = i; }
+        }
+        if (rule >= 0)
+        {
+            crash_put(&o, h->replacement[rule]);
+            at = end;
+        }
+        else crash_put_n(&o, text + at++, 1);
+    }
+    return o.length;
+}

@@ -120,11 +120,15 @@ namespace OniMoono.Engine
             if (documentsSegments.Length >= 2 && !covered) Add(documents, DocumentsText);
             // Longest first: at one position, the more specific path wins.
             rules.Sort((a, b) => b.Segments.Length.CompareTo(a.Segments.Length));
-            // Short names (root, a, me) would hit unrelated segments.
-            if (string.IsNullOrEmpty(userName) || userName.Length < 3 || userName.IndexOfAny(['/', '\\']) >= 0) userName = null;
-            else anchors.Add(userName);
+            userName = HiddenUserName(userName);
+            if (userName != null) anchors.Add(userName);
             return new LogScrubber(windows, rules.ToArray(), userName, anchors.ToArray());
         }
+
+        /// The user name the rules hide as a path segment, or null: short names (root, a, me)
+        /// would hit unrelated segments.
+        public static string HiddenUserName(string userName)
+            => string.IsNullOrEmpty(userName) || userName.Length < 3 || userName.IndexOfAny(['/', '\\']) >= 0 ? null : userName;
 
         static string[] Segments(string path, bool windows)
             => string.IsNullOrEmpty(path) ? [] : path.Split(windows ? ['\\', '/'] : ['/'], StringSplitOptions.RemoveEmptyEntries);

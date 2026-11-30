@@ -369,9 +369,11 @@ upload_input() {
     python3 -I - "$1" <<'PY'
 import json, os, random, struct, sys
 d = sys.argv[1]; os.makedirs(d, exist_ok=True); random.seed(11)
+# The start-up line too (in the last 256 KB the details read, as in a short log), left out of them.
+startup = b'[engine] native crashes: recorded in this log by a watcher process, with a minidump beside it\r\n'
 record = (b'[engine] native crash: 0xC0000005 access violation (reading 0x0) in nvoglv64.dll+0x1a2b3c (31.0.15.5222, %SystemRoot%\\System32\\nvoglv64.dll) on thread 4242 (main)\r\n'
           b'[engine] native crash stack: nvoglv64.dll+0x1a2b3c, nvoglv64.dll+0x99, KERNEL32.DLL+0x17614\r\n')
-open(os.path.join(d, 'Player.log'), 'wb').write(b''.join(b'[engine] line %d before the crash\r\n' % i for i in range(20000)) + record)
+open(os.path.join(d, 'Player.log'), 'wb').write(b''.join(b'[engine] line %d before the crash\r\n' % i for i in range(20000)) + startup + record)
 open(os.path.join(d, 'crash-20261107-141502.dmp'), 'wb').write(b'MDMP' + random.randbytes(1 << 17))
 def save(name, size):
     header = json.dumps({'numberOfCycles': 5, 'baseName': 'Moo'}).encode()
@@ -450,6 +452,7 @@ if uploaded_ok:
     elif q['zip'] != ["Uploaded privately for Moono's maintainers (crash ID 2026-11-29-1a2b3c4d)"]: problems.append('zip field %s' % q['zip'])
     if '://' in u.split('://', 1)[1] or 'onimaxxing' in u: problems.append('a URL in the issue')
 elif sorted(q) != ['details', 'doing', 'template', 'title']: problems.append('fields %s (a fallback has no zip field)' % sorted(q))
+if 'native crashes:' in q.get('details', [''])[0]: problems.append('the start-up line in the issue\'s details')
 if 'report' in expect:
     if len(report) != want('reports', 1): problems.append('%d reports' % len(report))
     else:
@@ -459,6 +462,7 @@ if 'report' in expect:
         elif not f['title'].startswith('Crash: ') or len(f['title']) > 200: problems.append('report title ' + f['title'])
         elif f['signature'] != expect['report']: problems.append('signature %r' % f['signature'])
         elif len(f['details']) > 8000 or 'nvoglv64.dll+0x1a2b3c' not in f['details'] or not f['details'].startswith(f['title'][7:] + '\n'): problems.append('details %r' % f['details'][:300])
+        elif 'native crashes:' in f['details']: problems.append('the start-up line in the report\'s details')
 elif report: problems.append('%d reports, not asked for' % len(report))
 if case == 'hang' and took > 12000: problems.append('gave up after %d ms' % took)
 print('; '.join(problems) if problems else 'ok %s%s in %d ms' % ('%d bytes uploaded' % len(uploaded) if uploaded else 'nothing uploaded', '' if uploaded_ok else ', fallback', took))
@@ -638,14 +642,17 @@ linux_crash_window() {
     expect "linux crash window live: the issue opened" "$lstage/opened.txt" '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window$'
     [ "$(stub_requests)" = "$sent" ] && pass "linux crash window live: no upload from a commit build" || fail "linux crash window live: a commit build uploaded"
     [ -n "${stub_port:-}" ] || return
-    mkdir -p "$lstage/home2/Downloads" "$lstage/live2"
+    # Its run home in a folder named as the user, with HOME elsewhere (as a test run's): the
+    # watcher's lines hide the name as the log's own lines do (`<user>`), the dump's path too.
+    local me live2; me=$(id -un); live2="$lstage/$me/live2"
+    mkdir -p "$lstage/home2/Downloads" "$live2"
     Xvfb "$display" -screen 0 1280x800x24 -fbdir "$lstage/fb" -nolisten tcp > /dev/null 2>&1 & xpid=$!
     sleep 1
     status=0 shown=no
     DISPLAY="$display" HOME="$lstage/home2" ONI_MOONO_CRASH_DIALOG=on ONI_MOONO_CRASH_OPEN="$lstage/opened2.txt" \
         ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:$stub_port/linux/ok-live/api/moono" ONI_MOONO_CRASH_UPLOAD_VERSION=v2026.11.06.01 \
         ONI_MOONO_TEST_SAVE="$lstage/up-in/Moo Colony (2).sav" \
-        "$player" --game "$game" --run-home "$lstage/live2" --log "$lstage/live2/Player.log" --headless --frames 300 --game-tweak none --splash none \
+        "$player" --game "$game" --run-home "$live2" --log "$live2/Player.log" --headless --frames 300 --game-tweak none --splash none \
         --test-native-crash main > /dev/null 2>&1 < /dev/null & gpid=$!
     for _ in $(seq 150); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; done
     [ "$shown" = yes ] && pass "linux crash window live send: shown" || fail "linux crash window live send: not shown"
@@ -659,17 +666,34 @@ linux_crash_window() {
     kill -0 $gpid 2> /dev/null && { fail "linux crash window live send: Esc did not close it"; kill $gpid; }
     wait $gpid || status=$?
     kill $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
-    local verdict; verdict=$(python3 -I - "$stub_dir" <<'PY'
-import json, os, sys
-d = sys.argv[1]
+    local verdict; verdict=$(python3 -I - "$stub_dir" "$me" "$lstage/opened2.txt" <<'PY'
+import json, os, sys, urllib.parse
+d, me, opened = sys.argv[1], sys.argv[2], sys.argv[3]
 mine = [r for r in (json.loads(l) for l in open(os.path.join(d, 'requests.jsonl'))) if r['path'].startswith('/linux/ok-live/')]
 kinds = [('PUT' if '/put/' in r['path'] else r['path'].split('?')[0].rsplit('/', 1)[1]) for r in mine]
 if kinds != ['start', 'PUT', 'finish', 'crash-report']: print('requests %s' % kinds); sys.exit()
 f = json.loads(open(os.path.join(d, 'body-%d.bin' % mine[-1]['n']), 'rb').read())
-print('ok' if f['doing'] == 'Checking the crash window' and f['id'] == '2026-11-29-1a2b3c4d' else 'report %s %s' % (f['id'], f['doing']))
+if f['doing'] != 'Checking the crash window' or f['id'] != '2026-11-29-1a2b3c4d': print('report %s %s' % (f['id'], f['doing'])); sys.exit()
+# The report's details: the dump line with the user name hidden (a name under 3 characters
+# LogScrubber leaves alone), no start-up line; the issue form's (no record lines) neither.
+dump = [l for l in f['details'].split('\n') if l.startswith('native crash dump: ')]
+if not dump: print('report details: no dump line: %r' % f['details'][-400:]); sys.exit()
+if len(me) >= 3 and '/<user>/live2/crash-' not in dump[0]: print('report details: %r' % dump[0]); sys.exit()
+u = open(opened, encoding='utf-8').read()
+issue = urllib.parse.parse_qs(urllib.parse.urlsplit(u[4:] if u.startswith('url ') else u).query).get('details', [''])[0]
+for where, details in (('report', f['details']), ('issue', issue)):
+    if len(me) >= 3 and '/%s/' % me in details: print('%s details name the user' % where); sys.exit()
+    if 'native crashes:' in details: print('%s details: the start-up line' % where); sys.exit()
+print('ok')
 PY
 )
-    [ "$verdict" = ok ] && pass "linux crash window live send: one upload, then the report with the note" || fail "linux crash window live send: $verdict"
+    [ "$verdict" = ok ] && pass "linux crash window live send: one upload, then the report with the note, paths hidden" || fail "linux crash window live send: $verdict"
+    if [ ${#me} -ge 3 ]; then
+        refuse "linux crash window live send: the user name hidden in Player.log" "$live2/Player.log" "/$me/"
+        expect "linux crash window live send: the dump line with <user>" "$live2/Player.log" '^\[engine\] native crash dump: .*/<user>/live2/crash-[0-9]{8}-[0-9]{6}\.dmp '
+    fi
+    expect "linux crash window live send: the start-up line" "$live2/Player.log" '^\[engine\] native crashes: recorded in this log by a watcher process'
+    refuse "linux crash window live send: no 'no crash window' with ONI_MOONO_CRASH_DIALOG=on" "$live2/Player.log" 'native crashes: .*no crash window'
     expect "linux crash window live send: Report after it opens the issue with the crash ID" "$lstage/opened2.txt" \
         '^url https://github\.com/tigin-backwards/oni-moono/issues/new\?template=crash\.yml&title=Crash%3A%20SIGSEGV.*&doing=Checking%20the%20crash%20window&zip=Uploaded%20privately.*2026-11-29-1a2b3c4d'
     [ -z "$(ls "$lstage/home2/Downloads")" ] && pass "linux crash window live send: no zip offered after the upload" || fail "linux crash window live send: a zip in Downloads"
@@ -781,6 +805,9 @@ if [ "$which" != linux ]; then
         }
         dumped() { # dumped CASE CODE|none: the dump line, the file and its exception
             expect "windows $1: dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
+            # the run home under %TEMP%, in the profile
+            # shellcheck disable=SC1003  # a backslash in a regex, not a quote escape
+            expect "windows $1: dump path hidden" "$log" 'native crash dump: %USERPROFILE%\\'
             if [ -n "$dump" ]; then
                 local code; code=$(dump_exception "$dump")
                 [ "$code" = "$2" ] && pass "windows $1: dump exception $code ($(du -k "$dump" | cut -f1) KB)" || fail "windows $1: dump exception $code, not $2"

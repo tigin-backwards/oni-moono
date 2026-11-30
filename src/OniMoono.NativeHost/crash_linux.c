@@ -60,7 +60,7 @@
 #define EXPORT __attribute__((visibility("default")))
 #define TEXT_MOST 12288
 #define PATH_MOST 1024
-#define PREFIX_MOST 4
+#define PREFIX_MOST CRASH_HIDE_MOST
 #define STACK_COPY (64 * 1024)
 #define FRAMES_MOST 24
 
@@ -1475,10 +1475,21 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
         put_path(&o, report_path);
         crash_put(&o, "\n");
     }
+    /* The personal paths hidden in every line, as the log's own lines have them: the runtime's
+     * text and paths put_path did not see (a run whose HOME is not the user's, its folders
+     * named by the user name). */
+    static char scrubbed[sizeof text + 4096];
+    crash_hide hide = { 0, 0, { 0 }, { 0 } };
+    for (int i = 0; i < PREFIX_MOST && shared->prefix[i][0]; i++, hide.count++)
+    {
+        hide.path[i] = shared->prefix[i];
+        hide.replacement[i] = shared->replacement[i];
+    }
+    size_t length = crash_scrub(&hide, text, o.length, scrubbed, sizeof scrubbed);
     int log = open(shared->log_path, O_WRONLY | O_APPEND | O_CLOEXEC);
     if (log >= 0)
     {
-        if (write(log, text, o.length) < 0) { /* nowhere to write it */ }
+        if (write(log, scrubbed, length) < 0) { /* nowhere to write it */ }
         fsync(log);
         close(log);
     }

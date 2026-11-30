@@ -54,7 +54,7 @@
 #define TEXT_MOST 12288
 #define RUNTIME_TEXT_MOST CRASH_RUNTIME_TEXT_MOST
 #define PATH_MOST 1024
-#define PREFIX_MOST 4
+#define PREFIX_MOST CRASH_HIDE_MOST
 #define FRAMES_MOST 24   /* frames (or runs of one) in the stack line */
 #define WALK_MOST 96
 
@@ -236,6 +236,31 @@ static volatile LONG noting;
 static LPTOP_LEVEL_EXCEPTION_FILTER runtime_filter;
 typedef HRESULT (WINAPI *get_thread_description_fn)(HANDLE, PWSTR *);
 static get_thread_description_fn get_thread_description;
+
+/* `n` bytes of the record appended to the log, the personal paths hidden in every line as the
+ * log's own lines have them: the runtime's text, the driver's events and paths put_path did not
+ * see (a profile named by the user name elsewhere, /mnt/c/Users/NAME). No allocation: the game's
+ * crash handler writes with it when no watcher runs. */
+static void write_log(const char *text, DWORD n)
+{
+    static char folders[PREFIX_MOST][PATH_MOST * 3 / 2], replacements[PREFIX_MOST][96];
+    static char scrubbed[64 * 1024];   /* the watcher's record (crash_watch) and room to grow */
+    crash_hide hide = { 1, 0, { 0 }, { 0 } };
+    for (int i = 0; i < PREFIX_MOST && shared->prefix[i][0]; i++, hide.count++)
+    {
+        if (WideCharToMultiByte(CP_UTF8, 0, shared->prefix[i], -1, folders[i], (int)sizeof folders[i], NULL, NULL) <= 0) folders[i][0] = 0;
+        if (WideCharToMultiByte(CP_UTF8, 0, shared->replacement[i], -1, replacements[i], (int)sizeof replacements[i], NULL, NULL) <= 0) replacements[i][0] = 0;
+        hide.path[i] = folders[i];
+        hide.replacement[i] = replacements[i];
+    }
+    size_t length = crash_scrub(&hide, text, n, scrubbed, sizeof scrubbed);
+    HANDLE log = CreateFileW(shared->log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (log == INVALID_HANDLE_VALUE) return;
+    DWORD done;
+    WriteFile(log, scrubbed, (DWORD)length, &done, NULL);
+    FlushFileBuffers(log);
+    CloseHandle(log);
+}
 
 static wchar_t module_path[PATH_MOST];
 static CONTEXT walk;
@@ -431,14 +456,7 @@ static void note(EXCEPTION_POINTERS *e, LONG how)
     else if (how == SEEN_UNHANDLED && !watcher)
     {
         /* No watcher to write it after the end: written now, as the log's last lines. */
-        HANDLE log = CreateFileW(shared->log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (log != INVALID_HANDLE_VALUE)
-        {
-            DWORD done;
-            WriteFile(log, shared->text, shared->text_length, &done, NULL);
-            FlushFileBuffers(log);
-            CloseHandle(log);
-        }
+        write_log(shared->text, shared->text_length);
     }
     InterlockedExchange(&noting, 0);
 }
@@ -2074,6 +2092,7 @@ int crash_watch(int argc, wchar_t **argv)
     /* The rest of the game's standard error (its children may still hold the pipe). */
     if (reader) WaitForSingleObject(reader, 2000);
 
+    /* ~23 KB: write_log's 64 KB holds it with its paths replaced */
     static char text[TEXT_MOST + RUNTIME_TEXT_MOST + 2048 + GL_DRIVER_EVENTS_MOST * GL_DRIVER_TEXT_MOST * 3];
     out_t o = { text, 0, sizeof text };
     LONG seen = shared->seen;
@@ -2174,14 +2193,7 @@ int crash_watch(int argc, wchar_t **argv)
         put_dec(&o, (dump_size + 1023) / 1024);
         put(&o, dump_via_wer ? " KB; through Windows Error Reporting)\r\n" : " KB)\r\n");
     }
-    HANDLE log = CreateFileW(shared->log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (log != INVALID_HANDLE_VALUE)
-    {
-        DWORD done;
-        WriteFile(log, text, o.length, &done, NULL);
-        FlushFileBuffers(log);
-        CloseHandle(log);
-    }
+    write_log(text, o.length);
     int activate = dialog_wanted(code, hang_dumped);
     if (activate >= 0) show_dialog(code, explained, &monitor, activate);
     return 0;

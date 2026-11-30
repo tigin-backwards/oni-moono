@@ -4645,7 +4645,9 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
 - **Kept dumps.** The watcher keeps the two newest dumps of each kind, full ones included:
   before it writes one, it deletes all but the newest of the older `crash-*.dmp` (or
   `hang-*.dmp`) files beside the log.
-- Module paths in the crash line are hidden as the log's are (`--log-paths`).
+- The watcher's lines hide personal paths as the log's own are hidden (`--log-paths`): module
+  and dump paths, the runtime's text, the user name as a path segment (`crash_scrub`,
+  crash_common.c, with the folders and name the player gives it).
 
 `--crash-dumps full` (or `ONI_CRASH_DUMPS=full`, which takes the place of the option for test
 runs) writes a dump with memory, for diagnosing heap corruption (issue #56):

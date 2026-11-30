@@ -83,8 +83,18 @@ namespace OniMoono.Host
                 };
             return "native crashes: recorded in this log by a watcher process" + dumpPart
                    + (dumps != "off" ? Wer(exe, testRun) : "")
-                   + (dialog == "off" ? "; no crash window (--crash-dialog off, or a run home of its own; ONI_MOONO_CRASH_DIALOG wins)" : "");
+                   + NoWindow(dialog, Environment.GetEnvironmentVariable("ONI_MOONO_CRASH_DIALOG"));
         }
+
+        /// The start-up line's part on the crash window: why there is none, or nothing when it
+        /// shows. ONI_MOONO_CRASH_DIALOG (on, off, inactive) wins over `dialog`, as the watcher's
+        /// dialog_wanted has it.
+        internal static string NoWindow(string dialog, string? forced) => forced switch
+        {
+            "off" => "; no crash window (ONI_MOONO_CRASH_DIALOG=off)",
+            "on" or "inactive" => "",
+            _ => dialog == "off" ? "; no crash window (--crash-dialog off, or a run home of its own; ONI_MOONO_CRASH_DIALOG=on shows it)" : "",
+        };
 
         /// Windows: registers Windows Error Reporting's helper (OniMoonoWer.dll beside the player,
         /// moono_crash_wer in crash.c), through which a fast fail still gets the watcher's dump; a
@@ -100,8 +110,17 @@ namespace OniMoono.Host
                 : $"; no dump for a fast fail ({new string(reason, 0, Math.Max(0, Array.IndexOf(reason, '\0')))})";
         }
 
-        /// The folders LogScrubber hides, as paths start with them (module paths, the dump's).
+        /// What LogScrubber hides, for the watcher's lines (crash_scrub in crash_common.c): its
+        /// folders, and the user name as a path segment (a run whose HOME is not the user's, a
+        /// profile on another drive), as a "path" with no slash.
         static IEnumerable<(string Path, string Replacement)> HiddenFolders()
+        {
+            var hidden = new List<(string, string)>(Folders());
+            if (LogScrubber.HiddenUserName(Environment.UserName) is { } user) hidden.Add((user, LogScrubber.UserText));
+            return hidden;
+        }
+
+        static IEnumerable<(string Path, string Replacement)> Folders()
         {
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!OperatingSystem.IsWindows())
