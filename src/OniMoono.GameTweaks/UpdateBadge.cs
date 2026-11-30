@@ -6,9 +6,10 @@ namespace OniMoono.GameTweaks
 {
     /// The main menu's update badge (OniMoono.Host.UpdateCheck finds the release): a Gassy Moo
     /// with "Moo! An update is available" and the new release's tag, beside the Moono Tweaks
-    /// button, or above the news tiles when those take that place. Clicking it opens the release's
-    /// page; hovering it shows the notes of every newer release in the game's tooltip. In the same
-    /// slot, the "Updated" badge (OniMoono.Host.Updated), the first launches after Moono updated:
+    /// button, or beside a button higher up when the news tiles take that place. Clicking it opens
+    /// the release's page; hovering it shows the notes of every newer release in the game's
+    /// tooltip. In the same slot, the "Updated" badge (OniMoono.Host.Updated), the first
+    /// launches after Moono updated:
     /// "Moo! Moono was updated" and this build's tag, the notes since the version last run in its
     /// tooltip, its release page on a click; hovered or clicked, it shows no more from the next
     /// launch on. Our own
@@ -196,8 +197,11 @@ namespace OniMoono.GameTweaks
         /// Right of the Moono Tweaks button, or of the overlap badge while that shows.
         void Place() => PlaceRight(rect, after != null && after.gameObject.activeInHierarchy ? after : anchor, motd);
 
-        /// A badge right of `anchor`; moved up to clear the news tiles (and the BRUTAL credit
-        /// drawn left of them) when it would reach into their row.
+        /// A badge right of `anchor`, in its row. When that row would reach into the news tiles'
+        /// row (and the BRUTAL credit drawn left of them), it goes up whole rows of the menu's
+        /// button column (the anchor's earlier siblings) to the first that clears them, so it
+        /// always lines up with a button. An anchor outside the column (the overlap badge) has
+        /// had its row chosen already.
         internal static void PlaceRight(RectTransform rect, RectTransform anchor, Transform motd)
         {
             if (anchor == null || rect == null) return;
@@ -207,7 +211,8 @@ namespace OniMoono.GameTweaks
             Vector3 right = parent.InverseTransformPoint(new Vector3(corners[2].x, (corners[0].y + corners[1].y) / 2f, 0f));
             var size = rect.rect.size;
             float x = right.x + Gap, y = right.y;
-            if (motd != null && motd.gameObject.activeInHierarchy && motd is RectTransform tiles)
+            if (motd != null && motd.gameObject.activeInHierarchy && motd is RectTransform tiles
+                && anchor.parent != null && anchor.parent.GetComponent<VerticalLayoutGroup>() != null)
             {
                 // The top of the news tiles' row (its visible children), in the menu's space.
                 float top = float.NegativeInfinity;
@@ -217,7 +222,13 @@ namespace OniMoono.GameTweaks
                     tile.GetWorldCorners(corners);
                     top = Mathf.Max(top, parent.InverseTransformPoint(corners[1]).y);
                 }
-                if (top > float.NegativeInfinity && y - size.y / 2f < top + Gap) y = top + Gap + size.y / 2f;
+                // The rows above the anchor's, nearest first, while the badge's bottom is below that top.
+                for (int i = anchor.GetSiblingIndex() - 1; i >= 0 && y - size.y / 2f < top; i--)
+                {
+                    if (anchor.parent.GetChild(i) is not RectTransform row || !row.gameObject.activeInHierarchy) continue;
+                    row.GetWorldCorners(corners);
+                    y = parent.InverseTransformPoint(new Vector3(0f, (corners[0].y + corners[1].y) / 2f, 0f)).y;
+                }
             }
             var center = parent.rect.center;
             rect.anchoredPosition = new Vector2(x - center.x, y - center.y);
