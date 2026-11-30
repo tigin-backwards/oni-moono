@@ -149,7 +149,7 @@ share of the game's pause.
 
 ## Candidates, ranked
 
-Share: of the modelled work of a full compacting collection, from the counts above (5 ns an
+Share: of the modeled work of a full compacting collection, from the counts above (5 ns an
 object, 2.5 ns a reference, 0.04 ns a small-object byte; "What tracing costs"). Pause: that share
 of 0.75 s, the Windows pause. Saving: what the design removes, measured on its shape where the
 table says so, else estimated. All estimates; nothing here was built in the game.
@@ -256,7 +256,7 @@ its safety site by site.
 - *What:* one record per `MonoBehaviour` (2.33 M), what Unity keeps natively: ids, flags,
   `Managed` (the facade), `GameObject`, `Script`, `Name`. The facade holds it back through
   `m_Native`, and `ObjectTable.slots` holds it too.
-- *Design:* keep a behaviour's engine state in fields of `UnityEngine.Behaviour` itself, so the
+- *Design:* keep a behavior's engine state in fields of `UnityEngine.Behaviour` itself, so the
   facade is the record; the same for `GameObject`, `Transform` and the other component records
   (another 0.5 M objects). Every engine path that takes a `BehaviourNative` (53 files use the
   record types) takes the facade instead; records that exist before their facade (objects

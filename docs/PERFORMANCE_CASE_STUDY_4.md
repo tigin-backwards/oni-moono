@@ -116,7 +116,7 @@ the transform, mesh, mesh bounds or bounds overrides change. On this colony with
 
 `ONI_VERIFY_CULL_CACHE` checked 80 million kept bounds against fresh ones, none different.
 
-**Canvas renderers honour `cullTransparentMesh`.** Unity skips a canvas element whose vertex
+**Canvas renderers honor `cullTransparentMesh`.** Unity skips a canvas element whose vertex
 alphas are all below 0.001 when its renderer's flag is set, and the flag is on for renderers made
 at run time. Moono ignored the flag and defaulted it to off, so Pipe Flow Overlay's hidden icons
 were batched and drawn every frame. They are now skipped as in Unity, and still numbered and

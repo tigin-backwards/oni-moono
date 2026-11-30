@@ -19,7 +19,7 @@ types must exist so that FMODUnity's types load and bind.
     `CreateTrackMixer(PlayableGraph, GameObject, int)`, which FMODUnity overrides.
   - `TimelineClip`: `start`, `end` and `asset`.
 
-## Behaviour
+## Behavior
 
 - **`TrackAsset`:**
   - A `PlayableAsset` holding its clips in serialized order.

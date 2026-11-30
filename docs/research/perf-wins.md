@@ -296,7 +296,7 @@ prototyped yet.
     | U57 | 2 | -0.35 (-1.02..+0.24) | -0.07 (-0.14..-0.02) | +2.8 (-2.0..+8.7) |
 
   - **More windows (2026-11-04, late)**: two more ALT launches each on DeCrew and U57, with
-    the same setup and staged build as the behaviour-dispatch runs below (`u60` at `d7a2619c`
+    the same setup and staged build as the behavior-dispatch runs below (`u60` at `d7a2619c`
     plus that prototype, whose direct calls run in both halves). The WSL load while measuring
     was 0.12-0.71.
 
@@ -427,7 +427,7 @@ prototyped yet.
 
 | Change | Status | Measured (U60 761211, speed 3) |
 |---|---|---|
-| Incremental repair of Duplicants' async path probes (`path-probe-repair`, src/OniMoono.GameTweaks/ProbeRepair.cs; docs/tweaks/path-probe-repair.md) | Landed as a tweak, on by default (user's decision; not in `exact`). Differs from the original only in ties: where two routes cost the same, the repair may keep the other one, so a Duplicant may take another route of the same cost | Windows, one run a save, repairs switched on and off every 20 s (3 windows each, `ONI_PROBE_REPAIR_SWITCH`): probe thread **c100 92.0 → 33.4 ms/game s** (2,603 → 822 us a probe), **DeCrew 308.9 → 71.4** (7,580 → 1,399 us; off, the thread was 93% busy and the game's 4-a-frame queue kept it to 40.7 probes/game s, on 51.0). Process CPU: DeCrew 3.11 → 2.48 cores (1,036 → 825 ms/game s); c100 3.77 vs 3.96 cores, within the windows' frame-rate spread (26.5 vs 30.4 fps). Linux (direction only, separate runs): probe thread c100 89.6/84.0 → 34.5/28.2, DeCrew 196.8/230.2 → 70.4/73.9 ms/game s. A repair costs 0.1-0.3 ms; about 60% of probes are repairs, the rest Duplicants that moved. Verify mode (`ONI_TWEAK_VERIFY=1`): 0 of 10,704 repairs differed from a flood, 0 of 181 of our floods from `PathProber.Run`. Memory: four bits a state a Duplicant (0.9 MB on c100's 636×404 world; a byte, 1.8 MB, before the optimisation below) and about 45 MB of probe-thread scratch; not separable from run-to-run working-set spread here. Optimised after landing (ProbeBench, `ONI_PROBE_BENCH=1`, replays both captures with every Duplicant and digests every state; floods and repairs bit-identical to the landed engine): floods list their reachable cells from a bitmap instead of sorting them twice, skip links TraversePath always refuses (a hover without a jet pack, a swim without the skill: 38-46% of its calls) and do less per link; bench floods c100 1,631 → 1,187 ms, DeCrew 4,461 → 3,358 ms. A repair that would redo half its result floods instead ("repair gave up" in the report): on DeCrew 40 of 1,185 repairs (a door by a Duplicant's spot) took 6 ms each, 2.6 floods, with a 12.7k-state delta for the main thread; repairs 226 → 85 ms for 40 more floods, the main thread's delta 424 → 5 states a repair. In game (Linux, DeCrew, verify mode, separate runs, direction only): our flood 0.85 → 0.73 of the game's on the same orders, flood 5,603 → 4,873 us, repair 162 → 109 us. Fixed after the U60 release QA (51aa950f): a change the game made earlier in the frame (an access door taken down) reached the probe thread before the repair's batch, so a repair could miss the cells behind it (126 cells in one QA run, in 8 of 10 plays); the probe thread now takes everything recorded before it starts. Verify mode now also checks each differing repair against what a flood can leave (ties accepted, counted apart) and audits the change feed each frame: two QA verify runs, 9,613 and 10,672 repairs, 0 wrong, 0 ties, 0 missed changes. |
+| Incremental repair of Duplicants' async path probes (`path-probe-repair`, src/OniMoono.GameTweaks/ProbeRepair.cs; docs/tweaks/path-probe-repair.md) | Landed as a tweak, on by default (user's decision; not in `exact`). Differs from the original only in ties: where two routes cost the same, the repair may keep the other one, so a Duplicant may take another route of the same cost | Windows, one run a save, repairs switched on and off every 20 s (3 windows each, `ONI_PROBE_REPAIR_SWITCH`): probe thread **c100 92.0 → 33.4 ms/game s** (2,603 → 822 us a probe), **DeCrew 308.9 → 71.4** (7,580 → 1,399 us; off, the thread was 93% busy and the game's 4-a-frame queue kept it to 40.7 probes/game s, on 51.0). Process CPU: DeCrew 3.11 → 2.48 cores (1,036 → 825 ms/game s); c100 3.77 vs 3.96 cores, within the windows' frame-rate spread (26.5 vs 30.4 fps). Linux (direction only, separate runs): probe thread c100 89.6/84.0 → 34.5/28.2, DeCrew 196.8/230.2 → 70.4/73.9 ms/game s. A repair costs 0.1-0.3 ms; about 60% of probes are repairs, the rest Duplicants that moved. Verify mode (`ONI_TWEAK_VERIFY=1`): 0 of 10,704 repairs differed from a flood, 0 of 181 of our floods from `PathProber.Run`. Memory: four bits a state a Duplicant (0.9 MB on c100's 636×404 world; a byte, 1.8 MB, before the optimization below) and about 45 MB of probe-thread scratch; not separable from run-to-run working-set spread here. Optimized after landing (ProbeBench, `ONI_PROBE_BENCH=1`, replays both captures with every Duplicant and digests every state; floods and repairs bit-identical to the landed engine): floods list their reachable cells from a bitmap instead of sorting them twice, skip links TraversePath always refuses (a hover without a jet pack, a swim without the skill: 38-46% of its calls) and do less per link; bench floods c100 1,631 → 1,187 ms, DeCrew 4,461 → 3,358 ms. A repair that would redo half its result floods instead ("repair gave up" in the report): on DeCrew 40 of 1,185 repairs (a door by a Duplicant's spot) took 6 ms each, 2.6 floods, with a 12.7k-state delta for the main thread; repairs 226 → 85 ms for 40 more floods, the main thread's delta 424 → 5 states a repair. In game (Linux, DeCrew, verify mode, separate runs, direction only): our flood 0.85 → 0.73 of the game's on the same orders, flood 5,603 → 4,873 us, repair 162 → 109 us. Fixed after the U60 release QA (51aa950f): a change the game made earlier in the frame (an access door taken down) reached the probe thread before the repair's batch, so a repair could miss the cells behind it (126 cells in one QA run, in 8 of 10 plays); the probe thread now takes everything recorded before it starts. Verify mode now also checks each differing repair against what a flood can leave (ties accepted, counted apart) and audits the change feed each frame: two QA verify runs, 9,613 and 10,672 repairs, 0 wrong, 0 ties, 0 missed changes. |
 | The Load screen with thousands of saves (`fast-load-screen`, src/OniMoono.GameTweaks/FastLoadScreen.cs, src/OniMoono.Host/GameTweaks/LoadScreenPreviews.cs; LoadImage's own PNG decoder, src/OniMoono.UnityEngine/Core/PngDecode.cs; `fix-load-screen-clicks`; docs/research/load-screen-many-saves.md) | `fast-load-screen` landed in `exact` (on by default): each save's header read once a refresh instead of four times, read ahead on 8 threads and applied in the game's order; previews of pages already shown kept for the screen's opening (decode memo, and U60's GPU read-back of downscaled previews). The PNG decoder is engine-side, always on, exact (byte-identical to stb on 10,741 PNGs). `fix-load-screen-clicks` (the game's stacked colony click handlers) landed on by default (the user's decision), out of `exact` | Linux lanes, 4,637 saves (synthetic tree of a user's folder), one to two runs: opening **1,285-1,457 → 542-720 ms** (original 2,280-2,455); both header passes 806-964 → 174-229; Load more to 5 pages **1,213-1,664 → 289-293 ms** (its 100 previews 820-1,129 → 80-84; original 2,098-2,871). WSL 9P, the real folder's 4,637 headers: 21.8-51.8 s one after another, 2.2-2.5 s read ahead. Decoder, a 2096x648 preview: stb 13.5-15.4 ms, ours 6.5-6.9. Verify mode: 0 of 92,720 headers and 0 of 64 previews differed. A 715-save colony after four Load more clicks: 5 builds in 2.9-4.1 s, with the fix 1 in 0.41-0.43 s. Windows not measured. |
 | Anim lists trimmed (`trim-anim-lists`, src/OniMoono.GameTweaks/TrimAnimLists.cs; docs/research/heap-reduction-designs.md §2) | Landed in `exact` (on by default): after Assets.OnPrefabInit each batch group's `frameElements`, `animFrames` and `symbolFrameInstances` Capacity is set to its Count | Linux, U60 with every DLC (any save): 5,923 lists, **66.5 MB** of unused slots freed; c100's live managed heap after a full GC at the load 8,251.1 → 8,185.9 MB. Verify mode: 0 lists differed. Windows not measured. |
 
@@ -479,7 +479,7 @@ These are not per-frame, so they are outside the ranking above:
 | 2. `Cull`'s queued loop | **Landed**, exact | 24.0, 23.4 → 19.4, 20.1 µs per Cull call (about 960 meshes) | 30.1, 25.3 → 22.3, 22.9 µs per call (about 2,000 meshes) | – | – |
 | Closures and delegates (sweep) | **Landed (allocations)**, exact | closures and delegates 83-102 → 0.7-2.2 KiB/frame; ours 354-417 → 311-348; total 664-785 → 642-702 | 64-80 → 0; ours 312-374 → 260-261; total 876-997 → 858-886 | – | – |
 | 6. Mesh channel copies (with 4's baked meshes) | **Landed (allocations)**, exact | reuse 26.9, 25.0 → 15.0, 15.4 MiB/s; all of it 468-575 → 258-373 MiB per 600 frames | reuse 34.2, 36.9, 59.0 → 16.5, 17.4, 20.9 MiB/s; all 546-609 → 181-241 MiB | reuse 20.4 → 10.2 MiB/s (without its mods) | reuse 24.7, 30.0 → 15.6, 12.2 MiB/s; all 744-770 → 350-407 MiB |
-| 4. UI canvas batching | **Allocations landed** (in 6's numbers); **time rejected** | `BuildMesh` 5.7 MiB/s, its colours (2.8) kept when only moved | – | – | – |
+| 4. UI canvas batching | **Allocations landed** (in 6's numbers); **time rejected** | `BuildMesh` 5.7 MiB/s, its colors (2.8) kept when only moved | – | – | – |
 | 5. Upload staging | **Rejected** | `TexelUpload.Take` 0.30-0.41 ms a frame: rent 0.02-0.04, small copies 0.17-0.23, task starts 0.07-0.09 | – | – | – |
 | 3. Property-texture uploads (`RawTextureLoads`) | **Kept**, exact (verify 0 wrong, captures byte-identical); main-thread gain clear on one save only (c100), so it does not meet the two-save rule; device thread less busy on all four | paired windows: main thread -0.93, -0.89 ms; device -0.39, -0.47 ms; fps 100.1, 96.9 → 109.3, 122.6 | six launches: main thread -0.14 to -0.20 ms (pooled -0.17, IQR -0.45..+0.10: crosses zero); device -0.09 to -0.12 ms | main thread -0.05, -0.01 ms (neutral); `LoadRawTextureData` +0.02 ms; device -0.13, -0.08 ms | four launches: main thread -0.39, -0.29, -0.62, -0.40 ms (pooled -0.43, IQR -1.11..+0.17: crosses zero); device -0.07 to -0.11 ms |
 | Behaviour dispatch (direct update calls) | **Rejected**, exact (verify 0 wrong on three saves) but no clear main-thread gain on any save; local branch `behaviour-calls-u60` | paired windows (761654): main thread -0.13 ms pooled (IQR -0.85..+0.49) | -0.06 ms (IQR -0.36..+0.22) | – | -0.25 ms (IQR -0.86..+0.34) |
@@ -644,8 +644,8 @@ Candidates 4-7 (`perf-ui-mesh`):
   each upload carries its place in the mesh's uploads and reports when it ran, on OpenGL and
   Vulkan, failed or not. Only setter-made arrays are reused, since getters hand out copies;
   spares not taken within four frames are dropped. `ONI_MESH_SPARES=off` turns the reuse off.
-- **4, the change**: a canvas element whose geometry and colour are unchanged (world-space
-  canvases follow their objects every frame) keeps its colour array, takes its positions from
+- **4, the change**: a canvas element whose geometry and color are unchanged (world-space
+  canvases follow their objects every frame) keeps its color array, takes its positions from
   the mesh's reused arrays and keeps its one submesh. The same switch turns this off.
 - **Linux** (U60 761211, OpenGL on Xvfb, speed 3, busiest world, release builds, base `a90b12ae`
   against the change, one run each): allocation per 600-frame window as in the table, −35 to
@@ -653,7 +653,7 @@ Candidates 4-7 (`perf-ui-mesh`):
 - **Windows** (U60 761211, Vulkan, speed 3, busiest world, `--no-focus`, High priority, sound
   off, monitor 2): one launch per save, PerfProbe's `ab.txt` flipping `MeshNative.ReuseOff` in
   18 s segments, six alternating after 30 s or eight in A B B A order after 60 or 150 s. The
-  switch covers the reuse and the kept colours; the single copies stay on in both halves, so
+  switch covers the reuse and the kept colors; the single copies stay on in both halves, so
   the table's "reuse" figures understate the change. Allocation falls 37-65% in every run. The
   frame rate drifted by up to 2× within a run (warm-up, and other agents' players on the
   machine), far more than any difference between the halves: main-thread time with reuse on
@@ -702,7 +702,7 @@ Candidates 4-7 (`perf-ui-mesh`):
   the buckets' time; both halves of an A/B pay it.
 - **A/B in one run**: `ONI_FRAME_STATS_AB` flips a tweak's static `Bypass` switch after every
   600-frame window. "Paired" differences take each window against the mean of its two
-  neighbours of the other value, which cancels a steady drift; they are given as mean ± sd
+  neighbors of the other value, which cancels a steady drift; they are given as mean ± sd
   over n windows. The first two windows (the load) are left out.
 - **Linux**: e2e lanes (OpenGL on Xvfb, speed 3, the save's active world), `--game-tweak exact
   path-probe-repair`, other agents' players on the machine. Direction only, 2-4 windows a value.
@@ -796,7 +796,7 @@ What the samples show inside the kinds (Linux, shares of the main thread):
 - **U57 on Linux**: with either tweak on, the windows' state machine total read about 2 ms
   higher (n 2-3 a value), in every kind alike, also those that never call the tweaks' methods
   (critter temperature +0.055, rot +0.025 ms with `fast-effect-removal`). The machine's load
-  moved the window totals by 10-20% between neighbours (other agents' players), so this is
+  moved the window totals by 10-20% between neighbors (other agents' players), so this is
   read as noise. On Windows, U57 with `fast-effect-removal` (9 windows, stopped early) shows no
   such rise (all state machines −0.39 ± 1.30, critter temperature −0.02 ± 0.06); the U57 Windows
   run of `fast-smi-lookups` waited behind another agent's soak run for the shared lock and did
@@ -813,7 +813,7 @@ What the samples show inside the kinds (Linux, shares of the main thread):
   stations' eligibility): each reads the world through other components every update, and
   telling that nothing changed would read the same components. No exact skip found.
 - **The buckets' dispatch**: every entry of a bucket shares one updater, but the per-entry cost
-  is the first touch of the entry's object, which a specialised loop would not remove.
+  is the first touch of the entry's object, which a specialized loop would not remove.
 - **`Navigator` movement** (`TransitionDriver.UpdateTransition`, `AdvancePath`): moves
   transforms and checks the path every tick for moving Duplicants and critters; real work.
 - **Brains** (`BrainScheduler`, the largest kind): fetch and chore searches, already the subject
@@ -913,7 +913,7 @@ nettrace, speedscope, `stepthesim.txt`).
 `BehaviourManager`'s per-phase lists (`PhaseList.Run`) call every active MonoBehaviour's
 `Update` and `LateUpdate` through the message's delegate, `Lifecycle.Invoke(MessageOf(script),
 (MonoBehaviour)b.Managed)`: two delegate calls and a cast through the shared generic code's
-dictionary per behaviour. At the busiest world that is 3,996 `Update` and 282 `LateUpdate`
+dictionary per behavior. At the busiest world that is 3,996 `Update` and 282 `LateUpdate`
 calls a frame on DeCrew, 4,487 and 1,020 on U57, and 2,387 and 208 on c100 (the prototype's
 counters).
 
@@ -949,7 +949,7 @@ counters).
   ALT launches each of DeCrew, U57 and c100, interleaved by save, 150 s from the busiest world
   and measured from 30 s on. Each launch started after a minute with no other player or lane
   and a WSL load under 2; the highest load while measuring was 0.12-0.57.
-- **Pairs**: each 60-frame window against its neighbour of the other variant (direct calls
+- **Pairs**: each 60-frame window against its neighbor of the other variant (direct calls
   minus delegates), median (IQR). soggy lab 2 is left out: its main thread is the sim's
   (`Game.StepTheSim`), and on the three saves where scripts are a larger share the change
   shows nothing clear.
@@ -1083,7 +1083,7 @@ the rest.
 ## Final comparison on 761654 (2026-11-05)
 
 The goal's combined gain: the last U60 release against the last U60 build before the goal, on
-the current game build. Neither new candidate landed (behaviour dispatch rejected; candidate
+the current game build. Neither new candidate landed (behavior dispatch rejected; candidate
 3 was in the release already), so the release is the goal's whole result.
 
 ### Method
@@ -1098,7 +1098,7 @@ the current game build. Neither new candidate landed (behaviour dispatch rejecte
   earlier final comparison and the baseline ran on 761211; current releases support 761654
   only.
 - **Saves**: as in the baseline. soggy lab 2 has its 35 U60-loading mods. All 35 pass
-  `scripts/mod-gate.py` on onimaxxing's 761211 data. Its 761654 data has not analysed these
+  `scripts/mod-gate.py` on onimaxxing's 761211 data. Its 761654 data has not analyzed these
   uploads yet, but they are the same files.
 - **Runs**: as in the earlier final comparison: one unmeasured launch of each build, then
   base, change, base, change for each save, 130 s from the busiest world, means over the 100
@@ -1252,7 +1252,7 @@ ms a frame of the main thread (Windows traces):
 - **Boxing comparers**: a scan of Assembly-CSharp and -firstpass (U59 744825 and U60 761654
   alike) finds 24 struct types hashed or compared through the default comparer without
   `IEquatable<T>`, so each test boxes or uses `ValueType.Equals`/`GetHashCode`. Those with the
-  most sites: `ToolMenu.CellColorData` (32, the tools' overlay colours),
+  most sites: `ToolMenu.CellColorData` (32, the tools' overlay colors),
   `HandleVector<int>.Handle` (17: `KComponentManager`'s and `KSplitComponentManager`'s pending
   sets, `FetchablesByPrefabId`, `FallingWater`),
   `PrioritySetting` (12), `Nullable<Vector2>` (7), `BubbleManager.WorldArchetype` and
@@ -1362,7 +1362,7 @@ matter; the biggest, TextMeshPro reading each text's `lossyScale`, is 0.03 ms.
   18% faster. soggy lab 2 (at its sim-step cap) and U57 are within their noise. The managed
   heap is 1.7-5.6 GiB smaller on all four saves.
 - Left open: candidate 3's main-thread gain on a second save (window noise wider than the
-  effect on DeCrew and U57); behaviour dispatch is parked on `behaviour-calls-u60`.
+  effect on DeCrew and U57); behavior dispatch is parked on `behaviour-calls-u60`.
 - U57's frame rate needs more than two runs a build to call either way.
 - Data structures (event dispatch, the partitioner, tag lookups, the open list): each under 0.3 ms
   a frame of its own work on every save; none prototyped (above).

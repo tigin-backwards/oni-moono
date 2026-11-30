@@ -26,7 +26,7 @@ It ends with a phased plan, the risks and a recommendation.
 
 **Clean room.** No Unity C# or native code was read or disassembled. Everything about Unity's
 data formats below was inferred from the shipped data. Where a fact rests only on Unity's
-documented behaviour or on community reports, it is marked **(to verify on a Mac)**.
+documented behavior or on community reports, it is marked **(to verify on a Mac)**.
 
 **Scratch.** Throwaway scripts and their outputs live in
 `/tmp/claude-1000/-home-nigit-projects-oni-brutal/e03f53aa-206b-41be-b050-37042ea437c7/scratchpad/macos/`:
@@ -115,7 +115,7 @@ Example, `Klei/PostFX/FullScreen` fragment: `texture2d<float> _MainTex [[ textur
 
 | Feature | Programs | Note |
 |---|---|---|
-| `function_constant` | 532 | Only two constants: `rp_output_remap_mask` (index 1, 484 programs, colour-attachment remap) and `has_base_vertex_instance` (index 4, 48 instanced programs). The device must specialise every function with `MTLFunctionConstantValues`, e.g. an identity remap. |
+| `function_constant` | 532 | Only two constants: `rp_output_remap_mask` (index 1, 484 programs, color-attachment remap) and `has_base_vertex_instance` (index 4, 48 instanced programs). The device must specialize every function with `MTLFunctionConstantValues`, e.g. an identity remap. |
 | Constant buffers `VGlobals`/`FGlobals` | 752 | Per-stage loose uniforms packed into one buffer. GLCore uses plain `uniform`s for the same values. |
 | `UnityPerDraw` / `UnityPerFrame` / `UnityPerCamera` | 433 / 483 / 402 | Unity's built-in cbuffers, as `constant T& [[ buffer(n) ]]`. |
 | `texture2d_array` / `texturecube` / `texture3d` / `depth2d` | 51 / 97 / 2 / 25 | `depth2d` with `sample_compare` (31) is shadow sampling, in the Standard / Legacy shaders only. |
@@ -241,7 +241,7 @@ abstract class with 17 overridable members:
 |---|---|
 | Capabilities | `Caps` (a `GraphicsCaps`, 16 abstract members: device type, texture and RT format support…), `RendersFrames` |
 | Resources | `ReleaseResource(object)`, `Upload(TextureNative)`. Meshes and textures are created lazily inside `Draw`/`SetRenderTarget`/`Upload`, the handle kept in the engine object's `Gpu` slot (`GraphicsDevice.Adopt`). |
-| Targets | `SetRenderTarget(in RenderTargetBinding)`: colour RTs, depth, mip; null = back buffer |
+| Targets | `SetRenderTarget(in RenderTargetBinding)`: color RTs, depth, mip; null = back buffer |
 | Programs | `SetPass(Material, int)`, `WarmupShaders()` |
 | State | `SetViewport`, `SetScissor` (bottom-left origin), `Clear`, plus the non-virtual `SetCamera` |
 | Draws | `Draw(in DrawRequest)`: mesh, submesh, matrix, material, pass, property sheet, extra keywords. `DrawImmediate(ImmediatePrimitive, vertices, modelView, projection)`: GL.Begin-style. |
@@ -307,7 +307,7 @@ screenshot suites as the safety net.
    - MSL compiled lazily per variant with `newLibraryWithSource`, cached per (blob, function constants);
    - `MTLRenderPipelineState` keyed by (vertex function, fragment function, vertex descriptor
      from mesh layout and channel table, attachment pixel formats, sample count, blend and
-     colour mask, alpha-to-coverage);
+     color mask, alpha-to-coverage);
    - `MTLDepthStencilState` per depth/stencil state;
    - a pipeline cache (in memory, optionally an `MTLBinaryArchive` on disk; Apple advises
      against keeping it inside the app bundle).
@@ -317,11 +317,11 @@ screenshot suites as the safety net.
    - `MTLTexture` for 2D, array, 3D and cube, with mips, swizzles (ARGB32/Alpha8 via
      `MTLTextureSwizzleChannels`) and partial updates (`replaceRegion`);
    - samplers from `SamplerSettings`;
-   - render textures (colour + depth-stencil, MSAA resolve via store actions, auto mips via
+   - render textures (color + depth-stencil, MSAA resolve via store actions, auto mips via
      blit encoder, MRT);
    - mesh vertex streams as `MTLBuffer`s.
 
-   Metal has no constant vertex attributes, so absent channels (white colour and so on) need a
+   Metal has no constant vertex attributes, so absent channels (white color and so on) need a
    zero-stride default buffer.
 5. **Passes**: render passes begin and end around target changes. A clear becomes a load action
    at pass start or a quad mid-pass. Viewport and scissor are converted to top-left.
@@ -360,7 +360,7 @@ worth it only as a stopgap to see the game on a Mac early; it is not a product p
 
 Khronos deprecated MoltenVK on 2026-10-13, now community-maintained
 (https://github.com/KhronosGroup/MoltenVK). KosmicKrisp (Vulkan 1.4 conformant) needs Metal 4,
-macOS 26 and Apple Silicon, and its behaviour under Rosetta is unknown. This path adds three
+macOS 26 and Apple Silicon, and its behavior under Rosetta is unknown. This path adds three
 layers to reach the API the shipped MSL already targets. BRUTAL's Vulkan package loads a
 `VulkanEx` helper on macOS but ships no loader (`docs/research/brutal-api.md` §2.1). Not
 recommended.
@@ -405,9 +405,9 @@ point we import in them (§3.4). The table below is about the x86_64 fallback on
 
 | Package | What we use | osx-x64 status |
 |---|---|---|
-| Brutal.Glfw | windowing, input; already has `Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaWindow/GetCocoaView/GetCocoaMonitor` | needs an x86_64 `libglfw` (GLFW 3.5, zlib licence; trivial CMake build, or a universal binary) |
+| Brutal.Glfw | windowing, input; already has `Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaWindow/GetCocoaView/GetCocoaMonitor` | needs an x86_64 `libglfw` (GLFW 3.5, zlib license; trivial CMake build, or a universal binary) |
 | Brutal.OpenGl | `Glad` + GL entry points | not needed for a Metal device |
-| Brutal.FreeType (+ ZLib, libpng) | font rasterisation | needs x86_64 freetype, png and zlib |
+| Brutal.FreeType (+ ZLib, libpng) | font rasterization | needs x86_64 freetype, png and zlib |
 | Brutal.Stb | image decode | needs x86_64 stb |
 | Core, Numerics, Logging | managed only | fine |
 
@@ -417,19 +417,19 @@ gap. The options are:
 - (b) build the five libraries ourselves for x86_64 and ship them beside the player;
 - (c) avoid them on Mac by replacing stb and freetype use with managed code or ImageIO/CoreText.
 
-(b) is a day or two with a Mac or osxcross toolchain. The licences (zlib, FTL/GPL dual, MIT or
+(b) is a day or two with a Mac or osxcross toolchain. The licenses (zlib, FTL/GPL dual, MIT or
 public domain) allow it.
 
 ### 3.3 Objective-C and Metal interop
 
-| Option | Licence and state | Fit |
+| Option | License and state | Fit |
 |---|---|---|
 | **Raw `objc_msgSend` via function pointers** (`delegate* unmanaged<IntPtr, IntPtr, …>` on `NativeLibrary.GetExport(libobjc, "objc_msgSend")`, `sel_registerName`, `objc_getClass`) | No dependency. The .NET design notes this is all that is needed when exceptions and varargs don't matter (https://github.com/dotnet/designs/blob/main/accepted/2021/objectivec-interop.md) | **Recommended.** A Metal device needs about 100–150 selectors. On x86_64, struct returns larger than 16 bytes use `objc_msgSend_stret` (arm64 has no stret), which matters for e.g. `MTLSize`-returning getters. `ObjectiveCMarshal` (System.Runtime.InteropServices.ObjectiveC) is optional plumbing for reference tracking and exceptions; not needed. |
 | SharpMetal (github.com/IsaacMarovitz/SharpMetal) | MIT; 1.1.0 (2025-11), net8/net9 targets, low activity | Usable as a reference or a dependency; generated, broad. Rides on the same `objc_msgSend` approach. |
 | ppy.Veldrid.MetalBindings | MIT; osu!'s fork still publishes (4.9.76, 2026-03) | A hand-written subset that has shipped in a game (osu!lazer on macOS). A good reference. |
 | Silk.NET | MIT; no Metal bindings in 2.x or 3.0 | No. |
 | .NET for macOS (`net10.0-macos`, dotnet/macios) | MIT; very active | Full AppKit and Metal bindings, but it needs the macOS workload and a matching Xcode to build, and changes our app model. Overkill for one device. |
-| Generate our own (ClangSharp over the Metal headers, or Apple's metal-cpp, Apache-2.0, as the selector catalogue) | MIT / Apache | Viable for breadth. Hand-written is smaller for our needs. |
+| Generate our own (ClangSharp over the Metal headers, or Apple's metal-cpp, Apache-2.0, as the selector catalog) | MIT / Apache | Viable for breadth. Hand-written is smaller for our needs. |
 
 `MTLCreateSystemDefaultDevice` returns nil in a process that does not link CoreGraphics
 (https://developer.apple.com/documentation/metal/mtlcreatesystemdefaultdevice()). GLFW's
@@ -502,7 +502,7 @@ from the depot.
 | `resonanceaudio`, `fmod_haptics` | FMOD itself, by path (not P/Invoked) | the game's bundles | yes (universal) |
 | `libsteam_api.dylib` | Steamworks.NET | the game's bundle | yes (universal; 924/930, the 6 also missing on Linux) |
 | `libglfw.3.5.dylib` (+ `libglfw.3`, `libglfw`) | Brutal.Glfw | BRUTAL's osx-arm64 package | yes (138/154; the 16 absent are GLX, WGL, Wayland, Win32 and X11 accessors that the Cocoa build lacks by design) |
-| `libfreetype.6.dylib`, linking `libpng18.18.dylib` and `libzlib.1.dylib` | the engine's font rasteriser | BRUTAL (FreeType, ZLib packages) | yes (15/15; both dependencies found beside it) |
+| `libfreetype.6.dylib`, linking `libpng18.18.dylib` and `libzlib.1.dylib` | the engine's font rasterizer | BRUTAL (FreeType, ZLib packages) | yes (15/15; both dependencies found beside it) |
 | `libstb.dylib` | Brutal.Stb | BRUTAL | yes (17/17) |
 | `libglad.dylib` | Brutal.OpenGl | BRUTAL | yes (2/2); only the GL device uses it, the Metal device does not |
 | `libcoreclr`, `libclrjit`, `libSystem.*.Native`, `libhostfxr`, `libhostpolicy`, `libclrgc*` | .NET 10 | the self-contained osx-arm64 publish | yes (apphost and runtime are arm64) |
@@ -540,7 +540,7 @@ from the depot.
   game update that changes SimDLL needs the port updated and re-pinned against the new vanilla
   (upstream's session corpus) before the arm64 build can ship that update. Until then the
   x86_64 build with Klei's new SimDLL is the build to use. Our `--check-natives` catches an
-  update that adds or renames imports, but not one that changes behaviour.
+  update that adds or renames imports, but not one that changes behavior.
 
 ### 3.5 Performance: Klei's SimDLL against the port, on Linux
 
@@ -644,7 +644,7 @@ How the columns are read:
 - `Program.Main` hard-codes `GameDir/OxygenNotIncluded_Data` (`src/OniMoono.Host/Program.cs:25`).
   On macOS it should accept the `.app` (or its parent) and use `Contents/Resources/Data`.
 - `Application.dataPath` is a separate value. Unity's Mac player reports the bundle's
-  `Contents` folder (Unity-documented behaviour, **to verify**). Our `EngineConfig.DataPath` is
+  `Contents` folder (Unity-documented behavior, **to verify**). Our `EngineConfig.DataPath` is
   set to the data folder (`Program.cs:858`), so the Mac branch must set it to `Contents` while the
   asset system keeps reading `Contents/Resources/Data`. The game's `dataPath` uses are tolerant:
   - `settings.yml` beside dataPath (`FP/Klei/GenericGameSettings.cs:104`);
@@ -728,7 +728,7 @@ How the columns are read:
   x86_64 code under Rosetta (https://eclecticlight.co/2020/08/22/apple-silicon-macs-will-require-signed-code/).
   Ad-hoc signing everything anyway (`codesign -s - --force --deep`) is cheap and future-proof.
 - Under the hardened runtime a JIT-ing .NET app needs `com.apple.security.cs.allow-jit`. We
-  would not enable hardened runtime unless we notarise; notarising needs a paid Apple developer ID.
+  would not enable hardened runtime unless we notarize; notarizing needs a paid Apple developer ID.
 
 ---
 
@@ -768,8 +768,8 @@ open-source MSL front end exists.
 
 Everything that loads SimDLL, Metal, Cocoa or the Steam dylib:
 - the player itself, natively on arm64 with the port, which includes Harmony on osx-arm64 (§3.4);
-- Rosetta behaviour of the x86_64 fallback (the CoreCLR hangs of §3.1);
-- MSL compile times and pipeline-cache behaviour;
+- Rosetta behavior of the x86_64 fallback (the CoreCLR hangs of §3.1);
+- MSL compile times and pipeline-cache behavior;
 - Retina, full screen and multi-monitor;
 - performance;
 - the Steam launch path and Gatekeeper.
@@ -786,7 +786,7 @@ GitHub-hosted runners (https://github.com/actions/runner-images, 2026-10):
 - macos-14 retires 2026-11-02;
 - x86_64 runner images end after macos-15 retires in fall 2027.
 
-They have a paravirtualised Metal GPU on arm64 that works but is fragile (WebGL stalls,
+They have a paravirtualized Metal GPU on arm64 that works but is fragile (WebGL stalls,
 runner-images#14840; MPS failures, #9254). The Intel runners fault or hang on multisampled
 rendering, and GitHub won't fix it (#14836).
 
@@ -803,7 +803,7 @@ rendering, and GitHub won't fix it (#14836).
 **Blocker for hosted CI.** All of these need the game's Mac depot on the runner. The game files
 cannot be put in the repository or a public artifact, and fetching them needs SteamCMD with an
 owning account's credentials. Fine for a private repository with secrets, still a licensing
-judgement call. The repository has no CI today (`.github/` absent). A self-hosted Mac runner, or
+judgment call. The repository has no CI today (`.github/` absent). A self-hosted Mac runner, or
 a Mac mini on the e2e lock scheme, is the practical route for anything past the build.
 
 ---
@@ -840,14 +840,14 @@ add 3–5 weeks and shorten the time to "something on screen" but not the total.
 | R7 | **Metal bindings maintenance**: hand-written interop is ours to maintain. | Low | Keep it to the subset used; metal-cpp as the reference for selectors and signatures. |
 | R8 | **Mod compatibility**: Mac Assembly-CSharp lacks the dev-tool types; mods with native dylibs or Windows-only assumptions. | Low | Same as Klei's Mac player; out of scope. |
 | R9 | **Performance**: the port's sim speed, which on Linux x86_64 gives 37% of Klei's frame rate on a large sim-bound map and 65% on U57 (§3.5); for the fallback, x86_64 JIT code and the sim translated by Rosetta. | Medium–High for the primary build | Measure in Phase 4 against Klei's Mac player, which runs under Rosetta. |
-| R10 | **The port's parity through game updates.** The arm64 build is as correct as onimaxxing-sim is bit-exact with the current vanilla SimDLL. A game update that changes SimDLL can make the port diverge, with no error. | Medium | Upstream re-pins its session corpus against each new vanilla before the arm64 build takes the update; meanwhile the x86_64 build with Klei's new SimDLL is the one to use. `--check-natives` (in the gate) catches import changes, not behaviour changes. |
+| R10 | **The port's parity through game updates.** The arm64 build is as correct as onimaxxing-sim is bit-exact with the current vanilla SimDLL. A game update that changes SimDLL can make the port diverge, with no error. | Medium | Upstream re-pins its session corpus against each new vanilla before the arm64 build takes the update; meanwhile the x86_64 build with Klei's new SimDLL is the one to use. `--check-natives` (in the gate) catches import changes, not behavior changes. |
 | R11 | **Harmony on osx-arm64**: the host's game patches, the game tweaks and every Harmony mod detour native code on arm64, which no ONI player has done on macOS (Klei's is x86_64). | Medium | First check on a Mac (§3.4). If it fails, the x86_64 fallback carries the build until Harmony is fixed upstream. |
 
 ---
 
 ## 9. Recommendation
 
-**macOS support is feasible, and the data is unusually favourable.** The Mac depot ships every
+**macOS support is feasible, and the data is unusually favorable.** The Mac depot ships every
 shader as MSL source with complete, self-consistent reflection (1057/1057), and the same
 GLCore programs we already run. Textures, fonts and assets match the Linux build byte for byte.
 No game code branches on macOS. The engine's device seam is narrow. The hard parts are a new

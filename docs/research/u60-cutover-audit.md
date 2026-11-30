@@ -186,7 +186,7 @@ checks found (the Workshop preview and description notes, the census spec).
 | `384ab7c31` | tweaks: fetch-by-cell checks each pile of identical items once | a | 158b030b3 |
 | `4a5d3fbb6` | tweaks: fetch-by-cell costs mixed cells through the game's first item | a | c910bfeb4 |
 | `8073e0778` | tweaks: backport U60's geothermal vent fix as fix-geothermal-vents | b | backport of U60's own geothermal vent fix to U59 |
-| `1ef3b0756` | ui: canvas renderers honour cullTransparentMesh as Unity does | a | 0a81beae6 |
+| `1ef3b0756` | ui: canvas renderers honor cullTransparentMesh as Unity does | a | 0a81beae6 |
 | `3b729ab33` | tweaks: Moono's own Workshop item stays out of the game's mod manager | a | d2133fbc6 |
 | `48d381088` | mesh: setters reuse larger channel arrays as the vertex count changes | a | f45d90a74 |
 | `6074bd9ee` | gl: upload records come from the recording frame's arena | a | 2221ed5c1 |

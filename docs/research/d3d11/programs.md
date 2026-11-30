@@ -389,7 +389,7 @@ have D3D11-only content somewhere.
 5. The meaning of the D3D11 pair's second value (0, 1, 2, 3, 5–12 per channel) as a Unity vertex
    component code; component 4 is never used.
 6. That a D3D11 input layout must supply declared-but-unused ISGN elements (146 vertex programs have
-   them). From memory of `CreateInputLayout` behaviour; not checked against the documentation.
+   them). From memory of `CreateInputLayout` behavior; not checked against the documentation.
 7. GPU program type 33 (63 subprograms in `unity default resources`; probably WebGPU, not in the
    AssetStudio enum). Platform 26's identity.
 8. Whether the 9 engine ComputeShaders are ever dispatched by the game.

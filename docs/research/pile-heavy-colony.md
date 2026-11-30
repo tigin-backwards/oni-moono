@@ -207,13 +207,13 @@ O `off-screen-conveyors`; A all four.
 | Configuration | Blocks, ms a frame | Mean | fps | p50 / p99 ms | Against |
 |---|---|---|---|---|---|
 | Default | 36.0, 33.6, 34.7, 35.4 | 35.0 | 28.6 | 33.7 / 54.6 | |
-| + `off-screen-conveyors` | 33.2 | 33.2 | 30.2 | 31.9 / 51.0 | −1.9 ms against its neighbours (35.1): one block, inside the default blocks' spread |
-| + `fetch-by-cell` | 29.7, 28.4 | 29.1 | 34.4 | 28.0 / 50.1 | −5.5 ms against its neighbours, +20% |
+| + `off-screen-conveyors` | 33.2 | 33.2 | 30.2 | 31.9 / 51.0 | −1.9 ms against its neighbors (35.1): one block, inside the default blocks' spread |
+| + `fetch-by-cell` | 29.7, 28.4 | 29.1 | 34.4 | 28.0 / 50.1 | −5.5 ms against its neighbors, +20% |
 | + `off-world-fallers` | 26.3, 26.8 | 26.6 | 37.7 | 25.4 / 45.4 | −8.4 ms, +32% |
 | + both | 20.3, 20.4 | 20.3 | 49.2 | 19.3 / 35.9 | −14.6 ms, +72% |
 | Every tweak | 18.7, 18.2, 18.6, 18.8 | 18.6 | 53.8 | 17.6 / 34.3 | −16.4 ms, +88% |
-| Every tweak without `brain-rate` | 19.5, 20.5 | 20.0 | 50.0 | 18.9 / 35.3 | +1.4 ms against its neighbours |
-| Every tweak without `off-screen-conveyors` | 18.2, 18.9 | 18.5 | 54.0 | 17.7 / 34.4 | −0.1 ms against its neighbours |
+| Every tweak without `brain-rate` | 19.5, 20.5 | 20.0 | 50.0 | 18.9 / 35.3 | +1.4 ms against its neighbors |
+| Every tweak without `off-screen-conveyors` | 18.2, 18.9 | 18.5 | 54.0 | 17.7 / 34.4 | −0.1 ms against its neighbors |
 
 - **`off-world-fallers`:** 17,539 objects landed; the gravity step went from 17,566 objects to
   about 30.
@@ -345,7 +345,7 @@ O `off-screen-conveyors`; A all four.
 ### `brain-rate`
 
 - **Why it is opt-in.** It changes timing: above 30 fps a Duplicant re-evaluates its errands,
-  and a critter its behaviours, less often per real second than without it.
+  and a critter its behaviors, less often per real second than without it.
 - **No exact variant exists.** The game updates 1 Duplicant and 5 critter brains per rendered
   frame, so the rate is the frame rate's, and there is no rate that is the game's own but the
   one its constants state: 30 fps. The tweak holds the updates to that.
@@ -359,7 +359,7 @@ O `off-screen-conveyors`; A all four.
 
 ### `off-screen-conveyors`
 
-- **Why it is opt-in.** While off screen, a travelling item's transform lags behind its place
+- **Why it is opt-in.** While off screen, a traveling item's transform lags behind its place
   in the rails' flow, and with it the cell the game files the item under for partitioner
   lookups, decor and radiation.
 - **No gain measured here** (−0.1 ms with the others on; −1.9 ms in one block at default,

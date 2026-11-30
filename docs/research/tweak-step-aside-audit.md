@@ -75,7 +75,7 @@ Real mod conflicts first, then default-on tweaks without a known patcher, then o
 | 5 | `fast-overlays` (on, master) | The power path asks `CircuitManager.GetWattsNeededWhenActive` once per circuit per update. That method is guarded, but the consumers' `WattsNeededWhenActive` getters it sums are not: their patches run once per circuit instead of once per building. The known ones return the same value within an update, so the tints are the same. | Smarter Conditioner (3446454257, rank 688, tested); Wireless Power (2356326908, rank 272, broken upstream); Conduit Teleport (2253227918, rank 711, fails to load); Project Expedition (3803418607, rank 1936); 调谐仪 (3519403656, rank 1216). | Add `EnergyConsumer.get_WattsNeededWhenActive` and the other `IEnergyConsumer` implementations' getters to `powerPatched` (per path: only the power cache is lost). |
 
 The guarded tweaks do step aside for the mods that patch their methods, as designed:
-`fast-anim-batches` for Fast Track's *animation* optimisations (on by default: its prefix
+`fast-anim-batches` for Fast Track's *animation* optimizations (on by default: its prefix
 replaces `KAnimBatch.UpdateDirty`), `fast-overlays`' power cache for Colony Performance Fixes
 (3823893994), Controlled Power (3673526385), Utility Layers (3789151799) and ONI Multiplayer
 (3807965885), `fast-overlay-textures` for Stock Bug Fix (1967921388, rank 369, which patches
@@ -117,7 +117,7 @@ that a mod could change another way.
 ### fast-anim-batches (Graphics, on; both branches)
 
 Guard: `CheckPatches` over `WritePath()`, global and permanent, at the first frame then every
-3,000 passes. Fast Track's animation optimisations (on by default) patch `KAnimBatch.UpdateDirty`,
+3,000 passes. Fast Track's animation optimizations (on by default) patch `KAnimBatch.UpdateDirty`,
 so with Fast Track the tweak is off.
 
 | Method | Kind | Guarded | Step aside? | Why | Patched by |

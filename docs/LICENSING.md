@@ -2,7 +2,7 @@
 
 An inventory of what this engine still takes from Unity Technologies at run time, for deciding
 what has to be replaced before the result can be distributed without Unity's player. It is a
-technical inventory, not legal advice: licence terms must be checked against the exact package
+technical inventory, not legal advice: license terms must be checked against the exact package
 versions shipped with the game.
 
 ## Replaced by this project (never loaded)
@@ -64,17 +64,17 @@ Unity's standard shaders the game uses live in its own asset files (`sharedasset
 composite), and the TextMeshPro shaders (`TextMeshPro/Distance Field` and variants,
 `TextMeshPro/Sprite`). Unity has published the source of its built-in shaders, under MIT as far
 as we know, so they can be rebuilt from source; the TextMeshPro shaders follow the TextMeshPro
-package's licence.
+package's license.
 
 ## Not Unity's
 
-Klei's game code and assets; `libSimDLL.so`; FMOD (`libfmodstudio.so`, FMOD's own licence);
+Klei's game code and assets; `libSimDLL.so`; FMOD (`libfmodstudio.so`, FMOD's own license);
 Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGui, MIT).
 
 ## Third-party code in this repository
 
 - `src/OniMoono.UnityEngine/Video/Engine/Vp8/`: a port of the VP8 reference decoder ("dixie")
-  published in RFC 6386, Section 20, © 2010–2011 Google Inc., BSD-style licence with an
+  published in RFC 6386, Section 20, © 2010–2011 Google Inc., BSD-style license with an
   additional patent grant (`src/ThirdParty/rfc6386/LICENSE`, `PATENTS`).
 - `src/ThirdParty/Steamworks.NET`: Steamworks.NET 20.1.0, MIT.
 - `src/OniMoono.UnityEngine/Math/MesaInverse.cs` (`Matrix4x4.inverse`): a port of
@@ -112,7 +112,7 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
 - Native libraries from BRUTAL's packages (GLFW, glad, stb, FreeType with libpng and zlib, Vulkan
   Memory Allocator, and shaderc with glslang, SPIRV-Tools and SPIRV-Headers, which the Vulkan
   device uses to compile mods' GLCore shaders that carry no Vulkan programs U60 reads), under
-  their own licences as shipped in those packages (shaderc's: Apache-2.0, BSD-3-Clause and
+  their own licenses as shipped in those packages (shaderc's: Apache-2.0, BSD-3-Clause and
   others, listed in the package's `LICENSES/BRUTAL-SHADERC-THIRD-PARTY-NOTICES.txt`). The
   libraries are in `Ahwoo.BRUTAL.Glfw.Native`, `Ahwoo.BRUTAL.OpenGl.Native` (glad),
   `Ahwoo.BRUTAL.Stb.Native`, `Ahwoo.BRUTAL.FreeType` (FreeType and libpng), `Ahwoo.BRUTAL.ZLib`,
@@ -136,7 +136,7 @@ flags only) of the `InfoJson/6000.3.17f1.json` dump in AssetRipper's public Type
 repository (github.com/AssetRipper/TypeTreeDumps). That repository produces its dumps with
 the TypeTreeDumper tool, running the Windows Unity Editor from Unity's download archive.
 
-Neither TypeTreeDumps nor the dumper's output states a licence (AssetRipper's Tpk packer, which
+Neither TypeTreeDumps nor the dumper's output states a license (AssetRipper's Tpk packer, which
 redistributes the same data, is MIT for its code only). The data is machine-generated from
 Unity's editor, so any rights in it would be Unity's rather than AssetRipper's. It is a factual
 description of a file format, used here only to read the game's files (interoperability).
@@ -160,7 +160,7 @@ field names follow Unity's, because the game's assemblies bind to them and its d
 They are generated from the shipped assemblies' metadata by `tools/SurfaceGen`, with no method
 bodies.
 
-How the engine's behaviour was found:
+How the engine's behavior was found:
 - **Unity's documentation.**
 - **Measurement** of the original player: `tools/UnityProbe` and the side-by-side comparisons in
   `docs/PARITY.md`.
@@ -174,18 +174,18 @@ A 2026-10-18 audit found regions written too closely after Unity's own managed c
 - the UI Toolkit event classes and their runtime state;
 - TextGenerator's caching front;
 - the object pools;
-- a few maths and colour helpers;
+- a few maths and color helpers;
 - some small routines.
 
-They are rewritten clean-room. Specifications are written from behaviour, and a separate
+They are rewritten clean-room. Specifications are written from behavior, and a separate
 implementation works from the specifications alone, without the old code
 (`docs/cleanroom/README.md`, one specification per region).
 
 Rules for new engine code:
-- No code is taken from Unity's C# reference source (reference-only licence) or from decompiled
+- No code is taken from Unity's C# reference source (reference-only license) or from decompiled
   Unity assemblies.
 - Private structure and names are the project's own.
-- When behaviour has to match Unity, the source is the documentation or a measurement, and the
+- When behavior has to match Unity, the source is the documentation or a measurement, and the
   code says which.
 
 ## BRUTAL's terms

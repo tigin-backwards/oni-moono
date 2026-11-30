@@ -28,7 +28,7 @@ can `runq wait ID` later: stopping `runq run` does not cancel the job unless it 
 | `runq run [OPTIONS] -- CMD` | queue, wait, stream the output, exit with the command's code |
 | `runq submit [OPTIONS] -- CMD` | queue, print the job id |
 | `runq wait ID...` | wait for each; exit with the first failure's code |
-| `runq cancel ID` | dequeue, or stop a running job (SIGTERM, SIGKILL after 30 s); the job records who cancelled it |
+| `runq cancel ID` | dequeue, or stop a running job (SIGTERM, SIGKILL after 30 s); the job records who canceled it |
 | `runq status [--json] [--owner X]` | what runs, what waits and why, what runs outside runq, warnings |
 | `runq show ID`, `runq log ID [-f]`, `runq history` | one job's record, its output, past jobs |
 | `runq phase --kind K` | inside a job: give back what it holds, then wait for K's resources |
@@ -40,9 +40,9 @@ Exit codes:
 
 - The command's own.
 - 124: timeout.
-- 137: cancelled, idle-held, no heartbeat, a self-deadlock, `windows-rules` or `steam-contact`
-  (`runq show ID` gives the reason). A cancelled job's `cancelled_by` in `runq show ID` names who
-  cancelled it: owner, pid, working folder, the parent's command line, and `via` when
+- 137: canceled, idle-held, no heartbeat, a self-deadlock, `windows-rules` or `steam-contact`
+  (`runq show ID` gives the reason). A canceled job's `cancelled_by` in `runq show ID` names who
+  canceled it: owner, pid, working folder, the parent's command line, and `via` when
   `--cancel-on-detach` did it. `runq history` adds "by OWNER pid N in FOLDER" to the line.
 - 75: refused at submit (a cap, an unknown level or kind).
 - 76: lost to a WSL restart.

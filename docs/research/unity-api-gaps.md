@@ -1,7 +1,7 @@
 # Unity API gaps
 
 What Unity's public API has and ours lacks, which of it the game and Workshop mods use, and what
-was done about it (2026-11-05). Behaviour of every member added was measured in the original
+was done about it (2026-11-05). Behavior of every member added was measured in the original
 player with UnityProbe's `apigaps` scenario (`tools/UnityProbe/ApiGaps.cs`,
 `tests/e2e/probe-apigaps.yaml`, `tools/UnityProbe/ag-check.py` to compare the two players' lines).
 
@@ -69,11 +69,11 @@ is in the surface report's `MOD STRINGS` section and its JSON's `modReflection`.
   `(w, h, depth, GraphicsFormat)`, `(w, h, depth, GraphicsFormat, int mipCount)`,
   `(w, h, GraphicsFormat, GraphicsFormat)` and `(w, h, GraphicsFormat, GraphicsFormat, int)`, with
   `depthStencilFormat`, `stencilFormat`, `dimension` (and `Texture.dimension`) and
-  `SystemInfo.GetGraphicsFormat(DefaultFormat)`. Measured (gamma colour space):
+  `SystemInfo.GetGraphicsFormat(DefaultFormat)`. Measured (gamma color space):
   - None of them checks its arguments.
   - readWrite sRGB gives sRGB false.
   - BGRA32 falls back to ARGB32 with a warning.
-  - A depth format as the colour is an error and R8G8B8A8_UNorm.
+  - A depth format as the color is an error and R8G8B8A8_UNorm.
   - B8G8R8A8, compressed formats and YUV2 (DefaultFormat.Video) are an error and a destroyed
     object.
   - An invalid depth format is an error and D24_UNorm_S8_UInt (D16_UNorm_S8_UInt silently so).
@@ -113,7 +113,7 @@ Performance Capture and God Tools.
 | `AnimationCurve.SmoothTangents` | 1 | Extra Twitch Events | fixed |
 | `Camera.ResetCullingMatrix` | 1 | Futur's Timelapser | fixed, with `cullingMatrix` |
 | `GarbageCollector.CollectIncremental`, `incrementalTimeSliceNanoseconds` | 1 | Clean Memory & Performance Capture | fixed |
-| `Collider.bounds`, `Collider2D.bounds` | 1 | God Tools (#1789) | fixed, with BoxCollider's and SphereCollider's centre and size |
+| `Collider.bounds`, `Collider2D.bounds` | 1 | God Tools (#1789) | fixed, with BoxCollider's and SphereCollider's center and size |
 | `Graphics.CopyTexture(Texture, Texture)` | 1 | Configurable Build Menus (#1402) | open: needs a device copy in the GL and Vulkan devices; measured: a readable source copies CPU and GPU data, a non-readable one only the GPU's (Apply then uploads the old CPU data), mismatched sizes, mip counts or nulls are errors and copy nothing |
 | `AudioSource` playback, `AudioClip.Create` | 1 | Alert Voice | open: Unity's own audio output does not exist here (the game plays through FMOD) |
 | `Rigidbody2D.AddForce`, `AddTorque`, `angularVelocity` | 2 | Extra Twitch Events, Chaos Events for Twitch Integration (#1817) | open: no 2D physics simulation |

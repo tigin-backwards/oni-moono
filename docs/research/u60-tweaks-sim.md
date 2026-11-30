@@ -11,9 +11,9 @@ U60 Windows build (`out/local-tools/win761015/Managed`). Line numbers are U60's.
 
 **Result: all seven are unchanged.** No code change was needed.
 
-- Every game member they patch, reflect on or reimplement has the same behaviour in U60. The
+- Every game member they patch, reflect on or reimplement has the same behavior in U60. The
   U60 diffs in those members are the newer compiler's shapes (locals split out, ternaries,
-  field initialisers) or the event-system move, which they do not depend on.
+  field initializers) or the event-system move, which they do not depend on.
 - None is a retire candidate: Klei's U60 changes do not touch what any of them speeds up.
 
 ## FastSublimation (`fast-sublimation`)
@@ -34,16 +34,16 @@ U60 Windows build (`out/local-tools/win761015/Managed`). Line numbers are U60's.
 | Verdict | Unchanged |
 | Runtime check | With `ONI_TWEAK_VERIFY=1`, build and remove conveyor rails in a base with many sources and sinks: each rebuild logs `fast-conveyor-paths: N paths checked, 0 wrong`. |
 
-## OffscreenConveyors (`off-screen-conveyors`, changes behaviour)
+## OffscreenConveyors (`off-screen-conveyors`, changes behavior)
 
 | | |
 |---|---|
-| Game members touched | Harmony prefix (skip) on `SolidConduitFlow.RenderEveryTick(float)`, reimplementing it; prefix on `SolidConduitFlow.RemovePickupable(int)`; uses `GetSOAInfo`, `Conduit.GetLastFlowInfo`/`GetCell`, `GetCellFromDirection`, `GetContents`, `GetPickupable`, `GetConduit`, `ContinuousLerpPercent`, `KBatchedAnimUpdater.IsChunkVisible`/`PosToChunkXY`, `TransformExtensions.SetPosition`. Assumes RenderEveryTick only lerps each moving item between its source and destination cell centres. |
-| U60 change | `RenderEveryTick` (SolidConduitFlow.cs:1017-1040), `RemovePickupable` (1157-1176) and `ContinuousLerpPercent` (554) are unchanged. `KBatchedAnimUpdater.IsChunkVisible` (257) unchanged, `PosToChunkXY` (268) only re-shaped. The U60 cell-change move: `SetPosition` now calls `CellChangeMonitor.MarkDirty(transform, position)`, which sets the KObject's `pendingCell`, and `CellChangeMonitor.RenderEveryTick` updates `KObject.cachedCell` and triggers the cell-changed event (1088554450) on the object; `Grid.PosToCell(KMonoBehaviour)` (Grid.cs:1321-1340) reads `pendingCell`/`cachedCell`. A skipped move therefore leaves `cachedCell` lagging exactly as the transform does, which is the documented behaviour; the final placement goes through the same `SetPosition` and updates it. |
+| Game members touched | Harmony prefix (skip) on `SolidConduitFlow.RenderEveryTick(float)`, reimplementing it; prefix on `SolidConduitFlow.RemovePickupable(int)`; uses `GetSOAInfo`, `Conduit.GetLastFlowInfo`/`GetCell`, `GetCellFromDirection`, `GetContents`, `GetPickupable`, `GetConduit`, `ContinuousLerpPercent`, `KBatchedAnimUpdater.IsChunkVisible`/`PosToChunkXY`, `TransformExtensions.SetPosition`. Assumes RenderEveryTick only lerps each moving item between its source and destination cell centers. |
+| U60 change | `RenderEveryTick` (SolidConduitFlow.cs:1017-1040), `RemovePickupable` (1157-1176) and `ContinuousLerpPercent` (554) are unchanged. `KBatchedAnimUpdater.IsChunkVisible` (257) unchanged, `PosToChunkXY` (268) only re-shaped. The U60 cell-change move: `SetPosition` now calls `CellChangeMonitor.MarkDirty(transform, position)`, which sets the KObject's `pendingCell`, and `CellChangeMonitor.RenderEveryTick` updates `KObject.cachedCell` and triggers the cell-changed event (1088554450) on the object; `Grid.PosToCell(KMonoBehaviour)` (Grid.cs:1321-1340) reads `pendingCell`/`cachedCell`. A skipped move therefore leaves `cachedCell` lagging exactly as the transform does, which is the documented behavior; the final placement goes through the same `SetPosition` and updates it. |
 | Verdict | Unchanged |
 | Runtime check | Watch a conveyor loop off screen, pan to it: items must appear on the rail and continue; an item taken off-screen by a loader/receptacle must land in the receiver with the right position (no items dropped mid-rail on deconstruction). |
 
-## BrainRate (`brain-rate`, changes behaviour)
+## BrainRate (`brain-rate`, changes behavior)
 
 | | |
 |---|---|
@@ -61,7 +61,7 @@ U60 Windows build (`out/local-tools/win761015/Managed`). Line numbers are U60's.
 | Verdict | Unchanged |
 | Runtime check | Covered by its unit tests; nothing U60-specific. |
 
-## SlowReachability (`slow-reachability`, changes behaviour)
+## SlowReachability (`slow-reachability`, changes behavior)
 
 | | |
 |---|---|

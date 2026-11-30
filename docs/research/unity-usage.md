@@ -45,10 +45,10 @@ Call-site counts are `grep` counts over decompiled source, excluding `TMPro.Exam
 
 The scene ships one camera (`Camera.main`, tagged MainCamera) that carries scene-configured components. `CameraController` clones it many times with `CloneCamera` (`new GameObject` + `AddComponent<Camera>` + `Camera.CopyFrom`). Let `d` be the scene camera's depth (scene data).
 
-| Camera (name) | Depth | Clear | cullingMask | Target | Attached behaviours / notes |
+| Camera (name) | Depth | Clear | cullingMask | Target | Attached behaviors / notes |
 |---|---|---|---|---|---|
 | `TextureLerper_<prop>` x6 (`A/TextureLerper.cs`) | -100 | Nothing | `RTT` | ping-ponged `RenderTexture` (format of the source property) | ortho size 0.5, near -5, far 5, aspect 1. Each sits at x = `offsetCounter + 0.5` and sees only its own quad `MeshRenderer` running the `Klei/LerpEffect` material. `targetTexture` is swapped every frame in `Update()` |
-| `baseCamera MRT` (made by `A/MultipleRenderTarget.cs` in a coroutine one frame after `Start`) | d-1 | inherited (scene) | baseCamera's mask without `Water` | `SetTargetBuffers([MRT0,MRT1(,MRT2)], MRT0.depthBuffer)` | `MultipleRenderTargetProxy` (screen-size ARGB32 RTs: MRT0 has 24-bit depth and point filtering, MRT1 is point, MRT2 is bilinear and only present while the "coloured overlay" is on). Also carries `MRTLiquidInterception`. **This camera renders the whole world.** |
+| `baseCamera MRT` (made by `A/MultipleRenderTarget.cs` in a coroutine one frame after `Start`) | d-1 | inherited (scene) | baseCamera's mask without `Water` | `SetTargetBuffers([MRT0,MRT1(,MRT2)], MRT0.depthBuffer)` | `MultipleRenderTargetProxy` (screen-size ARGB32 RTs: MRT0 has 24-bit depth and point filtering, MRT1 is point, MRT2 is bilinear and only present while the "colored overlay" is on). Also carries `MRTLiquidInterception`. **This camera renders the whole world.** |
 | `Infrared` | d-1 | Color | 0 | half-res ARGB32 RT | `A/Infrared.cs`: `OnRenderImage` copies source to `minionTexture`. The GameObject is active only in the infrared/disease overlays |
 | `Light Buffer` | d-1 | Color | `Lights` | `LightBuffer` RT (screen size, **ARGBHalf**) | `A/LightBuffer.cs` draws one quad per `Light2D` with `Graphics.DrawMesh(..., camera: this, props)` |
 | `baseCamera` | d | Color (set by MRT setup) | 0, then `|= ForceDraw` | screen | Components in add order: `MultipleRenderTarget` (`OnPreCull` draws a `FullScreenQuad` of MRT0), `LightBufferCompositor` (`OnRenderImage`: lighting composite), `CameraRenderTexture("_LitTex")` (`OnRenderImage`: blits the source into its own RT and sets a global; it **does not write `dest`**). It also has the liquid `CommandBuffer` at `CameraEvent.BeforeForwardOpaque` |
@@ -78,9 +78,9 @@ Inferred from the code. Unity renders cameras in ascending depth; callbacks run 
 2. **TextureLerper cameras (depth -100).** Each blends `_SourceTex` (the previous RT) toward `_TargetTex` (the latest property texture) with `_Lerp`, into the other RT of its pair. The result is published with `Shader.SetGlobalTexture("_<Prop>Tex", dest)`. The dest texture is chosen in `LateUpdate` and rendered later in the same frame.
 3. **Light Buffer camera (d-1).** It clears and draws additive light quads (material from `CameraController.LightBufferMaterial`, a serialized field) into the ARGBHalf `LightBuffer`. Circle and cone overlay quads draw on the same layer when `Light2D.drawOverlay` is set.
 4. **Infrared camera (d-1, overlay only).**
-5. **baseCamera MRT (d-1).** It renders every world layer (Default, World, Construction, MaskedOverlay..., not Water) into MRT0 (colour plus depth) and MRT1 (a second colour output from the same shaders). MRT2 (bilinear) is written only when the coloured overlay is on.
+5. **baseCamera MRT (d-1).** It renders every world layer (Default, World, Construction, MaskedOverlay..., not Water) into MRT0 (color plus depth) and MRT1 (a second color output from the same shaders). MRT2 (bilinear) is written only when the colored overlay is on.
 6. **baseCamera (d).**
-   - Clear colour.
+   - Clear color.
    - `OnPreCull`: queue the full-screen quad (`Klei/PostFX/FullScreen`, layer `ForceDraw`, `invert:true` UVs) sampling MRT0.
    - **CommandBuffer at `BeforeForwardOpaque`** (`MRTLiquidInterception`): `Blit(MRT0→MRT0_Copy)`, `Blit(MRT1→MRT1_Copy)`, `SetGlobalTexture("MRT0_Copy"/"MRT1_Copy")`, `SetRenderTarget([MRT0,MRT1(,MRT2)], MRT0.depth)`, `DrawRenderer(WaterCubes.waterRenderer, material)`. Liquids are drawn **into the MRT** and can read the pre-liquid copies, for refraction.
    - Forward pass: draw the ForceDraw quad. This relies on Unity re-binding the camera target after the CB; **verify**.
@@ -89,7 +89,7 @@ Inferred from the code. Unity renders cameras in ascending depth; callbacks run 
 8. **Overlay camera (d+3).** No clear. `OnPreCull` queues a full-screen quad of `_LitTex` (`CameraReferenceTexture`); then overlay/construction-layer objects draw over it. Then the post-FX `OnRenderImage` chain runs:
    - `KAnimActivePostProcessingEffects`: copy, then re-draw KAnim batches with `Klei/BatchedAnimationPstTemperature` for the temperature overlay, issuing `Graphics.DrawMesh` *from inside `OnRenderImage`* on layer `Overlay`.
    - `CustomActiveScreenPostProcessingEffects`: a ping-pong chain of `Func<RenderTexture,Material>` effects using `GetTemporary(w,h,depth,format)`.
-   - `ColorCorrectionLookup` (3D LUT via `Texture3D`, pass chosen by colour space).
+   - `ColorCorrectionLookup` (3D LUT via `Texture3D`, pass chosen by color space).
    - Fog of war (`_UVOffsetScale`), cluster cover (`_CameraCoords`, `_WorldCoords`, `_HideSurface`), SimDebugView compositor (enabled only in debug views), grid compositor (enabled by toggle), and bloom (`BloomEffect`: mask, 4-tap downsample via `BlitMultiTap`, composite).
 9. **overlayNoDepth (d+4).** Clear depth, draw `Overlay` and `Place` layers (build placers, selection), then `OnPostRender` GL quads:
    - `material.SetPass(0); GL.PushMatrix(); GL.LoadOrtho(); GL.Begin(TRIANGLE_STRIP)`, a full-screen 4-vertex strip.
@@ -103,7 +103,7 @@ Inferred from the code. Unity renders cameras in ascending depth; callbacks run 
 - **Bounds and culling.** KAnim, FullScreenQuad and Light meshes use `bounds = (0, float.MaxValue extents)` to defeat culling. Sort position is the transform translation; KAnim adds `z + 0.01/(1+id%256)` to break ties.
 - **Render queues** (`A/RenderQueues.cs`): WorldOpaque 2000, Backwall 2001, Stars 2501, NaturalBackwall 3498, BackwallTransparent 3499, Gas/WorldTransparent/Liquid 3500, BlockTiles 4500 (+ element idx for liquid tile overlays). Transparent queues are sorted back-to-front along view Z (orthographic sort mode). Equal-queue ties fall back to submission order.
 - **Scene Z layering** (`A/Grid.cs` `GetLayerZ`): `z = -0.5*cell - cell*layer*LayerMultiplier` for `SceneLayer` -3..34 (Background=-1, Backwall=1, Gas=2 ... Liquid=28, Ground=29, TileMain=30, TileFront=31, FXFront2=33). Depth testing between world draws depends on this.
-- **`OnRenderImage` contract.** `source` is the camera's colour buffer, and `dest` is either the next component's source or the final target (`null` means the backbuffer). `Graphics.Blit(tex, (RenderTexture)null)` writes to the screen (`FillRenderTargetEffect`). `CameraRenderTexture` never writes `dest`, so what that camera leaves in the backbuffer is undefined; later cameras overwrite it.
+- **`OnRenderImage` contract.** `source` is the camera's color buffer, and `dest` is either the next component's source or the final target (`null` means the backbuffer). `Graphics.Blit(tex, (RenderTexture)null)` writes to the screen (`FillRenderTargetEffect`). `CameraRenderTexture` never writes `dest`, so what that camera leaves in the backbuffer is undefined; later cameras overwrite it.
 - **`Camera.main`** is "the first enabled camera tagged MainCamera" and must react to tag changes made at runtime.
 - **`Camera.CopyFrom`** copies camera settings (depth, mask, clear, projection, rect, `targetTexture`). It does not copy GameObject tag, components or command buffers.
 - **Screen resize.** Most RTs are rebuilt on `ScreenResize.Instance.OnResize`, and `MultipleRenderTargetProxy.Update` rebuilds when `!IsCreated()` (lost RTs). `RenderTexture.DestroyRenderTexture` is a Klei extension (`F/RenderTextureDestroyerExtensions.cs`).
@@ -187,7 +187,7 @@ Material floats `SYMBOLS_PER_BUILD`, `ANIM_TEXTURE_START_OFFSET` and `SYMBOL_OVE
   - Drawn via `DrawMesh(..., ShadowCastingMode.Off, receiveShadows:false, null, useLightProbes:false)` on layer `World`.
 - **BlockTileRenderer** (`A/Rendering/BlockTileRenderer.cs`, built tiles and decor).
   - One material clone per (BuildingDef, Built/UnderConstruction/Replacement), with `_MainTex`, optional `_SpecularTex` + `ENABLE_SHINE`, and `_packedParameters`.
-  - Meshes are per 16x16 chunk, built with lists (vertices, uv, colours, triangles), and decor meshes sit at z-0.5.
+  - Meshes are per 16x16 chunk, built with lists (vertices, uv, colors, triangles), and decor meshes sit at z-0.5.
   - `Rendering.World.TileRenderer`/`Brush`/`DynamicMesh`/`DynamicSubMesh` and `LiquidTileOverlayRenderer` are similar.
 - **Liquids.** `A/WaterCubes.cs` is a single static `MeshRenderer` (one quad per cell with uv, uv2, normals and tangents) on layer `Water` with render queue 3500 and `_MainTex2` = wave texture. It is drawn **only** via the baseCamera command buffer. The shader reads `_LiquidTex`, `_LiquidDataTex`, `_FlowTex` and the `MRT*_Copy` textures. `LateUpdate` sets `_CursorWorldPosition` and `LiquidShaderProperties`. `A/FallingWater.cs` draws a dynamic particle mesh with an MPB (`_MainTex`) and `_ClusterWorldSizeInfo`.
 - **Gases** are not meshes per cell. `A/TerrainBG.cs` draws one world-sized `gasPlane` twice with `gasMaterial` (queue 3500). The shader samples the lerped `_GasColourTex`/`_GasPressureTex`/`_GasDangerTex` and the flow offset textures. Those come from `A/FlowOffsetRenderer.cs`: a half-res ARGBHalf ping-pong `Graphics.Blit(prev, next, Klei/Flow)` with `_PreviousOffsetTex`, `_FlowParameters`, `_MinFlow`, `_VisibleArea` and `_LiquidGasMask`, published as a global.
@@ -223,7 +223,7 @@ Material floats `SYMBOLS_PER_BUILD`, `ANIM_TEXTURE_START_OFFSET` and `SYMBOL_OVE
 Via `PropertyToID`, mostly in `A/Lighting.cs::UpdateLighting`, every frame:
 - `_LiquidZ` (int).
 - Global textures: `_DigDamageMap`, `_StateTransitionMap`, `_FallingSolidMap`, `_HeatHazeTexture`, `_GenericNormalNoise`, `_DustTex`, `_DiseaseOverlayTex`, `_BuildingDamagedTex`, `_LightBufferTex`.
-- Global colours: `_HotBG/MG/FG`, `_ColdBG/MG/FG`, `_RadHazeColor`, `_DarkenTintBackground/Midground/Foreground`, `_BrightenOverlay`, `_CharacterLitColour`, `_CharacterUnlitColour`, `_GridColor`, `_DustColour`, `_FallingSolidColor`, `_StateTransitionColor`, `_WaterTrimColor`.
+- Global colors: `_HotBG/MG/FG`, `_ColdBG/MG/FG`, `_RadHazeColor`, `_DarkenTintBackground/Midground/Foreground`, `_BrightenOverlay`, `_CharacterLitColour`, `_CharacterUnlitColour`, `_GridColor`, `_DustColour`, `_FallingSolidColor`, `_StateTransitionColor`, `_WaterTrimColor`.
 - Global vectors: `_WaterParameters2`, `_WaterWaveParameters(2)`, `_WaterDetailParameters`, `_WaterDistortionParameters`, `_LiquidParameters2`, `_TileEdgeParameters`, `_SubstanceParameters`, `_AnimParameters`, `_ShineParams(2)`, `_EdgeGlowParameters`, `_HeatHazeParameters`, `_TemperatureParallax`, `_Hot/ColdUVOffset1/2`, `_RadUVOffset1/2`, `_RadUVScales`, `_RadRange1/2`, `_DigMapMapParameters`, `_StateTransitionParameters`, `_FallingSolidParameters`, `_DustInfo`, `_DiseaseOverlayTexInfo`, `_BuildingDamagedUVParameters`, `_BloomParameters`, `_GridParameters`, `_GasOpacity`, `_DebugShowInfo`.
 - Global floats: `_WorldZoneForegroundBlend/GasBlend/LiquidBlend/SimpleAnimBlend`.
 
@@ -518,16 +518,16 @@ Notes on the dependencies:
 
 **Recommendation.** Do **not** reimplement either package. Run the shipped IL unmodified:
 - Both are ordinary managed assemblies that touch the engine only through public `UnityEngine.*` APIs: Canvas/CanvasRenderer/RectTransform, Graphic rebuild via `Canvas.willRenderCanvases`, Material/Shader/Mesh, Input and TextCore data types.
-- The game depends on their **exact protected/virtual surface and internal behaviour**: layout rebuild order, Selectable state transitions, ScrollRect elasticity, `PointerInputModule` internals used by `VirtualInputModule`, and TMP's text layout and mesh layout read back by game code.
+- The game depends on their **exact protected/virtual surface and internal behavior**: layout rebuild order, Selectable state transitions, ScrollRect elasticity, `PointerInputModule` internals used by `VirtualInputModule`, and TMP's text layout and mesh layout read back by game code.
 - The TMP build is a Klei fork (`KForceUpdateDirty`, the `TMP_StyleSheet` instance API).
 
-Reimplementing even "the used 30%" would mean re-deriving those behaviours. Implementing the roughly 1,000 Unity members those two DLLs need instead adds mostly CoreModule surface we need anyway, plus `Canvas`/`CanvasRenderer` (the real work: canvas batching, clipping/`RectMask2D` soft-clip rects, stencil masks), `RectTransform` (driven properties, `DrivenRectTransformTracker`) and a small `FontEngine`. The same applies to `FMODUnity.dll` and its Timeline/Playables types.
+Reimplementing even "the used 30%" would mean re-deriving those behaviors. Implementing the roughly 1,000 Unity members those two DLLs need instead adds mostly CoreModule surface we need anyway, plus `Canvas`/`CanvasRenderer` (the real work: canvas batching, clipping/`RectMask2D` soft-clip rects, stencil masks), `RectTransform` (driven properties, `DrivenRectTransformTracker`) and a small `FontEngine`. The same applies to `FMODUnity.dll` and its Timeline/Playables types.
 
 ---
 
 ## 9. Open questions (need scene, asset or runtime data)
 
-1. Exact component lists and their order on the scene's main camera (the post-FX order), its base depth, `orthographic` flag, clear colour and `nearClipPlane`/`farClipPlane`. Read these from `level2` (backend) and `level1` (frontend).
+1. Exact component lists and their order on the scene's main camera (the post-FX order), its base depth, `orthographic` flag, clear color and `nearClipPlane`/`farClipPlane`. Read these from `level2` (backend) and `level1` (frontend).
 2. The layer index table (TagManager) and any custom script execution order (MonoManager) in `globalgamemanagers`.
 3. Whether Unity re-binds the camera target after the `BeforeForwardOpaque` command buffer that calls `SetRenderTarget(MRT)`. Section 1.3 step 6 depends on it. Test in real Unity or with RenderDoc on the shipped build.
 4. The shader blob format in this Linux build (GL core / Vulkan / SPIR-V variants) for the ~30 Klei shaders and the TMP/UI shaders. Also the per-shader render state (blend, ZWrite, stencil) that material ints such as `_SrcAlpha`/`_ZWrite`/`_Stencil*` drive.

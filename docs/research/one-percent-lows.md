@@ -485,7 +485,7 @@ Every frame's cost, which is worth more (1 ms: +1.3 fps):
   [sim-step-cost.md](sim-step-cost.md).
 - **Render 1,000 ms groups:** see option 6; nothing to gain.
 - **The sub-ticks after a long frame** (the frame after a heavy step, and the 10–12 sub-tick
-  frames after a collection): that is the game's pacing; a smoothed delta was modelled at no
+  frames after a collection): that is the game's pacing; a smoothed delta was modeled at no
   gain and is not exact (the jank study's option b).
 
 Not proposed, by standing decision: delaying temperature or building checks, a collection

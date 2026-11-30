@@ -288,7 +288,7 @@ evictions since the device started too
 UnloadUnusedAssets) now adds:
 - `by kind:` the device memory asked for, with each kind's peak since the last line:
   - OpenGL: textures by format and target (and the format a decoded one is stored as), render
-    target colour by format, render target depth, multisampled surfaces, mesh buffers, stream
+    target color by format, render target depth, multisampled surfaces, mesh buffers, stream
     buffers;
   - Vulkan: the same at VMA's allocation sizes, plus staging, stream and uniform chunks,
     readback buffers, the presenter's and the splash's images, and the spare buffers meshes keep;

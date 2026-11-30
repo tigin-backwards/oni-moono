@@ -145,7 +145,7 @@ load at all, in both players, comes first from [Load sweeps](#load-sweeps).
   that times out names any dialog that is open.
 - **The build menu catches up over frames.** The game counts the colony's inventory one tag a
   frame, checks ten buildings' requirements a frame and repaints ten of the menu's buttons a
-  frame, so a button can show a stale state (greyed, not affordable) for dozens of frames after
+  frame, so a button can show a stale state (grayed, not affordable) for dozens of frames after
   something changes. Before each `shot` and `ui_dump` the runner therefore waits, in both
   players, until E2eDriver's `buildmenu.settled` holds: every shown button and category button
   shows the state the game computes for it now, and the inventory counts are current. A menu
@@ -172,7 +172,7 @@ In the environment, or in `out/local-tools/qa.env`:
 | Setting | What it is |
 |---|---|
 | `QA_U57_GAME`, `QA_U57_STEAM` | The game folder with the DLC content and a Steam double owning it, as for `qa.sh`'s U57 stages. |
-| `E2E_ONIMCP` | A build of OniMcp's mod folder at the commit `scripts/onimcp.py` pins and builds (its licence does not allow vendoring it), with its `Jlib` folder, the PLib fork e2e.py installs as a mod beside OniMcp. |
+| `E2E_ONIMCP` | A build of OniMcp's mod folder at the commit `scripts/onimcp.py` pins and builds (its license does not allow vendoring it), with its `Jlib` folder, the PLib fork e2e.py installs as a mod beside OniMcp. |
 | `E2E_DRIVER` | E2eDriver's mod folder (default `out/bin/E2eDriver/release`; `dotnet build tools/E2eDriver -c Release`), required for every spec but those at the main menu without driver steps. |
 | `E2E_ORIGINAL` | The original player's executable, with a DLC-owning Steam double in its Plugins, for `--player original` or `both`. |
 | `E2E_ORIGINAL_ENV` | `NAME=VALUE` settings for the original player only ([Run time](#run-time)). |
@@ -335,7 +335,7 @@ cells in an earlier step.
 
 ### Real input (XTEST, located through E2eDriver)
 
-Before each click, the runner finds the element with `ui.find`. The top raycast hit at its centre
+Before each click, the runner finds the element with `ui.find`. The top raycast hit at its center
 must be the element or one of its children. If it is not, the step fails with "occluded by PATH",
 and nothing is clicked. A click is: move, 2 frames of hover, press, 2 frames, release.
 
@@ -473,13 +473,13 @@ step. The original run itself records it and passes.
 - file_shot: {name: preview, path: "save_files/e2e/e2e.png"}   # an image the game wrote in the profile
 ```
 
-- `varied: true` on a `shot` or `world_shot` fails the step when the image looks blank: one colour
-  over 90 % of it, or fewer than 32 colours at 4 bits a channel. It is the image check of an
+- `varied: true` on a `shot` or `world_shot` fails the step when the image looks blank: one color
+  over 90 % of it, or fewer than 32 colors at 4 bits a channel. It is the image check of an
   ours-only spec (u60/vk-gate.yaml), which has no original's shot to compare with.
 - `specks: N` (odd, 3 or more; any shot kind) leaves out the differing pixels that no N x N
   square of differing pixels covers: particles, outlines and edges a few pixels apart, as two
-  players' simulations drift. A missing panel or a wrongly coloured sprite is wider and still
-  counts. The diff image shows the left-out specks dark grey.
+  players' simulations drift. A missing panel or a wrongly colored sprite is wider and still
+  counts. The diff image shows the left-out specks dark gray.
 - `file_shot` copies an image the game wrote into the run's profile (a save's colony preview, a
   timelapse frame; `path` relative to the profile, a glob's newest match) into the evidence, once
   it exists and its size holds for a second (`wait`, default 60 s), and compares it as a
@@ -550,7 +550,7 @@ graphics of a canvas differently, whatever is drawn, so it would fail every scre
 `ui_dump` step adds members with `ignore_fields`, for values that follow random content.
 
 Each check's numbers are in `result.json` under `checks`. A shot's diff mask is `NAME.diff.png`
-in our run's folder: white pixels differ, grey ones are masked.
+in our run's folder: white pixels differ, gray ones are masked.
 
 ### Known findings
 
@@ -741,7 +741,7 @@ them differ there (7-12 % in `issue-47-missile-trail` and `sandbox-search`): Uni
 and Vulkan players draw the space background mirrored (ARCHITECTURE.md, Vulkan conventions),
 and ours on Vulkan matches the original on Windows.
 
-Mesa's software rasteriser is faster for it: `E2E_ORIGINAL_ENV` gives the original player its
+Mesa's software rasterizer is faster for it: `E2E_ORIGINAL_ENV` gives the original player its
 own environment, for example in `out/local-tools/qa.env`:
 
 ```sh

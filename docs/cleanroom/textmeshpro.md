@@ -60,7 +60,7 @@ assets. They define what the vertex channels and material properties mean.
 is finished, compile against the shipped `UnityEngine.UI.dll` as a metadata reference only.
 Use only uGUI's public and protected API.
 
-## Behaviour
+## Behavior
 
 These follow the TextMeshPro documentation: the user guide, the rich-text tags reference and
 the scripting API. What the game relies on is spelled out below.
@@ -116,7 +116,7 @@ sprite character. Fallback sprite assets apply.
 - **Line breaking rules:** the leading and following characters, from text assets.
 - Read the asset's serialized fields; the game's data holds the one used.
 
-**`TMP_ColorGradient`:** four corner colours and a mode (Single, HorizontalGradient,
+**`TMP_ColorGradient`:** four corner colors and a mode (Single, HorizontalGradient,
 VerticalGradient, FourCornersGradient).
 
 **`ShaderUtilities`:**
@@ -144,7 +144,7 @@ transform.
     `fontSize`.
 - **Auto-size:** `enableAutoSizing`, `fontSizeMin`, `fontSizeMax`, `characterWidthAdjustment`
   and `lineSpacingAdjustment`.
-- **Style and colour:**
+- **Style and color:**
   - `fontStyle` (FontStyles flags: Bold, Italic, Underline, LowerCase, UpperCase, SmallCaps,
     Strikethrough, Superscript, Subscript, Highlight) and `fontWeight`;
   - `color`, `alpha`, `enableVertexGradient`, `colorGradient` and `overrideColorTags`.
@@ -180,7 +180,7 @@ transform.
 - `richText` enables the documented tags:
   - weight and style: `<b>`, `<i>`, `<u>`, `<s>`, `<sup>`, `<sub>`, `<mark=…>`,
     `<lowercase>`, `<uppercase>`, `<smallcaps>`, `<font-weight>`;
-  - fonts and colour: `<color=…>` (names and #RRGGBB[AA]), `<alpha>`, `<font="…">`,
+  - fonts and color: `<color=…>` (names and #RRGGBB[AA]), `<alpha>`, `<font="…">`,
     `<material>`, `<gradient>`;
   - size and spacing: `<size=…>` (px, %, em, ±), `<cspace>`, `<mspace>`, `<space>`,
     `<line-height>`, `<line-indent>`, `<indent>`, `<margin>`, `<pos>`, `<width>`;
@@ -191,7 +191,7 @@ transform.
 - Escape sequences (`\n`, `\t`, `\uXXXX`) are parsed when `TMP_Settings.enableParseEscapeCharacters`
   is set.
 - UTF-16 surrogate pairs are one character.
-- Measure what the game's texts use: the localization strings use links, colours, sizes, styles
+- Measure what the game's texts use: the localization strings use links, colors, sizes, styles
   and sprites.
 
 **Placing characters:**
@@ -204,7 +204,7 @@ transform.
   - `characterSpacing` (in em/100), and `wordSpacing` for spaces;
   - the font's normal or bold spacing offset;
   - the kerning pair adjustment from `fontFeatureTable` when kerning is on.
-- **Monospacing:** `<mspace>` centres each glyph in the fixed width instead.
+- **Monospacing:** `<mspace>` centers each glyph in the fixed width instead.
 - **Tabs:** they advance to the next multiple of `tabSize` × the face's `tabWidth`, scaled
   to the size, from the line's start (measured: "Further characters" under "Overflow at
   white space" below).
@@ -256,7 +256,7 @@ bottom-right):
 - **uv1** (`uvs2`): the face and outline texture coordinates, mapped over the line or the
   character as `horizontalMapping` and `verticalMapping` say. By default they are 0 to 1 over
   the character.
-- **Colour:** the vertex colour, from `color`, colour tags, the vertex gradient and `alpha`,
+- **Color:** the vertex color, from `color`, color tags, the vertex gradient and `alpha`,
   as Color32.
 - **Normal and tangent:** (0, 0, −1) and (−1, 0, 0, 1).
 - **Decorations:** underline and strikethrough are drawn with the font's underline glyph, as
@@ -274,7 +274,7 @@ channel meanings must match exactly.
 - **Arrays:**
   - `characterInfo` (`TMP_CharacterInfo`): character, index, element type, material
     reference index, vertex index, the corners (bottomLeft, topLeft, topRight, bottomRight),
-    origin, ascender, baseline, descender, xAdvance, aspect ratio, scale, colour, style,
+    origin, ascender, baseline, descender, xAdvance, aspect ratio, scale, color, style,
     visibility, page and line numbers;
   - `wordInfo` (first and last character index, character count, `GetWord()`);
   - `lineInfo` (character counts, first and last character indices including the visible
@@ -289,7 +289,7 @@ channel meanings must match exactly.
 
 **After a layout:**
 - **`UpdateVertexData([flags])`** pushes the `meshInfo` arrays back to the meshes and renderers.
-  The game changes vertex colours and positions this way.
+  The game changes vertex colors and positions this way.
 - **`UpdateGeometry(mesh, index)`** sets a mesh on the renderer of that index.
 
 **Materials and masking (UGUI):**
@@ -398,7 +398,7 @@ phase: right after each step, then Update, a coroutine's `yield return null`, La
     first child of `textViewport`.
   - It is made at the world origin and keeps that world position as the viewport's child, with
     the RectTransform defaults: anchors (0.5, 0.5), size 100 × 100, pivot (0.5, 0.5). Under a
-    viewport centred at world (640, 459.5) its anchoredPosition is (−640, −459.5).
+    viewport centered at world (640, 459.5) its anchoredPosition is (−640, −459.5).
   - Still within that `OnEnable`, the field calls the private instance method
     `void AssignPositioningIfNeeded()` once. It copies the text component's RectTransform onto
     the caret's: `localPosition`, `localRotation`, `localScale`, `anchorMin`, `anchorMax`,
@@ -424,7 +424,7 @@ phase: right after each step, then Update, a coroutine's `yield return null`, La
     exist, with these types.
   - **The result in the original with PLib:** measured by reproducing that prefix in the probe.
     A field hidden again in the frame it was shown loses the coroutine. Its caret then keeps
-    the defaults (100 × 100, centred, at the world origin) for good, through being shown again,
+    the defaults (100 × 100, centered, at the world origin) for good, through being shown again,
     focus and typing. Sweep By Type's filter field is in this state in the original
     (`Caret` rect −50, −50, 100, 100); in ours it fills the text area.
   - A field enabled without a text component makes no caret. It makes none when a text
@@ -444,7 +444,7 @@ phase: right after each step, then Update, a coroutine's `yield return null`, La
 - **Not measured:** `ForceLabelUpdate()` on a field whose label was never written (measured only
   after it had been written: no change); the caret's layer; a text component on an inactive
   GameObject at enable.
-- **Two text behaviours the same probe measured** (they apply to every `TextMeshProUGUI`, not only
+- **Two text behaviors the same probe measured** (they apply to every `TextMeshProUGUI`, not only
   input fields; probe output `uis-check.py diff … input`):
   - An empty text in a rect lower than its font's line reports `isTextOverflowing` false. For
     auto-size it still counts as not fitting.
@@ -462,8 +462,8 @@ phase: right after each step, then Update, a coroutine's `yield return null`, La
 
 - **`TMPro_ExtensionMethods`:** `Compare(Vector3, Vector3, accuracy)` and
   `Compare(Quaternion, …)` compare components rounded to `accuracy` decimal places;
-  `Tint(Color32, float)` multiplies RGB. Colour helpers mods call (Paint Your Pipes multiplies
-  pipe colours), all public static extension methods, measured in the original player:
+  `Tint(Color32, float)` multiplies RGB. Color helpers mods call (Paint Your Pipes multiplies
+  pipe colors), all public static extension methods, measured in the original player:
   - `Color32 Multiply(this Color32 c1, Color32 c2)`: each channel, alpha included, is
     ⌊c1·c2 / 255⌋ (integer division; 1×255 = 1, 1×128 = 0, 128×128 = 64, 255×255 = 255).
   - `Color32 Tint(this Color32 c1, Color32 c2)`: the same as `Multiply`, alpha included.
@@ -491,7 +491,7 @@ package (M9). They refine the sections above.
 - **Zero-width space:** draws nothing, except where white space is preserved (input fields):
   there its quad goes in the spare slot without being counted. If the font lacks the
   character, it uses an empty glyph of the text's own font, not a fallback's.
-- **Buffers:** grow to the next power of two of (quads + 1). Grown slots have colour zero,
+- **Buffers:** grow to the next power of two of (quads + 1). Grown slots have color zero,
   new buffers are white.
 - **SDF scale refresh:** checked in `Canvas.willRenderCanvases` against the lossy scale's y
   for which the SDF scale (uv0.w) was last set. Only a change beyond a factor of 1.25 either
@@ -536,7 +536,7 @@ package (M9). They refine the sections above.
 
 ### Corrections from the defect review (2026-10-20)
 
-A review of this implementation found these behaviours missing or wrong. Each must first be
+A review of this implementation found these behaviors missing or wrong. Each must first be
 measured on the shipped package as a black box (a test, or `--dump-ui` / `--dump-ui-vertices`
 compared with the same screen in the original Unity player), then matched. Where the measurement differs
 from what is described here, the measurement wins and this section is corrected.
@@ -743,7 +743,7 @@ three pivots, under a `HorizontalLayoutGroup` beside a 24-wide icon, and copied 
 - **Bold:** x ends at the last character's regular glyph advance, as above; the bold spacing
   after it is not counted. NotoSans-Regular 12 pt bold "Ethanol Gas" ends its last advance at
   71.21, its "s" begins at 65.1 and is 5.75 wide: x is 70.849998 and the width 70.85 (this
-  implementation gave 70.86 for the centred rect, and now gives 70.85). The rule reproduces 574 of 576 bold texts
+  implementation gave 70.86 for the centered rect, and now gives 70.85). The rule reproduces 574 of 576 bold texts
   from the logged values; the two misses are within one float step of a hundredth, where
   this reconstruction from logged values is not exact.
 - **Layout groups and layout elements** take the value as it is: a `HorizontalLayoutGroup`
@@ -795,7 +795,7 @@ preferred width moved by 0.01 where the pen ends within a float step of a hundre
 ### Overflow at white space (measured 2026-10-23)
 
 Found in a mod play-test: Butcher & Fishing Stations has a label of one space (" ", 14 pt,
-centred) in a rect its `LayoutElement` sizes to the text's preferred size, 0.01 × 0.01 (see
+centered) in a rect its `LayoutElement` sizes to the text's preferred size, 0.01 × 0.01 (see
 "Preferred sizes to the hundredth" above). The shipped package reports `isTextOverflowing`
 false and `firstOverflowCharacterIndex` -1; this implementation reports true and 0. The
 `textInfo` counts are the same in both.
@@ -807,7 +807,7 @@ GRAYSTROKE REGULAR SDF 12 pt, set up as `SetTextStyleSetting` does. Rect widths 
 the preferred width and 0.01 and 0.001 under and over it, and 400; heights 0, 0.005, 0.01, the
 preferred height and the same steps around it, one line of the font (ascender to descender)
 and 0.01 under and over it, and 100. Overflow, Truncate, Ellipsis and Masking, wrapping on and
-off, centred (and top-left for Overflow without wrapping): 37,692 cases, each with
+off, centered (and top-left for Overflow without wrapping): 37,692 cases, each with
 `isTextOverflowing`, `firstOverflowCharacterIndex`, `isTextTruncated`, the `textInfo` counts
 and every character's code, `isVisible` and `lineNumber`. `tools/UnityProbe/ov-check.py rule
 LOG` predicts each case from the rule below and reproduces all 37,692; this implementation
@@ -890,7 +890,7 @@ Where this implementation deviated before (`TMP_Text.Layout.cs` and `TMP_Text.Pl
 - A tab is drawn as a visible U+25A1 and is 14.01 × 20.74 (NotoSans 14 pt), and lines of
   white space after the last checked character count towards the preferred height.
 
-| Text (NotoSans-Regular 14 pt, centred), rect, mode | shipped: overflowing, index; characters | this implementation before |
+| Text (NotoSans-Regular 14 pt, centered), rect, mode | shipped: overflowing, index; characters | this implementation before |
 |---|---|---|
 | " ", 0.01 × 0.01, Overflow (Butcher & Fishing Stations) | false, -1; " " | true, 0; " " |
 | " ", 0 × 0, Truncate | false, -1; " " | true, 0; nothing |
@@ -958,8 +958,8 @@ Truncate. Both fonts agree on everything except advances and heights.
     14 pt and 729.16667 at 28 pt. GRAYSTROKE REGULAR SDF has 10 and 310 at 124: T is 300 at
     12 pt, 600 at 24 pt.
   - "\t" ends at T, "\t\t" at 2T, "A\t" and " \t" at T, "\tA" has its "A" at T.
-  - The stops do not depend on the rect: the same in rects 50, 400 and 1000 wide. Centred
-    text lays the line out the same and then centres it ("\t" from -T/2 to T/2).
+  - The stops do not depend on the rect: the same in rects 50, 400 and 1000 wide. Centered
+    text lays the line out the same and then centers it ("\t" from -T/2 to T/2).
   - The space width plays no part: 10 × the space is 36.458 and 22.778, which this
     implementation uses. It agrees with T only where `tabWidth` is 10 spaces (NotoSans: 62.5
     is 10 × 6.25), and even there it leaves out the `tabSize` factor.
@@ -1038,8 +1038,8 @@ code as Klei's prefabs are, a field with an `Image` and a `TMP_InputField`, its 
 14 pt, no wrapping) as `textComponent`. The cases vary:
 - the field's rect (64 × 24, 200 × 100, 10 × 5);
 - the text rect (stretched with offsets 0, inset by 10 and 6, moved, Geyser Control's
-  top-anchored one, a fixed 50 × 10 at the centre);
-- the viewport (stretched with offsets, fixed 40 × 10 at the centre, moved, anchored to part
+  top-anchored one, a fixed 50 × 10 at the center);
+- the viewport (stretched with offsets, fixed 40 × 10 at the center, moved, anchored to part
   of the field, larger than the field, with `RectMask2D` padding, not assigned);
 - the text's margins, and the text: "1915", "" and longer ones;
 - with and without a placeholder (20 pt, wider and taller than the text);
@@ -1068,7 +1068,7 @@ lines of the shipped package's log.
   including a negative one (Geyser Control's -1 high, or -10 × -7 in a 10 × 5 field). So
   laying the field out cannot change its own preferred size, and repeated passes give the
   same value: every pass in every layout above reports the same preferred size as the first.
-- **The viewport's offsets, not its rect.** A viewport fixed at 40 × 10 in the field's centre
+- **The viewport's offsets, not its rect.** A viewport fixed at 40 × 10 in the field's center
   has offsets (-20, -5) and (20, 5), so the field is 32.09 − 40 = -7.91 wide and
   19.04 − 10 = 9.04 high. That holds in a 64 × 24 field and in a 200 × 100 one, and when the
   viewport is moved by (6, 2), since its offsets differ by the same amounts. The value is not
@@ -1123,7 +1123,7 @@ Where this implementation deviated before (`TMP_InputField.cs`, the layout eleme
 | text inset (size delta (-20, -12)) | 32.09 × 19.04 | 52.09 × 31.04 |
 | viewport offsets (5, 3) and (-7, -4) | 44.09 × 26.04 | 44.09 × 26.04 |
 | viewport anchored (0.25, 0.5)–(0.75, 1), offsets (2, 1) and (-3, -4) | 37.09 × 24.04 | 69.09 × 36.04 |
-| viewport fixed 40 × 10 at the centre | -7.91 × 9.04 | 56.09 × 33.04 |
+| viewport fixed 40 × 10 at the center | -7.91 × 9.04 | 56.09 × 33.04 |
 | viewport offsets (-5, -3) and (7, 4), larger than the field | 20.09 × 12.04 | 32.09 × 19.04 |
 | no viewport, text inset by (5, 3) and (7, 4) | 32.09 × 19.04 | 44.09 × 26.04 |
 | `RectMask2D` padding (4, 3, 2, 1) | 32.09 × 19.04 | 32.09 × 19.04 |
@@ -1377,7 +1377,7 @@ another call's effect on an existing asset of the same face.
 
 Found in a user's video: the tool cursor's icon and hover card vanished over empty world while
 a Demolior impactor reveal ran, because the event system reported the pointer over UI. In this
-implementation the topmost raycast hit at the screen's centre was
+implementation the topmost raycast hit at the screen's center was
 `LargeImpactorSequenceReticle/CalculatingImpactSection/label/TMP SubMeshUI [GRAYSTROKE REGULAR
 SDF Material + NotoSansCJKsc-Regular Atlas]`. That is a sub-mesh saved in the reticle prefab:
 its label shows no fallback glyph, and the sub-mesh's empty rect covers the label. A mod
@@ -1387,7 +1387,7 @@ parent texts have it false.
 
 Measured with `PROBE_SCENARIO=submesh` (tools/UnityProbe, `SubMesh.cs`, lines `SM …`), at the
 main menu, on an overlay canvas of its own with a `GraphicRaycaster`. "Hit" below means that
-`EventSystem.RaycastAll` at the graphic's rect centre returns it. The cases:
+`EventSystem.RaycastAll` at the graphic's rect center returns it. The cases:
 - **Texts:** GRAYSTROKE REGULAR SDF 12 pt and NotoSans-Regular 14 pt, 400 × 100, with
   "AB中文", "中文" and "AB▼". The CJK glyphs come from NotoSansCJKsc-Regular and the "▼" from
   another fallback, through the global fallback list. Each text makes one sub-mesh.
@@ -1458,7 +1458,7 @@ The shipped package:
   - `maskable` is copied from the text at creation: false when the text was unmaskable
     before the layout. Setting the text's `maskable` later did not change the sub-mesh within
     the next frame.
-  - The colour is white.
+  - The color is white.
   - The layer is 0 (the text's) for those made at run time.
 - **Components:** a sub-mesh made at run time has, in order, `RectTransform`, `LayoutElement`
   (`ignoreLayout` true), `CanvasRenderer` and `TMP_SubMeshUI`. It is named "New Game Object",
@@ -1799,7 +1799,7 @@ overflowing character.
   descender, height and baseline are those of the line as it stood before the taller
   character.
   - The title, Truncate: "Liquid Sulfur Geyser NJ24" and the blank record, one line 14.68 high,
-    ascender 11 (the rect's top), descender −3.69, baseline −2.29, in the rect's centred
+    ascender 11 (the rect's top), descender −3.69, baseline −2.29, in the rect's centered
     coordinates. Ellipsis gives "Liquid Sulfur Geyser NJ2…" and the record.
   - "AA\nAAAA<size=150%>B</size>AA" at 400 × 30, Truncate: "AA", line feed, "AAAA" and the
     record on line 1, whose baseline is −12.97, as without the B (Overflow: −19.62).
@@ -1984,7 +1984,7 @@ moved neither the caret, the selection nor the text in any case here).
 Found by a mod spec: Mods Presets Organizer (`tests/e2e/mods/3284635963-mods-presets-organizer.yaml`,
 ui_dump `presets`, `…/preset_add#6/input_field_holder#0/Caret#0`). The field has never been
 focused. Its caret (`TMP_SelectionCaret`) is a child of `input_field_holder`, which has the
-`RectMask2D`. The caret was left at its defaults: 100 × 100, centred, at world (−213.94,
+`RectMask2D`. The caret was left at its defaults: 100 × 100, centered, at world (−213.94,
 272.28)–(−127.94, 358.28). That happens when PLib's patch of `AssignPositioningIfNeeded` loses
 its coroutine, as described under "when the label and the caret are set up". The holder's
 rect runs from (302.11, 616.28) to (458.52, 633.48), so the caret's rect lies wholly outside
@@ -2106,7 +2106,7 @@ reflection).
 - **Implemented.** The setters now change the two halves only. In the same probe 537 of the
   551 `AL` lines match the original's. The 14 that differ come from the players picking other
   loaded texts as sources (their loaded-text lists come in different orders): the 65535
-  group's source is centred in ours, top in the original, and its copies follow it; the
+  group's source is centered in ours, top in the original, and its copies follow it; the
   fontStyle of three groups and which copy logs its Awake untagged follow their sources too.
 
 ### Texts with nothing to lay out (measured 2026-10-24)
@@ -2358,7 +2358,7 @@ IL.
 **Measured** with `PROBE_SCENARIO=tmpgaps` (tools/UnityProbe, `TmpGaps.cs`, lines `TG …`, 10 s
 into the main menu, through `scripts/e2e.py --player original` with OniMcp's mod folder). The
 metadata (visibility, `static`, `virtual`, parameter names and defaults, field types) is read
-by reflection in the player (`TG meta`). Behaviour is measured on objects built in code under an
+by reflection in the player (`TG meta`). Behavior is measured on objects built in code under an
 overlay canvas: `KInputTextField`s and plain `TMP_InputField`s as `InputText.cs` builds them (160
 × 24, NotoSans-Regular 14), a `TMP_Dropdown` with a template in the layout uGUI's documentation
 describes, dynamic font assets from `TMP_FontAsset.CreateFontAsset("DejaVu Sans", "Book")`, and
@@ -2516,7 +2516,7 @@ also has a get-only `protected Mesh mesh` property.
   - not focused: 0 vertices;
   - focused, caret shown: one quad, 4 vertices and 2 triangles, the caret's width (1) by the
     line's height: (−77, −8.03) to (−76, 11) at the start of the text, (−51.95, −8.03) to (−50.95,
-    11) after "dabc", every vertex in the caret colour;
+    11) after "dabc", every vertex in the caret color;
   - during the blink's hidden half: 0 vertices;
   - with a selection: one quad per selected line, in `selectionColor`: "ab" of "dabc" selected
     gives 4 vertices from (−68.4, −8.03) to (−51.95, 11) in (200, 100, 50, 128);
@@ -2550,7 +2550,7 @@ those work at either visibility. A subclass of `TMP_InputField` in a mod can cal
 is protected; no mod in the catalog does so today.
 
 **Requirement:** declare it `protected`, with this signature and parameter name. No change of
-behaviour. This implementation declares it private.
+behavior. This implementation declares it private.
 
 #### `TMP_FontAsset.HasCharacters(string, out uint[], bool, bool)`
 
@@ -3022,30 +3022,30 @@ and keeps its 8 vertices. After `Clear()` (or `triangles` set first to one quad)
 vertices are taken without a log. Then, on the shipped package:
 - `new TMP_MeshInfo(mesh, 1)` on that two-quad mesh logs nothing. The mesh afterwards has 4
   vertices, 4 normals of (0, 0, -1), 4 tangents and 6 triangle indices (one quad, up to index
-  3), and bounds of zero centre and size. The buffer's `mesh` is the mesh passed in.
-- On a mesh that had no uv or colour channel (5 quads of positions and triangles, or a new
+  3), and bounds of zero center and size. The buffer's `mesh` is the mesh passed in.
+- On a mesh that had no uv or color channel (5 quads of positions and triangles, or a new
   empty mesh), the new buffer's mesh has positions, normals, tangents and triangles but no uv
-  and no colours (`uv` and `colors32` read empty). On the two-quad mesh above, which had uv
-  and colours, they read 4 entries of leftover memory after the constructor (uv
-  (-431602080, -431602080), colours (205, 205, 205, 205)): kept by the clear, not set. With 2
+  and no colors (`uv` and `colors32` read empty). On the two-quad mesh above, which had uv
+  and colors, they read 4 entries of leftover memory after the constructor (uv
+  (-431602080, -431602080), colors (205, 205, 205, 205)): kept by the clear, not set. With 2
   quads, the size the mesh already had, they keep their old values.
 - Constructors in a row on one mesh (1, 4, then 1 quads) and `ResizeMeshInfo` from 4 to 1 and
   from 1 to 8 quads log nothing either; the mesh holds 4, 16, 4, 4 and 32 vertices, with
-  normals and tangents, and no uv or colours when the first constructor's mesh had none.
+  normals and tangents, and no uv or colors when the first constructor's mesh had none.
 
 So the shipped constructor empties the mesh, keeping its vertex layout, before it sets the new
 buffer's positions, normals, tangents and triangles, and does not hand the mesh its uv or
-colours. The probe's `clear*` lines show the engine's side of that: `Clear()` and `Clear(true)`
+colors. The probe's `clear*` lines show the engine's side of that: `Clear()` and `Clear(true)`
 keep the channels the mesh had, which the next vertices give the new vertex count, and
 `Clear(false)` drops them (this engine follows it since 2026-10-29).
 
 **This implementation** sets the positions on the mesh without emptying it first, so a mesh that
 held more quads than the new buffer refuses them and the error is logged; it also sets uv, uv2
-and colours in the constructor.
+and colors in the constructor.
 
 **Requirement:** a new `TMP_MeshInfo(mesh, size)` given a mesh must leave that mesh holding the
 new buffer's quads whatever the mesh held before, without any log: positions, normals, tangents
-and the quads' triangles, bounds zero, and uv and colours not set by the constructor. Check it
+and the quads' triangles, bounds zero, and uv and colors not set by the constructor. Check it
 with the probe's `tmp.*` lines (`diff` of the two players' `MS` lines shows no difference in
 them) and with the spec above, which must reach its last step without the crash dialog.
 

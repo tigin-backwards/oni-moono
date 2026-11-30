@@ -71,7 +71,7 @@ every colony that saved passed the forum's 4,000 then. Nothing ever failed here.
   room.
 - **Fenced non-residency.** A texture deleted or given a new name (re-uploads whose size, format
   or levels change, render texture reshapes, releases) while its handles are resident keeps its
-  old name and handles until a fence placed after the frame has signalled; then they are made
+  old name and handles until a fence placed after the frame has signaled; then they are made
   non-resident and the name deleted. The idle and cap evictions also wait for a fence, and a
   texture sampled again before it simply stays resident.
 - **A cap: 8,192 resident textures** (`ONI_BINDLESS_MAX_RESIDENT`, 0 for none), twice the largest

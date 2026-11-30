@@ -11,7 +11,7 @@ Legend: `[x]` verified · `[ ]` not yet verified · `[~]` deviation (see the not
 
 ## Start-up and front end
 
-- [x] Launch scene, Klei/Unity splash, `LaunchInitializer`, Steam initialisation (offline test double)
+- [x] Launch scene, Klei/Unity splash, `LaunchInitializer`, Steam initialization (offline test double)
 - [x] Main menu: backdrop, buttons, MOTD/news panels (offline), build watermark
 - [x] Main menu: Resume Game / Load Game (`LoadScreen`, colony and save lists)
 - [x] New game flow: `ModeSelectScreen` (Survival / No Sweat), `ClusterCategorySelectionScreen`
@@ -35,7 +35,7 @@ Legend: `[x]` verified · `[ ]` not yet verified · `[~]` deviation (see the not
 - [x] `OptionsMenuScreen` and its Graphics, Audio, Game, Data Communication, Feedback and Credits screens (compared with the original)
 - [x] `GraphicsOptionsScreen`: fullscreen switching at runtime (window resized, UI re-laid out, "Accept Changes?"), resolution label as the original ("@ 0Hz" under Xvfb in both)
 - [x] `GraphicsOptionsScreen`: resolution dropdown (placement and the same mode list as the original on a single-mode display), choosing a resolution resizes the window with "Accept Changes?"
-- [x] `GraphicsOptionsScreen`: UI scale slider (whole UI re-scales), colour mode dropdown (palette swatches change) as the original
+- [x] `GraphicsOptionsScreen`: UI scale slider (whole UI re-scales), color mode dropdown (palette swatches change) as the original
 - [x] `AudioOptionsScreen`: volume sliders and settings checkboxes respond as the original (sound output itself: see Audio below)
 - [x] `GameOptionsScreen`: camera pan speed slider, cloud-save checkbox, temperature unit. Slider clicks and drags started off the handle land on the same value as the original; drags started on the handle follow uGUI's handle-offset rule exactly here, while the original's result varies with the press point under XTEST (one step either way)
 - [x] `InputBindingsScreen`: rebinding (conflict notice when a key is taken), persistence across restarts (`keybindings.json`)
@@ -75,7 +75,7 @@ Legend: `[x]` verified · `[ ]` not yet verified · `[~]` deviation (see the not
 - [x] Timelapse capture and save preview (`Timelapser`: base and overlay cameras rendered from an end-of-frame coroutine into a render texture, read back with `AsyncGPUReadback`, encoded with `EncodeArrayToPNG` and written on a task): the world around the printing pod as in the original's images
 - [x] Camera: wheel zoom out/in, keyboard pan, Home (camera return)
 - [x] Camera: right- and middle-button drag pan move the view by the same pixel offsets as the original (−200,−100 and −250,+200, the latter clamped at the world edge, measured by image registration); Ctrl+1 / Shift+1 bookmark returns to the exact view in both. ONI has no edge pan (the edge padding only clamps the camera)
-- [x] Camera follow: stress meter click selects and focuses a Duplicant, Follow Cam zooms in and keeps the Duplicant centred while it walks
+- [x] Camera follow: stress meter click selects and focuses a Duplicant, Follow Cam zooms in and keeps the Duplicant centered while it walks
 
 ## Tools
 
@@ -125,13 +125,13 @@ Legend: `[x]` verified · `[ ]` not yet verified · `[~]` deviation (see the not
 - [x] Resolution changes at runtime (window resized)
 - [x] Exclusive fullscreen (`-window-mode exclusive`, or a script request): as in Unity's Linux player it gives a fullscreen window, and the game reports FullScreenWindow like the original
 - [x] Focus loss and regain: switching X focus to another window and back delivers OnApplicationFocus(false/true) (held keys released), no exceptions
-- [x] Audio output: FMOD initialises and mixes through ALSA (verified with a private ALSA configuration whose default device writes PCM to a file through a null sink: the main-menu music is present). Without libpulse or an ALSA device, FMOD runs without output in both players
+- [x] Audio output: FMOD initializes and mixes through ALSA (verified with a private ALSA configuration whose default device writes PCM to a file through a null sink: the main-menu music is present). Without libpulse or an ALSA device, FMOD runs without output in both players
 - [x] Audio content compared with the original, recorded in real time through a private paced ALSA sink (`scripts/audio-sink/record.sh`): main-menu music matches the original's (10 ms RMS envelopes correlate 0.97, aligned waveforms 0.90 over 30 s, level ratio 0.9997); colony ambience on the same seed has the original's level (RMS 0.035–0.040 against 0.036–0.043), stereo balance and spectrum (band energy shares within a few percent)
 
 ## Engine semantics
 
-- [x] Lifecycle and timing measured in both players with `tools/UnityProbe` (a mod): Destroy timing (objects and direct children disabled at once, deeper ones at destruction, deepest first), objects awaiting destruction not re-enabled, request order of destruction, component Destroy, `Time.frameCount`/`renderedFrameCount`, startup frames (mods load at frame 2, frontend from frame 3), `yield return null` resuming the next frame, Start and LateUpdate in the same frame for behaviours created by coroutines: output identical apart from a time-based wait landing on another frame at another frame rate
-- [x] Values (tools/UnityProbe): vector/colour/matrix formatting, maths, JsonUtility (see ARCHITECTURE D10), hierarchy queries, SetParent, Instantiate callback order, SendMessage, root sibling indices — identical
+- [x] Lifecycle and timing measured in both players with `tools/UnityProbe` (a mod): Destroy timing (objects and direct children disabled at once, deeper ones at destruction, deepest first), objects awaiting destruction not re-enabled, request order of destruction, component Destroy, `Time.frameCount`/`renderedFrameCount`, startup frames (mods load at frame 2, frontend from frame 3), `yield return null` resuming the next frame, Start and LateUpdate in the same frame for behaviors created by coroutines: output identical apart from a time-based wait landing on another frame at another frame rate
+- [x] Values (tools/UnityProbe): vector/color/matrix formatting, maths, JsonUtility (see ARCHITECTURE D10), hierarchy queries, SetParent, Instantiate callback order, SendMessage, root sibling indices — identical
 - [x] Main-menu UI layout (tools/UnityProbe UiDump): every RectTransform's rect and world corners and every text's content, size and preferred size across all canvases, compared with the original at 1024×768 — identical apart from TextMeshPro auto-size and one preferred width differing by 0.1 (float rounding)
 - [x] In-game HUD layout (UiDump once the game clock has run 120 frames after embarking): 3415 RectTransforms of the overlay canvases (HUD, management screens, research tree) compared with the original — differences only 0.1-pixel rounding, the hover card's state at the pointer and game-state texts
 - [x] Local mods load (KMod, `Assembly.LoadFrom`, Harmony patches applied on CoreCLR) and stay enabled across launches, with the version stamp the original writes (ARCHITECTURE D3; OniMcp checked over three consecutive launches)
@@ -140,7 +140,7 @@ Legend: `[x]` verified · `[ ]` not yet verified · `[~]` deviation (see the not
 - [x] Large save played on: DeCrew at speed 3 for five cycles in both players: no exceptions, all 15 Duplicants alive and eating, the same notifications as the original at cycle 17633 (needed the D1 fix: before it the state-machine parameters of the save loaded at defaults and the colony starved); the autosave this player then wrote (cycle 17634) loads in the original player without exceptions, its Duplicants finding food and eating
 - [x] Liquids (WaterCubes, drawn from a command buffer after copying the render targets): a water-filled room of Cool Abyss renders as in the original (the buffer's blits used to leave their matrices for the liquid draw, which then fell outside the view: no liquid was drawn at all)
 - [x] A colony from an old build (Cool Abyss, build 468841, cycle 596, 20 Duplicants): played at speed 3 in both players, no exceptions, no deaths, at cycle 598 food 8.72 M against 8.71 M kcal, crops 39/65 against 40/65, the same notifications
-- [x] Regrettable Dimension (cycle 161, 14 Duplicants, a save posted as a food bug): plays in both players without exceptions, with starvation in both. Which Duplicants starve is not reproducible in the original itself: from its own cycle-166 autosave, two runs lost Otto, Harold, Gossmann and Ada, then Frankie, Ari and Stinky; this player lost Gossmann, Bubbles, Frankie, Nisbet and Meep, with every Duplicant's calories identical to the original's until the first meal choices. A white-out of the background found here came from the vertex-array change: constant attribute values (the background planes' colour) were cached across draws although a draw leaves them undefined; set again after each draw, five cycles show none (it appeared in every earlier run)
+- [x] Regrettable Dimension (cycle 161, 14 Duplicants, a save posted as a food bug): plays in both players without exceptions, with starvation in both. Which Duplicants starve is not reproducible in the original itself: from its own cycle-166 autosave, two runs lost Otto, Harold, Gossmann and Ada, then Frankie, Ari and Stinky; this player lost Gossmann, Bubbles, Frankie, Nisbet and Meep, with every Duplicant's calories identical to the original's until the first meal choices. A white-out of the background found here came from the vertex-array change: constant attribute values (the background planes' color) were cached across draws although a draw leaves them undefined; set again after each draw, five cycles show none (it appeared in every earlier run)
 - [x] An old-build save (The Swanky Planet, build 466292, cycle 7385, 12 Duplicants): the three update-notes dialogs as in the original, then played at speed 3 in both players: no exceptions, no deaths, at cycle 7387 food 11.49 M against 11.50 M kcal, crops 73/133 against 74/133, the same notifications
 - [x] A third-party mod built on PLib (OniMcp 0.2.5, an in-game MCP server: Harmony patches, PLib options, `HttpListener`, `ScreenCapture`): its patches verify healthy, its server answers, it loads a save, reads colony and Duplicant state, runs the game and takes screenshots, with no exceptions (PLib needed `RectTransform.SetInsetAndSizeFromParentEdge`)
 

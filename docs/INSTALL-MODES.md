@@ -220,7 +220,7 @@ Windows.
   - It uses the first of `zenity`, `kdialog` and `notify-send` that runs. An exit code of 0, or
     1 for a dialog closed, counts; anything else tries the next. With none, stderr alone.
   - With several installs of the game and no terminal to ask on, the choice is a zenity list or
-    a kdialog menu. Cancelled means none chosen, and Moono says so. With neither, Moono takes
+    a kdialog menu. Canceled means none chosen, and Moono says so. With neither, Moono takes
     the first install.
 - **No dialogs** in three cases:
   - In test runs (`ONI_MOONO_STEAM_ROOTS` set).
@@ -257,7 +257,7 @@ download.
   event. The patch is `OniMoono.GameTweaks.OwnWorkshopItem`, a guarded patch of
   `KMod.Steam.MakeModAndReportOutcome`, declared and checked as every game tweak is, and always
   on. A mod the profile's `mods.json` has for it (the original game keeps one) is dropped from
-  the list without an event. Moono recognises the item by `moono.json`'s
+  the list without an event. Moono recognizes the item by `moono.json`'s
   `"workshopItem": "oni-moono"`, not by an ID.
 - **The first start** from the item runs `OniMoono.exe` there, which has `moono.json` and
   `windows-x64\player` beside it and no player of its own:

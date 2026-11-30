@@ -3,7 +3,7 @@
 A provenance audit of the engine found these regions written too closely after Unity's own
 managed code. That code is either Unity's published reference source or a decompilation. The
 signs were Unity's private names, its local variable names, its typos and its statement
-order. Each region is rewritten from the behaviour below.
+order. Each region is rewritten from the behavior below.
 
 The public API and the internal members other assemblies use stay as they are. To find which
 internal members uGUI uses, run `tools/ApiCheck` (`scripts/check.sh`), which reports missing
@@ -26,7 +26,7 @@ Keep the scope that file describes. Rewrite the five files' bodies and private s
 **Events**, as Unity's documentation describes them:
 - **Type ids:** `EventBase<T>.TypeId()` and `eventTypeId` give each event type a distinct id.
   The ids are assigned in order of first use, starting at 1. A base `EventBase` reports -1.
-- **Event ids:** every event gets a fresh internal event id each time it is initialised. These
+- **Event ids:** every event gets a fresh internal event id each time it is initialized. These
   ids come from one increasing counter.
 - **`GetPooled()`:**
   - It returns an event of type `T`, taken from a per-type pool or created when the pool is
@@ -131,7 +131,7 @@ Keep the scope that file describes. Rewrite the five files' bodies and private s
 The layout engine, from `Generate` on, is this project's own. It stays, apart from moving its
 inputs.
 
-Behaviour of `TextGenerator`, as documented:
+Behavior of `TextGenerator`, as documented:
 - **Caching:** `Populate(str, settings)` regenerates only when the string or the settings
   differ from the last generation, or after `Invalidate()`. Otherwise it returns the previous
   result. It returns true on success.
@@ -190,7 +190,7 @@ cleared on release.
 
 `NativeArray<T>` in the same file is low concern and stays.
 
-## 4. Colour conversion (`Math/Color.cs`: `RGBToHSV`, `HSVToRGB`)
+## 4. Color conversion (`Math/Color.cs`: `RGBToHSV`, `HSVToRGB`)
 
 **`RGBToHSV(rgb, out H, out S, out V)`:**
 - V is the largest component, and H and S are as in the standard hexcone model.
@@ -206,7 +206,7 @@ cleared on release.
   - When V = 0, H and S are 0.
 
 **`HSVToRGB(H, S, V[, hdr = true])`:**
-- S = 0 gives grey V.
+- S = 0 gives gray V.
 - Otherwise, V = 0 gives black.
 - Otherwise, with h = 6H, the sector is i = floor(h), f = h − i, p = V(1 − S), q = V(1 − Sf),
   t = V(1 − S(1 − f)):
@@ -269,7 +269,7 @@ the velocity is 0.
   - A destroyed object, or one with no native object, equals null.
   - Two destroyed objects are equal to each other only as null.
 
-  Rename the helper. Behaviour must not change; the existing tests cover it.
+  Rename the helper. Behavior must not change; the existing tests cover it.
 - **`Math/Quaternion.cs`:**
   - `==` is true when the dot product exceeds 1 − `kEpsilon`.
   - `eulerAngles` wraps each angle with a tolerance t = 0.0001 rad, in degrees:
@@ -297,7 +297,7 @@ the velocity is 0.
 - `dotnet test tests/OniMoono.UnityEngine.Tests` passes.
 - New tests, where there are none yet:
   - pools: counts, the release check, the max size;
-  - HSV round trips and edge cases: grey, black, H = 1, negative H;
+  - HSV round trips and edge cases: gray, black, H = 1, negative H;
   - `SmoothDamp`: convergence and no overshoot;
   - `WaitForSecondsRealtime` reuse;
   - `SetInsetAndSizeFromParentEdge` for each edge and pivot;

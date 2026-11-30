@@ -479,7 +479,7 @@ the engine. The engine's largest were `Instantiate`'s structure cloning (11%), c
   4. `SpriteSheetAnimManager` (3 KB a frame), `PropertyTextures.LateUpdate` (1 KB a frame) and
      `Game.LateUpdate` (2 KB against under 1 on the mid-game colony): engine API calls that the
      original serves without managed allocations.
-- **GC pauses favour Moono despite the volume.** U59's original stops for about 4 s on the
+- **GC pauses favor Moono despite the volume.** U59's original stops for about 4 s on the
   late-game colony and about 1 s on the mid-game one, every 2–5 minutes. Moono runs 2–6
   collections in 10 minutes for 0.2–0.9 s in all, 60–220 ms a collection on average, and it does
   so while handing out 2–5× more a real second.
@@ -506,7 +506,7 @@ code (the late-game colony at 41 fps, the mid-game one at 39).
 | `CanvasUpdateRegistry.PerformUpdate` | Late-game | Mid-game |
 |---|---|---|
 | In all | 41.1 | 16.5 |
-| Element copies (`CanvasRenderer.SetMesh`: positions, colours, four UV sets, normals, tangents, indices) | 18.6 | 9.8 |
+| Element copies (`CanvasRenderer.SetMesh`: positions, colors, four UV sets, normals, tangents, indices) | 18.6 | 9.8 |
 | uGUI's worker mesh channels (`VertexHelper.FillMesh`) | 5.9 | 0.9 |
 | `Mesh.Clear`'s new submesh list | 2.3 | 2.6 |
 | A chart's `UILineRenderer` (game code, as in the original) | 13.8 | 2.2 |

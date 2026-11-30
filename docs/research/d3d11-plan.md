@@ -5,7 +5,7 @@ Started 2026-11-22. This file is the goal's record: read it first when resuming 
 ## Goal
 
 A Direct3D 11 renderer on Windows that runs the game's shipped D3D11 (DXBC) programs unmodified,
-equals the original's D3D11 behaviour wherever that can be measured, and lands on master once, as a
+equals the original's D3D11 behavior wherever that can be measured, and lands on master once, as a
 finished unit, after every done criterion below passes and the user says so.
 
 ## Rules
@@ -13,14 +13,14 @@ finished unit, after every done criterion below passes and the user says so.
 - **Branch.** All work on the local `d3d11` branch (worktree `out/d3d11-wt`), never pushed; mirrored
   to `~/projects/oni-brutal-d3d11-backup.git` (`git push ~/projects/oni-brutal-d3d11-backup.git
   d3d11`). Rebased onto master regularly.
-- **Prep on master.** Small behaviour-neutral prep refactors may land on master (check.sh green), to
+- **Prep on master.** Small behavior-neutral prep refactors may land on master (check.sh green), to
   cut rebase conflicts.
 - **Priority.** Below GitHub issues, triage and the user's other requests, player slots included.
   runq jobs use `RUNQ_LEVEL=burndown`.
 - **Discipline (as the Vulkan device).** Shipped programs, never our own translations. Unity's
   conventions from public docs and measurement of the original only, never Unity engine source.
   Every COM slot, struct and enum we use checked against the Windows SDK headers by an MSVC
-  static-assert check in the build; every return-code and behaviour assumption cited from
+  static-assert check in the build; every return-code and behavior assumption cited from
   Microsoft's documentation or observed (with what, where, GPU and driver recorded).
 - **The player's own presentation** (decided by the user 2026-11-24). The player may draw its
   own presentation with programs of its own (the splash, the loading animation, the bars, the
@@ -63,7 +63,7 @@ finished unit, after every done criterion below passes and the user says so.
    `-force-d3d11` against the original, a full Windows dogfood on D3D11.
 10. Docs: ARCHITECTURE §3.5 for D3D11; a decision record superseding "No Direct3D renderer, by
     choice" (`docs/research/unity-vs-moono.md`); options `--renderer d3d11` and `-force-d3d11`
-    honoured as Unity's player does.
+    honored as Unity's player does.
 
 Out of scope: retiring OpenGL on Windows (decided later, on the results).
 
@@ -76,7 +76,7 @@ Out of scope: retiring OpenGL on Windows (decided later, on the results).
 | M2 | Device bring-up, own swap chain | Main menu draws, debug layer clean, pixel-diff tooling against OpenGL | reviewed; review fixes 2026-11-23 ("M2 review fixes"); the BatchedAnimationUI debug-layer warning decided by the user 2026-11-23 (denied in the storage filter, M3): done |
 | M3 | Full draw feature set | A colony plays; scene-set pixel parity | part A 2026-11-23: three colonies draw, debug layer clean (the RTV warning denied, the user's decision), scene set and tolerance defined, M3 UNVERIFIED settled or moved. Part B 2026-11-23: criterion 1's proof decided (a validation run makes all 1,070 subprograms but the 68 refused programs; play draws 49 of 121 shaders; the rest accounted for by their references), the research and mid-game starmap scenes fixed, the overlays' light pools fixed as the original draws them (cameras to the screen into a render texture), 75 of 75 scenes within the tolerance. Part C 2026-11-23: the 68 refused programs accepted as unreachable (the user's decision; the check counts them apart and exits 0), the bundle's two shader copies checked, the 38 settled: 13 drawn (62 of 121 shaders in play), 20 shown unreachable, 4 reachable and not drawn, 1 not traced; 8 new scenes, 5 within (the sky judged against Vulkan, which equals the original there: the original's own D3D11 mirrors the northern lights against GL), 1 over (nav lines two rows thick) and 2 unjudged. Open: that one over (UNVERIFIED, M4: what the original draws), 5 shaders not drawn (4 reachable, Standard not traced), how the original hands its camera texture to the screen (UNVERIFIED, M4). Review fixes 2026-11-24 ("M3 review fixes"): 9 findings fixed or settled; draws to the screen during cameras land in the camera screen (the Timelapser's freeze frame), the debug layer stores everything but the RTV warning (nothing above INFO was hidden), the check exempts only the accepted 68, both UNVERIFIED items closed (the original's own lines are two rows thick), the 5 shaders drawn (67 of 121 in play), 83 of 85 scenes within. The impactor's 2 coverage shots judged 2026-11-26 ("The impactor's shots judged"): within against the original's D3D11, 85 of 85; a background rock drawn black on D3D11 since 490949971 (a lacking COLOR0 read as position bytes) fixed, fbd4450a2 |
 | M4 | Presentation and frame pacing | Repeats, splash, loading animation, HDR, fullscreen/resize matrix | 2026-11-24 ("M4"): the original observed (its screen in a typeless texture drawn into buffer 0 last; its main thread waits on the waitable once a frame; nothing presented during a load); the device presents from two screen textures of its own, with repeats, the splash, the loading animation and refresh-paced frame deltas on the device thread; menu, loading animation and the landing's 22 scenes pass, debug layer clean. Open: captures UNVERIFIED 10 and the full-screen matrix (runs on the user's desktop, listed), the HDR check and Auto HDR (#112; no monitor in HDR), the mod-kanim loading spec (mod gate). Review fixes 2026-11-24 ("M4 review fixes"): 8 items fixed or recorded; the repeat's waitable pairing observed balanced over 1,001 repeats (the discarded case still UNVERIFIED); the presenter's own program accepted by the user. Desktop runs 2026-11-24 ("M4 desktop runs"): the original's full screen observed (captures 10 settled but for its chain inside exclusive), Loading Pip passes (0 pixels differ), ours through windowed/borderless/stretch/exclusive clean (j0009137). Focused exclusive observed (j0009185: the original's is DXGI's own, a blt DISCARD chain in DXGI's full-screen state; it goes windowed on losing the focus; ours minimizes). HDR on the HDR monitor (j0009190, j0009200): the original and ours composed as SDR at the 240-nit SDR white level, no Auto HDR boost (Auto HDR most likely off). Exclusive full screen made the original's (the user's "Match original"; j0009222: DXGI's own, windowed on losing the focus, debug layer clean; proof j0009211); Auto HDR engages for both when forced (j0009213). Second review fixes 2026-11-24 ("M4 second review fixes"). Final review 2026-11-24 ("M4 final review"): 3 findings fixed (a37817cf2), the refused-exclusive path ruled documented and observed in the original, not blocking (its fault hook goes in M5): done |
-| M5 | Robustness | Fault hooks, TDR, guard, deny list and fallback tests | 2026-11-24 ("M5"): ONI_D3D11_FAIL hooks at the 7 start-up steps (each falls back to Vulkan, logged; no guard line left), a removed device from Present (the quit error, exit 1), DXGI_STATUS_MODE_CHANGED (the buffers made again) and the refused exclusive (a fullscreen window), all observed (j0009347); the start-up guard as Vulkan's (keyed by the driver's version, CheckInterfaceSupport; crash-at observed), honoured under auto only, which did not try D3D11 yet (it does from M6); no driver deny entry (none has evidence), software refused under auto; the GPU choice rule kept: the original's device on EnumAdapters1's 0, which is also high performance's first (j0009349). A real TDR (dxcap -forcetdr): DEVICE_RESET, the quit error, exit 1 (j0009366); the four focus/mode/load items run on the desktop (j0009359, j0009360, j0009361, j0009367; a monitor move not run, needs monitor 1). The quit error stays on screen until OK (the user's decision, both devices). Review: done | done |
+| M5 | Robustness | Fault hooks, TDR, guard, deny list and fallback tests | 2026-11-24 ("M5"): ONI_D3D11_FAIL hooks at the 7 start-up steps (each falls back to Vulkan, logged; no guard line left), a removed device from Present (the quit error, exit 1), DXGI_STATUS_MODE_CHANGED (the buffers made again) and the refused exclusive (a fullscreen window), all observed (j0009347); the start-up guard as Vulkan's (keyed by the driver's version, CheckInterfaceSupport; crash-at observed), honored under auto only, which did not try D3D11 yet (it does from M6); no driver deny entry (none has evidence), software refused under auto; the GPU choice rule kept: the original's device on EnumAdapters1's 0, which is also high performance's first (j0009349). A real TDR (dxcap -forcetdr): DEVICE_RESET, the quit error, exit 1 (j0009366); the four focus/mode/load items run on the desktop (j0009359, j0009360, j0009361, j0009367; a monitor move not run, needs monitor 1). The quit error stays on screen until OK (the user's decision, both devices). Review: done | done |
 | M6 | Performance | Threading design measured and tuned; the rule's table decides default or fallback | 2026-11-25 ("M6"): the main thread is the bottleneck on every save measured, the device thread busy 3.5-7 ms and waited for under 0.1 ms a frame; the largest avoidable cost, the texture upload path (a managed copy of every level, about 1.1 GB/s, and whole re-uploads), fixed: 38.4 → 50.7 fps and p99 86 → 34 ms on the RTX 3090, 32.5 → 41.1 fps on the iGPU (j0009577, j0009580, j0009585); the per-draw binding filters measured no gain and dropped. The rule's table (j0009589, j0009634-j0009638): two RTX 3090 cells fail, so Direct3D 11 is the fallback after Vulkan; the iGPU cells pass by 13-37%, and the user decided (2026-11-25) that auto defaults to Direct3D 11 when Vulkan's GPU choice is an integrated GPU (observed both ways, j0009656). Reviews: 3 (milestone, the iGPU change twice), fixed. check.sh green (j0009657): done |
 | M7 | Mods and compatibility | Mod set and SystemInfo parity | 2026-11-25 ("M7"): the original run first (the user's decision on older formats): it draws the 2020.3 bundles of Backwalls ×2, Chaos Events, The Capsules, Portal Network ×2 and Spring Festival, cannot use the Japanese Font Patch's 2018.3 fonts (material null) and fails to load Aki's Extra Twitch Events; the 2020.3 entry layout read (its parameters in the entry's tail), 2,101 mod entries agree with their DXBC, every Windows mod bundle's programs build with the debug layer clean but Hidden/Dither (j0009679, j0009694); Backwalls ×2, Chaos, Capsules, Forcefield and the Chinese fonts draw as the original; SystemInfo's values equal the original's at 11_1 and 11_0, the format answers and compute/sparse left as recorded gaps; review fixed. Closed by the user (2026-11-25, "Close m7"): Portal Network ×2 and Spring Festival's effects (engine particles, every device: mesh particles and custom vertex streams not drawn, the Cartoon FX billboards not traced) moved to separate effect-parity work, queued at low priority after the D3D11 merge; MAGNET!!!'s field (not observable in this harness) and the original on the AMD iGPU left UNVERIFIED; the unused texture-format answers kept as recorded gaps. Review: done |
 | M8 | Final | Full review, all QA, docs, rebase, merge on the user's word | 2026-11-25 ("M8"): rebased onto master, docs, the final review (5 areas) fixed; QA green (check.sh j0009801, --check-shaders j0009811, the D3D11 gate j0009791, p2 j0009781, the release list, the Windows dogfood); done but the merge, which the user approved on 2026-11-26 ("After that is resolved can merge into main") |
@@ -343,7 +343,7 @@ declarations too.
     stage's signature (the original always declares 14; UNVERIFIED there, 7). A channel the mesh
     has: slot = channel. One it lacks: its own slot, per instance with `InstanceDataStepRate` 0,
     which "takes special meaning, that the instance data should never be stepped at all"
-    (Direct3D 11.3 Functional Specification §8.1.3), reading OpenGL's constant (white colour,
+    (Direct3D 11.3 Functional Specification §8.1.3), reading OpenGL's constant (white color,
     (0, 0, 0, 1) position, zeros) from a 64-byte buffer. Missing components read 0, alpha 1
     (§19.1.3.3). Meshes: every channel in one DYNAMIC vertex buffer, 32-bit indices in a DYNAMIC
     index buffer, rewritten with WRITE_DISCARD; a replaced buffer is released while draws may
@@ -355,15 +355,15 @@ declarations too.
     into the same storage is `UpdateSubresource`. BC textures whose level 0 is no whole number of
     blocks are decoded. Samplers as the original's (MinLOD −FLT_MAX, MaxLOD FLT_MAX, NEVER,
     ANISOTROPIC above 1).
-  - **Render textures**: a colour Texture2D (SRV | RTV, GENERATE_MIPS with levels), RTVs per level,
+  - **Render textures**: a color Texture2D (SRV | RTV, GENERATE_MIPS with levels), RTVs per level,
     a multisampled texture resolved before reading; depth R32G8X24_TYPELESS with DSV
     D32_FLOAT_S8X24 above 16 bits, R16_TYPELESS/D16 at 16 or less (probes §3, §5), SRV for a
-    depth-only texture; new surfaces cleared (colour 0, depth 0 = far). The back buffer gets a
+    depth-only texture; new surfaces cleared (color 0, depth 0 = far). The back buffer gets a
     D32_FLOAT_S8X24 depth surface (the original's screen depth, probes §2).
   - **States** (`D3d11States`, checked by `D3d11StatesTests` against the captures' §2 tables):
     DepthBias −trunc(units), SlopeScaledDepthBias −factor, clamp 0; comparisons reversed;
     `FrontCounterClockwise` 1 into a render texture, 0 into the back buffer (the colony's UI
-    draws; that they target the back buffer is captures UNVERIFIED 6); colour factors in the alpha
+    draws; that they target the back buffer is captures UNVERIFIED 6); color factors in the alpha
     slots as their alpha forms (`D3D11_RENDER_TARGET_BLEND_DESC`; the original's Zero/SrcColor
     has alpha Zero/SrcAlpha).
   - **Targets.** Viewport and scissor turned over in the back buffer (top row first), kept in a
@@ -454,7 +454,7 @@ runs), or moved to a named milestone with the reason.
    UNVERIFIED items: captures 1 (does the original wait on the waitable; GetFrameStatistics) and
    2 (the frame's last draw) moved to M4, 3 (the duplicate RTX 3090) to M5, 4 (RenderDoc under
    the isolation) closed as not pursued, each with its reason in `d3d11-captures.md`; B1's wait
-   note settled (finding 2) with the original's behaviour moved to M4; B1's SystemInfo items and
+   note settled (finding 2) with the original's behavior moved to M4; B1's SystemInfo items and
    M1's inline `m_Samplers` moved to M7 (SystemInfo parity; mods), above. B2's 1-6 name M3 or
    M4; 7 (BatchedAnimationUI's `DEVICE_DRAW_RENDERTARGETVIEW_NOT_SET`) stayed open for the user,
    who decided it in M3 (denied in the storage filter).
@@ -492,8 +492,8 @@ runs), or moved to a named milestone with the reason.
    (ARCHITECTURE §3.5). **M4** owns full screen: any DXGI full-screen state there must either keep
    the pump from waiting on the device thread or move to the pump's thread with the context.
 4. **Depth view size at a level above 0** (documented). FS §5.3.6.2 and §17.16: the depth view
-   goes with colour views "of the same dimensions". A depth surface of another size than the
-   colour views is now left unbound and logged once. The engine never asks for a level above 0
+   goes with color views "of the same dimensions". A depth surface of another size than the
+   color views is now left unbound and logged once. The engine never asks for a level above 0
    (every `RenderTargetBinding` passes 0), and the OpenGL and Vulkan devices render level 0.
 5. **Caps** (documented, observed). `SupportsTexture` and `SupportsRenderTexture` answer from
    what the device makes: D3d11Formats has the format (not CPU-decoded; encodable or block
@@ -529,7 +529,7 @@ runs), or moved to a named milestone with the reason.
 
 Minor:
 - **Sample counts** checked with CheckMultisampleQualityLevels (S_OK and a positive count: its
-  remarks), for the colour format and its depth's; else the next lower power of two, logged.
+  remarks), for the color format and its depth's; else the next lower power of two, logged.
 - **GENERATE_MIPS** only where CheckFormatSupport has MIP_AUTOGEN ("Automatic generation of
   mipmaps is supported"); without it the levels above 0 keep their clear, logged once.
 - **Channels**: a draw binds a channel by the mesh layout alone, the input layout's test; the
@@ -936,7 +936,7 @@ j0008668: a Camera member ours lacks); scene and coverage runs: D3D11 j0008675 (
 setup failed on a null ResourceCategoryScreen, fixed), j0008694, j0008720; OpenGL j0008692
 (the coverage spec's selection in the power overlay failed, fixed), j0008693, j0008703
 (coverage only), j0008718, j0008719 (base only); base runs j0008711-j0008717 failed waiting for
-the research tree to hold still (dropped for a mask; j0008712 and j0008713 cancelled);
+the research tree to hold still (dropped for a mask; j0008712 and j0008713 canceled);
 check.sh j0008737 (green, on e085648a5, whose code is fa6f8162d's).
 
 ## M3 part C (2026-11-23, branch `d3d11-m3`)
@@ -1029,7 +1029,7 @@ j0008867 and j0008868, Vulkan j0008871, the sky's reference; no debug-layer mess
   (the coordinator's run, j0008881, `tests/e2e/sky-northern-lights.yaml` on master): the
   original's own D3D11 against ours on Vulkan 0.000% of pixels over 40, its GLCore against ours
   on OpenGL 0.001%, its two renderers 20.8% apart. The mirroring is the original's own
-  behaviour, so D3D11 is right; `scenes.py` judges this scene against the Vulkan run
+  behavior, so D3D11 is right; `scenes.py` judges this scene against the Vulkan run
   (`VULKAN_REFERENCE`), which equals D3D11 there: 0.007% over 16, 0.000% over 40. Klei/
   LargeImpactorFragments and DemoliorBackground draw in the same shot.
 - **impactor** (unjudged; judged within on 2026-11-26, "The impactor's shots judged"). The planet's material gets `_Random` from Random.value and
@@ -1143,7 +1143,7 @@ RTX 3090, the machine and driver of M2's runs) or open (with the reason).
 
    Ours copies after every camera, the UI camera's draws included, not before them. No pixel
    can tell these apart: a draw blended over the copy or over the texture before the copy
-   meets the same colours, and the back buffer's alpha is not shown. Measured on the screens
+   meets the same colors, and the back buffer's alpha is not shown. Measured on the screens
    where routing matters, against the original:
    - the light pools (part B);
    - the freeze frame (above);
@@ -1294,7 +1294,7 @@ RTX 3090, the machine and driver of M2's runs) or open (with the reason).
    GetProperty on overloaded indexers; fixed, 9936a71e7). A constant, a static readonly field
    or an indexer is refused with an error that names which. Properties are found by name
    without index parameters. The same Set is on master (d92cd6220): this fix can be
-   cherry-picked there as behaviour-neutral prep (not done here).
+   cherry-picked there as behavior-neutral prep (not done here).
 
 **The caveat** (the 68 include Particles/Standard Surface and Unlit's PROCEDURAL_INSTANCING_ON
 variants; measured in the data). Unity's manual gives particle GPU instancing for Mesh render
@@ -1411,12 +1411,12 @@ original. The `d3d11-dots` runs (2026-11-24, d3d11-m4 at 3300b8869) drew it as t
 - **The program.** A diagnostic build (not committed; j0009886, j0009887) logged every layout
   where a program reads a channel its mesh lacks. In this scene there is one:
   Klei/DLC4/DemoliorBackground reads COLOR0 of a mesh with positions, normals, tangents and UV0
-  but no colours. So the rock is a ParallaxBackgroundObject drawn with that shader, not the
+  but no colors. So the rock is a ParallaxBackgroundObject drawn with that shader, not the
   world's OrbitalBG as the probes above suggested (inference from where nothing else was found;
   wrong).
 - **The mechanism.** 490949971 gave every channel a mesh lacks the R8_UNORM filler at slot 0,
   offset 0, read or not, so the program read the first byte of the vertex's position as its
-  colour (red only, green and blue 0). The original's layouts give that filler only to
+  color (red only, green and blue 0). The original's layouts give that filler only to
   elements the program leaves unread; a channel a program reads but the mesh lacks comes from
   its slot 1 (15 of its 55 layouts put COLOR0 R8G8B8A8_UNORM at slot 1, offset 4;
   d3d11-captures.md §3). What that slot holds is not recorded; OpenGL's constant, which the
@@ -1460,7 +1460,7 @@ scenario; logs in `out/d3d11-captures/m4-pacing*/`):
   texture; the colony frame: 1 of 1,375.
 - **The frame-latency waitable.** Unity's main thread (not the thread that presents) waits on it
   once a frame: `WaitForMultipleObjectsEx` with 2 handles, the waitable first, wait-any,
-  INFINITE, every call signalled; each wait starts as the presenting thread enters Present
+  INFINITE, every call signaled; each wait starts as the presenting thread enters Present
   (−0.02 to −0.05 ms from it). The handle was matched with `CompareObjectHandles` ("Compares two
   object handles to determine if they refer to the same underlying kernel object", Windows 10+).
   Only the six Wait functions UnityPlayer.dll and the exe import were hooked.
@@ -1500,7 +1500,7 @@ scenario; logs in `out/d3d11-captures/m4-pacing*/`):
   picture), else the loading animation (30 a second, `GlLoadAnimation.Wanted`/`WatchdogDue`
   arming, the bar's `Advance`, `LoadProgress`), else a refresh of the last frame when the window's
   contents were damaged (`ContentsDamaged`), else a repeat (`StallRepeats`, `--stall-repeats`).
-  A repeat goes only when the waitable is signalled (`LastPictureRetired`, wait 0), so it does
+  A repeat goes only when the waitable is signaled (`LastPictureRetired`, wait 0), so it does
   not queue behind a picture. It is presented with `Present(0, 0)`: sync interval 0 without
   ALLOW_TEARING in the flip model is what lets a newer picture replace it ("discard this frame
   if a newer frame is queued", IDXGISwapChain::Present, SyncInterval); the waitable plays no part
@@ -1538,7 +1538,7 @@ scenario; logs in `out/d3d11-captures/m4-pacing*/`):
   thread waits: here the main thread waits for the device thread at each frame's hand-over.
   Inference, not measured: the frames in flight are then the same as the original's (neither
   side's pipeline depth was counted).
-- **HDR**: as the DXGI path: an 8-bit R8G8B8A8_UNORM flip-model swap chain whose colour space is
+- **HDR**: as the DXGI path: an 8-bit R8G8B8A8_UNORM flip-model swap chain whose color space is
   never set. Microsoft documents 8-bit swap chains as "implicit sRGB" ("Use DirectX with Advanced
   Color on high/standard dynamic range displays"); no page names
   `DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709` as the default by name (ARCHITECTURE §3.5 uses that
@@ -1571,7 +1571,7 @@ scenario; logs in `out/d3d11-captures/m4-pacing*/`):
   animated with 200 redraws over 7.7 s, the longest gap 180 ms, the bar at 0.992 when the colony
   came. `loading-animation-pip-d3d11` (a mod's kanim on the loading screen, the replay check and
   `CopyTargetRect`) was skipped by the mod security gate: neither mod's current upload is
-  analysed by onimaxxing.
+  analyzed by onimaxxing.
 - **The scene set** after the change (`d3d11-scenes`, j0009081, against part B's OpenGL pair):
   22 of 22 within the tolerance (largest > 40: 0.016%, the world; PSNR 44.0-56.8 dB), as before.
 
@@ -1611,14 +1611,14 @@ HDR Intensity" slider "only applies to games with Auto HDR", and its notificatio
 it, but composed luminance above SDR white in an FP16 Desktop Duplication capture shows it.
 Not observed: no monitor was in HDR (j0009063). Inference, not measured: our swap chain is a
 flip-model D3D11 one like the original's, so if the original engages and ours does not, the
-likeliest cause is Microsoft's per-title eligibility (the executable). No behaviour changed for it.
+likeliest cause is Microsoft's per-title eligibility (the executable). No behavior changed for it.
 
-**Prep for master** (behaviour-neutral, would cut conflicts): 639de4c4b (`GlWorker.IdleWaitMs`,
+**Prep for master** (behavior-neutral, would cut conflicts): 639de4c4b (`GlWorker.IdleWaitMs`,
 `DxgiSwapChain`'s shared refresh lookup) and 159dbbcca (`--input stall`) can be cherry-picked.
 
 **Runs** (runq, burndown, owner `d3d11-m4`): fxc j0009057; probe builds j0009052-j0009055,
-j0009059; the original j0009056, j0009060; monitor colour spaces j0009058, j0009063; builds
-j0009064 (cancelled), j0009066-j0009068 (dotnet off the job's PATH, then build errors fixed),
+j0009059; the original j0009056, j0009060; monitor color spaces j0009058, j0009063; builds
+j0009064 (canceled), j0009066-j0009068 (dotnet off the job's PATH, then build errors fixed),
 j0009069 (unit tests); Windows builds j0009070, j0009074, j0009076 and runs: menu j0009072 and j0009082, loading j0009075 (no qa.env in the
 worktree), j0009077 (no E2eDriver), j0009079, scenes j0009081; check.sh j0009083 (green, on dc2703ded; com-check matches the SDK headers).
 
@@ -1641,7 +1641,7 @@ The adversarial review of M4 gave 8 items. Each was fixed in its own commit (dee
    first wait after a run of repeats and the repeats so far.
    **Observed** (j0009097, the menu at vsync 1, ten 1.5 s stalls: three on consecutive frames,
    three 3 frames apart, four consecutive): 1,001 repeats, no WaitForFrame timeout, nothing owed;
-   the first wait after each run of repeats returned at once, signalled (the repeat before it had
+   the first wait after each run of repeats returned at once, signaled (the repeat before it had
    long retired), and the frames after it waited 16.0-16.1 ms a frame on average, as before the
    stalls (a count one short would show as timeouts or 33 ms waits, one over as frames that keep
    not waiting). So the count stayed balanced. Whether any repeat was in fact discarded for a
@@ -1655,7 +1655,7 @@ The adversarial review of M4 gave 8 items. Each was fixed in its own commit (dee
    (`ForgetPresenterBindings`). The stretch path (rendering size unlike the window's) has no cheap
    run: it needs a fullscreen window at a lower resolution (the user's desktop, "M4" run 2) or a
    resize; its debug-layer run came with the desktop runs (j0009137, 0 messages above INFO).
-4. **"The frames in flight are the same"** is now labelled an inference (neither pipeline's depth
+4. **"The frames in flight are the same"** is now labeled an inference (neither pipeline's depth
    was counted).
 5. **What discards a repeat**: sync interval 0 in the flip model ("discard this frame if a newer
    frame is queued"), not the waitable; the waitable only keeps a repeat from queueing behind a
@@ -1723,16 +1723,16 @@ j0009097; check.sh j0009100 (failed: ruff on gen-d3d11-present.py, fixed), j0009
   restore (SW_SHOWNOACTIVATE) and the change to windowed 1280×720 went through. No hang, no
   frame-latency timeout, nothing owed; debug layer 0 messages above INFO.
 - **Run 4, HDR** (j0009165, `tools/HdrCheck/hdrtoggle` and `dupcap`; monitor 2, `\\.\DISPLAY2`):
-  `DisplayConfigSetDeviceInfo` (SET_ADVANCED_COLOR_STATE) switched its advanced colour on
+  `DisplayConfigSetDeviceInfo` (SET_ADVANCED_COLOR_STATE) switched its advanced color on
   (returned 0, enabled 1 read back) and off again after the run (enabled 0 read back), but DXGI
-  reported the output SDR throughout (colour space 0, 8 bits), every capture at most 80 nits: the
+  reported the output SDR throughout (color space 0, 8 bits), every capture at most 80 nits: the
   original and ours, borderless and windowed, all composed as SDR (brightest 0.5% 77.6-80 nits).
-  Why: that display does not support HDR. Windows 11 24H2's advanced colour info
+  Why: that display does not support HDR. Windows 11 24H2's advanced color info
   (`DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2`, j0009181) says DISPLAY2
   `hdrSupported 0`, `wideColorSupported 1`; DISPLAY1 and DISPLAY10 `hdrSupported 1`. So the
-  older SET_ADVANCED_COLOR_STATE switched on wide colour on an SDR panel, and dupcap read the
+  older SET_ADVANCED_COLOR_STATE switched on wide color on an SDR panel, and dupcap read the
   output rightly. hdrtoggle now switches HDR itself (`DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE`),
-  refuses a display without HDR, and reads the active colour mode back until it is HDR (10 s at
+  refuses a display without HDR, and reads the active color mode back until it is HDR (10 s at
   most) before anything runs. The DirectX user settings value (Auto HDR) is unset (read only).
   The rerun on monitor 1 (j0009182) picked DISPLAY2 again (its script indexed the second screen)
   and skipped, changing nothing. **A valid run on the HDR monitor cannot go through runq as it
@@ -1777,7 +1777,7 @@ j0009097; check.sh j0009100 (failed: ruff on gen-d3d11-present.py, fixed), j0009
 - **Run 4b, HDR on the HDR monitor** (j0009190; the user's approval, runq's monitor rule set to
   monitor 1 for this job by the coordinator; `hdr-display1.sh`: `\\.\DISPLAY1`, the primary,
   `hdrSupported 1`, `-monitor 1` for both players): SET_HDR_STATE switched HDR on (returned 0,
-  active mode HDR read back; dupcap: colour space 12, G2084/P2020, 10 bits, 530 nits peak) and
+  active mode HDR read back; dupcap: color space 12, G2084/P2020, 10 bits, 530 nits peak) and
   off again after (active SDR read back). FP16 captures of the monitor (each checked by eye, scaled
   down; the PFMs stay in the job's folder, not in git):
   - **Ours (D3D11), borderless at 2560×1440**: the main menu fills the monitor; brightest 0.5%
@@ -1841,7 +1841,7 @@ j0009097; check.sh j0009100 (failed: ruff on gen-d3d11-present.py, fixed), j0009
 
 **Runs** (runq, burndown, owner `d3d11-m4`): probe builds j0009126, j0009127; the original
 j0009128; Windows builds j0009129, j0009132, j0009134; Loading Pip j0009130, j0009131, j0009133,
-j0009135; ours through the modes j0009137; check.sh j0009136 (green, on 8b098a27f), j0009144 (cancelled for later code); HDR state j0009149, j0009181; HDR on DISPLAY2 j0009165, the monitor-1 attempt j0009182; focused exclusive, ours j0009167, the original j0009166 (no probe DLL), j0009178, j0009185; HDR on DISPLAY1 j0009190, the original again j0009200; Auto HDR j0009213; builds j0009150, j0009162 (ComCheckGen: a RECT without [NotNative]), j0009164, j0009176; check.sh CHECKJOB4.
+j0009135; ours through the modes j0009137; check.sh j0009136 (green, on 8b098a27f), j0009144 (canceled for later code); HDR state j0009149, j0009181; HDR on DISPLAY2 j0009165, the monitor-1 attempt j0009182; focused exclusive, ours j0009167, the original j0009166 (no probe DLL), j0009178, j0009185; HDR on DISPLAY1 j0009190, the original again j0009200; Auto HDR j0009213; builds j0009150, j0009162 (ComCheckGen: a RECT without [NotNative]), j0009164, j0009176; check.sh CHECKJOB4.
 
 ## M4 exclusive full screen as the original's (2026-11-24, the user's decision "Match original")
 
@@ -1903,7 +1903,7 @@ makes it the same way (`D3d11Exclusive.cs`, a15ca1009). Design:
   repeat goes in exclusive (`MayRepeat`: they need the waitable to know the last picture has
   retired); the splash and the loading animation present as frames do.
 - **Unit tests**: GlWorker's pumping wait (`D3d11PresentTests`, the pump called while waiting).
-  Full-screen behaviour has no unit-testable part apart from that; it is the run below.
+  Full-screen behavior has no unit-testable part apart from that; it is the run below.
 - **New declarations** (`[Native]`, checked by the MSVC check): `IDXGISwapChain::SetFullscreenState`
   (slot 10), `GetFullscreenState` (11), `ResizeTarget` (14), `DXGI_MODE_DESC`, `DXGI_RATIONAL`,
   `DXGI_SWAP_EFFECT_DISCARD`, `DXGI_ERROR_NOT_CURRENTLY_AVAILABLE`; the mutation proof has one M4
@@ -1995,7 +1995,7 @@ The second adversarial review of M4 (the exclusive full screen, the HDR and Auto
     1800, debug layer 0 messages above INFO. Not tried a fourth time (the coordinator's word):
     **the refused path is untested for ours**; its handling (SetFullscreenState(FALSE), release,
     a monitor-sized fullscreen window rendering at that size) follows the original's observed
-    behaviour (j0009128, j0009178).
+    behavior (j0009128, j0009178).
   - **j0009264**, start-up in exclusive (`-screen-fullscreen 1 -window-mode exclusive` 2560×1440):
     "window: started exclusive full screen 2560x1440 through GLFW; made DXGI's", SetFullscreenState
     S_OK, full screen; the game then applied its own "2560x1440 @59hz (fullscreen:
@@ -2108,7 +2108,7 @@ comment says it counts only frames the game drew, stricter than VkDevice.Present
   VkContext's); cleared after 60 presented game frames or a clean quit; removed when the start
   falls back (`Abandon`); left by a crash. Observed: every start-up fault left no file; `crash-at`
   left `starting KEY`; the next (explicit) start tried, and its 60 frames cleared the file
-  (j0009347). Honoured under auto only: **auto did not try Direct3D 11 yet** (M6 put it in
+  (j0009347). Honored under auto only: **auto did not try Direct3D 11 yet** (M6 put it in
   auto's order), so the refusal is unit-tested only (`D3d11RobustnessTests`, 4 tests,
   with VkStartGuardTests and D3d11PresentTests 18 pass, j0009345).
 - **Deny list**: none for Direct3D 11. Vulkan's two entries are Vulkan drivers' (Dozen; Intel's
@@ -2268,7 +2268,7 @@ iGPU includes its waits for the GPU on the device thread.)
 - **Result: Direct3D 11 is the fallback** (two RTX 3090 cells fail): auto tries it after Vulkan,
   before OpenGL. The four cells whose spread was over ±5% were not given their 5 more pairs: two
   of the RTX 3090's fail outright and decide the rule whatever more pairs show, and the user
-  decided the rest (below); the first RTX job's extra pairs (j0009639) were cancelled.
+  decided the rest (below); the first RTX job's extra pairs (j0009639) were canceled.
 - **Decided by the user, 2026-11-25**: on an integrated GPU auto defaults to Direct3D 11. The
   user's words: "If we can detect iGPU (esp since we seem to see a lot of Vulkan weirdness with
   integrated graphics) probably worth defaulting to dx for them". The evidence covers one AMD
@@ -2286,7 +2286,7 @@ in RendererChoiceTests).
   Direct3D 11, Vulkan, OpenGL. Otherwise Vulkan starts as before; when it fails, Direct3D 11,
   then OpenGL. A hybrid laptop or a desktop with a discrete card picks the discrete GPU, so it
   stays on Vulkan; nothing more is made to tell (the instance is Vulkan's first step anyway).
-- Under auto both devices honour their start-up guards (M5); a refused or failed device goes
+- Under auto both devices honor their start-up guards (M5); a refused or failed device goes
   on to the next, and a device that already failed is not tried again. The renderer line says
   the order and why, with the reasons of the devices that did not start. Explicit choices are
   unchanged (`--renderer d3d11`: Direct3D 11, then auto without it; `vulkan`: Vulkan, then
@@ -2334,9 +2334,9 @@ in RendererChoiceTests).
 
 **Runs** (runq, owner `d3d11-m6`; burndown, then user from the coordinator's word): Windows
 builds j0009574, j0009578, j0009579, j0009583, j0009584, j0009588, PerfProbe j0009575, unit tests j0009581, j0009644 (build
-error), j0009647 (67 pass, the .pot regenerated, and the Windows build); profiles j0009577, j0009580, j0009585 (j0009576 cancelled and
-resubmitted); the rule j0009589, j0009634-j0009638 (j0009590-j0009594 cancelled and resubmitted
-at user; j0009639 cancelled); auto's order j0009648, j0009653, j0009654 (the UMA probe), j0009656 (Vulkan's type; j0009645 build error, j0009646 cancelled); unit tests and builds j0009652, j0009655; check.sh j0009640 cancelled
+error), j0009647 (67 pass, the .pot regenerated, and the Windows build); profiles j0009577, j0009580, j0009585 (j0009576 canceled and
+resubmitted); the rule j0009589, j0009634-j0009638 (j0009590-j0009594 canceled and resubmitted
+at user; j0009639 canceled); auto's order j0009648, j0009653, j0009654 (the UMA probe), j0009656 (Vulkan's type; j0009645 build error, j0009646 canceled); unit tests and builds j0009652, j0009655; check.sh j0009640 canceled
 (started before the last changes), check.sh j0009657 (green, on 647787c47; com-check matches the SDK headers).
 
 ## M7: mods and compatibility (2026-11-25, branch `d3d11-m7`)
@@ -2413,7 +2413,7 @@ no mod can select them, as M3 part C found for the game).
   original (74 against 77, 118 against 116 alive, j0009695) and Shader.isSupported is true, but
   no Cartoon FX program is ever asked for (no coverage line, no refusal): the engine's particle
   renderer does not draw mesh-mode particles (the original has 3 and 1 of them alive there) nor
-  honour custom vertex streams (logged at load, "not drawn as Unity draws it"), and its billboard
+  honor custom vertex streams (logged at load, "not drawn as Unity draws it"), and its billboard
   ones were not traced to a cause within the time box (a probe, j0009697: 4 renderers enabled,
   visible and playing, in view). These shaders had no programs for any device before, so this is
   the first time this path is reached; it is the engine's particle code, shared by every device.
@@ -2443,7 +2443,7 @@ no mod can select them, as M3 part C found for the game).
   particle work, MOD_COMPATIBILITY lists the three as played on U60 Windows by these specs
   (`scripts/modtable.py`'s hand-written `played` set) in place of the Linux sweeps' notes.
 - So item 1 stands as an engine gap: the particle renderer draws no mesh-mode particles and does
-  not honour custom vertex streams, and its billboard Cartoon FX systems draw nothing either. Not
+  not honor custom vertex streams, and its billboard Cartoon FX systems draw nothing either. Not
   started: the user decides.
 - **MAGNET!!!:** on Windows the runner's synthetic keys reach KInput, not
   `UnityEngine.Input.GetKey`, which the magnet reads, so neither player turns the field on; its
@@ -2452,7 +2452,7 @@ no mod can select them, as M3 part C found for the game).
 
 **SystemInfo** (`d3d11-systeminfo.yaml`: every value Moono's SystemInfo has, every TextureFormat
 and RenderTextureFormat, the default graphics formats; j0009685, j0009688 at level 11_1,
-j0009690 at 11_0 with Unity's `-force-feature-level-11-0`, which ours now honours, 6be8f3905):
+j0009690 at 11_0 with Unity's `-force-feature-level-11-0`, which ours now honors, 6be8f3905):
 - **Equal** to the original's at both levels: type, name, vendor `NVIDIA`, version (`Direct3D
   11.0 [level 11.1]` and `[level 11.0]`, which settles M2's 11_0 note), device and vendor ids,
   graphicsMemorySize **24322** (M2's note settled: DedicatedVideoMemory in MiB gives it),
@@ -2496,7 +2496,7 @@ j0009690 at 11_0 with Unity's `-force-feature-level-11-0`, which ours now honour
 5. Entry and subprogram layouts not cross-checked: Build and Parameters require them to match.
 6. The `m_Parameters` refusal ran before the cache: moved after it; null lists count as empty.
 7. ShaderCheck's bundle path could throw or skip silently: guarded, bundles not loaded counted,
-   2018 shaders named, and `-force-feature-level-11-0` honoured there too.
+   2018 shaders named, and `-force-feature-level-11-0` honored there too.
 8. Stale comments on the default depth format: fixed.
 9. PlatformOf's per-draw cost: cached on the shader (reset when it is bound again).
 10. A damaged blob index: refused.
@@ -2505,7 +2505,7 @@ Tests added: the option, Legacy's order, tiers and refusals, damaged 2020.3 entr
 **Runs:** the original first: j0009669, j0009670 (j0009664-j0009667: set-up errors, no
 `local-tools` link and no E2eDriver build; j0009668 the E2eDriver build); bundle checks
 j0009673 (an old build, no bundles), j0009678 (every bundle, names clashing), j0009679, j0009694;
-both players j0009681, j0009683-j0009686 (j0009680 cancelled: ours on Vulkan, as runq drops
+both players j0009681, j0009683-j0009686 (j0009680 canceled: ours on Vulkan, as runq drops
 `WIN_RENDERER`); j0009688-j0009690; j0009695; probe j0009697 (j0009696 a spec error); normal play j0009707 (a placement and comparison error), j0009708, j0009709; builds j0009663, j0009672 and
 j0009674 (an MSBuild node crash, a compile error), j0009675-j0009677, j0009682, j0009687,
 j0009693; unit tests j0009671 (owner then mis-set), j0009691, j0009692; check.sh j0009698 (green, on
@@ -2654,7 +2654,7 @@ each needs the user's acceptance (the three M7 closed are accepted).
 | The original's adapter on a desktop whose display is on the iGPU, or on a hybrid laptop | plan M5 | not observable on this machine; ours takes what D3D11CreateDevice's default takes. **Accepted for the merge** (the user, 2026-11-25), to be confirmed from the first laptop report: one Player.log now names the adapter the device is made on (name, LUID), DXGI's adapters in EnumAdapters1's order with high performance's and minimum power's first, and each Vulkan device with its type (integrated or discrete) and LUID (08fcc477a) |
 | CI's `windows-2025` runner's Windows SDK for the COM check | plan M2 part A | **settled** by CI after the merge: the Windows release job on master (run 45932588432, 93d362f59) compiled the check with Windows SDK 10.0.26100.0 and MSVC 14.52.37025, every declaration matching |
 
-**QA (criterion 9)**, runq user (the user raised Direct3D 11's priority, 2026-11-25: "Move dx11 higher in priority"; the burndown chain j0009726-j0009736 cancelled before it ran; j0009745-j0009752 stopped at a build error of the review fixes, fixed in 759d754d3), owner `d3d11-m8` (results below when they land): check.sh
+**QA (criterion 9)**, runq user (the user raised Direct3D 11's priority, 2026-11-25: "Move dx11 higher in priority"; the burndown chain j0009726-j0009736 canceled before it ran; j0009745-j0009752 stopped at a build error of the review fixes, fixed in 759d754d3), owner `d3d11-m8` (results below when they land): check.sh
 j0009766; the Windows build j0009767; `--check-shaders` with the mods' bundles j0009769; the
 D3D11 gate (`u60/d3d11-gate`, ours alone, debug layer) and loading-animation-d3d11 j0009770;
 `u60-p2-renderer` with `-force-d3d11` in both players j0009771; the Windows dogfood

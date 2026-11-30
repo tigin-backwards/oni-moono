@@ -49,7 +49,7 @@ Raw outputs are in that directory: `refs.txt`, `bcl.txt`, `risk.txt`, `pinvoke.t
 | R2 | `Sim.SIM_Initialize(Sim.DLL_MessageHandler)` passes a **temporary delegate** that nothing keeps alive (`AC/SaveLoader.cs:245,412,1029`, `AC/ProcGenGame/WorldGenSimUtil.cs:18`). On CoreCLR, a GC can collect it, and a later SimDLL error callback then jumps into a freed thunk. Separately, a managed exception thrown inside that callback is fatal on CoreCLR. | Medium (only on SimDLL error paths) | Fixed: delegates to static methods passed to native code are kept alive as on Mono (ARCHITECTURE D64). |
 | R3 | 0Harmony/MonoMod: 8 MemberRefs are missing (`AppDomain.DefineDynamicAssembly(…)`, `AssemblyBuilder.Save`, `DefineDynamicModule(string,string,bool)`, CAS `PermissionSetAttribute`). All of them are in fallback or Cecil paths. Harmony 2.4 supports CoreCLR. | Low (modding only) | Ship `System.Security.Permissions` (B1 fix) and the `System.CodeDom` package if wanted. |
 | B7 | **`com.rlabrecque.steamworks.net` `Assembly.GetTypes()` throws `ReflectionTypeLoadException`.** `Steamworks.SteamDatagramRelayAuthTicket+ExtraField+OptionValue` is an explicit-layout union that overlaps `byte[] m_szStringValue` with `long` at offset 0, and CoreCLR rejects it at type load. Mono accepted it. `App..cctor` swallows the exception, but **`AsyncLoadManager<T>.Run()` (`FP/AsyncLoadManager.cs:27-48`, called from `Assets.OnPrefabInit`) and `LegacyModMain.Load()` (`AC/LegacyModMain.cs:26-45`, from `Assets.CreatePrefabs`) call `GetTypes()` on every loaded assembly with no try/catch**. Startup therefore crashes as soon as Steamworks is loaded, and it is loaded before `Assets` (SteamManager runs in LaunchInitializer). | **Blocker** | Ship our own build of Steamworks.NET 20.1.0 under the same assembly name (MIT, open source) with that union fixed, or a Steam stub (B4). Alternatively, keep Steamworks out of `GetAssemblies()` by not loading it, which only works with a stub platform. |
-| B8 | **State-machine parameters from saves are silently dropped.** `StateMachineSerializer` writes `context.GetType().FullName` (`AC/StateMachineSerializer.cs:45`) and on load matches it by **string equality** (`:117`), normalising only `Version=2.0.0.0` to `4.0.0.0` (`:112`). The FullNames are generic instantiations that embed assembly-qualified type arguments. Real saves contain `[System.Object, mscorlib, Version=4.0.0.0, …]` (7 127 occurrences in a sample save, typically the default `DefType=object`, `AC/GameStateMachine.cs:2933,2936`). On CoreCLR the same FullName says `System.Private.CoreLib, Version=10.0.0.0, … PublicKeyToken=7cec85d7bea7798e`. | **High** (existing saves load with all SM float, bool and int parameters reset; saves we write would not round-trip into real ONI) | Requires behaviour the host cannot provide transparently. Options: (a) a runtime patch of `StateMachineSerializer.Deserialize`/`Serialize` that normalises `System.Private.CoreLib, Version=10…` to `mscorlib, Version=4.0.0.0…` (the shipped 0Harmony could do it, or a load-time IL rewrite in the ALC); (b) accept the loss. For new games within our runtime only, the round trip is self-consistent. |
+| B8 | **State-machine parameters from saves are silently dropped.** `StateMachineSerializer` writes `context.GetType().FullName` (`AC/StateMachineSerializer.cs:45`) and on load matches it by **string equality** (`:117`), normalizing only `Version=2.0.0.0` to `4.0.0.0` (`:112`). The FullNames are generic instantiations that embed assembly-qualified type arguments. Real saves contain `[System.Object, mscorlib, Version=4.0.0.0, …]` (7 127 occurrences in a sample save, typically the default `DefType=object`, `AC/GameStateMachine.cs:2933,2936`). On CoreCLR the same FullName says `System.Private.CoreLib, Version=10.0.0.0, … PublicKeyToken=7cec85d7bea7798e`. | **High** (existing saves load with all SM float, bool and int parameters reset; saves we write would not round-trip into real ONI) | Requires behavior the host cannot provide transparently. Options: (a) a runtime patch of `StateMachineSerializer.Deserialize`/`Serialize` that normalizes `System.Private.CoreLib, Version=10…` to `mscorlib, Version=4.0.0.0…` (the shipped 0Harmony could do it, or a load-time IL rewrite in the ALC); (b) accept the loss. For new games within our runtime only, the round trip is self-consistent. |
 | R4 | Unity engine assemblies appearing as generic arguments in persisted FullNames (B8 mechanism) must keep `Version=0.0.0.0, Culture=neutral, PublicKeyToken=null`. | Constraint | Build our UnityEngine modules unsigned with version 0.0.0.0. |
 
 Two further constraints come from KSerialization (§7):
@@ -134,7 +134,7 @@ The unresolved references, grouped by root cause, are:
    - `AssemblyBuilder::Save(String)`.
    - The last three are referenced from `MonoMod.Utils.DMDEmitMethodBuilderGenerator`, a debug or dump generator that is not the default.
    - MonoMod picks its CoreCLR backend at runtime (types `MonoMod.Core.Interop.CoreCLR/V60…` exist).
-4. **0Harmony's malformed TypeRefs.** These are MonoMod.Backports shims that point at `[System]System.Runtime.CompilerServices.Unsafe`, `[System]MonoMod.Backports.MethodImplOptionsEx` and `ILHelpers.UnsafeRaw`. They are ILPack/merge artefacts and are only bound if MonoMod's backport path is taken.
+4. **0Harmony's malformed TypeRefs.** These are MonoMod.Backports shims that point at `[System]System.Runtime.CompilerServices.Unsafe`, `[System]MonoMod.Backports.MethodImplOptionsEx` and `ILHelpers.UnsafeRaw`. They are ILPack/merge artifacts and are only bound if MonoMod's backport path is taken.
 
 The CoreCLR probe (§2.3) confirms every one of these dynamically. It is the only class of JIT failure across all assemblies.
 
@@ -149,9 +149,9 @@ The CoreCLR probe (§2.3) confirms every one of these dynamically. It is the onl
 
 ### 1.3 APIs that resolve but behave differently on CoreCLR
 
-Call sites come from `Analyze calls` (output in `risk.txt`). Behaviour was verified by `Behave`.
+Call sites come from `Analyze calls` (output in `risk.txt`). Behavior was verified by `Behave`.
 
-| API | CoreCLR behaviour (verified) | Game call sites | On the normal path? |
+| API | CoreCLR behavior (verified) | Game call sites | On the normal path? |
 |---|---|---|---|
 | `BinaryFormatter.Serialize/Deserialize` | `PlatformNotSupportedException` | `FP ObjectCloner.SerializingCloner::Copy` | **Yes:** every world settings construction (B2) |
 | `Encoding.GetEncoding("IBM437")`/`(1252)` | `ArgumentException`/`NotSupportedException` unless `CodePagesEncodingProvider` is registered | Ionic.Zip `ZipFile`/`ZipEntry`/`SharedUtilities` `.cctor`, `ZipInputStream::_Init`, `ZipOutputStream` | Yes, for zip content and mods (B3). `GZipStream` uses `iso-8859-1`, which is built in, so OK. |
@@ -166,7 +166,7 @@ Call sites come from `Analyze calls` (output in `risk.txt`). Behaviour was verif
 | `string.GetHashCode()` | **Randomized per process** (Mono is deterministic) | `FP StringKey` ctor (`StringKey.cs:13`) and `StringTable.cs:24` (in-process only, OK); `AC KMod/Local.cs:24` (`version = directoryName.GetHashCode()`), which is persisted in mods.json, so local mods look "changed" on every launch | Minor |
 | `double`/`float.ToString()` | Shortest round-trip (`0.30000000000000004`). Mono prints `0.3`. | Any UI or number formatting via `ToString()` without a format | Cosmetic. Saves are binary, so they are unaffected. |
 | `Environment.GetFolderPath(Personal)` | Returns `$HOME` (empty in the probe sandbox). `Util::GetKleiRootPath`, `SuperluminalPerf::Initialize` | Linux save root comes from `Application.persistentDataPath` instead (§5) | OK |
-| `Thread(start, maxStackSize: 131072)` | Honoured (128 KiB stacks) | `FP JobManager/WorkerThread::.ctor` (`JobManager.cs:23`), "KWorker*" threads | Yes. CoreCLR frames are larger than Mono's, so watch for stack overflow in deep work items (pathfinding). |
+| `Thread(start, maxStackSize: 131072)` | Honored (128 KiB stacks) | `FP JobManager/WorkerThread::.ctor` (`JobManager.cs:23`), "KWorker*" threads | Yes. CoreCLR frames are larger than Mono's, so watch for stack overflow in deep work items (pathfinding). |
 | `System.Net.Http.HttpClient` with `ServerCertificateCustomValidationCallback` and `X509Chain` | Works; uses OpenSSL on Linux | `FP ThreadedHttps\`1` | Telemetry only |
 | `FileSystemWatcher` | Works (inotify) | `FP TuningSystem::ListenForFileChanges` | Dev only |
 | `Process.GetCurrentProcess().MainModule`, `Process.Start` | `MainModule` is `dotnet` or the host executable, not the game binary | `FP App::Restart` | On restart (e.g. language change), the game would relaunch the wrong executable. Our `App`-level host must provide the right `MainModule` path, or accept this. |
@@ -279,7 +279,7 @@ Assemblies that the probe bound from `Managed/` because they were referenced:
 
 Assemblies that bound to the framework: mscorlib 2.0/4.0, netstandard 2.1, System 2.0/4.0, System.Core, System.IO.Compression 4.2, System.Net.Http 4.2, System.Numerics, System.Runtime.CompilerServices.Unsafe 6.0, System.Xml and System.Xml.Linq.
 
-**Conclusion:** binding and JIT are not obstacles. The obstacles are B1 to B6, which are behavioural.
+**Conclusion:** binding and JIT are not obstacles. The obstacles are B1 to B6, which are behavioral.
 
 ---
 
@@ -289,7 +289,7 @@ Assemblies that bound to the framework: mscorlib 2.0/4.0, netstandard 2.1, Syste
 
 The inventory comes from `Analyze pinvoke` (output in `pinvoke.txt`).
 
-| Library name (as written) | Assembly | # entry points | Calling convention | Marshalling features | Present on Linux? |
+| Library name (as written) | Assembly | # entry points | Calling convention | Marshaling features | Present on Linux? |
 |---|---|---|---|---|---|
 | `SimDLL` | Assembly-CSharp | 16 | Winapi (= cdecl on Unix) | blittable; `byte*`, `int*`, `char*` return; **1 delegate** param (`Sim/GAME_MessageHandler`); 1 `bool` | `libSimDLL.so` ✔ |
 | `SimDLL` | firstpass (`Klei.KProfilerPlugin`) | 16 | Winapi | 2 `string` params (default ANSI→UTF-8 on Unix) | ✔ exported; the only RuntimeInitialize hook (`InitModule`) is empty |
@@ -332,7 +332,7 @@ How the Sim protocol works:
 
 - All Sim traffic is a byte-buffer message protocol (`SimMessages.*` builds structs with `Marshal.SizeOf`) through `SIM_HandleMessage(s)`.
 - Results come back as native pointers that the game reads unsafely, for example `GameDataUpdate*` in `Sim.cs:1088`.
-- This is all blittable, so CoreCLR marshalling is a no-op and compatible.
+- This is all blittable, so CoreCLR marshaling is a no-op and compatible.
 
 **Callback.** The single managed callback has these properties:
 
@@ -355,7 +355,7 @@ How the Sim protocol works:
   - The 9 `ThisCall` delegates (`ISteamMatchmaking*Response`) are never used by ONI.
 - **ImGui.NET:** the input-text and size callbacks are only used by dev tools.
 
-### 3.4 Mono vs CoreCLR marshalling differences to watch
+### 3.4 Mono vs CoreCLR marshaling differences to watch
 
 1. **Library search path:** see §2.2 rule 6. Unity's player searched `Plugins/`; CoreCLR does not.
 2. **Delegate lifetime:** see R2.
@@ -363,7 +363,7 @@ How the Sim protocol works:
 4. **`bool` without `MarshalAs`** is a 4-byte BOOL on both runtimes; the FMOD and SimDLL ABIs match that. Steamworks uses `I1` explicitly.
 5. **String default** (`CharSet` None means ANSI) means UTF-8 on Unix for both runtimes.
 6. **Explicit-layout structs mixing references and values** are rejected at type load on CoreCLR (B7). There are no such structs in AC, FP or FMOD; the probe loaded all their types.
-7. Runtime marshalling is enabled by default; there is no `DisableRuntimeMarshalling` in any assembly. `ICustomMarshaler` (`UTF8Marshaler`) is supported.
+7. Runtime marshaling is enabled by default; there is no `DisableRuntimeMarshalling` in any assembly. `ICustomMarshaler` (`UTF8Marshaler`) is supported.
 
 ---
 
@@ -587,7 +587,7 @@ These are ideal smoke tests for our runtime. Separately, an `ignorekcrashreporte
   1. Runs `SteamAPI.RestartAppIfNecessary(457140)`. If that returns true it calls `App.Quit()`; a `DllNotFoundException` leads to `App.QuitCode(2)`. `steam_appid.txt` ships, so this returns false.
   2. Runs **`SteamAPI.Init()`**. If it fails, it logs `LogWarning` and calls **`App.QuitCode(2)` → `Application.Quit(2)`** (`FP/App.cs:100-103`).
   3. If initialized, `Update` calls `SteamAPI.RunCallbacks()`.
-- **So stock behaviour without Steam is a silent exit(2).**
+- **So stock behavior without Steam is a silent exit(2).**
 
 **If the quit is suppressed**, by our `Application.Quit` ignoring that call or by a policy flag, the rest tolerates `Initialized == false`:
 
@@ -672,7 +672,7 @@ These are taken from the decompiled sources.
 
 - The game queries `Application.platform`, `isEditor`, `isPlaying`, `isDebugBuild` and `SystemInfo.*` on hot paths.
 - On this Linux build, `RuntimePlatform.LinuxPlayer` must be reported.
-- `isEditor` must be **false**. When `true` it changes behaviour, for example:
+- `isEditor` must be **false**. When `true` it changes behavior, for example:
   - DLC ownership is granted (`SteamDistributionPlatform.cs:127-165`)
   - `KCrashReporter.terminateOnError=false` (`:324-327`)
 - `isPlaying` must be **true**.

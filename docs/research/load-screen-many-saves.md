@@ -381,7 +381,7 @@ which has no downscale, it is the decode memo. The decoder itself, release build
 | a real 2096x648 preview (465 KB, 371 of 648 rows Paeth) | 13.5-15.4 ms | 6.5-6.9 ms (inflate 2.1) |
 | the synthetic 528x1842 preview (filter None) | 6.5 ms | 6.2 ms |
 
-Exactness of the decoder: generated files (each filter, colour type, chunk layout, and 29 cases
+Exactness of the decoder: generated files (each filter, color type, chunk layout, and 29 cases
 it must leave to stb or that both refuse) and a corpus of 10,741 PNGs (the game's exported
 textures and sprites, the docs' images, the synthetic previews) decode byte for byte as stb
 decodes them; the corpus test also ran over the user's previews, read only (below).
@@ -491,11 +491,11 @@ engine change for its own branch, not part of this one.
 **Built (2026-11-11).** `CanvasLayering` and `CanvasSystem.OrderFor` (ARCHITECTURE, "UI
 rendering"), with these changes to the design:
 
-- A draw's pixels are the pixel centres its bounds reach on the screen. So a draw off the screen
+- A draw's pixels are the pixel centers its bounds reach on the screen. So a draw off the screen
   reaches none and joins the first draw of its state. Most of the 715 rows, under a stencil
   Mask, are such draws: drawn and not culled.
 - The grid's cells hold the draws themselves, and each overlap is tested exactly. A cell's
-  highest layer per state would make neighbouring rows overlap.
+  highest layer per state would make neighboring rows overlap.
 - Clip rects do not narrow the bounds: a clipped fragment of alpha 0 still runs.
 - Nested canvas spaces are part of the state rather than barriers.
 - The kept order is checked against each draw's mesh bounds, not its version: a hovered row is

@@ -49,7 +49,7 @@ detour.
 1. **Keep a patched method off tier-up (recommended).** When Harmony detours a method that has no
    code yet, clear its MethodDesc's eligibility for tiered compilation first. UnboxedMethods
    already sets MethodDesc flags this way (NotInline). MonoMod's own compile of it is then fully
-   optimised and final: no recompiles, so no moves, overruns or skipped moves for it.
+   optimized and final: no recompiles, so no moves, overruns or skipped moves for it.
    - A method compiled before its patch (a late patch, a mod's) keeps tiering. For those, the move
      stays as it is, with the new logging.
    - **Cost:** nothing at run time. The method's own body is unreachable behind the jump, and the
@@ -66,7 +66,7 @@ detour.
 4. **Point the method's entry at the replacement instead of writing into its code.** That means
    setting the precode or the slot, which the runtime rewrites at each tier-up and backpatch. It
    is more of the runtime's internals than option 1. Rejected.
-5. **Serialise re-patching with tier-up** (for methods option 1 cannot cover). Hold MonoMod's move
+5. **Serialize re-patching with tier-up** (for methods option 1 cannot cover). Hold MonoMod's move
    lock (the box's `Sync`) in Apply and Undo too, so a recompile waits instead of returning. That
    is a Harmony prefix and finalizer on `DetourBase.Apply` and `Undo` taking `Sync`. Cost: an
    uncontended lock per patch. Lock order must stay box, then `Sync`, as the move takes them.
@@ -121,7 +121,7 @@ line. A virtual method's `PrepareMethod` compiles nothing until it has a tempora
 detour does. A first call racing the patch on another thread: the flag is set back when code
 appeared meanwhile, and otherwise that tier-0 code stays final.
 
-Methods patched before compile are now compiled fully optimised by MonoMod's own compile, so an
+Methods patched before compile are now compiled fully optimized by MonoMod's own compile, so an
 empty method is a 1-byte `ret` at apply time. The apply's jump is not the move's: MonoMod passes
 no size hint there and picks rel32 (5 bytes) or rel32 through a nearby slot (6), Abs64 only when
 it cannot allocate near (`x86_64Arch.ComputeDetourInfo`). The code heap

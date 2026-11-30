@@ -114,7 +114,7 @@ spec costs to write.
 
 | Class | Meaning | Typical surfaces | Template cost |
 |---|---|---|---|
-| **P** passive | tuning, AI, chore or sim behaviour; no new UI or input | Harmony patches on sim or chore code | low |
+| **P** passive | tuning, AI, chore or sim behavior; no new UI or input | Harmony patches on sim or chore code | low |
 | **B** building | adds buildings (`IBuildingConfig`, kanims in `anim/`) | build menu entry, placement, side screen, function | low–medium |
 | **T** tool | adds or changes a drag or interface tool (`DragTool`, `InterfaceTool`, `ToolMenu` patches) | toolbar entry, drag, filter menu, hover card | medium |
 | **S** screen | its own screens, dialogs or side screens (`KScreen`, `KModalScreen`, `SideScreenContent`, PLib `PDialog`, Sgt_Imalas `FScreen` from asset bundles, IMGUI `OnGUI`) | opening, layout, buttons, text input | high |
@@ -129,7 +129,7 @@ spec costs to write.
   subclasses `KScreen` or `SideScreenContent`, defines `OnGUI`, or loads UI prefabs from an
   `AssetBundle`. If it is set, UI verification (Section 5.3) is mandatory.
 - `asset_bundle_ui`: the mod loads screens from a bundle in `assets/` (Sgt_Imalas' UtilLibs mods:
-  Blueprints Expanded, DSS and others). These are the riskiest for us: deserialised prefabs, and
+  Blueprints Expanded, DSS and others). These are the riskiest for us: deserialized prefabs, and
   layout we did not write.
 - `plib_options`: the mod has a PLib options dialog, which the shared O template covers.
 - `user_menu`: the mod adds buttons to the selected object's menu (`OnRefreshUserMenu`). OniMcp
@@ -147,7 +147,7 @@ way: it reads metadata only and never loads the DLL. For each mod (`out/ws/ID/*.
 newest `archived_versions/*` that matches the game) it emits one JSON record:
 
 - **Own types.** It excludes merged libraries: PLib, which is merged into 75 of the 148 loading
-  top-200 mods, sometimes renamed into the mod's namespace, so it is recognised by type-name
+  top-200 mods, sometimes renamed into the mod's namespace, so it is recognized by type-name
   fingerprints such as `PDetours`, `PPanel`, `POptions`, `PUIElements` and `PRegistry`. It also
   excludes Harmony and Newtonsoft. UtilLibs stays in, because it *is* those mods' UI. Without this
   step every PLib mod looks like an S/T/K/V mod: a string scan run while writing this flagged 114
@@ -195,7 +195,7 @@ These are estimates from a string scan plus the titles. ModTriage will replace t
 
 ## 4. Harness: what drives the game
 
-### 4.1 What OniMcp already does (unmodified; its licence forbids vendoring or changes)
+### 4.1 What OniMcp already does (unmodified; its license forbids vendoring or changes)
 
 From its tool surface (out/local-tools/onimcp, `server_control domain=catalog action=manifest`):
 
@@ -222,7 +222,7 @@ These are exactly what classes S, T, K, M and V need.
 
 ### 4.2 New: `tools/E2eDriver` (our test mod)
 
-**Why a separate mod.** PerfProbe is a perf instrument whose behaviour is switched by trigger
+**Why a separate mod.** PerfProbe is a perf instrument whose behavior is switched by trigger
 files and whose output is scraped from the log. A driver needs request and response, so it is
 cleaner on its own. It still borrows PerfProbe's patterns: `FindType`, Traverse, the canvas walk
 of its measure mode, and hiding canvases for world shots.
@@ -234,10 +234,10 @@ Requests are handled on the main thread in `Update`, one per frame.
 - `ui.find {path?, text?, type?, under?}`: matching active elements, each with its hierarchy path,
   screen rect in pixels (from `RectTransform.GetWorldCorners` and the canvas camera, origin
   top-left to match X11), active state, `Selectable.interactable`, `Toggle.isOn`, text, and the
-  **top raycast hit** at its centre (`EventSystem.RaycastAll`). The last one tells "this button is
+  **top raycast hit** at its center (`EventSystem.RaycastAll`). The last one tells "this button is
   covered by another graphic" apart from "the button does nothing".
 - `ui.dump {root}`: the subtree in the `--dump-ui` line format. It records only what can be read
-  through public members in both players: path, rect, corners, Graphic colour, raycastTarget,
+  through public members in both players: path, rect, corners, Graphic color, raycastTarget,
   text, isOn, interactable, slider and scroll values, LayoutElement sizes. CanvasRenderer geometry
   hashes are dropped. `ui-diff.py` then compares the original's dump with ours.
 - `ui.wait {path, cond, frames}`: waits until an element exists or reaches a state.
@@ -381,7 +381,7 @@ not mod bugs (font hinting, TMP SDF edges) are recorded once as global masks or 
     that was clicked".
   - Portraits are kanims, so they are always masked.
 - **Hover and tooltips:** the pointer is moved off the UI (a fixed corner) before every `shot`,
-  unless the shot is of a tooltip. Then the pointer is placed on the element's centre and the shot
+  unless the shot is of a tooltip. Then the pointer is placed on the element's center and the shot
   waits 10 frames.
 - **Animation:** screens that open with a tween are shot after `ui.wait` reports the rect stable
   for 5 frames.

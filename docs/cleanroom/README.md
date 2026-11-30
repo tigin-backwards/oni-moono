@@ -3,13 +3,13 @@
 Some engine code was ported from Unity's own managed C# rather than written independently: the
 IMGUI module (`src/OniMoono.UnityEngine/IMGUI/`) and UnityEvents (`Core/UnityEvents.cs`). It
 reproduced Unity's private structure, internal names and quirks. Unity's C# reference source is
-published under a reference-only licence, so that code is replaced. This folder holds the
+published under a reference-only license, so that code is replaced. This folder holds the
 specifications the replacements are written from, and the rules for writing them.
 
 ## Roles
 
-- **Specification** (the side that has seen the old code and Unity's behaviour): writes a
-  functional specification of what the code must do: its observable behaviour, the API it must
+- **Specification** (the side that has seen the old code and Unity's behavior): writes a
+  functional specification of what the code must do: its observable behavior, the API it must
   offer and the data formats it must read. A specification says what happens, not how: no code,
   no private structure, no internal names other than those an interface requires.
 - **Implementation** (a separate agent session, started without this project's history): writes

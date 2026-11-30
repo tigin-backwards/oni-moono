@@ -37,8 +37,8 @@ the callers:
 - `OniMoono.Engine.IMGUI.GUIManager.Install()`: the host calls it once at startup
   (`src/OniMoono.Host/Player.cs`).
 - `GUIManager.Register(BehaviourNative)` and `Unregister(BehaviourNative)`: called when a
-  behaviour becomes enabled or disabled (`Engine/BehaviourManager.cs`).
-  - A behaviour takes part in IMGUI when its script declares an `OnGUI` method, of any
+  behavior becomes enabled or disabled (`Engine/BehaviourManager.cs`).
+  - A behavior takes part in IMGUI when its script declares an `OnGUI` method, of any
     visibility.
   - `BehaviourNative.Script.OnGUI` calls the method.
 - `UnityEngine.Event.Enqueue(Event)` (internal): the platform layer queues one event per input
@@ -101,7 +101,7 @@ The NodeEditor's `GUIScaleUtility` (game code) reflects on `UnityEngine.GUIClip`
 absolute and clip-local coordinates, as Unity's documentation for the equivalents on
 `GUIUtility` describes.
 
-## Behaviour
+## Behavior
 
 ### The event queue
 
@@ -145,24 +145,24 @@ absolute and clip-local coordinates, as Unity's documentation for the equivalent
 These rules are pinned by tests in `tests/OniMoono.UnityEngine.Tests/IMGUITests.cs`.
 
 **Each frame:**
-1. For every queued input event, in order, the event is sent to the behaviours.
+1. For every queued input event, in order, the event is sent to the behaviors.
 2. Then a `Repaint` event is sent.
 
 **Sending an event:**
-- Each behaviour first gets a `Layout` event, then the event itself. A frame with no input calls
-  each behaviour with Layout, Repaint. A frame with one mouse press calls Layout, MouseDown,
+- Each behavior first gets a `Layout` event, then the event itself. A frame with no input calls
+  each behavior with Layout, Repaint. A frame with one mouse press calls Layout, MouseDown,
   Layout, Repaint.
-- A behaviour with `useGUILayout == false` gets no Layout events, and its GUILayout calls are
+- A behavior with `useGUILayout == false` gets no Layout events, and its GUILayout calls are
   errors, as documented.
 - **Order:**
-  - `GUI.depth` orders the behaviours: a lower depth is in front. Equal depths keep the order
-    in which the behaviours were enabled.
+  - `GUI.depth` orders the behaviors: a lower depth is in front. Equal depths keep the order
+    in which the behaviors were enabled.
   - Repaint and Layout go back to front.
-  - Input events go front to back, and stop at the first behaviour whose handling `Use`s the
+  - Input events go front to back, and stop at the first behavior whose handling `Use`s the
     event.
-  - A behaviour's `GUI.depth` is the value it last set during its OnGUI.
-- **Skipped behaviours:** disabled, inactive or destroyed behaviours are not called.
-- **Clicking outside:** a `MouseDown` that no behaviour uses clears `GUIUtility.keyboardControl`.
+  - A behavior's `GUI.depth` is the value it last set during its OnGUI.
+- **Skipped behaviors:** disabled, inactive or destroyed behaviors are not called.
+- **Clicking outside:** a `MouseDown` that no behavior uses clears `GUIUtility.keyboardControl`.
   This is how a click outside a text field ends editing.
 
 **State at the start of each OnGUI call:**
@@ -175,7 +175,7 @@ These rules are pinned by tests in `tests/OniMoono.UnityEngine.Tests/IMGUITests.
 - The GUILayout root is an empty vertical group covering the screen.
 
 **Errors:**
-- An exception escaping OnGUI is logged with the behaviour as context; the next behaviour still
+- An exception escaping OnGUI is logged with the behavior as context; the next behavior still
   runs.
 - `GUIUtility.ExitGUI()` throws `ExitGUIException`. The dispatcher catches it silently and skips
   the rest of that OnGUI call. `GUIUtility.guiIsExiting` is true until then.
@@ -191,7 +191,7 @@ only call GUI functions from inside OnGUI."). These include `GUI.skin`, the cont
 
 **`GUIUtility.GetControlID(hint, focusType[, rect])`** gives the same ID to the same control
 from one event to the next:
-- Each container keeps its own list of IDs across events. A container is one behaviour's OnGUI,
+- Each container keeps its own list of IDs across events. A container is one behavior's OnGUI,
   or one window's function.
 - The n-th call of a pass gets the n-th ID of the list when its hint matches.
 - On a mismatch, the call takes the next later entry with the same hint.
@@ -258,7 +258,7 @@ scroll offset added to the local coordinates.
 All controls draw only on `Repaint`, and react to input only when their rect is hit. A rect is
 hit when it contains the mouse position.
 
-| Control | Behaviour |
+| Control | Behavior |
 |---|---|
 | `Label`, `Box` | Draw the content with the style; no input. |
 | `DrawTexture`, `DrawTextureWithTexCoords` | Draw a texture. |
@@ -282,24 +282,24 @@ For the controls above:
 ### Windows
 
 **`GUI.Window(id, rect, func, title[, style])`** and **`GUILayout.Window`:**
-- Windows belong to the behaviour that calls them.
-- Each frame they are drawn after that behaviour's OnGUI: its background with the window
+- Windows belong to the behavior that calls them.
+- Each frame they are drawn after that behavior's OnGUI: its background with the window
   style, then its function inside a clip at the window's rect.
 - The window function is called for each event, including Layout.
 - **Order:** Layout and Repaint run back to front. Input reaches the windows front to back,
-  before the behaviour's own OnGUI handles it.
+  before the behavior's own OnGUI handles it.
   - Mouse events go to the window under the mouse, or to the window whose control holds the
     mouse.
   - Key events go to the focused window, or to the window holding the keyboard control.
 - **Focus:** a `MouseDown` inside a window focuses it and brings it to the front. The order
   of calls, the stacking of windows and whether the press is used were measured: "GUILayout,
   measured", part 4, holds where it differs from this list.
-- **Lifetime:** a window that its behaviour did not call during a frame's Layout is gone.
+- **Lifetime:** a window that its behavior did not call during a frame's Layout is gone.
 - **Return value:** the window's rect, moved by dragging since the last call; otherwise the
   rect passed in.
-- **State:** the colours, enabled state and matrix in effect at the call apply inside the
+- **State:** the colors, enabled state and matrix in effect at the call apply inside the
   window. Each window has its own control IDs.
-- **Test:** the call order for one frame is behaviour Layout, window Layout, behaviour Repaint,
+- **Test:** the call order for one frame is behavior Layout, window Layout, behavior Repaint,
   window Repaint.
 - **`GUILayout.Window`** sizes the window from its laid-out content, the rect's size and its
   options, by the measured rule in "GUILayout, measured", part 3.
@@ -315,7 +315,7 @@ For the controls above:
 
 **`GUI.ModalWindow(id, rect, func, text[, style])`** (mods use it; measured in the original
 player through PerfProbe):
-- It is a window as above: its function is called after the calling behaviour's OnGUI, once per
+- It is a window as above: its function is called after the calling behavior's OnGUI, once per
   event (Layout and Repaint each frame), and the call returns the rect (unchanged unless dragged).
 - As Unity documents: only one modal window is shown at a time, it is drawn in front of every
   other window, and while it is shown, input goes to it alone: other windows and the controls
@@ -369,7 +369,7 @@ contents[, style], options)`**, with string, texture and GUIContent overloads:
 
 **Layout along the group's axis:**
 - Entries are placed one after the other.
-- Between two neighbouring entries, the gap is the larger of the first one's trailing margin
+- Between two neighboring entries, the gap is the larger of the first one's trailing margin
   and the next one's leading margin.
 - The group's own style padding insets its content.
 - **Extra space:** space beyond the entries' minimum sizes goes first to bring entries towards
@@ -441,7 +441,7 @@ during Repaint:
   - Otherwise it uses `normal`.
   - With `on`, the `on…` variants are used.
   - A state without a background falls back to `normal`'s background (or `onNormal`'s);
-    without a text colour it falls back the same way.
+    without a text color it falls back the same way.
 - **Background:**
   - The state's texture is drawn nine-sliced by `border`, over `position` grown by `overflow`.
   - It is tinted by `GUI.color × GUI.backgroundColor`.
@@ -449,7 +449,7 @@ during Repaint:
   - The content goes in `position` shrunk by `padding` and shifted by `contentOffset`.
   - `imagePosition` places the image and the text: image left, image above, image only, or
     text only.
-  - The text is aligned by `alignment`, coloured by the state's text colour × `GUI.color` ×
+  - The text is aligned by `alignment`, colored by the state's text color × `GUI.color` ×
     `GUI.contentColor`, and wrapped with `wordWrap`.
   - Rich text is interpreted when `richText` is set.
   - `TextClipping.Clip` clips text to the content rect; `Overflow` does not.
@@ -568,7 +568,7 @@ screen opens. No game assembly uses the member, so `tools/ApiCheck` does not rep
   public constructor, so a subclass of `GUI` can read it. No mod uses it.
 
 **Measured** with `PROBE_SCENARIO=tooltip` (tools/UnityProbe, `Tooltip.cs`, lines `TT …`, 10 s
-into the main menu, about a minute and a half). One behaviour draws controls whose
+into the main menu, about a minute and a half). One behavior draws controls whose
 `GUIContent` has a tooltip ("tA" for control A) or none:
 - `GUI.Button` A and B (B without a tooltip), `GUI.Label` L, `GUI.Box` X, `GUI.Toggle` T;
 - two buttons O1 and O2 that overlap by 60 pixels, and a button H drawn with `GUI.enabled`
@@ -588,8 +588,8 @@ It opens three windows:
   tooltips (W2s5 out of view), and a label showing `GUI.tooltip` as read after them;
 - **104 (`GUI.Window`):** over part of 101, with a button W4a that overlaps W1d.
 
-A second behaviour, enabled after the first, only reads. The probe moves the real mouse with
-XTest over the centre of each control (its screen rect measured during Repaint), and between
+A second behavior, enabled after the first, only reads. The probe moves the real mouse with
+XTest over the center of each control (its screen rect measured during Repaint), and between
 them. Two frames are recorded at each point. Every OnGUI call and window function logs one
 line per event: `GUI.tooltip` at its start, after each control and at its end, with
 `tooltipRect`, `hotControl` and `keyboardControl`. Update, LateUpdate and the end of the frame
@@ -616,7 +616,7 @@ prints them.
    - **Outside OnGUI:** it reads the same value in Update, LateUpdate and at the end of the
      frame, without an error.
    - **Persistence:** the value carries over unchanged between events, between OnGUI calls,
-     between behaviours, into and out of window functions, and from frame to frame.
+     between behaviors, into and out of window functions, and from frame to frame.
    - **Nothing clears it.** The engine never resets it at the start of a frame, an event, an
      OnGUI call or a window function. Moving the mouse off every control leaves the last
      tooltip in place, whether onto a control without a tooltip (B, W1b, W2b), onto empty
@@ -658,7 +658,7 @@ prints them.
    both passes read the same string, and the window lays out the same controls in both.
 5. **A set from code sticks until the next control sets the value, or the next set.**
    - Set to "S" at the start of every OnGUI call, with the mouse on empty space, it reads "S"
-     everywhere: in the same call, in the second behaviour, in every window and outside
+     everywhere: in the same call, in the second behavior, in every window and outside
      OnGUI.
    - With the mouse over A, A replaces it in Repaint ("tA"), and "tA" is what the windows,
      the end of the frame and the next frame's Layout read, until the next set.
@@ -668,7 +668,7 @@ prints them.
    - Set inside window 101's function ("W"), it is what the windows drawn after it and the
      next frame read.
    - Leaving the mode leaves the last set value in place.
-6. **The order of calls in a frame**, as measured with two behaviours (enabled in the order
+6. **The order of calls in a frame**, as measured with two behaviors (enabled in the order
    gui, gui2) and three windows of the first one. It decides which value a call reads at its
    start and which control wins:
    - Layout: gui, gui2, then the windows from front to back. At first that is 101, 102, 104
@@ -676,11 +676,11 @@ prints them.
    - Repaint: gui2, gui (the reverse), then the windows from back to front: 104, 102, 101 at
      first, and 104, 101, 102 after the click on 102.
    - An input event over a window goes to that window first. Clicking W2a sent MouseDown to
-     102, and then gui, its behaviour, got it as `Used`.
+     102, and then gui, its behavior, got it as `Used`.
 
-   This is not the order "Dispatch of OnGUI" and "Windows" describe (each behaviour's Layout
+   This is not the order "Dispatch of OnGUI" and "Windows" describe (each behavior's Layout
    and event, with its windows right after it). "GUILayout, measured" (part 4) measured it
-   in full and settles it: the windows of every behaviour come after all the behaviours, in
+   in full and settles it: the windows of every behavior come after all the behaviors, in
    every event.
 7. **`tooltipRect`** starts as (0, 0, 0 × 0). Only a label sets it: `GUI.Label` or
    `GUILayout.Label` with a non-empty tooltip, hovered, during Repaint. It becomes a rect of
@@ -725,7 +725,7 @@ steps different, as `GUI.tooltip` is missing):
 | set null | reads "" | missing |
 | window 102 reads it after its hovered label W2s0 | "tW2s0" in Layout and Repaint | missing; the window throws as well (below) |
 | `tooltipRect` after hovering label L | (70, 116, 0 × 0) | missing |
-| order of calls (two behaviours, windows) | rule 6 | gui Layout, its windows' Layout, gui Repaint, its windows' Repaint, then gui2 |
+| order of calls (two behaviors, windows) | rule 6 | gui Layout, its windows' Layout, gui Repaint, its windows' Repaint, then gui2 |
 | `GUI.Window` 103 inside window 101's function | no window; returns (0, 0, 0 × 0) | shown at (450, 620, 200 × 80), relative to 101; its function runs |
 | `GUILayout.Window` 102 | called for Layout and Repaint from the first frame | its function gets no Layout event until window 101 is clicked; each Repaint throws "GUILayout mismatch: entry 0 was asked for in a group of 0 entries during Repaint" (1,016 times in the run) |
 | mouse release outside window 101 while W1a holds the mouse | `Ignore`; `hotControl` stays | `MouseUp`; `hotControl` released |
@@ -766,7 +766,7 @@ The skin's styles, as `(left, right, top, bottom)`:
 | style | padding | margin | border | other |
 |---|---|---|---|---|
 | label | 0,0,3,3 | 4,4,4,4 | 0 | word wrap, rich text |
-| button | 6,6,3,3 | 4,4,4,4 | 6,6,6,4 | centred |
+| button | 6,6,3,3 | 4,4,4,4 | 6,6,6,4 | centered |
 | toggle | 15,0,3,0 | 4,4,4,4 | 14,0,14,0 | overflow -1,0,-4,0 |
 | textField | 3,3,3,3 | 4,4,4,4 | 4,4,4,4 | |
 | textArea | 3,3,3,3 | 4,4,4,4 | 4,4,4,4 | word wrap |
@@ -818,12 +818,12 @@ view in a `GUI.Window` and in a `GUILayout.Window`, all alike:
    button handler meets: `GUILayout.Button` uses the MouseUp that clicks it, so every call
    after a click (SAVE adding the preset scroll view, DEL removing a row) runs in a `Used`
    event and gets (0, 0, 1 × 1). The same after `Event.current.Use()` in a MouseDown, and
-   in the behaviour's OnGUI after its window used the event. Controls before the click got
+   in the behavior's OnGUI after its window used the event. Controls before the click got
    their real rects in that event.
 6. **What the player does with an exception that escapes:**
    - The `ArgumentException` of rule 3 is logged as an exception (`LogType.Exception`, its
      message as above). `ExitGUIException` (rule 4) is not logged at all.
-   - Either ends that OnGUI call or window function only. The other behaviours and the
+   - Either ends that OnGUI call or window function only. The other behaviors and the
      other windows are still called for the same event, and the window keeps being shown.
    - In a window function left inside a `BeginScrollView`, the player also logs the error
      `GUI Error: You are pushing more GUIClips than you are popping. Make sure they are
@@ -867,7 +867,7 @@ nearest whole number. Across the axis the size is not rounded. So labels are 19 
 vertical group and 19.01 in a horizontal one, and fifteen labels in a window put the last at
 `round(20 + 14 × (19.01 + 4)) = 342`.
 
-**Spacing along a group's axis.** Between two neighbours the gap is the larger of the first
+**Spacing along a group's axis.** Between two neighbors the gap is the larger of the first
 one's trailing margin and the next one's leading margin (label after label: 4, so labels sit
 at y 0, 23, 46; margins 10 then 3: 10; 2 then 20: 20). `Space(n)` and `FlexibleSpace` take no
 margin and no gap of their own: they start where the previous entry ends, and the next entry
@@ -951,19 +951,19 @@ measured, not explained by the rule above.)
 
 #### 4. Order of calls and windows
 
-Measured with two behaviours (`gui`, enabled first, and `gui2`) and `GUI.Window`s declared
+Measured with two behaviors (`gui`, enabled first, and `gui2`) and `GUI.Window`s declared
 by them (`gui` in the order 402, 401, 403; `gui2` 405), then windows added, dropped and
 reordered. The rule settles "GUI.tooltip" rule 6.
 
-1. **Each event** is sent to every behaviour's OnGUI, and then to the windows of all the
-   behaviours:
+1. **Each event** is sent to every behavior's OnGUI, and then to the windows of all the
+   behaviors:
    - Layout: `gui`, `gui2`, then every window from front to back.
    - Repaint: `gui2`, `gui` (the reverse), then every window from back to front.
    - MouseDown and MouseUp: first the front window under the mouse, if any (only that one),
-     then `gui`, `gui2`. A press on a window's empty area reaches the behaviours as
+     then `gui`, `gui2`. A press on a window's empty area reaches the behaviors as
      `MouseDown`, not `Used`; a press a control uses reaches them as `Used`.
    - The player sends no MouseMove events.
-   - Each mouse event is preceded by its own Layout (behaviours, then windows).
+   - Each mouse event is preceded by its own Layout (behaviors, then windows).
 2. **Stacking:**
    - A window declared in a frame that it was not declared in the frame before goes in
      front of all the others. Several new in one frame go in front in the order they were
@@ -976,7 +976,7 @@ reordered. The rule settles "GUI.tooltip" rule 6.
    - A press on a window brings it to the front at once: its next Layout has it first.
 3. **`GUI.BringWindowToFront(id)` and `BringWindowToBack(id)`**, called in OnGUI during
    Layout, take effect in that same Layout's window pass (the windows run after the
-   behaviours). Called during Repaint, they take effect from the next frame. Called outside
+   behaviors). Called during Repaint, they take effect from the next frame. Called outside
    OnGUI (in Update), `BringWindowToFront` neither throws nor changes anything.
 4. **`GUI.FocusWindow(id)` and `GUI.UnfocusWindow()`** do not change the order.
 
@@ -1108,11 +1108,11 @@ rule` fails 1,468 of 3,374 checks of the other parts and 183 of 194 size checks;
 | `GUILayout.Window` during Layout | the rect passed in | the laid-out rect |
 | `GUILayout.Window` 300 × 300 with two labels | 300 × 300 (given is the minimum) | 300 × 83.9 (shrinks to content) |
 | `GUILayout.Window` with `Height(100)` or `MaxHeight(100)`, content 371 | 371.15 (content wins) | 100 |
-| order of calls (two behaviours with windows) | `gui`, `gui2`, then all windows, each event (part 4) | `gui`, its windows, then `gui2`, its windows, per event; Layout and Repaint both in declaration order |
+| order of calls (two behaviors with windows) | `gui`, `gui2`, then all windows, each event (part 4) | `gui`, its windows, then `gui2`, its windows, per event; Layout and Repaint both in declaration order |
 | a new window | in front; several new together: the first declared frontmost | drawn in declaration order, so the last declared is in front (402, 401, 403 at first: 403 in front) |
 | `GUI.FocusWindow(401)` | no change of order | brings 401 to the front |
 | mouse events | front window under the mouse, then `gui`, `gui2` | `gui2` first, then `gui`'s window under the mouse, then `gui` unless the window used it; MouseMove events are sent |
-| a press on a window's empty area | the behaviours get `MouseDown` | the behaviour gets nothing |
+| a press on a window's empty area | the behaviors get `MouseDown` | the behavior gets nothing |
 
 The mod's failure is the first row; its DEL offset comes from the label, button and margin
 rows (each row about 2 pixels taller, and the window content inset 4 more). The rows on

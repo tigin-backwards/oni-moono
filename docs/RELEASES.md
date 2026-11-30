@@ -98,7 +98,7 @@ CI gets them as **reference assemblies**: metadata only, every method body remov
 members are kept, because `OniMoono.GameTweaks` compiles against publicized copies and uses them
 directly. `scripts/make-refs.sh` makes them with JetBrains Refasmer. They are kept in the
 private repository `tigin-backwards/oni-moono-refs`: one folder per game build with a
-`SHA256SUMS`, and a LICENSE.txt naming each library's licence (the game's own code is used
+`SHA256SUMS`, and a LICENSE.txt naming each library's license (the game's own code is used
 under Klei's mod guidelines).
 
 `ci/game-refs.json` lists each game build the branch supports, where its files come from and
@@ -182,7 +182,7 @@ are written into the draft before it is published.
   1 GB less memory"), never fps numbers or tables.
 - Describe test saves by kind ("a late-game colony", "a 200-Duplicant colony"), never by our
   names for them.
-- Say "as in the original" where a fix matches the original game's behaviour.
+- Say "as in the original" where a fix matches the original game's behavior.
 
 Releases are immutable, but their notes can still be edited after publishing. The Workshop item's
 `release-notes.json` (the main menu's "Updated" badge, [TWEAKS.md](TWEAKS.md#the-updated-badge))

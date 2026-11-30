@@ -37,7 +37,7 @@ Not settled here:
 
 The same in U59 744825 and U60 761211 (the two `Assembly-CSharp.dll` give the same 28 methods
 touching links, and their decompiled NavGrid, NavGridUpdater, PathFinder, PathProber and
-TravelTube differ only in compiler output: U60's Linux build is unoptimised).
+TravelTube differ only in compiler output: U60's Linux build is unoptimized).
 
 - `NavGrid.Link` is a sequential struct `{ int link; NavType startNavType; NavType endNavType;
   byte transitionId; byte cost; }`. `NavType` is a `byte` enum, so a link is **8 bytes**
@@ -212,7 +212,7 @@ Each helper first asks whether the array is a handle (one element whose `link` i
 value below `-1`) and otherwise indexes it as before, so the scratch pad's `Link[]` and any
 mod's own arrays behave as they do now, and **flat mode is the same rewritten code with a real
 array**: no second copy of the game's image is needed. The JIT cannot hoist that check out of a
-loop, which is why the game's three hot readers get the specialised form below.
+loop, which is why the game's three hot readers get the specialized form below.
 
 A transpiler that runs later sees the rewritten IL. One that emits a raw `ldelem` on
 `NavGrid.Links` would index the handle: `IndexOutOfRangeException`, loud, not silent. The mode
@@ -376,7 +376,7 @@ Design A as above, as the game tweak `compact-nav-links` (TWEAKS.md):
   path-probe-repair (OniMoono.GameTweaks, outside the rewrite) reads the Duplicant grid's rows
   itself; given a handle it reads them through `NavGridLinks.Load`.
 - **Hazard Pathing** throws on U60 with the tweak on and off alike ("expected exactly two
-  edge-cost prune sites, found 0": its pattern is U59's optimised IL); on U59 all four reviewed
+  edge-cost prune sites, found 0": its pattern is U59's optimized IL); on U59 all four reviewed
   transpilers apply to the rewritten methods.
 
 Verification and Windows numbers are in perf-wins.md's verdicts.

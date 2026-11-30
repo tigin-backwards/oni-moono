@@ -203,7 +203,7 @@ Risk: low. Every driver. No SPIR-V changes.
     That needs a stable hook from the batch to the draw (unverified; not explored).
 - **Prep** (0.29-0.38 ms).
   - `PrepareTextures` walks the draw's textures twice and calls `IsAttached` (a loop over the
-    target's colours) for each.
+    target's colors) for each.
   - A per-texture "ready in this pass" stamp would make the common case one compare per
     texture. The stamp would be cleared on target change, upload and layout change.
   - Estimate: most of the 0.3 ms, unmeasured.
@@ -306,7 +306,7 @@ measured on AMD or Mesa.
      `VK_EXT_extended_dynamic_state3`), depth test/write/compare, stencil test/op, depth-bias
      enable and vertex-input binding stride. vk.xml lists them in the `VK_VERSION_1_3` require
      blocks "Promoted from VK_EXT_extended_dynamic_state" and "...state2".
-   - Blend state and the colour write mask need `VK_EXT_extended_dynamic_state3`. The vertex
+   - Blend state and the color write mask need `VK_EXT_extended_dynamic_state3`. The vertex
      layout needs `VK_EXT_vertex_input_dynamic_state`. Both are exposed on both GPUs here.
    - **Frame time**: at most about 21 pipeline binds a frame keep the program, at 0.36-0.47
      µs. That is under 0.01 ms (measured counts, estimated product).
@@ -360,7 +360,7 @@ the same trimming.
   draws, in `PrepareTextures` and in set 0's texture lookup.
 - **Not done: a key of the changing bindings only.** A CPU benchmark of the cache's table
   (Linux, 700 sets of 78 identities, 8 of them changing) found a lookup of the full key and one
-  of the 8 changing words, after a vectorised check of the other 70, equally fast: about 60 ns
+  of the 8 changing words, after a vectorized check of the other 70, equally fast: about 60 ns
   each, warm or with the cache evicted between frames. The hash and compare of 78 words are not
   where Cache's 0.15-0.19 ms goes; the rest of the lookup is shared by both.
 - Windows timings of the two changes: not yet measured. `ONI_VK_ALT=writes-first` and
@@ -449,7 +449,7 @@ noisy; none of the differences is beyond the run-to-run spread.
 
 **Linux paired windows** (`--frame-stats`, one `ONI_VK_ALT` run per change, DeCrew loaded and
 left running, 19 pairs each). llvmpipe records commands on the CPU too, so these give the
-direction on the CPU only; the busy column is dominated by llvmpipe's rasterising.
+direction on the CPU only; the busy column is dominated by llvmpipe's rasterizing.
 
 | Change (after minus before) | Device-thread draws | IQR |
 |---|---|---|

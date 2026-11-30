@@ -39,7 +39,7 @@ Using the screen:
   (`Moono 2026.11.19.01`), or the commit of a build you made yourself.
 - **Applying.** Changes apply when the game restarts, which the screen does for you.
 - **Unavailable tweaks.** A tweak this build of Moono can't run on your game version (a game
-  update changed the code it changes) is off. Its row is greyed out with "Not available on this
+  update changed the code it changes) is off. Its row is grayed out with "Not available on this
   game version", and the game's code runs instead. Your choice for it is kept for when it is
   available again.
 
@@ -64,7 +64,7 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
 - **High**: a mod's transpiler on a method a tweak patches or rewrites, or a mod's prefix that
   can skip the original (returns `bool`) on a method a tweak replaces (with a skipping prefix, a
   transpiler or a rewrite). The row's icon is amber.
-- **Low**: anything else (postfixes, finalizers, prefixes that return nothing). The icon is grey.
+- **Low**: anything else (postfixes, finalizers, prefixes that return nothing). The icon is gray.
 - **Steps aside**: the tweak turns itself off for such a patch, so there is no conflict and it
   isn't counted: `path-probe-repair` (the probe and what it relies on), `fast-anim-batches` (its
   write path), `fast-symbol-overrides` (its kept calls), `fast-smi-lookups`
@@ -103,7 +103,7 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   itself, see [Past days' report entries](tweaks/compact-report-entries.md)),
   `fast-save-type-checks` (for its kept component arrays only: another transpiler of
   `SaveLoadRoot.SaveWithoutTransform`; the type checks stay on),
-  and the two rewrites for a transpiler they did not review. The icon is the grey disabled sign.
+  and the two rewrites for a transpiler they did not review. The icon is the gray disabled sign.
   A tweak that steps aside stays off until the game restarts.
 
 Where overlaps show:

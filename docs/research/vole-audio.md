@@ -173,7 +173,7 @@ voles.
 
 ## Fixes and mitigations
 
-- Nothing to fix in Moono: its audio path is the original's, and so is its behaviour at the
+- Nothing to fix in Moono: its audio path is the original's, and so is its behavior at the
   ceiling.
 - If a player does hit the ceiling on U59, a game-side guard could return the invalid instance
   from `KFMOD.CreateInstance`, as U60 effectively does, instead of throwing. That would play
@@ -186,7 +186,7 @@ voles.
 ## Issue #51: 1,500 voles in one cell
 
 The report: about 1,500 Shove Voles stacked in one cell on U60 public_testing (Windows, 4K, Fast
-Track 0.18.4 with its animation optimisations). With the camera away the game runs smoothly; with
+Track 0.18.4 with its animation optimizations). With the camera away the game runs smoothly; with
 the camera close the frame rate drops sharply and the game may freeze. The runs above missed it
 because their voles stood over 129 cells.
 
@@ -414,7 +414,7 @@ leave FMOD's per-instance cost as it is.
   The dedupe is simpler and measured.
 - **(c) Moono-only bugs**: none found. The quit hang is FMOD's `System.release()` draining the same
   backlog. It happens in the original's code path too, but it wasn't run there.
-- What to tell the reporter: it is the original game's behaviour with FMOD, not Moono's or Fast
+- What to tell the reporter: it is the original game's behavior with FMOD, not Moono's or Fast
   Track's. Until a tweak exists, spreading the voles over more cells avoids it, as the first runs
   above show, and so does muting critter sounds (the mod named above).
 

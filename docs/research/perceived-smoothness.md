@@ -44,7 +44,7 @@ Earlier work this builds on:
     a prototype.
   - The report entries, written through the serializer's boxed path, are 0.66–0.72 s and the
     next target.
-  - Serialising on a worker thread is not feasible as the game stands.
+  - Serializing on a worker thread is not feasible as the game stands.
   - The presenter could pan the last picture during the freeze, but it is the weakest of the
     three options.
 - **Camera motion.** With vsync, 1–3% of pictures are shown for a time other than the delta the
@@ -102,7 +102,7 @@ Earlier work this builds on:
   runq) slowed every part of the frame by 2–3 times for minutes in two census runs; at speed 3
   the late-game colony then sat at the game's limit of 0.2 game seconds a frame (72 ms frames,
   14 fps). Both runs were repeated, and outside load was logged every 5 s from then on. The
-  first late-game run is used only where it agrees with the repeat. A probe artefact was found
+  first late-game run is used only where it agrees with the repeat. A probe artifact was found
   and removed: PerfProbe's dialog search (170–400 ms) ran whenever a screen had paused the game.
 
 ## Part 1: hitch census
@@ -373,7 +373,7 @@ About 400–750 ms after the freeze. The preview's read-back is asynchronous in 
     frame with a margin covers a small pan; a keyboard pan crosses a screen in about a second,
     so a 2 s freeze still runs into the edge. Zoom only scales pixels.
   - *The game's camera afterwards.* The game must end up where the presenter moved the view,
-    so the pan is fed to `CameraController` after the save: a behaviour change, camera only.
+    so the pan is fed to `CameraController` after the save: a behavior change, camera only.
 - **What it gives.** The picture moves, but nothing in it does: Duplicants, fluids and the UI
   stay frozen, clicks still wait. Works on Vulkan and OpenGL (both present through the same
   DXGI path on Windows); Linux has neither the repeats nor the input.
@@ -381,7 +381,7 @@ About 400–750 ms after the freeze. The preview's read-back is asynchronous in 
   freeze only for a player who happens to be panning. Do (c) first; revisit if a 1 s freeze
   is still a complaint.
 
-### Option (b): serialising on a worker with the game read-only
+### Option (b): serializing on a worker with the game read-only
 
 Static review of the U60 763023 code and of 2,275 decompiled Workshop mods. What stands in the way:
 
@@ -423,7 +423,7 @@ Static review of the U60 763023 code and of 2,275 decompiled Workshop mods. What
   - 32 mods have `[OnSerializing]` or `[OnSerialized]` methods of their own, 4 of 13 sampled
     calling Unity or other objects; 501 mods save components of their own.
 
-  Fast Save and BetterSave, the two mods built for this, both keep serialisation on the main
+  Fast Save and BetterSave, the two mods built for this, both keep serialization on the main
   thread and move only compression and the file write, as `background-save` does.
 - **What would be thread-safe.** The report notes (a private structure nothing else writes
   while paused) and the compression. Everything that walks game objects is not.
@@ -780,7 +780,7 @@ Windows side beside the game averaged 13% and 14% of its 16 processors.
 | 5 | Management screens on colonies with many Duplicants (the table screens' work goes on): Consumables 1.7 s on first opening and 0.4–0.5 s every time after with 200 Duplicants | Tweaks, as `lazy-table-refresh` | The largest interaction hitch after the autosave | Measured |
 | 6 | Overlay switches that cost every time (Temperature 78–111 ms, liquid pipes 87–236 ms, Decor 243–288 ms late-game) | Tweaks | 2–5 frames over 50 ms per 10 minutes of overlay use | Measured |
 | 7 | The frame cap paced against a running deadline | Exact, small | Done (`FramePace`): a cap of 60 gives 59.7 instead of 57.0 fps, 120 gives 113.1 instead of 93.8, 30 gives 30.0 | Measured, one launch |
-| 8 | A "lower input delay" setting (the wait held on), or the wait run ahead only before sim-step frames | Behaviour of presentation only | Late-game at speed 3: about 33 ms less latency; with the plain setting three times the repeated refreshes | Measured for the plain setting, estimated for the predictive one |
+| 8 | A "lower input delay" setting (the wait held on), or the wait run ahead only before sim-step frames | Behavior of presentation only | Late-game at speed 3: about 33 ms less latency; with the plain setting three times the repeated refreshes | Measured for the plain setting, estimated for the predictive one |
 
 **Landed, 2026-11-13 (row 5, in part).** The table screens open with less work:
 
@@ -798,7 +798,7 @@ Not worth doing:
 
 - A camera delta from the predicted display time (measured, no gain).
 - Polling input later in the frame (0.7–4.5 ms of 48–81).
-- Serialising on a worker (not feasible).
+- Serializing on a worker (not feasible).
 - `maxQueuedFrames` 1 (slower and later).
 
 Parked: the presenter panning the last picture during the freeze, until the save is as short

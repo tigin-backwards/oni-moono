@@ -242,7 +242,7 @@ limit far below the stack, reset by automation about every second.
 | 0.04 | 539 | 0.040 | 10.3 | diamond |
 | 0.06 | 538 | 0.060 | 11.1 | diamond |
 | 2 | 471 | 1.97 | 11.2 | igneous rock |
-| 1 | 356 | 0.99 | 10.6 | aluminium |
+| 1 | 356 | 0.99 | 10.6 | aluminum |
 | 4 | 323 | 4.00 | 14.0 | sulfur |
 | 1 | 279 | 0.97 | 10.7 | tungsten |
 | 1 | 268 | 0.98 | 10.7 | tungsten |
@@ -254,7 +254,7 @@ limit far below the stack, reset by automation about every second.
 piece's `AddPickupable` 3.9 µs. All but 26 of the 3,202 splits are ore: `ElementSplitterComponents.OnTake`
 → `Substance.SpawnResource` → `GameUtil.KInstantiate` of the element's prefab, its components'
 `Awake`/`OnPrefabInit` on activation, mass and temperature, the split event, the anim's overlay
-colour. The 26 food splits (`EntitySplitter.Split`, bracketed by step) cost 173 µs each: the
+color. The 26 food splits (`EntitySplitter.Split`, bracketed by step) cost 173 µs each: the
 instantiate 38 µs, `GetComponent` and `SetActive` (every component's `Awake` and `OnPrefabInit`)
 125 µs, three `TotalAmount` sets 1.2 µs, the temperature 0.1 µs, the rest (the split event,
 `GetComponents<IExtendSplitting>`) 9 µs. The piece's `Pickupable.OnSpawn` runs in the next

@@ -82,7 +82,7 @@ start with `--frame-stats`. Player.log then gets:
   ([research/vram-startup.md](research/vram-startup.md)). It gives:
   - The driver's free memory (on OpenGL with NVIDIA, the evictions since the device started and
     those the whole system saw).
-  - The device memory asked for by kind (textures by format, render target colour, depth and
+  - The device memory asked for by kind (textures by format, render target color, depth and
     multisampled surfaces, mesh and stream buffers; on Vulkan at VMA's sizes, with the staging,
     stream and uniform chunks), with each kind's peak since the last line.
   - The CPU memory uploads go through (pooled texel copies, texels read ahead of background
@@ -569,7 +569,7 @@ reads thousands of scattered objects, and none takes more than a couple of milli
 ## The tweaks
 
 Players turn them on and off on the main menu's Moono Tweaks screen. The default set is every
-tweak whose results stay exactly the same (`--game-tweak exact`) and the few behaviour-changing
+tweak whose results stay exactly the same (`--game-tweak exact`) and the few behavior-changing
 ones marked on by default in [TWEAKS.md](TWEAKS.md); `--game-tweak NAME` names them on the command
 line. The last column says whether the game's results stay exactly the same; those that don't
 are left out of `--game-tweak exact`.
@@ -618,7 +618,7 @@ That gives the CPU side's direction, not player-facing frame rates.
 | Save tweaks<br>`fast-serialization`, `fast-save-type-checks`, `fast-save-compression`, `no-save-gc`, `background-save` | not measured in these runs (see note) | exact; saves still load in the original |
 | `post-load-gc`<br>two young collections at the end of a load, while the game is still paused | Windows, 2026-11-07: the first gen1 in play, a 283–344 ms pause 40–85 s after every load (6 of 6), is gone: no pause over 68 ms in the first 90 s (6 of 6)<br>the load ~0.2–0.25 s longer; steady play and memory unchanged ([research/gc-pauses.md](research/gc-pauses.md)) | exact |
 
-### On by default, changing behaviour
+### On by default, changing behavior
 
 | Tweak | Measured | Results |
 |---|---|---|
@@ -1045,7 +1045,7 @@ What that was, from `perf` samples on Linux, and what changed:
   whose calculations read direct children only), and the walks read typed component lists.
   Layout on a later opening of Consumables, Linux: 143–194 ms in the click's frame to 47–60,
   175–177 to 84–115 in the next, 140–173 to 48–55 on closing.
-- **Three smaller searches.** A behaviour enabled and disabled within a frame searched the list
+- **Three smaller searches.** A behavior enabled and disabled within a frame searched the list
   of those waiting to join the update pass (113 ms building Consumables); every text enabled
   searched `Canvas.willRenderCanvases`' subscribers for itself (46 ms of each Skills opening);
   and a layout group writing a child's unchanged anchors and size dropped every kept rect.
@@ -1121,10 +1121,10 @@ about two thirds of it is the game's own work (reading the save and setting up e
 creating those objects. Unloading unused assets during the load takes another 1.2 s.
 Compiling ahead of time (ReadyToRun) saved nothing measurable, so the JIT's compile time isn't
 the bottleneck. The speed of the code it runs during a load was: with the runtime's default
-tiering, nothing tiers up while a load compiles, so the load ran unoptimised tier-0 code.
+tiering, nothing tiers up while a load compiles, so the load ran unoptimized tier-0 code.
 
 Since 2026-11-21 Moono sets tiered compilation's call-counting delay to 0
-([research/tiered-compilation.md](research/tiered-compilation.md)), so hot code is optimised
+([research/tiered-compilation.md](research/tiered-compilation.md)), so hot code is optimized
 after its 30th call. Medians of four second launches each on Windows (U60 764025, from
 "Loading save file" to the end of the colony's third frame):
 

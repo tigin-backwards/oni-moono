@@ -186,7 +186,7 @@ small, contained and exact with a saving a 3+3 series on Windows could tell from
   into 245–293 items: an item per element (baked-mesh check, draw state, property sheet), the
   layered order's check against last frame's (`LayeredOrder.Matches`, every draw), then the
   merged runs' checks. Nearly nothing changes from frame to frame (1–2 merged runs rebuilt, 34–82
-  elements baked again). A batch whose draw list, elements' versions (geometry, colour, cull,
+  elements baked again). A batch whose draw list, elements' versions (geometry, color, cull,
   clip rect, textures, materials' versions) and canvas transform are unchanged would hand out
   last frame's items again, copied into this frame's draw items.
 - **Exactness.** Needs one version per canvas renderer covering every input `Item` reads, bumped

@@ -61,7 +61,7 @@ engine grants `UnityEngine.UI` access to its internals. The parts uGUI builds on
 `PanelEventHandler`, `PanelRaycaster`). The game has no UI Toolkit content. Keep only what the
 generated shapes require: the bridge's serialized field on `EventSystem`. It does nothing.
 
-## Behaviour
+## Behavior
 
 These follow Unity's uGUI documentation, the 1.0 and 2.0 manuals and the scripting reference.
 Each area below states what the game relies on and what is easy to get wrong.
@@ -163,7 +163,7 @@ and declares `ICanvasElement`.
   Above a `CanvasGroup` with `ignoreParentGroups`, further `CanvasGroup`s are skipped (other
   filters still count), and a `CanvasGroup` that does not block raycasts fails it.
 - `CrossFadeColor(target, duration, ignoreTimeScale, useAlpha[, useRGB])` tweens the canvas
-  renderer's colour, not `color`. A duration of 0 applies the colour at once. A tween advances
+  renderer's color, not `color`. A duration of 0 applies the color at once. A tween advances
   every frame while the graphic is active and stops when it is disabled. Unity runs it as a
   coroutine on the graphic, and a replacement may do the same. A new tween replaces a running
   one.
@@ -192,7 +192,7 @@ A builder of UI meshes:
   `FillMesh(Mesh)`.
 - **Counts and housekeeping:** `currentVertCount`, `currentIndexCount`, `Clear` and `Dispose`.
 
-The channels are position, colour, uv0 to uv3, normal and tangent. A vertex added without
+The channels are position, color, uv0 to uv3, normal and tangent. A vertex added without
 them gets `UIVertex.simpleVert`'s defaults: normal (0, 0, −1), tangent (1, 0, 0, −1).
 
 ### Image
@@ -206,12 +206,12 @@ them gets `UIVertex.simpleVert`'s defaults: normal (0, 0, −1), tangent (1, 0, 
 
 **Types:**
 - **Simple:** one quad, over the pixel-adjusted rect. With `preserveAspect`, it is fitted
-  inside the rect at the sprite's aspect, centred by the pivot. `useSpriteMesh` uses the
+  inside the rect at the sprite's aspect, centered by the pivot. `useSpriteMesh` uses the
   sprite's own mesh.
 - **Sliced:** nine quads, split by the sprite's border scaled by `pixelsPerUnit`. When the rect
   is smaller than the borders, the borders shrink proportionally. With `fillCenter` false
-  there is no centre quad. A sprite without a border draws as Simple.
-- **Tiled:** the centre repeats at the sprite's size divided by `pixelsPerUnit`. A sprite whose
+  there is no center quad. A sprite without a border draws as Simple.
+- **Tiled:** the center repeats at the sprite's size divided by `pixelsPerUnit`. A sprite whose
   texture wraps, without a border and not packed, uses one quad with repeating UVs; otherwise
   one quad per tile, clipped at the edges. Borders behave as in Sliced. The engine limits the
   quad count, which Unity documents as 65000 vertices.
@@ -327,7 +327,7 @@ Unity's manual describes.
 - **Across the axis:** each child gets its size clamped to the group's content size: its
   flexible size takes the rest. Its position follows the alignment.
 - **Positions:**
-  - The space left over goes to the alignment: left, centre or right along the axis,
+  - The space left over goes to the alignment: left, center or right along the axis,
     `(1 − alignment) × 0` and so on, as documented.
   - Children are placed at their pivot through `SetInsetAndSizeFromParentEdge`. Unity drives
     their rect transforms (`DrivenRectTransformTracker`).
@@ -350,13 +350,13 @@ preferred size, keeping the pivot.
 
 **`AspectRatioFitter`:** `aspectMode` and `aspectRatio`.
 
-| Mode | Behaviour |
+| Mode | Behavior |
 |---|---|
 | None | does nothing |
 | WidthControlsHeight | height = width / ratio |
 | HeightControlsWidth | width = height × ratio |
-| FitInParent | as large as fits in the parent at that ratio, anchors stretched, centred |
-| EnvelopeParent | as small as covers the parent at that ratio, anchors stretched, centred |
+| FitInParent | as large as fits in the parent at that ratio, anchors stretched, centered |
+| EnvelopeParent | as small as covers the parent at that ratio, anchors stretched, centered |
 
 It updates when its rect or its parent's rect changes, and in the update after it is enabled.
 
@@ -609,7 +609,7 @@ It updates when its rect or its parent's rect changes, and in the update after i
 - **Events:** `onValueChanged`.
 - **Visuals:** the handle's anchors span `size` at `value`.
 - **Input:** dragging the handle moves the value. A press on the track outside the handle
-  centres the handle on the press point at once, and the handle then follows the pointer while
+  centers the handle on the press point at once, and the handle then follows the pointer while
   the button is held; until it moves, the press point is re-applied at the end of each frame.
   The protected `ClickRepeat` overloads and `Update` are part of the surface ("Scrollbar
   presses on the track", measured, below).
@@ -646,14 +646,14 @@ It updates when its rect or its parent's rect changes, and in the update after i
 the `UIS scroll` lines, in the original player and in ours; a 200 × 100 viewport unless
 stated). This implementation already does all of this, on these measurements; keep it.
 - **Bounds.** Both are boxes in the viewport's local space (the viewport, or the scroll rect's
-  own rect when there is none), kept as a centre and extents, with min = centre − extents:
+  own rect when there is none), kept as a center and extents, with min = center − extents:
   - the view: the viewport's rect;
   - the content: the box around the content's four world corners
     (`RectTransform.GetWorldCorners`), each taken into the viewport's space with its
     `worldToLocalMatrix`. Scale and rotation count: content of 400 × 400 at scale 0.25 is
     100 × 100.
 - **Content smaller than the view on an axis** is grown to the view's size about its pivot:
-  the centre moves by −(view size − content size) × (pivot − 0.5) and the size becomes the
+  the center moves by −(view size − content size) × (pivot − 0.5) and the size becomes the
   view's. Content exactly the view's size is not changed.
 - **The normalized position on an axis** (0 at the left or bottom of the scrollable range, 1
   at the right or top):
@@ -739,7 +739,7 @@ screen opened with a scrollbar of size 0.94 to 0.98 in about half of our runs, 1
   overshoot stayed; after a slow frame that was 0.94, outside the dump's tolerance.
 - **The arithmetic.** The original's bounds are reproduced from its logged corners and
   `worldToLocalMatrix` when `MultiplyPoint3x4` rounds each component once (the sum of products
-  in double), and not when every multiply and add rounds. The bounds' own centre and extents
+  in double), and not when every multiply and add rounds. The bounds' own center and extents
   arithmetic does not change the result either way. Unity's `Matrix4x4` products all round that
   way (400 random cases of each, `mm-check.py`); that is the engine's `Matrix4x4`
   (ARCHITECTURE D25), which now follows it. This package needs nothing beyond mapping the
@@ -1022,26 +1022,26 @@ in sibling order. Components are listed in order. Every object that draws has a 
 right after its `RectTransform`, with `cullTransparentMesh` true.
 
 **Notation.** `rect` gives anchorMin–anchorMax, pivot, sizeDelta and anchoredPosition.
-- Images: material default, raycast target on, fill centre on, preserve aspect off,
-  pixels-per-unit multiplier 1, colour white unless given.
+- Images: material default, raycast target on, fill center on, preserve aspect off,
+  pixels-per-unit multiplier 1, color white unless given.
 - Texts: the built-in font `Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")`, size 14,
-  style Normal, colour (50, 50, 50, 255), rich text on, raycast target on, horizontal overflow
+  style Normal, color (50, 50, 50, 255), rich text on, raycast target on, horizontal overflow
   Wrap, vertical overflow Truncate, line spacing 1, best fit off, align by geometry off, unless
   given.
-- Selectables: transition ColorTint, with colours normal (255, 255, 255, 255), highlighted
+- Selectables: transition ColorTint, with colors normal (255, 255, 255, 255), highlighted
   (245, 245, 245, 255), pressed (200, 200, 200, 255), selected (245, 245, 245, 255), disabled
-  (200, 200, 200, 128), colour multiplier 1, fade 0.1 s, navigation Automatic.
+  (200, 200, 200, 128), color multiplier 1, fade 0.1 s, navigation Automatic.
 
 - **CreatePanel:** "Panel": rect (0,0)–(1,1), pivot (0.5,0.5), size (0,0), position (0,0).
-  Image: sprite `background`, Sliced, colour (255, 255, 255, 100).
-- **CreateButton:** "Button (Legacy)": rect centre anchors (0.5,0.5), size (160,30). Image:
+  Image: sprite `background`, Sliced, color (255, 255, 255, 100).
+- **CreateButton:** "Button (Legacy)": rect center anchors (0.5,0.5), size (160,30). Image:
   `standard`, Sliced. Button: target graphic its own Image.
   - "Text (Legacy)": stretched (0,0)–(1,1), size (0,0). Text "Button", aligned MiddleCenter.
-- **CreateText:** "Text (Legacy)": centre anchors, size (160,30). Text "New Text", UpperLeft.
-- **CreateImage:** "Image": centre anchors, size (100,100). Image: no sprite, Simple.
-- **CreateRawImage:** "RawImage": centre anchors, size (100,100). RawImage: no texture, white,
+- **CreateText:** "Text (Legacy)": center anchors, size (160,30). Text "New Text", UpperLeft.
+- **CreateImage:** "Image": center anchors, size (100,100). Image: no sprite, Simple.
+- **CreateRawImage:** "RawImage": center anchors, size (100,100). RawImage: no texture, white,
   uvRect (0,0,1,1).
-- **CreateSlider:** "Slider": centre anchors, size (160,20). It has no CanvasRenderer or Image.
+- **CreateSlider:** "Slider": center anchors, size (160,20). It has no CanvasRenderer or Image.
   Slider: direction LeftToRight, min 0, max 1, value 0, not whole numbers; fill rect "Fill";
   handle rect "Handle"; target graphic the handle's Image.
   - "Background": anchors (0,0.25)–(1,0.75), size (0,0). Image `background`, Sliced.
@@ -1049,30 +1049,30 @@ right after its `RectTransform`, with `cullTransparentMesh` true.
     - "Fill": anchors (0,0)–(0,1), size (10,0). Image `standard`, Sliced.
   - "Handle Slide Area": stretched (0,0)–(1,1), size (−20,0). No graphic.
     - "Handle": anchors (0,0)–(0,1), size (20,0). Image `knob`, Simple.
-- **CreateScrollbar:** "Scrollbar": centre anchors, size (160,20). Image `background`, Sliced.
+- **CreateScrollbar:** "Scrollbar": center anchors, size (160,20). Image `background`, Sliced.
   Scrollbar: direction LeftToRight, size 0.2, value 0, steps 0; handle rect "Handle"; target
   graphic the handle's Image.
   - "Sliding Area": stretched, size (−20,−20).
     - "Handle": anchors (0,0)–(0.2,1), size (20,20). Image `standard`, Sliced.
-- **CreateToggle:** "Toggle": centre anchors, size (160,20). No graphic. Toggle: on; graphic
+- **CreateToggle:** "Toggle": center anchors, size (160,20). No graphic. Toggle: on; graphic
   "Checkmark"; target graphic "Background"'s Image; no group; toggle transition Fade.
   - "Background": anchors (0,1)–(0,1), size (20,20), position (10,−10). Image `standard`,
     Sliced.
-    - "Checkmark": centre anchors, size (20,20). Image `checkmark`, Simple.
+    - "Checkmark": center anchors, size (20,20). Image `checkmark`, Simple.
   - "Label": stretched, size (−28,−3), position (9,−0.5). Text "Toggle", UpperLeft.
-- **CreateInputField:** "InputField (Legacy)": centre anchors, size (160,30). Image
+- **CreateInputField:** "InputField (Legacy)": center anchors, size (160,30). Image
   `inputField`, Sliced. InputField:
   - text component "Text (Legacy)", placeholder "Placeholder", text empty;
   - content type Standard, line type SingleLine, character limit 0;
-  - caret blink rate 0.85, caret width 1, selection colour (168, 206, 255, 192), not read-only;
+  - caret blink rate 0.85, caret width 1, selection color (168, 206, 255, 192), not read-only;
   - target graphic its own Image.
 
   Children:
   - "Placeholder": stretched, size (−20,−13), position (0,−0.5). Text "Enter text...", style
-    Italic, colour (50, 50, 50, 128), UpperLeft, **no font** (null).
+    Italic, color (50, 50, 50, 128), UpperLeft, **no font** (null).
   - "Text (Legacy)": same rect. Text empty, UpperLeft, rich text **off**, horizontal overflow
     **Overflow**.
-- **CreateDropdown:** "Dropdown (Legacy)": centre anchors, size (160,30). Image `standard`,
+- **CreateDropdown:** "Dropdown (Legacy)": center anchors, size (160,30). Image `standard`,
   Sliced. Dropdown:
   - template "Template", caption text "Label", item text "Item Label", no caption or item
     image;
@@ -1096,7 +1096,7 @@ right after its `RectTransform`, with `cullTransparentMesh` true.
       - "Content": anchors (0,1)–(1,1), pivot (0.5,1), size (0,28). No graphic.
         - "Item": anchors (0,0.5)–(1,0.5), size (0,20). No graphic. Toggle: on; graphic
           "Item Checkmark"; target "Item Background"'s Image; toggle transition Fade.
-          - "Item Background": stretched, size (0,0). Image, no sprite, Simple, colour
+          - "Item Background": stretched, size (0,0). Image, no sprite, Simple, color
             (245, 245, 245, 255).
           - "Item Checkmark": anchors (0,0.5)–(0,0.5), size (20,20), position (10,0). Image
             `checkmark`, Simple.
@@ -1106,8 +1106,8 @@ right after its `RectTransform`, with `cullTransparentMesh` true.
       Sliced. Scrollbar: BottomToTop, size 0.2, value 0, handle "Handle", target its Image.
       - "Sliding Area": stretched, size (−20,−20).
         - "Handle": anchors (0,0)–(1,0.2), size (20,20). Image `standard`, Sliced.
-- **CreateScrollView:** "Scroll View": centre anchors, size (200,200). Image `background`,
-  Sliced, colour (255, 255, 255, 100). ScrollRect:
+- **CreateScrollView:** "Scroll View": center anchors, size (200,200). Image `background`,
+  Sliced, color (255, 255, 255, 100). ScrollRect:
   - content "Content", viewport "Viewport";
   - horizontal and vertical, scrollbars "Scrollbar Horizontal" and "Scrollbar Vertical", both
     visibilities AutoHideAndExpandViewport, both spacings −3;
@@ -1127,7 +1127,7 @@ right after its `RectTransform`, with `cullTransparentMesh` true.
       - "Handle": anchors (0,0)–(1,0.2), size (20,20). Image `standard`, Sliced.
 
 Every rect not stated otherwise has pivot (0.5,0.5) and position (0,0). Where a size is stated,
-anchors not given are the centre (0.5,0.5).
+anchors not given are the center (0.5,0.5).
 
 ### Pointer move events (measured 2026-10-23)
 
@@ -1264,7 +1264,7 @@ height changes (a re-layout from elsewhere), and one more frame is watched.
      place of D's group, T1's change re-lays out nothing (the root search stops at D), and D
      stays moved.
 
-   Not putting B back: `SetVerticesDirty()`, a colour change, setting a `LayoutElement` value
+   Not putting B back: `SetVerticesDirty()`, a color change, setting a `LayoutElement` value
    or a group setting to the value it has, setting a text to the text it has, and
    `Canvas.ForceUpdateCanvases()` with nothing marked.
 4. **`OnRectTransformDimensionsChange` is sent once, from the change, and only for the rect's
@@ -1321,7 +1321,7 @@ CanvasSystem.cs`) sends `OnRectTransformDimensionsChange` again, after the updat
 | csf.cwh.ignB, B moved −200 | held, also after A's change | the same |
 | csf.none.Bcsf, drag (B set each frame, three frames) | −260 held, layout calls unchanged | back at 40 every frame, one layout call a frame |
 | any, drag without a fitter on B | the last value held | the same |
-| poke `SetVerticesDirty`, colour, same values, `ForceUpdateCanvases` | B stays moved | the same |
+| poke `SetVerticesDirty`, color, same values, `ForceUpdateCanvases` | B stays moved | the same |
 | poke `MarkLayoutForRebuild(B)`, `SetLayoutDirty`, sibling inactive, `SetAsLastSibling` | B put back that frame | the same, with one extra layout pass |
 | nested, D moved, T2 text changed | D put back | the same, with one extra layout pass |
 | solo rect, `anchoredPosition` set in `willRenderCanvases` | no message | 1 message after the update |
@@ -1343,7 +1343,7 @@ canvas is not pixel perfect. The front end's canvas (`FrontEndManager`) is.
 
 **Measured** with `PROBE_SCENARIO=childdims` (tools/UnityProbe, `ChildDimensions.cs`, lines
 `CD …`; `PROBE_CD_PART=extra` for the second set). A rect P (200 × 100) holds C (50 × 50,
-centre anchors), which holds GC; P also holds S (stretched). Each has a spy. One change to P
+center anchors), which holds GC; P also holds S (stretched). Each has a spy. One change to P
 per case, made in a coroutine, in `Canvas.willRenderCanvases` or during the layout rebuild (an
 `ICanvasElement` registered for it); on canvases at scale 1 and 0.86, pixel perfect or not;
 with P an `Image`, C a `RawImage` and GC a `TextMeshProUGUI`, or with no graphics. Then P as a
@@ -1363,7 +1363,7 @@ child of a `HorizontalLayoutGroup`, resized or moved by it; then a copy of the n
     P moves. A pivot change moves the children's rects but not P's transform: C and GC are
     told after the update, P only by the setter (rule 4).
   - A size change alone is not a move: P resized in place hears it from the setter only; C
-    (centre anchors) does not move and is told nothing. P resized and moved by its group
+    (center anchors) does not move and is told nothing. P resized and moved by its group
     hears both: the setter's message during the rebuild and one after the update.
   - Only GameObjects with a `CanvasRenderer`: an `Image`, a `RawImage`, a text, a
     `CanvasRenderer` alone, a disabled `Image`, one with alpha 0 and a culled one all count. A
@@ -1442,13 +1442,13 @@ reaches above it. Its sibling `Background` (an `Image`, 80.84 to 106.64) and tha
 match: what is culled lies under the clip anyway.
 
 **Measured** with `PROBE_SCENARIO=layoutcull` (lines `LC cull …`), at canvas scale 1 and 1.032.
-Each rect is 200 × 30, placed with its centre at the mask's bottom (or top) edge plus d, for d
+Each rect is 200 × 30, placed with its center at the mask's bottom (or top) edge plus d, for d
 from −70 to 70 in steps of 0.5 (and ±0.01, ±0.1, ±0.25). The mask is a `RectMask2D` of 600 ×
-200 at the canvas centre, also with a bottom padding of 10, a top padding of 10, or a softness
+200 at the canvas center, also with a bottom padding of 10, a top padding of 10, or a softness
 of 20. The kinds:
 - `Image`s at pivots (0, 0.5), (0.5, 0.5) and (0.5, 1);
 - `TextMeshProUGUI`s in NotoSans-Regular 14 pt, with extra padding and kerning: "Care
-  Packages" aligned left, top left, bottom left and centre, at pivots (0, 0.5), (0.5, 1) and
+  Packages" aligned left, top left, bottom left and center, at pivots (0, 0.5), (0.5, 1) and
   (0.5, 0); "", " " and "AAA"; and a 100-high rect, aligned left and top left.
 
 - **The clip rect** is the mask's rect in the root canvas's space, shrunk by `padding` (x left, y
@@ -1469,7 +1469,7 @@ of 20. The kinds:
   origin. So the box always includes the pivot point. An empty text, or one of white space
   alone, is a point at the pivot (4 vertices).
   - Measured for every text kind: the offset at which it is culled is the one where that box
-    stops overlapping, to the 0.5 step. "Care Packages" centred vertically has a box from
+    stops overlapping, to the 0.5 step. "Care Packages" centered vertically has a box from
     −12.29 to 8.71 about the pivot and is culled from d = −9 at the bottom edge, where its rect
     would be from d = −15. Aligned to the top of a 100-high rect, its glyphs run from 28.2 to
     49.2 above the pivot, but the box starts at 0. So it is culled at the top edge from d = 0,
@@ -1547,7 +1547,7 @@ keeps one icon per pipe segment on the world-space canvas and hides them by sett
 **Measured** with `PROBE_SCENARIO=cullalpha` (tools/UnityProbe, `CullAlpha.cs`, lines `CA …`), at
 the main menu. Each case is a 20 × 20 quad in an overlay canvas, drawn red with
 `Hidden/Internal-Colored` set to blend One Zero, so that it shows whatever its alpha. A black quad
-lies under the cases. Each case's centre pixel is read back, with its renderer's `absoluteDepth`
+lies under the cases. Each case's center pixel is read back, with its renderer's `absoluteDepth`
 and whether the canvas's `GraphicRaycaster` hits it.
 
 - **Close to zero is below 0.001.** A renderer with the flag on draws nothing when the alpha of
@@ -1556,7 +1556,7 @@ and whether the canvas's `GraphicRaycaster` hits it.
   drawn. Through `VertexHelper` (`Color32`) only an alpha of 0 is culled: 1/255 is drawn.
 - **Every vertex.** One vertex at alpha 255 (or at 1/255) among three at 0 keeps the quad drawn,
   whichever vertex it is.
-- **The vertex colours alone.** The renderer's own alpha (`SetAlpha`, `SetColor`) and the
+- **The vertex colors alone.** The renderer's own alpha (`SetAlpha`, `SetColor`) and the
   `CanvasGroup`s above it do not enter the test: a vertex alpha of 1/255 under `SetAlpha(0.1)`,
   0.25 or 0.5, or under a group alpha of 0.25, is drawn; so are opaque vertices under a renderer
   alpha of 1e-7, a group alpha of 1e-5, or nested groups of 0.03 × 0.03 or 0.1 × 0.01. A
@@ -1567,7 +1567,7 @@ and whether the canvas's `GraphicRaycaster` hits it.
   without a gap across culled and drawn cases, and a renumbering (a renderer added first)
   shifts the culled ones with the rest. Its graphic still takes raycasts.
 - **Changes show at the next frame.** The flag turned off or on alone (no rebuild, the mesh as it
-  was), a vertex colour raised or lowered through a graphic rebuild, `Graphic.color` set to
+  was), a vertex color raised or lowered through a graphic rebuild, `Graphic.color` set to
   clear, the renderer's alpha set to 0 or back to 1 and a group's alpha set to 0 or 1 each show
   in the next frame drawn.
 - **Masks.** A `Mask` whose `Image` is clear (vertex alpha 0) hides its child whether its renderer
@@ -1584,7 +1584,7 @@ and whether the canvas's `GraphicRaycaster` hits it.
   E2eDriver after the overlay's check box hid them. In Unity those icons are not drawn while
   hidden.
 
-**What ours does.** As above. The test runs on the geometry the renderer was given (its colours
+**What ours does.** As above. The test runs on the geometry the renderer was given (its colors
 as `SetMesh` copied them), answered once per geometry; the walk still visits a culled element
 for its depth and its placement (`hasMoved`), and nothing of it is collected, baked or batched.
 `ONI_VERIFY_CANVAS_CULL=1` tests every vertex again in each build and logs differences;
@@ -1600,14 +1600,14 @@ original logs nothing, and the canvas now reads that texture without the error.
 Found through the vanilla Consumables screen (`tests/e2e/consumables-scroll.yaml`). Its header
 row has a horizontal `Scrollbar` (`…/prefab_row_header/Border/HorizontalScrollbar`, 760 wide,
 `size` 0.4496, `value` 0) driving the header's `KScrollRect`. A click on the track right of the
-handle, at the track's centre, moved the value to 0.49994 in the original: the handle centred
+handle, at the track's center, moved the value to 0.49994 in the original: the handle centered
 on the click. Ours moved it by one `size`, to 0.4496, and kept stepping while the button was
 held. (The rows of that table did not follow the header in ours either; that is the layout
 re-send described under "Moved children of layout groups", not this.)
 
 **Measured** with `PROBE_SCENARIO=scrollbar` (tools/UnityProbe, `ScrollbarPress.cs`, lines `SB
 …`). Each case builds a fresh `Scrollbar` on an overlay canvas of scale 1: the track an `Image`
-of 400 × 20 (20 × 400 vertical) at the screen centre, a "Sliding Area" child stretched over it,
+of 400 × 20 (20 × 400 vertical) at the screen center, a "Sliding Area" child stretched over it,
 and a "Handle" child `Image` in that as `handleRect`. The case sets `direction`, `size`,
 `value` and `numberOfSteps`, waits two frames, then drives the game's `StandaloneInputModule`
 through `inputOverride`: a press at a fraction p of the track's length (0 at the left or bottom
@@ -1622,10 +1622,10 @@ LeftToRight and BottomToTop, q = 1 − p for RightToLeft and TopToBottom.
    offset at which it was grabbed: `size` 0.45, `value` 0, pressed at p = 0.1 and moved to
    p = 0.5 gives 0.72727 (the handle's start moved by 0.4 of the track; 0.4 / 0.55).
 2. **A press on the track outside the handle** sets, in the frame of the press, the value that
-   puts the handle's centre on the press point: `value` = clamp01((q − `size` / 2) / (1 −
+   puts the handle's center on the press point: `value` = clamp01((q − `size` / 2) / (1 −
    `size`)), then `numberOfSteps` rounding as for any value set. `onValueChanged` is invoked
    once, with that value (not when the value is unchanged).
-3. **While the button is held,** the handle follows the pointer as a drag from its centre: the
+3. **While the button is held,** the handle follows the pointer as a drag from its center: the
    value is again (q − `size` / 2) / (1 − `size`) for the pointer's current q, clamped, each
    frame the pointer moves. This holds below the event system's drag threshold (20 px):
    a move of 10 px gave the followed value. A pointer that stays still changes nothing: there
@@ -1774,7 +1774,7 @@ rules held for every case the probe logged:
 - On Windows "Arial" is installed, so the chain is not reached there. That was not measured
   (no Windows runs).
 - **Windows falls back to SimHei for Han** (measured 2026-11-29, issue #147, Windows original
-  on Direct3D 11, game language zh_klei). The Graphics options' colour mode dropdown is a
+  on Direct3D 11, game language zh_klei). The Graphics options' color mode dropdown is a
   uGUI `Dropdown` whose caption and items are legacy `Text` on Roboto-Regular, a font with
   data and no Han. Its "默认", "红色盲", "绿色盲" and "蓝色盲" are drawn at 12 px (14 at scale
   0.86) with an advance of 12 per character (`preferredWidth` of "默认" 27.906977 = 24 / 0.86).
@@ -1912,7 +1912,7 @@ are used:
 | Middle | Ry(yMax − (H − B) / 2) |
 | Lower | Ry(yMax − H + B) |
 
-- A centred line rounds the centre first. "Target type" (L 63) in W 100.0001, pivot 0: Rx(50.00005)
+- A centered line rounds the center first. "Target type" (L 63) in W 100.0001, pivot 0: Rx(50.00005)
   − 32 = 18, where (W − L) / 2 = 18.50005 would give 19. At W 101.0001 it starts at 19.
 - Without the 0.0001 the rule fails at exact halves. UpperLeft at pivot (1, 0) in w 100.5 starts
   at −101, where Rx(−100.5) would be −100. Upper at pivot (0.5, 0.5) in h 31 puts the top at
@@ -1922,14 +1922,14 @@ are used:
   W). The pivot places that box and the rules above then apply in it, so in a one-line text
   that does not wrap the anchor makes no difference at pivot (0, 1): every anchor starts at
   (0, 0). With pivot (0.5, 0.5) "Target type" at 13 px (L 63) starts at x −31 = Rx(−31.5) when
-  left or right aligned and at −32 = Rx(0) − 32 when centred; at 9 px (L 45, wrapping in
+  left or right aligned and at −32 = Rx(0) − 32 when centered; at 9 px (L 45, wrapping in
   201.3 × 0.86) UpperLeft starts at −87 = Rx(−86.55905). All 288 of the probe's updateBounds
   generations fit this (re-read from the log by the implementation, 2026-10-24).
   `rectExtents` reads (0, 0, that width, block height). With `updateBounds` false it reads
   (0, 0, W, H). The x and y of `rectExtents` are 0 in every case.
 - `generateOutOfBounds` made no difference in these one-line cases.
-- `Text` lays out with the second behaviour (aligned): rect size × canvas scale as the extents,
-  and the rect's pivot. On the 0.86 canvas a centred 232 × 17 rect gives:
+- `Text` lays out with the second behavior (aligned): rect size × canvas scale as the extents,
+  and the rect's pivot. On the 0.86 canvas a centered 232 × 17 rect gives:
   - MiddleLeft: start −100 (Rx(−99.76005));
   - MiddleCenter: −23 for "Target type" (L 45), −35 for "Geyser Converter" (69) and −83 for
     "Choose a target type and start conversion." (166).
@@ -1968,7 +1968,7 @@ the `raster`, `ci` and `fonts` parts throw `TypeLoadException`.
   integers).
 - Line metrics: ours uses unrounded heights (preferred height 10.349 at 9 px where the original
   has 10).
-- Alignment: ours does not round the line start. With `updateBounds` true, ours honours the
+- Alignment: ours does not round the line start. With `updateBounds` true, ours honors the
   anchor, and its `rectExtents` y is −height.
 - `fontSizeUsedForBestFit`: ours reports the point size (11 where the original reports 9).
 
@@ -1986,7 +1986,7 @@ glyphs with their top at the higher v; the original's at the lower. The probe al
 - **The first allocation of a font texture is no rebuild:** the fonts made with
   `CreateDynamicFontFromOSFont` raise no `Font.textureRebuilt` on their first glyphs.
 - **Installed fonts** (`GetPathsToOSFonts`, `GetOSInstalledFontNames`): the font in
-  `~/.local/share/fonts` here (Latin Modern Math) is not listed, and neither is the colour
+  `~/.local/share/fonts` here (Latin Modern Math) is not listed, and neither is the color
   bitmap face Noto Color Emoji (FreeType reports it not scalable), whose file is.
 
 #### Open questions
@@ -2049,7 +2049,7 @@ given.
    - "Steam Vent" (L 67): UpperCenter pivot (0, 1), w 100 → 16; pivot (1, 0), w 101 → −85.
 9. **updateBounds true:** any anchor in 201.3 × 30 at pivot (0, 1) → start (0, 0), and
    `rectExtents` (0, 0, 63, 15) for "Target type" at 13 px.
-10. **Text:** a `Text` of "Target type", 11 pt, MiddleCenter, in a centred 232 × 17 rect on a
+10. **Text:** a `Text` of "Target type", 11 pt, MiddleCenter, in a centered 232 × 17 rect on a
     canvas at scale 0.86 that is not pixel perfect → generator cursors start at −23,
     `preferredWidth` 52.32558 (45 / 0.86), and mesh x = generator x / 0.86.
 

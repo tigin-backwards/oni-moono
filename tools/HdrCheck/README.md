@@ -33,7 +33,7 @@ homes and the offline Steam double, as the other test runs.
    HDR on by itself.
 
 The captures and `summary.txt` land in `out/hdr-check/`. Each player's line has the monitor's
-colour space while it ran (HDR or SDR), its `present:` log line (Moono's), and in the summary the
+color space while it ran (HDR or SDR), its `present:` log line (Moono's), and in the summary the
 median luminance (the menu's background) and the mean of the brightest 0.5% of pixels (the white
 title and button text), in nits.
 
@@ -50,7 +50,7 @@ title and button text), in nits.
 ## The capture tool
 
 `dupcap.c` (built by `build.cmd` with the Visual Studio C++ build tools) captures one monitor
-through DXGI Desktop Duplication, no admin rights needed, and prints the monitor's colour space:
+through DXGI Desktop Duplication, no admin rights needed, and prints the monitor's color space:
 
     dupcap X Y sdr OUT.ppm                    8-bit, what an SDR monitor shows
     dupcap X Y fp16 OUT.pfm [RX RY RW RH]     FP16 scRGB (IDXGIOutput5::DuplicateOutput1);

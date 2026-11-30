@@ -11,7 +11,7 @@ from U59 (744825). No player ran: there is no Linux U60 build yet.
   `GlobalJobManager`) were not in the decompile read then. They were decompiled with ilspycmd from U59's
   Linux `Assembly-CSharp-firstpass.dll` and U60's Windows one and compared.
 - **IL:** each transpiler's anchors were checked in the IL of U60's Windows `Assembly-CSharp.dll`
-  (`ilspycmd -il`). That build's IL is unoptimised (`nop`s, comparisons stored to locals before
+  (`ilspycmd -il`). That build's IL is unoptimized (`nop`s, comparisons stored to locals before
   branching), unlike U59's Linux build. All four transpilers match both shapes.
 - **Build:** `dotnet build src/OniMoono.GameTweaks` and `src/OniMoono.Host` against
   `out/local-tools/win761015-game`: 0 errors.
@@ -27,7 +27,7 @@ when its anchors are missing.
 | Game member | How the tweak uses it | U60 change | Still valid |
 |---|---|---|---|
 | `ScenePartitioner.Remove(Handle)` | Prefix: records the handle with the nodes it marks dirty | Lines 207-243. Adds a `DevOnly.Assert` that it runs on the main thread, and clears `entry.callbackContext` and `entry.eventCallback` next to `entry.obj`. The node loop and dirty marking are unchanged. | Yes |
-| `ScenePartitioner.Sim1000ms` | Transpiler: the one `HybridListHashSet.Count` call after `ldfld ScenePartitionerNode::entries` becomes `Clean(entries, layer, y, x)`. The node is loaded by the instruction before the first `ldfld DirtyNode::layer`. | Source is unchanged (lines 245-260). The U60 IL has one `get_Count`, and `ldloc.1` comes before `ldfld DirtyNode::layer`. The unoptimised loop test (`clt; ceq; stloc; ldloc; brtrue`) still exits on the -1 that `Count - 1` gives when Clean returns 0. | Yes |
+| `ScenePartitioner.Sim1000ms` | Transpiler: the one `HybridListHashSet.Count` call after `ldfld ScenePartitionerNode::entries` becomes `Clean(entries, layer, y, x)`. The node is loaded by the instruction before the first `ldfld DirtyNode::layer`. | Source is unchanged (lines 245-260). The U60 IL has one `get_Count`, and `ldloc.1` comes before `ldfld DirtyNode::layer`. The unoptimized loop test (`clt; ceq; stloc; ldloc; brtrue`) still exits on the -1 that `Count - 1` gives when Clean returns 0. | Yes |
 | `ScenePartitioner.GetNodeExtents(ScenePartitionerEntry)` (private, by name) | Delegate, gives the removed entry's nodes | Unchanged (lines 111-114) | Yes |
 | `ScenePartitioner.DirtyNode` fields `layer`/`x`/`y`, `ScenePartitionerNode.entries` | Read by name | Unchanged (lines 7-21) | Yes |
 | `GameScenePartitioner.Free` / `Lookup`, `ScenePartitionerEntry.Release` | Assumes a handle is freed only after `Release` calls `ScenePartitioner.Remove` | Free (lines 366-376) still calls `Release` (`ScenePartitionerEntry` line 63, which calls `Remove`) before `scenePartitionerEntries.Free`. Lookup is unchanged (94-103). The `Add` overloads now take an `Action<object, object>` with a context, which does not matter here. | Yes |
@@ -66,7 +66,7 @@ endless fall.
 |---|---|---|---|
 | `GravityComponents.FixedUpdate` | Transpiler: the one `Grid.IsValidCellInWorld` call becomes `InWorld(...)`. Anchors are the first `GetPosition(Transform)` and `GetGroundOffset` calls (each followed by a local store) and the load before `ldfld mayLeaveWorld`. | Lines 44-150. The fake-floor test moved into the new `IsLandableFakeFloor` (Unity null check, same result), and `cell2` was renamed `cell`. The leave-the-world test (line 139) and its `continue` are unchanged. U60 IL: `GetPosition` then `stloc.s 4`, `GetGroundOffset` then `stloc.s 9`, `ldloc.3` before `ldfld mayLeaveWorld`, and one `IsValidCellInWorld`. | Yes |
 | `GravityComponent.onLanded` / `velocity` / `mayLeaveWorld` / `GetGroundOffset` | Read in `InWorld` | Unchanged | Yes |
-| `FallerComponents.OnLandedAction` (by name), `OnLanded` → `RemoveGravity` | The item landing that the tweak calls | Line 8 is unchanged. `RemoveGravity` (lines 123-140) was reorganised: the solid-change partitioner entry now uses a static `OnSolidChagedDispatcher` with the GameObject as context, rather than a per-call closure. Its effect is unchanged: gravity removed, and a below-cell listener only if that cell is valid, which it is not below the grid. The faller's cell-change handler moved from `CellChangeMonitor` to the KObject's `EventSystem`, and an object that no longer moves sends no events either way. | Yes |
+| `FallerComponents.OnLandedAction` (by name), `OnLanded` → `RemoveGravity` | The item landing that the tweak calls | Line 8 is unchanged. `RemoveGravity` (lines 123-140) was reorganized: the solid-change partitioner entry now uses a static `OnSolidChagedDispatcher` with the GameObject as context, rather than a per-call closure. Its effect is unchanged: gravity removed, and a below-cell listener only if that cell is valid, which it is not below the grid. The faller's cell-change handler moved from `CellChangeMonitor` to the KObject's `EventSystem`, and an object that no longer moves sends no events either way. | Yes |
 | `Grid.IsValidCellInWorld`, `IsValidCell`, `PosToCell(Vector2)` | Called | Decompiler restyling only (single return expressions). `PosToCell(KMonoBehaviour)` now uses `KObject.cachedCell`, but the tweak does not call it. | Yes |
 
 **Runtime check:** load Gluttony and look for `[engine] off-world-fallers: N objects landed below

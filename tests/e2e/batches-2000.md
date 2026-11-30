@@ -6,7 +6,7 @@ work in the original) as the load sweep `s2000` found them: `scripts/mod-sweep.p
 then 90 s of the 2minnow colony. Spec writers take a batch from [Batches](#batches) and follow
 [Batch workflow](README.md#batch-workflow).
 
-- **1343 of the 1344 new rows swept** (the one the catalog has not analysed is not installed).
+- **1343 of the 1344 new rows swept** (the one the catalog has not analyzed is not installed).
 - **1194 load in both players**: the batches below.
 - **1 fail in ours only**: engine bugs, to fix before those mods are played.
 - **116 fail to load in the original as well.**

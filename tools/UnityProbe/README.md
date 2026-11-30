@@ -2,7 +2,7 @@
 
 A mod for the original game, built against the local install's assemblies, that measures how
 Unity's player behaves where documentation is silent (lifecycle timing around `Destroy`,
-reactivation of objects awaiting destruction, `OnApplicationQuit` order). The engine's behaviour
+reactivation of objects awaiting destruction, `OnApplicationQuit` order). The engine's behavior
 in those areas follows its output; `tests/OniMoono.UnityEngine.Tests/LifecycleTests.cs` encodes
 the results.
 
@@ -320,7 +320,7 @@ that waits for the canvas (`ui_wait`, `cond: exists`).
 With `PROBE_SCENARIO=focusdelivery` only the focus probe runs (`FocusDelivery.cs`, lines `AF …`,
 from mod load): which MonoBehaviours `OnApplicationFocus` reaches. Move the X input focus away
 from the player's window and back (XSetInputFocus on the lane's display) while the main menu is
-up. Measured in U59: both players call it on enabled and disabled behaviours of active objects,
+up. Measured in U59: both players call it on enabled and disabled behaviors of active objects,
 and on an object with a timed Destroy pending, never on inactive objects.
 
 To run one of them in a player without the e2e runner's lanes, give it a scratch profile
@@ -463,7 +463,7 @@ the players' `ND` lines. ARCHITECTURE D62 records what it measured.
 With `PROBE_SCENARIO=jpg` only the image-encoder probe runs (`JpgEncode.cs`, lines `JPG …`, at
 mod load): `EncodeToJPG`, `EncodeToTGA` and `EncodeToPNG` of gradient textures in each
 uncompressed, HDR and block-compressed format, an unreadable one and JPEG qualities from -5 to
-1000, with each JPEG's frame header (components, sampling, first quantisation value). The files
+1000, with each JPEG's frame header (components, sampling, first quantization value). The files
 go to `jpg-mono` or `jpg-coreclr` in `PROBE_OUT`; `tools/UnityProbe/jpg-check.py ORIG OURS`
 decodes both players' files and prints each JPEG's error against the original's PNG and whether
 the TGAs and PNGs are equal. `ImageEncodeTests` encodes what it measured.
@@ -657,8 +657,8 @@ load): every public static property and field of `Color` and `Color32`, found by
 each player lists what it has), with the components' float bits; `GarbageCollector.isIncremental`;
 and a new `TextMesh`'s `alignment` and what reads back after each value is set. Compare the
 players with `tools/UnityProbe/sv-check.py diff ORIG OURS` (bits, not the "R" text), and print
-the engine's colour table from the original's log with `sv-check.py cs LOG`. Measured
-2026-10-23: 157 named colours, none on `Color32`; `isIncremental` False; alignment Left by
+the engine's color table from the original's log with `sv-check.py cs LOG`. Measured
+2026-10-23: 157 named colors, none on `Color32`; `isIncremental` False; alignment Left by
 default and any value read back as set. `ModApiTests` encodes them.
 
 With `PROBE_SCENARIO=delegatejson` only the delegate probe runs (`DelegateJson.cs`, lines `DJ …`,
@@ -761,10 +761,10 @@ alignment, its halves and the stored value. `textmeshpro.md` ("Alignment set bef
 first wakes") records what it measured.
 
 With `PROBE_SCENARIO=tooltip` only the tooltip probe runs (`Tooltip.cs`, lines `TT …`, 10 s
-into the main menu, about a minute and a half). One behaviour draws IMGUI controls with and
+into the main menu, about a minute and a half). One behavior draws IMGUI controls with and
 without `GUIContent` tooltips (GUI and GUILayout controls, a group, an area, scroll views) and
 opens three windows (`GUI.Window`, a `GUILayout.Window` laid out as Customize Duplicant traits'
-editor, one over another); a second behaviour only reads. The real mouse is moved over each
+editor, one over another); a second behavior only reads. The real mouse is moved over each
 control through XTest, and every OnGUI call and window function logs `GUI.tooltip` at its
 start, after each control and at its end, per event, with `tooltipRect`; Update, LateUpdate
 and the end of the frame read it too. Then the same with every call resetting the value first,
@@ -804,7 +804,7 @@ one to three lines, other font sizes, paddings and margins, sequences of entries
 areas with and without a style, scroll views and window content. `wsize` logs
 `GUILayout.Window`'s returned rect against the rect passed in, with options and content or size
 changing between frames. `order` logs every OnGUI call and window function per event, for two
-behaviours with windows added, dropped, brought to the front or back, focused and clicked
+behaviors with windows added, dropped, brought to the front or back, focused and clicked
 (through XTest, as the tooltip probe; the EventSystem is disabled meanwhile). `mm` changes the
 GUILayout calls of one event against the Layout before it (entries added, removed, regrouped;
 in OnGUI, scroll views and windows; during Repaint, MouseDown, MouseUp and `Used`, and through a
@@ -912,7 +912,7 @@ what it logs:
   `PROBE_SCENARIO` in the runner's environment), or with `SemanticsProbe.dll` in a copy of
   OniMcp's mod folder. `PROBE_VO_SCREEN=VitalsTableScreen` limits the bit-for-bit lines to that
   screen. Each update also logs the bounds the scroll rect compares with (`prev=`).
-- `updorder` (`UpdateOrder.cs`, `UO`): the order Update and LateUpdate reach behaviours of one
+- `updorder` (`UpdateOrder.cs`, `UO`): the order Update and LateUpdate reach behaviors of one
   execution order made at different times, KScreenManager and an object made in OnLoad among
   them.
 - `matmul` (`MatrixMath.cs`, `MM` and `MMS`, at mod load): Matrix4x4's products and inverse to

@@ -58,7 +58,7 @@ Frame time is the arm minus its nearest two baselines (negative is faster). "Sys
 | ReduceTileUpdates (off; default on) | 1 | -0.49 ms | Fast Track's threaded property-texture updater (-0.37 ms) is replaced by the game's own `PropertyTextures.LateUpdate` (+0.41 ms) | Either. The work just moves. |
 | InfoCardOpts (off; default on) | 1 | +0.19 ms | Fast Track's hover code -0.13 ms, the game's hover card +0.14 ms | Either. Even swap. The cursor rested over the colony, so the hover card showed in every launch. |
 | FastReachability (off; default on) | 1 | +0.16 ms | Fast Track's cell-change monitor -0.19 ms, the game's +0.21 ms | Either. Moono's instant-reachability doesn't take over (see "Stand-downs"). |
-| ConduitOpts (on; default off) | 2 | -0.34 ms | The conduit updates leave the main thread (`Game.LateUpdate` -0.58 ms in the profile); pipe visualisers +0.06 ms | Small gain, inside the noise. On is safe to try. |
+| ConduitOpts (on; default off) | 2 | -0.34 ms | The conduit updates leave the main thread (`Game.LateUpdate` -0.58 ms in the profile); pipe visualizers +0.06 ms | Small gain, inside the noise. On is safe to try. |
 | MinimalKCV (on; default off) | 1 | +2.01 ms | Object destruction +0.31 ms, Fast Track's code +0.30 ms; load +5.5 s | Keep off. One launch, and it fell in a noisy stretch, but every part of it pointed the same way. |
 
 ### Disable Sound

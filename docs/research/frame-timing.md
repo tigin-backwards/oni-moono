@@ -33,7 +33,7 @@ PresentMon needs administrator rights, so the present mode was not measured by i
 DeltaSmoother exclusions added: a frame over a second, or under a millisecond, keeps its wall
 clock. There is no variable-refresh guard. The prototypes below stay on local branches.
 
-## Unity's behaviour
+## Unity's behavior
 
 These come from Unity's blog post, posts by Unity staff, and measurement of the original. No
 Unity engine source was read.
@@ -94,7 +94,7 @@ probe below:
 - **Windowed:** its frame statistics updated only 46 times in 62 s (ours, in the same mode:
   435-495 times). The delta then sticks at one refresh, and a delta of over a second catches
   up now and then. The earlier finding of "40% speed with jumps of several seconds" was this
-  same behaviour.
+  same behavior.
 - **Vsync off:** the delta is the CPU clock.
 - **Which presentation the delta measures:** after a long displayed interval, the original's
   delta matched it at no single fixed lag. At lags of 0 to 7 frames it matched 33-62% of the
@@ -499,7 +499,7 @@ all: it reads inactive throughout.
 
 Raw data and scripts: `out/ft2/out/results/` (local), scripts on branch `frame-timing-probe`
 (`tools/PerfProbe/frametiming/`: ft-run.sh, ftan.py, table.py, lagcheck.py, events.py). The
-original's late-colony behaviour comes from the earlier runs in `out/frametime/out/ft-results/`.
+original's late-colony behavior comes from the earlier runs in `out/frametime/out/ft-results/`.
 
 ## Linux under WSLg (2026-11-05)
 
@@ -560,7 +560,7 @@ which a delta cannot fix. No tweak was built.
   so its panning on WSLg would say nothing about frame timing. The colony was not run in the
   original.
 
-**Modelled, per picture.** The table gives sd / share more than 10% off / share more than 25% off
+**Modeled, per picture.** The table gives sd / share more than 10% off / share more than 25% off
 the median. "Replayed" runs the pan filter (ftan.py's fit) on the run's wall clock, or on
 FramePacing's rounding replayed with the measured repaint period:
 
@@ -577,7 +577,7 @@ FramePacing's rounding replayed with the measured repaint period:
   from their displayed interval by more than half a repaint. In the model, rounding lowers the
   share more than 10% off, leaves the share more than 25% off level and raises the sd. That rests
   on display times the model assumes. Without a paced swap the rounded count matches the display
-  only by chance, and the RDP step is not modelled.
+  only by chance, and the RDP step is not modeled.
 
 **U60's Vulkan:** WSL has only lavapipe's Vulkan driver (no d3d12 one). U60 does not choose a
 software device unless `--renderer vulkan` is given, so on WSLg it renders with OpenGL, as above.

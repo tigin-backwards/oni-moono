@@ -40,7 +40,7 @@ nodes once their textures are read, narrowing FrameElement's fields (§1.2, §2.
 
 The order is by bytes on the saves that hurt. The path grids grow with the Duplicants (about
 24 MB each on c100's 636×404 map, 84 MB on soggy lab 2's 1192×768 one). The bundles are a
-fixed 1.1 GB on every save. Of the four, 2 and 3 cannot change behaviour at all. 1 cannot
+fixed 1.1 GB on every save. Of the four, 2 and 3 cannot change behavior at all. 1 cannot
 either, but it sits on the path prober's innermost calls, so it needs its speed checked.
 
 ## 1. Decompressed AssetBundles
@@ -416,9 +416,9 @@ an upper bound for it).
 `queryId` equals the grid's serial number and treats the rest as unvisited; the serial is a
 `ushort` that wraps every 65,535 probe ticks, and `ResetProberCells` on a wrap clears only the
 prober cells. After a wrap, a cell left by a probe 65,536 ticks ago with the same serial reads
-as visited (and its cost prunes the new probe's potentials there). That is the game's behaviour
+as visited (and its cost prunes the new probe's potentials there). That is the game's behavior
 and must be kept, so which grid object a probe gets, and everything that grid holds, is part of
-the behaviour: a design may not clear, drop, shrink or swap grids differently.
+the behavior: a design may not clear, drop, shrink or swap grids differently.
 
 That rules out:
 - **Sizing a grid to its navigator's world.** Probes cross worlds (teleporters, rocket
@@ -496,7 +496,7 @@ accesses, one reader of ours) but on the probe's hot path, so it needs the perf 
 construction, with one known mod user that keeps working. First a micro-benchmark of GetCell
 and SetCell over a dumped grid (as NavBench did for the links), then the probe-time and Windows
 frame-time checks above. If paging costs the probe noticeably, 2D tiles (16×16 cells touched
-2.9 % on soggy lab 2, 17 % on c100) hold about as much and keep a cell's vertical neighbours
+2.9 % on soggy lab 2, 17 % on c100) hold about as much and keep a cell's vertical neighbors
 in its page more often, at the price of a division to find the tile; the benchmark decides.
 
 ### 3.3 Built (2026-11-03): `paged-path-grids`
@@ -587,7 +587,7 @@ counted: the critters' grids are paged too).
 Minecraft's FerriteCore saves memory by sharing identical immutable objects. The same question
 here: how much of the heap is copies, and which copies could be shared exactly. Two heap dumps
 of a late-game colony (cycle 17,000; Linux, release, default tweaks, speed 3): after load and
-10 minutes later. A ClrMD analyser read the reachable objects only (48.9 M, 6.5 GiB at steady
+10 minutes later. A ClrMD analyzer read the reachable objects only (48.9 M, 6.5 GiB at steady
 play, 99% of them in gen2/LOH/POH). It computed retained sizes from a dominator tree, grouped
 strings by value and other objects by content in three rounds: arrays without references, then
 all objects with references to found duplicates mapped to one copy.

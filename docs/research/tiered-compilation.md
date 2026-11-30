@@ -7,7 +7,7 @@ load (`World.UpdateCellInfo`'s first big pass) is slower in ours than in the ori
 
 **Verdict: yes.** That frame runs tier-0 code. With the runtime's default 100 ms call-counting
 delay, which every new tier-0 compile extends, nothing tiers up during a load: the load frame and
-the load itself run unoptimised, PGO-instrumented code, while 1.2 s of tier-1 JIT happens on
+the load itself run unoptimized, PGO-instrumented code, while 1.2 s of tier-1 JIT happens on
 background threads during that frame. Each of the three knobs cut the frame by 2 to 5 times. They
 cut the load by 4 to 8 s, and steady frames did not get worse. `DOTNET_TC_CallCountingDelayMs=0`
 did best.
@@ -63,7 +63,7 @@ U57:
 ## Reading
 
 - **Delay 0.** Tier-up starts at the 30th call, not after a quiet 100 ms, so a load's hot code
-  is optimised before the first big pass. This arm had the shortest load frames, and the
+  is optimized before the first big pass. This arm had the shortest load frames, and the
   shortest load and menu times on U57. Steady frames were no worse. It compiles about twice as
   much in total (12 s against 6 to 7 s by the colony), all of it on background threads, with
   the main thread's share unchanged. On a machine with fewer cores that background work competes
@@ -71,12 +71,12 @@ U57:
   the slowest of all the arms (1,029 ms, 1.3 s of JIT); on U57 they fell between the two bases.
 - **PGO off.** Tier 0 is not instrumented, and hot code goes straight to tier 1, skipping the
   instrumented tier. Frame 2 is about halved, the load 3 to 5 s shorter, and the JIT total
-  shorter too. Tier-1 code has no profile data (no guarded devirtualisation, no hot/cold
+  shorter too. Tier-1 code has no profile data (no guarded devirtualization, no hot/cold
   layout). Its U57 steady frames were 3 to 10% slower than the bases; one sample.
-- **Tiering off.** Every method is compiled optimised once, on the thread that first calls it.
+- **Tiering off.** Every method is compiled optimized once, on the thread that first calls it.
   The main thread's JIT doubles (6.9 s by the colony), the menu and the load gain the least, and
   steady frames on U57 are the slowest. It is also the arm ARCHITECTURE warns about: mod
-  loaders' frames run optimised code compiled before the mods patched (§3.1, "Live frames",
+  loaders' frames run optimized code compiled before the mods patched (§3.1, "Live frames",
   #52), and calls before `ret` become tail calls (D41). Not a candidate.
 
 ## The repeat and the decision
@@ -158,7 +158,7 @@ Before the repeat; kept for the reasons. Delay 0 shipped (above).
 
 - `TieredPGO`: the runtimeconfig property `System.Runtime.TieredPGO`, which
   `OniMoono.runtimeconfig.json` already sets to `true`. Shipping it means setting that to
-  `false`. Exactness: it removes the profile-guarded devirtualisation that ARCHITECTURE describes
+  `false`. Exactness: it removes the profile-guarded devirtualization that ARCHITECTURE describes
   for late patches. It needs a quiet-machine fps comparison on a heavy colony first, as it may
   cost steady fps.
 - `TC_CallCountingDelayMs`: the runtime read the environment variable here. Whether it also maps to
@@ -166,7 +166,7 @@ Before the repeat; kept for the reasons. Delay 0 shipped (above).
   before `hostfxr_initialize_for_dotnet_command_line` (`src/OniMoono.NativeHost/host.c`; the Linux
   launcher likewise), unless the user has set it. Exactness: more methods reach tier 1, which
   inlines and makes tail calls, earlier, including while mods load. So a late patch takes D42's
-  copy path more often, and the mod-loader frames of "Live frames" may hit optimised code. Before
+  copy path more often, and the mod-loader frames of "Live frames" may hit optimized code. Before
   shipping, run the `--check-types`, `late-patch`, `issue-52-*` and mod specs. A middle value
   (10 to 30 ms) might keep most of the gain with less background JIT (not tried).
 - Each arm here is one launch. Repeat pairs for whichever arm goes ahead, and run a Windows fps

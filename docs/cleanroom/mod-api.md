@@ -18,9 +18,9 @@ Unity member, so `scripts/apisurface.sh` (`ApiCheck --surface`) also lists:
 
 The rest of the mod-referenced list was implemented from measurement in the original player
 (`tools/UnityProbe`, `PROBE_SCENARIO=statics`): `GarbageCollector.isIncremental`, `TextAlignment`
-and `TextMesh.alignment`. So were `Color`'s 157 named colours, which a reported build of
+and `TextMesh.alignment`. So were `Color`'s 157 named colors, which a reported build of
 SkillsInfoScreen calls (`Color.darkGreen`), though no Workshop build in `out/ws` does. What is
-left needs behaviour that a few values cannot pin down.
+left needs behavior that a few values cannot pin down.
 
 ## 1. `GUI.tooltip` (IMGUI)
 
@@ -107,7 +107,7 @@ The engine has `NativeArray<T>` already (`Core/Collections.cs`), without this co
 
 ## Not specified here
 
-- **`Color`'s named colours** and the other values above: measured in the original player and
+- **`Color`'s named colors** and the other values above: measured in the original player and
   implemented.
 - **Members only stale mod builds reference.** They are not in the shipped assemblies, so they
   are not this Unity's API: old TextMeshPro's `TMP_FontAsset.fontInfo`, `characterDictionary`,

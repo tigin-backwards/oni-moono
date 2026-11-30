@@ -69,7 +69,7 @@ By owner: the measurement 2.2 KB a frame, the game 2.1, the engine 1.6, tweaks 1
 hand out 0.4 of it (the GL thread's key strings, the probe thread's batches).
 
 **The original**, same colony and HUD: 3.18 KB a frame (108 KB a second). By section: `(other)`
-1.86 (everything outside the probe's sections: Unity's behaviours, as `SuitMarker.Update`,
+1.86 (everything outside the probe's sections: Unity's behaviors, as `SuitMarker.Update`,
 `WorldInventory.Update`, the hover card and the bloom effect), `Game.UnsafeSim200ms` 0.29,
 `PinnedResourcesPanel` 0.27, `BrainScheduler.RenderEveryTick` 0.22, `Global.Update` 0.18,
 `GlobalChoreProvider` 0.12, and 0.05–0.06 each for four more. Moono's game-code part, 2.1 KB in

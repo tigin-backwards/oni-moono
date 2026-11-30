@@ -145,7 +145,7 @@ How to read this table:
 - "Lost under Moono on Windows" means the Windows bundle's shader has no GLCore or Vulkan programs and the
   mod draws with it. Our devices then skip the draw: `RecordPass` returns null with no program, and Vulkan
   logs `is not drawn (no Vulkan programs)`, `VkPrograms.cs:102`.
-- "Neutralised" means the mod replaces the bundle's shader or material with a game shader before anything
+- "Neutralized" means the mod replaces the bundle's shader or material with a game shader before anything
   draws.
 
 ### 2a. Visible loss under Moono on Windows today, which D3D11 would fix
@@ -162,7 +162,7 @@ How to read this table:
 | 3135364297 | Japanese Font Patch | `assets/win/fonts.bundle` (platform 1 → mac, 2 → win, else linux) | TMP ×2 (Unity 2018.3, an old table format). No shader swap in the code, so the bundle shader is used. The swap only happens under a Japanese translation (MOD_COMPATIBILITY row 638). Lost on Windows (inferred). A D3D11 device would also need the 2018 table reader (`programs.md` §5). |
 | 3637202410 | MAGNET!!! (the 38th shader mod) | `assets/windows/magnet` | Windows bundle has 4 + 18: works on Vulkan; under OpenGL on Windows the effect is off by design (`isSupported`). D3D11 would bring it back for OpenGL fallbacks. |
 
-### 2b. Neutralised: the bundle's D3D11-only shaders are loaded but never drawn
+### 2b. Neutralized: the bundle's D3D11-only shaders are loaded but never drawn
 
 These all load the Windows bundle (the shared helper with `platformSpecific: true`, unless noted). Their
 D3D11-only shaders are TextMeshPro's or particle shaders that the mod replaces before drawing.

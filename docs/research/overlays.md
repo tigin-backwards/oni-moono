@@ -17,7 +17,7 @@ changes for overlays, and the `fast-overlays` game tweak.
 - **Times:** the engine's phase times (main thread: every phase but the wait in `present`),
   its GL-thread busy time, its per-script times, and PerfProbe's stopwatch (`walltime.txt`,
   extended with a target list of its own: the modes' updates, `SimDebugView`, `Infrared`, the
-  conduit flow visualizers, the controller colour setters, `CircuitManager`…).
+  conduit flow visualizers, the controller color setters, `CircuitManager`…).
 - **Profiles:** `perf` (cpu-clock, 499 Hz, call graphs, JIT perf maps) of one overlay held.
 - **Timing runs** hold the machine-wide perf lock exclusively, once no game runs on Windows and
   the machine is quiet. Holds still vary by about ±1 ms of main-thread time run to run.
@@ -37,7 +37,7 @@ U57), and every millisecond of it shows. "Most of it" names the stopwatch's larg
 | None | 16.7 | 10.6 | 16.5 | |
 | Oxygen | 15.5 | 10.1 (−0.5) | 15.3 | |
 | Power | 15.6 | 13.2 (+2.6) | 15.4 | `Power.Update` 1.28 (`GetWattsNeededWhenActive` 0.52 of it), UI input +0.78 |
-| Temperature | 23.6 | 23.3 (+12.7) | 17.6 | `Infrared.Update` 10.44 (the controllers' colour setter 1.38 of it), UI input +0.93 |
+| Temperature | 23.6 | 23.3 (+12.7) | 17.6 | `Infrared.Update` 10.44 (the controllers' color setter 1.38 of it), UI input +0.93 |
 | Temperature, heat flow | 17.3 | 14.2 (+3.6) | 16.9 | UI input +1.07 |
 | Temperature, state change | 16.4 | 12.5 (+1.9) | 16.3 | UI input +0.74 |
 | Materials | 16.9 | 13.9 (+3.3) | 16.5 | `TileMode.Update` 4.05 |
@@ -63,7 +63,7 @@ U57), and every millisecond of it shows. "Most of it" names the stopwatch's larg
 | None | 15.8 | 9.0 | 15.5 | |
 | Oxygen | 15.0 | 8.4 (−0.6) | 15.0 | |
 | Power | 15.2 | 11.1 (+2.1) | 15.2 | `Power.Update` 1.47 (`GetWattsNeededWhenActive` 0.58 of it) |
-| Temperature | 21.5 | 18.6 (+9.6) | 20.9 | `Infrared.Update` 6.53 (colour setter 1.68 of it), UI input +0.58 |
+| Temperature | 21.5 | 18.6 (+9.6) | 20.9 | `Infrared.Update` 6.53 (color setter 1.68 of it), UI input +0.58 |
 | Temperature, heat flow | 19.7 | 11.4 (+2.4) | 19.4 | GL thread +3.9 |
 | Temperature, state change | 19.8 | 11.6 (+2.6) | 19.8 | GL thread +4.3 |
 | Materials | 19.3 | 15.8 (+6.8) | 18.9 | `TileMode.Update` 4.79 |
@@ -83,19 +83,19 @@ U57), and every millisecond of it shows. "Most of it" names the stopwatch's larg
 | Thermal conductivity | 14.4 | 8.4 (−0.6) | 14.2 | |
 
 The overlays drawn from the simulation's cells (oxygen, light, rooms, radiation, thermal
-conductivity, and the cell colours of every other one) cost almost nothing on the main thread:
-`SimDebugView` colours the cells in view on the game's job threads and uploads its texture, about
+conductivity, and the cell colors of every other one) cost almost nothing on the main thread:
+`SimDebugView` colors the cells in view on the game's job threads and uploads its texture, about
 0.1–0.2 ms in all. The cost is in the overlays that visit objects:
 
 - **Temperature:** `Infrared.Update` triggers an event on `Game` that reaches every object with a
   temperature visualizer, in every world (U57: about 91,000 a frame, two thirds of them
   buildings), and each reads its transform to see whether it is in view. That walk, a cache miss
-  or more per object, is most of it; colouring the 4,600 in view is the rest.
+  or more per object, is most of it; coloring the 4,600 in view is the rest.
 - **Materials and decor:** every frame the mode drops targets that left the view, gathers the
   objects in view from a partition (materials: the scene partitioner's pickupables and buildings,
   each asked for its `PrimaryElement` and its element tested against every filter) and
   highlights each target (U57: 3,366 and 2,575): positions, components, a condition, the
-  controller's layer and highlight colour.
+  controller's layer and highlight color.
 - **Power:** for each of the 378 power buildings in view, `CircuitManager.GetWattsNeededWhenActive`
   walks the circuits reachable through transformers, allocating five collections, and sums every
   consumer on them: the same answer for every building of a circuit.
@@ -114,7 +114,7 @@ Decompiled from its DLL (`out/local-tools/moddecomp/3823893994`). For overlays:
 | Change | What it does | Same result? |
 |---|---|---|
 | `OverlayThrottle` | Skips the `Update` of the materials, decor, power and pipe overlays unless 0.25 s have passed, the view has moved or the hovered object changed; while skipped, re-pulses the tints of a hovered network from tints captured at the last update | no: everything the update shows (new targets, tints, labels, circuit loads) can be 0.25 s old, and the pulse reuses captured tints |
-| `TemperatureOverlay` | Takes the temperature visualizers off the game's event, keeps buildings in 16×16-cell chunks and the rest in a list; each frame colours a quarter of the chunks in view and a quarter of the rest, and only objects whose temperature moved by 0.05 K or more | no: colours up to four frames late, changes under 0.05 K not shown, and the order controllers are coloured in (which orders their updates) differs |
+| `TemperatureOverlay` | Takes the temperature visualizers off the game's event, keeps buildings in 16×16-cell chunks and the rest in a list; each frame colors a quarter of the chunks in view and a quarter of the rest, and only objects whose temperature moved by 0.05 K or more | no: colors up to four frames late, changes under 0.05 K not shown, and the order controllers are colored in (which orders their updates) differs |
 | `PowerCircuits` | Caches `CircuitManager.GetWattsNeededWhenActive` per circuit for the frame, cleared by `CircuitManager.Refresh` | almost: a circuit's consumers can change between two calls in a frame, and it applies to every caller, not only the overlay |
 
 Its other changes are not about overlays: batched animation updates and a cached UI hover
@@ -130,7 +130,7 @@ Exact by construction, each part with a verify mode (`ONI_TWEAK_VERIFY=1`):
   that is not a rocket module) and passes such a place over without touching the object when it
   is out of view; any other object reads its position through its kept transform, as the game
   does. A place held by another visualizer (one was added or removed) is read again. Objects in
-  view are coloured by the game's own code. Verify: every kept position and transform against
+  view are colored by the game's own code. Verify: every kept position and transform against
   the object's own.
 - **Power:** within one `Power.Update`, the first answer for a circuit is kept for its other
   buildings (nothing changes a circuit during the update). Verify: every kept answer is
@@ -176,11 +176,11 @@ stage now opens every overlay in turn and requires these reports.
 ## What's left
 
 - **Temperature:** the 30,000 objects a frame on U57 that can move (debris, stored items,
-  critters) still read their transforms, and every visualizer still receives the event; colouring
+  critters) still read their transforms, and every visualizer still receives the event; coloring
   the ones in view stays the game's. Making the event reach only visualizers in view would mean
   reimplementing the game's event dispatch for it.
 - **Materials and decor:** the gather (the scene partitioner's walk, a component lookup per
-  object) and the controllers' layer and colour setters remain; most of it is a cache miss per
+  object) and the controllers' layer and color setters remain; most of it is a cache miss per
   object.
 - **Pipes and conveyor rails:** the component lookups each frame (`IBridgedNetworkItem`, an
   interface, twice per target) could be kept like the targets' controllers; about half of

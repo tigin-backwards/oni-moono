@@ -25,7 +25,7 @@ the main thread with the simulation, so a scroll is as smooth as the main thread
 - **Recommended plan.**
   - Make the sim-step frame's batch cheaper with exact tweaks of the usual kind: conduits,
     conveyor rails, plant absorbers, power.
-  - Leave sim pacing alone. Smoothing the game's delta was modelled at no gain: the
+  - Leave sim pacing alone. Smoothing the game's delta was modeled at no gain: the
     sub-ticks are not the spike.
   - Don't build UI-only frames. They cannot be made invisible to game code, and they
     would not shorten the heavy frame.
@@ -246,11 +246,11 @@ one also gets more sub-ticks: 2.75 against 1.65 on average, +2.3 ms).
 
 ## Options
 
-| Option | What | Expected effect, measured or modelled | Exact? | Risk | Verdict |
+| Option | What | Expected effect, measured or modeled | Exact? | Risk | Verdict |
 |---|---|---|---|---|---|
 | (a) Spread the game's batches | Move the StepTheSim systems or render 1000 ms updaters onto other frames | The step batch is 85% of spike time | **No**: moves game updates relative to the sub-ticks and per-frame code | High | Not done |
 | (a') Cheaper step batch | Exact tweaks of conduits, conveyor rails, plant absorbers, power | Each ms off StepTheSim's 4.7 ms comes off the spike | Yes, by construction and verify modes, as other tweaks | Per tweak | **Recommended** |
-| (b) Sim pacing | Smooth the delta the game sees, carrying the rest | Modelled: sd 3.86 → 3.72 ms, p99 20.4 → 19.9 ms, spikes 6.2% → 5.6% (Windows, late-game) | No: a different delta sequence; game time stays exact over time | Low | Rejected: no gain |
+| (b) Sim pacing | Smooth the delta the game sees, carrying the rest | Modeled: sd 3.86 → 3.72 ms, p99 20.4 → 19.9 ms, spikes 6.2% → 5.6% (Windows, late-game) | No: a different delta sequence; game time stays exact over time | Low | Rejected: no gain |
 | (c) UI-only frames | A frame of input, UI and drawing without game updates | Would not shorten the heavy frame | No: see below | High | Rejected |
 | (d) GC tuning | Gen0 budget cap, Satori | 1–7% of spike time | Yes | Medium to high | Leave: both tried, no gain |
 | (e) Present pacing | The vsync wait's rule, queue depth | With vsync about 1–2% of refreshes repeat; depth 1, 2 and 3 alike | Yes (no game-visible change) | Low | Measured: queue depth 1–3 within the runs' spread; no change |
@@ -291,7 +291,7 @@ Unity's engine adds nothing to this.
 A per-frame sim budget, carrying the rest over, can only be built by handing the game a
 smoothed `Time.deltaTime` (and `Time.time`). Every script then sees one consistent delta, and
 game time adds up to the same total. But it is a different delta sequence from the one the
-frames had, and the step lands on other frames relative to per-frame code. It was modelled
+frames had, and the step lands on other frames relative to per-frame code. It was modeled
 before building it (`sim.py`: the game's sub-tick loop replayed against the fitted frame cost
 and the measured residuals, with an EWMA of the delta and a carry spread over the next frames):
 

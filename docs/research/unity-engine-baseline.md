@@ -7,7 +7,7 @@ is good.
 
 Clean-room rule: what this page says about Unity comes from profiling the shipped player and from
 public documentation. `UnityPlayer.so` is stripped, so its functions appear as addresses; they are
-labelled by what was measured under them (which script callbacks they call), never by reading
+labeled by what was measured under them (which script callbacks they call), never by reading
 Unity's code.
 
 ## The short version

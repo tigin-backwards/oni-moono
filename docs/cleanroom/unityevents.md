@@ -40,7 +40,7 @@ invokes events of its own.
   `ISerializationCallbackReceiver.OnAfterDeserialize` on objects that implement it, and the
   cloner (`Instantiate`) does the same.
 
-## Behaviour
+## Behavior
 
 ### Listeners
 

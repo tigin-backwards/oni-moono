@@ -85,7 +85,7 @@ place to skip work.
 Columns as in the U57 inventory. Safety classes:
 - **A:** the same results by construction;
 - **B:** the same results, different timing or order of work;
-- **C:** changes behaviour.
+- **C:** changes behavior.
 
 ### Simulation sub-ticks (13.0 ms)
 

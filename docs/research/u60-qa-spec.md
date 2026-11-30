@@ -29,7 +29,7 @@ Nothing here has been run. Status of the port itself: [u60-inventory.md](u60-inv
   below (AsyncGPUReadback, `ImageConversion.EncodeArrayToPNG`, `TMP_Text.SetCharArray`,
   `Resources.UnloadAsset`, `Time.unscaledTimeAsDouble`, `File.Replace`, culture `CompareInfo`,
   `Int32.TryFormat`, Steam `UGCDownloadToLocation`). All exist in our engine and Steamworks.NET
-  port today; what is untested is the behaviour.
+  port today; what is untested is the behavior.
 - **Managed DLLs.** No assembly was added or removed (the beta adds `.pdb` files only). Against
   the U59 beta (same compiler settings) the DLLs whose bytes changed are the game's two, VYaml
   (1.2 → 1.4), the Unity packages and modules, FMODUnity, ImGui.NET, LibNoiseDotNet and
@@ -77,7 +77,7 @@ One row per item. G and V items are rows of their sections, not headings.
 | [R5](#r5-render-targets-of-the-world-camera) | Render targets of the world camera | medium | qa dogfood, perf; e2e |
 | [R6](#r6-world-visual-fixes) | World visual fixes | medium | e2e |
 | [R7](#r7-new-and-changed-animations-and-sprites) | New and changed animations and sprites | medium | e2e |
-| [R8](#r8-temperature-overlay-icons-and-colour-modes) | Temperature overlay icons and colour modes | medium | e2e |
+| [R8](#r8-temperature-overlay-icons-and-color-modes) | Temperature overlay icons and color modes | medium | e2e |
 | [R9](#r9-codex-videos) | Codex videos | medium | e2e |
 | [I1](#i1-mouse-buttons-3-to-6-as-bindings) | Mouse buttons 3 to 6 as bindings | high | e2e, new tooling; manual on Windows |
 | [I2](#i2-mouse-wheel-on-sliders) | Mouse wheel on sliders | high | e2e |
@@ -353,7 +353,7 @@ signatures). Window resize stays with the qa `resize` scenario.
 | | U59 | U60 |
 |---|---|---|
 | Copies on resize | new copies on every resize | reused when size, format and depth match |
-| Freeing | never freed | the third target and its copy destroyed when the coloured overlay buffer is off; all destroyed with the camera |
+| Freeing | never freed | the third target and its copy destroyed when the colored overlay buffer is off; all destroyed with the camera |
 
 **Where:**
 - `761015:raw/Assembly-CSharp/MultipleRenderTargetProxy.cs:39-120`
@@ -361,14 +361,14 @@ signatures). Window resize stays with the qa `resize` scenario.
   `744825:raw/Assembly-CSharp/MultipleRenderTargetProxy.cs:57`
 
 **Engine surface:**
-- `Camera.SetTargetBuffers` with two, then three colour buffers
+- `Camera.SetTargetBuffers` with two, then three color buffers
 - render texture destruction while bound
 - resize
 
 **Test:**
 - Setup: the `resize` and `overlays` QA scenarios as they are, plus an e2e.
 - Steps (the e2e):
-  1. Toggle an overlay using the coloured buffer on and off ten times.
+  1. Toggle an overlay using the colored buffer on and off ten times.
   2. Resize.
   3. Load a second save.
 - Pass:
@@ -470,10 +470,10 @@ the new buildings' and Merpip's anims.
 
 **Harness:** e2e (new spec, several shots per run).
 
-### R8 Temperature overlay icons and colour modes
+### R8 Temperature overlay icons and color modes
 
 **Status:** passes (16526a74, Linux OpenGL; Windows Vulkan: passes, 6f335576, the shot 0.1 % apart,
-the legend dump equal), Tritanopia only: `tests/e2e/u60/r8-colour-mode.yaml` picks the fourth colour
+the legend dump equal), Tritanopia only: `tests/e2e/u60/r8-colour-mode.yaml` picks the fourth color
 set through `ColorModeID_v2`, as the Graphics options do on start. The four sets' names and the
 picked set's temperature thresholds equal the original's. So do the Temperature overlay's legend
 ("Absolute Zero" among its entries) and its world shot. Not run: the Options dropdown, the other
@@ -490,7 +490,7 @@ modes and the geyser and Aquatuner heat icons.
 **What changed:**
 - The heat icons, in the configs below.
 - `GraphicsOptionsScreen.GetColorModeIdFromPrefs`, `ToLegacyColorModeId`, `ColorModeKeyV2`. The
-  colour set count comes from `GlobalAssets.colorSetOptions`, an asset.
+  color set count comes from `GlobalAssets.colorSetOptions`, an asset.
 - `SimDebugView.PrepareDiseaseColours`, `get_TemperatureColors`.
 - "Tritanopia" itself was already in U59.
 
@@ -504,12 +504,12 @@ modes and the geyser and Aquatuner heat icons.
 **Engine surface:**
 - overlay icon sprites
 - KPlayerPrefs
-- the colour-set asset read by our serializer
+- the color-set asset read by our serializer
 
 **Test:**
 - Setup: `decrew`.
 - Steps:
-  1. Options > Graphics: `ui_dump` the colour mode dropdown (its entries).
+  1. Options > Graphics: `ui_dump` the color mode dropdown (its entries).
   2. Pick each mode, F3, `world_shot` over a geyser and an Aquatuner.
   3. Check that `KPlayerPrefs` keys `ColorModeKeyV2` and the legacy one hold the same values as
      the original's.
@@ -881,7 +881,7 @@ Measured with UnityProbe `u60` in both players (`tests/e2e/u60-bcl-probe.yaml`, 
 `OnPreRenderText`, one `TEXT_CHANGED_EVENT`, one layout pass); only the `text` property skips
 them. Ours skipped all of them; now every `TS` line is the original's
 (docs/cleanroom/textmeshpro.md, "The same text set again"). `LocText.SetContent` exposed a
-second difference: an Awake that throws leaves its behaviour disabled in Unity (lines `U60 AW`,
+second difference: an Awake that throws leaves its behavior disabled in Unity (lines `U60 AW`,
 fixed in 084f9dd6). `Int32`/`Int64.TryFormat` match (L2). Step 3: in place of the dogfood
 under other locales, the probe ran under `LANG=de_DE.UTF-8` and `ru_RU.UTF-8`: in both players
 the game's threads (main, new, pool) format in the invariant culture and only the UI culture
@@ -1214,7 +1214,7 @@ its bobbing asteroid and the caret masked) equal the original's.
 - `761015:raw/Assembly-CSharp/KMod.Manager.cs:954` (the restart dialog)
 
 **Engine surface:**
-- sprite sampling at the logos' edges (the white lines were a texture-border artefact)
+- sprite sampling at the logos' edges (the white lines were a texture-border artifact)
 - TMP truncation
 
 **Test:**
@@ -2068,9 +2068,9 @@ Each item is game code with no new engine surface. One spec per item, functional
 | G2 | Study, Workshop, Cooking ("Cuisine" in the notes), Forge Tools; the Support subcategory | `Database.SupportBuildingBoosts.cs:3-16` (new), `SupportBuilding` (42), `SupportBuildingReceptor` (22), `SupportBuildingBoost_*`, `STRINGS.BUILDINGS.cs:42-44` | recipe time with and without a tool in range; Study Tools stacking |
 | G3 | Space Racer, Trampoline, Sandpit; recreation durations; recreation preference | `AstronautTrainingCenterConfig.cs` (761015:17-27; 744825:19 `Deprecated`), `TrampolineConfig.cs` (new), `SandboxBuildingConfig.cs` (new), `SodaFountainWorkable.cs:30`, `HotTubWorkable.cs:24`, `RecreationWorkable` (13) | effect durations and which building a Duplicant picks |
 | G4 | Merpip, Pips eating Caviar, Snow Globe keepsake, Merpip and other Better Together rewards, Tublia care package | `SquirrelAquaticConfig.cs` (new, 15-69), `BaseSquirrelConfig.cs:99-114`, `MinnowImperativePOIStates` (10) | diet and excretion; reward spawns |
-| G5 | Smart Storage Bin no power and sliders; Copy Settings on suit docks; Oxylite 3×3; Window Tile and Wicker Door decor; fridge cooling only; drywall and Tempshift Plate behind tiles; Bottle Drainer; Lead Suit from any Glassy; insulated rocket storage; Party Line Phone light; Breathing Station charges (tank 25 → 30 kg); Coquina → Pearl; Deep Fryer without a Kitchen (requirement removed, not only the status) | `StorageLockerSmart.cs:80-82`, `SuitLockerConfig.cs:40`, `OxyliteRefineryConfig.cs:26-29`, `GlassTileConfig.cs:14`, `WoodenDoorConfig.cs:15`, `RefrigeratorController.cs:13-39`, `ExteriorWallConfig.cs:12`, `ThermalBlockConfig.cs:19`, `BottleEmptierConduitLiquidConfig.cs:38`, `SuitFabricatorConfig.cs:122,148`, `RocketInteriorLiquidInputConfig.cs:49`, `TelephoneCallerWorkable.cs:29`, `UnderwaterBreathingStationConfig.cs:10-12`, `Deepfryer` | building defs and behaviour values |
+| G5 | Smart Storage Bin no power and sliders; Copy Settings on suit docks; Oxylite 3×3; Window Tile and Wicker Door decor; fridge cooling only; drywall and Tempshift Plate behind tiles; Bottle Drainer; Lead Suit from any Glassy; insulated rocket storage; Party Line Phone light; Breathing Station charges (tank 25 → 30 kg); Coquina → Pearl; Deep Fryer without a Kitchen (requirement removed, not only the status) | `StorageLockerSmart.cs:80-82`, `SuitLockerConfig.cs:40`, `OxyliteRefineryConfig.cs:26-29`, `GlassTileConfig.cs:14`, `WoodenDoorConfig.cs:15`, `RefrigeratorController.cs:13-39`, `ExteriorWallConfig.cs:12`, `ThermalBlockConfig.cs:19`, `BottleEmptierConduitLiquidConfig.cs:38`, `SuitFabricatorConfig.cs:122,148`, `RocketInteriorLiquidInputConfig.cs:49`, `TelephoneCallerWorkable.cs:29`, `UnderwaterBreathingStationConfig.cs:10-12`, `Deepfryer` | building defs and behavior values |
 | G6 | Shine Bug temperature; Beetinies; Rhex/Jawbo culling; Pips not planting Starnacle/Pinpoki; Slogo/Gildgo eat and poop, Mucin temperature; condos must be operational; large flyers; Fish Trap crash; Orehull/Jawbo feeders; harvest stops on a bite | `BaseLightBugConfig.cs:13`, `BaseBeeConfig`, `CritterCondoStates.cs:50`, `Growing.cs:121`, `CreatureCalorieMonitor` (17), `CreatureFeeder` (4), `OvercrowdingMonitor` (2) | critter states over a few cycles |
-| G7 | Suit checkpoints idling; flee crash; transit tube destroyed; rescued during a save; clapping; double cheer; socialising; Bionic bed rest; Advanced Construction booster (+5 Construction, Heavi-Watt and Steam Turbine perk); rocket lander breath; full-bladder pilots; bionic dance at the edge; starving tooltip order | `FleeChore.cs:85`, `IdleSuitMarkerCellQuery`, `TravelTube` (6), `Database.SkillPerks.cs:311`, `SteamTurbineConfig2.cs:53`, `WireRefinedHighWattageConfig.cs:25`, `MinionResume.cs:51,118`, `NotificationScreen` | chores and states after each setup |
+| G7 | Suit checkpoints idling; flee crash; transit tube destroyed; rescued during a save; clapping; double cheer; socializing; Bionic bed rest; Advanced Construction booster (+5 Construction, Heavi-Watt and Steam Turbine perk); rocket lander breath; full-bladder pilots; bionic dance at the edge; starving tooltip order | `FleeChore.cs:85`, `IdleSuitMarkerCellQuery`, `TravelTube` (6), `Database.SkillPerks.cs:311`, `SteamTurbineConfig2.cs:53`, `WireRefinedHighWattageConfig.cs:25`, `MinionResume.cs:51,118`, `NotificationScreen` | chores and states after each setup |
 | G8 | Status and string renames: Just Ate → Growing Antlers/Fur/Regal Crest/Feathers, Replenishing Ink, Growing Iron Ore; Well Fed → Replenishing Biodiesel; Wood → Lumber; Stations → Operations; Electrical → Power; Regal Neutronium Pitcher Pump; Engineering and Advanced Construction Booster; Jungle, Rhex, Bammoth, Seaquine descriptions; Flue Coral "Peak Conditions", "plant"; Aquatic Critter Fountain text; checkpoint, Steam Turbine, wire, Fine Dining tooltips; gaskets in units | `STRINGS.CREATURES.cs:4656-4698`, `STRINGS.ITEMS.cs:213,220`, `STRINGS/UI.cs`, `.pot` | one `ui_dump` per string in English and zh, `== original` |
 | G9 | Unit-mass items never split; fabricator reserved amounts; Egg Cracker; storage thresholds equality; filter and memorial keep settings on Change Material; Outhouse uses; pressure damage destroys Farm Tile and others; decor of solid-tile buildings; wire max wattage; pipe damage status and "requires building intake"; Lavatory tooltip; filters with undiscovered options; bubbles in Airflow Tiles; Printerceptor; agriculture speed; neutronium under construction; Gleaner without DLC5 | `FetchManager` (4), `ComplexFabricator` (20), `EggCrackerConfig`, `ConduitThresholdSensor`, `Filterable.cs:7,95-100`, `Grave.cs:124-133`, `Toilet` (10), `BuildingHP`, `DecorProvider` (13), `ElectricalUtilityNetwork.GetMaxSafeWattage`, `ConduitDamageFeedback` (new), `BubbleManager` (19), `HijackedHeadquarters.cs:176-181`, `Tinkerable.cs:135`, `MilkFatSeparatorConfig.cs:85` | masses, counts, status items |
 | G10 | Start bases (forest lost its Hatch, 18 → 17 wide, cells to Vacuum); Zinc Ore in metal traits; frozen breakroom revealable; mixing shows the right traits; Demolior setting availability; unplaced `labPOI1.yaml`, two critter-enclosure templates | `templates/bases/forestBase.yaml`, `sandstoneBase.yaml`, `worldgen/traits/MetalRich.yaml:35-37`, `frag_breakroom.yaml`, `CustomGameSettingConfigs.cs:104` | new games, functional (never cell by cell) |
@@ -2080,7 +2080,7 @@ Each item is game code with no new engine surface. One spec per item, functional
 
 **Status (G rows):** Linux, both players on OpenGL; one spec per row, `tests/e2e/u60-gN.yaml`
 (records in `tests/e2e/results-u60`): the definitions the row's changed game code sets up, read
-in both players and compared with the original's, then a game minute. Behaviour checks that need
+in both players and compared with the original's, then a game minute. Behavior checks that need
 a long colony set-up (a Duplicant swimming a pool, recipe times beside a tool, critter states
 over cycles, chores after each setup) are not run; the definitions are.
 - G1: passes (b867d6e7): Swimming and Swimming2 (group, tier, deprecation, perks), the swimming
@@ -2138,7 +2138,7 @@ Tests if we retarget:
 - **V2** (low) rail gun with a payload storage of a mass it cannot transfer, and an orbital cargo
   module deploying: no hang (the watchdog), the payload mass `== original`. `rockets-so`.
 - **V3** (low) critter drop-off delivers to its own cell: a Critter Drop-Off with a reachable
-  neighbour only; `expect_state` on the delivered critter count `== original`.
+  neighbor only; `expect_state` on the delivered critter count `== original`.
 
 **Status (V rows):** Linux, both players on OpenGL.
 - V1: passes (a7e2f38d): `tests/e2e/u60-v1-build-check.yaml`: two copies of early-base whose
@@ -2155,7 +2155,7 @@ Tests if we retarget:
   loop stops when a transfer moves nothing), with no engine surface.
 - V3: passes (2b8bdbd8): `tests/e2e/u60-v3-delivery.yaml`: the Critter Drop-Off's
   `deliveryOffsets` are one (0, 0) in both players, then a game minute. Delivering a critter to a
-  drop-off with a reachable neighbour only: not run (a wrangling set-up); the offsets are the
+  drop-off with a reachable neighbor only: not run (a wrangling set-up); the offsets are the
   change.
 
 ## Coverage of the patch notes
@@ -2202,7 +2202,7 @@ testable here, with why.
 | Backwall requirement text; queueing on under-construction supports | U3 |
 | ARM Macs | n/t: no macOS player of ours; ours targets x64 |
 | Vulkan default on Linux | P2 |
-| Supply Closet screen sizes; deep link; organisation; Power rename; Regal Pitcher Pump | U4, G8 |
+| Supply Closet screen sizes; deep link; organization; Power rename; Regal Pitcher Pump | U4, G8 |
 | Sandbox: Square shape; Foreground/Background; Critter Removal size; Pacu Treat; Destroy falling | U9, I7 |
 | Recreation effect durations shown | U5 |
 | Critters/Plants by Type pages; database layouts; large diets; light range | U5 |
@@ -2236,7 +2236,7 @@ testable here, with why.
 | White lines round DLC logos | U8 |
 | Click sound on storages; doubled click | AU1 |
 | Pixelated under-construction buildings on overlays | R6 |
-| Absolute Zero string with colour modes | R8 |
+| Absolute Zero string with color modes | R8 |
 | Tooltips: checkpoints, Steam Turbine, wires, gaskets, pump status, wire type, Fine Dining | G8, G9 |
 | Manual Generators in the Supply Closet | U4 |
 | Keyboard movement in Research and Skills | I3 |
@@ -2256,9 +2256,9 @@ testable here, with why.
 | Fewer details in the mod restart dialog | U8 |
 | ModUtil.CreateSubstance; remix mods crash; requiredDlcIds | M3 |
 | Code changes (KleiStringBuilder, harvest tunings, disease index check and hashes, obsolete APIs, CellChange events) | U1, M4, S1, M4, L1 |
-| Memory allocation optimisations | n/t as function; perf stage |
+| Memory allocation optimizations | n/t as function; perf stage |
 | Incremental GC | n/t: a Unity player setting CoreCLR ignores (inventory, "Incremental GC") |
-| Optimisations offsetting incremental GC | perf stage on Windows |
+| Optimizations offsetting incremental GC | perf stage on Windows |
 | Asset and POI loading at the main menu | A2 |
 | Faster worldgen | A1 |
 | Timelapse capture performance | R3 |

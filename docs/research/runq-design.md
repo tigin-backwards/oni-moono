@@ -350,7 +350,7 @@ the status shows ("starts by 14:20 at the latest"). The two pair studies of 8 ho
 become due after 3 h and then started within the running jobs' timeouts.
 
 `quiet`'s external-load wait is bounded too: 15 min, then the job starts with `noisy: true` in
-its result (except `win-perf` beside the user's ONI game, 5.3). Results are labelled so a study
+its result (except `win-perf` beside the user's ONI game, 5.3). Results are labeled so a study
 can discard noisy runs instead of waiting forever.
 
 ## 7. Worktree registry (phase 3)
@@ -441,7 +441,7 @@ Each gets the same self-submit shim, with resources it computes:
 
 - Old scripts keep working: the bridge (3.5) makes runq jobs visible to their flocks and ledger,
   and their flocks visible to runq.
-- Each shim falls back to today's behaviour when the daemon does not answer, with one line on
+- Each shim falls back to today's behavior when the daemon does not answer, with one line on
   stderr, until the last step of phase 1c.
 - The last step of phase 1c removes direct claims: `machine_lock`, `Budget`'s waits and
   `PerfQueue` become errors outside runq ("run through runq"), and `PERF_JOBS` goes.

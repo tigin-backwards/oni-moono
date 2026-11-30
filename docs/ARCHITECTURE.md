@@ -99,7 +99,7 @@ probing, as in Unity's player.
   assembly's folder, then the system's search (System32, the working directory, PATH,
   LD_LIBRARY_PATH). When only `ResolvingUnmanagedDll` mapped the names, that probing found any
   other copy of the name first. In #74, an older `steam_api64.dll` elsewhere on the Windows
-  search bound in place of the game's, and Steam never initialised.
+  search bound in place of the game's, and Steam never initialized.
 - **`ResolvingUnmanagedDll` remains** for what the resolver leaves (a plugin missing or not
   loading: D59's messages).
 - **BRUTAL** installs its own per-assembly resolvers. We never call `SetDllImportResolver` on
@@ -254,7 +254,7 @@ and `discrete` on the RTX 3090.
 ### 2.1 Replacing Mono: runtime compatibility (*runtime §0*)
 
 Binding and JIT are clean: every BCL reference in the game resolves on .NET 10 and all ~82k
-game methods JIT. The differences that remain are behaviours Mono's class libraries provided
+game methods JIT. The differences that remain are behaviors Mono's class libraries provided
 and .NET 10 ships out-of-band. The host restores them the way .NET documents for
 .NET Framework-era code where it can. Beyond that:
 
@@ -292,7 +292,7 @@ lives in `src/ThirdParty/Steamworks.NET/` with the upstream commit pinned and th
 documented. The host serves it instead of the shipped copy.
 
 **Steam itself** is required, as for the original game: `SteamAPI.Init()` failure makes
-`SteamManager` call `Application.Quit(2)`, and our `Application.Quit` honours it. Running
+`SteamManager` call `Application.Quit(2)`, and our `Application.Quit` honors it. Running
 past the boot checkpoint needs a Steam client logged in with an account that owns the game.
 
 **Documented deviations**: where Mono and CoreCLR, or Unity's player and ours, differ in ways
@@ -316,7 +316,7 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   code's own formatting. Fixed-decimal formats round differently at a half: Mono rounds a
   float's 7-significant-digit form, .NET its exact value, so `67.255f.ToString("F2")` is "67.26"
   on Mono and "67.25" here (`0.005f`: "0.01" and "0.00"). Kept: .NET's is the exact rounding of
-  the value the game holds. The engine's own `ToString` methods (vectors, colours, matrices, rects)
+  the value the game holds. The engine's own `ToString` methods (vectors, colors, matrices, rects)
   format as Unity's Mono player does.
 - **D3 `string.GetHashCode`** is randomized per process (Mono's is stable). Its only persisted
   use is the version stamp of local and dev (unpackaged) mods in `mods.json`
@@ -543,10 +543,10 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   `PInvokePatches`: a missing export or library does not fail the preparation of a P/Invoke; the
   detour goes on the method's own entry, other P/Invokes bind as before, and calling the original
   still fails as on Mono. CoreCLR's JIT also inlines the transition of a P/Invoke that needs no
-  marshalling into optimized callers (all game and mod code, even at tier 0; not a debug build's
+  marshaling into optimized callers (all game and mod code, even at tier 0; not a debug build's
   own code), which then call the native target directly, never the detour: the prefix was
   skipped, and a missing export threw. `PInvokePatches` marks a P/Invoke prepared for a patch as
-  needing marshalling (CoreCLR 10's cached flag on its MethodDesc), so code compiled from then
+  needing marshaling (CoreCLR 10's cached flag on its MethodDesc), so code compiled from then
   on, including a tier-up of a caller compiled before, calls its entry. A caller's code compiled
   before the patch still calls past it until it is recompiled. `--check-types` patches a P/Invoke
   to a missing export and one to an export libc has, and calls each from a dynamic method
@@ -556,7 +556,7 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   them, the methods those call; a method patched later is marked not to be inlined from then on,
   but a replacement compiled before keeps its old body inlined and the later patch never runs
   there (True Tiles patches `BlockTileRenderer.GetConnectionBits`, then `MatchesDef`, which it
-  calls: no tile connected to its neighbours; Forever Eruption Geyser patches
+  calls: no tile connected to its neighbors; Forever Eruption Geyser patches
   `Geyser.GetEmitRate`, then `GetIterationPercent`, which it reaches through `GetOnDuration`: the
   emit rate kept the unpatched share). On Mono the later patch takes effect (both mods work in the
   original player). **Resolved in** `PatchDependents`: the host records the methods each
@@ -1315,7 +1315,7 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   file); and once a strong-named name has bound to the first loaded version, CoreCLR keeps that
   binding for the default context, so a reference of that name after its own version loads
   beside binds to the first still (Mono binds it to the new one). No mod in the Workshop
-  catalogue ships such a file: its strong-named libraries at a mod's
+  catalog ships such a file: its strong-named libraries at a mod's
   top level are copies of what the game or another mod ships (Newtonsoft.Json 7.0, YamlDotNet 15).
   The load sweep's Stacking bed difference (`s2000`) was not this: ours's batch failed through
   another mod, and bisecting left Stacking bed in a half without a mod that ships PLib.
@@ -1563,12 +1563,12 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
 - **D56 `[Debuggable(DisableOptimizations)]` in development builds.** U60's public test is a
   Unity development build: Assembly-CSharp, -firstpass and the other managed plugins (FMOD,
   ImGui, LibNoiseDotNet, ArabicSupport) carry `DebuggableAttribute(DebuggingModes)` 0x107, with
-  DisableOptimizations (U59's carry 0x2). CoreCLR honours it and compiles every method of such
-  an assembly without optimisation or tiering. Mono's JIT reads only the two-boolean
+  DisableOptimizations (U59's carry 0x2). CoreCLR honors it and compiles every method of such
+  an assembly without optimization or tiering. Mono's JIT reads only the two-boolean
   constructor's `isJITOptimizerDisabled` (method-to-ir.c, `is_jit_optimizer_disabled`), and only
   stops inlining for it, so Unity's player compiles U60's game code as it compiles U59's.
   Measured on U57 under Linux (2026-10-31, at the same frame rate, the GL thread bound): the
-  main thread's frame 84.6 ms with the attribute honoured against 53.8 ms without
+  main thread's frame 84.6 ms with the attribute honored against 53.8 ms without
   (`Game.Update` 47.1 against 27.0), the load 31–36 s against 26 s, an autosave's freeze 3.8 s
   against 2.8 s. **Resolved in** `MonoJitOptimizer`: as a game assembly from `Managed/` or a mod's
   assembly loads, the DisableOptimizations bit of a DebuggingModes attribute is cleared in place
@@ -1679,11 +1679,11 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   placeholder icon, as in the original on Linux; the original's own message (GDI+'s) is not
   reproduced. Not covered: a method whose own signature or catch clause names a gap (CoreCLR
   fails it as a whole or its callers' call to it), fields of a gap type, the original's
-  behaviour past the gap (System.Drawing on Windows draws the icon; ours falls back), and
+  behavior past the gap (System.Drawing on Windows draws the icon; ours falls back), and
   assemblies no player can load (D40's "not loaded yet"). Across the 4,010 mod assemblies in
   `out/ws` (Unity's, the game's and the class libraries' copies left out), 47 name gaps
   (System.Drawing's Image and Bitmap in 20, UnityWebRequest upload handlers, the video and particle modules, `Input.inputString`, IMGUI's SelectionGrid,
-  ONI Twitch Integration's copies of Unity's internal marshalling helpers); the 307 methods
+  ONI Twitch Integration's copies of Unity's internal marshaling helpers); the 307 methods
   rewritten all compile (`RuntimeHelpers.PrepareMethod`). `--check-types` loads a mod building a
   Bitmap into a Bitmap local and reading a property of its base, testing isinst Bitmap, calling
   a static method of UnityEngine.CoreModule the original has and ours lacks, storing into a
@@ -1926,7 +1926,7 @@ The consumer set is: `Assembly-CSharp`, `Assembly-CSharp-firstpass`, `UnityEngin
 Members are implemented **completely or not at all**. A member that is not yet implemented
 does not exist; the runtime then fails with `MissingMethodException`, which names it exactly,
 and ApiCheck lists it. There are no `throw new NotImplementedException()` placeholders and no
-silent no-ops. Where Unity's behaviour is legitimately a no-op on this platform (e.g.
+silent no-ops. Where Unity's behavior is legitimately a no-op on this platform (e.g.
 `Gizmos.*` in a player, `Handheld.*`), the member is implemented as that no-op with a comment
 citing why.
 
@@ -1941,7 +1941,7 @@ citing why.
     loaded from and its destruction flags. Its handle (`m_CachedPtr`) names its `ObjectTable`
     slot, and the table holds the objects themselves.
   - Every component keeps its own state: its GameObject's record and its lifecycle flags; every
-    behaviour its enabled state, its Awake/Start/OnEnable flags, its script, execution order and
+    behavior its enabled state, its Awake/Start/OnEnable flags, its script, execution order and
     coroutines. Scripts and plain components have no record. Engine components (renderers,
     colliders, cameras, canvases…) keep their subsystem's state in a record, which reads the
     component's state through properties.
@@ -1959,7 +1959,7 @@ citing why.
     the record; and the identity fields above. There is no `m_InstanceID`, as in Unity 6.
   - `Component`: `GameObject m_GameObject` and `Transform m_Transform`, the cached `gameObject`
     and `transform`, first, then the component's state.
-  - `Behaviour`: the behaviour's state.
+  - `Behaviour`: the behavior's state.
   - `GameObject`: the object's state, none of it `GameObject`-typed.
   - `Transform`, `RectTransform`: the transform's state, none of it `GameObject`-typed; the
     parent is a `Transform` and the children a `Transform[]`, and the object driving a
@@ -2006,7 +2006,7 @@ citing why.
   - `List`/`Array` searches by `Equals` (MOONO005): `ByReference.IndexOf`, `Contains`, `Remove`.
 
   A site that means Unity's equality says so with `#pragma warning disable` and a reason.
-  `IdentityCollisionTests` puts two behaviours whose keys' hashes collide through the phase lists,
+  `IdentityCollisionTests` puts two behaviors whose keys' hashes collide through the phase lists,
   and `DestroyedFacadeRetentionTests` checks that a destroyed facade the game keeps holds nothing
   of its object's hierarchy.
 - Value types used by saves keep Unity's exact field shape: `Vector2/3/4` (`x,y,z,w` public
@@ -2048,8 +2048,8 @@ citing why.
   `globalgamemanagers.assets`. For a type no MonoScript describes (a mod's), it comes from its
   `[DefaultExecutionOrder]`, inherited, as Unity's player applies it (UnityProbe's execorder).
   Within one order, update order is the order components' activation began (or they were
-  enabled later), matching Unity's behaviour list. Pending `Start` calls are not sorted by it:
-  they run in the order the behaviours were scheduled (became active and enabled), as Unity's
+  enabled later), matching Unity's behavior list. Pending `Start` calls are not sorted by it:
+  they run in the order the behaviors were scheduled (became active and enabled), as Unity's
   delayed-call queue does.
 - `ScriptableObject` and `MonoBehaviour` instances are created with
   `RuntimeHelpers.GetUninitializedObject` + the parameterless constructor, as Unity does
@@ -2081,7 +2081,7 @@ citing why.
     with their command delegate made once.
   - Mesh uploads hold the mesh's own arrays, which are never written once published
     (`MeshNative`).
-  - Colours given as bytes stay bytes.
+  - Colors given as bytes stay bytes.
 - **Resolved once, not per draw.**
   - Program variants are selected once per material, pass and draw keyword list while keywords
     are unchanged (`MaterialNative.Variants`).
@@ -2113,7 +2113,7 @@ Quit (`Application.Quit`, closing the window, or `--frames N` in test runs) runs
 1. A requested quit is put to `Application.wantsToQuit` at the end of its frame, after
    WaitForEndOfFrame, each handler in turn. One that answers false cancels it and the rest are
    not asked. One that throws is logged and counts as agreeing.
-2. `OnApplicationQuit` goes to every active behaviour.
+2. `OnApplicationQuit` goes to every active behavior.
 3. `Application.quitting` runs (a handler's exception ends it), and unsaved PlayerPrefs are
    written.
 4. Saves still being written in the background are finished. The window answers the system
@@ -2136,7 +2136,7 @@ OnDisable and OnDestroy took longest).
 The game registers no `ProcessExit` handlers.
 
 Pending Starts run in the order they were queued, as Unity's delayed-call queue does, not by
-script execution order. A behaviour is queued when its activation begins, before its Awake (or
+script execution order. A behavior is queued when its activation begins, before its Awake (or
 when it is enabled later). Both were measured in the original player: a large save's World
 (order 6) starts before Game (order -10), and an object an Awake creates starts after its creator
 although it is enabled first. (Loading a save, Game's Awake creates the screens, among them the
@@ -2145,8 +2145,8 @@ the colony anew and move its saves to a new folder.)
 
 A Start pass runs the Starts queued before it began; those queued meanwhile (objects a Start
 creates) wait. FixedUpdate, Update and LateUpdate start a member whose Start is still pending
-just before its first call, so it starts ahead of pending behaviours without that message. A
-behaviour also takes its place among the update callbacks when its activation begins: a
+just before its first call, so it starts ahead of pending behaviors without that message. A
+behavior also takes its place among the update callbacks when its activation begins: a
 component that an Awake adds (the game's `MyCmpAdd`) is enabled before its adder but updates
 after it. All of this was measured in the original (UnityProbe scenarios 13 to 19). The game
 depends on it: SaveLoader loads a save from a Start, so the Duplicants' StandardWorker starts
@@ -2165,7 +2165,7 @@ their Start and unregister in OnDestroy.
 An Awake that destroys its own GameObject while the object activates leaves nothing of it to
 start, measured in the original (UnityProbe's `PROBE_SCENARIO=awakedestroy`):
 
-- That behaviour and the ones awake before it get OnDisable at once (the destroying one without
+- That behavior and the ones awake before it get OnDisable at once (the destroying one without
   an OnEnable).
 - The ones not awake yet, the object's and its direct children's, still get Awake reporting
   `enabled = false`.
@@ -2403,13 +2403,13 @@ renderer, restricted to what the game uses (*usage §1*):
     - The copy is let go of when the baked mesh moves on to a newer one, and at once when it
       was never baked (so in no upload). The copy the renderer still has is never let go of: a
       later `SetMesh` of the same mesh unchanged takes it again.
-    - Its arrays, and the baked positions and colours a rebake replaces, go to a pool every
+    - Its arrays, and the baked positions and colors a rebake replaces, go to a pool every
       canvas renderer shares (`CanvasArrays`, by element type and length). A later copy of that
       length, any element's, takes one once every upload of the mesh it was baked into, posted
       by then, has run. One unused for 120 frames is dropped. Most elements rebuild less often
       than the 4 frames a mesh keeps its own spares, or at another length.
     - A channel whose values all have the same bits (uGUI's unused UV sets, its default normal
-      and tangent, a plain image's colour) is one array that every copy of its length and value
+      and tangent, a plain image's color) is one array that every copy of its length and value
       shares, and never goes back to the pool.
     - The copy is emptied, so a stale reader fails rather than read reused arrays, and is the
       renderer's next copy (only the renderer's current and baked copies are compared by
@@ -2489,7 +2489,7 @@ renderer, restricted to what the game uses (*usage §1*):
     by the light at the world position mirrored about the world's middle row: lights on screen
     there (Beakons in a tank above a farm) make animations far from any light brighten and
     darken as they move (issue #76). On Windows the device drops that turn (`AnimationLight`): a
-    building's light-grey parts, which varied by up to 13 levels on `-force-glcore` and in ours,
+    building's light-gray parts, which varied by up to 13 levels on `-force-glcore` and in ours,
     vary by none, at the original's Direct3D 11 levels. With the conduits' turn dropped too, the
     pixels more than 40 levels off the original's in `gl-lightpool`'s power overlay went from
     0.41 % to 0.22 %.
@@ -2524,7 +2524,7 @@ renderer, restricted to what the game uses (*usage §1*):
   ask for no upload: `RawTextureLoads`), `Texture2DArray`, `Texture3D`, `Mesh` (dynamic buffers,
   submeshes, topologies), `Material`/`MaterialPropertyBlock`/`Shader` globals, `Graphics.Blit`
   (`Hidden/BlitCopy` from `unity_builtin_extra`), `GL` immediate mode, `CommandBuffer`.
-- Gamma colour space (`m_ActiveColorSpace=0`): no sRGB conversions.
+- Gamma color space (`m_ActiveColorSpace=0`): no sRGB conversions.
 
 **Textures for sampling.** Two ways, by driver:
 
@@ -2557,7 +2557,7 @@ Handle residency (`BindlessResidency`, issue #50):
   sampler's unit with its sampler object instead (a `bindless_sampler` uniform takes a unit as
   well as a handle), the same pixels. A failure's resident count becomes a cap.
 - A texture deleted or given a new name while resident keeps its old name and resident handles
-  until a fence placed after the frame has signalled, since the extension leaves open whether
+  until a fence placed after the frame has signaled, since the extension leaves open whether
   making a handle non-resident waits for draws already issued.
 - Past 8,192 resident textures (`ONI_BINDLESS_MAX_RESIDENT`), the least recently sampled go
   non-resident the same way, after a fence, and resident again when next sampled.
@@ -2601,7 +2601,7 @@ the same (`GlWorker`):
 
 Presenting:
 
-- **The presenter thread.** The GL thread renders into an offscreen back buffer (colour texture
+- **The presenter thread.** The GL thread renders into an offscreen back buffer (color texture
   + depth-stencil). At present it fences the frame and hands it to a presenter thread current
   on the window's context. That thread waits for the fence itself (neither context's GPU queue
   waits on the other's), blits to the window, fences the copy and swaps with
@@ -2610,8 +2610,8 @@ Presenting:
   at most two (2 by default on PC, as the original reads it, though Unity documents it for
   Direct3D 11 and 12 only).
 - **With vSync** one is, and it counts as queued until a fence placed after the swap has
-  signalled: the driver returned from `SwapBuffers` at once and queued frames of its own on
-  top. That fence waiting for the swap is driver behaviour, not a GL guarantee. With it a key
+  signaled: the driver returned from `SwapBuffers` at once and queued frames of its own on
+  top. That fence waiting for the swap is driver behavior, not a GL guarantee. With it a key
   press reached the screen in 50 ms instead of 83, as in the original (19827d58: Windows 11,
   60 Hz, windowed, an RTX 3090 on NVIDIA's driver 610.88; other drivers and compositors
   unmeasured).
@@ -2717,7 +2717,7 @@ read within 0.05 ms of one, two or three refreshes.
 Direct3D 11 flip-model swap chain (`DxgiSwapChain`), on by default (Moono Tweaks' "Present through Direct3D
 on Windows", settings.json `"dxgi"`, `--dxgi on|off`; the Direct3D 11 device has a swap chain of its
 own, *The Direct3D 11 device* below). The original (Unity 6 on D3D11) presents
-through an 8-bit flip-model DXGI swap chain in the default sRGB colour space, so Windows knows
+through an 8-bit flip-model DXGI swap chain in the default sRGB color space, so Windows knows
 its frames are SDR. OpenGL presents through WGL with no swap chain Windows can see, and a
 VkSwapchainKHR is the driver's to implement; NVIDIA's "Vulkan/OpenGL present method" (Auto by
 default) may layer either on DXGI, and Auto HDR or RTX HDR can then take the game for HDR content
@@ -2728,7 +2728,7 @@ LUID: Vulkan's `VkPhysicalDeviceIDProperties`, OpenGL's `EXT_external_objects_wi
 `GL_VENDOR`/`GL_RENDERER` against the DXGI adapters' descriptions; the GPU option's choice is the
 device's) and the original's measured settings (`IDXGISwapChain1::GetDesc1` of its swap chain):
 `R8G8B8A8_UNORM`, `FLIP_SEQUENTIAL`, two buffers, usage `SHADER_INPUT | RENDER_TARGET_OUTPUT`,
-alpha mode `UNSPECIFIED`, the default colour space (`RGB_FULL_G22_NONE_P709`),
+alpha mode `UNSPECIFIED`, the default color space (`RGB_FULL_G22_NONE_P709`),
 `DXGI_SCALING_STRETCH`, a frame-latency waitable object at a maximum latency of 2,
 `ALLOW_MODE_SWITCH` (inert: the swap chain never enters DXGI's fullscreen state), and
 `ALLOW_TEARING` when the system supports it, used only without vsync. Each
@@ -2768,7 +2768,7 @@ which would cap the frame rate; the interop lock or keyed mutex bounds what is i
     not used (the keyed mutex orders the two APIs) and only reported.
   - Not knowable by query: whether the keyed mutex works. `VK_KHR_win32_keyed_mutex` has no
     feature or property struct; the extension being there is the whole of the driver's claim, so a
-    driver that advertises it and does not honour the acquire or release (#107, below) is found
+    driver that advertises it and does not honor the acquire or release (#107, below) is found
     only by the first picture's timeout.
   - Logged once per session: `vulkan: driver ID … (N), driverVersion 0x…, conformance a.b.c.d;
     VK_KHR_external_memory_win32 yes|no, VK_KHR_win32_keyed_mutex yes|no,
@@ -3063,7 +3063,7 @@ so no frame is presented for up to half a minute
 - **What is shown.** The presenter thread shows the last frame again 30 times a second (kanims'
   own rate; each redraw is a full copy and swap; on Windows the timer resolution is raised
   meanwhile, as for StallRepeats). A progress bar is drawn over it in the start-up bar's place
-  and colours, fading in after 0.15 s (`GlLoadAnimation`; a pulse when no scene load follows
+  and colors, fading in after 0.15 s (`GlLoadAnimation`; a pulse when no scene load follows
   the overlay).
 - **The bar** (`LoadProgress`) has seven phases, each weighted by what it took the last time
   the same save was loaded (`LoadTimes`, `oni-moono/load-times.json`). The main thread only
@@ -3074,7 +3074,7 @@ so no frame is presented for up to half a minute
     decompression).
   - The `FastReader`'s position in the decompressed body (not when a mod transpiles
     `SaveManager.Load`).
-  - The Start pass's count (`BehaviourManager.RunStarts`, an int written per behaviour).
+  - The Start pass's count (`BehaviourManager.RunStarts`, an int written per behavior).
   - Without a count, the time against the expected time.
 
   The drawn bar eases towards that with a quarter-second smoothing and never goes back.
@@ -3272,7 +3272,7 @@ Only the work posted for resources differs (`IResourceWork`).
 
     What the camera's projection places lands where the shipped programs put it, so both kinds share
     targets, depth and pipelines.
-  - **Depth.** `_ZBufferParams` keeps the reversed form, which linearises the depth Vulkan stores (1
+  - **Depth.** `_ZBufferParams` keeps the reversed form, which linearizes the depth Vulkan stores (1
     - OpenGL's) as OpenGL's form does OpenGL's.
   - **Render textures** hold OpenGL's rows for everything a compiled program draws, including what
     it writes to clip space directly, so the GLCore text's `UNITY_UV_STARTS_AT_TOP` branches read it
@@ -3340,7 +3340,7 @@ Only the work posted for resources differs (`IResourceWork`).
     render texture, turned over in the back buffer, as are `ReadPixels` of the screen.
   - **Front faces.** Unity's front faces are clockwise on screen, which Vulkan calls clockwise in
     the back buffer and counter-clockwise in a flipped render texture.
-  - **Absent mesh channels** read OpenGL's constant attributes (white colour, position (0, 0, 0, 1),
+  - **Absent mesh channels** read OpenGL's constant attributes (white color, position (0, 0, 0, 1),
     zero otherwise) from a stride-0 buffer.
   - **The OpenGL device** keeps its conventions; the game sees a Vulkan device (D54).
 - *Execution.*
@@ -3390,7 +3390,7 @@ Only the work posted for resources differs (`IResourceWork`).
     power of two) and counted in the `video memory:` line as its kind "in system memory". The
     memory line at start says whether resizable BAR is on (#115).
   - **Barriers.** Each image tracks its layout and last access, and each use makes the barrier it
-    needs (a render target's colour writes before it is sampled; transfers before and after copies).
+    needs (a render target's color writes before it is sampled; transfers before and after copies).
   - **Failures.**
     - A pipeline the driver refuses is logged once per program and remembered, so draws with that
       state are left out without trying again. Out of memory is not remembered: the next draw tries
@@ -3404,7 +3404,7 @@ Only the work posted for resources differs (`IResourceWork`).
 - *Frames and uploads.*
   - **Frames in flight.** Two frames are in flight, each with its command pool, fence, stream,
     descriptor pools and the resources released while it was recorded (destroyed once its fence has
-    signalled).
+    signaled).
   - **Batches.** A frame is submitted in batches: at present, and when the main thread needs a
     result. `ReadPixels` is one: it then waits for the queue, a band of about a million pixels at a
     time.
@@ -3424,7 +3424,7 @@ Only the work posted for resources differs (`IResourceWork`).
     by a copy from the staging stream ahead of the batch's rendering (0.16 ms of mesh uploads a
     frame on a late-game colony against 0.74 written across the bus). An integrated GPU's are
     written directly. `ONI_VULKAN_MESHES=staged|mapped` decides.
-  - **Render target memory.** Colour and depth targets get memory of their own (a dedicated
+  - **Render target memory.** Color and depth targets get memory of their own (a dedicated
     allocation) at the highest priority when the driver has `VK_EXT_memory_priority`. Textures
     share VMA's blocks. A shared block the system moves out of video memory would take the
     targets in it along, and every pass would then read and write them across the bus (#115).
@@ -3449,7 +3449,7 @@ Only the work posted for resources differs (`IResourceWork`).
   Vulkan's side of it:
   - **One queue.** Both threads submit to the one graphics queue in order (a frame before the copy
     that reads it), so no semaphores pass between them. The presenter leaves the back buffer as a
-    colour attachment.
+    color attachment.
   - **The swapchain** is made again when the surface's size or the present mode changes or it
     reports itself out of date. Vsync uses FIFO, no vsync IMMEDIATE (else MAILBOX).
   - **`vSyncCount` 2 to 4** presents each frame that many times under FIFO, an image per vertical
@@ -3459,7 +3459,7 @@ Only the work posted for resources differs (`IResourceWork`).
     after 0.1 s, the delay doubling up to 2 s, with no frames shown meanwhile. Presenting is given
     up only after five failures in a row spanning ten seconds. The old swapchain is destroyed either
     way.
-  - **Format.** The swapchain format is B8G8R8A8 or R8G8B8A8 UNORM in sRGB non-linear colour space,
+  - **Format.** The swapchain format is B8G8R8A8 or R8G8B8A8 UNORM in sRGB non-linear color space,
     written as OpenGL's default framebuffer is (no sRGB encoding).
   - **Windows.** DXGI presents instead when it starts (*Presentation on Windows* above).
 - *Device loss.*
@@ -3562,7 +3562,7 @@ side is the Vulkan device's (`GlDrawRecorder`, `GlTextures.Prepare`, `GlMeshes.P
     RGBA4444 as R8G8B8A8, Alpha8 as A8, BC1/BC3/BC7, the half and float formats). They are made
     DEFAULT with their texels as initial data. A re-upload into the same storage sends only the
     rows that changed (`UpdateSubresource` with a box), as the other devices do.
-  - **Render textures** are a colour texture with render-target views per level, and depth as the
+  - **Render textures** are a color texture with render-target views per level, and depth as the
     original's: D32_FLOAT_S8X24 above 16 bits (`SystemInfo`'s default depth-stencil format is
     D32_SFloat_S8_UInt), D16 at 16 or less. New surfaces are cleared.
   - **Meshes** are one DYNAMIC vertex buffer and a 32-bit index buffer. An input layout per program
@@ -3573,7 +3573,7 @@ side is the Vulkan device's (`GlDrawRecorder`, `GlTextures.Prepare`, `GlMeshes.P
 - *Conventions.* Reversed Z (comparisons reversed, depth cleared to 1 − the value asked for),
   render textures rendered upside down with their rows in OpenGL's order, the screen upright;
   viewport and scissor rectangles turned over in the back buffer; `FrontCounterClockwise` 1 into
-  a render texture and 0 into the screen; depth bias −units and −factor; blend colour factors in
+  a render texture and 0 into the screen; depth bias −units and −factor; blend color factors in
   the alpha slots as their alpha forms. `D3d11StatesTests` checks the state tables against the
   original's recorded ones.
 - *Threads.* A `GlWorker` ("Direct3D 11"): the device thread alone uses the immediate context and
@@ -3611,7 +3611,7 @@ side is the Vulkan device's (`GlDrawRecorder`, `GlTextures.Prepare`, `GlMeshes.P
     No driver deny list: none is known to need one.
   - **The guard** is Vulkan's (*Starting* above) with its own file, `d3d11-start-guard.txt`, keyed
     by the adapter's ids, the user-mode driver's version (`CheckInterfaceSupport`) and the build;
-    honoured under auto only.
+    honored under auto only.
   - **A failed step** releases what was made and the next renderer is tried, the reason logged.
     `ONI_D3D11_FAIL` fails a named step for tests (`factory`, `adapter`, `device`, `debug`,
     `swapchain`, `presenter`, `screen`; `removed-after:N`, `mode-changed-after:N`,
@@ -3646,7 +3646,7 @@ one render target.
   windows: bands of the capture's width a few hundred rows tall. Each window's cameras are
   rendered with their projections narrowed to it (`CaptureWindow.Clip`), and the screen-sized
   textures are the window's size. 64 pixels around each window are rendered and cropped, so
-  that kernels reading neighbours (bloom, the water's refraction, bilinear reads) see what one
+  that kernels reading neighbors (bloom, the water's refraction, bilinear reads) see what one
   target would give them. A band is read into one buffer and written through `PngWriter` (at
   level 6: a capture is written in the frame it is taken) before the next.
 - **Shaders.** What the windows need from the game's shaders is in `CaptureTiles`:
@@ -3687,7 +3687,7 @@ for a pixel comparison of the two.
   bands' and written in a last IDAT. Bands fall by the image's width alone, so the same texels
   give the same bytes on any machine and thread.
 - **Opaque images.** An 8-bit RGBA texture or array whose every alpha is 255 is written as RGB
-  (colour type 2). The original writes RGBA there, but `LoadImage` gives the same texels for
+  (color type 2). The original writes RGBA there, but `LoadImage` gives the same texels for
   both, as does any other reader.
 - **No copy.** `EncodeArrayToPNG` reads the caller's rows where they are (pinned), with no copy
   of the image.
@@ -3701,11 +3701,11 @@ An overlay canvas's draws are first reordered as Unity's batcher orders them, wh
 change a pixel (`CanvasLayering`):
 
 - **The order.** Each draw gets a layer above the earlier draws of other states whose pixel
-  centres it shares, or the layer of an earlier draw of its own state it overlaps. Then comes a
+  centers it shares, or the layer of an earlier draw of its own state it overlaps. Then comes a
   stable sort by layer and by the state's first appearance in it, then the merge.
 - **Why it is safe.** Two draws that share no pixel can swap, since blending, depth and stencil
   act per pixel. Two that share one keep their order.
-- **A draw's pixels** are its baked mesh's bounds on the screen (pixel centres, an eighth of a
+- **A draw's pixels** are its baked mesh's bounds on the screen (pixel centers, an eighth of a
   pixel of slack). A draw off the screen reaches none and joins the first draw of its state.
 - **What may move.** Only shaders whose vertex programs place each vertex where the mesh puts
   it: UI/Default, Klei's UI/Default Desat and chart lines, and TextMesh Pro's, read in the
@@ -3842,7 +3842,7 @@ the monitor's size for this game) showed a fullscreen window for a moment before
   `-window-mode` (over `-screen-fullscreen`) take precedence over either. A windowed size larger
   than the work area opens maximized, as at a `SetResolution`. The log's `window: opens` line names
   the start window and where it came from.
-- **Not handled:** the saved position (ours centres the window), the windowed size kept while
+- **Not handled:** the saved position (ours centers the window), the windowed size kept while
   fullscreen (`Resolution Window Width`/`Height`) and the refresh rate. The two players share
   the values, so Moono opens in the mode and size the original saved last.
 
@@ -3875,7 +3875,7 @@ does.
 - **At start-up** a fullscreen window renders at the monitor's size, also when a smaller size was
   saved (the game applies its saved resolution on its first frames).
 - **Not measured:** the pointer's mapping on Windows; exclusive fullscreen (on Linux the
-  original reported `ExclusiveFullScreen` with a centred 960x720 window; ours keeps a
+  original reported `ExclusiveFullScreen` with a centered 960x720 window; ours keeps a
   fullscreen window there); and whether Unity scales a hardware cursor with the picture (ours
   does not).
 
@@ -3902,13 +3902,13 @@ Wayland, so it covers the desktop's panels.
 Known limitations, not handled:
 - X11 layouts with several groups (us,ru and a group switch) are unmeasured in the original;
   ours maps keys through the group in effect at each press.
-- Wayland has no window positions (`-monitor`, centring and restore placement do nothing there),
+- Wayland has no window positions (`-monitor`, centering and restore placement do nothing there),
   no window icons, and a layout's first level only for key codes; the original's Wayland app ID
   is unmeasured.
 - Outside the window the pointer is read each frame (`FollowCursorOutside`); over another window
   that covers ours it is inside our client area, where GLFW reports no movement, so
   `Input.mousePosition` stays where the pointer was last over ours.
-- At start a windowed window's client area is centred on its monitor (not its frame, as for a
+- At start a windowed window's client area is centered on its monitor (not its frame, as for a
   restored window: about 11 pixels higher at 100% scaling). The original on Windows starts where
   it saved its window last (its registry key's `Screenmanager Window Position X/Y`: measured with
   the U59 copy, which held 0,0, as a 1024x768 client at 2561,31 on a second monitor at 2560,0);
@@ -3997,7 +3997,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
     generator is not reproduced). Streams the geometry does not fill (varying random, noise,
     rotation, vertex id…) read 0 and are logged.
   - *Custom data.* Custom1 and Custom2 are the module's curves (vector mode, components past its
-    count 0) or gradient (colour mode) at the particle's normalized age; 0 with the module off.
+    count 0) or gradient (color mode) at the particle's normalized age; 0 with the module off.
     `SetCustomParticleData` is not implemented.
   - *Flipping.* That proportion of the particles, picked at random, mirrors its texture
     coordinates (x the u, y the v) on billboards and stretched particles, and its mesh's x on
@@ -4009,7 +4009,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
     moved by the pivot (in units of the mesh's bounds, z toward -z), turned by
     `Quaternion.Euler` of the particle's rotation and then by the alignment (View: the camera,
     Local: the emitter, World: none), and placed at the particle. Normals and tangents turn
-    with it; colours are the mesh's times the particle's; UV and UV2 are the mesh's first two,
+    with it; colors are the mesh's times the particle's; UV and UV2 are the mesh's first two,
     mapped into the texture sheet's frame and next frame; what the mesh lacks reads 0. Facing and Velocity alignments draw world-aligned, and flips on
     y or z are not drawn (logged).
   - A shader whose active subshader has no forward pass draws the forward pass of the first
@@ -4024,7 +4024,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
     `CircleCollider2D.radius`, `Physics2D.IgnoreLayerCollision`'s matrix…), so their prefabs
     build (Twitch Integration's glitter pufts, Chaos Events for Twitch Integration's Omega
     Sawblade).
-  - `Rigidbody2D.AddForce`, which only a step could honour, is not implemented: Chaos Events'
+  - `Rigidbody2D.AddForce`, which only a step could honor, is not implemented: Chaos Events'
     sawblade fails with MissingMethodException once its event homes in.
 - Unity's internal binding attributes (`UnityEngine.Bindings.NativeHeaderAttribute` and the
   like, in `SharedInternalsModule` and `CoreModule`) exist with Unity's constructors. So a mod
@@ -4063,7 +4063,7 @@ HTTP and FMOD threads call into the engine. Our rules:
    `Apply`). GL calls happen only on the GL thread, apart from the presenter thread's copy
    and swap on the window's own context (§3.5); the device records them on the main thread.
 5. Reverse P/Invoke: SimDLL's error callback is created by game code per call; exceptions
-   crossing it are fatal on CoreCLR, which matches Unity's crash behaviour on that path.
+   crossing it are fatal on CoreCLR, which matches Unity's crash behavior on that path.
 
 ## 5. Numerics
 
@@ -4209,7 +4209,7 @@ instantiated inactive, its `ModsScreen` swapped for `MoonoTweaksScreen` before i
 menu's button prefab and style for the button.
 
 - It lists every option from that list with a toggle and a line on what it does, the tweaks
-  that change gameplay labelled so, and rows the command line set dimmed and fixed.
+  that change gameplay labeled so, and rows the command line set dimmed and fixed.
 - "Restart to apply" writes the file and restarts through `App.Restart` (the Restarter above),
   and the restarted player reads it with the same command line.
 - `--no-tweaks-menu` leaves the button out, as in the original's menu (e2e runs compared with
@@ -4228,7 +4228,7 @@ run:
 - The log says why in one line (`game tweak NAME: off, `Type.Method` changed in this game
   version`).
 - The others install.
-- Its Moono Tweaks row is greyed out with "Not available on this game version", its setting
+- Its Moono Tweaks row is grayed out with "Not available on this game version", its setting
   left as the file has it.
 
 How the checks work:
@@ -4311,7 +4311,7 @@ How the checks work:
       member there), a type by any declaration naming it. Its failure names the site
       (`Type.Method (src/…:LINE)`, from the PDB) and the line to paste, with each overload when
       the name has several.
-    - **`nameof`.** A name spelt `nameof(…)` compiles to the same constant and needs the same
+    - **`nameof`.** A name spelled `nameof(…)` compiles to the same constant and needs the same
       declaration. The compiler checked only that the name exists in the build it compiled
       with, not the member's signature or what it does.
     - **Warnings.** A lookup whose type or name the IL does not give, or a walk over a game
@@ -4329,7 +4329,7 @@ How the checks work:
     tweak and the menu as in play (4, and every patch made must be declared). It fails on any
     tweak or the menu off or anything undeclared (5's warnings do not fail it).
   - **review** runs 1–3, 5 and 6 on any build (a newly downloaded one) and prints each body to
-    review with the fingerprint to add once it is. `--tweak-listings DIR` writes the normalised
+    review with the fingerprint to add once it is. `--tweak-listings DIR` writes the normalized
     bodies for diffing two builds.
   - **declare** prints each tweak's patches as `GameMember` lines
     (`ONI_TWEAK_DESCRIBE=Type::name,…` adds members it reaches by name).
@@ -4765,7 +4765,7 @@ has:
 - **Show details:** Moono's release, the game's build, Windows, the GPU and its driver,
   installed memory, the session's length, the enabled mods, the files.
 - A box for what the player was doing.
-- A check box to include the dump (its size; left out when there is none, greyed over 96 MB).
+- A check box to include the dump (its size; left out when there is none, grayed over 96 MB).
 - **Close** and **Report on GitHub**, and under Report a smaller text button, **Send without a
   GitHub account** (shown whenever there can be an upload).
 
@@ -4775,7 +4775,7 @@ Reporting. Nothing is sent before the player picks one of the two:
 - **Send without a GitHub account** packs and uploads the zip the same way, then files the issue
   through onimaxxing (5), with no browser.
 - One upload serves both: after either choice, the other reuses its crash ID. While one runs,
-  the other is greyed.
+  the other is grayed.
 
 1. It packs `Player.log` (a log over 32 MB keeps its first 4 and last 28 MB, with a line
    between), the dump if ticked and the save into `OniMoono-crash-YYYYMMDD-hhmm.zip` beside the
@@ -4806,7 +4806,7 @@ Reporting. Nothing is sent before the player picks one of the two:
    The endpoint keeps the zip as one asset of the month's release `crashes-YYYY-MM` in the
    private `tigin-backwards/oni-moono-crashes`, or in parts (`<name>.001`, `.002`, ...) above
    95 MiB. Meanwhile Report reads "Uploading…" (for Send, the link reads "Sending…") and is
-   greyed; the window stays responsive and Close works (the upload runs on a thread of its own, polled every 100 ms on Windows, at each
+   grayed; the window stays responsive and Close works (the upload runs on a thread of its own, polled every 100 ms on Windows, at each
    pass of the event loop on Linux). The bounds, by the zip's size:
    - 10 s to connect, for each request;
    - start and crash-report: 30 s;
@@ -4894,7 +4894,7 @@ Linux lays the page out the same way.
 
 Where the details come from: the game gives the watcher what only it knows through
 `moono_crash_describe` (`NativeCrashes.Describe`): its release, its window (the crash window opens
-centred on that monitor), the GPU's renderer string, and from the main menu the game's build, its
+centered on that monitor), the GPU's renderer string, and from the main menu the game's build, its
 language (English, or Simplified Chinese, Korean, Russian, German, Brazilian Portuguese, Japanese,
 French or Spanish for a code starting `zh`, `ko`, `ru`, `de`, `pt`, `ja`, `fr` or `es`; before the
 main menu, Windows' display language or the Linux locale) and the mods' count. The watcher adds Windows'
@@ -4911,18 +4911,18 @@ How it is drawn on Windows (Linux: "The Linux crash window", below):
 - **Controls** are standard ones (buttons, a check box, an edit box, through comctl32 v6 in an
   activation context of its own, so the process's manifest is unchanged), each painting its
   part of the drawing. So Tab, Enter (Report on GitHub), Esc and screen readers work as in any
-  dialog. Tab goes Close, Report, then the Send link; a button greyed while a choice runs
+  dialog. Tab goes Close, Report, then the Send link; a button grayed while a choice runs
   passes the focus to Close.
 - **Selectable text.** The error line and the details are read-only rich edit controls over
-  their drawn text, in the same fonts, colours and line spacing, so they can be selected and
+  their drawn text, in the same fonts, colors and line spacing, so they can be selected and
   copied with the mouse or the keyboard and read by screen readers (rich edit also picks a font
   for characters ours lack). Where rich edit wraps a line more than DirectWrite, the box grows.
 - **Accessibility.** Each control's MSAA role and state come from a Dynamic Annotation server
   that reads them when asked (button, check box and whether it is checked, focus, enabled, the
   default button, and for "Show details" expanded or collapsed, whose name is "Hide details"
   when open).
-- **Theme.** It follows Windows' app mode (high contrast: the system's colours), with a dark or
-  light title bar coloured as the palette's on Windows 11.
+- **Theme.** It follows Windows' app mode (high contrast: the system's colors), with a dark or
+  light title bar colored as the palette's on Windows 11.
 - **Scaling.** Every size is in DIPs times the monitor's scale, the watcher's thread
   per-monitor DPI aware (v2), relaid out on `WM_DPICHANGED`; lines are whole pixels. Text and
   what holds it (lines, buttons, the check box, the icons) also scale by Windows' text size
@@ -5018,7 +5018,7 @@ fallback finds them by the text's locale. The
   the zip in Downloads (`xdg-user-dirs`), where a browser's file picker looks first. The issue
   opens through `steam-runtime-urlopen` inside Steam's container, else `xdg-open`, with the
   user's library path and preloads (Steam keeps them as `SYSTEM_LD_*`).
-- **Desktop.** The theme from SDL (the desktop portal's colour scheme); high contrast from
+- **Desktop.** The theme from SDL (the desktop portal's color scheme); high contrast from
   GNOME's setting or a high-contrast GTK theme; the scale from the display (`Xft.dpi`, the
   compositor's), the text size from GNOME's text-scaling-factor (100 to 225%).
 - **Steam Deck, Gaming Mode** (gamescope: `XDG_CURRENT_DESKTOP=gamescope` or
@@ -5033,7 +5033,7 @@ fallback finds them by the text's locale. The
   `ONI_MOONO_CRASH_WINDOW_SCALE` and `ONI_MOONO_CRASH_TEXT_SIZE` set what the desktop would;
   `ONI_MOONO_CRASH_DECK=1` makes `--crash-dialog-render` draw Gaming Mode's variant.
 - **Not yet:** screen readers (AT-SPI), and placing the window on the game's monitor (it opens
-  centred on the primary display).
+  centered on the primary display).
 
 `scripts/check-native-crash.sh` (in `check.sh`) runs every case above on Windows, as Steam
 starts the player and with standard error redirected, and every Linux case headless in its own
@@ -5076,7 +5076,7 @@ Development diagnostics (host options, never needed by players):
 - `--max-frame-rate N[:FRAMES]` bounds the frame rate (for the first FRAMES frames) so scripted
   schedules that count frames hold on unpaced displays.
 - `--probe-ui FRAME:X,Y` logs the canvas elements drawn at a window point with their hierarchy
-  path, material, texture, colour and group alpha.
+  path, material, texture, color and group alpha.
 - `--dump-hierarchy FRAME:PATH` logs a subtree's active flags, rects and components.
 - `--dump-component FRAME:PATH|TYPE` logs a component's serialized fields.
 - `--report-builtin-assets FILE` writes the objects a run loaded from Unity's built-in resource
@@ -5149,8 +5149,8 @@ suppressions only), central package versions in `Directory.Packages.props`.
    `--native-override steam_api=PATH`. Every entry point Steamworks.NET binds exists and
    returns zero, except a small table describing a logged-in owner of the base game (no DLC,
    no Workshop items, English). No callback is ever delivered. It is test infrastructure,
-   not part of the product. It lets M4–M6 engine behaviour be exercised. Steam-specific game
-   behaviour (DLC ownership, Workshop mods, achievements, cloud) is verified only with the
+   not part of the product. It lets M4–M6 engine behavior be exercised. Steam-specific game
+   behavior (DLC ownership, Workshop mods, achievements, cloud) is verified only with the
    real client.
 8. **Original-player comparisons on Windows** (`scripts/original-windows.sh`). The original runs
    from a renamed copy of the install where Unity Doorstop starts `tools/OriginalIsolation`

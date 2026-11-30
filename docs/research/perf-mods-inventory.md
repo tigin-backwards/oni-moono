@@ -61,7 +61,7 @@ performance).
     (an option, off by default), Performance Assist (sets `runInBackground` as a side effect).
   - What it changes: Stops the game's sleep while unfocused.
   - Exact: No. The game slows itself on purpose.
-  - In Moono: The game's behaviour is kept. PerfProbe turns it off only for measuring.
+  - In Moono: The game's behavior is kept. PerfProbe turns it off only for measuring.
   - Gain: Not a frame-time gain.
 - **Adaptive game speed held to a target fps, benchmark per save**: not applicable (a feature, works
   as a mod).
@@ -187,11 +187,11 @@ performance).
 
 ### Overlays
 
-- **Temperature overlay: only what's in view coloured, a quarter a frame, changes of 0.05 K or
+- **Temperature overlay: only what's in view colored, a quarter a frame, changes of 0.05 K or
   more**: covered.
   - Mods: Colony Performance Fixes.
   - What it changes: `Infrared.Update` and the visualizers' event.
-  - Exact: No. Colours come up to four frames late, and small changes aren't shown.
+  - Exact: No. Colors come up to four frames late, and small changes aren't shown.
   - In Moono: Covered exactly. `fast-overlays` passes over out-of-view buildings without reading
     them.
   - Measured gain: `Infrared.Update` 10.4 → 6.0 ms on U57.

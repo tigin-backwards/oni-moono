@@ -84,7 +84,7 @@ Other facts from the data (scratch census over all 1057 programs):
 
 - **Slots.** Constant and structured buffers use `[[buffer(0..5)]]` in both stages; textures and
   samplers 0..15; vertex attributes 0..9. The largest constant buffer is 1088 bytes.
-- **Colour outputs.** 413 fragment programs write 1 target, 1 writes 2, 80 write 3 and 40 write 4.
+- **Color outputs.** 413 fragment programs write 1 target, 1 writes 2, 80 write 3 and 40 write 4.
 - **Function constants.** Two only: `rp_output_remap_mask` (index 1, `uint`, 534 fragment
   programs; output *i* goes to `color((mask >> 4i) & 0xF)`) and `has_base_vertex_instance` (index
   4, `bool`, 55 vertex programs; gates a `[[base_instance]]` argument added to `instance_id`).
@@ -155,7 +155,7 @@ holding one `.app` (the Steam install). For the bundle:
 - Plugins are `PlugIns/<name>.bundle/Contents/MacOS/<CFBundleExecutable>`, then
   `PlugIns/lib<name>.dylib`.
 
-`MacUserFolders` (Unity's documented Mac behaviour, **to verify on a Mac**):
+`MacUserFolders` (Unity's documented Mac behavior, **to verify on a Mac**):
 
 - Persistent data: `~/Library/Application Support/<CFBundleIdentifier>`
   (`unity.Klei.Oxygen Not Included`).
@@ -188,14 +188,14 @@ New engine-side home: `src/OniMoono.UnityEngine/Engine/Rendering/Device/` (names
 | `ConstantRecorder` | `GlUniforms.Record`/`RecordFrom`/`ValuesOf`/`Resolve`/`SharedValuesOf`/`RecordAll`/`OwnValue`, `MaterialValues` | The per-material cache and the per-draw overlay, over an abstract layout: `IConstantLayout { int Length; ReadOnlySpan<UniformSlot> Slots; void Write(int slot, ReadOnlySpan<float> values, Span<byte> target); }`. GL implements it as today's loose floats plus std140 blocks; Metal as its packed buffers (`MetalConstantBuffers.Write`). |
 | `PassSelection` | `GlDrawRecorder.IsForwardPass`/`Passes`/`ResolveUsePass`, the variant cache (`MaterialNative.Variants`, `GlDrawRecorder.SelectVariant`) | Pass list for a draw; `ShaderPrograms.SelectStages(pass, platform, …)` (done) for the programs. |
 | `PassState`, `ResolvedState`, `ResolvedFor` | `GlRenderState.cs` | ShaderLab state parsed and resolved from material values. `GlStateCache` (GL calls) stays in `Gl/`. |
-| `DefaultTextures` | `GlDevice.CreateDefaults`/`DefaultTexture`, `GlDrawRecorder`'s unbound-sampler rule | The names and colours (white, black, gray, bump, red, unbound = (0,0,0,1)) and dimensions; each device makes its objects. |
+| `DefaultTextures` | `GlDevice.CreateDefaults`/`DefaultTexture`, `GlDrawRecorder`'s unbound-sampler rule | The names and colors (white, black, gray, bump, red, unbound = (0,0,0,1)) and dimensions; each device makes its objects. |
 | `ProgramInputs`, `FrameArena`, `DrawRecorder` | `GlDrawRecorder.cs`, `GlWorker.FrameArena` | Main-thread recording, parallel queue recording and verify mode, over a backend: `PrepareTexture`, `PrepareMesh`, `Program(shader, pass, StagePrograms)` (compiles on the render thread, waits), `Post(ProgramInputs)`. |
 | `RenderWorker` | `GlWorker` | Frame hand-over, one frame in flight, `Call` for results; GL's subclass owns the context, Metal's an autorelease pool per frame. |
 | `MeshLayout`, `Channel` | `GlMeshes.cs` | Channels a mesh provides; index conversion. |
 | `TexelUpload`, `UploadBuffers` | `GlTextures.cs` | Texel snapshots and the reused copy buffers. |
 
 Generic recording code should be generic over a struct backend
-(`DrawRecorder<TBackend> where TBackend : struct, IDrawBackend`) so the JIT devirtualises the
+(`DrawRecorder<TBackend> where TBackend : struct, IDrawBackend`) so the JIT devirtualizes the
 per-draw calls: the GL recorder records ~1700 draws a frame (ARCHITECTURE §3.2) and its timing is
 measured (`ONI_RENDER_TIMING`).
 
@@ -223,7 +223,7 @@ on the large colony (`docs/research/u57-frame-inventory.md` method) to keep the 
   `objc_autoreleasePoolPush`/`Pop`, `objc_retain`/`objc_release`. Selectors resolved once into
   `static readonly IntPtr` fields. Each call site casts `objc_msgSend` to its exact signature,
   e.g. `((delegate* unmanaged<IntPtr, IntPtr, IntPtr, nuint, IntPtr>)msgSend)(device, newBufferWithLength, length, options)`;
-  no marshalling stubs, no `DllImport` overload families.
+  no marshaling stubs, no `DllImport` overload families.
 - `src/OniMoono.Desktop/Metal/MetalApi.cs`: thin typed wrappers (`MTLDevice`, `MTLCommandQueue`,
   `MTLLibrary`… as `readonly struct` handles) for about 150 selectors, plus `MTLCreateSystemDefaultDevice`
   from `Metal.framework`. Structs by value as Apple declares them: `MTLRegion` (48 bytes),
@@ -249,12 +249,12 @@ on the large colony (`docs/research/u57-frame-inventory.md` method) to keep the 
 Alternatives (study §3.3): SharpMetal (MIT, generated, low activity) and ppy's
 `Veldrid.MetalBindings` (MIT, hand-written, shipped by osu!) are good references for selector
 spellings and struct layouts; `dotnet/macios` needs the macOS workload and Xcode to build;
-Silk.NET has no Metal. Apple's metal-cpp headers (Apache-2.0) are the selector catalogue.
+Silk.NET has no Metal. Apple's metal-cpp headers (Apache-2.0) are the selector catalog.
 
 What Linux can check: struct sizes and field offsets against Apple's headers (unit tests with
 `Marshal.SizeOf`/`Unsafe.OffsetOf`), selector strings against a list taken from metal-cpp's
 `_MTL_PRIVATE_DEF_SEL` lines, and that every wrapper's function-pointer signature has the
-argument count its selector's colons imply. All runtime behaviour needs a Mac.
+argument count its selector's colons imply. All runtime behavior needs a Mac.
 
 ---
 
@@ -272,10 +272,10 @@ argument count its selector's colons imply. All runtime behaviour needs a Mac.
 - **Vertex descriptor.** From the mesh's `MeshLayout` (one buffer per channel, as `DeviceMesh`
   keeps them) and `MetalProgram.Inputs` (channel → attribute). Channel *c*'s buffer at
   `[[buffer(30 − c)]]` (19..30), clear of the constant buffers' 0..5. Absent channels the program
-  reads (white colour and the like) come from a 16-byte constant buffer bound with
+  reads (white color and the like) come from a 16-byte constant buffer bound with
   `MTLVertexStepFunctionConstant`.
 - **Pipeline key** (`MetalPipelineKey`): vertex function, fragment function, vertex descriptor
-  id, colour attachment pixel formats (up to 4 used, 8 possible), depth and stencil formats,
+  id, color attachment pixel formats (up to 4 used, 8 possible), depth and stencil formats,
   sample count, per-attachment blend state and write mask (`ResolvedState`), alpha-to-coverage, and
   for the 13 layered programs `inputPrimitiveTopology`. `MTLRenderPipelineState` by
   `newRenderPipelineStateWithDescriptor:error:`.
@@ -332,15 +332,15 @@ player and against Klei's Mac player (§11).
 ## 7. Render targets and MRT
 
 - `SetRenderTarget` records a target; the render pass starts lazily at the first draw or clear
-  after it. A pass is an `MTLRenderPassDescriptor`: colour attachments (`RenderTargetBinding.Colors`,
+  after it. A pass is an `MTLRenderPassDescriptor`: color attachments (`RenderTargetBinding.Colors`,
   up to 4 used), depth-stencil attachment (`Depth32Float_Stencil8`, which every Mac GPU has;
   `Depth24Unorm_Stencil8` only where `depth24Stencil8PixelFormatSupported`), load action `Load`,
   store action `Store`
   (`StoreAndMultisampleResolve` with a resolve texture for MSAA targets).
-- `Clear` before the pass's first draw becomes load actions (`Clear` with the colour and depth);
+- `Clear` before the pass's first draw becomes load actions (`Clear` with the color and depth);
   a clear after draws ends the encoder and starts the pass again with clear load actions (or draws
   a full-target quad if measurement shows passes restarting often).
-- **MRT with gaps**: a null colour after the first (a destroyed buffer) leaves its attachment
+- **MRT with gaps**: a null color after the first (a destroyed buffer) leaves its attachment
   empty on GL. On Metal the pipeline's pixel format for that slot is `Invalid`; whether writes to
   it are dropped or must be remapped with `rp_output_remap_mask` (Unity's reason for the constant)
   is to be settled with the validation layer (§12).
@@ -390,7 +390,7 @@ or buffer the GPU is still reading races with it. The design keeps GL's semantic
   - So: `Shared` for the ring and readback buffers on both; `Private` + blit for textures on
     both (no per-architecture paths).
   - Under Rosetta (the fallback), the x86_64 slices of Apple's frameworks are translated too, so
-    each Metal call costs more than natively. The design minimises calls per draw (offset
+    each Metal call costs more than natively. The design minimizes calls per draw (offset
     rebinding, state caching, one encoder per pass), and the frame counters
     (`TakeFrameCounters`) count them.
 
@@ -471,7 +471,7 @@ Rosetta), with the game installed by Steam; an Intel Mac as a second check of th
 | # | Question | How to settle |
 |---|---|---|
 | Q1 | Which `MTLLanguageVersion` the sources need; what the payload header's other fields (7, the flags word's bit 0 and 2) mean | Compile all 945 sources at each version on a Mac (`--check-shaders`); compare warnings. The fields may stay unread if every source compiles. |
-| Q2 | MRT with a null colour slot: does Metal drop writes to an `Invalid` attachment, or must `rp_output_remap_mask` remap them? | Validation layer run of an MRT draw with a gap; read back each attachment. |
+| Q2 | MRT with a null color slot: does Metal drop writes to an `Invalid` attachment, or must `rp_output_remap_mask` remap them? | Validation layer run of an MRT draw with a gap; read back each attachment. |
 | Q3 | Does every Klei pass compose upright under §6's rules (FullScreen's UV, light buffer, MRT copies)? | Convention tests (§11.4), then pass-by-pass render-texture dumps against Linux and Klei's Mac player. |
 | Q4 | Constant-buffer offset alignment on the target GPUs (256 assumed) | Validation layer with 16-byte alignment on Apple Silicon; keep 256 if Intel Macs are supported. |
 | Q5 | `has_base_vertex_instance`: which draws pass a base instance | Trace instanced draws (`Graphics.DrawMeshInstanced`, procedural particles) in the GL device; set per draw. |

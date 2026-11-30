@@ -1,6 +1,6 @@
 # Frame-rate and game-speed dependence (2026-11-17)
 
-A sweep of U59 744825's code for behaviour that changes with frame rate or game speed beyond what
+A sweep of U59 744825's code for behavior that changes with frame rate or game speed beyond what
 game time explains: the same colony at speed 3 or at a low frame rate ends up different from
 speed 1 at a high frame rate. Code study only; nothing measured, no runq jobs. The model case is
 the geothermal vent (`fix-geothermal-vents`, a U59 backport of U60's fix, dropped at the U60
@@ -40,7 +40,7 @@ it. The ratio R = `Time.deltaTime` / sim time per frame:
 
 The original reaches this on large colonies at speed 3 (it runs a late-game colony at about 2.3×
 on Windows, about 11 fps capped, R ≈ 1.3). Moono's higher frame rates already keep it out of this
-regime more often than the original, so Moono is closer to the high-fps behaviour, not further.
+regime more often than the original, so Moono is closer to the high-fps behavior, not further.
 
 ## Ranked cases
 

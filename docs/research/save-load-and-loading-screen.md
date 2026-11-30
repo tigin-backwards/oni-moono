@@ -50,7 +50,7 @@ First runs, ms from the click (% of the total):
 | Loading overlay up, two frames, `DoLoad` | 10 | 13 | 13 | 22 |
 | Teardown: `Resources.UnloadUnusedAssets`, `GC.Collect` | 167 | 158 | 59 | 89 |
 | Scene switch: front end destroyed, backend scene loaded | 270 | 266 | 733 | 1,510 |
-| Backend Awake, Sim DLL initialised | 15 | 19 | 201 | 353 |
+| Backend Awake, Sim DLL initialized | 15 | 19 | 201 | 353 |
 | File read (`File.ReadAllBytes`) | 15 | 90 | 101 | 250 |
 | Header and KSerialization type directory | 62 | 72 | 866 | 1,221 |
 | Decompression (zlib) | 445 (2.1%) | 2,539 (6.8%) | 2,058 | 18,571 |
@@ -74,7 +74,7 @@ Notes:
 - The original's root-deserialization row is `WorldGen.LoadSettings` (8.5 s on the mid-game
   colony, 13 s in its second run); ours takes no measurable time there. Why was not looked into.
 - Unity's `Resources.UnloadUnusedAssets` and `Shader.WarmupAllShaders` take no Harmony patch,
-  or return at once: their time in the original falls into the neighbouring rows.
+  or return at once: their time in the original falls into the neighboring rows.
 - **The many-call steps** (ours, the per-frame totals; the patches add 10–20%):
   - mid-game: 23,506 instantiations (3.8 s with their `OnPrefabInit`s) and 22,114 objects
     deserialized (3.3 s) inside `SaveManager.Load`; the first colony frame then runs 837,772
@@ -332,7 +332,7 @@ The phases the two changes take over, ms (means of the three runs):
 
 **`loading-animation`** (a game tweak, in `exact`; docs/tweaks/loading-animation.md;
 ARCHITECTURE.md): while a save loads, the presenter thread shows the loading screen again 30
-times a second with a progress bar in the start-up splash's place and colours, until the colony's
+times a second with a progress bar in the start-up splash's place and colors, until the colony's
 first frame. A kanim on the loading overlay (Pip Licks Butt's) keeps playing from frames rendered
 when the load starts. Nothing is drawn over a game frame.
 

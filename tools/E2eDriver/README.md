@@ -3,7 +3,7 @@
 The play-tester's driver (`docs/research/mod-play-testing.md` §4.2): a game mod that loads in
 both players, our player and the original Unity player. It answers requests over a local
 socket. Through those requests it finds UI elements and reports their screen rectangles and the
-raycast hit at their centre. It also dumps UI subtrees, reads game and mod state by reflection,
+raycast hit at their center. It also dumps UI subtrees, reads game and mod state by reflection,
 moves the camera, hides canvases, makes setup calls and seeds the random generators. It uses
 only public Unity and uGUI API, the same in both players.
 
@@ -131,7 +131,7 @@ Examples: `**/ConfirmDialog/**/OKButton`, `**/MainMenuButtons/ButtonTemplate[1]`
 - `rect`: the screen-space bounding box of the RectTransform's world corners, through the root
   canvas's camera. An overlay canvas has no camera. A world-space canvas uses its own camera,
   or else `Camera.main`.
-- `onscreen`: the centre is inside the screen and the rect is not empty.
+- `onscreen`: the center is inside the screen and the rect is not empty.
 - `interactable`: a `Selectable`'s `IsInteractable()`, or a game component's public
   `isInteractable` (KButton). It is left out when there is neither.
 - `isOn`: a `Toggle`'s `isOn`, or a game component's public `isOn` (KToggle).
@@ -139,13 +139,13 @@ Examples: `**/ConfirmDialog/**/OKButton`, `**/MainMenuButtons/ButtonTemplate[1]`
 - `groupInteractable`, `blocksRaycasts`, `alpha`: the enabled `CanvasGroup`s from the element
   up to the first one with `ignoreParentGroups`, combined.
 - `text`: the element's own `TMP_Text` (LocText included) or `UnityEngine.UI.Text`.
-- `hit`: the topmost result of `EventSystem.RaycastAll` at the centre. It is given only for
+- `hit`: the topmost result of `EventSystem.RaycastAll` at the center. It is given only for
   active elements that are on screen, and only when `hit` is not `false`. Its `relation` to the
   element is one of these:
   - `self`: the element itself;
   - `child`: inside the element;
   - `ancestor`: a parent of the element;
-  - `other`: something else covers the centre;
+  - `other`: something else covers the center;
   - `none`: nothing was hit;
   - `no-event-system`: there is no event system.
 
@@ -210,7 +210,7 @@ Each line has these parts:
   component's public members as `name=value`:
   - Canvas: render mode, scale, sorting;
   - CanvasGroup;
-  - Graphic: colour, raycastTarget, depth;
+  - Graphic: color, raycastTarget, depth;
   - Image;
   - Text / TMP_Text: text, size, alignment, overflow, textInfo counts;
   - Selectable: interactable;
@@ -266,7 +266,7 @@ have passed (default 300).
 
 ### world.to_screen `{cell: N | [x, y]}` or `{pos: [x, y, z?]}`
 
-Where a cell's centre, or a world position, appears on screen. It goes through
+Where a cell's center, or a world position, appears on screen. It goes through
 `Grid.CellToPosCCC` and `Camera.main.WorldToScreenPoint`, and needs a loaded colony for `cell`.
 
 - **Result:** `{x, y, onscreen, world: {x, y, z}}`.
@@ -318,7 +318,7 @@ A small read-only path language. The result is `{value, type}`.
 
 **Values:**
 - Scalars are written as themselves, and enums by name.
-- Vectors, colours, rects and quaternions are objects.
+- Vectors, colors, rects and quaternions are objects.
 - A Unity object is `{$type, name, id, path, active?}`. `id` is the instance ID, which differs
   between runs.
 - Lists are arrays and dictionaries are objects, at most `limit` entries (default 200).
@@ -550,7 +550,7 @@ menu is settled when all of these hold at once:
   category's buttons whose research is done (`PlanScreen.TechRequirementsMet`), or the search's
   passing scores;
 - for every shown button, PlanScreen's cached state equals `GetBuildableStateForDef` now, and
-  the button shows that state: its MultiToggle state, its icon's material (in colour or
+  the button shows that state: its MultiToggle state, its icon's material (in color or
   desaturated) and its research overlay, as `PlanBuildingToggle.RefreshDisplay` paints them;
 - no shown button was repainted earlier in the same frame: a repaint sets the button's label
   font size, which TextMeshPro's auto-sizing replaces only at the end of the frame, so a dump
@@ -608,7 +608,7 @@ and the note storage) are hashed as the save writes them. Read as state:
 
 ### imgui.scrollview `{on?}`
 
-Shows an IMGUI scroll view 300 by 300 pixels centred on the screen, over content 3000 high, and
+Shows an IMGUI scroll view 300 by 300 pixels centered on the screen, over content 3000 high, and
 resets its scroll position (`on: false` removes it). The wheel over it scrolls it; read the
 position as state: `type:E2eDriver.ImguiProbe::ScrollY`. Answers `{"on": true}`.
 
@@ -681,7 +681,7 @@ of tweaks:
   text: a row shown that the query does not match or hidden that it does, a section heading
   shown over no shown row or hidden over one, the "no matches" line out of step. A row matches as
   the game's searches match a list: the whole query, or each of its words, lowercased, is in the
-  row's name, title, one-liner, tooltip (without colour tags) or choices.
+  row's name, title, one-liner, tooltip (without color tags) or choices.
 - `type:E2eDriver.TweaksScreen::Translated`: the rows whose title and one-liner are not the
   English ones (in another language, those its translation has).
 

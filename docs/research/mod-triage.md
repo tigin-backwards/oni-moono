@@ -56,7 +56,7 @@ version the game would load: the root folder, or the `archived_versions/*` entry
 
 | Mod | Sketch | Triage | Difference |
 |---|---|---|---|
-| Blueprints Expanded | S, T, K, O | T, S, K, O, V | V: its tile previews colour cells through `BlockTileRenderer.GetCellColour` |
+| Blueprints Expanded | S, T, K, O | T, S, K, O, V | V: its tile previews color cells through `BlockTileRenderer.GetCellColour` |
 | Duplicant Stat Selector | M, S | S, O, M | O: it registers a PLib options dialog (`POptions.RegisterOptions`) |
 | Research Queue | K on a vanilla screen | S, K | S: it writes the queue position into each research entry's name (a `LocText`), and patches `ResearchScreen.OnSpawn` |
 | Sweep By Type | T, S, O | T, S, K, O | K: a "default sweep" key binding (`PActionManager.CreateAction`) |

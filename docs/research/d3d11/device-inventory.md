@@ -40,7 +40,7 @@ All paths are relative to the repo root; `Desktop/` means `src/OniMoono.Desktop/
   - `oni_ClipY` (`:908-913`).
 - **A D3D11 Windows build already exists in part:** `Direct3DClip` (`GlPrograms.cs:474-...`) gives the OpenGL
   device Direct3D's render-texture convention for `Klei/Stars` on Windows. A D3D11 device would get that
-  behaviour natively, and `Direct3DClip` must not also apply to it.
+  behavior natively, and `Direct3DClip` must not also apply to it.
 - **Presentation:** the D3D11 swap chain machinery already exists (`Desktop/Gl/DxgiSwapChain.cs`, 529 lines),
   but each device presents through its own interop:
   - OpenGL through `WGL_NV_DX_interop2` (`DxgiTarget`);
@@ -158,7 +158,7 @@ Supporting types:
 
 **A draw** reaches the device as `ProgramInputs` (GlDrawRecorder.cs:18-56), with these fields:
 - Program, Label;
-- `ResolvedState` (blend, depth, stencil, cull, colour mask, offset, resolved from material properties);
+- `ResolvedState` (blend, depth, stencil, cull, color mask, offset, resolved from material properties);
 - `Values` and `Blocks`, the loose floats and uniform-block bytes laid out in the GLCore programs' std140-like
   layout (`GlUniforms`);
 - the `SamplerTexture[]` textures;
@@ -237,7 +237,7 @@ The OpenGL equivalents are listed so the D3D11 device can be compared with both.
     table is at :221.
   - D3D11 gets BC natively (feature level 11). Swizzles have no D3D11 equivalent: ARGB32 and Alpha8 need a
     CPU-side swizzle or a different format.
-- ✓ **Render texture colour formats** (`VkFormats.Color`, :92-114): RGBA8/SRGB/BGRA → RGBA8, RGBAHalf,
+- ✓ **Render texture color formats** (`VkFormats.Color`, :92-114): RGBA8/SRGB/BGRA → RGBA8, RGBAHalf,
   RGBAFloat, RG32F, RG16F, R32F, R16F, R8, RG8, R16, RG16, RGBA16, 565, 4444, 5551, A2B10G10R10, B10G11R11. No
   integer formats.
 - ✓ **Uploads** (VkDevice.Resources.cs:274-443):
@@ -263,13 +263,13 @@ The OpenGL equivalents are listed so the D3D11 device can be compared with both.
   LOD bias, and a sampler cache (`samplers` dictionary, destroyed in ReleaseAll :774).
 
 ### 2.3 Render textures
-- ✓ **Colour plus optional depth/stencil** (CreateRenderTexture Resources.cs:160-208):
+- ✓ **Color plus optional depth/stencil** (CreateRenderTexture Resources.cs:160-208):
   - Depth bits >24 → D32S8; >16 → the device depth format (D24S8, else D32S8, VkDevice.cs:174); else D16.
   - Depth-only targets are D32F.
-  - New surfaces are cleared: colour 0, depth at the far plane (`ClearColor/ClearDepth` :211-228).
+  - New surfaces are cleared: color 0, depth at the far plane (`ClearColor/ClearDepth` :211-228).
 - ✓ **MSAA**: a separate multisampled image resolved into the single-sample one (`vkCmdResolveImage`,
   Resources.cs:238-245). Multisampled depth is D24S8.
-- ✓ **Multiple render targets**, up to 8 colours (`VkTargetFormats`, VkPipelines.cs:11-35).
+- ✓ **Multiple render targets**, up to 8 colors (`VkTargetFormats`, VkPipelines.cs:11-35).
 - ✓ **Image layout and barrier tracking** (`VkImageResource.Use`, VkImages.cs:40-90). Not applicable to D3D11,
   but its replacement is SRV/RTV unbind hazards: a texture bound as both RTV and SRV is nulled by the runtime.
 - ✓ **`CopyTargetRect`** (VkDevice.cs:557-587) is used by the loading screen's kanim strip.
@@ -329,7 +329,7 @@ The OpenGL equivalents are listed so the D3D11 device can be compared with both.
   `oni_ClipY` (`UniformSource.ClipY` :908-913). Known disagreements are at ARCHITECTURE.md:3135-3146.
 - ✓ `ONI_VULKAN_ROUTE=glcore` sends every shader this way (diagnostic, and the QA scenario `colony-glcore`).
 - **For D3D11:** a mod bundle may lack D3D11 programs (docs/research/mod-bundle-shaders.md:12). A GLSL→HLSL or
-  GLSL→SPIR-V→DXBC path (for example via SPIRV-Cross + D3DCompile) would be the analogue. Nothing like that
+  GLSL→SPIR-V→DXBC path (for example via SPIRV-Cross + D3DCompile) would be the analog. Nothing like that
   exists today.
 
 ### 2.8 Meshes and dynamic vertex buffers
@@ -483,7 +483,7 @@ Measurement and verify tools:
 - `--vulkan-validation` / `ONI_VULKAN_VALIDATION=1|sync|info`.
 - A local layer through `VK_ADD_LAYER_PATH` (`AddLocalValidationLayer` VkContext.cs:405, `LayerAvailable` :429).
 - `scripts/get-vulkan-validation.sh` (pinned 1.4.363.0, SHA-256), staged by `scripts/run-windows.sh`.
-- The D3D11 analogue is the `D3D11_CREATE_DEVICE_DEBUG` + `ID3D11InfoQueue` (SDK layers, from the Windows
+- The D3D11 analog is the `D3D11_CREATE_DEVICE_DEBUG` + `ID3D11InfoQueue` (SDK layers, from the Windows
   "Graphics Tools" optional feature). That is an analogy; nothing in the repo does it.
 
 ### 2.20 Shutdown
@@ -609,7 +609,7 @@ Line numbers inside Gl/ in this section come from my own reads.
   - :22-23 the documentation example.
   - :37-42 the fields.
   - :117-123 validation through `Renderers.IsChoice`.
-  - :148-149 serialisation.
+  - :148-149 serialization.
   - :196-206 the defaults (renderer auto, dxgi true).
   - :244, 264-267 the precedence.
   - :282-301 `Apply`.
@@ -752,7 +752,7 @@ Assets: `tests/OniMoono.Assets.Tests/VulkanProgramTests.cs` (5, platform-18 entr
 
 ## 5. How the Vulkan device was brought up
 
-Source: `git log --reverse -i --grep=vulkan` plus commit bodies, summarised by a sub-agent. I did not re-verify
+Source: `git log --reverse -i --grep=vulkan` plus commit bodies, summarized by a sub-agent. I did not re-verify
 each hash.
 
 **No incremental bring-up appears in master's history.** There is no "first clear" or "first triangle" commit:
@@ -779,7 +779,7 @@ each hash.
 | 12 | Spec audit: claims checked against vk.xml and the spec | ed8e26400 … cec703ce2 (10-31, 11 commits) | false premises removed (VK_TIMEOUT; the "made-up" keyed-mutex timeout); "measured, not documented" labels |
 | 13 | Validation tooling (pinned layer, sync validation) | ea6fc65f5, 83afe58af, a3daeea3d (10-31) | no layer errors across the menu, a colony, window changes, every DXGI fault and the fallback |
 | 14 | Perf and QA on U60, Windows | c10b79ba4, f48a26244 (10-31) | perf numbers |
-| 15 | Unity `-force-*` options | be78d2933, ac894b695 (11-01) | UnityArgumentsTests; `u60-p2-renderer.yaml`; the original's behaviour measured first |
+| 15 | Unity `-force-*` options | be78d2933, ac894b695 (11-01) | UnityArgumentsTests; `u60-p2-renderer.yaml`; the original's behavior measured first |
 | 16 | Draw-path CPU perf (descriptor cache, host staging, buffer reuse, templates) | 72d41c87d … cea5e581f (11-01 to 11-03) | docs/research/vulkan-draw-binding.md; `ONI_VERIFY_VK_DRAWS` (fails qa verify); `ONI_CAPTURE_TWICE=full-draws` byte-identical; `ONI_VK_ALT` A/B; VkDescriptorCache, ReadyStamps, MeshSpare and TextureSet tests |
 | 17 | Full U60 QA spec on Windows: ours on Vulkan against the original on D3D11 | 6f335576e (Windows e2e runner), 7ec4ea8f7, 9c8fc9feb, f9feacd31 (vk-smoke), bacc951aa (11-02) | R/U/A/I/P/S items pass; shot differences in docs/research/u60-qa-spec.md |
 | 18 | Release gate | e071b9502 (11-05), bb4eff8f4 (11-06) | vk-gate in release.txt |
@@ -832,7 +832,7 @@ bodies, and `vulkan-draw-binding.md:301-334` answers a review item by item.
    GlPrograms.cs:83).
 3. Shader data:
    - add `ShaderCompilerPlatform.D3D11 = 4` and the D3D11 GPU program types to `ShaderProgramTable.cs`;
-   - a platform-4 entry reader in Assets (`VulkanProgram.cs` analogue; RDEF stripped, so bindings come from the
+   - a platform-4 entry reader in Assets (`VulkanProgram.cs` analog; RDEF stripped, so bindings come from the
      parameter tables);
    - `ShaderNative.ProgramsFor` / variant lists (`D3D11Variants`);
    - `GlDrawRecorder.VariantsOf` / `PlatformOf`;
@@ -853,8 +853,8 @@ bodies, and `vulkan-draw-binding.md:301-334` answers a review item by item.
     - `RenderApi`;
     - a start guard keyed per device (`VkStartGuard` is Vulkan-named and its file is `vulkan-start-guard.txt`);
     - a deny list;
-    - fault injection (an `ONI_D3D11_FAIL` analogue);
-    - a debug-layer option (an analogue of `--vulkan-validation`).
+    - fault injection (an `ONI_D3D11_FAIL` analog);
+    - a debug-layer option (an analog of `--vulkan-validation`).
 12. Host:
     - `Options.cs` (`--renderer`, map `-force-d3d11` at :491 and `UnityArguments.cs:25-31`);
     - `PlayerSettings`;

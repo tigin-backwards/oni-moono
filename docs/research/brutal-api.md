@@ -102,7 +102,7 @@ public sealed unsafe partial class GlfwWindow : IDisposable, INullable {
   public void Dispose();         // glfwDestroyWindow + frees pinned callback GCHandles
 }
 ```
-- **State is cached**: properties return fields updated by the window's own GLFW callbacks (size, pos, fb size, content scale, cursor pos, focus, iconify, maximise, close) or by `Refresh()`. Setters call GLFW, and getter values update when the corresponding callback fires during `PollEvents()`.
+- **State is cached**: properties return fields updated by the window's own GLFW callbacks (size, pos, fb size, content scale, cursor pos, focus, iconify, maximize, close) or by `Refresh()`. Setters call GLFW, and getter values update when the corresponding callback fires during `PollEvents()`.
 - `GlfwWindowHint` members: `Focused, Resizable, Visible, Decorated, AutoIconify, Floating, Maximized, CenterCursor, TransparentFramebuffer, FocusOnShow, MousePassthrough, PositionX, PositionY, ScaleFramebuffer, RedBits..AlphaBits, DepthBits, StencilBits, Samples, SrgbCapable, RefreshRate, Doublebuffer, ClientApi, ContextVersionMajor/Minor, ..., ScaleToMonitor, CocoaRetinaFramebuffer, X11ClassName, X11InstanceName, OpenGlProfile ...`. For Vulkan: `Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_NO_API /*0*/)`.
 - All event hooks are C# events on `GlfwWindow` (the class always registers every native callback itself; you just subscribe):
 ```csharp
@@ -262,7 +262,7 @@ The static ctor of `Brutal.VulkanApi.Vulkan` runs on first touch of any `Vulkan.
 - Two-call enumerations are split into `X_Count(...)` and `X_Write(..., ReadOnlySpan<T> dst)`. The `_Write` destination is typed `ReadOnlySpan` but is written into, so a `Span`/array converts implicitly. Examples: `GetQueueFamilyProperties_Count/_Write`, `GetSurfaceFormatsKHR_Count(surface)/_Write(surface, span)`, `GetSwapchainImagesKHR_Count(sc)/_Write(sc, span)`, `Vulkan.EnumerateInstanceExtensionProperties_Count(ReadOnlySpan<byte> layer)` (pass `[]` for none), `Vulkan.EnumerateInstanceLayerProperties_Count()/_Write(span)`.
 - Several query functions have two overloads: `T Get...(...)` and `void Get...(..., ref T)`. Examples: `GetProperties()`, `GetFeatures2()`, `GetMemoryProperties()`, `GetSurfaceCapabilitiesKHR(surface)`, `GetFormatProperties(fmt)`, `GetBufferMemoryRequirements(buf)`.
 
-**Structs** are `[StructLayout(Explicit, Size=N)] public unsafe partial struct VkXxx()`. `sType` is a **private-ish `internal readonly` field initialised by the parameterless primary ctor**, and `pNext` is `public void* Next`.
+**Structs** are `[StructLayout(Explicit, Size=N)] public unsafe partial struct VkXxx()`. `sType` is a **private-ish `internal readonly` field initialized by the parameterless primary ctor**, and `pNext` is `public void* Next`.
 - Always create with `new VkXxx { ... }`.
 - **`default(VkXxx)`, `stackalloc VkXxx[n]`, `new VkXxx[n]` and `SpanOwner.Allocate` all leave `sType = 0`.** Write `arr[i] = new VkXxx{...}` for each element.
 - Field names are PascalCase with the `p`/`pp` prefix stripped: `ApplicationName` (byte*), `QueueCreateInfos` (VkDeviceQueueCreateInfo*), `ppEnabledExtensionNames` (kept as-is).
@@ -772,7 +772,7 @@ For texture uploads, `ImageEx`, a barrier to `TransferDstOptimal`, `cmd.CopyBuff
 - None of the snippets above were compiled. Names and signatures were copied from source, but expect minor fixes.
 ## 3. Shader compilation: Brutal.ShaderC and Brutal.Slang
 
-Neither package ships MSBuild targets/tasks: there is **no build-time shader compilation integration**. Both are runtime libraries. For build-time SPIR-V you would write a small console tool (or MSBuild `Exec`) that uses these same APIs, or use `glslc`/`slangc` from the Vulkan SDK. No SPIR-V reflection library (SPIRV-Reflect/SPIRV-Cross) is shipped; **reflection is only available through Slang**. `libSPIRV-Tools-shared` ships with ShaderC (used internally by shaderc for optimisation/validation; no managed binding found).
+Neither package ships MSBuild targets/tasks: there is **no build-time shader compilation integration**. Both are runtime libraries. For build-time SPIR-V you would write a small console tool (or MSBuild `Exec`) that uses these same APIs, or use `glslc`/`slangc` from the Vulkan SDK. No SPIR-V reflection library (SPIRV-Reflect/SPIRV-Cross) is shipped; **reflection is only available through Slang**. `libSPIRV-Tools-shared` ships with ShaderC (used internally by shaderc for optimization/validation; no managed binding found).
 
 Both verified at runtime in `/tmp/claude-1000/brutal-smoke-shaders` (section 11).
 
@@ -820,7 +820,7 @@ var spirv = new ReadOnlySpan<byte>(res.GetBytes(), checked((int)res.GetLength().
 ### 3.2 Brutal.Slang (Slang compiler + reflection)
 - Package `Ahwoo.BRUTAL.Slang` 2026.10.1 (~100 MB nupkg), namespace **`Brutal.SlangApi`**. Natives: Slang **2026.7** (`GetBuildTag()` = `"2026.7"`): linux-x64 `libslang.so`, `libslang-compiler.so{,.0.2026.7}`, `libslang-glslang-2026.7.so`, `libslang-glsl-module-2026.7.so`; win-x64 `slang.dll`, `slang-compiler.dll`, `slang-glslang.dll`, `slang-glsl-module.dll`.
 - Bindings model: Slang's COM interfaces as **.NET source-generated COM** (`[GeneratedComInterface]`, `StrategyBasedComWrappers`) - `IGlobalSession`, `ISession`, `IModule`, `IEntryPoint`, `IComponentType`, `ISlangBlob` (alias `IBlob`), `ICompileRequest`, `IMetadata`, `ICompileResult`, ...; `[PreserveSig]` methods return `Result` (struct, `IsSuccess`/`IsFailure`, `ThrowIfFailure()` -> `SlangException`). Strings are `byte*` (null-terminated UTF-8) in raw methods; managed `string` overloads exist as extension methods for the common ones. Global type aliases in the binding: `Int = long`, `UInt = ulong`.
-- Flat C API in `Slang.PInvoke` (static, public): `slang_*`, the legacy `sp*` compile-request API, and the **reflection API** `spReflection_*`, `spReflectionEntryPoint_*`, `spReflectionTypeLayout_*`, `spReflectionVariableLayout_*`, `spReflectionVariable_*`, `spReflectionType_*`, `spReflectionParameter_GetBindingIndex/GetBindingSpace`, `spReflection_ToJson` etc. Reflection objects are `[InteropHandle]` opaque structs (`ProgramLayout`, `ReflectionParameter` (VariableLayout), `ReflectionEntryPoint`, `TypeReflection`, `TypeLayoutReflection`, ...). Some reflection functions return `string` (marshalled) directly (e.g. `spReflectionVariable_GetName`).
+- Flat C API in `Slang.PInvoke` (static, public): `slang_*`, the legacy `sp*` compile-request API, and the **reflection API** `spReflection_*`, `spReflectionEntryPoint_*`, `spReflectionTypeLayout_*`, `spReflectionVariableLayout_*`, `spReflectionVariable_*`, `spReflectionType_*`, `spReflectionParameter_GetBindingIndex/GetBindingSpace`, `spReflection_ToJson` etc. Reflection objects are `[InteropHandle]` opaque structs (`ProgramLayout`, `ReflectionParameter` (VariableLayout), `ReflectionEntryPoint`, `TypeReflection`, `TypeLayoutReflection`, ...). Some reflection functions return `string` (marshaled) directly (e.g. `spReflectionVariable_GetName`).
 ```csharp
 public static IGlobalSession Slang.CreateGlobalSession(Int apiVersion = Constants.ApiVersion /*0*/);
 public static IGlobalSession Slang.CreateGlobalSession(in GlobalSessionDesc desc);
@@ -1159,7 +1159,7 @@ Gotchas: `Mem.Alloc<T>(count)` returns a `Span<T>` **not** marked `[return: Fixe
 
 Global aliases inside BRUTAL sources (not exported to consumers; replicate if desired): `Char8 = byte`, `Char16 = char`, `String16 = string`, `String8View = ReadOnlySpan<byte>`, `String16View = ReadOnlySpan<char>`, `StringBuilder8 = StringBuilder<byte>`, `ValueStringBuilder8 = ValueStringBuilder<byte>`.
 - `String8` (class, immutable UTF-8, **internally null-terminated**): `new String8(ReadOnlySpan<char>)`, `new String8(ReadOnlySpan<byte>)`, `Chars`/`AsSpan()` (without terminator), `Length`, `ToString16()`, implicit ⇄ `ReadOnlySpan<byte>`, `GetPinnableReference()`, `String8.Move(byte[])`.
-- `RefString8` (`readonly ref struct`, `[NativeMarshalling(typeof(RefString8Marshaller))]`) = **zero-copy `const char*`**: holds a `ref byte` to the first char; marshaller just pins it. Implicit from `ReadOnlySpan<byte>`, `Span<byte>`, `byte[]`, `String8`, `[Fixed] Ptr<byte>`. **It does not copy or append a terminator** — the source must already be NUL-terminated. `"foo"u8` works in practice because C# u8 literals are emitted with a trailing `\0` (not part of the span); a sliced span or a plain `Encoding.UTF8.GetBytes` array will read past the end. `Chars` scans for NUL (`Utf8.GetNullTerminatedSpan`).
+- `RefString8` (`readonly ref struct`, `[NativeMarshalling(typeof(RefString8Marshaller))]`) = **zero-copy `const char*`**: holds a `ref byte` to the first char; marshaler just pins it. Implicit from `ReadOnlySpan<byte>`, `Span<byte>`, `byte[]`, `String8`, `[Fixed] Ptr<byte>`. **It does not copy or append a terminator** — the source must already be NUL-terminated. `"foo"u8` works in practice because C# u8 literals are emitted with a trailing `\0` (not part of the span); a sliced span or a plain `Encoding.UTF8.GetBytes` array will read past the end. `Chars` scans for NUL (`Utf8.GetNullTerminatedSpan`).
 - `RefString8Array` (ref struct, `IDisposable`): build a `char**` from `String8[]`/`string[]` (e.g. extension/layer name lists): implicit from `string[]`, `String8[]`, spans.
 - `StringBuilder<TChar>` (+ `StringBuilderPool<TChar>.Shared`), `ValueStringBuilder<TChar>(Span<TChar> buffer)` with interpolation handlers — allocation-free formatting into UTF-8/UTF-16.
 - `Utf8`, `Utf16`, `Unicode` helpers; `Utf8.Path.*` mirrors `System.IO.Path` on UTF-8 (`Combine`, `GetExtension`, `GetFileName`, `Exists`, ...).
@@ -1265,7 +1265,7 @@ Notes:
 - No `.props`/`.targets` are shipped by Core/Glfw/Vulkan/Vma/Slang/ShaderC/Stb/ImGui packages. Only `Ahwoo.BRUTAL.FreeType` ships `buildTransitive/Ahwoo.BRUTAL.FreeType.targets`, which only appends `-DFREETYPE_NUGET_DIR=...` to a `CMakeBuildArgs` property (for building native code against its headers; harmless otherwise).
 - Uses C# 14 features (extension members in `Brutal.Enums`), fine with default LangVersion on net10.
 - Transitive packages always pulled: `CommunityToolkit.HighPerformance 8.4.2`, `Microsoft.Extensions.Logging(.Console) 10.0.0`, `Microsoft.Extensions.ObjectPool 11.0.0-preview.5.26302.115` (via Strings).
-- Licence obligations for a shipped product (README/LICENSE): BRUTAL copyright in credits, BRUTAL logo before gameplay, ship `NOTICE.txt`; third-party notices in each package's `LICENSES`.
+- License obligations for a shipped product (README/LICENSE): BRUTAL copyright in credits, BRUTAL logo before gameplay, ship `NOTICE.txt`; third-party notices in each package's `LICENSES`.
 
 ### 10.2 Roslyn analyzers (shipped in packages — not in the source repo)
 Dumped by loading the analyzer DLLs with Roslyn 5.0 and enumerating `SupportedDiagnostics` (scratch tool, verified):
@@ -1287,7 +1287,7 @@ Dumped by loading the analyzer DLLs with Roslyn 5.0 and enumerating `SupportedDi
 
 **They DO apply to consumer code, transitively** (verified): although every BRUTAL nuspec dependency says `exclude="Build,Analyzers"`, a project referencing only `Ahwoo.BRUTAL.Glfw` got `/analyzer:` args for Core, Strings and Numerics analyzers and failed with `error BRUTALCORE0010` (and `warning BRUTALCORE0002`). Adding a direct `PackageReference ... ExcludeAssets="analyzers"` for Core/Strings/Numerics did **not** remove them (other transitive paths re-add them).
 
-FixedAnalyzer behaviour (verified on a test file):
+FixedAnalyzer behavior (verified on a test file):
 - `Ptr<int> p = array.AsSpan();` → **error 0010**. `Take(array)` where param is `Ptr<int>` → error 0010.
 - `Ptr<int> p = Mem.Alloc<int>(4);` (Span result) → **error 0010**; `(ReadOnlySpan<int>)x` → error.
 - OK: `Span<int> s = stackalloc int[4]; Ptr<int> p = s;`, pointers from `fixed (int* fp = arr)`, `nativeList.AsSpan()` (`[return: Fixed]`), `ptr.AsSpan(n)`.

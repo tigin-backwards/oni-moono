@@ -6,7 +6,7 @@ Status: done, shipped as the `post-load-gc` game tweak (on by default, exact; [T
 
 - Player: origin/master c71edf88, release, Windows, U59 744825 with every DLC (all-DLC Steam stub), a late-game colony (about 16 GiB working set), default tweaks (no-save-gc and background-save among them), speed 3, 1280x720 on monitor 2, --no-focus, High priority, volume 0, no --frame-stats.
 - Each launch is the second in a fresh run home (a warm-up to the menu first). It held windows-game.lock, plus perf.wanted and an exclusive perf.lock. No Linux players ran during any measured launch.
-- GC events: the runtime's EventPipe env vars (Microsoft-Windows-DotNETRuntime:0x1:5), analysed with a TraceEvent tool. It gives each pause from SuspendEE to RestartEE, the GC's global phase times, the memory load, mark time per root kind per heap, survivors and promotions, and the compaction reason.
+- GC events: the runtime's EventPipe env vars (Microsoft-Windows-DotNETRuntime:0x1:5), analyzed with a TraceEvent tool. It gives each pause from SuspendEE to RestartEE, the GC's global phase times, the memory load, mark time per root kind per heap, survivors and promotions, and the compaction reason.
 - Frame pacing: a local PerfProbe addition (not committed) that logs every frame's real time.
 - Prototype switches (PerfProbe, local, not committed):
   - `gcload`: runs the listed blocking non-compacting collections on the first frame under 100 ms after the load's long frames. The game is still paused then.
@@ -160,7 +160,7 @@ matches managed allocations that Unity makes too (the cloned components).
 
 **Largest sites** (late-game / mid-game colony, MiB/s):
 
-| Site | Late | Mid | Avoidable without behaviour change |
+| Site | Late | Mid | Avoidable without behavior change |
 |---|---|---|---|
 | Mesh channel setters (MeshNative.NewChannel, Mesh.Widen): conduit flow meshes, falling water, uGUI | 3.0 | 0.4 | Yes. Spares are reused only at the same length, and these meshes change vertex count every frame. UVs are stored widened to Vector4. |
 | Canvas batch merges (CanvasSystem.Concatenate) | 2.3 | - | Yes: write into the merged mesh's previous arrays. |
@@ -226,7 +226,7 @@ dotnet/runtime v10.0.0, `src/coreclr/gc/`.
 **.NET knobs under Server GC with DATAS on .NET 10:**
 
 - `GCSettings.LatencyMode`: [doc][src] `LowLatency` is Workstation-only, and the setter silently
-  ignores it under Server GC (gc.cpp L52093). `SustainedLowLatency` is honoured, but next to the
+  ignores it under Server GC (gc.cpp L52093). `SustainedLowLatency` is honored, but next to the
   default `Interactive` it only stops fragmentation from forcing a blocking gen2 (L22323). It
   still allows the high-memory-load blocking gen2s (L22240-22283) and DATAS's compacting gen2
   (L21278), and it leaves gen0 and gen1 alone. `Batch` turns background GC off.
@@ -309,7 +309,7 @@ were redone where the queue allowed. The mid-game colony was not run.
 
 - `GCGen0MaxBudget` alone changes nothing under DATAS; with `GCDGen0GrowthPercent` it raises
   the young budget, as the section above expected.
-- `GCgen0size` is honoured with regions, but as a per-heap floor clamped at half the segment
+- `GCgen0size` is honored with regions, but as a per-heap floor clamped at half the segment
   size (about 1 GB a heap on a Linux test player, so 4 GB gives 1 GB). It also stops DATAS
   adding heaps: 12 instead of 15 in the game.
 

@@ -83,7 +83,7 @@ in the facade itself, so each object is one .NET object.
     over to a faster frame. Counts of work tied to game time shrink about tenfold.
 - **Cost per call.** A console micro-benchmark (`out/facade/FacadeBench`, local, .NET 10,
   workstation GC) builds the same shapes as the engine:
-  - 150,000 game objects with 14 behaviours each (2.1 M behaviours, about the colony's 2.33 M),
+  - 150,000 game objects with 14 behaviors each (2.1 M behaviors, about the colony's 2.33 M),
     with game data between them, compacted before timing;
   - the shapes **two-adjacent** (each record allocated just before its facade, as `Lifecycle`,
     the cloner and the loaders do), **two-scattered** (records apart from their facades, in
@@ -91,7 +91,7 @@ in the facade itself, so each object is one .NET object.
   - each member's code path copied from the engine: `Volatile` handle read, typed cast, field.
 
   Each is timed in random order over all the objects (**cold**: the working set is far larger
-  than the caches) and over 672 behaviours of 48 game objects (**hot**: in L1 and L2). A first
+  than the caches) and over 672 behaviors of 48 game objects (**hot**: in L1 and L2). A first
   series ran each shape in its own process. Its cold figures moved by up to 4× between processes
   on the loaded machine, so the figures below come from a second series:
   - all three shapes in one process, each operation timed in 31 alternating rounds;
@@ -412,7 +412,7 @@ Each category lists what the merge has to handle:
   | `ObjectTable` slot and weak-reference shape | 1 type, 6 callers | design (small) |
   | UnloadUnusedAssets candidates | 1 | mechanical |
 
-- **Risk: medium-high without guards, low with them.** A missed `==` changes behaviour only once
+- **Risk: medium-high without guards, low with them.** A missed `==` changes behavior only once
   something is destroyed, which is the hardest case to test. A Roslyn analyzer that refuses `==`,
   `!=` and default-comparer collections on `UnityEngine.Object`-typed operands in the engine's
   own code (`OniMoono.Engine` and the engine's facade partials, not the game-facing API) turns it
@@ -623,7 +623,7 @@ Each category lists what the merge has to handle:
 - **Diagnostics:** `ObjectCensus` (ConditionalWeakTable by record), `UiDump`, `--dump-hierarchy`
   and the heap study's tool count records by type and need their type lists updated.
   Mechanical.
-- **Facade size:** every game behaviour's object grows by about 90 bytes while its record goes
+- **Facade size:** every game behavior's object grows by about 90 bytes while its record goes
   away. This is net 32–40 bytes fewer, but the game's own fields move further apart from each
   object's header. That costs nothing measurable (part 1's merged shape includes it).
 - **Exactness:** no change the game can observe was found. What the game sees is the same API,
@@ -653,7 +653,7 @@ Each category lists what the merge has to handle:
 | Category | Existing coverage | New tests needed |
 |---|---|---|
 | 1 construction, lifetime | `LifecycleTests`, `FieldInitializerBindingTests`, `NoParameterlessConstructorTests`, `MonoUninitializedObjectsTests`, `ScriptableObjectNewTests`, `ObjectLoaderTests`, `CanvasGroupBindTests`; dogfood load, save and reload | every merged type's initial state, against today's record defaults; a destroyed facade held by a test does not keep its game object's components or children alive (weak references after a collection) |
-| 2 fake null, table, unload | `LifecycleTests` (destroy order, flags), `PendingStartDestroyTests`, `AssetUnloadTests`, `UnloadAssetTests`, `SceneRootsTests`, `FindObjectsOrderTests` | the analyzer and its own test; two destroyed behaviours in the phase lists' sets at once (a forced hash collision) |
+| 2 fake null, table, unload | `LifecycleTests` (destroy order, flags), `PendingStartDestroyTests`, `AssetUnloadTests`, `UnloadAssetTests`, `SceneRootsTests`, `FindObjectsOrderTests` | the analyzer and its own test; two destroyed behaviors in the phase lists' sets at once (a forced hash collision) |
 | 3 clone, serialization | `InstantiateFieldTests`, `InstantiateReentryTests`, `InstantiateTypedCopyTests`, `JsonUtilityTests`, `TypeTreeReadTests`; `qa.sh verify` and the CI verify runs | a sample component's KSerialization OptOut template, the same before and after |
 | 4 threads | `TransformConcurrentReadTests`, `TransformCacheTests`, `ParallelDrawRecordingTests`, `RendererCullTests`, `ComponentQueryTests` (and `ONI_VERIFY_COMPONENT_LAYOUTS`, `ONI_VERIFY_CULL_CACHE`) | none |
 | 5 reflection | `tests/e2e/translation-screen.yaml`; the API conformance check | a walk of every facade type the way `SetFont` walks, asserting rules 1–3 |
@@ -743,7 +743,7 @@ What landed, on master and u60, before any record moves:
     the analyzer.
   - `SetFontWalkTests`: the base classes' fields are private; no facade but `Component` declares
     a `GameObject` field; `Localization.SetFont`'s walk run on every component type, a
-    `GameObject`, transforms and a behaviour seen as each base type. It finds three things today,
+    `GameObject`, transforms and a behavior seen as each base type. It finds three things today,
     recorded as known: a component walked as `Component` meets `m_GameObject` null (the
     `gameObject` cache is filled on first read) and would throw, or, filled, go round its
     object's components; and an object walked as `Object` meets `m_Native`, whose `Managed` is
@@ -752,12 +752,12 @@ What landed, on master and u60, before any record moves:
   - `SaveTemplateTests`: what KSerialization's OptOut and OptIn templates take from `Object`,
     `Component`, `Behaviour` and `MonoBehaviour` equals what they take from Unity's (the game's
     CoreModule, read with MetadataLoadContext).
-  - `DestroyedFacadeRetentionTests`: a destroyed behaviour, game object, transform or child
+  - `DestroyedFacadeRetentionTests`: a destroyed behavior, game object, transform or child
     transform the game keeps holds none of its hierarchy's other facades or any record after a
     collection (a mutation that keeps `m_Native` fails all six cases). The physics world holds
     a destroyed collider, and so its whole hierarchy, until its next query, which the game makes
     every frame; the test makes one.
-  - `IdentityCollisionTests`: two behaviours whose keys' hashes collide, destroyed together,
+  - `IdentityCollisionTests`: two behaviors whose keys' hashes collide, destroyed together,
     added and removed in one frame, and one destroyed while the other is removed and added
     again; and every hashed collection of the study compares by reference.
 - **ARCHITECTURE.md §3.2** says what the facades declare (`m_CachedPtr` is a table handle, not a
@@ -842,7 +842,7 @@ Net, each removed record saved about 55 bytes, more than the study's estimate of
 records' fields were padded, and their copies of the GameObject link went with them.
 
 **Hot paths** (a micro-benchmark of the engine itself, base against step 2, 150,000 game objects
-with 14 behaviours, six alternating processes in runq's perf slot on a quiet machine; ns a call,
+with 14 behaviors, six alternating processes in runq's perf slot on a quiet machine; ns a call,
 medians):
 
 | Member | Hot base | Hot new | Cold base | Cold new |
@@ -856,8 +856,8 @@ medians):
 | `activeInHierarchy` | 1.77 | 1.70 | 38.9 | 41.0 |
 | `localPosition` | 2.02 | 1.93 | 48.1 | 49.9 |
 | `GetInstanceID` | 1.31 | 1.23 | 23.7 | 16.0 |
-| Update dispatch (a behaviour) | | | 8.45 | 7.27 |
-| Instantiate (14 behaviours), ns | | | 5,189 | 4,867 |
+| Update dispatch (a behavior) | | | 8.45 | 7.27 |
+| Instantiate (14 behaviors), ns | | | 5,189 | 4,867 |
 | Instantiate, bytes | | | 3,232 | 2,480 |
 
 No hot member is slower. Cold, the members that read a GameObject or transform through the
@@ -940,7 +940,7 @@ Instantiate. It allocates 64 bytes less.
   are private fields of `Transform` and `RectTransform`, read through internal members of the
   record's names. Both records are gone; transforms have no record.
 - **Construction.** A transform sets its starting state (identity rotation, unit scale,
-  `hasChanged`, dirty caches; a RectTransform's centred anchors, 100 × 100 size and
+  `hasChanged`, dirty caches; a RectTransform's centered anchors, 100 × 100 size and
   `sendChildDimensionsChange`) when it is bound, before its constructor body, so one the
   loaders make without a constructor starts the same. Instantiate copies the placement and the
   anchoring onto the clone after binding it.
@@ -1003,9 +1003,9 @@ Every transform member is as fast or faster, hot and cold; the other members are
 150,000-object world (3,012 against 3,362 ns over six alternating rounds; 2.9 k against 3.6 k
 in a second series of four), while it allocates 72 bytes less a clone. By shape, a bare
 GameObject is level or faster (about 800 against 750 ns) and one with eight child objects
-faster (5.7–8.9 k against 4.6–5.1 k); only the behaviours' object is slower, about 40 ns a
-behaviour. Ruled out: collections (the same counts and pause time, 1.1 s either side) and added
-work (the step adds one type check a component in the clone loop and a branch behaviours never
+faster (5.7–8.9 k against 4.6–5.1 k); only the behaviors' object is slower, about 40 ns a
+behavior. Ruled out: collections (the same counts and pause time, 1.1 s either side) and added
+work (the step adds one type check a component in the clone loop and a branch behaviors never
 reach). On a 2,000-object world the pairs are mixed (3,575 and 3,790 against 3,242 and 4,092).
 It looks like a memory-layout effect of the large world rather than the code; no profiler was
 available to settle it. Landed as is.

@@ -55,7 +55,7 @@ All numbers come from parsing the files with a small Python parser written for t
   - `m_SpritesDefaultMaterial` = `globalgamemanagers.assets:2` (Sprites-Default, shader `Sprites/Default` at gga:3).
   - `m_ShaderDefinesPerShaderCompiler` has a single platform 15 (GLCore).
   - No SRP (built-in render pipeline). Tier rendering path is 1 (Forward).
-- `PlayerSettings`: Gamma colour space (`m_ActiveColorSpace=0`), MT rendering on, default 1024×768, resizable, run in background.
+- `PlayerSettings`: Gamma color space (`m_ActiveColorSpace=0`), MT rendering on, default 1024×768, resizable, run in background.
 - `QualitySettings`: two levels, Default and Low, with vSync=1. Low has `globalTextureMipmapLimit=1`.
 - `TagManager`:
   - Layers: Default, TransparentFX, Ignore Raycast, Water, UI(5), VirtualCursor(6), Portrait(8), Overlay(9), BlockSelection(10), World(11), Lights(12), Selection(13), Flora(14), Place(15), PlaceWithDepth(16), Pickupable(17), MaskedOverlayBG(18), MaskedOverlay(19), Regions(22), Shadows(24), SimDebugView(25), Construction(26), WorldGenDebug(27), UnstableGround(29), ForceDraw(30), RTT(31).
@@ -220,7 +220,7 @@ Consequences:
 
 **AssetRipper decompiled shaders:**
 - There are 75 `.shader` files: `ExportedProject/Assets/Resources/*.shader` (61, the Resources-named Klei shaders) and `Assets/Shader/*.shader` (14: TMP, Klei_Substance/LiquidSubstance/Standard Unlit, Unlit_ImGui, Hidden_BlurEffectConeTap, Hidden_ColorCorrection3DLut).
-- **All 75 are `//DummyShaderTextExporter` stubs.** They have a correct `Properties {}` block and tags, but a trivial pass (pos transform plus a constant colour or a single `_MainTex` sample).
+- **All 75 are `//DummyShaderTextExporter` stubs.** They have a correct `Properties {}` block and tags, but a trivial pass (pos transform plus a constant color or a single `_MainTex` sample).
 - They are **not usable as semantic references** except for property names, defaults and attributes. The real semantics must come from the GLSL inside the Linux build's shader blobs. Example: Klei/Lightbuffer's real vertex shader computes `vs_TEXCOORD0.zw` from `_WorldSizeInfo`, and the stub omits this.
 
 **Material cross-reference:**

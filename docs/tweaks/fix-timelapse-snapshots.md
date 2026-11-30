@@ -12,7 +12,7 @@ set up the post-effects for the screen (16:9), 2.67 times wider than the image:
   world's cells, from the screen's frame. The heat, cold, dust and radiation effects land at
   the wrong cells, and the build grid (`GridCompositor`) maps the left of the image to cells left
   of the grid. There its grid pattern keeps the sign of a negative cell and draws the full grid
-  colour in every column: vertical stripes. The grid is on while a building is picked for
+  color in every column: vertical stripes. The grid is on while a building is picked for
   placement, and the Timelapser waits only until no drag is under way, so a player who leaves a
   building picked gets the stripes in that cycle's snapshot.
 - The light buffer, drawn by a camera of its own into a screen-sized texture, covers the screen's

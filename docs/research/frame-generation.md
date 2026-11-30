@@ -101,7 +101,7 @@ Read from the code (master at f4a3a222 for OpenGL, u60 at 4f3e5b7e for Vulkan).
 - **Device:** a D3D11 device made with `D3D11CreateDevice` on the renderer's adapter, default
   feature levels (11_0 or higher as the driver gives; the level is logged).
 - **Swap chain:** `CreateSwapChainForHwnd` on the visible window: `R8G8B8A8_UNORM`,
-  `FLIP_DISCARD`, 2 buffers, `DXGI_SCALING_STRETCH`, the default SDR colour space, flags
+  `FLIP_DISCARD`, 2 buffers, `DXGI_SCALING_STRETCH`, the default SDR color space, flags
   `FRAME_LATENCY_WAITABLE_OBJECT` plus `ALLOW_TEARING` where the system supports it. Maximum
   frame latency 2.
 - **Window:** `MakeWindowAssociation(NO_WINDOW_CHANGES | NO_ALT_ENTER)`, and never

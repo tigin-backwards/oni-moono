@@ -49,7 +49,7 @@ Columns: ms per frame (main thread), count of the objects involved where known, 
 (what makes it cost that), and the candidate. Safety classes:
 - **A:** the same results by construction (caching an invariant, a faster equivalent check);
 - **B:** the same results, different timing or order of work;
-- **C:** changes behaviour (frequency, what is simulated).
+- **C:** changes behavior (frequency, what is simulated).
 
 | System | ms | Count | Mechanism | Candidate | Class |
 |---|---|---|---|---|---|
@@ -99,7 +99,7 @@ Columns: ms per frame (main thread), count of the objects involved where known, 
   (verified on 4 million calls) still costs 2.55 ms against 2.37 without it. What remains
   (reading the item's position, the cell's mass, its status, element and temperature) costs as
   much as the whole method: the time is in touching 2,457 scattered objects, not in the lookups
-  skipped. Only processing fewer items would save time, which changes behaviour (class C).
+  skipped. Only processing fewer items would save time, which changes behavior (class C).
 
 - **Canvas build cache: no gain, dropped.** A cache of the whole canvas build, invalidated by
   what the build reads (activation, components and children of the objects it visited, element
@@ -141,9 +141,9 @@ Columns: ms per frame (main thread), count of the objects involved where known, 
   unchanged. RescaleIfScaleChanged and the rotation reads went from 1.46 to 0.35 ms a frame
   (perf). U57 paused in a quiet view, back to back over the same frames: 81–90 fps against
   72–78 before. The machine's other load moves a single build by 10% between runs.
-- **Script dispatch:** the per-call check for behaviours removed earlier in the phase
+- **Script dispatch:** the per-call check for behaviors removed earlier in the phase
   is skipped while none are pending (nearly always), and removals rescan only the lists of the
-  removed behaviours' execution orders instead of every list (0.1–0.2 ms a frame).
+  removed behaviors' execution orders instead of every list (0.1–0.2 ms a frame).
 - **Animation events, paused entries: no gain, dropped.** AnimEventManager's per-frame loop
   visits every playing animation (about 6,450 in U57: 1,830 paused, 2,730 looping without
   events). Testing an entry's paused mode before its destroyed-controller test (equivalent,
@@ -151,7 +151,7 @@ Columns: ms per frame (main thread), count of the objects involved where known, 
   ms. Skipping the looping entries without events would need their elapsed time deferred, and
   their per-frame float additions replayed, to stay exact.
 - **Reachability every 4 game seconds: 1.88 → 0.53 ms.** Done (`slow-reachability`, changes
-  behaviour, docs/PLAN.md; since replaced by `instant-reachability`, which rechecks only what
+  behavior, docs/PLAN.md; since replaced by `instant-reachability`, which rechecks only what
   changed). Slowing only stored items (most of the 27,000 pickupables) gained
   nothing: the test for being stored reads the item, which is most of the check's cost.
 - **Sublimation, batched with exact skips: 1.45 → about 1.0 ms.** Done (`fast-sublimation`,

@@ -204,7 +204,7 @@ All 16 captures, for each renderer:
 | | Render texture 64×32 (depth 24) | Screen |
 |---|---|---|
 | RTV | R8G8B8A8_UNORM (28), TEXTURE2D | R8G8B8A8_UNORM (28), TEXTURE2D |
-| Colour resource | 64×32 R8G8B8A8_TYPELESS (27), bind SRV\|RTV (0x28) | 1024×768 R8G8B8A8_TYPELESS (27), bind SRV\|RTV (0x28) |
+| Color resource | 64×32 R8G8B8A8_TYPELESS (27), bind SRV\|RTV (0x28) | 1024×768 R8G8B8A8_TYPELESS (27), bind SRV\|RTV (0x28) |
 | DSV | D32_FLOAT_S8X24_UINT (20) | D32_FLOAT_S8X24_UINT (20) |
 | Depth resource | R32G8X24_TYPELESS (19), bind SRV\|DSV (0x48) | R32G8X24_TYPELESS (19), bind DSV only (0x40) |
 | Viewport | (0, 0, 64, 32), depth 0..1 | (0, 0, 1024, 768), depth 0..1 |
@@ -215,7 +215,7 @@ All 16 captures, for each renderer:
 
 ## 3. Render textures
 
-**`RenderTexture(4, 4, depth, ARGB32)`.** The colour format is R8G8B8A8_UNorm in every case.
+**`RenderTexture(4, 4, depth, ARGB32)`.** The color format is R8G8B8A8_UNorm in every case.
 
 | Requested depth | D3D11: depthStencilFormat (reported depth) | GLCore: depthStencilFormat (reported depth) |
 |---|---|---|
@@ -380,7 +380,7 @@ MipLevels 4.
 - The probe logged these but did not call into them, because their native types are not
   documented. Unity's page says only "pointer to an underlying graphics API depth buffer
   resource".
-- For a colour RT without depth, `GetNativeDepthBufferPtr` equals `GetNativeTexturePtr`.
+- For a color RT without depth, `GetNativeDepthBufferPtr` equals `GetNativeTexturePtr`.
 - For an RT with depth it is a different pointer. What type it is stays UNVERIFIED.
 
 **Device, from the texture's `GetDevice`:**
@@ -428,7 +428,7 @@ internal format of each, from `glGetTextureLevelParameteriv`:
    D24_UNORM_S8_UINT (45) (`CheckFormatSupport` 0x3310b0, [d3d11-captures.md](d3d11-captures.md)
    §4). Unity chooses D32S8 for 24 bits.
 5. **Texture and RT storage.**
-   - RT colour textures are TYPELESS resources with SRV|RTV bind; depth RTs are TYPELESS with
+   - RT color textures are TYPELESS resources with SRV|RTV bind; depth RTs are TYPELESS with
      SRV|DSV.
    - RGB24 and RGBA4444 are expanded to RGBA8.
    - Alpha8 is DXGI A8_UNORM; GLCore uses R8.

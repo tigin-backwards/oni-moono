@@ -9,7 +9,7 @@ Unity's engine replaced by our implementation on BRUTAL, at close to parity with
 
 - **Unmodified game.** Game IL and data are never patched. Third-party libraries that cannot
   run on CoreCLR are ported from their upstream source (Steamworks.NET, *ARCHITECTURE §2.1*).
-- **Unity's behaviour is the spec.** When unsure how Unity behaves, find out (documentation,
+- **Unity's behavior is the spec.** When unsure how Unity behaves, find out (documentation,
   the shipped uGUI/TMP IL that encodes Unity's contracts, the data), write it down in the code
   comment, then implement. No guessing that "probably works".
 - **Complete or absent.** An engine member is implemented fully or not at all; missing members
@@ -341,7 +341,7 @@ Game tweaks are changes to Klei's own code (Harmony patches in `src/OniMoono.Hos
 and `src/OniMoono.GameTweaks`). The engine reproduces Unity; these change how the game does
 something, mostly without changing what it produces. Players choose them on the main menu's
 Moono Tweaks screen (ARCHITECTURE §6, "Player options"): by default every tweak but those that
-change behaviour (`--game-tweak exact`); `--game-tweak NAME|-NAME|all|exact|none` on the command
+change behavior (`--game-tweak exact`); `--game-tweak NAME|-NAME|all|exact|none` on the command
 line sets them for a run, and test runs pass `none` first (`scripts/run.sh`). Measured on U57:
 - `fast-save-compression`: saves compressed and decompressed with .NET's zlib instead of
   Ionic.Zlib, the same zlib format (the original game loads these saves, and ours the
@@ -373,11 +373,11 @@ unchanged.
   together, and 56% of checks gathered against 0.09% now (Linux: 1.5 → 0.9 ms; 1.74 million
   skips verified, none would have merged).
 
-- `off-screen-conveyors` (**changes behaviour**): conveyor items travel along their rails on
+- `off-screen-conveyors` (**changes behavior**): conveyor items travel along their rails on
   screen as before; off screen their transforms are not moved each frame (85% of the ~950 moves a
-  frame in U57), and an item skipped while moving is placed at its cell's centre when it stops
+  frame in U57), and an item skipped while moving is placed at its cell's center when it stops
   or leaves the rail (taken off, emptied, or dumped by deconstruction).
-  While off screen a travelling item's transform, and so the cell the game files it under for
+  While off screen a traveling item's transform, and so the cell the game files it under for
   partitioner lookups, decor and radiation, lags its place in the conveyor's flow; the flow
   itself is unaffected. U57: about 2.9 ms a frame (conveyor render tick, cell-change monitor,
   animation and collider updates). Built against the game's own types in
@@ -405,7 +405,7 @@ unchanged.
   node's list (the game's scan, given its swap-removal). Gluttony, Linux: 0.38 → 0.16 ms a frame;
   verified on the original save over 340,000 node scans (2.9 million entries dropped, none left).
 
-- `off-world-fallers` (**changes behaviour**): GravityComponents.FixedUpdate leaves an object in
+- `off-world-fallers` (**changes behavior**): GravityComponents.FixedUpdate leaves an object in
   place, still falling, when its next position is outside its world, so an item dropped out of
   the bottom of a rocket interior is stepped forever (Gluttony: 17,552 of them, about 8.5 ms a
   frame on Linux). An item (its landing is FallerComponents' item landing) falling straight down
@@ -517,7 +517,7 @@ unchanged.
   Verified with ONI_TWEAK_VERIFY (the game's TryAdd run on copies, both lists compared): U57,
   4,410 paths over six rebuilds, and 2minnow, 588, none different.
 
-- `fast-overlay-textures`: MultipleRenderTargetProxy.CreateRenderTarget, run on every coloured
+- `fast-overlay-textures`: MultipleRenderTargetProxy.CreateRenderTarget, run on every colored
   overlay toggle (temperature, germs, and the temperature legend's filters) and resize, makes new
   copies of the main camera's targets for the liquid pass and drops the old ones undestroyed. In
   Unity, and in ours alike (an object outside the scenes lives until Resources.UnloadUnusedAssets,
@@ -542,7 +542,7 @@ unchanged.
 
   | Site | Trigger | Left per trigger | Status |
   |---|---|---|---|
-  | MultipleRenderTargetProxy.CreateRenderTarget | coloured overlay opened or closed, temperature filter, resize | 8 render textures, 4 allocated, about 18 MB at 1024×768 | fixed (`fast-overlay-textures`) |
+  | MultipleRenderTargetProxy.CreateRenderTarget | colored overlay opened or closed, temperature filter, resize | 8 render textures, 4 allocated, about 18 MB at 1024×768 | fixed (`fast-overlay-textures`) |
   | Diggable, Moppable, MovePickupableChore: `Renderer.material` tints | each dig, mop or move marker | one material instance (no device memory) | recorded: too small to show in the census |
   | RangeVisualizerEffect, LargeImpactorVisualizerEffect.OnPostRender | a range of another size shown | one Alpha8 range texture (KB) | recorded |
   | VideoScreen.PlayVideo, VideoWidget.SetClip | each video played, each codex video | a clip-sized render texture (5.5 MB at 1280×720) | recorded (not exercised) |
@@ -580,10 +580,10 @@ Fixes come with a regression test that fails before them. Status: **fixed** (com
 | L2 | hierarchy | No OnTransformChildrenChanged for Instantiate under a parent or a destroyed child; layout groups miss those child-list changes. | fixed: measured in the original player (PerfProbe measure.txt: Instantiate under a parent, Destroy by the next frame, DestroyImmediate each send it once); LifecycleTests |
 | G1 | GL | The multiple-render-target framebuffer cache is never cleared: after a resize the world's MRT pass (MultipleRenderTargetProxy recreates its targets) renders into deleted textures, or leaks them. | fixed (the cached framebuffers are deleted with their textures; the count is logged). Not reached on a resize in this game: the resize callbacks stop at the game's own KCanvasScaler exception before the MRT proxy recreates its targets, in the original player too (measured) |
 | G3 | GL | Integer render-texture formats are specified with a float pixel format (GL_INVALID_OPERATION). | fixed: integer formats are no longer offered (SupportsRenderTextureFormat false); no game target uses them |
-| G4 | GL | Cube and multisample samplers are given 2D textures. | fixed: cube samplers get 1×1 default cubes of the declared colour (reached: _Cube, unity_SpecCube0, _LightTexture0); multisample samplers are logged, none seen |
+| G4 | GL | Cube and multisample samplers are given 2D textures. | fixed: cube samplers get 1×1 default cubes of the declared color (reached: _Cube, unity_SpecCube0, _LightTexture0); multisample samplers are logged, none seen |
 | G5 | GL | ivec2/ivec3/uvec4 loose uniforms use the wrong glUniform call; uint block members are written as float bits. | fixed (integer scalars, vectors and arrays use their own glUniform*iv/uiv; uint block members as integer bits) |
 | G6 | GL | The multisample resolve blit is clipped by an active scissor. | fixed |
-| G7 | GL | A null colour target after the first in a multi-target binding throws. | fixed (an empty attachment) |
+| G7 | GL | A null color target after the first in a multi-target binding throws. | fixed (an empty attachment) |
 | R1 | rendering | Pixel memory of textures reclaimed by UnloadUnusedAssets (without Destroy) is never freed. | fixed (PixelMemory frees itself when collected; PixelMemoryTests) |
 | R2 | rendering | A property block's SetTexture also supplies an identity _ST that overrides the material's tiling and offset. | fixed (UniformRecordingTests) |
 | R3 | rendering | Shader Integer properties: the shader default in Floats shadows the material's saved int and SetInteger. | fixed (UniformRecordingTests) |
@@ -714,7 +714,7 @@ was fixed, and each fix has a regression test.
 | The pointer was one row high | Unity's `Input.mousePosition.y` is height − 1 − row, `Event.mousePosition.y` row + 1 | `PointerPixels`, for the window and scripted input; the position is read when the window opens |
 | The player's log had none of the game's `[INFO]` lines | Klei's logger writes them with `Console.WriteLine`, which Unity's log file receives | the log file takes the console's output |
 | Warp conduit receivers failed on load | `Instantiate` gives a null serializable-class field of the *source* an instance of its own (the game then reads its prefab's ports) | the cloner does the same, nested fields included; a null array stays null in the source, as in Unity |
-| Blueprints Expanded failed to load, prefab registration aborted, the sandbox menu recursed until the stack overflowed | Unity API the game never calls: `AssetBundle.GetAllLoadedAssetBundles`, `MonoBehaviour.Invoke` and family, `RenderTexture.GetTemporary` with a read/write mode, `Color.darkGray`/`orange`/`violet`, JetBrains annotations | implemented as measured (Invoke: due calls run after Update and after LateUpdate, on disabled and inactive targets too; the colours are CSS's) |
+| Blueprints Expanded failed to load, prefab registration aborted, the sandbox menu recursed until the stack overflowed | Unity API the game never calls: `AssetBundle.GetAllLoadedAssetBundles`, `MonoBehaviour.Invoke` and family, `RenderTexture.GetTemporary` with a read/write mode, `Color.darkGray`/`orange`/`violet`, JetBrains annotations | implemented as measured (Invoke: due calls run after Update and after LateUpdate, on disabled and inactive targets too; the colors are CSS's) |
 | Blueprints Expanded's converted UI kept its legacy text | the player's `DestroyImmediate` destroys assets without `allowDestroyingAssets` (bundle and game-data prefabs); the refusal is the editor's | the refusal is gone |
 | Blueprints Expanded's tools threw FieldAccessException | built against publicized game assemblies; Mono does not check access | ARCHITECTURE D11 |
 | On a wide screen the main menu's news tiles sat stacked off its right edge | the tiles take their width from their height on OnRectTransformDimensionsChange; a rect resized or moved during the canvas update gets the message again once the update is over, and that second one lets the row lay out again (traced in both players with PerfProbe layout.txt; Unity's shipped uGUI behaved the same in this engine, so the engine was at fault) | the engine sent the second message; withdrawn on 2026-10-23: the layoutcull probe (ugui.md, "Moved children of layout groups") sees no message after the update, and the re-send made a moved layout child with a ContentSizeFitter re-lay out every frame (DraggableUI); the tiles stay in place without it (dogfood menu, and at 2560 x 1080); after the intro video they did not (dogfood intro, 2026-10-24): the second message is the pixel-perfect canvas's, sent after the update to objects with a CanvasRenderer that moved (ugui.md, "Moves on pixel-perfect canvases"), which the engine now sends; at 2560 x 1440 on Windows (2026-10-24) they stuck again: the engine told no move of an object whose CanvasRenderer was made since the last pass, and the row's first full layout can come in the frame the menu is made; it now tells every move made once the renderer exists and the object is active (ugui.md, "Objects made in the frame") |
@@ -730,7 +730,7 @@ API the engine still lacks (ShaderExporter: shader property introspection; MiniB
 `Shader.SetGlobalFloatArray`). Open: the game's
 error dialog logged that its stack trace's tab character is not in NotoSans-Regular; TextMeshPro
 spaces tabs rather than looking them up as glyphs, so this goes to the clean room (a
-behaviour description checked against the shipped package, then a fresh implementer).
+behavior description checked against the shipped package, then a fresh implementer).
 
 ## Player reports (2026-10-21)
 
@@ -741,7 +741,7 @@ original player (PerfProbe's measure mode) or reproduced with Harmony alone befo
 |---|---|---|
 | Fast Track: MissingMethodException in Game.OnPrefabInit | `Renderer.allowOcclusionWhenDynamic`, `motionVectorGenerationMode` and the Mesh setters taking `MeshUpdateFlags` were missing (ApiCheck covered only the game's assemblies) | implemented as measured: defaults true and Object; of the flags, only DontRecalculateBounds changes anything |
 | Fast Track: every starmap entity's registration threw (KeyNotFoundException in ClusterGrid.RegisterEntity) | its patch of `AxialI.GetHashCode` was inlined past once callers tiered up: MonoMod marks the unboxing stub of a value type's virtual method, the JIT inlines the unboxed MethodDesc (reproduced with Harmony alone) | ARCHITECTURE D13; the host's `--check-types` patches an emitted value type and fails on a missed lookup |
-| Fast Save: types and members missing | `AsyncGPUReadback`, `SystemInfo.supportsAsyncGPUReadback`, `GraphicsFormatUtility.GetGraphicsFormat`, `ImageConversion.EncodeArrayToPNG` | implemented as measured: a read-back is done three frames after the request and its data readable that frame only; the graphics format table as reported in the game's gamma colour space (isSRGB changes nothing); PNGs from raw rows with a stride, BGRA swizzled, R8 as grey |
+| Fast Save: types and members missing | `AsyncGPUReadback`, `SystemInfo.supportsAsyncGPUReadback`, `GraphicsFormatUtility.GetGraphicsFormat`, `ImageConversion.EncodeArrayToPNG` | implemented as measured: a read-back is done three frames after the request and its data readable that frame only; the graphics format table as reported in the game's gamma color space (isSRGB changes nothing); PNGs from raw rows with a stride, BGRA swizzled, R8 as gray |
 | Mesh bounds changed where Unity's do not | found while measuring the flags: Unity recomputes a mesh's bounds when its number of vertices changes and on RecalculateBounds, not for new positions of as many vertices, not for triangles (their submesh's bounds only), not on Clear | the engine follows those rules |
 | MiniBase: `Mathf.PerlinNoise` missing | worldgen, out of scope for compatibility, but cheap | Unity's noise as measured (lattice values and slopes, period, symmetry): Ken Perlin's improved noise at z = 0 of the coordinates' absolute values, (n + 0.69) / 1.483; equal to the player's to four decimals |
 | Rocketry Expanded: its elements had numbers for names, so lookups by name failed (KeyNotFoundException, "must have material associated with it", ground rendering) | its shared ElementUtil names SimHashes values by patching Mono's private `Enum.InternalFormat`, which CoreCLR does not have (checked against Mono's `system/enum.cs`) | ARCHITECTURE D14; with it, U57 and Rocketry Expanded log no error in either player (ours 19 fps, the original 5 to 6) |
@@ -791,7 +791,7 @@ shipped TMP; old PLib's code that uses them is not reached), `InputField.onEndEd
 
 ## Open items
 
-Known behaviours not reproduced, all confirmed unreachable by the game (M6):
+Known behaviors not reproduced, all confirmed unreachable by the game (M6):
 
 - Playables evaluation of animation/audio clip playables throws NotSupportedException; only
   Timeline content reaches it, and no game assembly references Timeline or PlayableDirector.
@@ -907,7 +907,7 @@ Environment notes:
   U57 against the original Unity player on Linux (2026-10-19, same machine, save and probe, back
   to back): original 6.5–6.8 fps in steady windows, this engine 17.0–18.5 without game tweaks and
   19–20 with them (about 2.7× and 3×); in the autosave window 4.1 against 11.7.
-- Clean-room rewrites (2026-10-18): code found to be modelled on Unity's managed source was
+- Clean-room rewrites (2026-10-18): code found to be modeled on Unity's managed source was
   rewritten from functional specifications by separate implementations (docs/cleanroom,
   docs/LICENSING.md "Provenance"):
   - the IMGUI module;

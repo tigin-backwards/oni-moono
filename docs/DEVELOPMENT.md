@@ -323,7 +323,7 @@ Three things must hold:
 3. The catalog row must carry no `malware`, `credentials`, `chatWebhook` or `obfuscated` flag.
 
 A mod with no binaries needs only the last. Any other mod is skipped, with the reason ("not
-reviewed by onimaxxing yet: upload N is not analysed"), and waits for onimaxxing's review:
+reviewed by onimaxxing yet: upload N is not analyzed"), and waits for onimaxxing's review:
 `e2e.py` reports its spec as skipped, and `mod-sweep.py` records it as not run.
 
 `scripts/mod-gate.py ID...` checks mods without playing them. onimaxxing's data is cached in
@@ -354,7 +354,7 @@ and 110 MB with zstd. Make a U60 copy with master's tool (a U59 copy with the fr
 branch's): the tool reads Unity's type trees for that game update.
 
 The player runs a copy only in no-content mode, `ONI_NO_CONTENT=1`. A dropped texture keeps its
-declared size, the GL device draws a 1×1 grey placeholder for it, and a dropped video plays black
+declared size, the GL device draws a 1×1 gray placeholder for it, and a dropped video plays black
 for its length. Without the mode, a dropped payload is an error that names the variable, so
 normal play never shows a placeholder.
 

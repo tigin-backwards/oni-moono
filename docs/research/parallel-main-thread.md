@@ -276,7 +276,7 @@ Costs are the inventories' Linux main-thread ms a frame (Gluttony unless marked)
 | Work | ms | What blocks it | Verdict |
 |---|---|---|---|
 | Animation batch writes (above) | 1.9 | A is game code | **done**: `fast-anim-batches`, about 0.4 ms |
-| `NavGrid.UpdateGraph`, the links phase | 0.5 of 0.87 | nothing: per-cell, disjoint writes, reads only the nav table already updated; the game runs the same code on its job threads for full rebuilds | **tried, dropped**: prototyped exactly (links computed on workers, written in the game's order with its overflow behaviour; 20 million cells verified identical). About 19 updates a frame of about 40 µs each; the fork and join cost more than they saved (0.55–0.63 serial, 0.54–0.61 with only updates of 600 cells or more in parallel, worse below that) |
+| `NavGrid.UpdateGraph`, the links phase | 0.5 of 0.87 | nothing: per-cell, disjoint writes, reads only the nav table already updated; the game runs the same code on its job threads for full rebuilds | **tried, dropped**: prototyped exactly (links computed on workers, written in the game's order with its overflow behavior; 20 million cells verified identical). About 19 updates a frame of about 40 µs each; the fork and join cost more than they saved (0.55–0.63 serial, 0.54–0.61 with only updates of 600 cells or more in parallel, worse below that) |
 | Queued draw recording (above) | 4.1 (U57 2.4) | the recorder's caches written on first use, uploads posted by preparation, the per-frame arena | **done, engine:** draws recorded on workers, preparation and posting in order; Gluttony 1.8 ms, U57 1.35 ms. Overlay canvases' batches go through the same path |
 | `WorldInventory.Update` | 0.53 | none: per item `GetMyWorldId`, a tag test and `TotalAmount` are reads | **candidate (a):** read each item's amount on workers, sum on the main thread in the set's order (float sums keep their order). ~0.3 ms; not prototyped |
 | Reachability checks (`ReachabilityMonitor`) | 0.62 | each changed result triggers its state machine | **candidate (a):** compute `IsAllReachable` on workers, apply changes in order (the prober's grid is already read while its own threads write it). ~0.4 ms; not prototyped |
@@ -291,7 +291,7 @@ Costs are the inventories' Linux main-thread ms a frame (Gluttony unless marked)
 | Input module | 0.54 | raycast filters are game code; sorting needs the same input order | small |
 | `PropertyTextures.LateUpdate` copies | 0.3 | `LoadRawTextureData` must copy before returning (the caller may reuse its buffer); only splitting the copy across threads, which is memory-bound | not worth it |
 | Sim sub-ticks (386 systems) | 13 | shared game state, order of callbacks observable | no |
-| Instantiate, destroy, behaviour dispatch | ~1.5 | order of object creation and callbacks | no |
+| Instantiate, destroy, behavior dispatch | ~1.5 | order of object creation and callbacks | no |
 
 ## What's left
 

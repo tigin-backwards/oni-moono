@@ -35,7 +35,7 @@ second newer than the game would show. A mod reading the text of widgets out of 
 read older values. Every row and object stays as the game made it.
 
 **Verify.** With `ONI_TWEAK_VERIFY=1` each update also runs the game's, of every row, and the
-widgets of the rows in sight must read the same after both (texts, sprites, colours, toggles'
+widgets of the rows in sight must read the same after both (texts, sprites, colors, toggles'
 states, active objects). No stale row may lie in the view in any frame.
 
 **Other mods.** The tweak stands down when another mod patches the table's `ScreenUpdate`,

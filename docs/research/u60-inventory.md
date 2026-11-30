@@ -36,19 +36,19 @@ Sources:
     build of U60 may not.
   - Moono treats these development-only calls as a release build does: assertions, profiler
     samples and `Debug.isDebugBuild` (false) do nothing. The public test is a release candidate,
-    and emulating its debug behaviour would only matter until U60 ships as a release build.
+    and emulating its debug behavior would only matter until U60 ships as a release build.
 - **`boot.config`:** the graphics threading mode goes from 4 to 6, the native graphics-jobs line is
   gone, and `gc-max-time-slice=3` is new (Unity's incremental GC). None of these is read by Moono:
   CoreCLR's background GC replaces Unity's.
-- **Unoptimised game code:** the public test's `Assembly-CSharp` is compiled without
-  optimisation. It is full of `nop`s and keeps comparisons in locals; `SaveLoader.Save` alone
+- **Unoptimized game code:** the public test's `Assembly-CSharp` is compiled without
+  optimization. It is full of `nop`s and keeps comparisons in locals; `SaveLoader.Save` alone
   has 75 `nop`s, and U59 had none. Most of the decomp diff in untouched methods is this compiler
   shape. Transpilers must be checked against U60's IL, not the C#. Frame rates measured on the
   public test understate a release build of U60, for vanilla and Moono alike, since both run the
   same game code.
 - **`[Debuggable(DisableOptimizations)]`:** the game's assemblies and the managed plugins also
-  carry DebuggingModes 0x107 (U59: 0x2). CoreCLR honoured it and compiled the whole game without
-  optimisation (U57's main thread 85 ms a frame against 54); Mono ignores that form of the
+  carry DebuggingModes 0x107 (U59: 0x2). CoreCLR honored it and compiled the whole game without
+  optimization (U57's main thread 85 ms a frame against 54); Mono ignores that form of the
   attribute. Moono now ignores it too (ARCHITECTURE D56, `MonoJitOptimizer`).
 - **New Unity modules:** `UnityEngine.AMDModule`, `UnityEngine.NVIDIAModule` (FSR2 and DLSS) and
   `UnityEngine.InsightsModule`. Nothing in the game references them.
@@ -184,8 +184,8 @@ and the runtime check that confirms it once a U60 player runs.
 | Area | Tweaks | Verdict |
 |---|---|---|
 | Animation | fast-anim-batches, fast-anim-cleanup, fast-anim-events, fast-symbol-overrides | fast-anim-batches **updated**. U60 renamed `GetPostProcessingParams` to `GetCustomShaderParams`, so the tweak had switched itself off; a missing write-path method now stops the install. The other three are unchanged. |
-| Spatial | fast-partitioner-cleanup, fast-offset-tables, off-world-fallers, fast-particle-collision | Unchanged. Every transpiler anchor still matches U60's unoptimised IL. `OffsetTracker` now keeps a validity flag, cleared only from paths the tweak already patches. |
-| Overlays | fast-overlays (power, temperature, targets), fast-overlay-textures | **Retired** on this branch (removed). Evidence: U60 caches circuit answers in `Power.Update`, colours only visible infrared visualizers, moved the target helpers, and `MultipleRenderTargetProxy` manages its copies. On U60 fast-overlays would have stopped start-up (ambiguous `AddTargetIfVisible`, a missing handler). Removed on the user's call rather than after a performance comparison. |
+| Spatial | fast-partitioner-cleanup, fast-offset-tables, off-world-fallers, fast-particle-collision | Unchanged. Every transpiler anchor still matches U60's unoptimized IL. `OffsetTracker` now keeps a validity flag, cleared only from paths the tweak already patches. |
+| Overlays | fast-overlays (power, temperature, targets), fast-overlay-textures | **Retired** on this branch (removed). Evidence: U60 caches circuit answers in `Power.Update`, colors only visible infrared visualizers, moved the target helpers, and `MultipleRenderTargetProxy` manages its copies. On U60 fast-overlays would have stopped start-up (ambiguous `AddTargetIfVisible`, a missing handler). Removed on the user's call rather than after a performance comparison. |
 | Simulation | fast-sublimation, fast-conveyor-paths, offscreen-conveyors, brain-rate, brain-rate-allowance, slow-reachability, fast-jobs | Unchanged. The differences are compiler shape or the event-system move, which none of them depends on. |
 | Save | fast-save-type-checks, background-save, fast-save-compression, fast-serialization, no-save-gc | Unchanged for U60. Two hardening fixes: fast-serialization checks its KSerialization members at install, and background-save now waits for a save in progress before the load screen's cloud/local migration (a gap that U59 had too). |
 
@@ -237,7 +237,7 @@ busy when it started; the load averages are given). Frame rates are the 600-fram
 the first three, leaving out those holding an autosave; percentiles are over those windows'
 frames (`frametimes.txt`). Two runs of each configuration, interleaved. The vanilla player is
 the frozen U60 Linux build (`out/local-tools/u60orig`) on llvmpipe, Mesa's software
-rasteriser, which runs it 3–4 times faster than the d3d12 driver here (tests/e2e/README.md,
+rasterizer, which runs it 3–4 times faster than the d3d12 driver here (tests/e2e/README.md,
 "Run time"). U60's development build understates a release build's speed for both players.
 
 **The machine was GPU-bound, U59 included.** The GPU stayed in its idle state while the players
@@ -260,7 +260,7 @@ machine whose GPU clocks up (Windows, or this one once it does).
 | Ours, default (`exact`) | 6.24–6.44 fps | 151–157 / 193–195 / 308–320 ms | 1.9–2.3; 1.7–3.8 |
 | Ours, every tweak | 6.41–6.43 fps | 152 / 196–198 / 297–304 ms | 1.5–6.3; 1.8–2.3 |
 | Ours, no tweaks | 6.48–7.07 fps | 147–152 / 182–191 / 312–324 ms | 1.4; 1.5–1.8 |
-| Ours, default, Debuggable honoured | 5.98–6.71 fps | 146–164 / 197–220 / 277–318 ms | 1.6–2.2; 2.1–2.6 |
+| Ours, default, Debuggable honored | 5.98–6.71 fps | 146–164 / 197–220 / 277–318 ms | 1.6–2.2; 2.1–2.6 |
 
 The main thread at that frame rate (ms a frame; the total is the frame phases' sum, the scripts
 are the engine's script times; two runs, the total as a range, the scripts as means):
@@ -274,7 +274,7 @@ are the engine's script times; two runs, the total as a range, the scripts as me
 | Default without the anim tweaks | 51.7–54.1 | 24.9 | 5.99 | 2.51 | 2.03 | 0.55 | 0.89 |
 | Default without the spatial tweaks | 53.1–56.0 | 27.0 | 6.22 | 2.36 | 1.42 | 0.56 | 0.83 |
 | Default without fast-sublimation | 52.7–54.0 | 26.8 | 6.00 | 2.56 | 1.43 | 0.57 | 1.15 |
-| Default, Debuggable honoured | 84.6–85.9 | 48.2 | 11.34 | 4.08 | 1.96 | 0.82 | 1.44 |
+| Default, Debuggable honored | 84.6–85.9 | 48.2 | 11.34 | 4.08 | 1.96 | 0.82 | 1.44 |
 
 The script times move by about 0.3 ms between runs of one configuration (`Game.Update` by up to
 2 ms), so gains under that need the stopwatches. PerfProbe's (`walltime.txt`, one run each,
@@ -295,7 +295,7 @@ fast-sublimation:
 | Ours, no tweaks | 8.5–8.8 s | 27–30 s |
 | Ours, default | 2.6–2.9 s | 26–27 s |
 | Ours, default without the save tweaks | 8.1–8.8 s | 27–29 s |
-| Ours, default, Debuggable honoured | 3.6–3.9 s | 31–36 s |
+| Ours, default, Debuggable honored | 3.6–3.9 s | 31–36 s |
 
 The freeze is the second and third of PerfProbe's three autosaves (`autosave.txt`) in each run.
 The first one takes 31–33 s in ours and 50 s in vanilla in every configuration: it also draws the
@@ -350,7 +350,7 @@ passed and memory has settled) peaked at 16,109 and 16,654 MB (RssAnon 13.3–13
 2.6 GB); the perf stage's run on 2026-10-30 reached 16,802 MB. The bench runs above, which go on
 longer (three autosaves, or 6,600 frames), peaked at 16.0–18.2 GB with the default or every tweak.
 Vanilla U60 peaks about 15.1 GB against 13.1 GB for vanilla U59: the update itself adds about
-2 GB. (Vanilla on llvmpipe peaked at 19.6–21.1 GB here, which counts the software rasteriser's
+2 GB. (Vanilla on llvmpipe peaked at 19.6–21.1 GB here, which counts the software rasterizer's
 copies of every texture, so it does not compare.) One of the two memory runs failed U59's 16 GB
 limit, so u60's `qa.sh` now allows 18 GB (`mem_limit_mb`, `QA_MEMORY_LIMIT_MB` to change it):
 U59's limit plus what U60 adds in vanilla, about 1.2 GB above the highest of the stages' peaks
