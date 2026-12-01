@@ -979,15 +979,26 @@ def menu(args, original=False):
             rendered(run, 'menu-windowed-again', 'menu-windowed')
         else:
             rendered(run, 'menu-windowed-again')
-        # Resized by its edges: the right edge dragged 64 points left, then the bottom edge 60
-        # up, each grabbed 2 points outside the frame, in the resize margin macOS keeps around a
-        # window (its rounded corner itself lets a click through to the desktop: measured).
-        win = run.keys.window(run.player.process.pid)
-        right = (win['x'] + win['w'] + 2, win['y'] + win['h'] / 2)
-        run.keys.drag(right, (right[0] - 64, right[1]), game=False)
-        win = run.keys.window(run.player.process.pid)
-        bottom = (win['x'] + win['w'] / 2, win['y'] + win['h'] + 2)
-        run.keys.drag(bottom, (bottom[0], bottom[1] - 60), game=False)
+
+        # Resized by its edges: the right edge dragged 64 points left, then the bottom edge 60 up,
+        # each grabbed at the first of a few offsets from the frame that moves it (where macOS
+        # puts a window's resize margin is not documented; its rounded corner itself lets a click
+        # through to the desktop: measured). The focus is taken back after a miss.
+        def edge_drag(grab, delta, axis):
+            for offset in (3, 1, -1, -3):
+                win = run.keys.window(run.player.process.pid)
+                start = grab(win, offset)
+                run.keys.drag(start, (start[0] + delta[0], start[1] + delta[1]), game=False)
+                run.keys.frames(10)
+                after = run.keys.window(run.player.process.pid)
+                if abs(after[axis] - win[axis]) >= 1:
+                    return offset
+                focus(run)
+            return None
+
+        right = edge_drag(lambda w, o: (w['x'] + w['w'] + o, w['y'] + w['h'] / 2), (-64, 0), 'w')
+        bottom = edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] + w['h'] + o), (0, -60), 'h')
+        print(f'  {run.stage}: the right edge moved from {right} points past the frame, the bottom from {bottom}')
         run.keys.frames(30)
         front = run.keys.call('front')
         run.check('the player keeps the focus through the drags', front['pid'] == run.player.process.pid, f'frontmost {front["name"]!r}')
