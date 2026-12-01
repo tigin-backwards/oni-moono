@@ -193,8 +193,13 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
         mach_msg_type_number_t ident_count = THREAD_IDENTIFIER_INFO_COUNT;
         if (crashed_state && thread_info(threads_held[i], THREAD_IDENTIFIER_INFO, (thread_info_t)&ident, &ident_count) == KERN_SUCCESS
             && ident.thread_id == crashed_thread)
+        {
+            /* the crashed thread first: lldb selects the first thread of a core */
             memcpy(&s, crashed_state, sizeof s);
-        states[states_count++] = s;
+            if (states_count) { states[states_count] = states[0]; states[0] = s; states_count++; }
+            else states[states_count++] = s;
+        }
+        else states[states_count++] = s;
         uint64_t sp = (uint64_t)arm_thread_state64_get_sp(s), start, end;
         uint32_t prot;
         if (region_of(sp, &start, &end, &prot)) add_range(sp > start + 512 ? sp - 512 : start, end - sp > STACK_MOST ? sp + STACK_MOST : end, prot);
