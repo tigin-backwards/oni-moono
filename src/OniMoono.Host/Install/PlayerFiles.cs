@@ -23,6 +23,13 @@ namespace OniMoono.Host.Install
         /// folder: what MissingFiles looks for at each start.
         public const string SavedManifestFile = "SHA256SUMS";
 
+        /// A source version's folder for a platform (moono.json's platforms, the release archives'
+        /// names): windows-x64, linux-x64, osx-arm64 (Apple Silicon; the only Mac player built).
+        /// The process's own architecture, so a platform no player is built for (an Intel Mac's
+        /// osx-x64) finds none rather than another CPU's.
+        public static string PlatformFolder(bool windows, bool mac, System.Runtime.InteropServices.Architecture architecture) =>
+            (windows ? "windows" : mac ? "osx" : "linux") + (architecture == System.Runtime.InteropServices.Architecture.Arm64 ? "-arm64" : "-x64");
+
         /// The manifest's lines: SHA-256 (hex) and path, in sha256sum's format.
         public static List<(string Hash, string Path)>? ParseManifest(byte[] manifest)
         {
@@ -179,13 +186,13 @@ namespace OniMoono.Host.Install
         }
 
         /// A program file by its name: what antivirus software quarantines (Moono's .dll files
-        /// are flagged by some engines), as opposed to data. .exe, .dll and .so files, and the
+        /// are flagged by some engines), as opposed to data. .exe, .dll, .so and .dylib files, and the
         /// Linux player's own OniMoono.
         public static bool IsProgram(string path)
         {
             var name = path.Substring(path.Replace('\\', '/').LastIndexOf('/') + 1);
             var ext = Path.GetExtension(name).ToLowerInvariant();
-            return ext == ".exe" || ext == ".dll" || ext == ".so" || name == "OniMoono";
+            return ext == ".exe" || ext == ".dll" || ext == ".so" || ext == ".dylib" || name == "OniMoono";
         }
 
         /// An I/O error Windows reports for a file its antivirus blocked: ERROR_VIRUS_INFECTED
@@ -193,7 +200,8 @@ namespace OniMoono.Host.Install
         public static bool IsVirusError(Exception? e) =>
             e != null && (e.HResult == unchecked((int)0x800700E1) || e.HResult == unchecked((int)0x800700E2));
 
-        /// An ELF file or a script (`#!`): what is made executable on Linux.
+        /// An ELF file, a 64-bit or universal Mach-O file, or a script (`#!`): what is made
+        /// executable on Linux and macOS.
         public static bool IsExecutable(string path)
         {
             var head = new byte[4];
@@ -201,8 +209,10 @@ namespace OniMoono.Host.Install
             using (var f = File.OpenRead(path))
                 n = f.Read(head, 0, 4);
             bool elf = n == 4 && head[0] == 0x7f && head[1] == (byte)'E' && head[2] == (byte)'L' && head[3] == (byte)'F';
+            bool machO = n == 4 && ((head[0] == 0xcf && head[1] == 0xfa && head[2] == 0xed && head[3] == 0xfe)
+                || (head[0] == 0xca && head[1] == 0xfe && head[2] == 0xba && head[3] == 0xbe));
             bool script = n >= 2 && head[0] == (byte)'#' && head[1] == (byte)'!';
-            return elf || script;
+            return elf || machO || script;
         }
 
         static string Hex(byte[] bytes)

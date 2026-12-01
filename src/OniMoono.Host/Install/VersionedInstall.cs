@@ -64,8 +64,10 @@ namespace OniMoono.Host.Install
         /// item carries the U60 build alone); else null.
         public int? SourceNeedsBuild { get; private set; }
 
-        /// This machine's platform folder name in a source version: windows-x64 or linux-x64.
-        public static string ThisPlatform => OperatingSystem.IsWindows() ? "windows-x64" : OperatingSystem.IsMacOS() ? "osx-x64" : "linux-x64";
+        /// This process's platform folder name in a source version (PlayerFiles.PlatformFolder):
+        /// windows-x64, linux-x64 or osx-arm64.
+        public static string ThisPlatform =>
+            PlayerFiles.PlatformFolder(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
 
         public string PlayerDir => Path.Combine(Root, "player");
         public string StateDir => Path.Combine(Root, "state");

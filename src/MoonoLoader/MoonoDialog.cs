@@ -49,7 +49,8 @@ namespace MoonoLoader
         /// The install the loader's version makes, into the folder Moono's installers use.
         static ItemInstall CurrentInstall() =>
             new ItemInstall(Loader.VersionDir, ItemInstall.DefaultRoot(ItemInstall.ItemRootOf(Loader.VersionDir), Loader.OnWindows,
-                Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), Loader.OnWindows)
+                Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Loader.OnMac),
+                Loader.OnWindows, Loader.Platform)
             {
                 SteamCopy = SteamCopy(),
             };

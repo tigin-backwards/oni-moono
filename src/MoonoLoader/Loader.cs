@@ -27,6 +27,13 @@ namespace MoonoLoader
                 Debug.Log("[MoonoLoader] Moono's player runs the game: nothing to do");
                 return;
             }
+            // Nothing to offer where the item has no player: the game is left alone, no dialog,
+            // no button (earlier loaders took every OS but Windows for Linux).
+            if (!ItemInstall.HasPlayerFor(path, Platform))
+            {
+                Debug.Log("[MoonoLoader] no Moono player for " + Platform + " in this version: nothing to do");
+                return;
+            }
             Own = mod;
             VersionDir = path;
             harmony.Patch(AccessTools.Method(typeof(MainMenu), "OnSpawn"), postfix: new HarmonyMethod(typeof(Loader), nameof(MainMenuShown)));
@@ -81,11 +88,16 @@ namespace MoonoLoader
         }
 
         public static bool OnWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        public static bool OnMac => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
+        /// The game process's platform folder in the item (PlayerFiles.PlatformFolder): osx-arm64 for
+        /// the Mac game on Apple Silicon, which runs arm64 unless Rosetta was asked for.
+        public static string Platform => OniMoono.Host.Install.PlayerFiles.PlatformFolder(OnWindows, OnMac, RuntimeInformation.ProcessArchitecture);
 
         [DllImport("libc", EntryPoint = "chmod", SetLastError = true)]
         static extern int Chmod(string path, uint mode);
 
-        /// Linux: rwxr-xr-x for the player's executables and the entry point.
+        /// Linux and macOS: rwxr-xr-x for the player's executables and the entry point.
         internal static void MakeExecutable(string path) => Chmod(path, 0b111_101_101);
     }
 }

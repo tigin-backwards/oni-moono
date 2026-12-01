@@ -23,13 +23,18 @@ namespace MoonoLoader
         /// versioned install's root.
         public readonly string VersionDir, ItemRoot, Root;
         public readonly bool Windows;
+        /// The item's platform folder this install takes (PlayerFiles.PlatformFolder):
+        /// windows-x64, linux-x64 or osx-arm64.
+        public readonly string Platform;
 
-        public ItemInstall(string versionDir, string root, bool windows)
+        /// `platform`: the game process's (PlatformFolder); by default Windows' or Linux's x64.
+        public ItemInstall(string versionDir, string root, bool windows, string? platform = null)
         {
             VersionDir = Path.GetFullPath(versionDir).TrimEnd('/', '\\');
             ItemRoot = ItemRootOf(VersionDir);
             Root = Path.GetFullPath(root);
             Windows = windows;
+            Platform = platform ?? (windows ? "windows-x64" : "linux-x64");
         }
 
         /// The item's root: the version folder itself, or the folder of its archived_versions.
@@ -41,13 +46,15 @@ namespace MoonoLoader
         }
 
         /// Where Moono installs itself, as its own installers choose: ONI_MOONO_INSTALL_ROOT when
-        /// set; on Windows %LOCALAPPDATA%\oni-moono\versioned (the native host); on Linux the
-        /// folder ci/workshop/OniMoono.sh picks, a sandboxed Steam's own when the item is in one.
-        public static string DefaultRoot(string itemRoot, bool windows, Func<string, string?> env, string localAppData)
+        /// set; on Windows %LOCALAPPDATA%\oni-moono\versioned (the native host); on macOS
+        /// ~/Library/Application Support/oni-moono/versioned; on Linux the folder
+        /// ci/workshop/OniMoono.sh picks, a sandboxed Steam's own when the item is in one.
+        public static string DefaultRoot(string itemRoot, bool windows, Func<string, string?> env, string localAppData, bool mac = false)
         {
             if (env(RootVariable) is { Length: > 0 } set) return set;
             if (windows) return Path.Combine(localAppData, "oni-moono", "versioned");
             var home = env("HOME") ?? "";
+            if (mac) return home + "/Library/Application Support/oni-moono/versioned";
             if (home.Length > 0 && itemRoot.StartsWith(home + "/.var/app/com.valvesoftware.Steam/", StringComparison.Ordinal))
                 return home + "/.var/app/com.valvesoftware.Steam/data/oni-moono/versioned";
             if (home.Length > 0 && itemRoot.StartsWith(home + "/snap/steam/", StringComparison.Ordinal))
@@ -61,7 +68,6 @@ namespace MoonoLoader
         /// download (Diagnose).
         public string? SteamCopy;
 
-        public string Platform => Windows ? "windows-x64" : "linux-x64";
         public string EntryPath => Path.Combine(Root, Windows ? "OniMoono.exe" : "OniMoono");
 
         /// The line for ONI's launch options in Steam, the form setup.cmd and setup.sh use.
@@ -108,6 +114,19 @@ namespace MoonoLoader
                 return null;
             }
             return info;
+        }
+
+        /// The platforms Moono builds a player for (PlayerFiles.PlatformFolder's names).
+        public static readonly string[] Platforms = { "windows-x64", "linux-x64", "osx-arm64" };
+
+        /// Whether the loader has anything to offer on `platform`: Moono builds a player for it
+        /// and the version doesn't say it has none (an item from before the Mac player has no
+        /// osx-arm64 folder). A moono.json that can't be read counts as having one: the dialog
+        /// then says the download is damaged.
+        public static bool HasPlayerFor(string versionDir, string platform)
+        {
+            if (Array.IndexOf(Platforms, platform) < 0) return false;
+            return ReadInfo(versionDir, platform, out _, out bool noPlayer) != null || !noPlayer;
         }
 
         static bool PlainName(string name) =>

@@ -25,12 +25,13 @@ namespace OniMoono.Tests
         public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
         /// The item's root: moono.json as workshop-item.py writes it, and the Linux player
-        /// (the entry file, a library, a file in a folder) with its manifest.
-        void FakeItem(string version = "2026.11.10.01-u60", string? tamper = null)
+        /// (the entry file, a library, a file in a folder) with its manifest; `name` another
+        /// platform's player in its place (the Mac's, osx-arm64, with an arm64 Mach-O OniMoono).
+        void FakeItem(string version = "2026.11.10.01-u60", string? tamper = null, string name = "linux-x64")
         {
-            var platform = Path.Combine(Item, "linux-x64");
+            var platform = Path.Combine(Item, name);
             Directory.CreateDirectory(Path.Combine(platform, "player", "packages"));
-            var manifest = $"oni-moono-{version}-linux-x64.SHA256SUMS";
+            var manifest = $"oni-moono-{version}-{name}.SHA256SUMS";
             File.WriteAllText(Path.Combine(Item, "mod_info.yaml"), $"minimumSupportedBuild: 762230\nAPIVersion: 2\nversion: \"{version}\"\n");
             File.WriteAllText(Path.Combine(Item, "moono.json"), $$"""
                 {
@@ -45,16 +46,18 @@ namespace OniMoono.Tests
                       "manifest": "oni-moono-{{version}}-windows-x64.SHA256SUMS",
                       "archive": "oni-moono-{{version}}-windows-x64.zip"
                     },
-                    "linux-x64": {
-                      "folder": "linux-x64",
+                    "{{name}}": {
+                      "folder": "{{name}}",
                       "manifest": "{{manifest}}",
-                      "archive": "oni-moono-{{version}}-linux-x64.tar.gz"
+                      "archive": "oni-moono-{{version}}-{{name}}.tar.gz"
                     }
                   }
                 }
 
                 """);
-            File.WriteAllText(Path.Combine(platform, "player", "OniMoono"), "#!/bin/sh\necho " + version + "\n");
+            if (name.StartsWith("osx-", StringComparison.Ordinal))
+                File.WriteAllBytes(Path.Combine(platform, "player", "OniMoono"), [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, .. System.Text.Encoding.ASCII.GetBytes(version)]);
+            else File.WriteAllText(Path.Combine(platform, "player", "OniMoono"), "#!/bin/sh\necho " + version + "\n");
             File.WriteAllText(Path.Combine(platform, "player", "OniMoono.dll"), "dll");
             File.WriteAllText(Path.Combine(platform, "player", "packages", "UnityEngine.UI.dll"), "ui");
             Directory.CreateDirectory(Path.Combine(platform, "player", "translations"));
@@ -82,6 +85,85 @@ namespace OniMoono.Tests
                 ItemInstall.DefaultRoot("/h/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/workshop/content/457140/1", false, Env(("HOME", "/h"), ("XDG_DATA_HOME", "/elsewhere")), ""));
             Assert.Equal("/h/snap/steam/common/oni-moono/versioned", ItemInstall.DefaultRoot("/h/snap/steam/common/.local/share/Steam/item", false, Env(("HOME", "/h")), ""));
         }
+
+        [Fact]
+        public void PlatformIsTheProcesssOwn()
+        {
+            Assert.Equal("osx-arm64", PlayerFiles.PlatformFolder(false, true, System.Runtime.InteropServices.Architecture.Arm64));
+            Assert.Equal("osx-x64", PlayerFiles.PlatformFolder(false, true, System.Runtime.InteropServices.Architecture.X64));
+            Assert.Equal("linux-x64", PlayerFiles.PlatformFolder(false, false, System.Runtime.InteropServices.Architecture.X64));
+            Assert.Equal("windows-x64", PlayerFiles.PlatformFolder(true, false, System.Runtime.InteropServices.Architecture.X64));
+            var expected = OperatingSystem.IsWindows() ? "windows-x64" : OperatingSystem.IsMacOS()
+                ? (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "osx-arm64" : "osx-x64")
+                : "linux-x64";
+            Assert.Equal(expected, VersionedInstall.ThisPlatform);
+            Assert.Equal("linux-x64", new ItemInstall(Item, Root, windows: false).Platform);
+            Assert.Equal("windows-x64", new ItemInstall(Item, Root, windows: true).Platform);
+        }
+
+        [Fact]
+        public void MacInstallFolderIsInApplicationSupport()
+        {
+            Assert.Equal("/Users/a/Library/Application Support/oni-moono/versioned",
+                ItemInstall.DefaultRoot("/Users/a/Library/Application Support/Steam/steamapps/workshop/content/457140/1", false, Env(("HOME", "/Users/a")), "", mac: true));
+            Assert.Equal("/set", ItemInstall.DefaultRoot("/any", false, Env(("ONI_MOONO_INSTALL_ROOT", "/set"), ("HOME", "/Users/a")), "", mac: true));
+        }
+
+        /// On a Mac the loader takes the item's osx-arm64 player: its Mach-O OniMoono made
+        /// executable, the entry point the shell script (the SDK's apphost picks no version), and
+        /// an item without a Mac player says so.
+        [Fact]
+        public void MacInstallTakesTheOsxArm64Player()
+        {
+            FakeItem(name: "osx-arm64");
+            var executable = new List<string>();
+            var install = new ItemInstall(Item, Root, windows: false, platform: "osx-arm64");
+            Assert.Equal("Moono 2026.11.10.01-u60 installed in " + Root, install.Install(1, executable.Add));
+            Assert.Contains(Path.Combine(Root, "player", ".incoming-2026.11.10.01-u60-1", "OniMoono"), executable);
+            Assert.Equal(PlayerFiles.EntryScript, File.ReadAllText(Path.Combine(Root, "OniMoono")));
+            Assert.True(PlayerFiles.IsExecutable(Path.Combine(Root, "player", "2026.11.10.01-u60", "OniMoono")));
+            var linux = Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Path.Combine(dir, "other"), windows: false).Install(2, null));
+            Assert.Equal(ItemInstall.FailureKind.NoPlayer, linux.Kind);
+        }
+
+        /// The loader offers nothing where the version has no player: today's items on a Mac (no
+        /// osx-arm64 folder), and a platform Moono builds none for; a damaged moono.json still
+        /// shows the dialog, which says so.
+        [Fact]
+        public void NoPlayerForThePlatformOffersNothing()
+        {
+            FakeItem();
+            Assert.True(ItemInstall.HasPlayerFor(Item, "linux-x64"));
+            Assert.False(ItemInstall.HasPlayerFor(Item, "osx-arm64"));
+            Assert.False(ItemInstall.HasPlayerFor(Item, "osx-x64"));
+            Assert.False(ItemInstall.HasPlayerFor(Item, "linux-arm64"));
+            File.WriteAllText(Path.Combine(Item, "moono.json"), "{");
+            Assert.True(ItemInstall.HasPlayerFor(Item, "osx-arm64"));
+            Directory.Delete(Item, true);
+            FakeItem(name: "osx-arm64");
+            Assert.True(ItemInstall.HasPlayerFor(Item, "osx-arm64"));
+            Assert.False(ItemInstall.HasPlayerFor(Item, "linux-x64"));
+        }
+
+        /// The loader's install of a real item (scripts/workshop-item.py's layout of a release),
+        /// as the game process on this machine makes it: ONI_MOONO_TEST_ITEM names the item and
+        /// ONI_MOONO_TEST_ITEM_ROOT the install folder (.github/workflows/macos-package.yml, which
+        /// then starts the entry point). Does nothing without them.
+        [Fact]
+        public void InstallsARealItem()
+        {
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_TEST_ITEM") is not { Length: > 0 } item
+                || Environment.GetEnvironmentVariable("ONI_MOONO_TEST_ITEM_ROOT") is not { Length: > 0 } root) return;
+            bool windows = OperatingSystem.IsWindows();
+            var install = new ItemInstall(item, root, windows, VersionedInstall.ThisPlatform);
+            var done = install.Install(Environment.ProcessId, OperatingSystem.IsWindows() ? null : MakeExecutable);
+            Assert.EndsWith(" in " + install.Root, done);
+            Assert.True(File.Exists(install.EntryPath));
+            Console.WriteLine($"loader install: {done}; launch option: {install.LaunchOption}");
+        }
+
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        static void MakeExecutable(string path) => File.SetUnixFileMode(path, (UnixFileMode)0b111_101_101);
 
         [Fact]
         public void LaunchOptionStartsTheEntryPoint()

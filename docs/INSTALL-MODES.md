@@ -428,6 +428,14 @@ enabled. Under Moono it does nothing. Moono's player runs the game on .NET with 
 `OniMoono*` assemblies, so the loader returns at once, and Moono leaves the item out of its mod
 list anyway.
 
+- **Platforms:** the loader takes the item's player for the game process's OS and CPU
+  (`PlayerFiles.PlatformFolder`): `windows-x64`, `linux-x64` or `osx-arm64` (the Mac game on
+  Apple Silicon). Where the version has no player for it (an item without an `osx-arm64` folder
+  on a Mac, an Intel Mac, an ARM Linux), it shows no dialog and no Mods-screen button and leaves
+  the game alone; Player.log has `[MoonoLoader] no Moono player for osx-arm64 in this version:
+  nothing to do`. Earlier loaders took every OS but Windows for Linux, so
+  on a Mac they offered to install the Linux player.
+
 - **At the main menu,** once each start, it shows the game's info dialog "Play with Moono?"
   (`MoonoDialog`). The dialog has:
   - The text "Moono makes Oxygen Not Included run faster. To play with it:".
