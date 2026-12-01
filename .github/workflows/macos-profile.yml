@@ -1,4 +1,4 @@
-# Where a frame's time goes on Metal (docs/research/macos-metal.md §14), on macos-latest (an
+# Where a frame's time goes on Metal (docs/research/macos-metal.md §15), on macos-latest (an
 # arm64 VM with a paravirtual Metal device, 3 CPUs, 7.5 GB: its frame rates are not a Mac's).
 # By hand only. Two launches of our player on a fixture colony at 960x540, speed 3, the users'
 # default tweaks (scripts/soak.py):

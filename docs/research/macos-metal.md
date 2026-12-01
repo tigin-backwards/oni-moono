@@ -1030,6 +1030,114 @@ type a note, press "Send without a GitHub account" (the private upload, then cra
 The details' "Files:" line names the crash's files on disk (the log and the dump) even when the dump
 was left out of the zip. This is the same on every platform, and not changed here.
 
+## 15. Where a frame goes on Metal (2026-12-01)
+
+**Question.** Absolute frame rates on macos-latest mean nothing (a virtual M1, 3 CPUs, the Apple
+Paravirtual GPU). What can be read there is the split of a frame's CPU time, held against our
+other renderers, and anything Metal-specific that costs out of proportion.
+
+**Method.**
+- **Runner:** `.github/workflows/macos-profile.yml`, by hand. Two launches of the cycle-2,000
+  Spaced Out colony (2minnow, 50 Duplicants) at 960x540, speed 3, the default tweaks,
+  no-content mode, through `scripts/soak.py`:
+  - One with `--frame-stats` and `ONI_RENDER_TIMING=1`, 6 minutes.
+  - One profiled at 2 minutes in, with macOS's `sample` of every thread for 30 s (as root:
+    the runner's user gets no task port without a prompt) and a dotnet-trace CPU sample trace
+    for 45 s (converted for speedscope).
+- **Metal timings:** the Metal device's frame counts now give the device thread's time by kind
+  of work, as the Vulkan and Direct3D 11 devices' do. The waits are named apart: `nextDrawable`,
+  and the oldest frame in flight. The counts add the MTLBuffers made a frame, and the frame
+  stats' `gpu` column is each finished command buffer's GPUEndTime − GPUStartTime, which the
+  paravirtual device reports. `scripts/frame-split.py` turns the frame stats lines into the
+  tables below, each value the median over the 60-frame windows after the first ten.
+- **Linux:** the same `soak.py` launch on this machine, under runq (`linux-perf`), on a lane's
+  Xvfb with Mesa's d3d12 driver, the release build of the same commit, the DLC game and Steam
+  double. Linux lanes show CPU-side direction only: WSL's GPU path makes Vulkan GPU-bound there
+  (147 ms of GPU time a frame), and the Linux machine runs game code about four times faster
+  than the runner.
+- **Runs:**
+  - Before the fix:
+    [46735054254](https://github.com/tigin-backwards/oni-moono/actions/runs/46735054254).
+  - After it:
+    [46752393124](https://github.com/tigin-backwards/oni-moono/actions/runs/46752393124).
+  - Linux: runq j0012681 (Vulkan) and j0012682 (OpenGL).
+
+**The three renderers, same colony** (ms a frame; percentages of the sum of the main thread's
+phases; device rows are the device thread's own time; Metal before the fix):
+
+| | Metal (runner) | Vulkan (WSL) | OpenGL (WSL) |
+|---|---|---|---|
+| frame (sum of phases) | 238 | 174 | 20.1 |
+| main: update + late (game code) | 155 (65%) | 27.6 (16%) | 11.9 (59%) |
+| main: render (draw recording, culling) | 18.5 (8%) | 4.8 (3%) | 2.4 (12%) |
+| main: present (waiting for the device) | 62.9 (26%) | 141 (81%) | 5.4 (27%) |
+| GPU a frame | 57.3 | 155 | 14.5 |
+| device thread busy | 219 | 176 | 20.0 |
+| device: draws (about 1,450 a frame in each) | 24.8 | 3.0 | 3.9 |
+| device: texture uploads (about 230 a frame in each) | 78.4 | 2.8 | 13.4 |
+| device: mesh uploads | 102 | 0.2 | 0.2 |
+| device: targets (render pass set-up) | 6.7 | 0.01 | 0.03 |
+| device: present | 1.0 | 170 (GPU wait) | 2.1 |
+| render passes a frame | 254 (and 219 blit passes) | 45 (4 broken by uploads) | — |
+| MTLBuffers made a frame | 332 | — | — |
+| main thread waits for the device frame | 66.4 | 145 | 5.6 |
+
+The main thread's game-code share differs because the runner hits the game's limit of 200 ms of
+game time a frame at 4 fps; per game second, the runner runs the same game code about four
+times slower than this machine. The main-thread render phase (draw recording) is the same code
+on every renderer and scales with the CPU.
+
+**What was out of line: making buffers.** The Metal thread was busy 219 ms a frame, more than
+the main thread's own work, so the main thread waited 66 ms a frame for it. The managed trace
+put 48% of the thread's time in `CopyMesh` and 34% in texture `Upload`, mostly
+`UploadChanged`. `sample` named the cause: 4,592 of the Metal thread's 10,877 samples (42% of
+its time, about 63% of its busy time) were in `IOGPUResourceCreate`'s kernel call, under
+`-[IOGPUMetalBuffer init…]`. Every mesh upload made two new MTLBuffers, and every texture upload
+and GL.Begin draw made a staging buffer of its own: 332 buffers a frame. On the paravirtual
+device a buffer costs about 0.3 ms. On a real Mac it is still a kernel call and a VM mapping,
+likely tens of µs each, so a few ms a frame for nothing. The Vulkan device suballocates staging
+and keeps a mesh's earlier buffers as spares.
+
+**The fix** (dd882b345, "metal: reuse mesh buffers and stage uploads in shared chunks"):
+- A mesh keeps one buffer for its channels and indices. An upload goes into a spare (an
+  earlier buffer of the mesh that the GPU has finished with) or a new buffer with an eighth to
+  grow, as VkMesh does.
+- Texture uploads' texels and GL.Begin's vertices and indices go into 4 MB shared chunks.
+- Command buffers carry a serial, and finished ones are taken back at each commit without
+  waiting.
+
+**Before and after on the runner** (one pair, same workflow, ms a frame):
+
+| | before | after |
+|---|---|---|
+| Metal thread busy | 219 | 123 |
+| mesh uploads | 102 | 32.2 |
+| texture uploads | 78.4 | 27.1 |
+| GL.Begin draws | 0.86 | 0.14 |
+| MTLBuffers made a frame | 332 | 6.8 |
+| main thread waits for the device frame | 66.4 | 22.0 |
+| main: present phase | 62.9 | 18.0 |
+| main: update + late | 155 | 228 |
+
+In the profiled launch after the fix, buffer creation fell to 3% of the Metal thread's samples
+(release 2%). The thread waits for work 68% of the time, and for the GPU (the oldest frame in
+flight) 11%. The main thread is now the limit. Its game code ran 47% slower in this run than in
+the run before (`update` and `late`, code the fix does not touch, and the runs' JIT and GC lines
+differ as much). That is the runner's spread between two jobs, which is why the frame rates of
+the two runs say nothing. The device rows are this change. No new log signature in either run.
+
+**Runner-specific and likely real.**
+
+| Finding | On the runner | On a real Mac |
+|---|---|---|
+| Buffer creation per upload (fixed) | 42% of the Metal thread | Likely a few ms a frame: still a kernel call each |
+| Render passes broken by uploads: 254 render and 219 blit passes a frame, against Vulkan's 45 passes with 4 broken by uploads. Each texture upload ends the open render pass, which then loads its attachments again | Small (paravirtual GPU) | **Top suspect.** On Apple's tile-based GPUs every pass break stores and reloads the attachments in memory. Vulkan records uploads ahead of the pass; Metal could blit them before the frame's passes in the same order rules |
+| Draw encoding: 18 µs a draw (26 ms for 1,450 draws) against Vulkan's 2 µs on WSL. One `objc_msgSend` per state change, `setVertexBytes`/`setFragmentBytes` per constant buffer per draw | Inflated by the paravirtual driver | Likely 3–5 µs a draw, 5–7 ms a frame on the device thread: worth a pass (skipping unchanged constant blocks) once the passes are fixed |
+| Present: 25–45 ms a frame on the Metal thread after the fix that the waits measured do not cover; the profile puts 11% of the thread in `waitUntilCompleted` | The GPU's 57 ms a frame | Not assessed: the runner's GPU time is not a Mac's |
+| GPU time 57 ms a frame | Paravirtual GPU | Meaningless here |
+| MSL compiled at run time | 0 ms a frame in steady state (every program built by the time the colony plays) | A first-launch cost only. Whether macOS's own shader cache keeps the compiled libraries between launches was not measured |
+| `GlDrawRecorder.Record` clearing each draw's constant blocks (`Array.Clear`: 6.5% of the main thread's samples) | Shared code | Shared by every renderer; to compare with a Vulkan trace before calling it Metal's |
+
 ## Appendix: commands
 
 ```

@@ -34,7 +34,7 @@ runner lost later keeps what was uploaded. While the machine's available memory 
 under --memory-floor MB the player is stopped and the run fails with that reason, as a VM that
 runs out of memory loses its runner with no log.
 
-A frame profile (docs/research/macos-metal.md §14) adds:
+A frame profile (docs/research/macos-metal.md §15) adds:
 - --frame-stats: the player's `--frame-stats` with ONI_RENDER_TIMING=1; the log's frame stats
   lines (phases, counts, waits and the timed systems' names, no game data) go to
   DIR/frame-stats.txt.

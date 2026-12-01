@@ -7,7 +7,7 @@ namespace OniMoono.Desktop.Metal
     /// Where the device thread's short-lived bytes go: texture uploads' texels before their blit,
     /// GL.Begin's vertices and indices. Each used to be a new MTLBuffer, and making a buffer is a
     /// call into the GPU driver's kernel side (IOGPUResourceCreate): on the macOS runner most of the
-    /// Metal thread's time (macos-metal.md §14). Here they are pieces of shared chunks of
+    /// Metal thread's time (macos-metal.md §15). Here they are pieces of shared chunks of
     /// ChunkBytes, taken in order. A full chunk is retired with the command buffer being encoded,
     /// the last that can read it, and used again once that one has finished (Completed); a piece
     /// larger than a quarter of a chunk gets a buffer of its own, released when its command buffer

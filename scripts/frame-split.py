@@ -2,7 +2,7 @@
 """Where a frame's time goes, from a player's frame stats lines (`--frame-stats`, docs/PERFORMANCE.md
 "Frame stats in a player's log"): the main thread's phases, the device thread's parts and its
 waits, the GPU's time and the main thread's waits, each the median over the run's windows, to set
-renderers side by side (docs/research/macos-metal.md §14).
+renderers side by side (docs/research/macos-metal.md §15).
 
     frame-split.py [--skip N] [--json OUT] [--label NAME] LOG...
 
