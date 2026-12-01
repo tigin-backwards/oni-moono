@@ -685,7 +685,10 @@ KEYS = [
     ('right', 'RightArrow', ''),
     ('up', 'UpArrow', ''),
     ('down', 'DownArrow', ''),
-    *[(f'f{n}', f'F{n}', '') for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15)],
+    *[(f'f{n}', f'F{n}', '') for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13)],
+    # The system's: the display's brightness by default (F11, Show Desktop, is not pressed).
+    ('f14', '', ''),
+    ('f15', '', ''),
     *[(f'kp{d}', f'Keypad{d}', '') for d in '0123456789'],
     ('kpdot', 'KeypadPeriod', ''),
     ('kpslash', 'KeypadDivide', ''),
