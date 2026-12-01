@@ -1087,7 +1087,6 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
         usleep(20000);
     }
     *took_ms = (double)(monotonic_ms() - start);
-    if (ended) { snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000)); unlink(log); unlink(path); return 0; }
     if (debugging)
     {
         char text[600];
@@ -1097,6 +1096,7 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
         for (char line[400]; f && fgets(line, sizeof line, f);) { line[strcspn(line, "\r\n")] = 0; debug_text(line); }
         if (f) fclose(f);
     }
+    if (ended) { snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000)); unlink(log); unlink(path); return 0; }
     struct stat s;
     uint64_t size = kind && stat(path, &s) == 0 && S_ISREG(s.st_mode) ? (uint64_t)s.st_size : 0;
     if ((kind && !size) || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
