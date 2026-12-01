@@ -23,6 +23,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: macos-package-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
