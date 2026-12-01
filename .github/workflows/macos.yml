@@ -7,8 +7,13 @@
 #   checks for the arm64 player, and the shader pack (tools/ShaderSurvey `pack`), whose every
 #   Metal program tools/MetalCheck compiles on the runner's device, building each pass's
 #   pipelines.
+# - a headless player on the stripped bundle (scripts/headless-smoke.py): from the launch scene
+#   through the menus and worldgen to a new colony, then the early-base fixture loaded, with
+#   Klei's arm64 plugins, the host's Harmony patches and the offline Steam double built for
+#   macOS (tools/SteamStub), and no exception or error in either log.
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded,
-# and only verdicts and counts are printed; a run without the app's key (a fork's) skips that job.
+# and only verdicts and counts are printed; a run without the app's key (a fork's) skips those
+# jobs.
 name: macOS
 
 on:
@@ -146,3 +151,75 @@ jobs:
         run: |
           dotnet build tools/MetalCheck -c Release -v q -nologo -clp:ErrorsOnly
           dotnet out/bin/MetalCheck/release/MetalCheck.dll run "$RUNNER_TEMP/shaders.pack" --bundles
+
+  smoke:
+    name: Headless player (worldgen and a colony load)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # Until the M10 phase 1 port makes it pass (docs/PLAN.md M10).
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the headless player is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle and the early-base fixture
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # Prints verdicts and normalized signatures only; the logs stay on the runner.
+      - if: steps.key.outputs.have == 'true'
+        name: Headless player, worldgen and a colony load
+        run: |
+          python3 -I scripts/headless-smoke.py --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke"

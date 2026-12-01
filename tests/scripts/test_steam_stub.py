@@ -2,7 +2,7 @@
 --ugc) loaded with ctypes and called as Steamworks.NET calls it, in a subprocess so that its
 environment is the one under test."""
 
-import os, subprocess, sys, tempfile, textwrap, unittest
+import os, re, subprocess, sys, tempfile, textwrap, unittest
 
 import helpers
 
@@ -52,6 +52,58 @@ class GenOptionsTests(unittest.TestCase):
         self.assertNotIn('SteamAPI_ISteamUGC_GetItemInstallInfo:', asm)
         self.assertNotIn('SteamAPI_ManualDispatch_GetNextCallback:', asm)
         self.assertIn('SteamAPI_ISteamUGC_GetUserItemVote:', asm)
+
+
+class MacOSAssemblyTests(unittest.TestCase):
+    """--macos: arm64 assembly in Apple's syntax, which build.sh assembles with clang on a Mac
+    (the macOS workflow's headless smoke loads the result)."""
+
+    def gen(self, *options):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'stub.s')
+            subprocess.run([sys.executable, '-I', os.path.join(STUB, 'gen.py'), NATIVE, out, '--macos', *options], check=True)
+            with open(out) as f:
+                return f.read()
+
+    def test_values_in_x0(self):
+        asm = self.gen()
+        self.assertEqual(body(asm, '_SteamAPI_Init'), ['movz x0, #0x1', 'movi d0, #0', 'ret'])
+        self.assertEqual(body(asm, '_SteamAPI_ISteamApps_BIsDlcInstalled'), ['mov x0, #0', 'movi d0, #0', 'ret'])
+        # 0x0110000100000001: the zero 16-bit part is left out.
+        self.assertEqual(body(asm, '_SteamAPI_ISteamUser_GetSteamID')[:3], ['movz x0, #0x1', 'movk x0, #0x1, lsl #32', 'movk x0, #0x110, lsl #48'])
+        self.assertEqual(
+            body(asm, '_SteamAPI_ISteamUGC_CreateQueryUserUGCRequest')[:4],
+            ['movz x0, #0xffff', 'movk x0, #0xffff, lsl #16', 'movk x0, #0xffff, lsl #32', 'movk x0, #0xffff, lsl #48'],
+        )
+
+    def test_comparisons_of_32_bit_arguments(self):
+        asm = self.gen()
+        # (self, appID): w1; 457140 = 0x6f9b4.
+        self.assertEqual(body(asm, '_SteamAPI_ISteamApps_BIsSubscribedApp')[:4], ['movz w16, #0xf9b4', 'movk w16, #0x6, lsl #16', 'cmp w1, w16', 'cset w0, eq'])
+        asm = self.gen('--dlc-except', '5315880')
+        # (self, steamID, appID): w2.
+        self.assertEqual(body(asm, '_SteamAPI_ISteamUser_UserHasLicenseForApp')[2:4], ['cmp w2, w16', 'cset w0, eq'])
+
+    def test_pointers_and_strings_page_relative(self):
+        asm = self.gen()
+        self.assertEqual(body(asm, '_SteamInternal_CreateInterface')[:2], ['adrp x0, _stub_object@PAGE', 'add x0, x0, _stub_object@PAGEOFF'])
+        label = body(asm, '_SteamAPI_ISteamApps_GetCurrentGameLanguage')[0].split()[2].split('@')[0]
+        self.assertIn(label + ':\n  .asciz "english"', asm)
+        self.assertIn('.zerofill __DATA,__bss,_stub_object,4096,6', asm)
+
+    def test_every_entry_point_once(self):
+        asm = self.gen()
+        names = re.findall(r'^\.globl _(\w+)$', asm, re.M)
+        with open(NATIVE, encoding='utf-8') as f:
+            expected = sorted(set(re.findall(r'EntryPoint\s*=\s*"([A-Za-z0-9_]+)"', f.read())))
+        self.assertEqual(names, expected)
+
+    def test_no_workshop_part(self):
+        with tempfile.TemporaryDirectory() as d:
+            done = subprocess.run(
+                [sys.executable, '-I', os.path.join(STUB, 'gen.py'), NATIVE, os.path.join(d, 's.s'), '--macos', '--ugc'], capture_output=True, text=True
+            )
+        self.assertNotEqual(done.returncode, 0)
 
 
 # Runs in a child: the double reads its configuration from the environment it starts with.

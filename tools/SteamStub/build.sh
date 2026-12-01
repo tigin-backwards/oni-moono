@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the offline Steam test double (see gen.py) into out/steamstub/libsteam_api.so. gen.py's
-# options name the folder: --dlc out/steamstub-dlc/, --dlc-except APP_ID
-# out/steamstub-dlc-except-APP_ID/, and --ugc (with ugc.s, against libc) adds -ugc.
+# Builds the offline Steam test double (see gen.py) into out/steamstub/libsteam_api.so, or on a Mac
+# libsteam_api.dylib (arm64, with the Xcode command-line tools' clang). gen.py's options name the
+# folder: --dlc out/steamstub-dlc/, --dlc-except APP_ID out/steamstub-dlc-except-APP_ID/, and
+# --ugc (with ugc.s, against libc; Linux only) adds -ugc.
 #   tools/SteamStub/build.sh [--dlc | --dlc-except APP_ID] [--ugc]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -17,7 +18,14 @@ while [ $# -gt 0 ]; do
 done
 [ $ugc = 1 ] && out+="-ugc"
 mkdir -p "$out"
-python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$out/steam_api_stub.s" "${args[@]}"
+if [ "$(uname -s)" = Darwin ]; then
+    [ $ugc = 0 ] || { echo "$0: --ugc is Linux only" >&2; exit 2; }
+    python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$out/steam_api_stub.s" ${args[@]+"${args[@]}"} --macos
+    clang -arch arm64 -dynamiclib -install_name @rpath/libsteam_api.dylib -o "$out/libsteam_api.dylib" "$out/steam_api_stub.s"
+    echo "$out/libsteam_api.dylib"
+    exit 0
+fi
+python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$out/steam_api_stub.s" ${args[@]+"${args[@]}"}
 as --64 -o "$out/steam_api_stub.o" "$out/steam_api_stub.s"
 if [ $ugc = 1 ]; then
     as --64 -o "$out/ugc.o" "$root/tools/SteamStub/ugc.s"

@@ -2,9 +2,11 @@
 """Generates the offline Steam test double exporting every entry point Steamworks.NET binds
 (src/ThirdParty/Steamworks.NET), for runs on machines without a logged-in Steam client, and
 for Windows test runs, which must not reach the user's Steam account: x86-64 assembly for
-libsteam_api.so (System V calling convention; assembled and linked by build.sh), or, for an
+libsteam_api.so (System V calling convention; assembled and linked by build.sh), for an
 output path ending in .dll, steam_api64.dll itself (Win64 calling convention; written here as
-a PE32+ image, since neither side has a native toolchain for Windows). TEST INFRASTRUCTURE
+a PE32+ image, since neither side has a native toolchain for Windows), or, with --macos, arm64
+assembly in Apple's syntax for libsteam_api.dylib (AAPCS64; build.sh assembles and links it
+with the Xcode tools on a Mac, which also sign it ad hoc, as arm64 code must be). TEST INFRASTRUCTURE
 ONLY: the product loads the game's own library; this one is used only when a run passes
 `--native-override steam_api=<path>` (scripts/run-offline.sh, scripts/run-windows.sh).
 
@@ -12,7 +14,7 @@ Every function returns zero (false, null, invalid handle, empty count) except th
 VALUES, which describe a logged-in Steam user who owns the base game, has no DLC and no
 Workshop subscriptions, with English as the language. No callback is ever delivered.
 
-  gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc]
+  gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos]
 
 --dlc describes a user who owns and has installed every DLC (BIsSubscribedApp,
 BIsDlcInstalled and UserHasLicenseForApp answer yes for any app), as the e2e and QA runs'
@@ -231,6 +233,49 @@ def write_pe(names, out):
     open(out, "wb").write(image)
 
 
+# AAPCS64: the 32-bit argument registers (the interface pointer is x0).
+ARM64_ARGS = {2: "w1", 3: "w2"}
+
+
+def arm64_move(register, value, width=64):
+    """movz/movk loading VALUE into REGISTER (x or w), 16 bits at a time."""
+    value &= (1 << width) - 1
+    lines = [f"movz {register}, #{value & 0xFFFF:#x}"]
+    for shift in range(16, width, 16):
+        part = (value >> shift) & 0xFFFF
+        if part:
+            lines.append(f"movk {register}, #{part:#x}, lsl #{shift}")
+    return lines
+
+
+def write_macho_assembly(names, out):
+    """arm64 assembly for clang (Apple's assembler): each function sets x0 (and d0 to zero, for
+    the float returns) and returns; strings in __cstring, the dummy object in __bss. Symbols
+    carry Mach-O's leading underscore."""
+    lines = [".text"]
+    strings = {}
+    for name in names:
+        v = value_of(name)
+        if v is None:
+            body = ["mov x0, #0"]
+        elif v[0] == "int":
+            body = arm64_move("x0", v[1])
+        elif v[0] == "ptr":
+            body = ["adrp x0, _stub_object@PAGE", "add x0, x0, _stub_object@PAGEOFF"]
+        elif v[0] == "str":
+            label = strings.setdefault(v[1], f"Lstub_str{len(strings)}")
+            body = [f"adrp x0, {label}@PAGE", f"add x0, x0, {label}@PAGEOFF"]
+        else:
+            _, arg, value, test = v
+            body = arm64_move("w16", value, 32) + [f"cmp {ARM64_ARGS[arg]}, w16", f"cset w0, {'eq' if test == 'eq' else 'ne'}"]
+        lines += [f".globl _{name}", ".p2align 2", f"_{name}:"] + [f"  {b}" for b in body] + ["  movi d0, #0", "  ret"]
+    lines += [".section __TEXT,__cstring,cstring_literals"]
+    for text, label in strings.items():
+        lines += [f"{label}:", f'  .asciz "{text}"']
+    lines += [".zerofill __DATA,__bss,_stub_object,4096,6", ".subsections_via_symbols"]
+    open(out, "w").write("\n".join(lines) + "\n")
+
+
 def own_dlc(except_app=None):
     """VALUES for a user who owns every DLC, or every DLC but EXCEPT_APP."""
     if except_app is None:
@@ -254,19 +299,24 @@ def main(native_methods, out, options=()):
     ugc = "--ugc" in options
     if ugc:
         options.remove("--ugc")
+    macos = "--macos" in options
+    if macos:
+        options.remove("--macos")
     if options[:1] == ["--dlc"] and len(options) == 1:
         own_dlc()
     elif options[:1] == ["--dlc-except"] and len(options) == 2:
         own_dlc(int(options[1]))
     elif options:
-        sys.exit("usage: gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc]")
+        sys.exit("usage: gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos]")
     names = entry_points(native_methods)
     if ugc:
-        if out.endswith(".dll"):
+        if out.endswith(".dll") or macos:
             sys.exit("--ugc: Linux only")
         names = [n for n in names if n not in ugc_names()]
     if out.endswith(".dll"):
         write_pe(names, out)
+    elif macos:
+        write_macho_assembly(names, out)
     else:
         write_elf_assembly(names, out)
 
