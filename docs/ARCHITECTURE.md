@@ -5128,7 +5128,32 @@ Development diagnostics (host options, never needed by players):
   ships without symbols; the offset and `ilspycmd -il` locate the throwing instruction).
 - `--capture FRAME:PATH[:SCALE]` writes a screenshot through `ScreenCapture.CaptureScreenshot`.
 - `--input FRAME:ACTION[:ARGS]` feeds scripted mouse/keyboard/wheel/text input through the
-  window's input path (held keys for chords such as Ctrl+F4).
+  window's input path (held keys for chords such as Ctrl+F4); `--input-file PATH` reads the
+  steps from a file. A pointer position is a pixel (`X,Y`, top left origin, as in captures) or a
+  UI element, `@PATH[:ANCHOR][+DX,DY]` (`move`, `click`, `press`, `release`, `burst`):
+  - PATH is a pattern over `--dump-ui` keys (`DetailsScreen#0/TitleBar#1/**/RenameButton#2`).
+    A segment is a name with `*` and `?` wildcards, then `#N` (the sibling index), `#*` or
+    nothing (any index), and optionally `[text=VALUE]`: the element's own TextMeshPro or uGUI
+    text, exact, or a case-insensitive substring with `[text=~VALUE]`; `[contains=VALUE]` takes
+    that text on the element or any active element under it (a settings row by its label:
+    `Prefab_Checkbox[contains=Sandbox Mode]/Checkbox`). `**` stands for any
+    number of levels. A path that starts with `/` starts at the scene root; any other may start
+    at any level. Sibling indices move as screens open and close (the options screen is
+    `OptionsMenu#5` or `#4`), so names and texts hold better than indices.
+  - It is resolved at its frame to the center of the element's screen rectangle, or to ANCHOR
+    (`top`, `bottom`, `left`, `right`, `topleft`, `topright`, `bottomleft`, `bottomright`: two
+    pixels inside that edge or corner), moved by DX, DY pixels (y down; `+-4,2` for a negative
+    DX). A click's release goes to the point of its press.
+  - Only active elements under an enabled canvas, with a rectangle on screen, count. Exactly one
+    must match, and EventSystem's raycast at its point must hit it or an element inside it.
+    Otherwise the log gets a `ScriptedInputError` line naming the candidates (or the elements of
+    that name, or the hits on top) and the action is dropped: no move, press or release, so a
+    test fails instead of clicking the world. A resolved action logs `input fN ACTION @PATH: KEY
+    at X,Y`.
+  - Only our player runs `--input`. The original is driven by E2eDriver (tools/E2eDriver), whose
+    `ui.find` queries (its own path syntax, `[n]` ordinals) and `click_element` in
+    `scripts/e2e.py` already click elements by path with the same raycast check; an `--input`
+    script for it would need such a driver mod.
 - `--dump-render-textures FRAME:DIR` writes the screen and every live render texture as PNG at
   the end of a frame.
 - `--dump-shader NAME:DIR` writes a shader's GLCore variants and pass state.

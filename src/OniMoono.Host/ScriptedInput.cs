@@ -1,6 +1,7 @@
 using OniMoono.Engine.Platform;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using OniMoono.Desktop;
 using UnityEngine;
 
@@ -8,17 +9,21 @@ namespace OniMoono.Host
 {
     /// `--input FRAME:ACTION[:ARGS]` (development and test runs): input delivered through the
     /// same feed as the window's, before the given frame. Positions are screen pixels with the
-    /// origin at the top left (as in captures). Actions: `move:X,Y`, `click:X,Y[,BUTTON]` (button
-    /// down, up the next frame; left unless BUTTON is 1 right or 2 middle), `press:X,Y[,BUTTON]` /
-    /// `release:X,Y[,BUTTON]` (for drags), `key:KEYCODE` (down, up the next frame),
+    /// origin at the top left (as in captures), or a UI element: `@PATH[:ANCHOR][+DX,DY]` (UiTarget,
+    /// UiPath: a `--dump-ui` key pattern), resolved at that frame to the element's center or
+    /// anchor. A path that matches no element on screen or more than one, or whose element is not
+    /// what a click there hits, logs a ScriptedInputError line and the action is dropped: nothing is
+    /// moved, pressed or released. Actions: `move:POS`, `click:POS[,BUTTON]` (button down, up the
+    /// next frame at the same point; left unless BUTTON is 1 right or 2 middle),
+    /// `press:POS[,BUTTON]` / `release:POS[,BUTTON]` (for drags), `key:KEYCODE` (down, up the next frame),
     /// `keydown:KEYCODE` / `keyup:KEYCODE` (held keys, e.g. modifiers for chords), `scroll:DX,DY` (wheel
-    /// steps at the pointer), `text:STRING`, `burst:X,Y[,N]` (N clicks delivered before one frame,
+    /// steps at the pointer), `text:STRING`, `burst:POS[,N]` (N clicks delivered before one frame,
     /// the last held a frame), `resize:W,H[,MODE]` (Screen.SetResolution, windowed unless MODE is exclusive, borderless
     /// or maximized), `vsync:N` (QualitySettings.vSyncCount), `minimize` / `restore` (Windows: the
     /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `focus` / `focusother` (Windows: the
     /// window, or a small one of the process's own, asks for the foreground), `allowforeground` (any
     /// process may take the foreground from this one), `monitor:N` (a windowed window centered on
-    /// monitor N by its own position, nothing activated). A run
+    /// monitor N by its own position, nothing activated). POS is X,Y or a UI element. A run
     /// with a script ignores the window's own mouse and keyboard, so it is reproducible.
     sealed class ScriptedInput
     {
@@ -36,13 +41,41 @@ namespace OniMoono.Host
             string arg = parts.Length > 2 ? parts[2] : "";
             switch (parts[1])
             {
-                case "move": At(frame, () => Move(Point(arg))); break;
-                case "click":
-                    At(frame, () => { Move(Point(arg)); feed.MouseDown(Button(arg), 0, Gui(Point(arg))); });
-                    At(frame + 1, () => feed.MouseUp(Button(arg), 0, Gui(Point(arg))));
+                case "move":
+                {
+                    var at = Position(arg, out _);
+                    At(frame, () => { if (Resolve(at, frame, "move") is { } p) Move(p); });
                     break;
-                case "press": At(frame, () => { Move(Point(arg)); feed.MouseDown(Button(arg), 0, Gui(Point(arg))); }); break;
-                case "release": At(frame, () => { Move(Point(arg)); feed.MouseUp(Button(arg), 0, Gui(Point(arg))); }); break;
+                }
+                case "click":
+                {
+                    var at = Position(arg, out var rest);
+                    int button = Button(rest);
+                    // Resolved once, at the down: the up goes to the same point (the click may
+                    // close what it clicked), and none follows a dropped down.
+                    Vector2? clicked = null;
+                    At(frame, () =>
+                    {
+                        clicked = Resolve(at, frame, "click");
+                        if (clicked is { } p) { Move(p); feed.MouseDown(button, 0, Gui(p)); }
+                    });
+                    At(frame + 1, () => { if (clicked is { } p) feed.MouseUp(button, 0, Gui(p)); });
+                    break;
+                }
+                case "press":
+                {
+                    var at = Position(arg, out var rest);
+                    int button = Button(rest);
+                    At(frame, () => { if (Resolve(at, frame, "press") is { } p) { Move(p); feed.MouseDown(button, 0, Gui(p)); } });
+                    break;
+                }
+                case "release":
+                {
+                    var at = Position(arg, out var rest);
+                    int button = Button(rest);
+                    At(frame, () => { if (Resolve(at, frame, "release") is { } p) { Move(p); feed.MouseUp(button, 0, Gui(p)); } });
+                    break;
+                }
                 case "key":
                     var key = Enum.Parse<KeyCode>(arg);
                     At(frame, () => feed.KeyDown(key, Modifiers(), repeat: false, Vector2.zero));
@@ -67,11 +100,13 @@ namespace OniMoono.Host
                 {
                     // N clicks (down and up) delivered together before one frame, as a fast
                     // double-click lands at a low frame rate; then held down for a frame and released.
-                    var at = arg.Split(',');
-                    var point = Point(at[0] + "," + at[1]);
-                    int n = at.Length > 2 ? int.Parse(at[2]) : 2;
+                    var at = Position(arg, out var rest);
+                    int n = rest.Length > 0 ? int.Parse(rest[0], CultureInfo.InvariantCulture) : 2;
+                    Vector2? burst = null;
                     At(frame, () =>
                     {
+                        burst = Resolve(at, frame, "burst");
+                        if (burst is not { } point) return;
                         Move(point);
                         for (int i = 0; i < n; i++)
                         {
@@ -79,7 +114,7 @@ namespace OniMoono.Host
                             if (i < n - 1) feed.MouseUp(0, 0, Gui(point));
                         }
                     });
-                    At(frame + 1, () => feed.MouseUp(0, 0, Gui(point)));
+                    At(frame + 1, () => { if (burst is { } p) feed.MouseUp(0, 0, Gui(p)); });
                     break;
                 }
                 case "resize":
@@ -141,21 +176,50 @@ namespace OniMoono.Host
                 foreach (var a in list) a();
         }
 
-        /// The button of a `click`/`press`/`release`: an optional third component (0 left,
+        /// The button of a `click`/`press`/`release`: the number after the position (0 left,
         /// 1 right, 2 middle), left when absent.
-        static int Button(string arg)
-        {
-            var xyb = arg.Split(',');
-            return xyb.Length > 2 ? int.Parse(xyb[2]) : 0;
-        }
+        static int Button(string[] rest) => rest.Length > 0 ? int.Parse(rest[0], CultureInfo.InvariantCulture) : 0;
 
         static Vector2 Point(string arg)
         {
             var xy = arg.Split(',');
-            return new Vector2(float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture));
+            return new Vector2(float.Parse(xy[0], CultureInfo.InvariantCulture), float.Parse(xy[1], CultureInfo.InvariantCulture));
         }
 
-        static float Height => OniMoono.Engine.Platform.PlatformServices.Current.FramebufferHeight;
+        /// A pointer position: a pixel (`X,Y`, top left origin) or a UI element (`@PATH...`),
+        /// and the numbers that follow it.
+        static object Position(string arg, out string[] rest)
+        {
+            if (arg.StartsWith('@')) return UiTarget.Parse(arg, out rest);
+            var parts = arg.Split(',');
+            if (parts.Length < 2) throw new ArgumentException($"--input expects X,Y or @PATH, got '{arg}'");
+            rest = parts[2..];
+            return Point(arg);
+        }
+
+        /// The actions dropped because their UI element could not be pointed at (one line each).
+        public readonly List<string> Failures = new();
+
+        /// The pixel a position names at this frame, or null (logged) when its UI element cannot
+        /// be pointed at.
+        Vector2? Resolve(object position, int frame, string action)
+        {
+            if (position is Vector2 pixel) return pixel;
+            var target = (UiTarget)position;
+            var platform = PlatformServices.Current;
+            var point = UiTargets.Resolve(target, platform.FramebufferWidth, platform.FramebufferHeight, out var error, out var chosen);
+            if (point is { } p)
+            {
+                OniMoono.Engine.EngineLog.Engine(FormattableString.Invariant($"input f{frame} {action} {target.Text}: {chosen} at {p.x},{p.y}"));
+                return p;
+            }
+            var line = $"ScriptedInputError: f{frame} {action} {target.Text}: {error}; not delivered";
+            Failures.Add(line);
+            OniMoono.Engine.EngineLog.Engine(line);
+            return null;
+        }
+
+        static float Height => PlatformServices.Current.FramebufferHeight;
 
         /// Top-left pixel position → the feed's screen position (origin bottom left).
         void Move(Vector2 topLeft)

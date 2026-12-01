@@ -78,6 +78,7 @@
     <Compile Include="../../src/OniMoono.Host/Options.cs" Link="Host/Options.cs" />
     <Compile Include="../../src/OniMoono.Host/GameCommandLine.cs" Link="Host/GameCommandLine.cs" />
     <Compile Include="../../src/OniMoono.Host/ScriptedInput.cs" Link="Host/ScriptedInput.cs" />
+    <Compile Include="../../src/OniMoono.Host/UiTargets.cs" Link="Host/UiTargets.cs" />
     <!-- What the Windows Restarter starts again, and its command line (RestartCommandTests). -->
     <Compile Include="../../src/OniMoono.Restarter/RestartCommand.cs" Link="Restarter/RestartCommand.cs" />
     <!-- The Moono Tweaks catalog (GameTweakCatalogTests; BackgroundSave names itself from it). -->
