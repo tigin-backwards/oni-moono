@@ -128,6 +128,7 @@ namespace OniMoono.Desktop.Metal
             queue = Send(Device, S.newCommandQueue);
             if (queue == 0) throw new InvalidOperationException("newCommandQueue returned no queue");
             caps = new MetalCaps(this);
+            staging = new MetalStaging(NewSharedBuffer);
             framePool = PoolPush();
             try
             {
@@ -160,6 +161,16 @@ namespace OniMoono.Desktop.Metal
             };
             if (platform != null) platform.Closing += Shutdown;
             GlBackgroundUploads.Start(worker, this);
+        }
+
+        /// Short-lived bytes for the GPU (texture uploads, GL.Begin): MetalStaging.
+        readonly MetalStaging staging;
+
+        /// A new shared buffer (+1), counted in the frame stats.
+        nint NewSharedBuffer(long length)
+        {
+            MetalTimings.Buffer(length);
+            return Send(Device, S.newBufferWithLength, (nint)length, Mtl.ResourceStorageModeShared);
         }
 
         /// The device thread's autorelease pool: one per frame (popped and pushed again at each

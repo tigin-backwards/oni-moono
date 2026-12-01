@@ -29,7 +29,50 @@ namespace OniMoono.Desktop.Metal
         const int ChannelSlotBase = 30, ConstantSlot = 18, ImmediateSlot = 30;
 
         nint commandBuffer, renderEncoder, blitEncoder;
-        readonly Queue<nint> inFlight = new();
+        readonly Queue<(nint Buffer, long Serial)> inFlight = new();
+        /// The command buffer being encoded (each new one the next number), and the last whose
+        /// work is known to have finished, with every one before it (the queue runs in order).
+        long encodingSerial, completedSerial;
+
+        struct RetiredMeshBuffer
+        {
+            public long Serial;
+            public MetalMesh Mesh;
+            public nint Buffer;
+            public long Size;
+        }
+
+        /// Mesh buffers replaced by an upload, each with the command buffer that may still read it:
+        /// the mesh's spares once that one has finished (MetalMesh).
+        readonly Queue<RetiredMeshBuffer> retiredMeshBuffers = new();
+
+        void RetireMeshBuffer(MetalMesh m, nint buffer, long size)
+            => retiredMeshBuffers.Enqueue(new RetiredMeshBuffer { Serial = encodingSerial, Mesh = m, Buffer = buffer, Size = size });
+
+        /// Command buffers up to `serial` have finished: the mesh buffers they read are spares.
+        void Completed(long serial)
+        {
+            if (serial > completedSerial) completedSerial = serial;
+            staging.Completed(completedSerial);
+            while (retiredMeshBuffers.Count > 0 && retiredMeshBuffers.Peek().Serial <= completedSerial)
+            {
+                var r = retiredMeshBuffers.Dequeue();
+                if (r.Mesh.Released || !r.Mesh.AddSpare(r.Buffer, r.Size)) ObjC.Release(ref r.Buffer);
+            }
+        }
+
+        /// The finished command buffers at the queue's head, taken back without waiting.
+        void TakeFinished()
+        {
+            while (inFlight.Count > 0 && (nint)SendU(inFlight.Peek().Buffer, S.status) >= Mtl.StatusCompleted)
+            {
+                var (done, serial) = inFlight.Dequeue();
+                CheckCompleted(done);
+                ObjC.Release(ref done);
+                Completed(serial);
+            }
+        }
+
         /// Frames in flight before the device thread waits for the oldest (Unity's two).
         const int MaxInFlight = 2;
 
@@ -72,6 +115,7 @@ namespace OniMoono.Desktop.Metal
         void NewCommandBuffer()
         {
             commandBuffer = Retain(Send(queue, S.commandBuffer));
+            encodingSerial++;
             if (commandBuffer == 0) throw new InvalidOperationException("the command queue gave no command buffer");
         }
 
@@ -113,6 +157,7 @@ namespace OniMoono.Desktop.Metal
             if (commandBuffer == 0) return;
             EndEncoder();
             Call(commandBuffer, S.commit);
+            long committed = encodingSerial;
             if (wait)
             {
                 Call(commandBuffer, S.waitUntilCompleted);
@@ -121,25 +166,30 @@ namespace OniMoono.Desktop.Metal
             }
             else
             {
-                inFlight.Enqueue(commandBuffer);
+                inFlight.Enqueue((commandBuffer, committed));
                 commandBuffer = 0;
+                TakeFinished();
                 while (inFlight.Count > MaxInFlight)
                 {
-                    var oldest = inFlight.Dequeue();
+                    var (oldest, serial) = inFlight.Dequeue();
                     long waited = presenting ? MetalTimings.Start() : 0;
                     Call(oldest, S.waitUntilCompleted);
                     MetalTimings.Add(ref MetalTimings.InFlightWait, waited);
                     CheckCompleted(oldest);
                     ObjC.Release(ref oldest);
+                    Completed(serial);
                 }
             }
             if (wait)
+            {
                 while (inFlight.Count > 0)
                 {
-                    var c = inFlight.Dequeue();
+                    var (c, _) = inFlight.Dequeue();
                     CheckCompleted(c);
                     ObjC.Release(ref c);
                 }
+                Completed(committed);
+            }
             if (next) NewCommandBuffer();
         }
 
@@ -422,7 +472,7 @@ namespace OniMoono.Desktop.Metal
         void DrawNow(ProgramInputs r)
         {
             var mesh = r.Mesh?.Mtl;
-            if (lost != null || r.Program.Mtl is not { } program || program.Refused != null || mesh == null || mesh.Vertices == 0 || r.SubMesh.Count <= 0 || ViewportEmpty || ScissorEmpty) return;
+            if (lost != null || r.Program.Mtl is not { } program || program.Refused != null || mesh == null || mesh.Buffer == 0 || r.SubMesh.Count <= 0 || ViewportEmpty || ScissorEmpty) return;
             var textures = Textures(r, program);
             var pipeline = Pipeline(program, Vulkan.VkPipelines.LayoutKey(r.Layout), r.Layout, r.State);
             if (pipeline == 0) return;
@@ -439,11 +489,11 @@ namespace OniMoono.Desktop.Metal
                         CommandFailed(new InvalidOperationException($"metal: a mesh layout names channel {(Channel)c}, which its upload did not write"));
                         return;
                     }
-                    VertexBuffer(encoder, mesh.Vertices, mesh.ChannelOffsets[c], ChannelSlotBase - c);
+                    VertexBuffer(encoder, mesh.Buffer, mesh.ChannelOffsets[c], ChannelSlotBase - c);
                 }
                 else VertexBuffer(encoder, constants, 0, ConstantSlot);
             }
-            Mtl.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Indices, (nuint)r.SubMesh.Offset * 4, r.SubMesh.BaseVertex);
+            Mtl.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Buffer, (nuint)(mesh.IndexOffset + (long)r.SubMesh.Offset * 4), r.SubMesh.BaseVertex);
             draws++;
             Drew(program);
         }
@@ -465,19 +515,17 @@ namespace OniMoono.Desktop.Metal
             var encoder = RenderEncoder();
             Bind(encoder, recorded, program, pipeline, textures);
             var bytes = MemoryMarshal.AsBytes(data.AsSpan());
-            nint vertices;
-            fixed (byte* p = bytes) vertices = Send(Device, S.newBufferWithBytes, (nint)p, bytes.Length, Mtl.ResourceStorageModeShared);
-            MetalTimings.Buffer(bytes.Length);
-            VertexBuffer(encoder, vertices, 0, ImmediateSlot);
+            var (vertices, vertexOffset, vertexBytes, ownVertices) = staging.Take(bytes.Length, encodingSerial);
+            bytes.CopyTo(new Span<byte>((byte*)vertexBytes, bytes.Length));
+            VertexBuffer(encoder, vertices, vertexOffset, ImmediateSlot);
             VertexBuffer(encoder, constants, 0, ConstantSlot);
             if (indices != null)
             {
                 var ib = MemoryMarshal.AsBytes(indices.AsSpan());
-                nint indexBuffer;
-                fixed (byte* p = ib) indexBuffer = Send(Device, S.newBufferWithBytes, (nint)p, ib.Length, Mtl.ResourceStorageModeShared);
-                MetalTimings.Buffer(ib.Length);
-                Mtl.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, 0, 0);
-                ObjC.Release(ref indexBuffer);
+                var (indexBuffer, indexOffset, indexBytes, ownIndices) = staging.Take(ib.Length, encodingSerial);
+                ib.CopyTo(new Span<byte>((byte*)indexBytes, ib.Length));
+                Mtl.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, (nuint)indexOffset, 0);
+                if (ownIndices) ObjC.Release(ref indexBuffer);
             }
             else
             {
@@ -492,7 +540,7 @@ namespace OniMoono.Desktop.Metal
             }
             // The encoder keeps the buffer while its command buffer runs.
             boundVertexBuffers[ImmediateSlot] = 0;
-            ObjC.Release(ref vertices);
+            if (ownVertices) ObjC.Release(ref vertices);
             draws++;
             Drew(program);
         }

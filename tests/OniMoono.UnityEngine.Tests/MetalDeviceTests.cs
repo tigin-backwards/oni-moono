@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using OniMoono.Assets.Shaders;
 using OniMoono.Desktop.Metal;
@@ -106,6 +108,73 @@ namespace OniMoono.Tests
             MetalTimings.Presents = 2;
             Assert.Equal(6.0, MetalTimings.TakeGpuMilliseconds(), 6);
             Assert.Equal(-1, MetalTimings.TakeGpuMilliseconds());
+        }
+
+        [Fact]
+        public void MeshUploadsShareOneBufferAndReuseSpares()
+        {
+            // Channels 16-byte aligned, then the indices, in one buffer.
+            var upload = new OniMoono.Desktop.Gl.MeshUpload { VertexCount = 3, Indices = [0, 1, 2], IndexCount = 3 };
+            upload.Channels[(int)OniMoono.Desktop.Gl.Channel.Position] = new Vector3[3];
+            upload.Channels[(int)OniMoono.Desktop.Gl.Channel.Color] = new Color32[3];
+            var offsets = MetalDevice.MeshBufferLayout(upload, upload.Channels.Length, out long indexOffset, out long size);
+            Assert.Equal(0, offsets[(int)OniMoono.Desktop.Gl.Channel.Position]);
+            Assert.Equal(48, offsets[(int)OniMoono.Desktop.Gl.Channel.Color]);
+            Assert.Equal(-1, offsets[(int)OniMoono.Desktop.Gl.Channel.Normal]);
+            Assert.Equal((64L, 76L), (indexOffset, size));
+            // A spare goes to an upload it holds, the smallest first; two are kept.
+            var mesh = new MetalMesh();
+            Assert.True(mesh.AddSpare(10, 512));
+            Assert.True(mesh.AddSpare(11, 256));
+            Assert.False(mesh.AddSpare(12, 1024));
+            Assert.Equal(((nint)0, 0L), mesh.TakeSpare(600));
+            Assert.Equal(((nint)11, 256L), mesh.TakeSpare(200));
+            Assert.Equal(((nint)10, 512L), mesh.TakeSpare(200));
+            Assert.Equal(0, mesh.Spares);
+            Assert.Equal(1024 + 128 + 128, MetalMesh.Capacity(1024));
+        }
+
+        [Fact]
+        public unsafe void StagingTakesPiecesOfChunksAndReusesFinishedOnes()
+        {
+            var memory = new Dictionary<nint, IntPtr>();
+            nint next = 100;
+            var staging = new MetalStaging(length =>
+            {
+                memory[++next] = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)length);
+                return next;
+            })
+            { ContentsOf = b => memory[b] };
+            try
+            {
+                // Pieces of one chunk, 256 bytes apart at least, for command buffer 1.
+                var a = staging.Take(10, 1);
+                var b = staging.Take(300, 1);
+                Assert.Equal((a.Buffer, 0L, false), (b.Buffer, a.Offset, b.Own));
+                Assert.Equal(256L, b.Offset);
+                Assert.Equal(memory[a.Buffer] + 256, b.Pointer);
+                // A large piece is its own buffer.
+                var large = staging.Take(MetalStaging.ChunkBytes / 2, 1);
+                Assert.True(large.Own);
+                Assert.NotEqual(a.Buffer, large.Buffer);
+                // Filling the chunk in command buffer 2 retires it with 2 and starts another.
+                for (int i = 0; i < 4; i++) staging.Take(MetalStaging.ChunkBytes / 4, 2);
+                var c = staging.Take(MetalStaging.ChunkBytes / 4, 3);
+                Assert.NotEqual(a.Buffer, c.Buffer);
+                Assert.Equal(2, staging.ChunksMade);
+                // Command buffer 1 finished: not enough. 2 finished: its chunk comes back.
+                staging.Completed(1);
+                for (int i = 0; i < 3; i++) staging.Take(MetalStaging.ChunkBytes / 4, 3);
+                Assert.Equal(3, staging.ChunksMade);
+                staging.Completed(3);
+                for (int i = 0; i < 8; i++) staging.Take(MetalStaging.ChunkBytes / 4, 4);
+                Assert.Equal(3, staging.ChunksMade);
+            }
+            finally
+            {
+                staging.Release();
+                foreach (var m in memory.Values) System.Runtime.InteropServices.Marshal.FreeHGlobal(m);
+            }
         }
     }
 }

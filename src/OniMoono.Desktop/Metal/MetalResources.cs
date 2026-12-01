@@ -38,18 +38,65 @@ namespace OniMoono.Desktop.Metal
         }
     }
 
-    /// A mesh's buffers on Metal (DeviceMesh.Mtl): every channel in one shared buffer at its own
-    /// offset, the indices (32-bit) in another. Each upload makes new buffers: a command buffer
-    /// keeps what its draws bound, so draws recorded before the upload read the old ones.
+    /// A mesh's buffer on Metal (DeviceMesh.Mtl): every channel at its own offset, then the
+    /// indices (32-bit), in one shared buffer. An upload never writes a buffer that command buffers
+    /// not yet finished may read: it goes into a spare, one of the mesh's earlier buffers that the
+    /// GPU is done with (MetalDevice.RetireMeshBuffer), or else a new buffer with room to grow, as
+    /// VkMesh's. Draws recorded before the upload read the old buffer, which their command buffer
+    /// keeps.
     internal sealed class MetalMesh
     {
-        public nint Vertices, Indices;
+        public nint Buffer;
+        public long Size;
         public readonly long[] ChannelOffsets = new long[(int)Channel.Count];
+        public long IndexOffset;
+        /// Released by the game: its buffers the GPU is done with are released, not kept.
+        public bool Released;
+
+        public const int MaxSpares = 2;
+        readonly (nint Buffer, long Size)[] spares = new (nint, long)[MaxSpares];
+
+        /// The size a buffer is made with for a mesh that has changed (VkMesh.Capacity).
+        public static long Capacity(long size) => Vulkan.VkMesh.Capacity(size);
+
+        /// A spare of at least `size` bytes (the smallest), or (0, 0).
+        public (nint Buffer, long Size) TakeSpare(long size)
+        {
+            int best = -1;
+            for (int i = 0; i < MaxSpares; i++)
+                if (spares[i].Buffer != 0 && spares[i].Size >= size && (best < 0 || spares[i].Size < spares[best].Size)) best = i;
+            if (best < 0) return (0, 0);
+            var taken = spares[best];
+            spares[best] = (0, 0);
+            return taken;
+        }
+
+        /// Keeps a buffer the GPU is done with; false when there is no room (the caller releases it).
+        public bool AddSpare(nint buffer, long size)
+        {
+            for (int i = 0; i < MaxSpares; i++)
+                if (spares[i].Buffer == 0)
+                {
+                    spares[i] = (buffer, size);
+                    return true;
+                }
+            return false;
+        }
+
+        public int Spares
+        {
+            get
+            {
+                int n = 0;
+                foreach (var s in spares) n += s.Buffer != 0 ? 1 : 0;
+                return n;
+            }
+        }
 
         public void Release()
         {
-            ObjC.Release(ref Vertices);
-            ObjC.Release(ref Indices);
+            ObjC.Release(ref Buffer);
+            for (int i = 0; i < MaxSpares; i++) ObjC.Release(ref spares[i].Buffer);
         }
     }
 
@@ -310,12 +357,10 @@ namespace OniMoono.Desktop.Metal
                     places[s * levels + m] = (total, pitch, image, w, h, d, s, m);
                     total = (total + (long)image * d + 15) & ~15L;
                 }
-            var staging = Send(Device, S.newBufferWithLength, (nint)Math.Max(16, total), Mtl.ResourceStorageModeShared);
-            MetalTimings.Buffer(Math.Max(16, total));
-            if (staging == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({total} bytes)");
+            var (staging, stagingOffset, stagingBytes, own) = this.staging.Take(Math.Max(16, total), encodingSerial);
             try
             {
-                var into = (byte*)Send(staging, S.contents);
+                var into = (byte*)stagingBytes;
                 foreach (var p in places)
                 {
                     long bytes = (long)p.Image * p.D;
@@ -350,12 +395,12 @@ namespace OniMoono.Desktop.Metal
                 pendingTexels = null;
                 var blit = BlitEncoder();
                 foreach (var p in places)
-                    Mtl.CopyBufferToTexture(blit, staging, (nuint)p.Offset, (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
+                    Mtl.CopyBufferToTexture(blit, staging, (nuint)(stagingOffset + p.Offset), (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
                         new MTLSize((nuint)p.W, (nuint)p.H, (nuint)p.D), t.Texture, (nuint)p.Slice, (nuint)p.Level, default);
             }
             finally
             {
-                ObjC.Release(ref staging);
+                if (own) ObjC.Release(ref staging);
             }
         }
 
@@ -384,11 +429,10 @@ namespace OniMoono.Desktop.Metal
             }
             while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
-            nint staging;
-            fixed (byte* rows = changed) staging = Send(Device, S.newBufferWithBytes, (nint)rows, changed.Length, Mtl.ResourceStorageModeShared);
-            MetalTimings.Buffer(changed.Length);
-            Mtl.CopyBufferToTexture(BlitEncoder(), staging, 0, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
-            ObjC.Release(ref staging);
+            var (staging, offset, bytes, own) = this.staging.Take(changed.Length, encodingSerial);
+            changed.CopyTo(new Span<byte>((byte*)bytes, changed.Length));
+            Mtl.CopyBufferToTexture(BlitEncoder(), staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
+            if (own) ObjC.Release(ref staging);
             changed.CopyTo(before.AsSpan(first * rowBytes));
             partialUploads++;
             return true;
@@ -460,34 +504,42 @@ namespace OniMoono.Desktop.Metal
         {
             var m = d.Mtl ??= new MetalMesh();
             liveMeshes.Add(m);
-            long total = 0;
-            Span<long> offsets = stackalloc long[m.ChannelOffsets.Length];
+            var layout = MeshBufferLayout(upload, m.ChannelOffsets.Length, out long indexOffset, out long size);
+            var (buffer, capacity) = m.TakeSpare(size);
+            if (buffer == 0)
+            {
+                capacity = m.Buffer != 0 ? MetalMesh.Capacity(size) : size;
+                buffer = Send(Device, S.newBufferWithLength, (nint)capacity, Mtl.ResourceStorageModeShared);
+                if (buffer == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({capacity} bytes)");
+                MetalTimings.Buffer(capacity);
+            }
+            var into = new Span<byte>((byte*)Send(buffer, S.contents), (int)capacity);
             for (int c = 0; c < upload.Channels.Length; c++)
+                if (upload.Channels[c] is { } array) AsBytes(array, upload.VertexCount).CopyTo(into[(int)layout[c]..]);
+            if (upload.Indices != null) MemoryMarshal.AsBytes(upload.Indices.AsSpan(0, upload.IndexCount)).CopyTo(into[(int)indexOffset..]);
+            if (m.Buffer != 0) RetireMeshBuffer(m, m.Buffer, m.Size);
+            m.Buffer = buffer;
+            m.Size = capacity;
+            m.IndexOffset = indexOffset;
+            layout.CopyTo(m.ChannelOffsets);
+        }
+
+        /// Where an upload's channels go in its mesh buffer (16-byte aligned; -1: absent), where
+        /// its indices go, and the bytes it needs.
+        internal static long[] MeshBufferLayout(MeshUpload upload, int channels, out long indexOffset, out long size)
+        {
+            var offsets = new long[channels];
+            long total = 0;
+            for (int c = 0; c < channels; c++)
             {
                 offsets[c] = -1;
-                if (upload.Channels[c] is not { } array) continue;
+                if (c >= upload.Channels.Length || upload.Channels[c] is not { } array) continue;
                 offsets[c] = total;
                 total = (total + AsBytes(array, upload.VertexCount).Length + 15) / 16 * 16;
             }
-            long vertexBytes = Math.Max(16, total), indexBytes = Math.Max(16L, (long)(upload.Indices != null ? upload.IndexCount : 0) * 4);
-            var vertices = Send(Device, S.newBufferWithLength, (nint)vertexBytes, Mtl.ResourceStorageModeShared);
-            var indices = Send(Device, S.newBufferWithLength, (nint)indexBytes, Mtl.ResourceStorageModeShared);
-            MetalTimings.Buffer(vertexBytes);
-            MetalTimings.Buffer(indexBytes);
-            if (vertices == 0 || indices == 0)
-            {
-                ObjC.Release(ref vertices);
-                ObjC.Release(ref indices);
-                throw new InvalidOperationException($"newBufferWithLength gave no buffer ({vertexBytes} and {indexBytes} bytes)");
-            }
-            var v = (byte*)Send(vertices, S.contents);
-            for (int c = 0; c < upload.Channels.Length; c++)
-                if (upload.Channels[c] is { } array) AsBytes(array, upload.VertexCount).CopyTo(new Span<byte>(v + offsets[c], (int)(vertexBytes - offsets[c])));
-            if (upload.Indices != null) MemoryMarshal.AsBytes(upload.Indices.AsSpan(0, upload.IndexCount)).CopyTo(new Span<byte>((byte*)Send(indices, S.contents), (int)indexBytes));
-            m.Release();
-            m.Vertices = vertices;
-            m.Indices = indices;
-            offsets.CopyTo(m.ChannelOffsets);
+            indexOffset = total;
+            size = Math.Max(16, total + (long)(upload.Indices != null ? upload.IndexCount : 0) * 4);
+            return offsets;
         }
 
         static ReadOnlySpan<byte> AsBytes(Array a, int count) => a switch
@@ -517,6 +569,7 @@ namespace OniMoono.Desktop.Metal
             if (m == null) return;
             d.Mtl = null;
             liveMeshes.Remove(m);
+            m.Released = true;
             m.Release();
         }
 
@@ -534,10 +587,16 @@ namespace OniMoono.Desktop.Metal
 
         void ReleaseShared()
         {
+            staging.Release();
             foreach (var t in liveTextures) t.Release();
             liveTextures.Clear();
             foreach (var m in liveMeshes) m.Release();
             liveMeshes.Clear();
+            while (retiredMeshBuffers.Count > 0)
+            {
+                var r = retiredMeshBuffers.Dequeue();
+                ObjC.Release(ref r.Buffer);
+            }
             foreach (var p in livePrograms) p.Release();
             livePrograms.Clear();
             foreach (var t in defaults.Values) t.Mtl?.Release();
