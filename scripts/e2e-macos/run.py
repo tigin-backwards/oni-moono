@@ -11,13 +11,14 @@ run home's profile is the Mac player's (Library/Application Support/unity.Klei.O
 Included under it), and its PlayerPrefs stay in the run home (the host's PlistPrefsStore).
 
 One player at a time, on lane 1 (OniMcp :8810, E2eDriver :8811), in the runner's one window
-session: no Xvfb, no systemd scope, no runq, no memory budget. Input is E2eDriver's synthetic
-input (input.*, tools/E2eDriver/README.md), as scripts/e2e-windows/run.py drives Windows: the
-runner's display is 1024x768, smaller than the specs' 1280x720 window, and a posted CGEvent
-would land on the screen, not in the window's off-screen part. So these runs check what the game
-and the UI do with input, not how the player reads Cocoa input. `type` sets the field's text
-whole; steps that need the platform's input (keyboard layouts, physical keys, side buttons,
-grabs of the display) fail with "needs real input".
+session: no Xvfb, no systemd scope, no runq, no memory budget. The display must hold the
+1280x720 window (scripts/e2e-macos/display.py takes such a mode; the runner starts at 1024x768,
+where the window is maximized to the work area). Input is real with E2E_MAC_INPUT_HELPER
+(tools/MacInput: CGEvents posted at the HID event tap, aimed at the window; RealInput below),
+else E2eDriver's synthetic input (input.*, tools/E2eDriver/README.md), as
+scripts/e2e-windows/run.py drives Windows, where `type` sets the field's text whole. Steps that
+need an X server (keyboard layouts, X keycodes, grabs of the display) fail with "needs real
+input".
 
 MAC_SKIPS below are the release list's specs that cannot run here, each with its reason; they
 are reported as skipped (docs/research/macos-metal.md, "e2e on the runner", has the evidence).
@@ -43,8 +44,7 @@ STEAM_USER = '76561197960265729'
 # note). A spec named here is reported as skipped, its reason in the report.
 MAC_SKIPS = {
     'vk-gate': 'the Vulkan gate: no Vulkan device on macOS (Metal draws; the Metal gate is macos/metal-gate)',
-    'keyboard-layout-text': 'switches the X server\'s keyboard layout (AZERTY) and types physical keys: needs real input, which the runner\'s 1024x768 display cannot take for a 1280x720 window',
-    'scroll-zoom': 'checks the wheel as Input reads it (E2eDriver KeyLog::Wheel), which E2eDriver\'s synthetic input does not feed; real wheel input on macOS is macos-input.yml\'s colony stage',
+    'keyboard-layout-text': 'switches the X server\'s keyboard layout to AZERTY and presses keys by their X keycodes: an X server\'s keymap (real input here types with the US layout)',
     'path-probe-repair': 'memory: decrew\'s player needs about 15 GB (memory_gb 15); on the 7.5 GB runner it loaded in 716 s and an OniMcp request timed out at 120 s after under 30 game seconds of its 180 (run 46572814997)',
     'screen-dpi': 'the DPI is the lane\'s Xvfb option (display_dpi 144); the runner\'s display has its own',
     'fullscreen-window-resolution': 'picks 960x720 from the resolution dropdown, a mode of the lane\'s 1280x720 Xvfb; the dropdown lists the display\'s modes, and the runner\'s 1024x768 display has no 960x720',
@@ -231,9 +231,151 @@ class MacInput:
             self.frames(1)
 
 
+class RealInput:
+    """Real input with E2E_MAC_INPUT_HELPER (tools/MacInput, built with swiftc): mouse, wheel and
+    key events posted at the HID event tap as the hardware's are, aimed at the player's window
+    from its frame and Screen.width/height (scripts/macos-input.py's MacInput), so the game reads
+    them through Cocoa and GLFW as a player's. Text-editing shortcuts written with Ctrl in the
+    specs (Ctrl+A in a cleared `type`) take Cmd, as on a Mac; keys are the US layout's."""
+
+    def __init__(self, run, helper):
+        self.run, self.driver = run, run.need_driver()
+        self.keys = macos_input().MacInput(helper)
+        self.keys.driver = self.driver
+        self.scale = (1.0, 1.0)  # e2e.py's `scaled_screen` factor, applied before the window's
+        self.focused = False
+
+    def frames(self, n):
+        self.driver.frames(n)
+
+    def aim(self):
+        """The window's place on the display, read again (it moves with a mode change)."""
+        state = lambda n: self.driver.state(f'UnityEngine.Screen.{n}')
+        self.keys.geometry(self.run.player.process.pid, state('width'), state('height'), state('fullScreen'))
+
+    def focus(self):
+        """The player active and its window key, as a person makes it: activated, then a click on
+        its title bar."""
+        if self.focused:
+            return
+        self.focused = True
+        self.keys.call('activate', self.run.player.process.pid, check=False)
+        self.frames(10)
+        self.aim()
+        frame = self.keys.window(self.run.player.process.pid)
+        bar = self.keys.origin[1] - frame['y']
+        if bar > 4:
+            self.keys.move(frame['x'] + frame['w'] / 2, frame['y'] + bar / 2, game=False)
+            self.frames(2)
+            self.keys.call('down', 0, 1)
+            self.frames(2)
+            self.keys.call('up', 0, 1)
+            self.frames(5)
+
+    def close(self):
+        for name in list(self.keys.held):
+            with contextlib.suppress(Exception):
+                self.keys.modifier(name, False)
+        with contextlib.suppress(Exception):
+            self.keys.close()
+
+    def grab(self, path):
+        raise NeedsRealInput('a grab of the display')
+
+    def game(self, x, y):
+        return x * self.scale[0], y * self.scale[1]
+
+    def move(self, x, y):
+        self.focus()
+        self.aim()
+        self.keys.move(*self.game(x, y))
+
+    BUTTONS = {'left': 0, 'right': 1, 'middle': 2, 'back': 3, 'forward': 4, 8: 3, 9: 4}
+
+    def button(self, button, down):
+        self.focus()
+        self.keys.call('down' if down else 'up', self.BUTTONS.get(button, button), 1)
+
+    @staticmethod
+    def combo(code):
+        """A spec's key code as MacInput's combination: `Shift+F2` shift+f2, `Alpha1` 1."""
+        mods, key = driver_key(code)
+        key = {'Return': 'return', 'Escape': 'escape', 'Backspace': 'backspace', 'Tab': 'tab', 'Space': 'space', 'Delete': 'delete'}.get(key, key)
+        key = key[len('Alpha') :] if key.startswith('Alpha') else key.lower()
+        names = [m.lower() for m in mods]
+        if names == ['ctrl'] and key in ('a', 'c', 'v', 'x', 'z'):
+            names = ['cmd']
+        return '+'.join([*names, key])
+
+    def key_event(self, name, down):
+        self.focus()
+        *mods, key = self.combo(name).split('+')
+        vk = macos_input().VK[key]
+        self.keys.call('key', vk, 1 if down else 0, self.keys.flags())
+
+    @contextlib.contextmanager
+    def modifiers(self, names):
+        with self.keys.modifiers([MOD_NAMES.get(str(n).lower(), str(n)).lower() for n in names or []]):
+            yield
+
+    def click(self, x, y, button='left', mods=(), double=False):
+        self.focus()
+        self.aim()
+        with self.modifiers(mods):
+            self.keys.click(*self.game(x, y), button=self.BUTTONS.get(button, button), clicks=2 if double else 1)
+
+    def key(self, code):
+        self.focus()
+        self.keys.key(self.combo(code))
+
+    def physical_key(self, keycode, mods=()):
+        raise NeedsRealInput(f'an X keycode ({keycode})')
+
+    def type_text(self, text):
+        self.focus()
+        self.keys.type_text(text)
+
+    def drag(self, start, end, button='left', mods=(), steps=8, hold=0, via=()):
+        self.focus()
+        self.aim()
+        number = self.BUTTONS.get(button, button)
+        with self.modifiers(mods):
+            self.keys.move(*self.game(*start))
+            self.frames(2)
+            self.keys.call('down', number, 1)
+            self.frames(2)
+            prev = start
+            for point in [*via, end]:
+                for i in range(1, steps + 1):
+                    self.keys.move(*self.game(prev[0] + (point[0] - prev[0]) * i / steps, prev[1] + (point[1] - prev[1]) * i / steps))
+                    self.frames(1)
+                prev = point
+            self.frames(1 + hold)
+            self.keys.call('up', number, 1)
+            self.frames(2)
+
+    def scroll(self, x, y, notches):
+        self.focus()
+        self.aim()
+        self.keys.scroll(*self.game(x, y), notches)
+
+
+_macos_input = None
+
+
+def macos_input():
+    global _macos_input
+    if _macos_input is None:
+        spec = importlib.util.spec_from_file_location('macos_input', os.path.join(ROOT, 'scripts', 'macos-input.py'))
+        _macos_input = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_macos_input)
+    return _macos_input
+
+
 def need_input(self):
     if not self.input:
-        self.input = MacInput(self.need_driver())
+        helper = os.environ.get('E2E_MAC_INPUT_HELPER')
+        self.input = RealInput(self, helper) if helper else MacInput(self.need_driver())
     return self.input
 
 
