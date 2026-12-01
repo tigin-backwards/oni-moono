@@ -40,6 +40,18 @@ namespace OniMoono.Tests
             Assert.Empty(VkFault.Parse(null));
         }
 
+        /// A driver that answers the GPU list's second call with fewer GPUs leaves null handles
+        /// after those written; they are not used, as the loader aborts on one
+        /// (oni-moono-crashes#8).
+        [Fact]
+        public void UnwrittenGpuHandlesAreLeftOut()
+        {
+            nint[] listed = [0x1000, 0x2000, 0, 0];
+            Assert.Equal([0x1000, 0x2000], VkContext.Written(listed, h => h));
+            Assert.Empty(VkContext.Written(new nint[3], h => h));
+            Assert.Equal([0x1000], VkContext.Written(new nint[] { 0x1000 }, h => h));
+        }
+
         /// heap-limit:MB caps the device-local heaps alone, as a small iGPU's would be (#114).
         [Fact]
         public void HeapLimitCapsDeviceLocalHeapsOnly()

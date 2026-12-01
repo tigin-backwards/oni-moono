@@ -313,6 +313,10 @@ namespace OniMoono.Desktop.Vulkan
                     Validation = false;
                 }
             }
+            // The layers the loader offers, implicit ones (overlays, recorders, game boosters)
+            // among them: suspects when the loader ends the process before any GPU is listed
+            // (oni-moono-crashes#8).
+            EngineLog.Engine($"vulkan: loader {LoaderVersion()}; layers: {LayerSummary()}");
             fixed (byte* appName = "Oxygen Not Included\0"u8)
             fixed (byte* engineName = "Moono\0"u8)
             {
@@ -340,8 +344,16 @@ namespace OniMoono.Desktop.Vulkan
                                  : "vulkan: Khronos validation layer on, with synchronization validation");
             }
 
+            // The binding lists the GPUs with two calls (the count, then the handles) and keeps
+            // the first call's count. The loader asks every driver again on the second call, so a
+            // driver or layer that answers with fewer GPUs then leaves null handles at the end,
+            // and the loader ends the process (abort) on the first call given one
+            // (oni-moono-crashes#8). Only the handles written are used.
+            var physical = Written(Instance.PhysicalDevices, pd => pd.VkHandle);
+            if (physical.Length < Instance.PhysicalDevices.Length)
+                EngineLog.Engine($"vulkan: the loader counted {Instance.PhysicalDevices.Length} GPU(s) and then listed {physical.Length}; a driver or layer changed its answer, and the GPUs listed are used");
             var candidates = new List<VkCandidate>();
-            foreach (var pd in Instance.PhysicalDevices)
+            foreach (var pd in physical)
             {
                 var p = pd.GetProperties();
                 candidates.Add(new VkCandidate(Utf8(p.DeviceName, 256), p.DeviceType, p.ApiVersion, MissingRequirements(pd, p), OperatingSystem.IsWindows() ? LuidOf(pd, p) : 0, (uint)p.VendorID, (uint)p.DeviceID));
@@ -356,7 +368,7 @@ namespace OniMoono.Desktop.Vulkan
                     EngineLog.Engine($"vulkan: Windows lists the GPU {name}, which Vulkan does not; its Vulkan driver may be missing or broken");
             int chosen = Choose(candidates, gpuChoice, allowSoftware, OperatingSystem.IsLinux(), out var why);
             if (chosen < 0) throw new VulkanUnavailableException(why);
-            Physical = Instance.PhysicalDevices[chosen];
+            Physical = physical[chosen];
             Properties = Physical.GetProperties();
             DeviceName = candidates[chosen].Name;
 
@@ -586,18 +598,41 @@ namespace OniMoono.Desktop.Vulkan
         [DllImport("libc", CharSet = CharSet.Ansi)]
         static extern int setenv(string name, string value, int overwrite);
 
-        static bool LayerAvailable(string name)
+        static bool LayerAvailable(string name) => LayerNames().Contains(name);
+
+        /// The instance layers the loader lists (explicit and implicit alike).
+        static List<string> LayerNames()
         {
             int count = Brutal.VulkanApi.Vulkan.EnumerateInstanceLayerProperties_Count();
             var layers = new VkLayerProperties[count];
             Brutal.VulkanApi.Vulkan.EnumerateInstanceLayerProperties_Write(layers);
+            var names = new List<string>(count);
             foreach (var l in layers)
             {
                 var copy = l;
-                if (Utf8(copy.LayerName, 256) == name) return true;
+                // Entries past a shorter second answer stay zeroed: no name.
+                if (Utf8(copy.LayerName, 256) is { Length: > 0 } layerName) names.Add(layerName);
             }
-            return false;
+            return names;
         }
+
+        static string LayerSummary()
+        {
+            try
+            {
+                var names = LayerNames();
+                return names.Count > 0 ? string.Join(", ", names) : "none";
+            }
+            catch (VkResultError e)
+            {
+                return $"unread ({e.Message})";
+            }
+        }
+
+        /// The entries of a list enumerated with a count call and then a fill call whose handle
+        /// the fill call wrote: those left null (a shorter second answer) are dropped.
+        internal static T[] Written<T>(IReadOnlyList<T> listed, Func<T, nint> handle)
+            => listed.Where(e => handle(e) != 0).ToArray();
 
         [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
         static Brutal.Bool32 OnValidationMessage(VkDebugUtilsMessageSeverityFlagsEXT severity, VkDebugUtilsMessageTypeFlagsEXT type, VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
