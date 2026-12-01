@@ -47,6 +47,7 @@ namespace E2eDriver
                 case "ui.action": return UiAction(a);
                 case "imgui.scrollview": return ImguiProbe.Start(a);
                 case "templates.load": return Templates.Load(a);
+                case "game.load": return GameLoad(a);
                 case "input.move":
                 case "input.button":
                 case "input.key":
@@ -59,6 +60,19 @@ namespace E2eDriver
                 case null: throw new DriverError("the request has no cmd");
                 default: throw new DriverError("unknown command " + request.Command);
             }
+        }
+
+        /// game.load {path}: loads the save at PATH as the Load screen's Load button does, through
+        /// LoadingOverlay, which calls LoadScreen.DoLoad two frames later from its own Update.
+        /// Pause first, as the pause menu is open for a load: a load started while the game runs
+        /// never finishes, in either player (the scheduler and the old Game's StopBE throw every
+        /// frame).
+        static JToken GameLoad(JObject a)
+        {
+            var path = (string)a["path"] ?? throw new DriverError("game.load needs path");
+            if (!File.Exists(path)) throw new DriverError("game.load: no file " + path);
+            LoadingOverlay.Load(() => LoadScreen.DoLoad(path));
+            return new JObject { ["loading"] = path };
         }
 
         /// ui.action {action}: the key-down and key-up of one of the game's management-screen

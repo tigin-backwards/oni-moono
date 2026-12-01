@@ -24,7 +24,7 @@ stopwatch, each with the driver's own work in it), and the game's saves' count a
 The long soak (M12 item 8) plays --segments segments of --minutes each. With --save-load, each
 segment ends as a player's session would go on: the colony saved as a new file in its folder
 (SaveLoader.Save, as the pause menu's Save As does), timed until the file is whole on disk, then
-that file loaded through LoadScreen.DoLoad (the Load screen's own call), timed until the new
+that file loaded as the Load screen loads it (E2eDriver game.load), timed until the new
 colony answers; --settle seconds of play later a baseline sample, and once more after a full
 blocking collection (GC.GetTotalMemory(true)) for the managed heap's live size. The leak
 verdict compares those baselines: the footprint and the live heap after each load against the
@@ -310,7 +310,12 @@ def wait_colony(driver, deadline, game=None):
 
 def save_and_load(driver, player, args, segment):
     """The colony saved as a new file in its folder, then that file loaded; the times, as a
-    player sees them (the save until the file is whole, the load until the colony answers)."""
+    player sees them (the save until the file is whole, the load until the colony answers).
+    Paused first, as the pause menu's Save and Load are: a load started while the game runs
+    never finishes, in the original as in ours (the scheduler and the old Game's StopBE throw
+    every frame)."""
+    driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
+    driver.frames(2)
     folder = state(driver, 'type:SaveLoader::GetActiveSaveColonyFolder()')
     if not folder:
         raise hs.StageFailure('no active colony folder to save in')
@@ -338,7 +343,7 @@ def save_and_load(driver, player, args, segment):
     time.sleep(2)
     game = state(driver, 'Game.Instance.GetInstanceID()')
     started = time.monotonic()
-    driver.request('setup.call', type='LoadScreen', method='DoLoad', args=[path])
+    driver.request('game.load', path=path)
     wait_colony(driver, time.monotonic() + args.reload_timeout, game)
     result['load_s'] = round(time.monotonic() - started, 1)
     # The save before last is no longer needed: the disk is small.
@@ -616,7 +621,11 @@ def soak(args, budget):
     with open(os.path.join(args.out, 'soak.done'), 'w') as f:
         f.write('ok\n' if summary['ok'] else 'failed\n')
     print(json.dumps({k: v for k, v in summary.items() if k not in ('new_signatures', 'segments')}, indent=1))
-    return hs.verdict('soak', ok, signatures, f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
+    passed = hs.verdict('soak', ok, signatures, f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
+    # The run's exit code as a file: a workflow running the soak in the background waits for it.
+    with open(os.path.join(args.out, 'exit-code'), 'w') as f:
+        f.write('0\n' if passed else '1\n')
+    return passed
 
 
 def first_exceptions(log, count=3, frames=14):

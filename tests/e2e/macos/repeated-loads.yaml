@@ -1,0 +1,26 @@
+# Saves and loads in a row (docs/PLAN.md M12 item 8, docs/research/macos-metal.md §15): the
+# cycle-2,000 colony played for 30 game seconds, saved and loaded again through the game's Load
+# (OniMcp's load: LoadingOverlay, then LoadScreen.DoLoad), five times. Each load must bring the
+# colony back with its 50 Duplicants; ours and the original alike log no new signature.
+from: 2minnow
+steps:
+  - run: {seconds: 30}
+  - save: s1
+  - load: s1
+  - expect: {duplicants: 50}
+  - run: {seconds: 30}
+  - save: s2
+  - load: s2
+  - expect: {duplicants: 50}
+  - run: {seconds: 30}
+  - save: s3
+  - load: s3
+  - expect: {duplicants: 50}
+  - run: {seconds: 30}
+  - save: s4
+  - load: s4
+  - expect: {duplicants: 50}
+  - run: {seconds: 30}
+  - save: s5
+  - load: s5
+  - expect: {duplicants: 50}

@@ -1317,13 +1317,18 @@ def problems(report):
 
 def normalized_layout(got):
     """A new colony's save files and SaveLoader's folders with the colony's name and the Steam
-    user written as COLONY and USER (the name is random), or None."""
+    user written as COLONY and USER and the portraits' Duplicant as DUPLICANT (the names are
+    random), or None."""
     name = (got.get('facts') or {}).get('base_name')
     if not isinstance(name, str) or 'after_autosave' not in got:
         return None
 
     def norm(text):
-        return text.replace(name, 'COLONY').replace(hs.STEAM_USER, 'USER') if isinstance(text, str) else text
+        if not isinstance(text, str):
+            return text
+        # The colony summary's portraits are named after a Duplicant, random as the colony's name.
+        text = re.sub(r'/\d{5}/[^/]+_cycle_', '/NNNNN/DUPLICANT_cycle_', text)
+        return text.replace(name, 'COLONY').replace(hs.STEAM_USER, 'USER')
 
     return {'files': [norm(p) for p in got['after_autosave']], 'paths': {k: norm(v) for k, v in got.get('paths', {}).items()}}
 

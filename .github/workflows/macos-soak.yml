@@ -64,7 +64,6 @@ jobs:
             python3 -I -u scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
               --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/soak" \
               --renderer metal --minutes "$MINUTES" --segments "$SEGMENTS" --save-load --memory-floor 200
-            echo $? > "$RUNNER_TEMP/soak/exit-code"
           ) < /dev/null > "$RUNNER_TEMP/soak/console.txt" 2>&1 &
       - name: Segment 1
         timeout-minutes: 75
@@ -144,7 +143,8 @@ jobs:
         name: The soak's end
         timeout-minutes: 30
         run: |
-          for _ in $(seq 360); do [ -f "$RUNNER_TEMP/soak/exit-code" ] && break; sleep 5; done
+          for _ in $(seq 360); do [ -f "$RUNNER_TEMP/soak/exit-code" ] || [ -f "$RUNNER_TEMP/soak/soak.done" ] && break; sleep 5; done
+          for _ in $(seq 12); do [ -f "$RUNNER_TEMP/soak/exit-code" ] && break; sleep 5; done
           # Numbers only: the console holds the samples and the summary, never the game's log.
           tail -60 "$RUNNER_TEMP/soak/console.txt"
           code=$(cat "$RUNNER_TEMP/soak/exit-code" 2>/dev/null || echo 1)

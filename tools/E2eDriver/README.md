@@ -612,6 +612,15 @@ Shows an IMGUI scroll view 300 by 300 pixels centered on the screen, over conten
 resets its scroll position (`on: false` removes it). The wheel over it scrolls it; read the
 position as state: `type:E2eDriver.ImguiProbe::ScrollY`. Answers `{"on": true}`.
 
+### game.load `{path}`
+
+Loads the save at `path` as the Load screen's Load button does: `LoadingOverlay.Load` with
+`LoadScreen.DoLoad(path)`, which the overlay calls two frames later from its own `Update`.
+Pause the game first, as the pause menu is open for a load: a load started while the game runs
+never finishes, in the original as in ours (the colony is torn down again every frame, and
+`Scheduler.Update` and the old `Game.StopBE` throw). Answers `{"loading": path}` at once; wait
+for a new `Game.Instance` and `ping`'s `world`.
+
 ### templates.load `{}`
 
 Loads every `.yaml` under StreamingAssets' `templates/` and each `dlc/*/templates/` through the
