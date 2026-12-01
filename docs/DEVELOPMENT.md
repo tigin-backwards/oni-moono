@@ -470,6 +470,19 @@ To refresh them, strip the `.app` into a folder named `BUILD-mac`, archive that 
 (no `--transform`), pack the shaders, and upload both with one `SHA256SUMS` as release
 `game/BUILD-mac-SHA16`.
 
+**Klei's own Mac player** runs in `.github/workflows/macos-original.yml` from a third copy, the
+`player` entry: `GameStrip strip-player …/OxygenNotIncluded.app OUT` keeps the Unity player, Mono,
+plugins and every texture and video, and drops only the banks' samples and the bundle signature
+(release `game/BUILD-mac-player-SHA16`, asset `oni-BUILD-mac-player.tar.zst`, archived and
+uploaded as above). `scripts/fetch-game-content.py player OUT` unpacks it as
+`OUT/OxygenNotIncluded.app`; `scripts/mac-original.py prepare --app APP --steam LIB` puts the Steam
+double in its `steam_api.bundle` and signs it again ad hoc, and `mac-original.py run` drives the
+original and ours through E2eDriver and compares their folders, PlayerPrefs, SystemInfo, worldgen
+and Metal captures (docs/research/macos-metal.md §11). It uses the runner's own home, so it
+refuses to run outside CI without `--scratch-mac`. Drawn with every texture on the runner's Metal
+device either player loses the runner; the captures run on the player bundle with the stripped
+bundle's data.
+
 ## The OniMoono rename
 
 The internals were renamed from OniBrutal to OniMoono. `scripts/rename-internals.py` does that

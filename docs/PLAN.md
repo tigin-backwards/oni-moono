@@ -428,6 +428,20 @@ pausing 3.4–5.0 s in all, 17 frames over a second (the autosaves, the half cyc
 no new signature (research note §12). First green run:
 [46623816292](https://github.com/tigin-backwards/oni-moono/actions/runs/46623816292).
 
+**Item 1 (2026-12-01): Klei's own Mac player on the runner.** `.github/workflows/macos-original.yml`
+runs the original Unity player from a private copy of the Mac build that keeps its player, Mono and
+every texture (`GameStrip strip-player`, 4.29 → 3.35 GB, 770 MB with zstd; ci/game-content.json's
+macos `player`), with the Steam double in its bundle, and compares it with ours through E2eDriver
+(`scripts/mac-original.py`, research note §11). Drawn with every texture on the runner's Metal
+device either player loses the runner, so the original runs in batch mode for the facts and drawn
+on the stripped data for worldgen and the captures. Measured and fixed: the persistent-data folder
+(`Klei/Oxygen Not Included` when it exists, else `unity.Klei.Oxygen Not Included`, which a new home
+gets), the cache folder (`$TMPDIR/unity.Klei.Oxygen Not Included`), PlayerPrefs floats as 4-byte
+reals, and on Metal `graphicsMultiThreaded` and the LDR format; the other SystemInfo values were
+equal. The original draws exact-worldgen's 8 maps to the bit on arm64; ours on Metal against its
+captures: menu 0%, early colony 1.96%, late colony 0% of pixels past 40. Green with no difference
+left: [46681248542](https://github.com/tigin-backwards/oni-moono/actions/runs/46681248542).
+
 ## Game tweaks (separate from the engine)
 
 Game tweaks are changes to Klei's own code (Harmony patches in `src/OniMoono.Host/GameTweaks`

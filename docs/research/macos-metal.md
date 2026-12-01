@@ -417,6 +417,7 @@ cached or uploaded (docs/DEVELOPMENT.md, "The Mac build in CI"):
 |---|---|---|---|
 | A. Shader pack | `shaders-764961-mac.pack`: every Shader object of the data folder and its bundles as stored (`ShaderSurvey pack`): 122 + 2 shaders, each platform's programs (14 Metal, 15 GLCore), parameter blobs and pass state. ShaderSurvey's modes take it in place of a data folder. | 1.78 MB (the objects keep their LZ4 blobs) | `tools/MetalCheck run`: every Metal program compiled and each pass's pipelines built on the runner |
 | B. Stripped bundle | `oni-764961-mac.tar.zst`: `tools/GameStrip` on the `.app`: Info.plist, Resources (data stripped as Linux's: no texture or video payloads, no bank samples; no streamed payload is readable, as on Linux), PlugIns whole; no MacOS, Frameworks, MonoBleedingEdge or bundle signature. 1,619 files, 4.21 GB to 843 MB. | 115.2 MB with zstd -19 (Linux's 764961 copy: 115.7 MB) | the host's `--check-natives` on the runner now; the headless player in phase 1 |
+| O. Original player's bundle | `oni-764961-mac-player.tar.zst`, release `game/764961-mac-player-525539bf98031ec9`: `GameStrip strip-player` on the `.app`, every file as shipped (Unity player, Mono, plugins, every texture and video) but the FMOD banks without their samples and no bundle signature. 1,642 files, 4.29 GB to 3.35 GB | 770 MB with zstd -19 | Klei's own player on the runner (§11) |
 | C. Full build | everything | 4.3 GB | nothing CI needs |
 
 The Mac Assembly-CSharp has the Linux one's shape (§1.3), so `ci/game-refs.json`'s reference
@@ -507,8 +508,9 @@ mod parity sweeps on macOS, and performance tuning, which needs a real Mac.
    methods; the host patches hundreds and mods thousands, some with transpilers. Expected to work
    (MonoMod.Core supports macOS arm64), first thing to confirm in Phase 1.
 7. **Original-player probes.** The D3D11 goal measured the original's behavior on the frozen
-   build. Klei's Mac player cannot run on the runners (it needs Steam and the full data), so
-   Metal parity questions (SystemInfo values, render-texture formats) need a Mac too.
+   build. Klei's Mac player does run on the runner, with the Steam double in its bundle, in
+   batch mode and drawn on Metal with the stripped data (§11), so SystemInfo, folders,
+   PlayerPrefs and captures are measured there; drawing every texture loses the runner.
 
 ### 8.2 How CI would test it
 
@@ -589,6 +591,124 @@ textures built and not drawn, as on Direct3D 11); scenes 14 of 14 (largest diffe
 0.41%, early colony 0.01%, Spaced Out colony 0% of pixels past 40; no new signature in any run.
 The shader check counts 967 distinct subprograms (shader, blob); MetalCheck's 1,079 counts them
 per pass.
+
+## 11. M11: Klei's own Mac player on the runner
+
+`.github/workflows/macos-original.yml` (push to master and workflow_dispatch) runs the original
+Unity player of build 764961 on macos-latest from tier O (§7): `scripts/fetch-game-content.py
+player OUT` unpacks it as `OUT/OxygenNotIncluded.app`, and `scripts/mac-original.py prepare` puts
+the Steam double (`tools/SteamStub/build.sh --dlc`) in place of `steam_api.bundle`'s
+`libsteam_api.dylib` and signs the bundle again ad hoc (the copy no longer matches Klei's
+signature, and the hardened runtime's library validation would refuse the double). Klei's hosts
+(metrics, crash reports, MOTD, accounts) go to 0.0.0.0 in `/etc/hosts`, as a fresh profile has
+data collection on. `mac-original.py run` drives both players through E2eDriver, a stage a step,
+with `report.json` (the runner's values, no game content) uploaded after each step; the players
+run on the runner's own home (Unity's Mac player takes its folders from the user's home, not
+`$HOME`), so the script refuses to run outside CI without `--scratch-mac`. It fails, listing
+`DIFFERS` lines, where ours differs from the original in folders, PlayerPrefs or captures.
+
+**What runs.** In batch mode without graphics (`-batchmode -nographics`) the original reaches
+the main menu in about 22 s with the Steam double, E2eDriver loaded from its profile, and an
+error dialog over the menu ("This custom render path shader needs to have at least 1 passes",
+from `MainMenu.SpawnVideoScreen`: no video shaders without a device), which the script continues
+past. Drawn on the runner's Metal device with the full data, it lost the runner every time
+(runs 46573881062, 46584542472, 46623705692: "The hosted runner lost communication with the
+server", no log left), and so did ours drawing every texture on Metal (46656828121); the memory
+watchdog (1.5 GB floor, twice a second) never fired, so the likely cause is the full texture set
+on the paravirtual GPU rather than the VM's RAM as `vm_stat` sees it (not measured further). With the stripped bundle's data
+(tier B's `Contents/Resources/Data` in tier O's bundle: no texel payloads) both players draw on
+Metal without trouble, so the captures use that bundle, ours in no-content mode as `macos.yml`
+draws it.
+
+First complete run: [46667394963](https://github.com/tigin-backwards/oni-moono/actions/runs/46667394963);
+with the fixes below and worldgen drawn, every stage green and no `DIFFERS` line:
+[46681248542](https://github.com/tigin-backwards/oni-moono/actions/runs/46681248542).
+
+**(a) Worldgen.** The worldgen stage drives the original in batch mode through New Game,
+Standard, Classic and exact-worldgen's coordinate `V-SNDST-C-12345-0-0-0`, then compares its
+worlds' hashes (E2eDriver's `Worldgen::Lines`) with `tests/e2e/exact-worldgen.yaml`'s, which are
+the x86-64 original's and which our arm64 player draws to the bit (§4.4). In batch mode the original never got past the
+launch (15 minutes at a flat 1.5 GB), so the stage runs it drawn on the bundle with the stripped
+data: worldgen and the colony's load to the Duplicant selection in 41 s, and **all 8 worlds'
+polygon, cell, mass and temperature hashes equal the spec's**. Klei's arm64 Mono with macOS's
+libm draws the same maps as the x86-64 original and our arm64 player (D25 holds on Apple
+Silicon); a world that differs is a `DIFFERS` line.
+
+**(b) Folders.** `Application.persistentDataPath` (and `Util.RootFolder`, which is it off
+Windows), by what exists before the player starts:
+
+| Before the start | Original | Ours before the fix |
+|---|---|---|
+| neither folder | makes and takes `~/Library/Application Support/unity.Klei.Oxygen Not Included` | took `…/Klei/Oxygen Not Included` |
+| `unity.Klei.Oxygen Not Included` only | that one | that one |
+| `Klei/Oxygen Not Included` only | that one | that one |
+| both | `Klei/Oxygen Not Included` | took `unity.Klei.Oxygen Not Included` |
+
+So the rule is "`<company>/<product>` when it exists, else `unity.<company>.<product>`", and a new
+home gets the latter, the folder players report as the Mac saves'. `temporaryCachePath` is
+`$TMPDIR/unity.Klei.Oxygen Not Included` (`/var/folders/…/T/…`), where ours used
+`~/Library/Caches/…`. The log without `-logFile` goes to `~/Library/Logs/Klei/Oxygen Not
+Included/Player.log`, as ours; `consoleLogPath` is the `-logFile` path when one is given (ours
+reports the default path under `--log`). Fixed in `MacUserFolders.For` (commit c55c341d5) with
+the four cases and the cache folder as unit tests.
+
+**(c) PlayerPrefs.** The original wrote ints, floats and strings (ASCII, Latin-1, CJK with an
+en dash and an emoji, empty) through `PlayerPrefs.Set*` and `Save`, ours read them back, wrote
+its own, and the original read those: every value of the four reads exact, both ways. In the
+user defaults' binary plist (`unity.Klei.Oxygen Not Included.plist`, written by `cfprefsd`), by
+object marker:
+
+| Value | Original | Ours before the fix |
+|---|---|---|
+| int 42, -7, 2147483647 | int8, int64, int32 (CoreFoundation's smallest; a negative one is 8 bytes) | the same |
+| float 0.1, 1.5, 123456.789 | **real32** (`setFloat:forKey:`) | real64 |
+| string, ASCII or empty | ASCII string | the same |
+| string, non-ASCII | UTF-16 string | the same |
+
+Strings are never stored as data. Ours now writes floats as `kCFNumberFloat32Type` (commit
+c55c341d5); a run home's XML plist keeps `<real>` with the widened float's digits.
+
+**(d) SystemInfo.** Read in the main menu by both players (batch mode and headless for the CPU
+and OS values, on Metal for the graphics ones):
+
+| Value | Original and ours |
+|---|---|
+| operatingSystem, family | "Mac OS X 26.7.2", MacOSX |
+| processorType, count | "Apple M1 (Virtual)", 3 |
+| systemMemorySize, deviceModel, deviceType | 7168, "VirtualMac2,1", Desktop |
+| Application.platform, unityVersion, systemLanguage | OSXPlayer, 6000.3.17f1, English |
+| graphicsDeviceType, Name, Vendor, Version | Metal, "Apple Paravirtual device", "Apple", "Metal" |
+| graphicsDeviceID, VendorID, MemorySize, ShaderLevel | 0, 0, 9557, 50 |
+| maxTextureSize, supportedRenderTargetCount, npotSupport, copyTextureSupport | 16384, 8, Full, Basic/Copy3D/DifferentTypes/TextureToRT/RTToTexture |
+
+Differences on Metal, and what became of them:
+
+- `graphicsMultiThreaded` true and `GetGraphicsFormat(LDR)` B8G8R8A8_UNorm in the original;
+  ours said false and R8G8B8A8_UNorm. Fixed (`MetalCaps`, commit bde547a55; equal in run 46681248542).
+- `supportsComputeShaders` true; ours false on purpose, as on Direct3D 11 (no device of ours
+  dispatches compute). `supportsSparseTextures` true in the original, false in ours.
+- `SupportsTextureFormat` true in the original for ASTC, ETC/EAC, PVRTC, the crunched formats,
+  RGB9e5, YUY2 and the signed 8/16-bit formats; `SupportsRenderTextureFormat` for ARGBInt,
+  RGInt, RInt, RGBAUShort and the two XR formats. Ours says false for each: the device does not
+  upload or render them (the game uses none).
+- `Screen.dpi` 38.0 in the original, 38.02573 in ours (left as is: one display measured).
+- `Screen.currentResolution` equal (1024x768 at 60 Hz) but for the obsolete `refreshRate` member,
+  which our `Resolution` lacks.
+- Members the facade lacks, which no game code calls (`processorFrequency` 2400,
+  `graphicsUVStartsAtTop` true, `usesReversedZBuffer` true, `maxCubemapSize` 16384,
+  `supportsMultisampledTextures` 1, `supportedRandomWriteTargetCount` 8, `supportsMotionVectors`
+  false, `Application.identifier`): listed for a mod that would read them.
+
+**(e) Captures.** The main menu, the early-base colony and the cycle-2,000 Spaced Out colony,
+each by both players on Metal at 960x540 with the game's clocks at 1/60 s a frame
+(`Time.captureFramerate` 60 in the original), on the bundle with the stripped data. The
+original draws a missing texel payload as a flat gray, as our no-content mode's placeholders,
+and its fonts' atlases are stripped as ours, so the pictures are comparable. Ours against the
+original's at the e2e `shot` level (a color channel past 40) within the dogfood tolerance (6%),
+`scripts/device-scenes-compare.py --rgb`: menu 0.00% (largest difference 14), colony 1.95% (the
+original's pointer tooltip and the resource list's open state), late colony 0.00% (largest 34).
+`macos.yml` keeps comparing ours with our OpenGL device's captures of the Linux build as the
+second check.
 
 ## 12. M11: the e2e release list and a soak on the runner
 
