@@ -582,12 +582,12 @@ namespace OniMoono.Tests
             File.WriteAllText(Path.Combine(root, "steamapps", "libraryfolders.vdf"),
                 $"\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{root.Replace("\\", "\\\\")}\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{library.Replace("\\", "\\\\")}\"\n\t}}\n}}\n");
             var item = SteamCopy("2026.11.15.02-u60", name: Path.Combine("mnt", "games", "SteamLibrary"), id: "42");
-            var machine = new OniMoono.Host.Launch.SteamLibrary.Machine { Windows = false, Home = home, Env = _ => null, Registry = (_, _) => null };
+            var machine = new OniMoono.Host.Launch.SteamLibrary.Machine { Windows = false, Mac = false, Home = home, Env = _ => null, Registry = (_, _) => null };
             var found = Assert.Single(SteamItem.Find(new OniMoono.Host.Launch.SteamLibrary(machine), null));
             Assert.Equal((item, "42", null), (found.Dir, found.Id, found.Pending));
 
             // No Steam install known: the library the game is in.
-            var none = new OniMoono.Host.Launch.SteamLibrary.Machine { Windows = false, Home = Path.Combine(dir, "nobody"), Env = _ => null, Registry = (_, _) => null };
+            var none = new OniMoono.Host.Launch.SteamLibrary.Machine { Windows = false, Mac = false, Home = Path.Combine(dir, "nobody"), Env = _ => null, Registry = (_, _) => null };
             Assert.Empty(SteamItem.Find(new OniMoono.Host.Launch.SteamLibrary(none), Path.Combine(dir, "elsewhere")));
             Assert.Equal(item, Assert.Single(SteamItem.Find(new OniMoono.Host.Launch.SteamLibrary(none), Path.Combine(library, "steamapps", "common", "OxygenNotIncluded"))).Dir);
             // Found once when the game's library is also a listed one.
