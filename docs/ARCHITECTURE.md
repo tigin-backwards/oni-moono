@@ -4575,9 +4575,10 @@ with .NET 10 (`--test-native-crash`):
 | `__fastfail`, a /GS check, `abort()`, an invalid parameter to the C runtime (0xC0000409) | nothing in the process; Windows Error Reporting records it (its Application Error event 1000) and calls our helper in WerFault.exe before the process ends | the line from that record (module, offset and the fast fail's code, as `0xC0000409 fast fail 5 (an invalid parameter to the C runtime) in SimDLL.dll+0x9F1CB`; its values by name on Windows 11, by position on Windows 10, whose event leaves them unnamed, #139), the exit code, a dump through the helper (`--test-native-crash fastfail-reported`, `gs`, `abort`; `fastfail` turns Windows Error Reporting off, and with it the helper: no dump) |
 | `TerminateProcess` by another module | nothing | the exit code alone |
 | A fault noted at first chance (a native stack overflow its thread handles), then an end with another code that no handler saw: a second fault on a thread with no stack left to run handlers on, or `TerminateProcess` (#117) | our vectored handler, for the first fault only | the first fault's line and stack as an earlier fault, with how long before the end it was; then as when nothing saw the end (Windows Error Reporting's record, if it has one; the exit code with `; no handler saw it`); no dump, as nothing asked for one before the process was gone (`--test-native-crash earlier-fault`) |
-| `Environment.FailFast`; a stack overflow on a managed thread (in managed code or native code it called) | the runtime's text (`Process terminated.`, `Stack overflow.`), which it handles first | that text with the managed stack, the exit code, a dump |
+| `Environment.FailFast`; a stack overflow on a managed thread (in managed code or native code it called) | the runtime's text (`Process terminated.`, `Stack overflow.`), which it handles first | that text with the managed stack, the exit code, a dump (a stack overflow's with its exception, from our first vectored handler) |
 | A file Windows' application control refuses (Smart App Control, #135): .NET's FileLoadException for a player assembly, uncaught | the runtime's text (`Unhandled exception.`) | that text, `Windows blocked NAME (...)`, the exit code; the crash window's page for a blocked file (`--test-native-crash blocked`) |
-| A managed null reference, caught or not; the mods' stack probes | the runtime's vectored handler, which is first, handles it | nothing (the managed exception is logged as before) |
+| An access violation in managed code above the first 64 KB (oni-moono-crashes#4) | our first vectored handler copies it; the runtime's turns it into an AccessViolationException, prints `Fatal error.` and ends the process | the runtime's text with the managed stack, the exit code, a dump whose exception is the fault, on its thread, with its context (`--test-native-crash managed-av`) |
+| A managed null reference, caught or not; the mods' stack probes | the runtime's vectored handler handles it (ours before it returns after two compares) | nothing (the managed exception is logged as before) |
 
 NVIDIA's OpenGL driver ends a process it cannot go on with (a TDR, more GPU memory asked for than
 there is, a kernel exception, a lost display driver) with `abort()`: a fast fail 7 in
@@ -4611,6 +4612,18 @@ with the game.
 
   The unhandled-exception filter, set over the runtime's once it is up, notes a fault and calls
   the runtime's after.
+- **Faults the runtime ends the process for.** A fault in managed code reaches no handler of
+  ours after the runtime's: its vectored handler moves the thread on to throw an
+  AccessViolationException (an access above the first 64 KB), which ends the process with
+  `Fatal error.`, or ends it with `Stack overflow.`. By then the fault's record and context are
+  only copies on the thread's stack, so the dump had no exception and a debugger opened it on
+  the wrong thread (oni-moono-crashes#4). A second vectored handler, first in the list, copies an
+  access violation above 64 KB or a stack overflow into the shared page (record, context,
+  thread, time), and the watcher gives it to MiniDumpWriteDump as the dump's exception when the
+  runtime's text follows within 10 s, or the fault noted after the runtime's handler when that
+  one is newer. A null reference (an access in the first 64 KB, which code may catch) and every
+  other exception cost it two compares, a managed throw nothing (it never reaches the vectored
+  handlers); a fault it keeps costs a copy of about 1.4 KB, and no wait.
 - **Dumps.** The watcher writes a dump only while the game is still there: when the game's
   handlers ask for one (a fault nothing handled, a heap failure), when Windows Error
   Reporting's helper asks (below), when the runtime's `Fatal error.` text starts, or when
@@ -4820,6 +4833,7 @@ memory under the kernel's default ptrace rule (Yama scope 1).
 | A stack overflow on the main thread | the runtime's `Stack overflow.` or `Fatal error.` text, then `abort()` | that text, SIGABRT (134), the dump |
 | `abort()`, glibc's checks (double free, stack protector), `assert` | glibc's line, then SIGABRT | the line, the reason (`runtime: free(): double free…`), 134, the dump |
 | `Environment.FailFast` | `Process terminated.` and the managed stack, then SIGABRT | that text, 134, the dump |
+| An access violation in managed code above the first page (`--test-native-crash managed-av`) | the runtime's `Fatal error.` with the AccessViolationException, then `abort()` on the faulting thread | that text, 134, the dump, whose crash report marks the faulting thread as the crashed one (an ELF core has no exception stream) |
 | `_exit` from native code | nothing | the exit code, "without the player's own exit" |
 | SIGKILL | nothing | the signal, and whether the out-of-memory killer sent it |
 | A managed null reference, caught or not; an exception on a thread | the runtime handles it (the player logs it and plays on, as Mono did) | nothing |

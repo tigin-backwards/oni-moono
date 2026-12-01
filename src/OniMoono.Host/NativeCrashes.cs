@@ -240,7 +240,10 @@ namespace OniMoono.Host
         /// (`fastfail-reported`, `gs` and `abort` with Windows Error Reporting on, as in play), `earlier-fault` a
         /// stack overflow a native thread handles, then TerminateProcess with 0xC0000005,
         /// `failfast` is Environment.FailFast; `managed-null` is a null reference the runtime turns
-        /// into a NullReferenceException that is caught, and the run goes on; `blocked` is the
+        /// into a NullReferenceException that is caught, and the run goes on; `managed-av` a write
+        /// from managed code to a page with no access above the first 64 KB, an
+        /// AccessViolationException the runtime ends the process for ("Fatal error.", as in
+        /// oni-moono-crashes#4), its thread and address logged first; `blocked` is the
         /// FileLoadException .NET throws when Windows' application control (Smart App Control)
         /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux and macOS `main` and
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
@@ -269,6 +272,13 @@ namespace OniMoono.Host
                 case "failfast":
                     Environment.FailFast("test native crash");
                     return;
+                case "managed-av":
+                    nint page = OperatingSystem.IsWindows()
+                        ? VirtualAlloc(0, 4096, MemReserve, PageNoAccess)
+                        : mmap(0, 4096, 0 /* PROT_NONE */, OperatingSystem.IsMacOS() ? 0x1002 : 0x22 /* MAP_PRIVATE | MAP_ANONYMOUS */, -1, 0);
+                    EngineLog.Engine($"test native crash: managed-av on thread {CurrentThread()} at 0x{page:X}");
+                    Write((int*)page);
+                    return;
                 case "blocked":
                     throw new System.IO.FileLoadException($"Could not load file or assembly '{System.IO.Path.Combine(AppContext.BaseDirectory, "Brutal.Vulkan.dll")}'. "
                         + "An Application Control policy has blocked this file. (0x800711C7)");
@@ -296,6 +306,9 @@ namespace OniMoono.Host
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static int Touch(int[] array) => array[0];
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void Write(int* at) => *at = 1;
 
         static void Fault(string what)
         {
@@ -335,6 +348,14 @@ namespace OniMoono.Host
 
         [DllImport("kernel32.dll")]
         static extern uint GetCurrentThreadId();
+
+        const uint MemReserve = 0x2000, PageNoAccess = 0x01;
+
+        [DllImport("kernel32.dll")]
+        static extern nint VirtualAlloc(nint address, nuint size, uint type, uint protect);
+
+        [DllImport("libc")]
+        static extern nint mmap(nint address, nuint length, int protect, int flags, int fd, nint offset);
 
         const uint SemFailCriticalErrors = 1, SemNoGpFaultErrorBox = 2;
 

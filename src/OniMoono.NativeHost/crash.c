@@ -108,6 +108,16 @@ typedef struct
     volatile LONG wer_test;          /* and, a test run, the watcher removes it at the end */
     wchar_t wer_dll[PATH_MOST];      /* the helper's path, the value's name */
     wchar_t save_path[PATH_MOST];    /* the save the game last loaded or wrote, for the crash zip */
+    /* The last fault the runtime may end the process for itself (first_of_all), as the game saw
+     * it before the runtime's vectored handler: the dump's exception when the runtime's
+     * "Fatal error." or "Stack overflow." text follows (oni-moono-crashes#4). */
+    CONTEXT fatal_context;
+    EXCEPTION_RECORD fatal_record;
+    EXCEPTION_POINTERS fatal_pointers;   /* the two above, at the game's addresses */
+    ULONG64 fatal_pointers_in_game;
+    volatile LONG fatal_writing;     /* a thread copies one in */
+    DWORD fatal_thread;
+    volatile ULONGLONG fatal_tick;   /* 0: none yet; moved after the copy */
 } shared_t;
 
 /* ---- text into preallocated buffers ------------------------------------------------------- */
@@ -461,6 +471,31 @@ static void note(EXCEPTION_POINTERS *e, LONG how)
     InterlockedExchange(&noting, 0);
 }
 
+/* Before the runtime's vectored handler: a fault it may turn into the end of the process itself,
+ * in managed code where it formats no record of ours ("Fatal error." with an
+ * AccessViolationException, oni-moono-crashes#4; "Stack overflow."), kept for the dump's
+ * exception. Its record and context are gone by then: the runtime's handler moves the thread on
+ * to its own throw. A null reference (an access in the first 64 KB, the runtime's
+ * NullReferenceException, which code may catch) and every other exception cost two compares;
+ * managed throws never come here. No formatting and no waiting: the watcher takes it only when
+ * the runtime's text follows within 10 s. */
+static LONG CALLBACK first_of_all(EXCEPTION_POINTERS *e)
+{
+    const EXCEPTION_RECORD *r = e->ExceptionRecord;
+    DWORD code = r->ExceptionCode;
+    if (code == 0xC0000005) { if (r->NumberParameters < 2 || r->ExceptionInformation[1] < 0x10000) return EXCEPTION_CONTINUE_SEARCH; }
+    else if (code != 0xC00000FD) return EXCEPTION_CONTINUE_SEARCH;
+    if (InterlockedCompareExchange(&shared->fatal_writing, 1, 0) != 0) return EXCEPTION_CONTINUE_SEARCH;
+    shared->fatal_tick = 0;
+    shared->fatal_record = *r;
+    shared->fatal_record.ExceptionRecord = NULL;
+    shared->fatal_context = *e->ContextRecord;
+    shared->fatal_thread = GetCurrentThreadId();
+    InterlockedExchange64((volatile LONG64 *)&shared->fatal_tick, (LONG64)GetTickCount64());
+    InterlockedExchange(&shared->fatal_writing, 0);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 /* After the runtime's vectored handler: a fault it left alone, so not in managed code. */
 static LONG CALLBACK first_chance(EXCEPTION_POINTERS *e)
 {
@@ -509,6 +544,9 @@ HANDLE crash_start(const wchar_t *exe)
     shared->pointers.ExceptionRecord = &shared->record;
     shared->pointers.ContextRecord = &shared->context;
     shared->pointers_in_game = (ULONG64)&shared->pointers;
+    shared->fatal_pointers.ExceptionRecord = &shared->fatal_record;
+    shared->fatal_pointers.ContextRecord = &shared->fatal_context;
+    shared->fatal_pointers_in_game = (ULONG64)&shared->fatal_pointers;
     shared->mods = -1;
     shared->hang.frame = -1;
     dump_wanted = CreateEventW(&inherit, FALSE, FALSE, NULL);
@@ -636,7 +674,9 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     HANDLE thread = CreateThread(NULL, 256 * 1024, formatter, NULL, 0, &formatter_thread);
     if (!thread) return 0;
     CloseHandle(thread);
-    /* After the runtime's: its vectored handler runs first, and its filter is called from ours. */
+    /* After the runtime's: its vectored handler runs first, and its filter is called from ours.
+     * first_of_all goes before it, for the dump of a fault the runtime ends the process for. */
+    if (shared->dumps) AddVectoredExceptionHandler(1, first_of_all);
     AddVectoredExceptionHandler(0, first_chance);
     runtime_filter = SetUnhandledExceptionFilter(unhandled);
     InterlockedExchange(&shared->installed, 1);
@@ -956,6 +996,7 @@ static HANDLE game;
 static HANDLE stderr_copy;
 static CRITICAL_SECTION dump_lock;
 static int dumped;
+static DWORD dump_thread;   /* the dump's faulting thread while one is written, for the runtime's data */
 static wchar_t dump_path[PATH_MOST];
 static ULONG64 dump_size;
 /* The hang dumps this watcher wrote (this session's), oldest first: pruning keeps them, and the
@@ -1166,6 +1207,7 @@ static HRESULT STDMETHODCALLTYPE dac_current_thread(dac_target *self, ULONG32 *t
 {
     (void)self;
     *thread = shared->wer.state == CRASH_WER_ASKED ? shared->wer.thread
+            : dump_thread ? dump_thread
             : shared->seen == SEEN_UNHANDLED ? shared->seen_thread : shared->main_thread;
     return *thread ? S_OK : E_FAIL;
 }
@@ -1385,11 +1427,12 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_
 
 /* A minidump beside the log, PREFIX-YYYYMMDD-hhmmss.dmp, the game suspended meanwhile, into `path`
  * (empty when none was written) and `size`; `paused` the time the game was suspended, in ms.
- * `with_fault`: the fault in the shared record (the game's, or the helper's), on `thread`, as the
- * dump's exception. `full`: with the process's
+ * `fault`: the EXCEPTION_POINTERS in the game of a fault in the shared page (pointers_in_game:
+ * the game's noted one, or the helper's; fatal_pointers_in_game: first_of_all's), on `thread`, as
+ * the dump's exception; 0 for none. `full`: with the process's
  * memory (--crash-dumps full). `comment`: a comment stream (what the dump is of), or NULL. Under
  * dump_lock. */
-static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int full, const wchar_t *comment,
+static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int full, const wchar_t *comment,
                       wchar_t *path, ULONG64 *size_out, double *paused)
 {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -1422,7 +1465,7 @@ static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int f
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&from);
     if (suspend) suspend(game);
-    MINIDUMP_EXCEPTION_INFORMATION fault = { thread, (PEXCEPTION_POINTERS)shared->pointers_in_game, TRUE };
+    MINIDUMP_EXCEPTION_INFORMATION fault = { thread, (PEXCEPTION_POINTERS)fault_at, TRUE };
     /* The threads' registers and stacks, 1 KB around each value on them that points into
      * readable memory (a heap block, an object: MiniDumpWithIndirectlyReferencedMemory) and a
      * heap failure's record with the blocks it names (heap_failure_memory). --crash-dumps full:
@@ -1437,7 +1480,8 @@ static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int f
                 | MiniDumpWithHandleData | MiniDumpIgnoreInaccessibleMemory;
     extra_count = extra_next = 0;
     dac_count = dac_next = 0;
-    if (with_fault) heap_failure_memory();
+    if (fault_at && fault_at == shared->pointers_in_game) heap_failure_memory();
+    dump_thread = fault_at ? thread : 0;
     /* The runtime's data (dac_memory) in place of dbghelp's own asking (MiniDumpAuxiliaryDlls),
      * so the dump is the same whether the runtime is registered there or not. A full dump has
      * it already. */
@@ -1451,7 +1495,8 @@ static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int f
     MINIDUMP_USER_STREAM stream = { CommentStreamW, 0, (PVOID)comment };
     MINIDUMP_USER_STREAM_INFORMATION streams = { 1, &stream };
     if (comment) stream.BufferSize = (ULONG)((wcslen(comment) + 1) * sizeof(wchar_t));
-    BOOL ok = write(game, GetProcessId(game), file, type, with_fault ? &fault : NULL, comment ? &streams : NULL, &callback);
+    BOOL ok = write(game, GetProcessId(game), file, type, fault_at ? &fault : NULL, comment ? &streams : NULL, &callback);
+    dump_thread = 0;
     if (resume) resume(game);
     QueryPerformanceCounter(&to);
     if (paused) *paused = (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)frequency.QuadPart;
@@ -1464,17 +1509,34 @@ static void dump_file(const wchar_t *prefix, int with_fault, DWORD thread, int f
 static int dump_via_wer;   /* the dump was asked for by the helper (wer_helper.c) */
 
 /* The crash's minidump, once; 1 when this call wrote it. */
-static int write_dump(int with_fault, DWORD thread)
+static int write_dump(ULONG64 fault_at, DWORD thread)
 {
     int wrote = 0;
     EnterCriticalSection(&dump_lock);
     if (!dumped && shared->installed && shared->dumps)
     {
         dumped = wrote = 1;
-        dump_file(L"crash", with_fault, thread, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
+        dump_file(L"crash", fault_at, thread, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
     }
     LeaveCriticalSection(&dump_lock);
     return wrote;
+}
+
+/* The fault the runtime's fatal-error text is about, for its dump: the newer of the one noted
+ * after the runtime's vectored handler (a fault in native code) and first_of_all's (one in
+ * managed code, or a stack overflow, which the runtime's handler ends the process for), seen in
+ * the last 10 s; 0 when neither was. */
+static ULONG64 runtime_fault(DWORD *thread)
+{
+    ULONGLONG now = GetTickCount64(), fatal = shared->fatal_tick;
+    int noted = shared->seen != SEEN_NONE && now - shared->seen_tick < 10000;
+    if (fatal && now - fatal < 10000 && (!noted || fatal > shared->seen_tick))
+    {
+        *thread = shared->fatal_thread;
+        return shared->fatal_pointers_in_game;
+    }
+    *thread = shared->seen_thread;
+    return noted ? shared->pointers_in_game : 0;
 }
 
 /* The game's standard error: passed on as it comes; the runtime's fatal-error text kept (up to
@@ -1506,7 +1568,11 @@ static DWORD WINAPI pass_on(void *pipe)
             line[line_length] = 0;
             /* As the runtime's fatal-error text starts, the minidump (before it ends the process). */
             if (crash_runtime_line(&runtime, line, NULL))
-                write_dump(shared->seen != SEEN_NONE && GetTickCount64() - shared->seen_tick < 10000, shared->seen_thread);
+            {
+                DWORD thread;
+                ULONG64 fault_at = runtime_fault(&thread);
+                write_dump(fault_at, thread);
+            }
             line_length = 0;
         }
     }
@@ -2113,9 +2179,9 @@ int crash_watch(int argc, wchar_t **argv)
             /* The helper's crash (wer_helper.c), its exception in the shared record, or the game's. */
             if (shared->wer.state == CRASH_WER_ASKED)
             {
-                if (write_dump(1, shared->wer.thread) && dump_path[0]) dump_via_wer = 1;
+                if (write_dump(shared->pointers_in_game, shared->wer.thread) && dump_path[0]) dump_via_wer = 1;
             }
-            else write_dump(1, shared->seen_thread);
+            else write_dump(shared->pointers_in_game, shared->seen_thread);
             SetEvent(written);
         }
         else if (woke == WAIT_TIMEOUT)

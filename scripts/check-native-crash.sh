@@ -53,6 +53,29 @@ print('none')
 PY
 }
 
+# The minidump's exception stream as "CODE thread TID address ADDRESS" (the fault's second
+# parameter, the address an access violation touched), "context at the fault" when the stream's
+# context has the record's address as its instruction pointer; or "none".
+dump_fault() {
+    python3 -I - "$1" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+if d[:4] != b'MDMP': print('not a minidump'); sys.exit()
+count, rva = struct.unpack_from('<II', d, 8)
+for i in range(count):
+    kind, size, at = struct.unpack_from('<III', d, rva + 12 * i)
+    if kind == 6:
+        thread, code = struct.unpack_from('<I4xI', d, at)
+        where, params = struct.unpack_from('<QI', d, at + 24)
+        touched = struct.unpack_from('<Q', d, at + 48)[0] if params >= 2 else 0
+        csize, crva = struct.unpack_from('<II', d, at + 160)
+        rip = struct.unpack_from('<Q', d, crva + 0xF8)[0] if csize >= 0x100 else None
+        print('0x%08X thread %d address 0x%X%s' % (code, thread, touched, ', context at the fault' if rip == where else ', context elsewhere'))
+        sys.exit()
+print('none')
+PY
+}
+
 # The minidump's comment stream (CommentStreamW, type 11), or "none".
 dump_comment() {
     python3 -I - "$1" <<'PY'
@@ -152,6 +175,15 @@ if [ "$which" = linux ] || [ "$which" = both ]; then
         lrun heap; lexit heap 134; lcrashed heap SIGABRT abort ' \(main\)'
         expect "linux heap: glibc's line kept" "$log" 'native crash: runtime: free\(\): double free detected'
         expect "linux heap: passed on" "$tmp/heap.err" '^free\(\): double free detected'
+        # An access violation in managed code, which the runtime ends the process for ("Fatal
+        # error.", oni-moono-crashes#4): its createdump core and crash report name the faulting thread.
+        lrun managed-av; lexit managed-av 134
+        expect "linux managed-av: runtime text" "$log" 'native crash: runtime: System\.AccessViolationException'
+        expect "linux managed-av: end" "$log" 'native crash: the process ended with SIGABRT'; ldumped managed-av
+        tid=$(sed -nE 's/.*test native crash: managed-av on thread ([0-9]+) at .*/\1/p' "$log" | head -1)
+        crashed=$(python3 -I -c 'import json, sys; print(" ".join(str(int(t["native_thread_id"], 16)) for t in json.load(open(sys.argv[1]))["payload"]["threads"] if t.get("crashed") == "true"))' "$report" 2> /dev/null) || true
+        [ -n "$tid" ] && [ "$crashed" = "$tid" ] && pass "linux managed-av: the crash report's crashed thread is the faulting one ($tid)" \
+            || fail "linux managed-av: crashed thread ${crashed:-none}, the fault's ${tid:-unknown}"
         lrun failfast; lexit failfast 134
         expect "linux failfast: runtime text" "$log" 'native crash: runtime: Process terminated\.'
         expect "linux failfast: end" "$log" 'native crash: the process ended with SIGABRT'; ldumped failfast
@@ -891,7 +923,16 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             full=$(du -k "$dump" 2> /dev/null | cut -f1)
             [ "${full:-0}" -gt $(( ${small:-0} * 3 )) ] && pass "windows heap full: memory in the dump ($full KB, $small KB without)" || fail "windows heap full: $full KB, not much more than the $small KB without"; }
         run main-stack-overflow && { expect "windows main-stack-overflow: runtime text" "$log" 'native crash: runtime: Stack overflow\.'
-            expect "windows main-stack-overflow: end" "$log" 'native crash: the process ended with 0xC00000FD'; dumped main-stack-overflow none; }
+            expect "windows main-stack-overflow: end" "$log" 'native crash: the process ended with 0xC00000FD'; dumped main-stack-overflow 0xC00000FD; }
+        # An access violation in managed code, which the runtime ends the process for with no
+        # handler of ours after its own ("Fatal error.", oni-moono-crashes#4): the dump's exception
+        # is that fault, on its thread, with its context (first_of_all).
+        run managed-av && { expect "windows managed-av: runtime text" "$log" 'native crash: runtime: System\.AccessViolationException'
+            expect "windows managed-av: end" "$log" 'native crash: the process ended with 0xC0000005'
+            expect "windows managed-av: dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
+            want=$(sed -nE 's/.*test native crash: managed-av on thread ([0-9]+) at (0x[0-9A-F]+).*/0xC0000005 thread \1 address \2, context at the fault/p' "$log" | head -1)
+            got=$( [ -n "$dump" ] && dump_fault "$dump") || true
+            [ -n "$want" ] && [ "$got" = "$want" ] && pass "windows managed-av: dump exception $got" || fail "windows managed-av: dump exception ${got:-no dump}, not ${want:-known}"; }
         # Windows Error Reporting off (SEM_NOGPFAULTERRORBOX): nothing sees a fast fail.
         run fastfail && { expect "windows fastfail: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail'; [ -z "$dump" ] && pass "windows fastfail: no dump" || fail "windows fastfail: a dump"; }
         # With Windows Error Reporting on, as in play: its record names the module and offset, and
