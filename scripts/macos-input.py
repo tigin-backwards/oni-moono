@@ -6,7 +6,8 @@ or E2eDriver's synthetic input, and what they did is read back through E2eDriver
 state.get, keys.log, screen.capture).
 
   macos-input.py --helper BIN probe --out DIR
-  macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] [--original APP] --out DIR
+  macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] --out DIR
+  macos-input.py --helper BIN original --original APP --driver DIR --out DIR
 
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
@@ -18,9 +19,11 @@ state.get, keys.log, screen.capture).
   modes through the Graphics options, clicked: fullscreen and back, the window resized by
   dragging its corner, each with captures, the game's prefs and Unity's Screenmanager prefs;
   Cmd+Q quits. A second run starts from those prefs (fullscreen), goes windowed, and quits; a
-  third starts windowed from them. With --original APP (CI only: it uses the runner's own home,
-  as scripts/mac-original.py does), Klei's own Mac player goes through the same three runs
-  first, as measurements, and ours must give its key codes and characters key for key.
+  third starts windowed from them. Each key's code and character must be the original's
+  (ci/macos/keys-original.json).
+- original (CI only: the runner's own home, as scripts/mac-original.py runs it): Klei's own Mac
+  player through the menu's three runs, as measurements, never a failure; its keys go to
+  OUT/keys-original.json, the source of ci/macos/keys-original.json.
 - colony: SAVE resumed at 960x540: Space pauses, F1 opens the oxygen overlay, the wheel zooms,
   Ctrl+1 and Shift+1 keep and return to a camera place, H goes home, a building selected with a
   click and renamed by typing (an Option dead key included) and Return, a right click
@@ -686,13 +689,21 @@ KEYS = [
 ]
 
 
+# The original Mac player's answers to KEYS (the `original` stage's keys-original.json, from a
+# run on macos-latest), which ours must give key for key.
+KEYS_REFERENCE = os.path.join(ROOT, 'ci', 'macos', 'keys-original.json')
+
+
 def keys_stage(run):
     """Each key of KEYS alone: the key code Input.GetKeyDown gives, the IMGUI KeyDown event's,
     and the character typed (letters, digits and punctuation type themselves; the keypad's
     digits are not checked as characters)."""
     wrong, table = [], {}
     reference = os.path.join(run.args.out, 'keys-original.json')
-    original = json.load(open(reference)) if os.path.exists(reference) and not run.original else None
+    original = None
+    if not run.original and os.path.exists(KEYS_REFERENCE):
+        with open(KEYS_REFERENCE) as f:
+            original = json.load(f)
     for key, codes, char in KEYS:
         key_log(run)
         run.keys.key(key)
@@ -1105,7 +1116,7 @@ def colony(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('stage', choices=['probe', 'menu', 'colony'])
+    parser.add_argument('stage', choices=['probe', 'original', 'menu', 'colony'])
     parser.add_argument('--helper', required=True, help="tools/MacInput's executable")
     parser.add_argument('--out', required=True)
     parser.add_argument('--player')
@@ -1114,7 +1125,7 @@ def main():
     parser.add_argument('--driver')
     parser.add_argument('--save')
     parser.add_argument('--renderer', default='metal')
-    parser.add_argument('--original', help="the original's bundle (scripts/mac-original.py prepare'd): menu runs it first, and ours is compared with it")
+    parser.add_argument('--original', help="the original's bundle, prepared by scripts/mac-original.py (the original stage)")
     parser.add_argument('--timeout', type=int, default=1500, help='seconds per run')
     parser.add_argument('--build', default='764961')
     args = parser.parse_args()
@@ -1126,14 +1137,15 @@ def main():
     if args.stage == 'probe':
         ok = probe(args)
     else:
-        for name in ('player', 'game', 'steam', 'driver'):
+        for name in ('original', 'driver') if args.stage == 'original' else ('player', 'game', 'steam', 'driver'):
             if not getattr(args, name):
                 sys.exit(f'macos-input: {args.stage} needs --{name}')
-        if args.stage == 'menu' and args.original:
+        if args.stage == 'original':
             if not os.environ.get('GITHUB_ACTIONS'):
-                sys.exit("macos-input: --original runs in the runner's own home (scripts/mac-original.py), on CI only")
-            menu(args, original=True)
-        ok = menu(args) if args.stage == 'menu' else colony(args)
+                sys.exit("macos-input: the original runs in the runner's own home (scripts/mac-original.py), on CI only")
+            ok = menu(args, original=True)
+        else:
+            ok = menu(args) if args.stage == 'menu' else colony(args)
     sys.exit(0 if ok else 1)
 
 
