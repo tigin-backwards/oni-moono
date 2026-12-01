@@ -12,15 +12,15 @@ state.get, keys.log, screen.capture).
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
   with Cmd+S, read back from the file.
-- menu: the main menu at 960x540, windowed. The pointer's position as Input.mousePosition, real
-  clicks on the video's close button and the menus, the key codes and characters of the number
-  row, letters, function keys, the editing keys, the keypad and each modifier (keys.log), the
-  wheel, text typed into the coordinate field with Cmd+A, Cmd+C and Cmd+V. Then the window's
-  modes through the Graphics options, clicked: fullscreen and back, the window resized by
-  dragging its edges, each with captures, the game's prefs and Unity's Screenmanager prefs;
-  Cmd+Q quits. A second run starts from those prefs (fullscreen), goes windowed, and quits; a
-  third starts windowed from them. Each key's code and character must be the original's
-  (ci/macos/keys-original.json).
+- menu: the main menu windowed, at 960x540 for the input and 1024x640 for the window modes. The
+  pointer's position as Input.mousePosition, real clicks on the video's close button and the menus,
+  the key codes and characters of the number row, letters, function keys, the editing keys, the
+  keypad and each modifier (keys.log), the wheel, text typed into the coordinate field with Cmd+A,
+  Cmd+C and Cmd+V. Then the window's modes through the Graphics options, clicked: fullscreen and
+  back, the window resized by dragging its edges, each with captures, the game's prefs and Unity's
+  Screenmanager prefs; Cmd+Q quits. A second run starts from those prefs (fullscreen), goes
+  windowed, and quits; a third starts windowed from them. Each key's code and character must be
+  Unity's, or the original's once ci/macos/keys-original.json holds them.
 - original (CI only: the runner's own home, as scripts/mac-original.py runs it): Klei's own Mac
   player through the menu's three runs, as measurements, never a failure; its keys go to
   OUT/keys-original.json, the source of ci/macos/keys-original.json.
@@ -529,13 +529,13 @@ class Run:
 
 class OriginalPlayer(rs.Player):
     """Klei's own Mac player (scripts/mac-original.py: the bundle prepared, the runner's home), at
-    960x540 windowed when WINDOW_ARGS."""
+    ARGS.window, windowed, when WINDOW_ARGS."""
 
     def __init__(self, args, stage, window_args):
         self.log = os.path.join(args.out, stage + '.log')
         command = [mo.bundle_executable(args.original), '-logFile', self.log]
         if window_args:
-            command += ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
+            command += ['-screen-width', str(args.window[0]), '-screen-height', str(args.window[1]), '-screen-fullscreen', '0']
         env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
         self.start = time.monotonic()
         with open(os.path.join(args.out, stage + '.stdout.txt'), 'w') as out:
@@ -567,7 +567,7 @@ class Player(rs.Player):
             '--no-tweaks-menu',
         ]
         if window_args:
-            command += ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
+            command += ['-screen-width', str(args.window[0]), '-screen-height', str(args.window[1]), '-screen-fullscreen', '0']
         command += list(extra)
         env = dict(
             os.environ,
@@ -931,14 +931,15 @@ def menu_run(args, home, stage, window_args, expect_fullscreen, steps, original=
 
 
 def fresh_home(args, original, prefix):
-    """A new profile with the 960x540 window prefs: ours in OUT, the original's in the runner's
-    own home (as scripts/mac-original.py runs it). Ours' run home, or None."""
+    """A new profile with ARGS.window's prefs (windowed): ours in OUT, the original's in the
+    runner's own home (as scripts/mac-original.py runs it). Ours' run home, or None."""
+    window = f'ints:\n  ResolutionWidth: {args.window[0]}\n  ResolutionHeight: {args.window[1]}\n  FullScreen: 0\n'
     if original:
         mo.reset()
-        mo.profile(mo.NEW, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+        mo.profile(mo.NEW, 'strings: {}\n' + window, driver=args.driver)
         return None
     home = os.path.join(args.out, prefix + '-home')
-    hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+    hs.prepare(home, 'strings: {}\n' + window, driver=args.driver)
     return home
 
 
@@ -956,12 +957,17 @@ def menu(args, original=False):
         text_stage(run)
 
     if args.part in ('all', 'input'):
+        args.window = (960, 540)
         home = fresh_home(args, original, prefix + '-input')
         ok &= menu_run(args, home, prefix + '-input', True, False, inputs, original)
     if args.part == 'input':
         if original:
             mo.reset()
         return ok
+    # The window modes at 1024x640, the largest window the display's visible frame holds: at
+    # 960x540 the main menu's OPTIONS, the way to the Graphics options, is mostly below the
+    # window, and what shows of it is not always the button's.
+    args.window = (1024, 640)
     home = fresh_home(args, original, prefix)
 
     def first(run):
@@ -975,7 +981,7 @@ def menu(args, original=False):
         graphics(run, False)
         w, h = check_mode(run, 'Graphics options', False)
         pointer(run)
-        if (w, h) == (960, 540):
+        if (w, h) == args.window:
             rendered(run, 'menu-windowed-again', 'menu-windowed')
         else:
             rendered(run, 'menu-windowed-again')
@@ -1016,7 +1022,7 @@ def menu(args, original=False):
         # The game keeps the size it was dragged to as its resolution (ScreenResize).
         prefs = window_state(run)[4]
         run.check('the game keeps the dragged size', (prefs['ResolutionWidth'], prefs['ResolutionHeight']) == (w2, h2), f'prefs {prefs}')
-        # Back to 960x540 the same way (at 896x480 the main menu's OPTIONS is below the window).
+        # Back to its size the same way (smaller, the main menu's OPTIONS is below the window).
         edge_drag(lambda w, o: (w['x'] + w['w'] + o, w['y'] + w['h'] / 2), (64, 0), 'w')
         edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] + w['h'] + o), (0, 60), 'h')
         run.keys.frames(30)

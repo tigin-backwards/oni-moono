@@ -1,5 +1,5 @@
 # Real macOS input and the window's modes on macos-latest (docs/PLAN.md M11 items 4 and 5,
-# docs/research/macos-metal.md §11): events posted as a mouse's and a keyboard's are, with
+# docs/research/macos-metal.md §13): events posted as a mouse's and a keyboard's are, with
 # Quartz Event Services at the HID event tap (tools/MacInput), never the player's scripted input;
 # what they did read back through E2eDriver (scripts/macos-input.py).
 # - events (no game, by hand): whether the runner lets a process post events, its screens and display
@@ -76,7 +76,7 @@ jobs:
       fail-fast: false
       matrix:
         # The original only by hand: each job running it (here and in macos-original.yml) has lost
-        # its runner, the step's own timeout not firing (docs/research/macos-metal.md §12).
+        # its runner, the step's own timeout not firing (docs/research/macos-metal.md §13).
         stage: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["original", "menu", "colony"]' || '["menu", "colony"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
