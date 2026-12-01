@@ -6,6 +6,7 @@ protocol and signature checks.
 
   soak.py --player EXE --game DIR --steam LIB --driver DIR --save SAVE --out DIR [--renderer NAME] [--minutes 20]
           [--segments N --save-load]
+          [--frame-stats] [--profile-at SECONDS [--sample-seconds N] [--trace-seconds N --trace-tool PATH]]
   soak.py wait --out DIR --segment K [--timeout S]
 
 SAVE is the profile's only colony, resumed by the main menu (KPlayerPrefs' AutoResumeSaveFile).
@@ -32,6 +33,15 @@ upload it while the run goes on (`soak.py wait` waits for it, or for the run's e
 runner lost later keeps what was uploaded. While the machine's available memory (vm_stat) is
 under --memory-floor MB the player is stopped and the run fails with that reason, as a VM that
 runs out of memory loses its runner with no log.
+
+A frame profile (docs/research/macos-metal.md §14) adds:
+- --frame-stats: the player's `--frame-stats` with ONI_RENDER_TIMING=1; the log's frame stats
+  lines (phases, counts, waits and the timed systems' names, no game data) go to
+  DIR/frame-stats.txt.
+- --profile-at SECONDS: that long into the play, a CPU profile of the player: macOS's `sample`
+  for --sample-seconds (DIR/sample.txt, native stacks of every thread), then dotnet-trace
+  (--trace-tool) for --trace-seconds with the runtime's sample profiler (DIR/trace.nettrace).
+  The soak's samples pause meanwhile.
 
 Writes DIR/soak.csv (the samples) and DIR/soak.json (the summary); prints the summary only (CI
 logs are public, the game's data is not). Fails when the player dies, the game does not advance,
@@ -118,6 +128,8 @@ class Player(hs.Player):
             '-screen-fullscreen',
             '0',
         ]
+        if args.frame_stats:
+            command.append('--frame-stats')
         env = dict(
             os.environ,
             ONI_NO_CONTENT='1',
@@ -126,6 +138,8 @@ class Player(hs.Player):
             ONI_UPDATE_RELEASES_URL='none',
             E2E_DRIVER_PORT=str(hs.DRIVER_PORT),
         )
+        if args.frame_stats:
+            env['ONI_RENDER_TIMING'] = '1'
         self.start = time.monotonic()
         self.killed = None
         with open(os.path.join(args.out, 'soak.stdout.txt'), 'w') as out:
@@ -404,6 +418,90 @@ def write_outputs(args, samples, summary, name):
     os.replace(temp, os.path.join(args.out, name))
 
 
+# The log's frame stats lines (PERFORMANCE.md "Frame stats in a player's log"), by their start
+# after the log's prefix.
+STATS_LINES = (
+    'frame stats',
+    'frame counts',
+    'slow frame',
+    'script time',
+    'memory:',
+    'main thread waits',
+    'machine',
+    'game speed',
+    'game update',
+    'sim ',
+    'render timing',
+    'render split',
+    'metal thread busy',
+    'vulkan thread busy',
+    'gl thread busy',
+    'd3d11 thread busy',
+)
+
+
+def frame_stats_lines(log, path):
+    """The log's frame stats lines into PATH; their count."""
+    if not os.path.exists(log):
+        return 0
+    kept = []
+    with open(log, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            text = line.split('] ', 1)[1] if line.startswith('[') and '] ' in line else line
+            if text.startswith(STATS_LINES):
+                kept.append(line.rstrip('\n'))
+    with open(path, 'w') as f:
+        f.write('\n'.join(kept) + ('\n' if kept else ''))
+    return len(kept)
+
+
+def game_pid(pid):
+    """The game's process: the player's started again under its crash watcher (macos-metal.md
+    §4.5) is the watcher's child; without a watcher, the player itself."""
+    while True:
+        out = subprocess.run(['pgrep', '-P', str(pid)], capture_output=True, text=True).stdout.split()
+        if not out:
+            return pid
+        pid = int(out[-1])
+
+
+def profile(args, pid):
+    """macOS's `sample` of every thread, then a dotnet-trace CPU sample trace: what ran. `sample`
+    needs the game's task port, which the runner's user is not given without a prompt: as root
+    (sudo without a password, as on GitHub's runners) when it can."""
+    pid = game_pid(pid)
+    done = {'pid': pid}
+    if args.sample_seconds > 0 and shutil.which('sample'):
+        path = os.path.join(args.out, 'sample.txt')
+        seconds = int(args.sample_seconds)
+        command = ['sample', str(pid), str(seconds), '1', '-mayDie', '-file', path]
+        if os.geteuid() != 0 and shutil.which('sudo'):
+            command = ['sudo', '-n'] + command
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=seconds + 180)
+            done['sample'] = {'exit_code': result.returncode, 'seconds': seconds, 'ok': os.path.exists(path), 'output': result.stderr[-400:]}
+        except subprocess.TimeoutExpired:
+            done['sample'] = {'ok': False, 'output': 'timed out'}
+    if args.trace_seconds > 0 and args.trace_tool:
+        path = os.path.join(args.out, 'trace.nettrace')
+        seconds = int(args.trace_seconds)
+        duration = f'00:00:{seconds // 60:02d}:{seconds % 60:02d}'
+        # The cpu-sampling profile's providers, named so any dotnet-trace version takes them.
+        providers = 'Microsoft-DotNETCore-SampleProfiler,Microsoft-Windows-DotNETRuntime:0x14C14FCCBD:4'
+        command = [args.trace_tool, 'collect', '-p', str(pid), '--providers', providers, '--duration', duration, '-o', path]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=seconds + 300, stdin=subprocess.DEVNULL)
+            done['trace'] = {
+                'exit_code': result.returncode,
+                'seconds': seconds,
+                'ok': os.path.exists(path),
+                'output': (result.stdout[-300:] + result.stderr[-300:]),
+            }
+        except subprocess.TimeoutExpired:
+            done['trace'] = {'ok': False, 'output': 'timed out'}
+    return done
+
+
 def soak(args, budget):
     home = os.path.join(args.out, 'soak-home')
     name = os.path.splitext(os.path.basename(args.save))[0]
@@ -427,6 +525,7 @@ def soak(args, budget):
         driver.request('gc.watch')
         play(driver)
         started = time.monotonic()
+        profiled = args.profile_at is None
         for segment in range(1, args.segments + 1):
             # The long frames, and the game's saves (autosaves at each new cycle) that make some.
             driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
@@ -435,6 +534,9 @@ def soak(args, budget):
             while time.monotonic() < end:
                 if player.process.poll() is not None:
                     raise hs.StageFailure(player.killed or f'the player ended (exit code {player.process.returncode})')
+                if not profiled and time.monotonic() - started >= args.profile_at:
+                    profiled = True
+                    summary['profile'] = profile(args, player.process.pid)
                 row = sample(driver, player.process.pid, started, segment)
                 samples.append(row)
                 print(' '.join(f'{k}={row[k]}' for k in FIELDS if k != 'note'), flush=True)
@@ -494,6 +596,8 @@ def soak(args, budget):
         code = player.stop()
     if samples and 'played_seconds' not in summary:
         summary.update(summarize(args, samples, segments or None, long_frames, saves, pauses))
+    if args.frame_stats:
+        summary['frame_stats_lines'] = frame_stats_lines(player.log, os.path.join(args.out, 'frame-stats.txt'))
     signatures = hs.new_signatures(player.log, budget)
     summary.update(ok=ok and not signatures, detail=detail, exit_code=code, new_signatures=signatures[:20])
     write_outputs(args, samples, summary, 'soak.json')
@@ -547,6 +651,11 @@ def main():
     parser.add_argument('--load-timeout', type=int, default=1800, help='seconds for the colony to load')
     parser.add_argument('--memory-floor', type=float, default=700, help='MB available under which the player is stopped')
     parser.add_argument('--build', default='764961', help='the budget of allowed signatures (ci/game-tests/budget/BUILD.txt)')
+    parser.add_argument('--frame-stats', action='store_true', help='frame stats in the log, its lines in OUT/frame-stats.txt')
+    parser.add_argument('--profile-at', type=float, help='seconds into the play to profile the player')
+    parser.add_argument('--sample-seconds', type=float, default=30, help="macOS's sample, OUT/sample.txt (0: none)")
+    parser.add_argument('--trace-seconds', type=float, default=45, help='dotnet-trace, OUT/trace.nettrace (0: none)')
+    parser.add_argument('--trace-tool', help='the dotnet-trace executable')
     args = parser.parse_args()
     for name in ('out', 'game', 'player', 'steam', 'save', 'driver'):
         setattr(args, name, os.path.abspath(getattr(args, name)))

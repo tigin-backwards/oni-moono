@@ -1,0 +1,117 @@
+# Where a frame's time goes on Metal (docs/research/macos-metal.md §14), on macos-latest (an
+# arm64 VM with a paravirtual Metal device, 3 CPUs, 7.5 GB: its frame rates are not a Mac's).
+# By hand only. Two launches of our player on a fixture colony at 960x540, speed 3, the users'
+# default tweaks (scripts/soak.py):
+# - frame stats: `--frame-stats` with ONI_RENDER_TIMING=1, the log's frame stats lines kept
+#   (main thread phases, the Metal thread's parts and waits, the GPU's time per frame from the
+#   command buffers' GPUStartTime and GPUEndTime) and summed up by scripts/frame-split.py;
+# - profile: no frame stats; macOS's `sample` of every thread (native stacks: Metal, the
+#   runtime, the GC) and a dotnet-trace CPU sample trace (managed stacks), converted for
+#   speedscope.
+# The game data is fetched with the refs-reader app's short-lived token, never cached; only the
+# frame stats lines, the profiles and the runs' summaries are uploaded (no game files, saves,
+# logs or shots). A run without the app's key (a fork's) skips everything.
+name: macOS frame profile
+
+on:
+  workflow_dispatch:
+    inputs:
+      save:
+        description: The fixture colony (tests/e2e/fixtures.json).
+        type: string
+        default: 2minnow
+      renderer:
+        description: The player's renderer.
+        type: string
+        default: metal
+      minutes:
+        description: Minutes of play in each launch.
+        type: string
+        default: "6"
+
+concurrency:
+  group: macos-profile-${{ github.run_id }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  profile:
+    name: Frame profile on ${{ inputs.renderer }} (${{ inputs.save }})
+    runs-on: macos-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the profile is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: ${{ inputs.save }}
+      - if: steps.key.outputs.have == 'true'
+        name: dotnet-trace
+        run: |
+          dotnet tool install dotnet-trace --version '9.*' --tool-path "$RUNNER_TEMP/tools"
+          echo "TRACE_TOOL=$RUNNER_TEMP/tools/dotnet-trace" >> "$GITHUB_ENV"
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - if: steps.key.outputs.have == 'true'
+        name: Frame stats
+        env:
+          SAVE: ${{ inputs.save }}
+          RENDERER: ${{ inputs.renderer }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          python3 -I scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release \
+            --save "tests/e2e/fixtures/$SAVE.sav" --out "$RUNNER_TEMP/stats" --renderer "$RENDERER" --minutes "$MINUTES" --frame-stats
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Profile
+        env:
+          SAVE: ${{ inputs.save }}
+          RENDERER: ${{ inputs.renderer }}
+          MINUTES: ${{ inputs.minutes }}
+          # dotnet-trace 9 runs on the SDK's newer runtime.
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          python3 -I scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release \
+            --save "tests/e2e/fixtures/$SAVE.sav" --out "$RUNNER_TEMP/profile" --renderer "$RENDERER" --minutes "$MINUTES" \
+            --profile-at 120 --sample-seconds 30 --trace-seconds 45 --trace-tool "$TRACE_TOOL"
+          if [ -f "$RUNNER_TEMP/profile/trace.nettrace" ]; then
+            "$TRACE_TOOL" convert --format Speedscope -o "$RUNNER_TEMP/profile/trace" "$RUNNER_TEMP/profile/trace.nettrace" || true
+          fi
+          if [ -f "$RUNNER_TEMP/profile/sample.txt" ]; then sudo -n chmod a+r "$RUNNER_TEMP/profile/sample.txt" || true; fi
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Summary
+        env:
+          RENDERER: ${{ inputs.renderer }}
+        run: |
+          if [ -f "$RUNNER_TEMP/stats/frame-stats.txt" ]; then
+            python3 -I scripts/frame-split.py --label "$RENDERER" --json "$RUNNER_TEMP/stats/frame-split.json" "$RUNNER_TEMP/stats/frame-stats.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frame-profile-${{ inputs.renderer }}
+          path: |
+            ${{ runner.temp }}/stats/soak.json
+            ${{ runner.temp }}/stats/frame-stats.txt
+            ${{ runner.temp }}/stats/frame-split.json
+            ${{ runner.temp }}/profile/soak.json
+            ${{ runner.temp }}/profile/sample.txt
+            ${{ runner.temp }}/profile/trace.nettrace
+            ${{ runner.temp }}/profile/trace.speedscope.json
+          if-no-files-found: ignore
+          retention-days: 30
