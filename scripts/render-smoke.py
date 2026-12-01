@@ -29,6 +29,10 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MENU_FRAMES = 120
 COLONY_FRAMES = 60
+# The game's own resolution settings (GraphicsOptionsScreen.SetResolutionFromPrefs, which otherwise
+# takes the display's size): a 960x540 window on both machines (the macOS runner's display is
+# 1024x768).
+WINDOW = 'ints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\n'
 
 
 def headless_smoke():
@@ -94,7 +98,7 @@ def capture(driver, name, out):
 
 def menu(args, budget):
     home = os.path.join(args.out, 'menu-home')
-    hs.prepare(home, 'strings: {}\nints: {}\n', driver=args.driver)
+    hs.prepare(home, 'strings: {}\n' + WINDOW, driver=args.driver)
     player = Player(args, 'menu', home)
     deadline = time.monotonic() + args.timeout
     ok, detail = False, ''
@@ -124,7 +128,7 @@ def colony(args, budget):
     name = os.path.splitext(os.path.basename(args.save))[0]
     folder = os.path.join(hs.profile(home), 'cloud_save_files', hs.STEAM_USER, name)
     target = os.path.join(folder, name + '.sav')
-    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\nints: {{}}\n', driver=args.driver)
+    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, driver=args.driver)
     os.makedirs(folder)
     shutil.copy(args.save, target)
     player = Player(args, 'colony', home)
