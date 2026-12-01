@@ -221,10 +221,22 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
+        name: The original's bundle with the stripped data
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac-stripped" --platform macos
+          cp -R "$RUNNER_TEMP/oni-mac" "$RUNNER_TEMP/oni-mac-hybrid"
+          data="Contents/Resources/Data"
+          rm -rf "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app/$data"
+          cp -R "$RUNNER_TEMP/oni-mac-stripped/OxygenNotIncluded.app/$data" "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app/$data"
+          rm -rf "$RUNNER_TEMP/oni-mac-stripped"
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
         name: The original's worldgen
         timeout-minutes: 40
         run: |
-          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
             --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage worldgen
       # After each stage: a stage that loses the runner takes the job's whole log with it, but
@@ -245,18 +257,6 @@ jobs:
       # Drawn with every texture on the runner's paravirtual Metal device, either player loses
       # the runner (research note §11): the captures run on the original's bundle with the
       # stripped bundle's data (no texel payloads, as ours draws in no-content mode).
-      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
-        name: The original's bundle with the stripped data
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac-stripped" --platform macos
-          cp -R "$RUNNER_TEMP/oni-mac" "$RUNNER_TEMP/oni-mac-hybrid"
-          data="Contents/Resources/Data"
-          rm -rf "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app/$data"
-          cp -R "$RUNNER_TEMP/oni-mac-stripped/OxygenNotIncluded.app/$data" "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app/$data"
-          rm -rf "$RUNNER_TEMP/oni-mac-stripped"
-          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac-hybrid/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
         name: Main menu and colonies captured by ours on Metal
         timeout-minutes: 40

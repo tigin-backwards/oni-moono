@@ -666,7 +666,9 @@ def stage_worldgen(args, report):
         lines = (driver.request('state.get', expr='type:E2eDriver.Worldgen::Lines')['value'] or '').splitlines()
         return {'seconds': round(player.seconds() - started), 'lines': lines}
 
-    got = run_player(args, 'original', 'worldgen', worldgen, timeout=args.timeout)
+    # Drawn (on the bundle with the stripped data, which the runner survives): in batch mode the
+    # original's worldgen never got past the launch (15 minutes at a flat 1.5 GB).
+    got = run_player(args, 'original', 'worldgen', worldgen, timeout=args.timeout, rendered=True)
     want = hs.expected_worlds()
     lines = got.get('lines', [])
     equal = sum(a == b for a, b in zip(sorted(lines), sorted(want)))
@@ -825,6 +827,11 @@ def problems(report):
     for name, st in prefs.get('storage', {}).items():
         if st.get('original') != st.get('ours'):
             found.append(f'prefs storage {name}: {st.get("original")} in the original, {st.get("ours")} in ours')
+    # Ours draws exact-worldgen's maps on arm64 (headless-smoke's worldgen stage), so the
+    # original drawing others is a difference.
+    w = report.get('worldgen')
+    if w and (w.get('failed') or w.get('equal') != w.get('worlds')):
+        found.append(f'worldgen: {w.get("equal")} of {w.get("worlds")} worlds as exact-worldgen\'s{" (" + w["failed"][:200] + ")" if w.get("failed") else ""}')
     for kind, shots in report.get('captures', {}).items():
         for name, got in shots.items():
             if 'failed' in got:
