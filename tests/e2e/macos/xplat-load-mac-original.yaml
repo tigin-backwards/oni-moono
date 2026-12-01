@@ -1,0 +1,17 @@
+# Cross-platform saves (docs/PLAN.md M12 item 3, docs/research/macos-metal.md §16): the save
+# Klei's Mac player made on the macOS runner (.github/workflows/macos-saves.yml: early-base played for 300
+# game seconds and saved), loaded by both Linux players. The colony's facts as the Mac player read
+# them before its save: the clock at 594.5602 s of cycle 0, 3 Duplicants, 35 buildings, the
+# colony "Orbit". Each Linux player saves it again at once as `resaved`, for a diff against the
+# input with the oni-save tools.
+from: xplat-mac-original
+steps:
+  - expect_state:
+      "GameClock.Instance.GetCycle()": [0, "== original"]
+      "GameClock.Instance.GetTime()": [">= 594.5602 - 0.1", "<= 594.5602 + 0.1", "== original"]
+      "Components.LiveMinionIdentities.Count": [3, "== original"]
+      "Components.BuildingCompletes.Count": [35, "== original"]
+      "SaveGame.Instance.BaseName": "== 'Orbit'"
+      "SaveLoader.Instance.GameInfo.colonyGuid.ToString()": "== original"
+      "SaveLoader.Instance.GameInfo.saveMinorVersion": [39, "== original"]
+  - save: resaved

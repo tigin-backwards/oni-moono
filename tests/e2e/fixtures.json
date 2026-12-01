@@ -290,6 +290,32 @@
       "size": 1569111,
       "tag": "saves/4a120d85f7da204f",
       "asset": "xplat-linux-ours.sav"
+    },
+    "xplat-mac-original.sav": {
+      "description": "early-base played for 300 game seconds and saved by Klei's Mac player (cycle 0, 3 Duplicants), for the Linux players' loads",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        "macos/xplat-load-mac-original"
+      ],
+      "sha256": "4dd18ad0db8605a6b6fabc293105f90d24514b5f3cc1f201ff31080281e19eee",
+      "size": 1362775,
+      "tag": "saves/4dd18ad0db8605a6",
+      "asset": "xplat-mac-original.sav"
+    },
+    "xplat-mac-ours.sav": {
+      "description": "early-base played for 300 game seconds and saved by our Mac player on Metal (cycle 0, 3 Duplicants), for the Linux players' loads",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        "macos/xplat-load-mac-ours"
+      ],
+      "sha256": "32702ef8927cb6a6ad89412f94fda7c955e64cf6240a839cea47d50b776fdb9e",
+      "size": 1570220,
+      "tag": "saves/32702ef8927cb6a6",
+      "asset": "xplat-mac-ours.sav"
     }
   }
 }
