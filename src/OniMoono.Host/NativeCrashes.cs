@@ -12,7 +12,8 @@ namespace OniMoono.Host
     /// ARCHITECTURE §7, "Native crashes". A crash in native code (the GPU driver, SimDLL, a mod's
     /// library) has no managed exception, so the log just stops. Our executable starts a watcher
     /// process before the runtime (Windows: OniMoono.exe, src/OniMoono.NativeHost/crash.c, a second
-    /// process; Linux: OniMoono, crash_linux.c, the parent of the game), which writes to Player.log,
+    /// process; Linux: OniMoono, crash_linux.c, the parent of the game; macOS: crash_mac.c, the
+    /// parent of the game it starts again), which writes to Player.log,
     /// once the game has ended without its own exit, the fault the game noted (code or signal,
     /// module+offset, thread, a native stack), the runtime's text and how the process ended, with
     /// a dump beside the log, and then shows the crash window (crash_dialog.cpp,
@@ -24,7 +25,8 @@ namespace OniMoono.Host
         static delegate* unmanaged<uint, void> exiting;
         static delegate* unmanaged<char*, int> test;
         static delegate* unmanaged<char*, char*, void> describe;
-        /// crash.c's hang_slot_t (Windows): episodes, state, frame, reserved, then the line (UTF-8).
+        /// crash.c's hang_slot_t (Windows; crash_mac.c's on macOS): episodes, state, frame,
+        /// reserved, then the line (UTF-8).
         static int* hangSlot;
         static int hangEpisodes;
 
@@ -40,8 +42,8 @@ namespace OniMoono.Host
         {
             var forced = Environment.GetEnvironmentVariable("ONI_CRASH_DUMPS");
             if (forced is "on" or "off" or "full") dumps = forced;
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-                return "native crashes: recorded on Windows and Linux only (macOS runs on the .NET SDK's apphost, without a crash watcher)";
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+                return "native crashes: recorded on Windows, Linux and macOS only";
             var exe = NativeLibrary.GetMainProgramHandle();
             if (!NativeLibrary.TryGetExport(exe, "moono_crash_install", out var installAt)
                 || !NativeLibrary.TryGetExport(exe, "moono_crash_exiting", out var exitingAt)
@@ -50,6 +52,7 @@ namespace OniMoono.Host
                 if (OperatingSystem.IsWindows()) return "native crashes: not recorded (this OniMoono.exe is the .NET SDK's apphost)";
                 return Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1"
                     ? $"native crashes: not recorded (this OniMoono is the .NET SDK's apphost); the runtime writes a dump (DOTNET_DbgEnableMiniDump; DOTNET_DbgMiniDumpName {Environment.GetEnvironmentVariable("DOTNET_DbgMiniDumpName") ?? "unset: /tmp"})"
+                    : OperatingSystem.IsMacOS() ? "native crashes: not recorded (this OniMoono is the .NET SDK's apphost)"
                     : "native crashes: not recorded (this OniMoono is the .NET SDK's apphost: setup.sh found no C compiler)";
             }
             install = (delegate* unmanaged<char*, uint, int, char*, int>)installAt;
@@ -73,14 +76,17 @@ namespace OniMoono.Host
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Exiting(Environment.ExitCode);
             if (Environment.GetEnvironmentVariable("ONI_MOONO_CRASH_WATCH") == "off") return "native crashes: not recorded (ONI_MOONO_CRASH_WATCH=off)";
             if (watching == 0) return "native crashes: not recorded (the watcher process did not start)";
-            // Linux: the runtime's createdump writes the dump, as the launcher set it up; bit 2,
-            // the user's own DOTNET_DbgEnableMiniDump settings.
+            // Linux: the runtime's createdump writes the dump, as the launcher set it up; macOS: the
+            // watcher runs createdump on the game; bit 2, the user's own DOTNET_DbgEnableMiniDump
+            // settings.
             var dumpPart = (watching & 2) != 0 ? ", with the dump DOTNET_DbgEnableMiniDump in the environment asks for"
                 : dumps switch
                 {
                     "full" => ", with a dump of the process's memory beside it (--crash-dumps full)",
                     "off" => OperatingSystem.IsWindows() ? " (no minidump: --crash-dumps off)" : " (no dump: --crash-dumps off; the runtime's crash report only)",
-                    _ => OperatingSystem.IsWindows() ? ", with a minidump beside it" : ", with a dump beside it (the runtime's createdump)",
+                    _ => OperatingSystem.IsWindows() ? ", with a minidump beside it"
+                        : OperatingSystem.IsMacOS() ? ", with a dump beside it (the runtime's createdump, run by the watcher)"
+                        : ", with a dump beside it (the runtime's createdump)",
                 };
             return "native crashes: recorded in this log by a watcher process" + dumpPart
                    + (dumps != "off" ? Wer(exe, testRun) : "")
@@ -236,9 +242,12 @@ namespace OniMoono.Host
         /// `failfast` is Environment.FailFast; `managed-null` is a null reference the runtime turns
         /// into a NullReferenceException that is caught, and the run goes on; `blocked` is the
         /// FileLoadException .NET throws when Windows' application control (Smart App Control)
-        /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux `main` and
+        /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux and macOS `main` and
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
-        /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's; `fastfail`, `gs`,
+        /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's and macOS's; on
+        /// macOS `fastfail` is a trap instruction (SIGTRAP), `heap` a double free libmalloc finds,
+        /// and `hang`, `hang-recover` and `hang-later` stop the main run loop as below, ended by
+        /// SIGKILL as Force Quit ends a game that does not answer; `fastfail`, `gs`,
         /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
         /// Windows' "Close the program"), `hang-recover` (a window that stops answering for
         /// 9 s and goes on) and `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) are Windows'.
@@ -305,10 +314,21 @@ namespace OniMoono.Host
             if (known == 0) EngineLog.Engine($"test native crash: {what} is not this system's");
         }
 
-        static uint CurrentThread() => OperatingSystem.IsWindows() ? GetCurrentThreadId() : (uint)gettid();
+        static uint CurrentThread()
+        {
+            if (OperatingSystem.IsWindows()) return GetCurrentThreadId();
+            if (!OperatingSystem.IsMacOS()) return (uint)gettid();
+            // As crash_mac.c and createdump name threads: pthread_threadid_np's.
+            ulong id = 0;
+            pthread_threadid_np(0, &id);
+            return (uint)id;
+        }
 
         [DllImport("libc")]
         static extern int gettid();
+
+        [DllImport("libc")]
+        static extern int pthread_threadid_np(nint thread, ulong* id);
 
         [DllImport("libc", EntryPoint = "strlen")]
         static extern nint Strlen(nint text);

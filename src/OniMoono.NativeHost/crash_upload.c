@@ -16,7 +16,7 @@
  * Windows: WinHTTP, loaded from System32 (a winhttp.dll beside the game, as mod loaders put
  * there, is never the one), with the system's proxy settings and TLS. Linux: libcurl.so.4 (or
  * Debian's libcurl-gnutls.so.4) by dlopen, so the player needs nothing new; without it there is no
- * upload and the window offers the zip as before. The zip is streamed from its file. */
+ * upload and the window offers the zip as before. macOS: the system's /usr/lib/libcurl.4.dylib. The zip is streamed from its file. */
 #ifdef _WIN32
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
@@ -582,8 +582,12 @@ static struct
 static int have_transport(void)
 {
     if (curl.dll) return 1;
+#ifdef __APPLE__
+    void *dll = dlopen("/usr/lib/libcurl.4.dylib", RTLD_NOW | RTLD_LOCAL);
+#else
     void *dll = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
     if (!dll) dll = dlopen("libcurl-gnutls.so.4", RTLD_NOW | RTLD_LOCAL);
+#endif
     if (!dll) return 0;
     *(void **)&curl.global_init = dlsym(dll, "curl_global_init");
     *(void **)&curl.init = dlsym(dll, "curl_easy_init");

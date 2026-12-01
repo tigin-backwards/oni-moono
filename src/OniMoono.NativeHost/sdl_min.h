@@ -97,6 +97,7 @@ typedef union
 #define MS_SDL_KMOD_SHIFT 0x3u
 #define MS_SDL_KMOD_CTRL 0xc0u
 #define MS_SDL_KMOD_ALT 0x300u
+#define MS_SDL_KMOD_GUI 0xc00u
 
 #define MS_SDL_BUTTON_LEFT 1
 #define MS_SDL_WINDOW_HIDDEN 0x8ull

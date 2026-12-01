@@ -11,19 +11,26 @@
 # (--crash-dialog-render, nothing shown), zip and issue link are checked offscreen; on Linux
 # also live under Xvfb, driven by key presses (XTest). The zip's upload (crash_upload.c) goes to a
 # stub on 127.0.0.1 only, never to onimaxxing: ONI_MOONO_CRASH_UPLOAD=off for every player here.
-#   scripts/check-native-crash.sh [linux|windows|both]
+# On macOS (the macos-native workflow) the Mac cases: the debug player with our executable
+# (scripts/build-native-host-mac.sh), the same crashes, fast fails and hangs, and the crash
+# window offscreen and live.
+#   scripts/check-native-crash.sh [linux|windows|both|mac] (mac, the default on macOS)
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-[ -n "${ONI_CONTAINED:-}" ] || exec "$root/scripts/contain.sh" "$0" "$@"
-which="${1:-both}"
+[ -n "${ONI_CONTAINED:-}" ] || [ "$(uname -s)" = Darwin ] || exec "$root/scripts/contain.sh" "$0" "$@"
+if [ "$(uname -s)" = Darwin ]; then which="${1:-mac}"; else which="${1:-both}"; fi
 ok=0; bad=0
 # No upload from any player or window here; the renders that post turn it on for the stub.
 export ONI_MOONO_CRASH_UPLOAD=off
 export WSLENV="${WSLENV:+$WSLENV:}ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_CRASH_UPLOAD_URL:ONI_MOONO_CRASH_UPLOAD_TIMEOUT"
 pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
+now_ms() { python3 -I -c 'import time; print(int(time.time() * 1000))'; }
+file_size() { wc -c < "$1" | tr -d ' '; }
+# within SECONDS CMD...: CMD, ended after SECONDS (coreutils' timeout, which macOS lacks).
+within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 expect() { # expect NAME FILE REGEX: a line of FILE matches
     if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi
 }
@@ -82,7 +89,7 @@ print('record and block' if at(u64(record + 24)) is not None else 'record withou
 PY
 }
 
-if [ "$which" != windows ]; then
+if [ "$which" = linux ] || [ "$which" = both ]; then
     player="$root/out/bin/OniMoono.Host/debug/OniMoono"
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
     export ONI_UPDATE_RELEASES_URL=none
@@ -314,7 +321,7 @@ PY
     $r "$w${sep}hd-big.png" --sample managed --dump none --zip "$w${sep}hd-big.zip" --log "${in}Player.log" --url "$w${sep}hd-big-url.txt" \
         --hang-dump "${in}big-hang-20261130-210000.dmp" --hang-dump "${in}big-hang-20261130-210100.dmp" --hang-dump "${in}big-hang-20261130-210200.dmp" || true
     out=$(python3 -I -c "import sys, zipfile; print(','.join(zipfile.ZipFile(sys.argv[1]).namelist()))" "$st/hd-big.zip" 2> /dev/null) || true
-    [ "$out" = "Player.log,big-hang-20261130-210200.dmp,big-hang-20261130-210100.dmp" ] && [ "$(stat -c %s "$st/hd-big.zip")" -le $((24 << 20)) ] \
+    [ "$out" = "Player.log,big-hang-20261130-210200.dmp,big-hang-20261130-210100.dmp" ] && [ "$(file_size "$st/hd-big.zip")" -le $((24 << 20)) ] \
         && pass "${platform:-windows} crash window: the zip for GitHub takes the hang dumps that fit" || fail "${platform:-windows} crash window: zip for GitHub: ${out:-none}"
 }
 # xvfb DISPLAY keys KEY... (X keysym names, text:WORDS) or xvfb DISPLAY shown FBDIR: XTest key
@@ -544,12 +551,12 @@ upload_cases() {
         expects=("$@")
         for a in "${args[@]}"; do [ "$a" = --upload ] || [ "$a" = --send ] && clicks=(); done
         rm -f "$dir/up-$tag.zip"
-        start=$(date +%s%N)
+        start=$(now_ms)
         out=$(ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
             $r "$w${sep}up-$tag.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$tag.zip" --log "$w${sep}up-in${sep}Player.log" \
             --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" "${clicks[@]}" --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") \
             || { fail "${platform:-windows} crash upload $tag: the render failed"; return; }
-        took=$(( ($(date +%s%N) - start) / 1000000 ))
+        took=$(( $(now_ms) - start ))
         png_check "upload $tag, dark" "$dir/up-$tag.png" 440 100C0A 191512 1D1A17
         verdict=$(upload_verdict "$c" "$dir/up-$tag.zip" "$dir/up-$tag-url.txt" "$took" "tag=$tag" "${expects[@]}")
         [ "${verdict%% *}" = ok ] && pass "${platform:-windows} crash upload $tag: $verdict" || fail "${platform:-windows} crash upload $tag: $verdict ($out)"
@@ -811,7 +818,9 @@ PY
 
 [ -n "${linux_launcher:-}" ] && linux_crash_window
 
-if [ "$which" != linux ]; then
+[ "$which" = mac ] && source "$root/scripts/check-native-crash-mac.sh"
+
+if [ "$which" = windows ] || [ "$which" = both ]; then
     host="$root/out/win/host/OniMoono.exe"
     if [ ! -f "$host" ] || ! command -v powershell.exe > /dev/null; then
         echo "windows skipped: no out/win/host/OniMoono.exe (scripts/build-windows.sh) or no Windows"

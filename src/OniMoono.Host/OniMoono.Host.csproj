@@ -109,6 +109,20 @@
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/linux/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/linux/OniMoono')" />
   </Target>
+  <!-- macOS (osx-arm64): the same for the Mac player, in the build's output and in a publish:
+       SDL 3 and SDL3_ttf for the crash window (crash_window_linux.c), and our executable
+       (scripts/build-native-host-mac.sh, clang on a Mac) over the apphost once it is in
+       out/native/mac. -->
+  <Target Name="MacNativeHost" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))">
+    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/osx-arm64/native/libSDL3.0.dylib;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/osx-arm64/native/libSDL3_ttf.0.dylib"
+          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ArtifactsPath)/native/mac/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/mac/OniMoono')" />
+  </Target>
+  <Target Name="MacNativeHostPublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">
+    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/osx-arm64/native/libSDL3.0.dylib;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/osx-arm64/native/libSDL3_ttf.0.dylib"
+          DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ArtifactsPath)/native/mac/OniMoono" DestinationFolder="$(PublishDir)" Condition="Exists('$(ArtifactsPath)/native/mac/OniMoono')" />
+  </Target>
   <Target Name="CopyUiPackages" AfterTargets="Build">
     <Copy SourceFiles="@(UiPackage);@(UiPackage->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)packages" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(GameTweaksAssembly);@(GameTweaksAssembly->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />

@@ -1,7 +1,8 @@
-/* OniMoono, the Linux player's executable (ARCHITECTURE §2, "The Linux executable").
+/* OniMoono, the Linux and the macOS player's executable (ARCHITECTURE §2, "The Linux executable",
+ * "The macOS executable").
  *
  * In place of the .NET SDK's apphost, as host.c is on Windows, for the native crash records
- * (crash_linux.c): a process that sees how the game ended and writes what a crash in native code
+ * (crash_linux.c; on macOS crash_mac.c): a process that sees how the game ended and writes what a crash in native code
  * leaves to Player.log, with a dump beside it, and then shows the crash window
  * (crash_window_linux.c). The apphost has no native code of ours to run before the runtime.
  *
@@ -12,12 +13,14 @@
  * player no longer starts itself again to apply it; and the versioned install's entry point
  * (docs/INSTALL-MODES.md), which picks the installed version before any runtime loads.
  *
- * A self-contained player (setup and releases) has libhostfxr.so beside this executable; a
- * framework-dependent one (dotnet build) finds the installed .NET where the apphost looks:
- * DOTNET_ROOT, /etc/dotnet/install_location, /usr/share/dotnet, /usr/lib/dotnet.
+ * A self-contained player (setup and releases) has libhostfxr.so (libhostfxr.dylib) beside this
+ * executable; a framework-dependent one (dotnet build) finds the installed .NET where the apphost
+ * looks: DOTNET_ROOT, /etc/dotnet/install_location, /usr/share/dotnet, /usr/lib/dotnet (macOS:
+ * /usr/local/share/dotnet).
  *
  * Built by build-linux.sh with gcc or clang (scripts/build-native-host-linux.sh: the Steam
- * Runtime's sniper SDK, glibc 2.31), C only, no libstdc++. */
+ * Runtime's sniper SDK, glibc 2.31), C only, no libstdc++; on macOS by build-mac.sh with clang
+ * (scripts/build-native-host-mac.sh). */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -25,14 +28,21 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <sched.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#define FXR_NAME "libhostfxr.dylib"
+#else
+#include <sched.h>
+#define FXR_NAME "libhostfxr.so"
+#endif
 #include "crash_linux.h"
 
 #define APP_DLL "OniMoono.dll"
@@ -78,12 +88,25 @@ static const char *run_home_of(int argc, char **argv)
 
 /* The game's folder of per-user files, as Program.ConfigureLinux makes it:
  * `--run-home DIR` → DIR/config, else $XDG_CONFIG_HOME, else ~/.config, then
- * /unity3d/Klei/Oxygen Not Included. 0 when unknown. */
+ * /unity3d/Klei/Oxygen Not Included. On macOS as ConfigureMac makes it (MacUserFolders): the
+ * run home or HOME, then Library/Application Support/unity.Klei.Oxygen Not Included when that
+ * folder is there, else Library/Application Support/Klei/Oxygen Not Included. 0 when unknown. */
 static int persistent_dir(int argc, char **argv, char *out, size_t most)
 {
     const char *run_home = run_home_of(argc, argv), *config = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     char full[PATH_MAX];
     int n;
+#ifdef __APPLE__
+    (void)config;
+    if (run_home) { if (!realpath(run_home, full)) snprintf(full, sizeof full, "%s", run_home); }
+    else if (home && home[0]) snprintf(full, sizeof full, "%s", home);
+    else return 0;
+    n = snprintf(out, most, "%s/Library/Application Support/unity.Klei.Oxygen Not Included", full);
+    struct stat legacy;
+    if (n > 0 && (size_t)n < most && stat(out, &legacy) == 0 && S_ISDIR(legacy.st_mode)) return 1;
+    n = snprintf(out, most, "%s/Library/Application Support/Klei/Oxygen Not Included", full);
+    return n > 0 && (size_t)n < most;
+#else
     if (run_home)
     {
         if (!realpath(run_home, full)) snprintf(full, sizeof full, "%s", run_home);
@@ -93,6 +116,26 @@ static int persistent_dir(int argc, char **argv, char *out, size_t most)
     else if (home && home[0]) n = snprintf(out, most, "%s/.config/unity3d/Klei/Oxygen Not Included", home);
     else return 0;
     return n > 0 && (size_t)n < most;
+#endif
+}
+
+/* The game's Player.log: in the folder of per-user files; on macOS Library/Logs/Klei/Oxygen Not
+ * Included under the run home or HOME, as Unity's Mac player keeps it. 0 when unknown. */
+static int player_log(int argc, char **argv, char *out, size_t most)
+{
+#ifdef __APPLE__
+    const char *run_home = run_home_of(argc, argv), *home = getenv("HOME");
+    char full[PATH_MAX];
+    if (run_home) { if (!realpath(run_home, full)) snprintf(full, sizeof full, "%s", run_home); }
+    else if (home && home[0]) snprintf(full, sizeof full, "%s", home);
+    else return 0;
+    int n = snprintf(out, most, "%s/Library/Logs/Klei/Oxygen Not Included/Player.log", full);
+    return n > 0 && (size_t)n < most;
+#else
+    if (!persistent_dir(argc, argv, out, most - 16)) return 0;
+    strcat(out, "/Player.log");
+    return 1;
+#endif
 }
 
 /* The failure, on standard error (a terminal, Steam's log, a script's redirection), and as a
@@ -120,11 +163,8 @@ static int fail(int status, const char *what, const char *detail)
     {
         if (messages && messages[0]) fd = open(messages, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
     }
-    else if (persistent_dir(fail_args_count, fail_args, log, PATH_MAX))
-    {
-        strcat(log, "/Player.log");
+    else if (player_log(fail_args_count, fail_args, log, sizeof log))
         fd = open(log, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
-    }
     if (fd >= 0)
     {
         if (write(fd, line, (size_t)n) < 0) { /* nothing more to do */ }
@@ -303,7 +343,7 @@ static int compare_versions(const char *a, const char *b)
     }
 }
 
-/* ROOT/host/fxr/<newest>/libhostfxr.so; 0 when none. */
+/* ROOT/host/fxr/<newest>/libhostfxr.so (.dylib); 0 when none. */
 static int fxr_in(const char *root, char *out, size_t most)
 {
     char path[PATH_MAX], best[128] = "";
@@ -313,12 +353,12 @@ static int fxr_in(const char *root, char *out, size_t most)
     for (struct dirent *e; (e = readdir(dir)) != NULL;)
     {
         if (e->d_name[0] < '0' || e->d_name[0] > '9' || strlen(e->d_name) >= sizeof best) continue;
-        snprintf(path, sizeof path, "%s/host/fxr/%s/libhostfxr.so", root, e->d_name);
+        snprintf(path, sizeof path, "%s/host/fxr/%s/" FXR_NAME, root, e->d_name);
         if (is_file(path) && (!best[0] || compare_versions(e->d_name, best) > 0)) strcpy(best, e->d_name);
     }
     closedir(dir);
     if (!best[0]) return 0;
-    return snprintf(out, most, "%s/host/fxr/%s/libhostfxr.so", root, best) < (int)most;
+    return snprintf(out, most, "%s/host/fxr/%s/" FXR_NAME, root, best) < (int)most;
 }
 
 /* The first line of an install_location file. */
@@ -337,17 +377,26 @@ static int read_location(const char *file, char *out, size_t most)
 /* An installed .NET's hostfxr, where the apphost looks for one. */
 static int installed_fxr(char *fxr, size_t most, char *root, size_t root_most)
 {
+#if defined(__APPLE__) && defined(__aarch64__)
+    const char *names[] = { "DOTNET_ROOT_ARM64", "DOTNET_ROOT" };
+    const char *files[] = { "/etc/dotnet/install_location_arm64", "/etc/dotnet/install_location" };
+#else
     const char *names[] = { "DOTNET_ROOT_X64", "DOTNET_ROOT" };
+    const char *files[] = { "/etc/dotnet/install_location_x64", "/etc/dotnet/install_location" };
+#endif
     for (int i = 0; i < 2; i++)
     {
         const char *v = getenv(names[i]);
         if (v && v[0] && fxr_in(v, fxr, most)) { snprintf(root, root_most, "%s", v); return 1; }
     }
     char location[PATH_MAX];
-    const char *files[] = { "/etc/dotnet/install_location_x64", "/etc/dotnet/install_location" };
     for (int i = 0; i < 2; i++)
         if (read_location(files[i], location, sizeof location) && fxr_in(location, fxr, most)) { snprintf(root, root_most, "%s", location); return 1; }
+#ifdef __APPLE__
+    const char *defaults[] = { "/usr/local/share/dotnet", "/opt/homebrew/share/dotnet", "/usr/local/share/dotnet/x64" };
+#else
     const char *defaults[] = { "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/lib64/dotnet" };
+#endif
     for (int i = 0; i < 3; i++)
         if (fxr_in(defaults[i], fxr, most)) { snprintf(root, root_most, "%s", defaults[i]); return 1; }
     return 0;
@@ -359,8 +408,10 @@ int main(int argc, char **argv)
     fail_args = argv;
     if (argc >= 2 && strcmp(argv[1], "--crash-window") == 0) return crash_window_main(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "--crash-dialog-render") == 0) return crash_dialog_render(argc, argv);
+#ifndef __APPLE__
     /* ONI_AFFINITY=HEXMASK (tests of small machines): the logical processors this process may
-       run on, set before the runtime starts so that it counts only those. */
+       run on, set before the runtime starts so that it counts only those (Linux only: macOS
+       has no affinity masks). */
     const char *affinity = getenv("ONI_AFFINITY");
     if (affinity && affinity[0])
     {
@@ -370,10 +421,17 @@ int main(int argc, char **argv)
         for (int i = 0; i < 64; i++) if (mask & (1ull << i)) CPU_SET(i, &set);
         if (mask) sched_setaffinity(0, sizeof set, &set);
     }
+#endif
     static char exe[PATH_MAX], dir[PATH_MAX], app[PATH_MAX + 32], fxr[PATH_MAX], dotnet_root[PATH_MAX];
+#ifdef __APPLE__
+    char given[PATH_MAX];
+    uint32_t given_size = sizeof given;
+    if (_NSGetExecutablePath(given, &given_size) != 0 || !realpath(given, exe)) return fail(errno ? errno : 1, "the executable's own path is unknown", NULL);
+#else
     ssize_t length = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (length <= 0) return fail(errno, "the executable's own path is unknown", NULL);
     exe[length] = 0;
+#endif
     strcpy(dir, exe);
     char *slash = strrchr(dir, '/');
     if (slash == NULL) return fail(1, "the executable's own path is unknown", exe);
@@ -394,12 +452,12 @@ int main(int argc, char **argv)
 
     /* hostfxr: the app's own (self-contained), else the installed .NET's. */
     const char *root = NULL;
-    snprintf(fxr, sizeof fxr, "%s/libhostfxr.so", dir);
+    snprintf(fxr, sizeof fxr, "%s/" FXR_NAME, dir);
     if (is_file(fxr)) root = dir;
     else if (installed_fxr(fxr, sizeof fxr, dotnet_root, sizeof dotnet_root)) root = dotnet_root;
-    else return fail(1, "no .NET runtime was found (libhostfxr.so is neither beside OniMoono nor in an installed .NET 10; set DOTNET_ROOT)", NULL);
+    else return fail(1, "no .NET runtime was found (" FXR_NAME " is neither beside OniMoono nor in an installed .NET 10; set DOTNET_ROOT)", NULL);
     void *lib = dlopen(fxr, RTLD_NOW | RTLD_LOCAL);
-    if (lib == NULL) return fail(1, "libhostfxr.so could not be loaded", dlerror());
+    if (lib == NULL) return fail(1, FXR_NAME " could not be loaded", dlerror());
     hostfxr_set_error_writer_fn set_error_writer = (hostfxr_set_error_writer_fn)dlsym(lib, "hostfxr_set_error_writer");
     hostfxr_initialize_for_dotnet_command_line_fn initialize =
         (hostfxr_initialize_for_dotnet_command_line_fn)dlsym(lib, "hostfxr_initialize_for_dotnet_command_line");
@@ -407,7 +465,7 @@ int main(int argc, char **argv)
     hostfxr_close_fn close_context = (hostfxr_close_fn)dlsym(lib, "hostfxr_close");
     hostfxr_set_runtime_property_value_fn set_property = (hostfxr_set_runtime_property_value_fn)dlsym(lib, "hostfxr_set_runtime_property_value");
     if (!set_error_writer || !initialize || !run_app || !close_context || !set_property)
-        return fail(1, "libhostfxr.so is too old (no hostfxr_initialize_for_dotnet_command_line)", fxr);
+        return fail(1, FXR_NAME " is too old (no hostfxr_initialize_for_dotnet_command_line)", fxr);
 
     /* The app's command line: the dll, then this process's arguments, unchanged. */
     const char **args = calloc((size_t)(argc > 0 ? argc : 1) + 1, sizeof *args);

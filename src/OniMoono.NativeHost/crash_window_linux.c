@@ -1,4 +1,9 @@
-/* The crash window of the Linux player (ARCHITECTURE §7, "Native crashes", "The crash window").
+/* The crash window of the Linux and the macOS player (ARCHITECTURE §7, "Native crashes", "The
+ * crash window").
+ *
+ * On macOS the same window through SDL's Cocoa backend (crash_mac.c starts it as on Linux): the
+ * system's fonts for the languages Gabarito lacks from fixed paths, the issue and the zip through
+ * `open`, Command as the shortcut key. #ifdef __APPLE__ marks what differs.
  *
  * The watcher (crash_linux.c) starts itself again in place as `OniMoono --crash-window FD` once
  * it has written the record, with the report in FD: a fresh image, with no game libraries and
@@ -34,6 +39,15 @@
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <sys/sysctl.h>
+#define SDL_FILE "libSDL3.0.dylib"
+#define TTF_FILE "libSDL3_ttf.0.dylib"
+#else
+#define SDL_FILE "libSDL3.so.0"
+#define TTF_FILE "libSDL3_ttf.so.0"
+#endif
 #include "crash_linux.h"
 #include "crash_window.h"
 #include "sdl_min.h"
@@ -54,20 +68,26 @@ MS_TTF_FUNCTIONS(DECLARE)
 
 static char exe_dir[PATH_MAX];
 
-/* libSDL3.so.0 and libSDL3_ttf.so.0 from beside the executable, SDL first, so SDL3_ttf's
- * dependency on it resolves to the one loaded. 0, with the reason on stderr, when either is
- * missing. */
+/* libSDL3.so.0 and libSDL3_ttf.so.0 (macOS: libSDL3.0.dylib, libSDL3_ttf.0.dylib) from beside the
+ * executable, SDL first, so SDL3_ttf's dependency on it resolves to the one loaded. 0, with the
+ * reason on stderr, when either is missing. */
 static int load_sdl(void)
 {
     char path[PATH_MAX + 32];
+#ifdef __APPLE__
+    char given[PATH_MAX];
+    uint32_t given_size = sizeof given;
+    if (_NSGetExecutablePath(given, &given_size) != 0 || !realpath(given, exe_dir)) return 0;
+#else
     ssize_t n = readlink("/proc/self/exe", exe_dir, sizeof exe_dir - 1);
     if (n <= 0) return 0;
     exe_dir[n] = 0;
+#endif
     char *slash = strrchr(exe_dir, '/');
     if (slash) *slash = 0;
-    snprintf(path, sizeof path, "%s/libSDL3.so.0", exe_dir);
+    snprintf(path, sizeof path, "%s/" SDL_FILE, exe_dir);
     void *sdl = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
-    snprintf(path, sizeof path, "%s/libSDL3_ttf.so.0", exe_dir);
+    snprintf(path, sizeof path, "%s/" TTF_FILE, exe_dir);
     void *ttf = sdl ? dlopen(path, RTLD_NOW | RTLD_LOCAL) : NULL;
     if (!sdl || !ttf)
     {
@@ -134,6 +154,39 @@ enum { FALLBACK_CJK, FALLBACK_CYRILLIC, FALLBACK_SYMBOLS, FALLBACK_COUNT };
 static char fallback_path[FALLBACK_COUNT][PATH_MAX];
 static MS_Font *fallbacks[CW_F_COUNT][FALLBACK_COUNT];
 
+/* Whether the font file at `path` has both characters. */
+static int font_has(const char *path, uint32_t a, uint32_t b)
+{
+    MS_Font *probe = TTF_OpenFont(path, 12);
+    int ok = probe && TTF_FontHasGlyph(probe, a) && TTF_FontHasGlyph(probe, b);
+    if (probe) TTF_CloseFont(probe);
+    return ok;
+}
+
+#ifdef __APPLE__
+/* macOS: the first of the system's fonts for `pattern` (fontconfig's pattern, as on Linux) that
+ * has both characters (a collection's first face: Hiragino Sans GB W3, Apple SD Gothic Neo
+ * Regular, Hiragino Sans W3). */
+static int find_font(const char *pattern_text, uint32_t a, uint32_t b, char *out, size_t most)
+{
+    static const char *const symbols[] = { "/System/Library/Fonts/Apple Symbols.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                                           "/System/Library/Fonts/Menlo.ttc", NULL };
+    static const char *const cyrillic[] = { "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
+                                            "/System/Library/Fonts/SFNS.ttf", NULL };
+    static const char *const chinese[] = { "/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+                                           "/System/Library/Fonts/STHeiti Light.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", NULL };
+    static const char *const korean[] = { "/System/Library/Fonts/AppleSDGothicNeo.ttc", "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+                                          "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", NULL };
+    static const char *const japanese[] = { "/System/Library/Fonts/\xe3\x83\x92\xe3\x83\xa9\xe3\x82\xae\xe3\x83\x8e\xe8\xa7\x92\xe3\x82\xb4\xe3\x82\xb7\xe3\x83\x83\xe3\x82\xaf W3.ttc",
+                                            "/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", NULL };
+    const char *const *paths = strstr(pattern_text, "charset") ? symbols : strstr(pattern_text, "lang=ru") ? cyrillic
+                             : strstr(pattern_text, "lang=ko") ? korean : strstr(pattern_text, "lang=ja") ? japanese : chinese;
+    for (int i = 0; paths[i]; i++)
+        if (access(paths[i], R_OK) == 0 && font_has(paths[i], a, b)) { snprintf(out, most, "%s", paths[i]); return 1; }
+    out[0] = 0;
+    return 0;
+}
+#else
 /* fontconfig's best font for `pattern` (the library loaded here only) into `out`, when it has
  * both characters; 0 otherwise. */
 static int find_font(const char *pattern_text, uint32_t a, uint32_t b, char *out, size_t most)
@@ -164,15 +217,11 @@ static int find_font(const char *pattern_text, uint32_t a, uint32_t b, char *out
     if (ok) snprintf(out, most, "%s", file);
     destroy(font);
     /* Only a font that has them: fontconfig answers with its best, which may have neither. */
-    if (ok)
-    {
-        MS_Font *probe = TTF_OpenFont(out, 12);
-        ok = probe && TTF_FontHasGlyph(probe, a) && TTF_FontHasGlyph(probe, b);
-        if (probe) TTF_CloseFont(probe);
-    }
+    if (ok) ok = font_has(out, a, b);
     if (!ok) out[0] = 0;
     return ok;
 }
+#endif
 
 /* Whether the window's language has a font for its text. */
 static int find_fallbacks(void)
@@ -951,9 +1000,17 @@ static const cw_canvas canvas = {
 /* ---- this machine ---------------------------------------------------------------------------- */
 
 /* The distribution and the kernel: PRETTY_NAME from os-release (the host's, inside Steam's
- * container), uname's release. */
+ * container), uname's release. macOS: its version and the CPU's architecture. */
 static void os_line(char *out, size_t most)
 {
+#ifdef __APPLE__
+    char version[64] = "";
+    size_t size = sizeof version;
+    if (sysctlbyname("kern.osproductversion", version, &size, NULL, 0) != 0) version[0] = 0;
+    struct utsname m;
+    snprintf(out, most, "macOS %s (%s)", version[0] ? version : "?", uname(&m) == 0 ? m.machine : "?");
+    return;
+#endif
     char name[96] = "Linux";
     const char *files[] = { "/run/host/os-release", "/etc/os-release", "/usr/lib/os-release" };
     for (int i = 0; i < 3; i++)
@@ -1414,6 +1471,10 @@ static void open_url(const char *url)
     static char steam[9000];
     if (gaming) { snprintf(steam, sizeof steam, "steam://openurl/%s", url); url = steam; }
     if (recorded("url", url)) return;
+#ifdef __APPLE__
+    char *opener[] = { (char *)"/usr/bin/open", (char *)url, NULL };
+    if (start_program(opener)) return;
+#endif
     char *runtime[] = { (char *)"steam-runtime-urlopen", (char *)url, NULL };
     char *xdg[] = { (char *)"xdg-open", (char *)url, NULL };
     if (on_path("steam-runtime-urlopen") && start_program(runtime)) return;
@@ -1426,6 +1487,12 @@ static void open_url(const char *url)
 static void show_in_folder(const char *path)
 {
     if (recorded("folder", path)) return;
+#ifdef __APPLE__
+    /* The zip selected in a Finder window. */
+    char *reveal[] = { (char *)"/usr/bin/open", (char *)"-R", (char *)path, NULL };
+    start_program(reveal);
+    return;
+#endif
     static char uri[PATH_MAX * 3 + 16], items[PATH_MAX * 3 + 32], folder[PATH_MAX];
     size_t n = (size_t)snprintf(uri, sizeof uri, "file://");
     for (const unsigned char *c = (const unsigned char *)path; *c && n + 4 < sizeof uri; c++)
@@ -1456,6 +1523,12 @@ static int downloads(char *out, size_t most)
 {
     const char *home = getenv("HOME"), *config = getenv("XDG_CONFIG_HOME");
     if (!home) return 0;
+#ifdef __APPLE__
+    config = NULL;
+    snprintf(out, most, "%s/Downloads", home);
+    struct stat d;
+    return stat(out, &d) == 0 && S_ISDIR(d.st_mode) && access(out, W_OK) == 0;
+#endif
     char dirs[PATH_MAX];
     if (config && config[0]) snprintf(dirs, sizeof dirs, "%s/user-dirs.dirs", config);
     else snprintf(dirs, sizeof dirs, "%s/.config/user-dirs.dirs", home);
@@ -1621,7 +1694,11 @@ static int previous_char(const char *s, int at)
 
 static void key(const MS_KeyboardEvent *k)
 {
+#ifdef __APPLE__
+    int ctrl = (k->mod & (MS_SDL_KMOD_CTRL | MS_SDL_KMOD_GUI)) != 0, shift = (k->mod & MS_SDL_KMOD_SHIFT) != 0;   /* Command, as Control */
+#else
     int ctrl = (k->mod & MS_SDL_KMOD_CTRL) != 0, shift = (k->mod & MS_SDL_KMOD_SHIFT) != 0;
+#endif
     uint32_t code = k->key;
     if (code == MS_SDLK_TAB) { keyboard_used = 1; move_focus(shift ? -1 : 1); return; }
     if (code == MS_SDLK_ESCAPE) { closing = 1; return; }
@@ -1783,6 +1860,15 @@ static int system_dark(void)
  * with yellow or blue, Windows' high-contrast palettes. */
 static int system_contrast(void)
 {
+#ifdef __APPLE__
+    /* Accessibility > Display > Increase contrast */
+    FILE *p = popen("/usr/bin/defaults read com.apple.universalaccess increaseContrast 2>/dev/null", "r");
+    if (!p) return 0;
+    char answer[16] = "";
+    if (!fgets(answer, sizeof answer, p)) answer[0] = 0;
+    pclose(p);
+    return answer[0] == '1';
+#endif
     const char *theme = getenv("GTK_THEME");
     if (theme && strstr(theme, "HighContrast")) return 1;
     if (!on_path("gsettings")) return 0;
@@ -1799,6 +1885,9 @@ static float text_scale(void)
 {
     const char *forced = getenv("ONI_MOONO_CRASH_TEXT_SIZE");
     if (forced) { float v = (float)atof(forced); return v < 1 ? 1 : v > 2.25f ? 2.25f : v; }
+#ifdef __APPLE__
+    return 1;   /* macOS has no system-wide text size for apps like this one */
+#endif
     if (!on_path("gsettings")) return 1;
     FILE *p = popen("gsettings get org.gnome.desktop.interface text-scaling-factor 2>/dev/null", "r");
     if (!p) return 1;
@@ -1849,7 +1938,11 @@ int crash_window_main(int argc, char **argv)
     /* No GPU: SDL's window surface in memory (X11's XShm), not its texture framebuffer. On
      * Wayland through XWayland when there is one; Wayland itself has no software surface, so
      * there Mesa's software OpenGL presents it. */
+#ifdef __APPLE__
+    /* Cocoa has no window surface of its own: SDL copies ours through its renderer (Metal). */
+#else
     SDL_SetHint(MS_SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+#endif
     if (getenv("DISPLAY") && getenv("DISPLAY")[0]) SDL_SetHint(MS_SDL_HINT_VIDEO_DRIVER, "x11");
     else if (getenv("WAYLAND_DISPLAY"))
     {

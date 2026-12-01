@@ -1,0 +1,18 @@
+#!/bin/sh
+# Builds OniMoono, the macOS player's executable (host_linux.c, crash_mac.c, crash_common.c,
+# crash_report.c, crash_window.c, crash_upload.c, crash_window_linux.c, fonts_mac.c), with clang,
+# in the current folder, which holds the sources, the crash window's fonts (fonts/*.ttf, copied
+# flat), its picture (crash-moo.png) and Moo.ico (scripts/build-native-host-mac.sh stages them).
+# arm64, macOS 15 (BRUTAL's minimum); C only. Ad-hoc signed, as the linker signs arm64 code.
+#   build-mac.sh
+# CC: the C compiler (clang). ARCH: arm64 (default) or x86_64. SDL_CHECK=1: sdl_min.h checked
+# against SDL's own headers too (SDL_INCLUDE: their folder).
+# SC2086: $cc and $flags are word lists on purpose.
+# shellcheck disable=SC2086
+set -eu
+cc="${CC:-clang}"
+arch="${ARCH:-arm64}"
+flags="-std=gnu11 -O2 -g0 -arch $arch -mmacosx-version-min=15.0 -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-format-truncation -Wno-deprecated-declarations"
+if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -I"${SDL_INCLUDE:?}" -fsyntax-only sdl_min_check.c; fi
+$cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_window.c crash_upload.c crash_window_linux.c fonts_mac.c \
+    -Wl,-exported_symbols_list,exports_mac.list -framework CoreFoundation -lm

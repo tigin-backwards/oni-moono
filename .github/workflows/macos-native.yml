@@ -1,0 +1,104 @@
+# The macOS player's own executable and crash watcher (docs/PLAN.md M11, docs/ARCHITECTURE.md §7
+# "On macOS"), on macos-latest (Apple Silicon): src/OniMoono.NativeHost built with clang
+# (scripts/build-native-host-mac.sh) over the debug player's apphost, then the Mac cases of
+# scripts/check-native-crash.sh with the stripped Mac bundle: native crashes on the main thread,
+# a managed thread and a native one, stack overflows, aborts, libmalloc's double free, a trap (a
+# fast fail), FailFast, _exit and SIGKILL, each with its record and createdump's Mach-O core;
+# hangs (the main run loop not taking events) with their dumps; the crash window drawn offscreen
+# (--crash-dialog-render: renders, zip, issue link, the upload against a local stub) and shown
+# live. The setup is macos.yml's; the game data is fetched with the refs-reader app's short-lived
+# token, never cached or uploaded. A run without the app's key (a fork's) skips the job's checks.
+name: macOS native host
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  native:
+    name: Native host and crash watcher (osx-arm64)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the native host checks are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+      # The debug player (framework-dependent, as check.sh's Linux cases run it), then our
+      # executable over its apphost, with SDL 3 and SDL3_ttf beside it for the crash window.
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player and its native host
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet build src/OniMoono.Host -c Debug -v q -nologo -clp:ErrorsOnly
+          scripts/build-native-host-mac.sh out/native/mac/OniMoono
+          cp out/native/mac/OniMoono out/bin/OniMoono.Host/debug/OniMoono
+          ls out/bin/OniMoono.Host/debug/libSDL3*.dylib
+      - if: steps.key.outputs.have == 'true'
+        name: Native crashes, hangs and the crash window
+        env:
+          ONI_GAME_DIR: ${{ runner.temp }}/oni-mac
+          DOTNET_ROOT: ${{ runner.temp }}/dotnet
+          MAC_CRASH_VERBOSE: "1"
+          MAC_CRASH_KEEP: ${{ runner.temp }}/renders
+        run: scripts/check-native-crash.sh mac
+      # The crash window's renders (drawn from sample facts, no game content), for a look.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-window-mac
+          path: ${{ runner.temp }}/renders/*.png
+          if-no-files-found: ignore
+          retention-days: 7
