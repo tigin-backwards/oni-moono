@@ -23,8 +23,10 @@ on:
 
 permissions: {}
 
+# A newer push cancels an older push's run; a run started by hand is canceled by nothing (it
+# has a group of its own).
 concurrency:
-  group: macos-package-${{ github.ref }}
+  group: macos-package-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: true
 
 env:
