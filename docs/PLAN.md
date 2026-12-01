@@ -341,7 +341,13 @@ install.
 `oni-moono-refs` (`ci/game-content.json`, `macos`); `.github/workflows/macos.yml` builds the
 osx-arm64 host, runs the unit tests, checks the bundle's natives on the runner, and compiles all
 1,067 Metal programs (and the bundles' 12) and builds their 577 pipelines with no failures
-(`tools/MetalCheck`; research note §7). Next: phase 1, the platform port.
+(`tools/MetalCheck`; research note §7). Phase 1, the platform port, done the same day (research
+note §4.4): Mac paths, PlayerPrefs in the user defaults, `SystemInfo` from sysctl, Steam's Mac
+places, and D69 (MonoMod's own spans, which broke the first Harmony patch on macOS arm64). The
+workflow's headless player goes from the main menu through worldgen to a new colony and loads
+the early-base fixture with no exceptions ([46560696040](https://github.com/tigin-backwards/oni-moono/actions/runs/46560696040)),
+and worldgen drew all 8 of exact-worldgen's maps to the bit on arm64. Next: phase 2, the Metal
+device.
 
 Findings (`docs/research/macos-metal.md`, build 764961): the macOS build is universal (x86_64 and
 arm64), Klei's SimDLL included, and the host's native check finds every entry point it needs in

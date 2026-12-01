@@ -246,6 +246,35 @@ osx publishes already build it).
   first decides whether the Steam overlay appears in Moono.
 - `SteamAppId=457140` in the environment works as on Linux (`StandaloneLaunch`).
 
+### 4.4 Phase 1: what the port does (2026-11-30)
+
+The host runs on macOS through the SDK's apphost (no native host, so no crash watcher: the log
+says "native crashes: recorded on Windows and Linux only"). What changed for it, each to verify
+against the original on a Mac:
+
+| Area | macOS behavior |
+|---|---|
+| `Application.platform`, `SystemInfo` | `OSXPlayer`, `MacOSX`; `processorType` from `machdep.cpu.brand_string`, `deviceModel` from `hw.model`, `systemMemorySize` from `hw.memsize`; `operatingSystem` "Mac OS X 15.7.2" |
+| Paths | `dataPath` the bundle's `Contents`; `persistentDataPath` `~/Library/Application Support/Klei/Oxygen Not Included`, or `unity.Klei.Oxygen Not Included` there when that folder exists (Unity's "oldest folder with data" rule; players' reports put the Mac saves there). The game's saves, mods and settings live in it (`Util.RootFolder` is `persistentDataPath` off Windows). Caches `~/Library/Caches/<bundle id>`, log `~/Library/Logs/Klei/Oxygen Not Included/Player.log` |
+| PlayerPrefs | the user defaults of `unity.Klei.Oxygen Not Included` through CFPreferences (integers, reals, strings); a run home's in an XML plist under it |
+| Natives | `Contents/PlugIns/<name>.bundle/Contents/MacOS/<CFBundleExecutable>`, then `lib<name>.dylib` and `<name>.dylib` (unchanged from the groundwork) |
+| Runtime | `MonoStackOverflow`'s small-stack limit from `pthread_get_stackaddr_np`/`pthread_get_stacksize_np`; `GcMode` already relaunches the apphost for low-memory |
+| Harmony | D69: the game's 0Harmony is MonoMod's .NET Framework build, whose own `ReadOnlySpan` refuses a span over `dyld_image_info` (its test counts pointer fields as references); MonoMod makes one on macOS arm64 to find CoreCLR's JIT, so the first patch threw. Rewritten at load. The probe (§5) used the NuGet build, with .NET's spans, and never met it |
+| Fonts | `~/Library/Fonts`, `/Library/Fonts`, `/System/Library/Fonts` |
+| Launch | Steam in `~/Library/Application Support/Steam` (libraries, `registry.vdf`), a library's game folder holding `OxygenNotIncluded.app`; Steam started with `open -g -a Steam`, links opened with `open`; messages and the install chooser through `osascript` |
+| Tests | the Steam double as an arm64 dylib (`tools/SteamStub/build.sh` with clang); `scripts/headless-smoke.py` |
+
+**The headless run on macos-latest**
+([46560696040](https://github.com/tigin-backwards/oni-moono/actions/runs/46560696040)): the
+osx-arm64 player on the stripped bundle, with Klei's arm64 SimDLL and FMOD, the host's Harmony
+patches and the Steam double, went from the main menu through New Game, Standard, Classic and
+the coordinate `V-SNDST-C-12345-0-0-0` to the Duplicant selection (worldgen and the new colony's
+load in 15 s), then loaded the early-base fixture and quit through `devQuitAfterLoadingSave` with
+exit code 0; no exception or error in either log. **Worldgen parity on arm64**: all 8 worlds'
+polygon, cell, mass and temperature hashes equal exact-worldgen's, which are the x86-64
+original's (§3.2, D25). Whether the Mac original on arm64 Mono draws the same maps is still to
+measure on a Mac. The first run before the port stopped at the host's first Harmony patch (D69).
+
 ## 5. The probe (approved, committed bc934fb7d)
 
 `tools/MacProbe` (one C# file, no bindings package: `objc_msgSend` function pointers, as a

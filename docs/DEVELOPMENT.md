@@ -451,6 +451,21 @@ refs release, `game/BUILD-mac-SHA16` (the bundle archive's hash).
   the runner's device and each pass's pipelines built. `MetalCheck plan PACK` shows the same
   work on any OS. `scripts/fetch-game-content.py shaders OUT` fetches it.
 
+A third job runs the player headless on the stripped bundle (`scripts/headless-smoke.py`, which
+also runs on Linux): the osx-arm64 player, E2eDriver built against the bundle's own assemblies,
+and the DLC-owning Steam double built for macOS (`tools/SteamStub/build.sh --dlc`, an arm64
+dylib from clang). It goes from the main menu through New Game, a coordinate typed in and
+worldgen to the Duplicant selection, then resumes the early-base fixture with the game's
+`devQuitAfterLoadingSave`, and fails on an exception or error signature outside the build's
+budget. It prints whether worldgen drew exact-worldgen's maps, but never fails on it. By hand:
+
+```sh
+scripts/headless-smoke.py --player PLAYER --game GAME --steam "$(tools/SteamStub/build.sh --dlc)" \
+    --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out out/smoke
+```
+
+GAME must be a copy of the install: the load stage writes `settings.yml` into it.
+
 To refresh them, strip the `.app` into a folder named `BUILD-mac`, archive that folder as above
 (no `--transform`), pack the shaders, and upload both with one `SHA256SUMS` as release
 `game/BUILD-mac-SHA16`.

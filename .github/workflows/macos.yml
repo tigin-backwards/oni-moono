@@ -156,8 +156,6 @@ jobs:
     name: Headless player (worldgen and a colony load)
     runs-on: macos-latest
     timeout-minutes: 60
-    # Until the M10 phase 1 port makes it pass (docs/PLAN.md M10).
-    continue-on-error: true
     permissions:
       contents: read
     steps:
