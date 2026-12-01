@@ -2,12 +2,13 @@
 """Compares two devices' device scenes (the host's --device-scenes, src/OniMoono.Host/DeviceScenes.cs):
 the reference device's pictures (OpenGL on Linux) against another's (Metal on macOS).
 
-    device-scenes-compare.py REFERENCE_DIR NEW_DIR [--level N] [--fraction F]
+    device-scenes-compare.py REFERENCE_DIR NEW_DIR [--level N] [--fraction F] [--rgb]
 
 Every PNG of REFERENCE_DIR must be in NEW_DIR with the same size; a pixel differs when a channel
 (RGBA) differs by more than --level (default 4: blending and filtering round differently across
 GPUs), and a scene fails when more than --fraction of its pixels differ (default 0.01: the edges of
-diagonal triangles rasterize alike under both APIs' top-left rule, a few may not). Prints a line
+diagonal triangles rasterize alike under both APIs' top-left rule, a few may not). --rgb leaves
+alpha out (screen captures of two players, whose back buffers' alpha nothing shows). Prints a line
 per scene and exits 1 on any failure. The standard library only (the PNGs are the engine's own
 EncodeToPNG output: 8-bit RGBA or RGB, not interlaced)."""
 
@@ -69,12 +70,14 @@ def main():
     parser.add_argument('new')
     parser.add_argument('--level', type=int, default=4)
     parser.add_argument('--fraction', type=float, default=0.01)
+    parser.add_argument('--rgb', action='store_true', help='compare the color channels only')
     args = parser.parse_args()
     names = sorted(n for n in os.listdir(args.reference) if n.endswith('.png'))
     if not names:
         print(f'device-scenes-compare: no pictures in {args.reference}')
         return 1
     failed = 0
+    channels = 3 if args.rgb else 4
     for name in names:
         other = os.path.join(args.new, name)
         if not os.path.exists(other):
@@ -91,7 +94,7 @@ def main():
         for y in range(h):
             ra, rb = a[y], b[y]
             for x in range(w):
-                d = max(abs(ra[x * 4 + c] - rb[x * 4 + c]) for c in range(4))
+                d = max(abs(ra[x * 4 + c] - rb[x * 4 + c]) for c in range(channels))
                 largest = max(largest, d)
                 if d > args.level:
                     differing += 1

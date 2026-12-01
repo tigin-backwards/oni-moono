@@ -1,0 +1,134 @@
+# Klei's own Mac player on macos-latest, against ours (docs/PLAN.md M11, docs/research/macos-metal.md
+# §11): the Mac build's bundle with its Unity player, Mono and every texture (ci/game-content.json's
+# macos `player` entry, tools/GameStrip strip-player), with the offline Steam double in place of
+# Steam's library and the bundle signed again ad hoc, driven through E2eDriver as the Linux e2e
+# runs drive the original (scripts/mac-original.py). Two jobs, each with its own runner:
+# - facts: which persistent-data folder each player takes, PlayerPrefs written by each and read by
+#   the other with the property list's storage types, and SystemInfo's values in both players;
+# - pictures: the original's worldgen of exact-worldgen's coordinate against the spec's hashes, and
+#   the main menu and two colonies captured by both players on Metal, ours compared with the
+#   original's at the e2e `shot` level within the dogfood tolerance (macos.yml keeps the OpenGL
+#   reference as the second check).
+# The game data is fetched with the refs-reader app's short-lived token, never cached; the
+# artifacts hold the report (the runner's values) and the captures, never logs or saves. A run
+# without the app's key (a fork's) skips the jobs.
+name: macOS original player
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  original:
+    name: Original player (${{ matrix.part }})
+    runs-on: macos-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: facts
+            stages: --stage paths --stage prefs --stage systeminfo
+          - part: pictures
+            stages: --stage worldgen --stage captures
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the original player is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the original player's bundle and the fixtures
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base 2minnow
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # A fresh profile has the game's data collection on until its privacy file is written: the
+      # run without a profile must not reach Klei's servers.
+      - if: steps.key.outputs.have == 'true'
+        name: The Steam double in the bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+      - if: steps.key.outputs.have == 'true'
+        name: Both players, ${{ matrix.part }}
+        run: |
+          python3 -I scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
+            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav ${{ matrix.stages }}
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
+        name: Our Metal captures against the original's
+        run: |
+          mkdir -p "$RUNNER_TEMP/compare/original" "$RUNNER_TEMP/compare/ours"
+          cp "$RUNNER_TEMP/original/original/"*.png "$RUNNER_TEMP/compare/original/"
+          cp "$RUNNER_TEMP/original/ours/"*.png "$RUNNER_TEMP/compare/ours/"
+          python3 -I scripts/device-scenes-compare.py "$RUNNER_TEMP/compare/original" "$RUNNER_TEMP/compare/ours" --level 40 --fraction 0.06 --rgb
+      # The report (the runner's values: paths, prefs types, SystemInfo, world hashes) and the
+      # captures; no log or save.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: original-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/original/report.json
+            ${{ runner.temp }}/original/original/*.png
+            ${{ runner.temp }}/original/ours/*.png
+            ${{ runner.temp }}/original/prefs/*.plist
+          if-no-files-found: ignore
+          retention-days: 14

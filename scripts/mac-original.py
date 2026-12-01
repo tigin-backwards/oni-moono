@@ -1,0 +1,676 @@
+#!/usr/bin/env python3
+"""Klei's own Mac player on a macOS runner, against ours (docs/research/macos-metal.md §11): the
+original Unity player of the Mac build (scripts/fetch-game-content.py player: the bundle with its
+Unity player, Mono and every texture) and our osx-arm64 player, each driven through E2eDriver.
+
+  mac-original.py prepare --app APP --steam LIB
+      puts the offline Steam double (tools/SteamStub/build.sh --dlc) in place of the bundle's
+      libsteam_api.dylib and signs the bundle again, ad hoc (the copy no longer matches Klei's
+      signature, and the hardened runtime's library validation would refuse the double)
+  mac-original.py run --app APP --steam LIB --driver DIR --player OURS --out DIR
+                      [--save SAVE] [--late-save SAVE] [--stage NAME ...]
+
+Stages (all by default, in this order):
+- paths: which persistent-data folder each player takes in a home with neither, either or both of
+  ~/Library/Application Support/Klei/Oxygen Not Included and …/unity.Klei.Oxygen Not Included,
+  and where the original writes its log and caches (Application.persistentDataPath,
+  temporaryCachePath, consoleLogPath as each player reports them);
+- prefs: PlayerPrefs of each type written by the original (ints, floats, strings, non-ASCII
+  among them), read back by ours, and the reverse; each time the property list's storage types
+  as the user defaults daemon wrote them (the binary plist's markers: integer size, 4- or 8-byte
+  real, ASCII or UTF-16 string, data);
+- systeminfo: SystemInfo's values (tests/e2e/d3d11-systeminfo.yaml's expressions, the CPU, OS
+  and machine ones, Application's) read by each player in the main menu;
+- worldgen: the original from the main menu through worldgen of exact-worldgen's coordinate, its
+  worlds' hashes against the spec's (headless-smoke.py's worldgen stage, the original's player);
+- captures: the main menu and the colonies (SAVE, LATE-SAVE) by each player on Metal, the game's
+  clocks at a fixed 1/60 s a frame in both (Time.captureFramerate in the original,
+  ONI_FIXED_FRAME_SECONDS in ours), as menu.png, colony.png, late.png under OUT/original and
+  OUT/ours.
+
+The players use the runner's own home (Unity's Mac player takes its folders from the user's
+home, not from $HOME), so the script refuses to run outside CI (GITHUB_ACTIONS) unless given
+--scratch-mac: it deletes the game's folders and user defaults there. The findings go to
+OUT/report.json, the runner's own values, which hold no game content; the captures, logs and
+saves stay in OUT. Not part of the product."""
+
+import argparse
+import importlib.util
+import json
+import os
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), os.path.join(ROOT, 'scripts', name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+hs = load('headless-smoke')
+
+HOME = os.path.expanduser('~')
+SUPPORT = os.path.join(HOME, 'Library', 'Application Support')
+NEW = os.path.join(SUPPORT, 'Klei', 'Oxygen Not Included')
+LEGACY = os.path.join(SUPPORT, 'unity.Klei.Oxygen Not Included')
+DOMAIN = 'unity.Klei.Oxygen Not Included'
+PLIST = os.path.join(HOME, 'Library', 'Preferences', DOMAIN + '.plist')
+CACHES = os.path.join(HOME, 'Library', 'Caches', DOMAIN)
+LOGS = os.path.join(HOME, 'Library', 'Logs', 'Klei', 'Oxygen Not Included')
+FOLDERS = {'new': NEW, 'legacy': LEGACY}
+WIDTH, HEIGHT = 960, 540
+WINDOW = f'ints:\n  ResolutionWidth: {WIDTH}\n  ResolutionHeight: {HEIGHT}\n  FullScreen: 0\n'
+MENU_FRAMES, COLONY_FRAMES = 120, 60
+
+# The PlayerPrefs each player writes for the other (prefs): name, kind, value.
+PREFS = [
+    ('Int', 'Int', 42),
+    ('IntNegative', 'Int', -7),
+    ('IntMax', 'Int', 2147483647),
+    ('Float', 'Float', 0.1),
+    ('FloatWhole', 'Float', 1.5),
+    ('FloatLarge', 'Float', 123456.789),
+    ('String', 'String', 'plain text'),
+    ('StringEmpty', 'String', ''),
+    ('StringLatin', 'String', 'Grüße, déjà vu'),
+    ('StringWide', 'String', '氧气不足 – 🚀'),
+]
+
+# SystemInfo and Application values beyond the d3d11-systeminfo spec's graphics ones.
+EXTRA_VALUES = [
+    'UnityEngine.SystemInfo.operatingSystem',
+    'UnityEngine.SystemInfo.operatingSystemFamily',
+    'UnityEngine.SystemInfo.processorType',
+    'UnityEngine.SystemInfo.processorCount',
+    'UnityEngine.SystemInfo.processorFrequency',
+    'UnityEngine.SystemInfo.systemMemorySize',
+    'UnityEngine.SystemInfo.deviceModel',
+    'UnityEngine.SystemInfo.deviceType',
+    'UnityEngine.SystemInfo.graphicsDeviceType',
+    'UnityEngine.SystemInfo.graphicsUVStartsAtTop',
+    'UnityEngine.SystemInfo.usesReversedZBuffer',
+    'UnityEngine.SystemInfo.supportsComputeShaders',
+    'UnityEngine.SystemInfo.supportsSparseTextures',
+    'UnityEngine.SystemInfo.supportsMotionVectors',
+    'UnityEngine.SystemInfo.maxCubemapSize',
+    'UnityEngine.SystemInfo.supportsMultisampledTextures',
+    'UnityEngine.SystemInfo.supportedRandomWriteTargetCount',
+    'UnityEngine.Application.platform',
+    'UnityEngine.Application.unityVersion',
+    'UnityEngine.Application.identifier',
+    'UnityEngine.Application.companyName',
+    'UnityEngine.Application.productName',
+    'UnityEngine.Application.systemLanguage',
+    'UnityEngine.Application.isEditor',
+    'UnityEngine.Screen.dpi',
+    'UnityEngine.Screen.width',
+    'UnityEngine.Screen.height',
+    'UnityEngine.Screen.currentResolution',
+    'UnityEngine.QualitySettings.activeColorSpace',
+    'UnityEngine.QualitySettings.vSyncCount',
+]
+
+# Paths each player reports (paths stage), with the home folder written as ~.
+PATH_VALUES = [
+    'UnityEngine.Application.persistentDataPath',
+    'UnityEngine.Application.temporaryCachePath',
+    'UnityEngine.Application.consoleLogPath',
+    'UnityEngine.Application.dataPath',
+    'UnityEngine.Application.streamingAssetsPath',
+    'Util.RootFolder()',
+]
+
+# Klei's hosts a test run must not reach (a fresh profile has data collection on until the
+# privacy file says otherwise): the stage without a profile runs with them blocked in /etc/hosts
+# by the workflow.
+KLEI_HOSTS = [
+    'oni.metrics.klei.com',
+    'games-feedback.klei.com',
+    'motd.klei.com',
+    'accounts.klei.com',
+    'login.kleientertainment.com',
+    'items.kleientertainment.com',
+]
+
+
+class Failure(Exception):
+    pass
+
+
+def bundle_executable(app):
+    with open(os.path.join(app, 'Contents', 'Info.plist'), 'rb') as f:
+        return os.path.join(app, 'Contents', 'MacOS', plistlib.load(f)['CFBundleExecutable'])
+
+
+def prepare(app, steam):
+    """The Steam double in place of the bundle's library, then the bundle signed ad hoc."""
+    bundle = os.path.join(app, 'Contents', 'PlugIns', 'steam_api.bundle', 'Contents')
+    with open(os.path.join(bundle, 'Info.plist'), 'rb') as f:
+        name = plistlib.load(f)['CFBundleExecutable']
+    target = os.path.join(bundle, 'MacOS', name)
+    shutil.copy(steam, target)
+    subprocess.run(['xattr', '-cr', app], check=True)
+    subprocess.run(['codesign', '--force', '--deep', '--sign', '-', app], check=True, capture_output=True)
+    subprocess.run(['codesign', '--verify', '--deep', app], check=True)
+    print(f'prepare: the Steam double in place of {os.path.relpath(target, app)}, the bundle signed ad hoc')
+
+
+def tilde(value):
+    if isinstance(value, str):
+        return value.replace(HOME, '~')
+    return value
+
+
+# ---------------------------------------------------------------- the user's folders
+
+
+def reset():
+    """No game folder, user defaults, caches or default log: a fresh Mac account's state."""
+    for path in (NEW, LEGACY, CACHES, LOGS):
+        shutil.rmtree(path, ignore_errors=True)
+    for parent in (os.path.join(SUPPORT, 'Klei'), os.path.join(HOME, 'Library', 'Logs', 'Klei')):
+        if os.path.isdir(parent) and not os.listdir(parent):
+            os.rmdir(parent)
+    subprocess.run(['defaults', 'delete', DOMAIN], capture_output=True)
+
+
+def profile(root, prefs, driver=None):
+    """The game's profile at ROOT, as headless-smoke.py's prepare makes it (no data collection,
+    PREFS as kplayerprefs.yaml with the volume at 0, E2eDriver enabled)."""
+    agreements = os.path.join(root, 'Agreements', 'OxygenNotIncluded')
+    os.makedirs(agreements, exist_ok=True)
+    with open(os.path.join(agreements, 'kprivacyprefs.yaml'), 'w') as f:
+        f.write('disableDataCollection: true\n')
+    with open(os.path.join(root, 'kplayerprefs.yaml'), 'w') as f:
+        f.write(prefs + 'floats:\n  Volume_Master: 0\n')
+    if driver:
+        dest = os.path.join(root, 'mods', 'Local', 'E2eDriver')
+        os.makedirs(dest, exist_ok=True)
+        shutil.copy(os.path.join(driver, 'E2eDriver.dll'), dest)
+        for name in ('mod.yaml', 'mod_info.yaml'):
+            shutil.copy(os.path.join(ROOT, 'tools', 'E2eDriver', name), dest)
+        entry = {
+            'label': {'distribution_platform': 0, 'id': 'E2eDriver', 'title': 'E2eDriver', 'version': hs.DRIVER_VERSION},
+            'status': 1,
+            'enabled': True,
+            'enabledForDlc': ['', 'EXPANSION1_ID'],
+            'crash_count': 0,
+            'reinstall_path': None,
+            'staticID': 'E2eDriver',
+        }
+        with open(os.path.join(root, 'mods', 'mods.json'), 'w') as f:
+            json.dump({'version': 1, 'mod_load_in_progress': False, 'mods': [entry]}, f)
+
+
+def folders_present():
+    """What of the game's user folders exists, home-relative."""
+    found = {}
+    for name, path in (('new', NEW), ('legacy', LEGACY), ('caches', CACHES), ('logs', LOGS)):
+        if os.path.isdir(path):
+            found[name] = sorted(os.listdir(path))
+    found['preferences'] = os.path.exists(PLIST)
+    return found
+
+
+# ---------------------------------------------------------------- the players
+
+
+class Player:
+    """One run of either player, on the runner's home, with E2eDriver's port."""
+
+    def __init__(self, args, kind, stage, driver_port=True, logfile=True, extra_env=None):
+        self.kind, self.stage = kind, stage
+        out = os.path.join(args.out, kind)
+        os.makedirs(out, exist_ok=True)
+        self.log = os.path.join(out, stage + '.log')
+        size = ['-screen-width', str(WIDTH), '-screen-height', str(HEIGHT), '-screen-fullscreen', '0']
+        env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
+        if kind == 'original':
+            command = [bundle_executable(args.app), *size]
+            if logfile:
+                command += ['-logFile', self.log]
+        else:
+            command = [
+                args.player, '--game', args.app, '--renderer', 'metal', '--native-override', 'steam_api=' + args.steam,
+                '--splash', 'none', '--log-paths', 'full', '--no-tweaks-menu', '--no-focus', *size,
+            ]  # fmt: skip
+            if logfile:
+                command += ['--log', self.log]
+            env.update(ONI_HOST_NO_DIALOG='1', ONI_MOONO_CRASH_DIALOG='off', ONI_UPDATE_RELEASES_URL='none')
+        env.update(extra_env or {})
+        self.start = time.monotonic()
+        with open(os.path.join(out, stage + '.stdout.txt'), 'w') as f:
+            self.process = subprocess.Popen(command, stdout=f, stderr=subprocess.STDOUT, env=env)
+
+    def seconds(self):
+        return time.monotonic() - self.start
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(30)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        return self.process.returncode
+
+
+def connect(player, timeout):
+    return hs.Driver(player, time.monotonic() + timeout)
+
+
+def main_menu(driver):
+    """Past the intro video of a first start, to the main menu's buttons."""
+    if driver.find(path='**/VideoScreen/CloseButton'):
+        driver.click(driver.wait('**/VideoScreen/CloseButton', 'stable'))
+        driver.wait('**/VideoScreen', 'gone', 600)
+    driver.wait('**/MainMenuButtons', 'stable', 6000)
+
+
+def value(driver, expr):
+    try:
+        return driver.request('state.get', expr=expr, depth=1)['value']
+    except hs.StageFailure as e:
+        return {'error': str(e).split(': ', 1)[-1][:200]}
+
+
+def run_player(args, kind, stage, body, timeout=None, **more):
+    """Starts KIND, connects to its driver, runs BODY(driver, player); the result, or the failure's text."""
+    player = Player(args, kind, stage, **more)
+    try:
+        driver = connect(player, timeout or args.timeout)
+        try:
+            return body(driver, player)
+        finally:
+            driver.close()
+    except (hs.StageFailure, Failure, OSError, ValueError, KeyError) as e:
+        return {'failed': f'{type(e).__name__}: {e}'}
+    finally:
+        code = player.stop()
+        print(f'  {kind} {stage}: exit code {code} after {player.seconds():.0f} s')
+
+
+# ---------------------------------------------------------------- stages
+
+
+def stage_paths(args, report):
+    """Which folder each player takes, by what exists before it starts."""
+    result = {}
+    for kind in ('original', 'ours'):
+        result[kind] = runs = {}
+        # 1. A fresh home: no driver (it would make the folder), so what the player made, and
+        # where the original put its log without -logFile.
+        reset()
+        player = Player(args, kind, 'paths-fresh', logfile=False)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline and player.process.poll() is None and not (os.path.isdir(NEW) or os.path.isdir(LEGACY)):
+            time.sleep(2)
+        time.sleep(20)  # the menu's own files (mods, kplayerprefs) after the folder
+        code = player.stop()
+        runs['fresh'] = {'made': folders_present(), 'exit': code}
+        print(f'  {kind} paths fresh: {json.dumps(runs["fresh"]["made"])}')
+        if os.path.isdir(LOGS):
+            shutil.copytree(LOGS, os.path.join(args.out, kind, 'paths-fresh-logs'), dirs_exist_ok=True)
+        # 2. Either folder alone, then both, each with the driver: the folder it reports.
+        for case, present in (('legacy', ['legacy']), ('new', ['new']), ('both', ['new', 'legacy'])):
+            reset()
+            for name in present:
+                profile(FOLDERS[name], 'strings: {}\nints: {}\n', args.driver)
+            got = run_player(args, kind, f'paths-{case}', lambda d, p: {e: tilde(value(d, e)) for e in PATH_VALUES}, timeout=240)
+            got['folders_after'] = folders_present()
+            runs[case] = got
+            print(f'  {kind} paths {case}: persistentDataPath {got.get("UnityEngine.Application.persistentDataPath", got.get("failed"))}')
+    report['paths'] = result
+    # The folder a fresh home gets, where the later stages put the profile.
+    made = result['original']['fresh']['made']
+    report['profile'] = 'legacy' if 'legacy' in made else 'new'
+
+
+def profile_root(report):
+    return FOLDERS[report.get('profile', 'legacy')]
+
+
+def bplist_types(path):
+    """The storage type of each top-level value of a binary property list, by its object marker:
+    int8/16/32/64, real32/real64, ascii/utf16 string, data, bool."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    if not data.startswith(b'bplist00'):
+        return {'format': 'not a binary plist (' + data[:8].decode('latin-1') + ')'}
+    offset_size, ref_size, count, top, table = struct.unpack('>6xBBQQQ', data[-32:])
+
+    def offset(i):
+        at = table + i * offset_size
+        return int.from_bytes(data[at : at + offset_size], 'big')
+
+    def length(at, low):
+        if low != 0xF:
+            return low, at + 1
+        marker = data[at + 1]
+        n = 1 << (marker & 0xF)
+        return int.from_bytes(data[at + 2 : at + 2 + n], 'big'), at + 2 + n
+
+    def describe(i):
+        at = offset(i)
+        marker = data[at]
+        high, low = marker >> 4, marker & 0xF
+        if marker in (0x08, 0x09):
+            return 'bool'
+        if high == 0x1:
+            return f'int{8 << low}'
+        if high == 0x2:
+            return 'real32' if low == 2 else 'real64'
+        if high == 0x4:
+            return 'data'
+        if high == 0x5:
+            return 'ascii string'
+        if high == 0x6:
+            return 'utf16 string'
+        return f'marker {marker:#x}'
+
+    def text(i):
+        at = offset(i)
+        marker = data[at]
+        n, start = length(at, marker & 0xF)
+        if marker >> 4 == 0x5:
+            return data[start : start + n].decode('ascii')
+        return data[start : start + 2 * n].decode('utf-16-be')
+
+    at = offset(top)
+    if data[at] >> 4 != 0xD:
+        return {'format': 'top object is not a dictionary'}
+    n, start = length(at, data[at] & 0xF)
+    refs = [int.from_bytes(data[start + k * ref_size : start + (k + 1) * ref_size], 'big') for k in range(2 * n)]
+    return {text(refs[k]): describe(refs[n + k]) for k in range(n)}
+
+
+def defaults_snapshot(label, out):
+    """The domain's values as the defaults daemon has them (XML), and the file's storage types
+    once the daemon has written it (it writes binary property lists)."""
+    exported = subprocess.run(['defaults', 'export', DOMAIN, '-'], capture_output=True)
+    values = {}
+    if exported.returncode == 0:
+        with open(os.path.join(out, f'defaults-{label}.plist'), 'wb') as f:
+            f.write(exported.stdout)
+        values = {k: v for k, v in plistlib.loads(exported.stdout).items() if k.startswith('MoonoProbe')}
+    # The daemon writes the file lazily: a read through it, then a short wait.
+    for _ in range(20):
+        if os.path.exists(PLIST):
+            break
+        time.sleep(0.5)
+    types = {}
+    if os.path.exists(PLIST):
+        shutil.copy(PLIST, os.path.join(out, f'preferences-{label}.plist'))
+        types = {k: v for k, v in bplist_types(PLIST).items() if k.startswith('MoonoProbe') or k == 'format'}
+    return {'values': {k: (v.hex() if isinstance(v, bytes) else v) for k, v in values.items()}, 'types': types}
+
+
+def write_prefs(driver, prefix):
+    for name, kind, v in PREFS:
+        driver.request('setup.call', type='UnityEngine.PlayerPrefs', method='Set' + kind, args=[prefix + name, v])
+    driver.request('setup.call', type='UnityEngine.PlayerPrefs', method='Save', args=[])
+
+
+def read_prefs(driver, prefix):
+    got = {}
+    for name, kind, _ in PREFS:
+        got[prefix + name] = driver.request('setup.call', type='UnityEngine.PlayerPrefs', method='Get' + kind, args=[prefix + name])['value']
+    return got
+
+
+def expected(prefix):
+    return {prefix + name: v for name, _, v in PREFS}
+
+
+def compare_prefs(got, prefix):
+    """Keys whose value read back differs from what was written (floats as floats)."""
+    bad = {}
+    for name, kind, want in PREFS:
+        have = got.get(prefix + name)
+        if kind == 'Float' and isinstance(have, (int, float)):
+            ok = struct.pack('<f', have) == struct.pack('<f', want)
+        else:
+            ok = have == want
+        if not ok:
+            bad[prefix + name] = {'wrote': want, 'read': have}
+    return bad
+
+
+def stage_prefs(args, report):
+    out = os.path.join(args.out, 'prefs')
+    os.makedirs(out, exist_ok=True)
+    reset()
+    profile(profile_root(report), 'strings: {}\nints: {}\n', args.driver)
+    result = {}
+
+    def original_writes(driver, player):
+        main_menu(driver)
+        write_prefs(driver, 'MoonoProbe.Original.')
+        return {'read_back': read_prefs(driver, 'MoonoProbe.Original.')}
+
+    result['original_writes'] = run_player(args, 'original', 'prefs-write', original_writes)
+    time.sleep(2)
+    result['after_original'] = defaults_snapshot('original', out)
+
+    def ours_reads(driver, player):
+        main_menu(driver)
+        got = read_prefs(driver, 'MoonoProbe.Original.')
+        write_prefs(driver, 'MoonoProbe.Ours.')
+        return {'read': got, 'read_back': read_prefs(driver, 'MoonoProbe.Ours.')}
+
+    result['ours_reads_and_writes'] = run_player(args, 'ours', 'prefs', ours_reads)
+    time.sleep(2)
+    result['after_ours'] = defaults_snapshot('ours', out)
+
+    def original_reads(driver, player):
+        main_menu(driver)
+        return {'read': read_prefs(driver, 'MoonoProbe.Ours.')}
+
+    result['original_reads'] = run_player(args, 'original', 'prefs-read', original_reads)
+    checks = {
+        'original reads its own': compare_prefs(result['original_writes'].get('read_back', {}), 'MoonoProbe.Original.'),
+        'ours reads the original\'s': compare_prefs(result['ours_reads_and_writes'].get('read', {}), 'MoonoProbe.Original.'),
+        'ours reads its own': compare_prefs(result['ours_reads_and_writes'].get('read_back', {}), 'MoonoProbe.Ours.'),
+        'the original reads ours': compare_prefs(result['original_reads'].get('read', {}), 'MoonoProbe.Ours.'),
+    }
+    # Storage: each key's type as the original wrote it against ours for the same value.
+    a, b = result['after_original']['types'], result['after_ours']['types']
+    storage = {}
+    for name, _, _ in PREFS:
+        mine, theirs = b.get('MoonoProbe.Ours.' + name), a.get('MoonoProbe.Original.' + name)
+        storage[name] = {'original': theirs, 'ours': mine}
+    result['storage'] = storage
+    result['checks'] = checks
+    report['prefs'] = result
+    for what, bad in checks.items():
+        print(f'  prefs: {what}: {"all " + str(len(PREFS)) if not bad else json.dumps(bad, ensure_ascii=False)}')
+    for name, s in storage.items():
+        print(f'  prefs storage {name}: original {s["original"]}, ours {s["ours"]}{"" if s["original"] == s["ours"] else "  DIFFERS"}')
+
+
+def systeminfo_expressions():
+    text = open(os.path.join(ROOT, 'tests', 'e2e', 'd3d11-systeminfo.yaml'), encoding='utf-8').read()
+    found = [m.group(1).replace('\\"', '"') for m in re.finditer(r'^\s+"((?:[^"\\]|\\.)*)": "== original"\s*$', text, re.M)]
+    return list(dict.fromkeys(found + EXTRA_VALUES))
+
+
+def stage_systeminfo(args, report):
+    exprs = systeminfo_expressions()
+    result = {}
+    for kind in ('original', 'ours'):
+        reset()
+        profile(profile_root(report), 'strings: {}\n' + WINDOW, args.driver)
+
+        def read(driver, player):
+            main_menu(driver)
+            return {e: value(driver, e) for e in exprs}
+
+        result[kind] = run_player(args, kind, 'systeminfo', read)
+    differs = {e: {'original': result['original'].get(e), 'ours': result['ours'].get(e)} for e in exprs if result['original'].get(e) != result['ours'].get(e)}
+    report['systeminfo'] = {'values': result, 'differs': differs}
+    print(f'  systeminfo: {len(exprs) - len(differs)} of {len(exprs)} values equal')
+    for e, d in differs.items():
+        print(f'    {e}: original {json.dumps(d["original"])[:160]}, ours {json.dumps(d["ours"])[:160]}')
+
+
+def stage_worldgen(args, report):
+    reset()
+    profile(profile_root(report), 'strings: {}\nints: {}\n', args.driver)
+
+    def worldgen(driver, player):
+        main_menu(driver)
+        new_game = driver.find(text='NEW GAME', under='**/MainMenuButtons')
+        if not new_game:
+            raise Failure('no NEW GAME button')
+        driver.click(new_game[0])
+        driver.click(driver.wait('**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame', 'stable'))
+        driver.click(driver.wait('**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/ClassicStyleGame', 'stable'))
+        driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable')
+        driver.click(driver.wait('**/CoordinateContainer/SeedInput', 'stable'))
+        driver.request('input.text', text=hs.SEED)
+        driver.request('input.submit')
+        driver.wait('**/CoordinateContainer/SeedInput/Text Area/Text', 'text', 600, value='~' + hs.SEED)
+        driver.click(driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable'))
+        started = player.seconds()
+        driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable', 60000)
+        lines = (driver.request('state.get', expr='type:E2eDriver.Worldgen::Lines')['value'] or '').splitlines()
+        return {'seconds': round(player.seconds() - started), 'lines': lines}
+
+    got = run_player(args, 'original', 'worldgen', worldgen, timeout=args.timeout)
+    want = hs.expected_worlds()
+    lines = got.get('lines', [])
+    equal = sum(a == b for a, b in zip(sorted(lines), sorted(want)))
+    report['worldgen'] = {
+        'seed': hs.SEED,
+        'equal': equal,
+        'worlds': len(want),
+        'captured': len(lines),
+        'differs': sorted(set(lines) - set(want)),
+        **{k: v for k, v in got.items() if k != 'lines'},
+    }
+    print(
+        f'  worldgen: {equal} of {len(want)} worlds of the original equal exact-worldgen\'s ({len(lines)} captured){" " + got["failed"] if "failed" in got else ""}'
+    )
+    for line in sorted(set(lines) - set(want)):
+        print(f'    {line}')
+
+
+def capture(driver, name, out):
+    result = driver.request('screen.capture', name=name)
+    shutil.copy(result['path'], os.path.join(out, name + '.png'))
+    return f'{result["w"]}x{result["h"]}'
+
+
+def fixed_clock(driver, kind):
+    """The original's clocks at 1/60 s a frame (ours has ONI_FIXED_FRAME_SECONDS)."""
+    if kind == 'original':
+        driver.request('setup.set', target='type:UnityEngine.Time', member='captureFramerate', value=60)
+
+
+def stage_captures(args, report):
+    result = {}
+    for kind in ('original', 'ours'):
+        out = os.path.join(args.out, kind)
+        env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668'} if kind == 'ours' else {}
+        result[kind] = shots = {}
+        reset()
+        profile(profile_root(report), 'strings: {}\n' + WINDOW, args.driver)
+
+        def menu(driver, player, kind=kind, out=out):
+            fixed_clock(driver, kind)
+            main_menu(driver)
+            driver.frames(MENU_FRAMES)
+            return {'size': capture(driver, 'menu', out)}
+
+        shots['menu'] = run_player(args, kind, 'menu', menu, extra_env=env)
+        for name, save in (('colony', args.save), ('late', args.late_save)):
+            if not save:
+                continue
+            reset()
+            root = profile_root(report)
+            base = os.path.splitext(os.path.basename(save))[0]
+            folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, base)
+            target = os.path.join(folder, base + '.sav')
+            profile(root, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, args.driver)
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy(save, target)
+
+            def colony(driver, player, name=name, kind=kind, out=out):
+                fixed_clock(driver, kind)
+                deadline = time.monotonic() + args.timeout
+                while True:
+                    state = driver.request('ping')
+                    if state.get('world') and state.get('paused') is not None:
+                        break
+                    if time.monotonic() > deadline:
+                        raise Failure('the colony did not load in time')
+                    time.sleep(1)
+                driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
+                driver.frames(COLONY_FRAMES)
+                return {'size': capture(driver, name, out)}
+
+            shots[name] = run_player(args, kind, name, colony, extra_env=env)
+        for name, got in shots.items():
+            print(f'  {kind} {name}: {got.get("size") or got.get("failed")}')
+    report['captures'] = result
+
+
+STAGES = {'paths': stage_paths, 'prefs': stage_prefs, 'systeminfo': stage_systeminfo, 'worldgen': stage_worldgen, 'captures': stage_captures}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    sub = parser.add_subparsers(dest='command', required=True)
+    p = sub.add_parser('prepare')
+    p.add_argument('--app', required=True)
+    p.add_argument('--steam', required=True)
+    r = sub.add_parser('run')
+    r.add_argument('--app', required=True, help='the original player\'s OxygenNotIncluded.app')
+    r.add_argument('--steam', required=True, help='the DLC-owning Steam double (tools/SteamStub/build.sh --dlc)')
+    r.add_argument('--driver', required=True, help='the folder of the E2eDriver.dll build')
+    r.add_argument('--player', required=True, help="our osx-arm64 player's executable")
+    r.add_argument('--save')
+    r.add_argument('--late-save')
+    r.add_argument('--out', required=True)
+    r.add_argument('--stage', action='append', choices=list(STAGES))
+    r.add_argument('--timeout', type=int, default=900, help='seconds a player run may take')
+    r.add_argument('--scratch-mac', action='store_true', help='allow a run outside CI (it deletes the game\'s folders in this home)')
+    args = parser.parse_args()
+    if sys.platform != 'darwin':
+        sys.exit('mac-original: macOS only')
+    if args.command == 'prepare':
+        prepare(os.path.abspath(args.app), os.path.abspath(args.steam))
+        return
+    if os.environ.get('GITHUB_ACTIONS') != 'true' and not args.scratch_mac:
+        sys.exit("mac-original: this deletes the game's folders and user defaults in this home; outside CI, pass --scratch-mac")
+    for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out'):
+        if getattr(args, name):
+            setattr(args, name, os.path.abspath(getattr(args, name)))
+    os.makedirs(args.out, exist_ok=True)
+    report_path = os.path.join(args.out, 'report.json')
+    report = {}
+    if os.path.exists(report_path):
+        with open(report_path, encoding='utf-8') as f:
+            report = json.load(f)
+    for name in args.stage or list(STAGES):
+        print(f'== {name}')
+        try:
+            STAGES[name](args, report)
+        finally:
+            with open(report_path, 'w', encoding='utf-8') as f:
+                json.dump(report, f, indent=1, ensure_ascii=False)
+    reset()
+
+
+if __name__ == '__main__':
+    main()
