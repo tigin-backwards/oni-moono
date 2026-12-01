@@ -332,8 +332,16 @@ class RealInput:
         raise NeedsRealInput(f'an X keycode ({keycode})')
 
     def type_text(self, text):
+        """Each character with its US key; one no US key types (Chinese, say) as a key event
+        carrying it (CGEventKeyboardSetUnicodeString), as an input method hands text over."""
         self.focus()
-        self.keys.type_text(text)
+        mi = macos_input()
+        for ch in text:
+            if ch == ' ' or ch in mi.SHIFTED or ch.lower() in mi.VK:
+                self.keys.type_text(ch)
+            else:
+                self.keys.call('text', ch)
+                self.frames(1)
 
     def drag(self, start, end, button='left', mods=(), steps=8, hold=0, via=()):
         self.focus()
