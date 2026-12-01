@@ -86,5 +86,57 @@ namespace OniMoono.Tests
             Assert.True(native.Layout.Layout.TableLength <= 2 * Math.Max(ids, types.Count) + 2,
                 $"{native.Layout.Layout.TableLength} entries for {types.Count} query types");
         }
+
+        class G1 : MonoBehaviour { }
+        class G2 : MonoBehaviour, IMarked { }
+        class G3<T> : MonoBehaviour { }
+        class G4 : G3<int>, IComparable { public int CompareTo(object o) => 0; }
+
+        /// Stress (oni-moono-crashes#4): many threads asking many query types of shared layouts at
+        /// once, with compacting collections between, must give what IsAssignableFrom gives.
+        [Fact]
+        public void ConcurrentQueriesUnderCompactingCollectionsMatchTheSlowPath()
+        {
+            var kinds = new[] { typeof(First), typeof(Second), typeof(SecondChild), typeof(G1), typeof(G2), typeof(G3<int>), typeof(G3<string>), typeof(G4) };
+            var queries = new List<Type> { typeof(IMarked), typeof(IComparable), typeof(G3<int>), typeof(G3<string>), typeof(G3<>), typeof(object), typeof(IDisposable), typeof(int[]), typeof(Component), typeof(Behaviour) };
+            foreach (var t in kinds) queries.Add(t);
+            var rng = new System.Random(4);
+            var objects = new List<GameObject>();
+            for (int i = 0; i < 64; i++)
+            {
+                var go = new GameObject("s" + i);
+                int n = 1 + rng.Next(12);
+                for (int k = 0; k < n; k++) go.AddComponent(kinds[rng.Next(kinds.Length)]);
+                objects.Add(go);
+            }
+            var expected = new Dictionary<(GameObject, Type), Component>();
+            foreach (var go in objects)
+                foreach (var q in queries)
+                {
+                    Component first = null;
+                    foreach (var c in go.GetComponents<Component>()) if (q.IsInstanceOfType(c)) { first = c; break; }
+                    expected[(go, q)] = first;
+                }
+            int wrong = 0;
+            var threads = new System.Threading.Thread[8];
+            for (int t = 0; t < threads.Length; t++)
+            {
+                int seed = t;
+                threads[t] = new System.Threading.Thread(() =>
+                {
+                    var r = new System.Random(seed);
+                    for (int i = 0; i < 40000; i++)
+                    {
+                        var go = objects[r.Next(objects.Count)];
+                        var q = queries[r.Next(queries.Count)];
+                        if (!ReferenceEquals(Components.First(go.GameObjectNative, q), expected[(go, q)])) System.Threading.Interlocked.Increment(ref wrong);
+                        if (i % 5000 == 0) GC.Collect(2, GCCollectionMode.Forced, true, true);
+                    }
+                });
+                threads[t].Start();
+            }
+            foreach (var t in threads) t.Join();
+            Assert.Equal(0, wrong);
+        }
     }
 }
