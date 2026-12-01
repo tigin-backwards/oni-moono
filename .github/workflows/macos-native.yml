@@ -18,7 +18,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: macos-native-${{ github.ref }}
+  group: macos-native-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: true
 
 env:
