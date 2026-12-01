@@ -120,6 +120,42 @@ namespace OniMoono.Tests
             Assert.False(GlBackgroundUploads.Pending);
         }
 
+        /// A texture dropped while a reader reads it is let go at once (#156: a mipmap limit change
+        /// at start-up drops and queues every texture again, and waiting for each read took the
+        /// main thread through the readers' whole backlog without the window's messages). The
+        /// reader frees what it read, and nothing goes up.
+        [Fact]
+        public void ADropDoesNotWaitForTheRead()
+        {
+            GlBackgroundUploads.Start(worker, device);
+            using var reading = new ManualResetEvent(false);
+            using var release = new ManualResetEvent(false);
+            GlBackgroundUploads.ReadingForTests = () =>
+            {
+                reading.Set();
+                release.WaitOne(TimeSpan.FromSeconds(10));
+            };
+            try
+            {
+                var dropped = Queued(8, 8);
+                Assert.True(reading.WaitOne(TimeSpan.FromSeconds(10)), "no reader took the texture");
+                var claim = new Thread(() => GlBackgroundUploads.Claim(dropped, null)) { IsBackground = true };
+                claim.Start();
+                Assert.True(claim.Join(TimeSpan.FromSeconds(5)), "the drop waited for the read");
+                Assert.Null(dropped.Background);
+                Assert.False(GlBackgroundUploads.Pending);
+            }
+            finally
+            {
+                GlBackgroundUploads.ReadingForTests = null;
+                release.Set();
+            }
+            var kept = Queued(4, 4);
+            RunUntil(1);
+            Assert.Same(kept, Assert.Single(device.Uploads).Texture);
+            Assert.False(GlBackgroundUploads.Pending);
+        }
+
         [Fact]
         public void APresentersDueWorkGoesFirst()
         {

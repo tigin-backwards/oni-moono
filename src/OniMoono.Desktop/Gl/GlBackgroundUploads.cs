@@ -14,9 +14,10 @@ namespace OniMoono.Desktop.Gl
     /// One non-readable texture loaded from an asset file, on its way to the GPU in the background
     /// (GlBackgroundUploads). Its state moves Queued → Reading → Ready → Taken; whoever takes it
     /// (the device thread between frames, or the main thread when a draw needs it first) uploads it.
+    /// One dropped while a reader reads it goes Reading → Dropped, and the reader frees its texels.
     internal sealed class BackgroundUpload
     {
-        public const int Queued = 0, Reading = 1, Ready = 2, Taken = 3;
+        public const int Queued = 0, Reading = 1, Ready = 2, Taken = 3, Dropped = 4;
         public int State;
         public readonly ManualResetEventSlim Read = new();
         public DeviceTexture Device;
@@ -165,6 +166,9 @@ namespace OniMoono.Desktop.Gl
             return true;
         }
 
+        /// Tests: runs on a reader once it has taken a texture to read, before it reads it.
+        internal static Action ReadingForTests;
+
         static void ReadLoop()
         {
             while (true)
@@ -174,11 +178,19 @@ namespace OniMoono.Desktop.Gl
                 lock (budgetGate)
                     while (Interlocked.Read(ref readyBytes) > ReadAhead) Monitor.Wait(budgetGate, 50);
                 if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Reading, BackgroundUpload.Queued) != BackgroundUpload.Queued) continue;
+                ReadingForTests?.Invoke();
                 job.ReadTexels();
+                // Dropped while read (Claim with nothing to record into): nobody waits for it.
+                if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Ready, BackgroundUpload.Reading) != BackgroundUpload.Reading)
+                {
+                    job.Upload.Memory?.Free();
+                    job.Upload.Memory = null;
+                    job.Read.Set();
+                    continue;
+                }
                 long ahead = Interlocked.Add(ref readyBytes, job.Bytes);
                 for (long peak = Interlocked.Read(ref readyPeak); ahead > peak; peak = Interlocked.Read(ref readyPeak))
                     if (Interlocked.CompareExchange(ref readyPeak, ahead, peak) == peak) break;
-                Volatile.Write(ref job.State, BackgroundUpload.Ready);
                 job.Read.Set();
                 ready.Enqueue(job);
                 worker.Wake();
@@ -194,6 +206,10 @@ namespace OniMoono.Desktop.Gl
         /// The main thread needs the texture as it is (a draw samples it, or it is changed or
         /// released): a background upload not yet taken is taken, and recorded into the frame
         /// (`recordTo`), or dropped when null. One the GL thread took is done before any later frame.
+        /// A drop does not wait for a read under way: the reader frees what it read. A mipmap
+        /// limit change drops and queues again every texture in load order, the readers' order,
+        /// so waiting for each read made the main thread follow the readers through the whole
+        /// backlog without the window's messages: minutes from a slow disk at start-up (#156).
         public static void Claim(DeviceTexture g, GlWorker recordTo)
         {
             var job = g.Background;
@@ -210,6 +226,11 @@ namespace OniMoono.Desktop.Gl
                     job.Memory = null;
                     job.Source = null;
                 }
+            }
+            else if (recordTo == null && Interlocked.CompareExchange(ref job.State, BackgroundUpload.Dropped, BackgroundUpload.Reading) == BackgroundUpload.Reading)
+            {
+                Done(job);
+                return;
             }
             else
             {
