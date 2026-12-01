@@ -12,6 +12,10 @@ ci/game-content.json and tests/e2e/fixtures.json.
         the Mac build as Klei's own player runs it (tools/GameStrip strip-player: the Unity
         player, Mono and every texture kept, the banks' samples dropped), as
         OUT/OxygenNotIncluded.app, checked and unpacked as `game` is
+    scripts/fetch-game-content.py banks OUT [--build N]
+        the Mac build's FMOD banks with their samples (every StreamingAssets/*.bank as shipped),
+        which the stripped bundles drop, as OUT/*.bank, checked and unpacked as `game` is: laid
+        over a bundle's banks for the sound checks (docs/research/macos-metal.md §14)
     scripts/fetch-game-content.py shaders OUT [--build N]
         the Mac build's shader pack (tools/ShaderSurvey `pack`: every shader's Metal and GLCore
         programs) as the file OUT, checked against its size and SHA-256
@@ -42,6 +46,7 @@ ASSET = re.compile(r'^oni-[0-9]+\.tar\.zst$')
 MAC_ASSET = re.compile(r'^oni-[0-9]+-mac\.tar\.zst$')
 SHADER_ASSET = re.compile(r'^shaders-[0-9]+-mac\.pack$')
 PLAYER_ASSET = re.compile(r'^oni-[0-9]+-mac-player\.tar\.zst$')
+BANKS_ASSET = re.compile(r'^oni-[0-9]+-mac-banks\.tar\.zst$')
 
 
 def load(name):
@@ -93,18 +98,21 @@ def manifest():
                 or not fixtures.SHA256.match(asset.get('sha256', ''))
             ):
                 raise ContentError(f'game-content.json: macos build {build}: unexpected asset {asset.get("asset")!r}, size or SHA-256')
-        # The bundle Klei's own player runs (§11), optional: a release of its own.
-        player = entry.get('player')
-        if player is not None:
-            digest = player.get('sha256', '')
+        # The bundle Klei's own player runs (§11) and the banks with their samples (§14),
+        # optional: each a release of its own.
+        for part, pattern in (('player', PLAYER_ASSET), ('banks', BANKS_ASSET)):
+            got = entry.get(part)
+            if got is None:
+                continue
+            digest = got.get('sha256', '')
             if (
                 not fixtures.SHA256.match(digest)
-                or player.get('tag') != f'game/{build}-mac-player-{digest[:16]}'
-                or not PLAYER_ASSET.match(player.get('asset', ''))
-                or not isinstance(player.get('size'), int)
-                or player['size'] <= 0
+                or got.get('tag') != f'game/{build}-mac-{part}-{digest[:16]}'
+                or not pattern.match(got.get('asset', ''))
+                or not isinstance(got.get('size'), int)
+                or got['size'] <= 0
             ):
-                raise ContentError(f'game-content.json: macos build {build}: unexpected player entry {player!r}')
+                raise ContentError(f'game-content.json: macos build {build}: unexpected {part} entry {got!r}')
     return m
 
 
@@ -126,15 +134,20 @@ def entry_of(m, build, platform):
     return build, entry
 
 
-def fetch_game(out, build, platform, player=False):
+PARTS = {'player': "the original player's bundle", 'banks': 'the FMOD banks with their samples'}
+
+
+def fetch_game(out, build, platform, part=None):
+    """The build's stripped install, or with PART ('player' or 'banks') that release of the Mac
+    build, unpacked into OUT."""
     m = manifest()
     build, entry = entry_of(m, build, platform)
     what = f'{platform} build {build}'
-    if player:
-        if 'player' not in entry:
-            raise ContentError(f'macos build {build} has no player entry in game-content.json')
-        entry = dict(entry['player'], game=entry['game'])
-        what += ' (the original player\'s bundle)'
+    if part:
+        if part not in entry:
+            raise ContentError(f'macos build {build} has no {part} entry in game-content.json')
+        entry = dict(entry[part], game=entry['game'])
+        what += f' ({PARTS[part]})'
     if os.path.isdir(out) and os.listdir(out):
         raise ContentError(f'{out} is not empty')
     with tempfile.TemporaryDirectory(prefix='game-content-') as work:
@@ -180,7 +193,7 @@ def main():
         print(manifest()['default_build'])
         return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('what', choices=['game', 'player', 'shaders', 'saves'])
+    parser.add_argument('what', choices=['game', 'player', 'banks', 'shaders', 'saves'])
     parser.add_argument('args', nargs='+')
     parser.add_argument('--build')
     parser.add_argument('--platform', choices=['linux', 'macos'], default='linux')
@@ -190,10 +203,10 @@ def main():
             if len(a.args) != 1:
                 parser.error('game takes one OUT folder')
             fetch_game(a.args[0], a.build, a.platform)
-        elif a.what == 'player':
+        elif a.what in PARTS:
             if len(a.args) != 1:
-                parser.error('player takes one OUT folder')
-            fetch_game(a.args[0], a.build, 'macos', player=True)
+                parser.error(f'{a.what} takes one OUT folder')
+            fetch_game(a.args[0], a.build, 'macos', part=a.what)
         elif a.what == 'shaders':
             if len(a.args) != 1:
                 parser.error('shaders takes one OUT file')

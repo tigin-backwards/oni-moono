@@ -1,0 +1,180 @@
+# Sound on macos-latest (docs/PLAN.md M12 item 5, docs/research/macos-metal.md §14): Klei's own
+# Mac player and ours at the main menu with the Mac build's FMOD banks and their samples
+# (ci/game-content.json's macos `banks`, laid over the bundle's sample-less ones), each on Metal
+# with the stripped data as macos-original.yml's captures draw it (scripts/mac-sound.py):
+# - the runner's audio devices as it comes, then both players there: FMOD's state and the log's
+#   lines about it (with no output device FMOD falls back to no sound);
+# - BlackHole (Homebrew's virtual device) installed and made the default output, the capture
+#   checked with a tone of our own, then both players again with the device's input recorded
+#   while the menu's music plays: its RMS level, which must not be silence.
+# Run by hand only. The game data is fetched with the refs-reader app's short-lived token, never
+# cached; the artifact holds the report (levels, device lists, log lines) and the control tone's
+# recording, never the game's audio, logs or saves.
+name: macOS sound
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: macos-sound-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  sound:
+    name: FMOD with no device and with BlackHole
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the sound checks are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      # The audio tools first: the device list before anything is installed needs
+      # SwitchAudioSource, and sox records the device's input.
+      - if: steps.key.outputs.have == 'true'
+        name: Audio tools, and the devices as the runner comes
+        run: |
+          brew install zstd sox switchaudio-osx > /dev/null
+          python3 -I scripts/mac-sound.py devices --out "$RUNNER_TEMP/sound" --label before
+      # The original's bundle with the stripped bundle's data (as macos-original.yml's captures:
+      # drawn with every texture, either player loses the runner) and the full banks over it.
+      - if: steps.key.outputs.have == 'true'
+        name: The original's bundle, the stripped data and the banks with their samples
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac-stripped" --platform macos
+          data="Contents/Resources/Data"
+          app="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app"
+          rm -rf "${app:?}/$data"
+          mv "$RUNNER_TEMP/oni-mac-stripped/OxygenNotIncluded.app/$data" "$app/$data"
+          rm -rf "$RUNNER_TEMP/oni-mac-stripped"
+          python3 -I scripts/fetch-game-content.py banks "$RUNNER_TEMP/banks" --platform macos
+          ls "$RUNNER_TEMP/banks"/*.bank | wc -l
+          cp "$RUNNER_TEMP/banks"/*.bank "$app/$data/StreamingAssets/"
+          rm -rf "$RUNNER_TEMP/banks"
+          du -sh "$app/$data/StreamingAssets"
+          df -h "$RUNNER_TEMP" | tail -1
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+          dotnet build-server shutdown > /dev/null || true
+      - if: steps.key.outputs.have == 'true'
+        name: The Steam double in the bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          sudo mdutil -a -i off > /dev/null || true
+      - if: steps.key.outputs.have == 'true'
+        name: Both players with the runner's own devices
+        timeout-minutes: 25
+        run: |
+          python3 -I -u scripts/mac-sound.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/sound" --case nodevice
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sound
+          path: ${{ runner.temp }}/sound/report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      # BlackHole's HAL plug-in; coreaudiod restarted to load it, then made the default output.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: BlackHole installed and made the default output
+        run: |
+          brew install --cask blackhole-2ch 2>&1 | tail -5 || true
+          ls -la /Library/Audio/Plug-Ins/HAL || true
+          sudo killall coreaudiod || sudo launchctl kickstart -k system/com.apple.audio.coreaudiod || true
+          for _ in $(seq 30); do SwitchAudioSource -a -t output 2> /dev/null | grep -q BlackHole && break; sleep 1; done
+          python3 -I scripts/mac-sound.py devices --out "$RUNNER_TEMP/sound" --label blackhole
+          SwitchAudioSource -s "BlackHole 2ch" -t output
+          SwitchAudioSource -s "BlackHole 2ch" -t system || true
+          osascript -e 'set volume output volume 100 without output muted' || true
+          echo "default output: $(SwitchAudioSource -c -t output)"
+      # The capture alone with a tone of our own; when it is silent, the microphone permission
+      # for the recorder is granted in the TCC database (SIP is off on the runner) and it is
+      # tried again.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: The capture checked with a tone
+        run: |
+          python3 -I scripts/mac-sound.py control --out "$RUNNER_TEMP/sound" --device "BlackHole 2ch" --label first | tee "$RUNNER_TEMP/control.txt"
+          if grep -q '"silent": false' "$RUNNER_TEMP/control.txt"; then exit 0; fi
+          sox=$(readlink -f "$(command -v sox)")
+          # The user's database as the user, the system's as root.
+          for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
+            as=(); [ "${db#/Library}" != "$db" ] && as=(sudo)
+            for client in "$sox" "$(command -v sox)" /usr/local/opt/runner/provisioner/provisioner /bin/bash "$(command -v python3)"; do
+              "${as[@]}" sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) VALUES ('kTCCServiceMicrophone', '$client', 1, 2, 4, 1, 0);" \
+                && echo "granted $client in $db" || echo "could not grant $client in $db"
+            done
+          done
+          python3 -I scripts/mac-sound.py control --out "$RUNNER_TEMP/sound" --device "BlackHole 2ch" --label granted
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Both players with BlackHole, the menu's music recorded
+        timeout-minutes: 25
+        run: |
+          python3 -I -u scripts/mac-sound.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/sound" --case device --device "BlackHole 2ch"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sound
+          path: |
+            ${{ runner.temp }}/sound/report.json
+            ${{ runner.temp }}/sound/control-*.wav
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14

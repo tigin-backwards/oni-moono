@@ -17,7 +17,7 @@
     }
   },
   "macos": {
-    "comment": "The macOS build (docs/research/macos-metal.md \u00a77) for the macOS workflow: its stripped OxygenNotIncluded.app (tools/GameStrip, unpacked as OUT/OxygenNotIncluded.app) and its shader pack (tools/ShaderSurvey pack), two assets of one release named by the bundle archive's hash. Its `player` is the bundle Klei's own player runs (tools/GameStrip strip-player: every texture and video, the Unity player and Mono; the banks' samples dropped), a release of its own named by that archive's hash, for the original-player workflow (\u00a711). Private: never published.",
+    "comment": "The macOS build (docs/research/macos-metal.md \u00a77) for the macOS workflow: its stripped OxygenNotIncluded.app (tools/GameStrip, unpacked as OUT/OxygenNotIncluded.app) and its shader pack (tools/ShaderSurvey pack), two assets of one release named by the bundle archive's hash. Its `player` is the bundle Klei's own player runs (tools/GameStrip strip-player: every texture and video, the Unity player and Mono; the banks' samples dropped), a release of its own named by that archive's hash, for the original-player workflow (\u00a711). Its `banks` are the build's FMOD banks with their samples (every StreamingAssets/*.bank as shipped), laid over a bundle's sample-less ones for the sound checks (\u00a714), a release of their own. Private: never published.",
     "builds": {
       "764961": {
         "game": "U60",
@@ -35,6 +35,12 @@
           "asset": "oni-764961-mac-player.tar.zst",
           "size": 769976389,
           "sha256": "525539bf98031ec95ea6fe70b97a2bc23f4f75c8e6ca0dcc501bb42bfafd2d2b"
+        },
+        "banks": {
+          "tag": "game/764961-mac-banks-fbc04bfc3fd05d27",
+          "asset": "oni-764961-mac-banks.tar.zst",
+          "size": 911327308,
+          "sha256": "fbc04bfc3fd05d275b484a9d1e3348690a046c8bbf4e838e7fb41751c44689a4"
         }
       }
     }
