@@ -172,14 +172,19 @@ namespace OniMoono.Desktop.Metal
                     CallBool(layer, S.setDisplaySyncEnabled, sync);
                     displaySync = sync;
                 }
+                long shown = MetalTimings.Start();
                 Show(shownScreen);
+                MetalTimings.Add(ref MetalTimings.Show, shown);
             }
             Commit(wait: false, next: false);
             presents++;
             // The frame's autoreleased objects go with it; the next frame's pool and command
             // buffer.
+            long popped = MetalTimings.Start();
             PoolPop(framePool);
             framePool = PoolPush();
+            MetalTimings.Add(ref MetalTimings.PoolPop, popped);
+            long next = MetalTimings.Start();
             NewCommandBuffer();
             if (gameFrame) currentScreen = (currentScreen + 1) % screens.Length;
             if (layer != 0 && windowWidth > 0 && windowHeight > 0 && (windowWidth != drawableWidth || windowHeight != drawableHeight))
@@ -190,6 +195,7 @@ namespace OniMoono.Desktop.Metal
             }
             if (renderWidth > 0 && renderHeight > 0) EnsureScreen(CurrentScreen, renderWidth, renderHeight);
             SetTargetNow(lastTarget);
+            MetalTimings.Add(ref MetalTimings.NextBuffer, next);
         }
 
         /// The picture over the next drawable, and the drawable presented with the frame's

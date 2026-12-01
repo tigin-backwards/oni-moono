@@ -28,6 +28,10 @@ namespace OniMoono.Desktop.Metal
         /// The sampler its settings select (owned by the device's cache).
         public nint Sampler;
         public byte[] UploadedTexels;
+        /// The serial of the last command buffer that used it (sampled it, drew into it, read it
+        /// back): an upload while that one is being encoded comes at its point of the frame
+        /// (MetalDevice.UploadEncoder).
+        public long UsedIn = -1;
 
         public void Release()
         {
@@ -380,6 +384,8 @@ namespace OniMoono.Desktop.Metal
                     Unbind(t);
                     t.Release();
                     t.Texture = made;
+                    // A new texture: no command buffer has used it yet.
+                    t.UsedIn = -1;
                     t.Format = f.Format;
                     t.Target = target;
                     t.Width = u.Width;
@@ -393,7 +399,7 @@ namespace OniMoono.Desktop.Metal
                 }
                 t.UploadedTexels = pendingTexels;
                 pendingTexels = null;
-                var blit = BlitEncoder();
+                var blit = UploadEncoder(t);
                 foreach (var p in places)
                     Mtl.CopyBufferToTexture(blit, staging, (nuint)(stagingOffset + p.Offset), (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
                         new MTLSize((nuint)p.W, (nuint)p.H, (nuint)p.D), t.Texture, (nuint)p.Slice, (nuint)p.Level, default);
@@ -431,7 +437,7 @@ namespace OniMoono.Desktop.Metal
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
             var (staging, offset, bytes, own) = this.staging.Take(changed.Length, encodingSerial);
             changed.CopyTo(new Span<byte>((byte*)bytes, changed.Length));
-            Mtl.CopyBufferToTexture(BlitEncoder(), staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
+            Mtl.CopyBufferToTexture(UploadEncoder(t), staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
             if (own) ObjC.Release(ref staging);
             changed.CopyTo(before.AsSpan(first * rowBytes));
             partialUploads++;

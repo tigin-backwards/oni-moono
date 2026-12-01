@@ -466,9 +466,11 @@ namespace OniMoono.Desktop.Metal
 
         public override string TakeFrameCounters(int n) => worker.Call(() =>
         {
-            string text = MetalTimings.Take(n) + $"; metal: draws {draws / n}, render passes {passes / n}, blit passes {blits / n}, pipelines {pipelinesMade}, programs {livePrograms.Count}, "
+            string text = MetalTimings.Take(n) + $"; metal: draws {draws / n}, render passes {passes / n}, blit passes {blits / n}, passes broken by uploads {uploadBreaks / n}, "
+                          + $"constant blocks set {boundBytes.Set / n}, unchanged {boundBytes.Unchanged / n}, pipelines {pipelinesMade}, programs {livePrograms.Count}, "
                           + $"textures {liveTextures.Count}, meshes {liveMeshes.Count}, texture uploads of changed rows {partialUploads / (double)n:F1}, unchanged {unchangedUploads / (double)n:F1}";
-            draws = passes = blits = 0;
+            draws = passes = blits = uploadBreaks = 0;
+            boundBytes.Set = boundBytes.Unchanged = 0;
             partialUploads = unchangedUploads = 0;
             return text;
         });

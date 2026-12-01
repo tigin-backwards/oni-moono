@@ -29,7 +29,9 @@ namespace OniMoono.Desktop.Metal
         const int ChannelSlotBase = 30, ConstantSlot = 18, ImmediateSlot = 30;
 
         nint commandBuffer, renderEncoder, blitEncoder;
-        readonly Queue<(nint Buffer, long Serial)> inFlight = new();
+        /// Committed command buffers not yet taken back, with their serial; Frame: the serial's own
+        /// command buffer, not its uploads' (only its end frees what the serial's work reads).
+        readonly Queue<(nint Buffer, long Serial, bool Frame)> inFlight = new();
         /// The command buffer being encoded (each new one the next number), and the last whose
         /// work is known to have finished, with every one before it (the queue runs in order).
         long encodingSerial, completedSerial;
@@ -66,10 +68,10 @@ namespace OniMoono.Desktop.Metal
         {
             while (inFlight.Count > 0 && (nint)SendU(inFlight.Peek().Buffer, S.status) >= Mtl.StatusCompleted)
             {
-                var (done, serial) = inFlight.Dequeue();
+                var (done, serial, frame) = inFlight.Dequeue();
                 CheckCompleted(done);
                 ObjC.Release(ref done);
-                Completed(serial);
+                if (frame) Completed(serial);
             }
         }
 
@@ -101,6 +103,11 @@ namespace OniMoono.Desktop.Metal
         nint boundPipeline, boundDepthState;
         int boundStencilRef = -1;
         nint boundCull = -1, boundWinding = -1;
+        readonly MetalBoundBytes boundBytes = new();
+        // The open render encoder's viewport and scissor (each set again only when it changes).
+        MTLViewport appliedViewport;
+        MTLScissorRect appliedScissor;
+        bool viewportSet, scissorSet;
         (float, float) boundBias = (float.NaN, float.NaN);
         readonly nint[] boundVertexBuffers = new nint[31];
         readonly long[] boundVertexOffsets = new long[31];
@@ -149,14 +156,62 @@ namespace OniMoono.Desktop.Metal
             return blitEncoder;
         }
 
-        /// Commits the command buffer (the open encoder ended first) and makes the next; `wait`:
-        /// until the GPU has run it. Otherwise at most MaxInFlight stay unfinished: the oldest is
-        /// waited for.
+        // The uploads' command buffer of the one being encoded (0 until an upload needs it), and
+        // its blit encoder: committed just before it, so its blits run before any of its passes.
+        nint uploadsBuffer, uploadsEncoder;
+        long uploadBreaks;
+
+        /// The blit encoder a texture's upload goes into, as VkDevice.ForUpdate chooses: the
+        /// uploads' command buffer, ahead of every pass of the frame, while the command buffer
+        /// being encoded has not used the texture (sampled it, drawn into it, read it back);
+        /// else this point of the frame, which ends an open render pass (OpenGL's order: a draw
+        /// recorded before the upload reads the old texels).
+        nint UploadEncoder(MetalTexture t)
+        {
+            if (t.UsedIn == encodingSerial)
+            {
+                if (renderEncoder != 0) uploadBreaks++;
+                return BlitEncoder();
+            }
+            if (uploadsEncoder != 0) return uploadsEncoder;
+            if (uploadsBuffer == 0)
+            {
+                uploadsBuffer = Retain(Send(queue, S.commandBuffer));
+                if (uploadsBuffer == 0) throw new InvalidOperationException("the command queue gave no command buffer");
+            }
+            uploadsEncoder = Send(uploadsBuffer, S.blitCommandEncoder);
+            blits++;
+            return uploadsEncoder;
+        }
+
+        /// Commits the uploads' command buffer, if any, ahead of the one being encoded.
+        void CommitUploads(bool wait)
+        {
+            if (uploadsBuffer == 0) return;
+            if (uploadsEncoder != 0) Call(uploadsEncoder, S.endEncoding);
+            uploadsEncoder = 0;
+            Call(uploadsBuffer, S.commit);
+            if (wait)
+            {
+                Call(uploadsBuffer, S.waitUntilCompleted);
+                CheckCompleted(uploadsBuffer);
+                ObjC.Release(ref uploadsBuffer);
+            }
+            else inFlight.Enqueue((uploadsBuffer, encodingSerial, false));
+            uploadsBuffer = 0;
+        }
+
+        /// Commits the command buffer (the open encoder ended first; the uploads' command buffer
+        /// before it) and makes the next; `wait`: until the GPU has run it. Otherwise command
+        /// buffers of at most MaxInFlight serials stay unfinished: the oldest are waited for.
         void Commit(bool wait, bool next = true)
         {
             if (commandBuffer == 0) return;
             EndEncoder();
+            CommitUploads(wait);
+            long started = presenting ? MetalTimings.Start() : 0;
             Call(commandBuffer, S.commit);
+            MetalTimings.Add(ref MetalTimings.CommitCalls, started);
             long committed = encodingSerial;
             if (wait)
             {
@@ -166,25 +221,25 @@ namespace OniMoono.Desktop.Metal
             }
             else
             {
-                inFlight.Enqueue((commandBuffer, committed));
+                inFlight.Enqueue((commandBuffer, committed, true));
                 commandBuffer = 0;
                 TakeFinished();
-                while (inFlight.Count > MaxInFlight)
+                while (inFlight.Count > 0 && inFlight.Peek().Serial <= committed - MaxInFlight)
                 {
-                    var (oldest, serial) = inFlight.Dequeue();
+                    var (oldest, serial, frame) = inFlight.Dequeue();
                     long waited = presenting ? MetalTimings.Start() : 0;
                     Call(oldest, S.waitUntilCompleted);
                     MetalTimings.Add(ref MetalTimings.InFlightWait, waited);
                     CheckCompleted(oldest);
                     ObjC.Release(ref oldest);
-                    Completed(serial);
+                    if (frame) Completed(serial);
                 }
             }
             if (wait)
             {
                 while (inFlight.Count > 0)
                 {
-                    var (c, _) = inFlight.Dequeue();
+                    var (c, _, _) = inFlight.Dequeue();
                     CheckCompleted(c);
                     ObjC.Release(ref c);
                 }
@@ -265,6 +320,8 @@ namespace OniMoono.Desktop.Metal
             Array.Clear(boundVertexOffsets);
             foreach (var a in boundTextures) Array.Clear(a);
             foreach (var a in boundSamplers) Array.Clear(a);
+            boundBytes.Forget();
+            viewportSet = scissorSet = false;
         }
 
         /// A waiting clear is made (its pass started, so its load actions run).
@@ -343,6 +400,7 @@ namespace OniMoono.Desktop.Metal
                         colorFormats[i] = c.Format;
                         samples = c.Samples;
                         targetTextures.Add(c);
+                        c.UsedIn = encodingSerial;
                         width = Math.Min(width, Math.Max(1, c.Width >> level));
                         height = Math.Min(height, Math.Max(1, c.Height >> level));
                     }
@@ -358,6 +416,7 @@ namespace OniMoono.Desktop.Metal
                         depthFormat = depthOf.DepthFormat;
                         hasStencil = depthOf.HasStencil;
                         targetTextures.Add(depthOf);
+                        depthOf.UsedIn = encodingSerial;
                         if (colorCount == 0 || colorTextures[0] == 0) samples = depthSamples;
                         width = Math.Min(width, depthOf.Width);
                         height = Math.Min(height, depthOf.Height);
@@ -403,7 +462,10 @@ namespace OniMoono.Desktop.Metal
                 OriginX = (int)viewport.x, OriginY = topFirst ? renderHeight - (int)viewport.y - h : (int)viewport.y,
                 Width = Math.Max(1, (int)viewport.width), Height = h, ZNear = 0, ZFar = 1,
             };
+            if (viewportSet && v.OriginX == appliedViewport.OriginX && v.OriginY == appliedViewport.OriginY && v.Width == appliedViewport.Width && v.Height == appliedViewport.Height) return;
             Mtl.SetViewport(renderEncoder, v);
+            appliedViewport = v;
+            viewportSet = true;
         }
 
         bool ViewportEmpty => (int)viewport.width <= 0 || (int)viewport.height <= 0;
@@ -426,7 +488,11 @@ namespace OniMoono.Desktop.Metal
                 y1 = Math.Clamp((int)s.y + Math.Max(0, (int)s.height), 0, renderHeight);
                 if (topFirst) (y0, y1) = (renderHeight - y1, renderHeight - y0);
             }
-            Mtl.SetScissor(renderEncoder, new MTLScissorRect { X = (nuint)x0, Y = (nuint)y0, Width = (nuint)Math.Max(0, x1 - x0), Height = (nuint)Math.Max(0, y1 - y0) });
+            var rect = new MTLScissorRect { X = (nuint)x0, Y = (nuint)y0, Width = (nuint)Math.Max(0, x1 - x0), Height = (nuint)Math.Max(0, y1 - y0) };
+            if (scissorSet && rect.X == appliedScissor.X && rect.Y == appliedScissor.Y && rect.Width == appliedScissor.Width && rect.Height == appliedScissor.Height) return;
+            Mtl.SetScissor(renderEncoder, rect);
+            appliedScissor = rect;
+            scissorSet = true;
         }
 
         bool ScissorEmpty => scissor is { } s && ((int)s.width <= 0 || (int)s.height <= 0);
@@ -604,6 +670,7 @@ namespace OniMoono.Desktop.Metal
             }
             if (t == null || t.Texture == 0) return DefaultTexture(DefaultTextures.Unbound, r.Program.Samplers[index].Target).Mtl;
             if (sampled.RenderTexture) PrepareForSampling(t, sampled.AutoGenerateMips);
+            t.UsedIn = encodingSerial;
             return t;
         }
 
@@ -661,7 +728,9 @@ namespace OniMoono.Desktop.Metal
                 {
                     var stage = program.Stages[st];
                     bool fragment = st == 1;
-                    foreach (var (slot, block, size) in stage.Buffers) Mtl.SetBytes(encoder, fragment, bytes + starts[block], (nuint)size, (nuint)slot);
+                    foreach (var (slot, block, size) in stage.Buffers)
+                        if (boundBytes.Changed(st, slot, new ReadOnlySpan<byte>(bytes + starts[block], size)))
+                            Mtl.SetBytes(encoder, fragment, bytes + starts[block], (nuint)size, (nuint)slot);
                     foreach (var (slot, index) in stage.Textures)
                     {
                         var tex = textures[index].Texture;
@@ -935,6 +1004,7 @@ namespace OniMoono.Desktop.Metal
                 if (t == null || t.Texture == 0 || t.DepthOnly) return read;
                 if (targetTextures.Contains(t)) FlushClear();
                 PrepareForSampling(t, autoMips);
+                t.UsedIn = encodingSerial;
                 (source, format, width, height, turned) = (t.Texture, t.Format, t.Width, t.Height, screenRows);
             }
             else

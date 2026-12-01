@@ -176,5 +176,26 @@ namespace OniMoono.Tests
                 foreach (var m in memory.Values) System.Runtime.InteropServices.Marshal.FreeHGlobal(m);
             }
         }
+
+        [Fact]
+        public void ConstantBlocksAreSetOnlyWhenTheyChange()
+        {
+            var bound = new MetalBoundBytes();
+            byte[] a = [1, 2, 3, 4], b = [1, 2, 3, 5];
+            Assert.True(bound.Changed(0, 1, a));
+            Assert.False(bound.Changed(0, 1, a));
+            // Another stage, another slot, other bytes, another length: each set.
+            Assert.True(bound.Changed(1, 1, a));
+            Assert.True(bound.Changed(0, 2, a));
+            Assert.True(bound.Changed(0, 1, b));
+            Assert.True(bound.Changed(0, 1, b.AsSpan(0, 3)));
+            Assert.False(bound.Changed(0, 1, a.AsSpan(0, 3)));
+            // A new encoder holds nothing; slots past the cache always set.
+            bound.Forget();
+            Assert.True(bound.Changed(0, 1, a.AsSpan(0, 3)));
+            Assert.True(bound.Changed(0, MetalBoundBytes.Slots, a));
+            Assert.True(bound.Changed(0, MetalBoundBytes.Slots, a));
+            Assert.Equal((8L, 2L), (bound.Set, bound.Unchanged));
+        }
     }
 }

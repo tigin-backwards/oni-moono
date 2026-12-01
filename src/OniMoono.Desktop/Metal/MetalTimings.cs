@@ -20,6 +20,10 @@ namespace OniMoono.Desktop.Metal
     internal static class MetalTimings
     {
         public static long Draws, Pipelines, TextureUploads, MeshUploads, Immediate, Targets, Present, DrawableWait, InFlightWait, Readbacks;
+        /// Present's parts besides its waits: the frame's `commit`, popping its autorelease pool,
+        /// the next command buffer (with the screen texture and target set again), and the
+        /// picture drawn over the drawable (Show, less the drawable's wait).
+        public static long CommitCalls, PoolPop, NextBuffer, Show;
         /// New MTLBuffers made, and their bytes (mesh, staging, GL.Begin, read-back buffers).
         public static long Buffers, BufferBytes;
         /// GPU seconds of finished command buffers, how many, and the frames presented.
@@ -69,9 +73,11 @@ namespace OniMoono.Desktop.Metal
             long waits = DrawableWait + InFlightWait;
             var text = $"metal thread busy {Ms(GlTimings.Busy - waits, frames)}: draws {Ms(Draws, frames)} (pipelines made {Ms(Pipelines, frames)}, GL.Begin {Ms(Immediate, frames)}), "
                        + $"texture uploads {Ms(TextureUploads, frames)}, mesh uploads {Ms(MeshUploads, frames)}, targets {Ms(Targets, frames)}, present {Ms(Present - waits, frames)}, "
-                       + $"read-backs {Ms(Readbacks, frames)}, program compiles {Ms(compiled, frames)}; waits: drawable {Ms(DrawableWait, frames)}, frames in flight {Ms(InFlightWait, frames)}; "
+                       + $"read-backs {Ms(Readbacks, frames)}, program compiles {Ms(compiled, frames)}; present's parts: commit {Ms(CommitCalls, frames)}, autorelease pool {Ms(PoolPop, frames)}, "
+                       + $"next command buffer {Ms(NextBuffer, frames)}, picture {Ms(Show - DrawableWait, frames)}; waits: drawable {Ms(DrawableWait, frames)}, frames in flight {Ms(InFlightWait, frames)}; "
                        + $"buffers made {Buffers / (double)frames:F1} ({BufferBytes / frames / 1000} KB)";
             Draws = Pipelines = TextureUploads = MeshUploads = Immediate = Targets = Present = DrawableWait = InFlightWait = Readbacks = 0;
+            CommitCalls = PoolPop = NextBuffer = Show = 0;
             Buffers = BufferBytes = 0;
             GlTimings.Busy = 0;
             return text;
