@@ -17,9 +17,12 @@
 extern "C" {
 #endif
 
-/* The API's root (its endpoints are below it), and its test-only stand-in
- * (ONI_MOONO_CRASH_UPLOAD_URL). */
+/* The API's root (its endpoints are below it). Tests stand in for it with
+ * ONI_MOONO_CRASH_UPLOAD_URL: a server on this machine, or the staging deployment
+ * (cu_staging_endpoint, onimaxxing's Preview build, which files into the staging crash
+ * repository), the one remote root the override takes. */
 extern const char *const cu_endpoint;
+extern const char *const cu_staging_endpoint;
 
 /* Where and what to send. */
 typedef struct
@@ -30,18 +33,19 @@ typedef struct
     unsigned connect_ms;
     unsigned stage_most_ms;       /* ONI_MOONO_CRASH_UPLOAD_TIMEOUT: each request's bound at most; 0 none */
     int local;                    /* the test override: http to this machine, no proxy */
+    int staging;                  /* the test override: the staging deployment over https */
 } cu_target;
 
 /* Whether to upload, and where. 0, with the reason in `why`, when:
  *   - ONI_MOONO_CRASH_UPLOAD=off;
- *   - ONI_MOONO_CRASH_UPLOAD_URL is set but not http://127.0.0.1[:PORT]/... or
- *     http://localhost[:PORT]/... (tests only: a bad one turns the upload off, never on to the
- *     real endpoint);
+ *   - ONI_MOONO_CRASH_UPLOAD_URL is set but not http://127.0.0.1[:PORT]/...,
+ *     http://localhost[:PORT]/... or cu_staging_endpoint (tests only: a bad one turns the
+ *     upload off, never on to the real endpoint);
  *   - `version` is no release (v?YYYY.MM.DD.NN, then nothing or "-...");
  *   - no HTTP library (Linux without libcurl).
  * A game build that is not 5 to 7 digits (a crash before the main menu) is sent as null.
- * With the override only: ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS (1 to 60) bounds each request,
- * ONI_MOONO_CRASH_UPLOAD_VERSION stands in for `version`. */
+ * With the override only: ONI_MOONO_CRASH_UPLOAD_VERSION stands in for `version`; with a local
+ * one, ONI_MOONO_CRASH_UPLOAD_TIMEOUT=SECONDS (1 to 60) bounds each request. */
 int cu_target_for(const char *version, const char *game_build, cu_target *t, char *why, size_t most);
 
 /* An ID as the endpoint makes them: YYYY-MM-DD-xxxxxxxx (8 lower-case hex digits). */

@@ -178,7 +178,7 @@ else
     # The crash window offscreen, as Linux's (crash_window_linux.c through SDL's Cocoa backend).
     platform=mac
     mstage="$mtmp/window"; mkdir -p "$mstage"
-    mrender() { within 60 "$mplayer" --crash-dialog-render "$@" 2> /dev/null < /dev/null; }
+    mrender() { within 60 "$mplayer" --crash-dialog-render "$@" 2> "${render_err:-/dev/null}" < /dev/null; }
     mrender "$mstage/dark.png" --theme dark --scale 1.5 --sample gpu --details-open && png_check "dark, 150%, details" "$mstage/dark.png" 660 100C0A 191512 1D1A17 30,78,162,162 \
         || fail "mac crash window: dark render"
     mrender "$mstage/light.png" --theme light --scale 1.25 --sample managed --language zh --reported && png_check "light, 125%, Chinese" "$mstage/light.png" 550 F7F4ED FFFCF6 F7F4ED \

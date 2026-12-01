@@ -37,6 +37,7 @@
 #include "crash_window.h"
 
 const char *const cu_endpoint = "https://onimaxxing.com/api/moono";
+const char *const cu_staging_endpoint = "https://staging.onimaxxing.pages.dev/api/moono";
 
 #define REPLY_MOST 4096
 #define PUT_URL_MOST 4096
@@ -126,15 +127,18 @@ int cu_target_for(const char *version, const char *game_build, cu_target *t, cha
     if (off && strcmp(off, "off") == 0) { snprintf(why, most, "turned off (ONI_MOONO_CRASH_UPLOAD=off)"); return 0; }
     if (url && url[0])
     {
-        if (!local_url(url, 400)) { snprintf(why, most, "ONI_MOONO_CRASH_UPLOAD_URL is not http://127.0.0.1 or localhost: no upload"); return 0; }
+        size_t staging = strlen(cu_staging_endpoint), given = strlen(url);
+        while (given > staging && url[given - 1] == '/') given--;
+        if (given == staging && strncmp(url, cu_staging_endpoint, staging) == 0) t->staging = 1;
+        else if (local_url(url, 400)) t->local = 1;
+        else { snprintf(why, most, "ONI_MOONO_CRASH_UPLOAD_URL is not http://127.0.0.1, localhost or the staging endpoint: no upload"); return 0; }
         snprintf(t->base, sizeof t->base, "%s", url);
-        t->local = 1;
     }
     else snprintf(t->base, sizeof t->base, "%s", cu_endpoint);
     size_t n = strlen(t->base);
     while (n > 0 && t->base[n - 1] == '/') t->base[--n] = 0;
     /* The test override may stand in for the release (the live test's commit build). */
-    const char *forced = t->local ? getenv("ONI_MOONO_CRASH_UPLOAD_VERSION") : NULL;
+    const char *forced = t->local || t->staging ? getenv("ONI_MOONO_CRASH_UPLOAD_VERSION") : NULL;
     if (forced && forced[0]) version = forced;
     if (!release_of(version, t->version, sizeof t->version)) { snprintf(why, most, "not a release (%s)", version && version[0] ? version : "no version"); return 0; }
     if (valid_build(game_build)) snprintf(t->build, sizeof t->build, "%s", game_build);

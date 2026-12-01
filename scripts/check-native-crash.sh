@@ -636,6 +636,21 @@ upload_cases() {
         --log "$w${sep}up-in${sep}Player.log" --upload && fail "${platform:-windows} crash upload: a test URL off this machine was taken" || pass "${platform:-windows} crash upload: a test URL off this machine is refused"
     ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_CRASH_UPLOAD_URL="$base/ok/api/moono" $r "$w${sep}up-off.png" --zip "$w${sep}up-off.zip" \
         --log "$w${sep}up-in${sep}Player.log" --upload && fail "${platform:-windows} crash upload: posted with ONI_MOONO_CRASH_UPLOAD=off" || pass "${platform:-windows} crash upload: off means no upload"
+    # The one remote root the override takes is the staging deployment's (live staging checks,
+    # docs/research/macos-metal.md §14), exactly: a look-alike host turns the upload off, and a
+    # render refuses even staging (renders send to this machine only).
+    render_err="$dir/up-lookalike.err" ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="https://staging.onimaxxing.pages.dev.example.com/api/moono" \
+        $r "$w${sep}up-lookalike.png" --zip "$w${sep}up-lookalike.zip" --log "$w${sep}up-in${sep}Player.log" --upload \
+        && fail "${platform:-windows} crash upload: a look-alike of the staging root was taken"
+    grep -q 'is not http://127.0.0.1, localhost or the staging endpoint' "$dir/up-lookalike.err" 2> /dev/null \
+        && pass "${platform:-windows} crash upload: a look-alike of the staging root turns the upload off" \
+        || fail "${platform:-windows} crash upload: a look-alike of the staging root: $(head -c 300 "$dir/up-lookalike.err" 2> /dev/null)"
+    render_err="$dir/up-staging.err" ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="https://staging.onimaxxing.pages.dev/api/moono/" \
+        $r "$w${sep}up-staging.png" --zip "$w${sep}up-staging.zip" --log "$w${sep}up-in${sep}Player.log" --upload \
+        && fail "${platform:-windows} crash upload: a render sent to the staging root"
+    grep -q 'not to this machine' "$dir/up-staging.err" 2> /dev/null \
+        && pass "${platform:-windows} crash upload: the staging root is taken, and a render still sends nowhere" \
+        || fail "${platform:-windows} crash upload: the staging root: $(head -c 300 "$dir/up-staging.err" 2> /dev/null)"
     [ "$(stub_requests)" = "$before" ] && pass "${platform:-windows} crash upload: nothing sent by the refused renders" || fail "${platform:-windows} crash upload: the refused renders sent $(( $(stub_requests) - before ))"
     # No upload: the save in the zip for GitHub when it fits, never over 25 MB.
     $r "$w${sep}up-plain.png" --zip "$w${sep}up-plain.zip" --log "$w${sep}up-in${sep}Player.log" --save "$w${sep}up-in${sep}Moo Colony (2).sav" \
@@ -672,7 +687,7 @@ crash_languages="ko ru de pt ja fr es"
 linux_crash_window() {
     local platform=linux lstage="$tmp/window"
     mkdir -p "$lstage"
-    lrender() { timeout 60 "$player" --crash-dialog-render "$@" 2> /dev/null < /dev/null; }
+    lrender() { timeout 60 "$player" --crash-dialog-render "$@" 2> "${render_err:-/dev/null}" < /dev/null; }
     # The Gassy Moo left of the headline, as on Windows: 88 x 56 DIPs under the 32-DIP title bar.
     lrender "$lstage/dark.png" --theme dark --scale 1.5 --sample gpu --details-open && png_check "dark, 150%, details" "$lstage/dark.png" 660 100C0A 191512 1D1A17 30,78,162,162 \
         || fail "linux crash window: dark render"
@@ -793,7 +808,7 @@ PY
 }
 crash_window() {
     local exe="$stage/host/OniMoono.exe"
-    render() { (cd /mnt/c && timeout 60 "$exe" --crash-dialog-render "$@" 2> /dev/null) || return 1; }
+    render() { (cd /mnt/c && timeout 60 "$exe" --crash-dialog-render "$@" 2> "${render_err:-/dev/null}") || return 1; }
     # The Gassy Moo left of the headline: 88 x 56 DIPs under the 32-DIP title bar.
     render "$wstage\\dark.png" --theme dark --scale 1.5 --sample gpu --details-open && png_check "dark, 150%, details" "$stage/dark.png" 660 100C0A 191512 1D1A17 30,78,162,162 \
         || fail "windows crash window: dark render"
