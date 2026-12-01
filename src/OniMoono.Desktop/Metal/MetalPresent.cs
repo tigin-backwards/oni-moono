@@ -134,6 +134,25 @@ namespace OniMoono.Desktop.Metal
         void PresentNow(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight)
         {
             if (lost != null) return;
+            long started = MetalTimings.Start();
+            presenting = true;
+            try
+            {
+                PresentFrame(frame, interval, windowWidth, windowHeight, renderWidth, renderHeight);
+            }
+            finally
+            {
+                presenting = false;
+                MetalTimings.Add(ref MetalTimings.Present, started);
+                if (started != 0) MetalTimings.Presents++;
+            }
+        }
+
+        /// Frame stats: Commit's wait for a frame in flight is the present's (MetalTimings).
+        bool presenting;
+
+        void PresentFrame(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight)
+        {
             var b = CurrentScreen;
             var choice = GlPresenter.Choose(b.Texture != 0, b.DrawnSinceAllocation, b.DrawnThisFrame, shownScreen != null);
             b.DrawnThisFrame = false;
@@ -177,7 +196,9 @@ namespace OniMoono.Desktop.Metal
         /// command buffer (nothing when the layer gives no drawable in time).
         void Show(ScreenTexture picture)
         {
+            long waited = MetalTimings.Start();
             var drawable = Send(layer, S.nextDrawable);
+            MetalTimings.Add(ref MetalTimings.DrawableWait, waited);
             if (drawable == 0) return;
             var target = Send(drawable, S.texture);
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);

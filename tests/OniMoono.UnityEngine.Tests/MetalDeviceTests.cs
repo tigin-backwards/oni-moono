@@ -82,5 +82,30 @@ namespace OniMoono.Tests
             var r8 = new byte[] { 51 };
             fixed (byte* p = r8) Assert.Equal(new Color(0.2f, 0f, 0f, 1f), MetalFormats.ReadTexel(Mtl.R8Unorm, p));
         }
+
+        [Fact]
+        public void TimingsNameTheWaitsApartFromTheWork()
+        {
+            // Frame stats' Metal thread line: the drawable and in-flight waits are left out of busy
+            // and of present, and the GPU's time is per frame presented.
+            long ms = System.Diagnostics.Stopwatch.Frequency / 1000;
+            OniMoono.Desktop.Gl.GlTimings.Busy = 10 * ms;
+            MetalTimings.Present = 6 * ms;
+            MetalTimings.DrawableWait = 3 * ms;
+            MetalTimings.InFlightWait = 1 * ms;
+            MetalTimings.Draws = 2 * ms;
+            MetalTimings.Buffers = 6;
+            MetalTimings.BufferBytes = 4000;
+            string text = MetalTimings.Take(2);
+            Assert.StartsWith("metal thread busy 3.00: draws 1.00 ", text);
+            Assert.Contains(", present 1.00, ", text);
+            Assert.Contains("waits: drawable 1.50, frames in flight 0.50; buffers made 3.0 (2 KB)", text);
+            Assert.Equal((0L, 0L, 0L), (MetalTimings.Present, MetalTimings.Buffers, OniMoono.Desktop.Gl.GlTimings.Busy));
+            MetalTimings.GpuSeconds = 0.012;
+            MetalTimings.GpuBuffers = 3;
+            MetalTimings.Presents = 2;
+            Assert.Equal(6.0, MetalTimings.TakeGpuMilliseconds(), 6);
+            Assert.Equal(-1, MetalTimings.TakeGpuMilliseconds());
+        }
     }
 }

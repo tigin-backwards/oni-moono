@@ -270,12 +270,14 @@ namespace OniMoono.Desktop.Metal
         public void UploadTexture(DeviceTexture g, TexelUpload u)
         {
             u.Copying.Wait();
+            long started = MetalTimings.Start();
             try
             {
                 Upload(g, u);
             }
             finally
             {
+                MetalTimings.Add(ref MetalTimings.TextureUploads, started);
                 if (u.Pooled) { if (u.Memory != null) UploadBuffers.Return(u.Memory); }
                 else u.Memory?.Free();
                 u.Memory = null;
@@ -309,6 +311,7 @@ namespace OniMoono.Desktop.Metal
                     total = (total + (long)image * d + 15) & ~15L;
                 }
             var staging = Send(Device, S.newBufferWithLength, (nint)Math.Max(16, total), Mtl.ResourceStorageModeShared);
+            MetalTimings.Buffer(Math.Max(16, total));
             if (staging == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({total} bytes)");
             try
             {
@@ -383,6 +386,7 @@ namespace OniMoono.Desktop.Metal
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
             nint staging;
             fixed (byte* rows = changed) staging = Send(Device, S.newBufferWithBytes, (nint)rows, changed.Length, Mtl.ResourceStorageModeShared);
+            MetalTimings.Buffer(changed.Length);
             Mtl.CopyBufferToTexture(BlitEncoder(), staging, 0, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
             ObjC.Release(ref staging);
             changed.CopyTo(before.AsSpan(first * rowBytes));
@@ -439,6 +443,7 @@ namespace OniMoono.Desktop.Metal
 
         public void UploadMesh(DeviceMesh d, MeshUpload upload)
         {
+            long started = MetalTimings.Start();
             try
             {
                 if (MeshNative.VerifyReuse) MeshReuseVerify.Uploading(upload);
@@ -446,6 +451,7 @@ namespace OniMoono.Desktop.Metal
             }
             finally
             {
+                MetalTimings.Add(ref MetalTimings.MeshUploads, started);
                 upload.Ran();
             }
         }
@@ -466,6 +472,8 @@ namespace OniMoono.Desktop.Metal
             long vertexBytes = Math.Max(16, total), indexBytes = Math.Max(16L, (long)(upload.Indices != null ? upload.IndexCount : 0) * 4);
             var vertices = Send(Device, S.newBufferWithLength, (nint)vertexBytes, Mtl.ResourceStorageModeShared);
             var indices = Send(Device, S.newBufferWithLength, (nint)indexBytes, Mtl.ResourceStorageModeShared);
+            MetalTimings.Buffer(vertexBytes);
+            MetalTimings.Buffer(indexBytes);
             if (vertices == 0 || indices == 0)
             {
                 ObjC.Release(ref vertices);

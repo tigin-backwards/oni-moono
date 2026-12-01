@@ -126,7 +126,9 @@ namespace OniMoono.Desktop.Metal
                 while (inFlight.Count > MaxInFlight)
                 {
                     var oldest = inFlight.Dequeue();
+                    long waited = presenting ? MetalTimings.Start() : 0;
                     Call(oldest, S.waitUntilCompleted);
+                    MetalTimings.Add(ref MetalTimings.InFlightWait, waited);
                     CheckCompleted(oldest);
                     ObjC.Release(ref oldest);
                 }
@@ -141,9 +143,11 @@ namespace OniMoono.Desktop.Metal
             if (next) NewCommandBuffer();
         }
 
-        /// A command buffer that ended in an error: logged (once per message) and counted.
+        /// A command buffer that has finished: its GPU time (frame stats), and when it ended in an
+        /// error, logged (once per message) and counted.
         void CheckCompleted(nint buffer)
         {
+            if (PlayerLoop.FrameStats) MetalTimings.Gpu(SendDouble(buffer, S.GPUStartTime), SendDouble(buffer, S.GPUEndTime));
             if ((nint)SendU(buffer, S.status) != Mtl.StatusError) return;
             System.Threading.Interlocked.Increment(ref failedCommands);
             var e = Send(buffer, S.error);
@@ -165,6 +169,7 @@ namespace OniMoono.Desktop.Metal
                 Call(blitEncoder, S.endEncoding);
                 blitEncoder = 0;
             }
+            long started = MetalTimings.Start();
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
             var attachments = Send(rpd, S.colorAttachments);
             for (int i = 0; i < colorCount; i++)
@@ -196,6 +201,7 @@ namespace OniMoono.Desktop.Metal
             ForgetEncoderState();
             ApplyViewport();
             ApplyScissor();
+            MetalTimings.Add(ref MetalTimings.Targets, started);
             return renderEncoder;
         }
 
@@ -233,7 +239,12 @@ namespace OniMoono.Desktop.Metal
             Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
         }
 
-        void SetTarget(BoundTarget t) => SetTargetNow(t);
+        void SetTarget(BoundTarget t)
+        {
+            long started = MetalTimings.Start();
+            SetTargetNow(t);
+            MetalTimings.Add(ref MetalTimings.Targets, started);
+        }
 
         void SetTargetNow(BoundTarget t)
         {
@@ -401,7 +412,12 @@ namespace OniMoono.Desktop.Metal
 
         // ----- Draws -----
 
-        void RunDraw(ProgramInputs r) => DrawNow(r);
+        void RunDraw(ProgramInputs r)
+        {
+            long started = MetalTimings.Start();
+            DrawNow(r);
+            MetalTimings.Add(ref MetalTimings.Draws, started);
+        }
 
         void DrawNow(ProgramInputs r)
         {
@@ -434,6 +450,14 @@ namespace OniMoono.Desktop.Metal
 
         void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
         {
+            long started = MetalTimings.Start();
+            ExecuteImmediateNow(recorded, primitive, data, count, indices);
+            MetalTimings.Add(ref MetalTimings.Draws, started);
+            MetalTimings.Add(ref MetalTimings.Immediate, started);
+        }
+
+        void ExecuteImmediateNow(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        {
             if (lost != null || recorded.Program.Mtl is not { } program || program.Refused != null || ViewportEmpty || ScissorEmpty) return;
             var textures = Textures(recorded, program);
             var pipeline = Pipeline(program, Vulkan.VkPipelines.ImmediateLayout, null, recorded.State);
@@ -443,6 +467,7 @@ namespace OniMoono.Desktop.Metal
             var bytes = MemoryMarshal.AsBytes(data.AsSpan());
             nint vertices;
             fixed (byte* p = bytes) vertices = Send(Device, S.newBufferWithBytes, (nint)p, bytes.Length, Mtl.ResourceStorageModeShared);
+            MetalTimings.Buffer(bytes.Length);
             VertexBuffer(encoder, vertices, 0, ImmediateSlot);
             VertexBuffer(encoder, constants, 0, ConstantSlot);
             if (indices != null)
@@ -450,6 +475,7 @@ namespace OniMoono.Desktop.Metal
                 var ib = MemoryMarshal.AsBytes(indices.AsSpan());
                 nint indexBuffer;
                 fixed (byte* p = ib) indexBuffer = Send(Device, S.newBufferWithBytes, (nint)p, ib.Length, Mtl.ResourceStorageModeShared);
+                MetalTimings.Buffer(ib.Length);
                 Mtl.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, 0, 0);
                 ObjC.Release(ref indexBuffer);
             }
@@ -615,7 +641,9 @@ namespace OniMoono.Desktop.Metal
             for (int i = 0; i < colorCount; i++) colors |= (ulong)(colorFormats[i] & 0xFF) << (8 * i);
             var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
             if (program.Pipelines.TryGetValue(key, out var known)) return known;
+            long started = MetalTimings.Start();
             var made = MakePipeline(program, key, layout, colorFormats, colorCount, out string error);
+            MetalTimings.Add(ref MetalTimings.Pipelines, started);
             if (made == 0 && pipelineFailures.Add($"{program.Name}\n{error}"))
                 EngineLog.Engine($"metal: shader '{program.Name}' ({program.Coverage}): no pipeline for its draws into {lastTarget.Label}: {MetalPrograms.FirstLines(error)}");
             program.Pipelines[key] = made;
@@ -835,6 +863,19 @@ namespace OniMoono.Desktop.Metal
         /// blitted into a shared buffer, and the command buffer committed and waited for.
         float[] ReadNow(DeviceTexture device, bool autoMips, bool screenRows, int x, int y, int w, int h)
         {
+            long started = MetalTimings.Start();
+            try
+            {
+                return ReadNowTimed(device, autoMips, screenRows, x, y, w, h);
+            }
+            finally
+            {
+                MetalTimings.Add(ref MetalTimings.Readbacks, started);
+            }
+        }
+
+        float[] ReadNowTimed(DeviceTexture device, bool autoMips, bool screenRows, int x, int y, int w, int h)
+        {
             var read = new float[w * h * 4];
             if (lost != null) return read;
             nint source, format;
@@ -858,6 +899,7 @@ namespace OniMoono.Desktop.Metal
             if (x1 <= x0 || y1 <= y0) return read;
             int rw = x1 - x0, rh = y1 - y0, texel = MetalFormats.TexelBytes(format);
             var buffer = Send(Device, S.newBufferWithLength, (nint)((long)rw * rh * texel), Mtl.ResourceStorageModeShared);
+            MetalTimings.Buffer((long)rw * rh * texel);
             try
             {
                 var top = turned ? height - y1 : y0;
