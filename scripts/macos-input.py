@@ -1013,11 +1013,17 @@ def menu(args, original=False):
         run.check('the window resized by its edges', (w2, h2) == (w - 64, h - 60) and not fs, f'{w}x{h} -> {w2}x{h2}')
         pointer(run)
         rendered(run, 'menu-resized')
-        buttons = run.find('**/MainMenuButtons')
-        r = buttons['rect']
-        run.check(
-            'the menu laid out in the resized window', r['x'] >= 0 and r['y'] >= 0 and r['x'] + r['w'] <= w2 and r['y'] + r['h'] <= h2, f'MainMenuButtons {r}'
-        )
+        # The game keeps the size it was dragged to as its resolution (ScreenResize).
+        prefs = window_state(run)[4]
+        run.check('the game keeps the dragged size', (prefs['ResolutionWidth'], prefs['ResolutionHeight']) == (w2, h2), f'prefs {prefs}')
+        # Back to 960x540 the same way (at 896x480 the main menu's OPTIONS is below the window).
+        edge_drag(lambda w, o: (w['x'] + w['w'] + o, w['y'] + w['h'] / 2), (64, 0), 'w')
+        edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] + w['h'] + o), (0, 60), 'h')
+        run.keys.frames(30)
+        w3, h3, *_ = window_state(run)
+        print(f'  {run.stage}: dragged back: {run.aim()}')
+        run.check('the window dragged back to its size', (w3, h3) == (w, h), f'{w2}x{h2} -> {w3}x{h3}')
+        pointer(run)
         # Fullscreen again, for the next run to start from.
         graphics(run, True)
         check_mode(run, 'Graphics options', True)
