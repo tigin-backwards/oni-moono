@@ -9,12 +9,14 @@ signature checks.
 SAVE is the profile's only colony, resumed by the main menu (KPlayerPrefs' AutoResumeSaveFile).
 Once it has loaded, the game runs at speed 3 (unpaused again if anything pauses it) with the
 users' default game tweaks, at 960x540 (the macOS runner's display is 1024x768). Every
---every seconds of real time a sample: the process's resident memory (ps), the managed heap
+--every seconds of real time a sample: the process's resident memory (ps) and, on macOS, its
+footprint (resident plus compressed: macOS compresses a large idle heap), the managed heap
 (GC.GetTotalMemory, GC.GetGCMemoryInfo's heap size and committed bytes), the collections of each
 generation and the runtime's total GC pause (GC.GetTotalPauseDuration), the most one frame was
 paused for collections since the start (E2eDriver gc.watch), the frame count and the game's
 cycle. At the end, every frame over --stall-ms (1000) since the colony started playing (E2eDriver
-stopwatch, each with the driver's own work in it).
+stopwatch, each with the driver's own work in it), and the game's saves' count and time
+(autosaves, at each new cycle, make some of them).
 
 Writes DIR/soak.csv (the samples) and DIR/soak.json (the summary); prints the summary only (CI
 logs are public, the game's data is not). Fails when the player dies, the game does not advance,
@@ -33,9 +35,11 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOW = 'ints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\n'
+SAVE = 'SaveLoader:Save(System.String,System.Boolean,System.Boolean)'
 FIELDS = (
     'seconds',
     'rss_mb',
+    'footprint_mb',
     'heap_mb',
     'gc_heap_mb',
     'gc_committed_mb',
@@ -103,9 +107,21 @@ class Player(hs.Player):
             self.process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=env)
 
 
-def rss_mb(pid):
+def memory_mb(pid):
+    """(resident, footprint) in MB. The footprint is macOS's phys_footprint (proc_pid_rusage),
+    what Activity Monitor shows as Memory: the resident pages plus those the memory compressor
+    holds, which resident memory leaves out. Elsewhere the footprint is the resident size."""
     out = subprocess.run(['ps', '-o', 'rss=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
-    return round(int(out) / 1024, 1) if out.isdigit() else None
+    rss = round(int(out) / 1024, 1) if out.isdigit() else None
+    if sys.platform != 'darwin':
+        return rss, rss
+    import ctypes
+
+    info = (ctypes.c_uint64 * 32)()  # rusage_info_v2: uuid (2 words), then 64-bit fields
+    libc = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+    if libc.proc_pid_rusage(int(pid), 2, ctypes.byref(info)) != 0:
+        return rss, None
+    return rss, round(info[9] / 2**20, 1)  # ri_phys_footprint, after ri_resident_size
 
 
 def state(driver, expr):
@@ -132,9 +148,11 @@ def play(driver):
 def sample(driver, pid, started):
     info = state(driver, 'type:System.GC::GetGCMemoryInfo()') or {}
     pause = state(driver, 'type:System.GC::GetTotalPauseDuration().TotalMilliseconds')
+    rss, footprint = memory_mb(pid)
     return {
         'seconds': round(time.monotonic() - started),
-        'rss_mb': rss_mb(pid),
+        'rss_mb': rss,
+        'footprint_mb': footprint,
         'heap_mb': mb(state(driver, 'type:System.GC::GetTotalMemory(false)')),
         'gc_heap_mb': mb(info.get('HeapSizeBytes')),
         'gc_committed_mb': mb(info.get('TotalCommittedBytes')),
@@ -172,7 +190,8 @@ def soak(args, budget):
         summary['load_seconds'] = round(player.seconds())
         summary['duplicants'] = state(driver, 'Components.LiveMinionIdentities.Count')
         driver.request('gc.watch')
-        driver.request('stopwatch', over_ms=args.stall_ms)
+        # The long frames, and the game's saves (autosaves at each new cycle) that make some.
+        driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
         play(driver)
         started = time.monotonic()
         end = started + args.minutes * 60
@@ -189,14 +208,18 @@ def soak(args, budget):
             time.sleep(max(0.0, min(args.every, end - time.monotonic())))
         row = sample(driver, player.process.pid, started)
         samples.append(row)
-        long_frames = driver.request('stopwatch').get('long_frames', [])
+        watched = driver.request('stopwatch')
+        long_frames = watched.get('long_frames', [])
+        saves = watched.get(SAVE) or {}
         first, last = samples[0], samples[-1]
         rss = [s['rss_mb'] for s in samples if s['rss_mb'] is not None]
+        footprint = [s['footprint_mb'] for s in samples if s['footprint_mb'] is not None]
         summary.update(
             played_seconds=last['seconds'],
             frames=(last['frame'] or 0) - (first['frame'] or 0),
             cycles=round((last['cycle'] or 0) - (first['cycle'] or 0), 2),
             rss_mb={'start': rss[0] if rss else None, 'end': rss[-1] if rss else None, 'peak': max(rss) if rss else None},
+            footprint_mb={'start': footprint[0] if footprint else None, 'end': footprint[-1] if footprint else None, 'peak': max(footprint) if footprint else None},
             heap_mb={'start': first['heap_mb'], 'end': last['heap_mb'], 'peak': max((s['heap_mb'] or 0) for s in samples)},
             gc={
                 'gen0': (last['gen0'] or 0) - (first['gen0'] or 0),
@@ -205,6 +228,7 @@ def soak(args, budget):
                 'pause_ms': round((last['gc_pause_ms'] or 0) - (first['gc_pause_ms'] or 0), 1),
                 'most_in_one_frame_ms': last['most_in_frame_ms'],
             },
+            saves={'count': saves.get('calls'), 'ms': saves.get('ms')},
             stalls_over_ms=args.stall_ms,
             stalls=long_frames,
             repaused=pauses,

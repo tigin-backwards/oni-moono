@@ -45,6 +45,7 @@ MAC_SKIPS = {
     'vk-gate': 'the Vulkan gate: no Vulkan device on macOS (Metal draws; the Metal gate is macos/metal-gate)',
     'keyboard-layout-text': 'switches the X server\'s keyboard layout (AZERTY) and types physical keys: needs real input, which the runner\'s 1024x768 display cannot take for a 1280x720 window',
     'screen-dpi': 'the DPI is the lane\'s Xvfb option (display_dpi 144); the runner\'s display has its own',
+    'fullscreen-window-resolution': 'picks 960x720 from the resolution dropdown, a mode of the lane\'s 1280x720 Xvfb; the dropdown lists the display\'s modes, and the runner\'s 1024x768 display has no 960x720',
     'issue-108-fullscreen-over-panel': 'a model X11 window manager\'s panel (window_manager): X11 only',
     'issue-52-fast-track-no-tiering': 'Fast Track\'s GitHub build runs on U59 only (scripts/mod-gate.py NOT_ON_THIS_UPDATE), as on Linux',
 }
@@ -251,6 +252,10 @@ def dismiss_load_dialogs(self):
     """The pointer at the window's center before the load's dialogs and the first step, where a
     fresh lane display's pointer is on Linux; until the first input.* request the game reads the
     desktop's pointer."""
+    size = [self.driver.state(f'UnityEngine.Screen.{n}') for n in ('width', 'height')]
+    modes = self.driver.state('UnityEngine.Screen.resolutions') or []
+    modes = ' '.join(f'{m.get("width")}x{m.get("height")}' for m in modes if isinstance(m, dict))
+    self.log(f'  the game\'s screen is {size[0]}x{size[1]} (asked {e2e.WIDTH}x{e2e.HEIGHT}); the display\'s modes: {modes or "none"}')
     self.need_input().move(e2e.WIDTH // 2, e2e.HEIGHT // 2)
     self.frames(2)
     return _dismiss_load_dialogs(self)
@@ -482,12 +487,26 @@ def download_mods(argv):
         return 0
     ws = e2e.ws_mods()
     log('downloading ' + ' '.join(ids))
-    ws.download(ids)
+    # SteamCMD updates itself on its first start, and a download in that start can fail: once
+    # more when one is missing.
+    for attempt in (1, 2):
+        command = ['bash', os.path.join(ws.STEAMCMD, 'steamcmd.sh'), '+force_install_dir', os.path.join(ws.STEAMCMD, 'dl'), '+login', 'anonymous']
+        command += [a for i in ids for a in ('+workshop_download_item', '457140', i)] + ['+quit']
+        done = subprocess.run(command, capture_output=True, text=True, cwd=ws.STEAMCMD)
+        lines = [re.sub(r'\x1b\[[0-9;]*m', '', line) for line in (done.stdout + done.stderr).splitlines()]
+        missing = [i for i in ids if not os.path.isdir(os.path.join(ws.CONTENT, i))]
+        log(f'SteamCMD (start {attempt}): exit code {done.returncode}, {len(ids) - len(missing)} of {len(ids)} downloaded')
+        if not missing:
+            break
+        for line in lines[-25:]:
+            log('  ' + line[:200])
     for i in ids:
         ws.unpack(i)
+    failed = 0
     for i, v in ws.gate(ids).items():
         log(f'  mod gate {i}: {v["verdict"]} ({v.get("reason", "")})')
-    return 0
+        failed += 'not downloaded' in v.get('reason', '')
+    return 1 if failed else 0
 
 
 def budget_refs(argv):
@@ -511,9 +530,24 @@ def budget_refs(argv):
     return argv
 
 
+def unexpected_skips():
+    """1 when a spec was skipped for a reason other than its MAC_SKIPS entry (a mod the gate
+    did not pass, a missing fixture): every spec of the list passes or has its Mac reason."""
+    latest = os.path.join(e2e.OUT, 'runs', 'latest')
+    if not os.path.exists(latest):
+        return 0
+    with open(latest) as f:
+        records = json.load(f)
+    unexpected = [r for r in records if r.get('verdict') == 'skipped' and not str((r.get('reasons') or [''])[0]).startswith('macOS: ')]
+    for r in unexpected:
+        log(f'FAIL {r["spec"]}: skipped, not one of the Mac skips: {"; ".join(r.get("reasons") or [])}')
+    return 1 if unexpected else 0
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if '--download-mods' in args:
         args.remove('--download-mods')
         sys.exit(download_mods(args))
-    sys.exit(e2e.main(['--no-perf-wait', *budget_refs(shard(args))]))
+    status = e2e.main(['--no-perf-wait', *budget_refs(shard(args))])
+    sys.exit(status or unexpected_skips())
