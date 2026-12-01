@@ -45,11 +45,11 @@ runs:
         mkdir -p out/local-tools/steamcmd
         curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar -xz -C out/local-tools/steamcmd
         ONI_STEAMCMD_SNAP= "$E2E_PY" -I scripts/e2e-macos/run.py --download-mods --list "$RUNNER_TEMP/macos.txt"
-    # What the display is, and whether this job may post input events or read the screen
-    # (TCC): the reasons the runs use E2eDriver's synthetic input.
+    # The display's modes, one that holds the specs' 1280x720 window taken when there is one,
+    # and whether this job may post input events or read the screen (TCC).
     - shell: bash
       run: |
-        system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina|Main Display' || true
+        python3 -I scripts/e2e-macos/display.py --at-least 1280x720 || echo "::warning::the display holds no 1280x720 window: the player's is maximized to it"
         python3 -I - <<'EOF'
         import ctypes
         cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
