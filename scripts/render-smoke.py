@@ -170,7 +170,7 @@ def main():
     parser.add_argument('--steam', required=True, help='the DLC-owning Steam double (tools/SteamStub/build.sh --dlc)')
     parser.add_argument('--driver', required=True, help='the folder of the E2eDriver.dll build')
     parser.add_argument('--save', help='the colony the colony stage resumes')
-    parser.add_argument('--late-save', help='a late-game colony the late stage resumes, captured as late.png')
+    parser.add_argument('--late-save', help='a larger colony the late stage resumes, captured as late.png')
     parser.add_argument('--out', required=True)
     parser.add_argument('--renderer', required=True)
     parser.add_argument('--stage', choices=['all', 'menu', 'colony', 'late'], default='all')
