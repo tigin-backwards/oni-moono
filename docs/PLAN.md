@@ -337,6 +337,12 @@ install.
 
 ### M10 — macOS and Metal (started 2026-11-30)
 
+**Status (2026-11-30):** phase 0 done. The Mac build's shader pack and stripped bundle are in
+`oni-moono-refs` (`ci/game-content.json`, `macos`); `.github/workflows/macos.yml` builds the
+osx-arm64 host, runs the unit tests, checks the bundle's natives on the runner, and compiles all
+1,067 Metal programs (and the bundles' 12) and builds their 577 pipelines with no failures
+(`tools/MetalCheck`; research note §7). Next: phase 1, the platform port.
+
 Findings (`docs/research/macos-metal.md`, build 764961): the macOS build is universal (x86_64 and
 arm64), Klei's SimDLL included, and the host's native check finds every entry point it needs in
 the arm64 SimDLL, FMOD, cimgui and Steam slices. Its 122 shaders carry Metal (platform 14) and

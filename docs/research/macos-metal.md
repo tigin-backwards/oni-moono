@@ -152,8 +152,8 @@ D3D11 device already implements (`D3d11Device.cs`, `D3d11Execute.cs`: `_Projecti
 The repository already reads all of this: `src/OniMoono.Assets/Shaders/` decodes Metal entries
 and parameter blobs, `ShaderPrograms.Load(shader, 14)` selects per-stage variants, and
 `src/OniMoono.Desktop/Metal/MetalConstantBuffers.cs` packs constant buffers (design §1).
-`check.sh` runs the Metal checks against `ONI_MAC_APP`, which defaults to a 761015 copy; pointing
-it at 764961 is a one-line change when the gate should check the current build.
+`check.sh` runs the Metal checks and both native checks against `ONI_MAC_APP`, by default the
+frozen 764961 copy on E:.
 
 ## 3. Dependencies
 
@@ -308,20 +308,51 @@ What it shows:
 
 ## 7. The game build for CI, privately
 
-Not uploaded yet; the design:
+Uploaded 2026-11-30 (M10 phase 0) as release `game/764961-mac-cfc508d283f1565d` of
+`tigin-backwards/oni-moono-refs`, named by the `macos` entry of `ci/game-content.json` and
+fetched by `scripts/fetch-game-content.py` with the refs-reader app's short-lived token, never
+cached or uploaded (docs/DEVELOPMENT.md, "The Mac build in CI"):
 
-| Tier | Contents | Size | Enough for |
+| Tier | Contents | Size | Used for |
 |---|---|---|---|
-| A. Shader pack | The Mac build's shader objects (platform 14 and 15 blobs, parameter blobs, pass state), extracted by a new `ShaderSurvey pack` | 6.9 MB raw, about 0.15 MB with xz (the dumped Metal blobs) | compiling every MSL variant and building pipelines on the runner's device (a Metal `--check-shaders`) |
-| B. Stripped Mac copy | `tools/GameStrip` taught the `.app` layout: serialized files and headers, Managed (51 MB), PlugIns (11.9 MB universal; 6 MB arm64 slices), StreamingAssets without bank samples; no `.resS` payloads, no Unity player or Mono | estimate 120–130 MB with zstd (Linux's U60 copy is 115.7 MB) | the headless player and `ONI_NO_CONTENT` rendered smoke tests, as Linux's game job |
-| C. Full build | everything | 4.3 GB (a release asset is limited to 2 GB a file) | nothing CI needs |
+| A. Shader pack | `shaders-764961-mac.pack`: every Shader object of the data folder and its bundles as stored (`ShaderSurvey pack`): 122 + 2 shaders, each platform's programs (14 Metal, 15 GLCore), parameter blobs and pass state. ShaderSurvey's modes take it in place of a data folder. | 1.78 MB (the objects keep their LZ4 blobs) | `tools/MetalCheck run`: every Metal program compiled and each pass's pipelines built on the runner |
+| B. Stripped bundle | `oni-764961-mac.tar.zst`: `tools/GameStrip` on the `.app`: Info.plist, Resources (data stripped as Linux's: no texture or video payloads, no bank samples; no streamed payload is readable, as on Linux), PlugIns whole; no MacOS, Frameworks, MonoBleedingEdge or bundle signature. 1,619 files, 4.21 GB to 843 MB. | 115.2 MB with zstd -19 (Linux's 764961 copy: 115.7 MB) | the host's `--check-natives` on the runner now; the headless player in phase 1 |
+| C. Full build | everything | 4.3 GB | nothing CI needs |
 
-Tier B goes where the Linux copy is: a release asset `game/764961-mac-<sha16>` of
-`tigin-backwards/oni-moono-refs`, named by a `"macos"` entry in `ci/game-content.json`, fetched
-by `scripts/fetch-game-content.py` with the refs-reader app's short-lived token, never cached or
-uploaded. Tier A can ride along in the same release. The Mac Assembly-CSharp has the Linux one's
-shape (§1.3), so `ci/game-refs.json`'s reference assemblies serve the Mac build's compile as
-they are.
+The Mac Assembly-CSharp has the Linux one's shape (§1.3), so `ci/game-refs.json`'s reference
+assemblies serve the Mac build's compile as they are.
+
+### 7.1 The macOS workflow
+
+`.github/workflows/macos.yml` runs on every push to master, on macos-latest:
+
+- **osx-arm64 build and unit tests**: the host published for osx-arm64 (an arm64 Mach-O
+  apphost), then `scripts/ci-unit-tests.sh` as on Linux.
+- **Mac game data, natives and Metal programs**: tiers A and B fetched and checked against
+  their hashes; the host's `--check-natives --native-arch arm64` run on the runner against the
+  stripped bundle; `MetalCheck run` over the pack.
+
+First run ([46549238948](https://github.com/tigin-backwards/oni-moono/actions/runs/46549238948),
+Apple Paravirtual device, 3 CPUs):
+
+- The published host started on macOS and its native check passed: SimDLL 32 of 32, cimgui
+  609/609, fmodstudio 571/571, steam_api 924/930 (the 6 missing on Linux too), BRUTAL's
+  freetype 15/15, glad 2/2, glfw 138/154, stb 17/17.
+- **Every Metal program compiles and every pipeline builds**: the data folder's 1,067 programs
+  and the bundles' 12 (1,079: 533 vertex, 546 fragment), 522 distinct MSL sources, 577
+  pipelines, 0 failures. Libraries 20.3 s on 3 threads (per library median 102 ms, 90th
+  percentile 219 ms, max 464 ms, 60.4 s in all); functions 1.1 s; pipelines 1.5 s (median
+  1.6 ms, max 21 ms). Default MSL language version, `preserveInvariance` on.
+
+What MetalCheck's pipelines cover, and what is left to the device (phase 2): each pass's
+vertex program for each fragment variant and the reverse, paired by `VariantSelection` as the
+player does; function constants `rp_output_remap_mask` = identity and
+`has_base_vertex_instance` = false; a vertex descriptor with channel *c* at buffer 30 − *c* in
+the format of the MSL's declared type; color attachments by output type (RGBA8Unorm, RGBA32Sint,
+RGBA32Uint); a Depth32Float depth attachment; the triangle topology class for the 13 layered
+vertex programs. Not covered: blend state and write masks, MSAA sample counts, stencil formats,
+the meshes' real vertex formats (UNorm8 colors and the like), `has_base_vertex_instance` = true,
+and MRT gaps that need a non-identity remap.
 
 ## 8. Plan and estimate
 

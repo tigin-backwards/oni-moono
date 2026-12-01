@@ -58,9 +58,12 @@ jobs:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
         run: |
           dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
-          [ "$(od -An -tx4 -N8 "$RUNNER_TEMP/host/OniMoono" | tr -s ' ')" = " feedfacf 0100000c" ] || { echo "::error::not an arm64 Mach-O apphost"; exit 1; }
+          # (Read with Python: macOS's od pads its columns differently from GNU's.)
+          python3 -I -c 'import sys; sys.exit(open(sys.argv[1], "rb").read(8) != bytes.fromhex("cffaedfe0c000001"))' "$RUNNER_TEMP/host/OniMoono" \
+            || { echo "::error::not an arm64 Mach-O apphost"; exit 1; }
           echo "published: $(ls "$RUNNER_TEMP/host" | wc -l | tr -d ' ') files, $(du -sh "$RUNNER_TEMP/host" | cut -f1)"
       - name: Unit tests
+        if: ${{ !cancelled() && steps.refs.outcome == 'success' }}
         env:
           GAME_DIR: ${{ steps.refs.outputs.game-dir }}
         run: scripts/ci-unit-tests.sh "$GAME_DIR"
