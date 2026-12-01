@@ -369,7 +369,7 @@ does is the extraction, the writers, spctl's verdicts and Launch Services' behav
 | Copies of a quarantined file by `cp`, `cp -R` (306 of 306), `ditto`, `copyfile(3)` with metadata (`shutil.copy2`, as Mono's `File.Copy`) | quarantine kept |
 | A process reading and writing the bytes (as `PlayerFiles.Copy` does, in Moono's installer and in the loader mod) | no quarantine |
 | The loader mod's install of a Workshop item (`ItemInstall`, `LoaderTests.InstallsARealItem`) | 0 quarantined files in `~/Library/Application Support/oni-moono/versioned`; its entry point loads a colony headless |
-| Steam.app (Homebrew's `steam` cask, never started) | no `LSFileQuarantineEnabled` in its Info.plist; Developer ID (team MXGJJ98X76), hardened runtime; one executable, `steam_osx` |
+| Steam.app (Homebrew's `steam` cask, never started) | no `LSFileQuarantineEnabled` in its Info.plist, no App Sandbox entitlement ([46650017388](https://github.com/tigin-backwards/oni-moono/actions/runs/46650017388)); Developer ID (team MXGJJ98X76), hardened runtime; one executable, `steam_osx` |
 
 Klei's Mac game (764961, read from the build) is not sandboxed and has no
 `LSFileQuarantineEnabled`: its entitlements are `allow-jit`, `disable-library-validation`,
@@ -389,8 +389,7 @@ were copied from (and `PlayerFiles.Copy` writes bytes, which carries no attribut
   a JIT host loading Klei's and BRUTAL's libraries needs (`allow-jit`, `disable-library-validation`,
   as Klei's game has). **Not required** with setup.sh; it would be for a double-click start
   without setup.
-- **Workshop item via Steam:** Steam.app does not opt into quarantine and is not sandboxed as far
-  as its bundle shows. What writes the Workshop files is the Steam client it downloads on first
+- **Workshop item via Steam:** Steam.app does not opt into quarantine and is not sandboxed. What writes the Workshop files is the Steam client it downloads on first
   start (`steamclient`), which needs a signed-in Steam: **not measured**. The first start, `sh OniMoono.sh`,
   copies the player with `cp -R`, which keeps a quarantine (306 of 306 measured), so the script
   removes it from its copy on macOS; the copy then installs the version with `PlayerFiles.Copy`,
