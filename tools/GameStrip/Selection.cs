@@ -20,11 +20,18 @@ namespace GameStrip
         /// YAML, in StreamingAssets).
         /// Meshes are dropped: the game builds its tile, conduit and anim geometry at run time,
         /// and its asset meshes (quads, the space background) are only drawn.
-        public static bool Keeps(StreamRef r) => r.ClassId switch
+        public static bool Keeps(StreamRef r) => KeptClasses.Contains(r.ClassName) || r.ClassId switch
         {
             Classes.Texture2D or Classes.Cubemap or Classes.Texture3D or Classes.Texture2DArray => r.Readable,
             _ => false,
         };
+
+        /// Classes whose payloads are all kept besides those (GAMESTRIP_KEEP, comma-separated class
+        /// names: Texture2D, Cubemap, Texture3D, Texture2DArray, Mesh, AudioClip, VideoClip), for a
+        /// copy that strips only some kinds of content (the Mac runner's real-art runs,
+        /// docs/research/macos-metal.md §14). Empty by default.
+        static readonly HashSet<string> KeptClasses = new(
+            (Environment.GetEnvironmentVariable("GAMESTRIP_KEEP") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.Ordinal);
 
         /// Files and folders of the install Moono never loads, by path relative to it. Managed/ is
         /// kept whole, though Moono's facades, packages and the .NET runtime answer for Unity's
