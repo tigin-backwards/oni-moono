@@ -29,7 +29,7 @@ attested() {
 [ -f mod_info.yaml ] || fail "mod_info.yaml is missing"
 for manifest in oni-moono-*.SHA256SUMS; do
     [ -f "$manifest" ] || fail "no release manifests"
-    case "$manifest" in *-windows-x64.SHA256SUMS) platform=windows-x64 ;; *-linux-x64.SHA256SUMS) platform=linux-x64 ;; *) fail "unexpected $manifest" ;; esac
+    case "$manifest" in *-windows-x64.SHA256SUMS) platform=windows-x64 ;; *-linux-x64.SHA256SUMS) platform=linux-x64 ;; *-osx-arm64.SHA256SUMS) platform=osx-arm64 ;; *) fail "unexpected $manifest" ;; esac
     branch=""
     for b in master u60; do
         if attested "$manifest" release.yml "$b" >/dev/null 2>&1; then branch=$b; break; fi

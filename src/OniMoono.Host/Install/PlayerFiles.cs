@@ -251,14 +251,17 @@ namespace OniMoono.Host.Install
             return changed;
         }
 
-        /// Whether the file at `path` is Moono's own Linux executable (src/OniMoono.NativeHost,
-        /// host_linux.c), which is the entry point itself when it has player/ beside it: an ELF file
-        /// that exports the native crash records' functions. The SDK's apphost is not.
+        /// Whether the file at `path` is Moono's own Linux or macOS executable (src/OniMoono.NativeHost,
+        /// host_linux.c), which is the entry point itself when it has player/ beside it: an ELF or
+        /// 64-bit Mach-O file that exports the native crash records' functions (on macOS with the
+        /// symbol's leading underscore). The SDK's apphost is not.
         public static bool IsNativeLauncher(string path)
         {
             if (!File.Exists(path)) return false;
             var bytes = File.ReadAllBytes(path);
-            if (bytes.Length < 4 || bytes[0] != 0x7f || bytes[1] != (byte)'E' || bytes[2] != (byte)'L' || bytes[3] != (byte)'F') return false;
+            bool elf = bytes.Length >= 4 && bytes[0] == 0x7f && bytes[1] == (byte)'E' && bytes[2] == (byte)'L' && bytes[3] == (byte)'F';
+            bool machO = bytes.Length >= 4 && bytes[0] == 0xcf && bytes[1] == 0xfa && bytes[2] == 0xed && bytes[3] == 0xfe;
+            if (!elf && !machO) return false;
             var name = Encoding.ASCII.GetBytes("moono_crash_install\0");
             for (int i = 0; i + name.Length <= bytes.Length; i++)
             {

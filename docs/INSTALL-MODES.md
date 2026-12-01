@@ -120,8 +120,8 @@ runtime, and each version carries its own (self-contained).
   `player\` folder instead). It runs `player\<state\current>\OniMoono.dll` in its own process
   with `ONI_MOONO_INSTALL_ROOT` set, so the GPU exports and the crash records work as from any
   player folder.
-- **Linux:** the entry point is the version's own `OniMoono` too (`host_linux.c`): with no
-  `OniMoono.dll` beside it and a `player/` folder, it starts
+- **Linux and macOS:** the entry point is the version's own `OniMoono` too (`host_linux.c`):
+  with no `OniMoono.dll` beside it and a `player/` folder, it starts
   `player/<state/current>/OniMoono` (else the newest) as a child with `ONI_MOONO_INSTALL_ROOT`
   set, and starts the then current one again when it exits with code 77 having written
   `state/switch` (at most three times). It stays a small parent rather than hosting the runtime
@@ -227,6 +227,64 @@ Windows.
   - With `ONI_HOST_NO_DIALOG=1`, as the Windows host reads it. On Windows it now also keeps the
     player's own message boxes away, and e2e runs set it.
   - Without `DISPLAY` and `WAYLAND_DISPLAY`.
+
+## macOS
+
+Apple Silicon only (osx-arm64; BRUTAL has no x86_64 natives for macOS). Built and tried on
+GitHub's macos-latest runner (`.github/workflows/macos-package.yml`); nobody has played it on a
+Mac yet, and it is not a release asset (release.yml publishes Windows and Linux).
+
+**The archive**, `oni-moono-<version>-osx-arm64.tar.gz` with its `…-osx-arm64.SHA256SUMS`
+manifest (`scripts/release.sh`, `MOONO_PLATFORMS=macos`; `scripts/check-macos-archive.py`):
+
+```
+oni-moono/
+  setup.sh  README.md  NOTICE.txt
+  player/   OniMoono (Moono's own executable, arm64), Restarter (a script),
+            OniMoono.dll and the rest of the self-contained player, BRUTAL's dylibs
+```
+
+Every Mach-O file in it is arm64 and signed: OniMoono (`scripts/build-native-host-mac.sh`,
+clang's linker signature) and BRUTAL's dylibs ad-hoc, the .NET runtime's by Microsoft. OniMoono
+is the native host with its crash watcher (`host_linux.c`'s macOS branches, `crash_mac.c`), with
+SDL 3 and SDL3_ttf beside it for the crash window, so the archive is built on a Mac. A tar.gz,
+written by Python: no AppleDouble `._` files or extended attributes, the executable bits kept.
+
+**Finding the game.** The player finds the game's `OxygenNotIncluded.app` the way it does on
+Linux (`GameLayout`): from Steam's `%command%`, which names the bundle or its executable
+`OxygenNotIncluded.app/Contents/MacOS/Oxygen Not Included` (either works); without it, from
+Steam's libraries under `~/Library/Application Support/Steam` ([Standalone
+launch](#standalone-launch)); or from `--game`, which takes the bundle or the folder holding it.
+
+**setup.sh** runs on macOS too (bash 3.2, the system's awk, no Python):
+
+- It checks for an arm64 Mac, finds the game in Steam's libraries
+  (`steamapps/common/OxygenNotIncluded/OxygenNotIncluded.app`), or takes the folder or the bundle
+  as its argument.
+- A release's files carry the quarantine of their download (see below): setup removes it from
+  the extracted folder (`xattr -dr com.apple.quarantine`) and says so. Running setup is the
+  approval.
+- From a clone it builds the osx-arm64 player (the build reads the bundle's `Managed` through a
+  temporary `OxygenNotIncluded_Data` link), and Moono's OniMoono with clang when Xcode's command
+  line tools are there (else the SDK's apphost stays, as on Linux without a C compiler).
+- No menu entry (`--menu` says so). The clipboard is `pbcopy`.
+- The launch option has the Linux form, `"/path/to/oni-moono/player/OniMoono" -- %command%`,
+  and setup reads each account's `userdata/*/config/localconfig.vdf` under
+  `~/Library/Application Support/Steam` as on Linux. **Not verified with Steam:** that Steam on
+  macOS expands `%command%` in a launch option that starts another program, and what it
+  passes (the bundle or its executable), needs a signed-in Steam, which the runner hasn't; the
+  runner starts the player with the executable after `--` as Steam would.
+
+**The Workshop item and the loader mod.** A release with a Mac archive gets an `osx-arm64/`
+folder in the item like `linux-x64/` (`scripts/workshop-item.py` lays it out when the assets
+have it). The loader mod in Klei's Mac game installs it into
+`~/Library/Application Support/oni-moono/versioned`; the entry point there is the version's
+OniMoono, as on Linux (the shell script `PlayerFiles.EntryScript` for an apphost's), and the
+launch option is
+`"/Users/<you>/Library/Application Support/oni-moono/versioned/OniMoono" -- %command%`. The
+item's `OniMoono.sh` is the first start on macOS too (`sh OniMoono.sh`). An item without an
+`osx-arm64` folder (every one so far) offers nothing on a Mac ([The loader
+mod](#the-loader-mod)).
 
 ## Workshop item
 

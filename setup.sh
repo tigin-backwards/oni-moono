@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup for playing Oxygen Not Included on Moono (Linux).
+# One-time setup for playing Oxygen Not Included on Moono (Linux, and macOS on Apple Silicon).
 #
 # Finds the game through Steam's libraries, builds the player into out/player when run from a
 # clone of the repository (a release has it in player/ beside this script), and prints the line
@@ -8,6 +8,8 @@
 # It offers to add Moono to the applications menu (docs/INSTALL-MODES.md, Linux launcher):
 # --menu adds it without asking, --no-menu doesn't ask, --remove-menu removes it and does
 # nothing else.
+# On macOS (docs/INSTALL-MODES.md, macOS) there is no menu entry, and the release's files lose
+# the quarantine a browser download gave them (docs/research/macos-metal.md §6).
 #   ./setup.sh [--menu | --no-menu | --remove-menu] [GAME_DIR]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,16 +17,27 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 say() { printf '%s\n' "$*"; }
 die() { printf 'setup: %s\n' "$*" >&2; exit 1; }
 
-# The game: the argument, or the first Steam library holding it. Steam lives in one of these
-# depending on how it was installed (package, Valve's installer, snap, Flatpak).
+mac=0
+[ "$(uname -s)" = Darwin ] && mac=1
+# Where Steam lives, depending on how it was installed (Linux: package, Valve's installer, snap,
+# Flatpak; macOS: the one place).
+if [ $mac -eq 1 ]; then
+    steam_roots=("$HOME/Library/Application Support/Steam")
+    game_data="OxygenNotIncluded.app/Contents/Resources/Data"
+else
+    steam_roots=("$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/snap/steam/common/.local/share/Steam"
+                 "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam")
+    game_data="OxygenNotIncluded_Data"
+fi
+
+# The game: the argument, or the first Steam library holding it.
 find_game()
 {
     local steam lib
-    for steam in "$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/snap/steam/common/.local/share/Steam" \
-                 "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+    for steam in "${steam_roots[@]}"; do
         [ -f "$steam/steamapps/libraryfolders.vdf" ] || continue
         while IFS= read -r lib; do
-            [ -d "$lib/steamapps/common/OxygenNotIncluded/OxygenNotIncluded_Data" ] && { echo "$lib/steamapps/common/OxygenNotIncluded"; return; }
+            [ -d "$lib/steamapps/common/OxygenNotIncluded/$game_data" ] && { echo "$lib/steamapps/common/OxygenNotIncluded"; return; }
         done < <(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$steam/steamapps/libraryfolders.vdf")
     done
 }
@@ -40,6 +53,7 @@ for arg in "$@"; do
         --menu) menu=yes ;;
         --no-menu) menu=no ;;
         --remove-menu)
+            [ $mac -eq 0 ] || { say "On macOS Moono adds no menu entry."; exit 0; }
             rm -f "$menu_entry" "$menu_icon"
             say "Moono is no longer in the applications menu."
             exit 0 ;;
@@ -49,10 +63,18 @@ for arg in "$@"; do
 done
 
 say "Moono: Oxygen Not Included on its own engine (unofficial). Setup."
+if [ $mac -eq 1 ]; then
+    # The Mac player is built for Apple Silicon alone (arm64; uname -m says x86_64 under Rosetta too).
+    [ "$(uname -m)" = arm64 ] || die "on macOS Moono needs an Apple Silicon Mac (this one is $(uname -m))"
+    [ "$menu" = yes ] && say "On macOS Moono adds no menu entry."
+    menu=no
+fi
 game="${given:-$(find_game)}"
+# A Mac game given as its bundle: the folder holding it.
+[ $mac -eq 1 ] && [ "${game%/}" != "${game%.app}" ] && [ "$(basename "${game%/}")" = OxygenNotIncluded.app ] && game=$(dirname "${game%/}")
 [ -n "$game" ] || die "Oxygen Not Included wasn't found in any Steam library; install it, or pass its directory: ./setup.sh /path/to/OxygenNotIncluded"
-[ -d "$game/OxygenNotIncluded_Data/Managed" ] || die "$game isn't an Oxygen Not Included install (no OxygenNotIncluded_Data/Managed)"
-[ -x "$game/OxygenNotIncluded" ] || die "$game is the Windows build; on Linux, Steam has to install the Linux one"
+[ -d "$game/$game_data/Managed" ] || die "$game isn't an Oxygen Not Included install (no $game_data/Managed)"
+[ $mac -eq 1 ] || [ -x "$game/OxygenNotIncluded" ] || die "$game is the Windows build; on Linux, Steam has to install the Linux one"
 say "Game: $game"
 
 if [ -x "$here/player/OniMoono" ]; then
@@ -60,6 +82,13 @@ if [ -x "$here/player/OniMoono" ]; then
     # Extracted over a release from before the Moono name, player/ still holds that player
     # (OniBrutal and its OniBrutal.* assemblies), which this one doesn't use.
     rm -f "$player/OniBrutal" "$player"/OniBrutal.*
+    # macOS: a browser download is quarantined (com.apple.quarantine on every file the archive
+    # held, as Archive Utility and tar extract it), and Gatekeeper then refuses to start the
+    # player's ad-hoc-signed programs when Steam runs it. Running setup is the approval.
+    if [ $mac -eq 1 ] && xattr -r "$here" 2>/dev/null | grep -q 'com\.apple\.quarantine'; then
+        xattr -dr com.apple.quarantine "$here"
+        say "Removed macOS's download quarantine from Moono's files ($here), so Steam can start the player."
+    fi
 else
     # A .NET SDK of the version global.json pins (a later patch release works too): one already
     # installed, or one installed into ~/.dotnet (no root needed).
@@ -79,23 +108,41 @@ else
     DOTNET_ROOT="$(dirname "$dotnet")"
     export DOTNET_ROOT DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
+    rid=linux-x64; game_dir=$game
+    if [ $mac -eq 1 ]; then
+        # The build reads the game's assemblies from OxygenNotIncluded_Data/Managed, Linux's and
+        # Windows' layout: a folder that has the bundle's data folder under that name.
+        rid=osx-arm64; game_dir=$(mktemp -d)
+        ln -s "$game/$game_data" "$game_dir/OxygenNotIncluded_Data"
+    fi
     say "Building the player (a few minutes the first time)..."
     # Self-contained: it carries its own .NET runtime, so it runs where Steam starts it (a snap's
     # Steam can't see ~/.dotnet).
     # The output is shown only if the build fails.
-    if ! output=$("$dotnet" build "$here/src/OniMoono.Host" -c Release -r linux-x64 --self-contained true -p:OniGameDir="$game" -v q -nologo 2>&1); then
+    if ! output=$("$dotnet" build "$here/src/OniMoono.Host" -c Release -r "$rid" --self-contained true -p:OniGameDir="$game_dir" -v q -nologo 2>&1); then
         printf '%s\n' "$output" >&2
         die "the build failed"
     fi
+    [ "$game_dir" = "$game" ] || rm -rf "$game_dir"
     player="$here/out/player"
     rm -rf "$player"
-    cp -r "$here/out/bin/OniMoono.Host/release_linux-x64" "$player"
+    cp -r "$here/out/bin/OniMoono.Host/release_$rid" "$player"
     rm -f "$player"/FacadeGen*
     # OniMoono for a player built here: Moono's own executable (src/OniMoono.NativeHost), which
     # records a crash in native code in Player.log, with a dump, and shows the crash window. It
     # needs a C compiler, which the .NET SDK doesn't include; without one the SDK's OniMoono
     # stays, which plays the same but records no such crash (a release's player has ours).
-    if command -v cc > /dev/null; then
+    if [ $mac -eq 1 ]; then
+        # The Mac's: built with clang from Xcode's command line tools (xcode-select --install).
+        if xcrun --find clang > /dev/null 2>&1; then
+            if ! output=$("$here/scripts/build-native-host-mac.sh" "$player/OniMoono" 2>&1); then
+                printf '%s\n' "$output" >&2
+                die "building OniMoono (src/OniMoono.NativeHost) failed"
+            fi
+        else
+            say "No C compiler (xcode-select --install): OniMoono is the .NET SDK's, which records no crash in native code and shows no crash window (a release's player does)."
+        fi
+    elif command -v cc > /dev/null; then
         native=$(mktemp -d)
         cp "$here/src/OniMoono.NativeHost/"*.c "$here/src/OniMoono.NativeHost/"*.h "$here/src/OniMoono.NativeHost/fonts_linux.S" \
            "$here/src/OniMoono.NativeHost/exports_linux.list" "$here/src/OniMoono.NativeHost/build-linux.sh" \
@@ -173,9 +220,11 @@ fi
 # name under friends/PersonaName. Prints "persona<TAB>options" per account.
 read_launch_options()
 {
+    # The whole file as one string, read line by line: macOS's awk has no NUL record separator.
     awk '
-    BEGIN { RS = "\0" }
-    {
+    { text = text $0 "\n" }
+    END {
+        $0 = text
         n = 0; depth = 0; key = ""; haskey = 0; persona = ""; options = ""; i = 1; len = length($0)
         while (i <= len) {
             c = substr($0, i, 1)
@@ -201,8 +250,7 @@ read_launch_options()
 }
 
 accounts=""
-for steam in "$HOME/.steam/steam" "$HOME/.local/share/Steam" "$HOME/snap/steam/common/.local/share/Steam" \
-             "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+for steam in "${steam_roots[@]}"; do
     for config in "$steam"/userdata/*/config/localconfig.vdf; do
         [ -f "$config" ] || continue
         accounts+="$(read_launch_options "$config")"$'\n'
@@ -246,7 +294,7 @@ fi
 # On the clipboard where a clipboard tool exists: copied from a terminal, a long line can pick
 # up its wrapping.
 copied=""
-for tool in "wl-copy" "xclip -selection clipboard" "xsel --clipboard --input"; do
+for tool in "pbcopy" "wl-copy" "xclip -selection clipboard" "xsel --clipboard --input"; do
     command -v "${tool%% *}" >/dev/null 2>&1 && printf '%s' "$launch" | $tool 2>/dev/null && { copied=1; break; }
 done
 [ $found -eq 1 ] && say ""

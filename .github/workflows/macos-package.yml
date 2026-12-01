@@ -1,0 +1,252 @@
+# The macOS (osx-arm64) archive (docs/PLAN.md M11, docs/INSTALL-MODES.md "macOS"), on
+# macos-latest:
+# - package: scripts/release.sh's macOS archive and its SHA256SUMS manifest, every Mach-O file's
+#   signature shown, kept as the `release-macos` artifact. Not a release asset: release.yml
+#   publishes Windows and Linux only, and the Mac archive waits for that decision.
+# - gatekeeper: the archive with a browser download's quarantine, extracted and started every
+#   way scripts/macos-gatekeeper.sh tries; it records, it doesn't check (docs/research/
+#   macos-metal.md §6 has the findings).
+# - install: the archive downloaded (quarantined) and extracted, setup.sh against a made-up
+#   Steam whose library holds the stripped Mac bundle, the player started as Steam's launch
+#   option starts it (headless, loading the early-base fixture); then a Workshop item laid out
+#   from the archive (scripts/workshop-item.py) installed by the loader mod's code
+#   (LoaderTests.InstallsARealItem) and by the item's OniMoono.sh, each entry point started
+#   the same way.
+# The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded;
+# a run without the app's key (a fork's) skips the install job.
+name: macOS package
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  package:
+    name: osx-arm64 archive
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Exactly global.json's SDK, alone in a folder of its own (build.yml says why).
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - name: Build the macOS archive
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          MOONO_RELEASE: none
+          MOONO_PLATFORMS: macos
+          ContinuousIntegrationBuild: "true"
+        run: scripts/release.sh "$(scripts/release-version.sh)"
+      # Apple Silicon runs only signed arm64 code; codesign's own reading of each Mach-O file.
+      - name: Signatures
+        run: |
+          cd out/release/macos/oni-moono/player
+          find . -type f | while read -r f; do
+            head -c 4 "$f" | od -An -tx1 | grep -qE 'cf fa ed fe|ca fe ba be' || continue
+            codesign --verify --strict "$f" 2>&1 || echo "::error::$f: signature does not verify"
+            echo "$f: $(codesign -dv "$f" 2>&1 | grep -E '^(Signature|TeamIdentifier|Authority)=' | head -2 | tr '\n' ' ')"
+          done | sort
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: |
+            out/release/oni-moono-*-osx-arm64.tar.gz
+            out/release/oni-moono-*-osx-arm64.SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  gatekeeper:
+    name: Gatekeeper and quarantine
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/release
+      - name: Quarantined archive, extracted and started
+        run: scripts/macos-gatekeeper.sh "$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.tar.gz)" "$RUNNER_TEMP/gatekeeper"
+
+  install:
+    name: setup.sh, the loader mod and the Workshop item
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the install is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/release
+      # A made-up home whose Steam library holds the stripped Mac bundle where Steam puts the
+      # game (steamapps/common/OxygenNotIncluded/OxygenNotIncluded.app), and one Steam account
+      # with no launch options yet.
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle and the early-base fixture, into a made-up Steam
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          lib="$RUNNER_TEMP/home/SteamLibrary"
+          python3 -I scripts/fetch-game-content.py game "$lib/steamapps/common/OxygenNotIncluded" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base
+          steam="$RUNNER_TEMP/home/Library/Application Support/Steam"
+          mkdir -p "$steam/steamapps" "$steam/userdata/22202/config"
+          printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' "$lib" > "$steam/steamapps/libraryfolders.vdf"
+          printf '"UserLocalConfigStore"\n{\n\t"friends"\n\t{\n\t\t"PersonaName"\t\t"Runner"\n\t}\n}\n' > "$steam/userdata/22202/config/localconfig.vdf"
+      - if: steps.key.outputs.have == 'true'
+        name: Build E2eDriver, the Steam double and the loader mod
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          managed="$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          dotnet build src/MoonoLoader -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # As from a browser: the archive quarantined, extracted with tar into Downloads.
+      - if: steps.key.outputs.have == 'true'
+        name: Download and extract the archive
+        run: |
+          archive="$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.tar.gz)"
+          dl="$RUNNER_TEMP/home/Downloads"
+          mkdir -p "$dl"
+          cp "$archive" "$dl/"
+          xattr -w com.apple.quarantine "$(printf '0083;%08x;Safari;%s' "$(date +%s)" "$(uuidgen)")" "$dl/$(basename "$archive")"
+          tar -xzf "$dl/$(basename "$archive")" -C "$dl"
+          echo "quarantined after tar: $(xattr -r "$dl/oni-moono" | grep -c com.apple.quarantine) attributes"
+      - if: steps.key.outputs.have == 'true'
+        name: setup.sh
+        run: |
+          home="$RUNNER_TEMP/home"
+          player="$home/Downloads/oni-moono/player/OniMoono"
+          HOME="$home" bash "$home/Downloads/oni-moono/setup.sh" < /dev/null | tee "$RUNNER_TEMP/setup.txt"
+          grep -qF "\"$player\" -- %command%" "$RUNNER_TEMP/setup.txt" || { echo "::error::setup.sh printed no launch option for $player"; exit 1; }
+          left=$(xattr -r "$home/Downloads/oni-moono" | grep -c com.apple.quarantine || true)
+          [ "$left" = 0 ] || { echo "::error::$left files still quarantined"; exit 1; }
+          # The account with the line set (as pasted into Steam): setup says it's done.
+          config="$home/Library/Application Support/Steam/userdata/22202/config/localconfig.vdf"
+          line=$(printf '"%s" -- %%command%%' "$player" | sed 's/"/\\"/g')
+          printf '"UserLocalConfigStore"\n{\n\t"friends"\n\t{\n\t\t"PersonaName"\t\t"Runner"\n\t}\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"457140"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"%s"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' "$line" > "$config"
+          HOME="$home" bash "$home/Downloads/oni-moono/setup.sh" < /dev/null | tee "$RUNNER_TEMP/setup2.txt"
+          grep -q "already starts Oxygen Not Included on Moono for Runner" "$RUNNER_TEMP/setup2.txt" || { echo "::error::setup.sh didn't read the launch options"; exit 1; }
+      # Steam's form: OniMoono -- %command%, %command% the bundle's executable.
+      - if: steps.key.outputs.have == 'true'
+        name: The player setup.sh set up, as Steam's launch option starts it
+        run: |
+          python3 -I scripts/headless-smoke.py --player "$RUNNER_TEMP/home/Downloads/oni-moono/player/OniMoono" --launch-option \
+            --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-setup" --stage load
+      # The Workshop item with the Mac player alone (no release has one yet).
+      - if: steps.key.outputs.have == 'true'
+        name: Lay out a Workshop item from the archive
+        run: |
+          assets="$RUNNER_TEMP/assets"
+          mkdir -p "$assets"
+          for f in "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.*; do
+            name=$(basename "$f"); cp "$f" "$assets/${name/oni-moono-$(scripts/release-version.sh)/oni-moono-2026.12.01.01}"
+          done
+          python3 -I scripts/workshop-item.py --assets "$assets" --tag v2026.12.01.01 --loader out/bin/MoonoLoader/release/MoonoLoader.dll \
+            --platforms osx-arm64 "$RUNNER_TEMP/item"
+      # The loader mod's install (ItemInstall, as the Mac game runs it from its copy of the item).
+      - if: steps.key.outputs.have == 'true'
+        name: The loader mod's install, and its entry point started
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          ONI_MOONO_TEST_ITEM: ${{ runner.temp }}/item
+          ONI_MOONO_TEST_ITEM_ROOT: ${{ runner.temp }}/home/Library/Application Support/oni-moono/versioned
+        run: |
+          dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem" --logger "console;verbosity=detailed" \
+            | grep -E 'loader install|Passed|Failed|total' || true
+          root="$ONI_MOONO_TEST_ITEM_ROOT"
+          [ -x "$root/OniMoono" ] || { echo "::error::no entry point in $root"; exit 1; }
+          ls "$root/player"
+          echo "quarantined files written by the install: $(xattr -r "$root" | grep -c com.apple.quarantine || true)"
+          python3 -I scripts/headless-smoke.py --player "$root/OniMoono" --launch-option \
+            --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-loader" --stage load
+      # The item's first start (sh OniMoono.sh): its player copied out and started, which installs
+      # the version and the entry point and hands over to it.
+      - if: steps.key.outputs.have == 'true'
+        name: The item's OniMoono.sh
+        env:
+          ONI_MOONO_INSTALL_ROOT: ${{ runner.temp }}/versioned-item
+        run: |
+          python3 -I scripts/headless-smoke.py --player "$RUNNER_TEMP/item/OniMoono.sh" --launch-option \
+            --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-item" --stage load
+          ls "$ONI_MOONO_INSTALL_ROOT" "$ONI_MOONO_INSTALL_ROOT/player" "$ONI_MOONO_INSTALL_ROOT/state"
+          [ -f "$ONI_MOONO_INSTALL_ROOT/OniMoono" ] || { echo "::error::the item's first start installed no entry point"; exit 1; }

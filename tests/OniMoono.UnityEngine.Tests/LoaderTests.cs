@@ -145,6 +145,25 @@ namespace OniMoono.Tests
             Assert.False(ItemInstall.HasPlayerFor(Item, "linux-x64"));
         }
 
+        /// Moono's own Mac executable (host_linux.c's macOS branches) is the entry point itself, as
+        /// the Linux one is: a 64-bit Mach-O file exporting _moono_crash_install; the apphost isn't.
+        [Fact]
+        public void MacNativeHostIsTheEntryPoint()
+        {
+            var host = Path.Combine(dir, "host");
+            File.WriteAllBytes(host, [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, .. System.Text.Encoding.ASCII.GetBytes("\0_moono_crash_install\0")]);
+            Assert.True(PlayerFiles.IsNativeLauncher(host));
+            var apphost = Path.Combine(dir, "apphost");
+            File.WriteAllBytes(apphost, [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, 0, 0]);
+            Assert.False(PlayerFiles.IsNativeLauncher(apphost));
+            var version = Path.Combine(dir, "version");
+            Directory.CreateDirectory(version);
+            File.Copy(host, Path.Combine(version, "OniMoono"));
+            Directory.CreateDirectory(Root);
+            Assert.True(PlayerFiles.InstallLinuxEntry(Root, version, null));
+            Assert.Equal(File.ReadAllBytes(host), File.ReadAllBytes(Path.Combine(Root, "OniMoono")));
+        }
+
         /// The loader's install of a real item (scripts/workshop-item.py's layout of a release),
         /// as the game process on this machine makes it: ONI_MOONO_TEST_ITEM names the item and
         /// ONI_MOONO_TEST_ITEM_ROOT the install folder (.github/workflows/macos-package.yml, which

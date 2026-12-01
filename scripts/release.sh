@@ -9,7 +9,9 @@
 #                                     tag without its v, or HEAD's commit date)
 # MOONO_PLATFORMS="windows linux" (the default) picks the archives: GitHub Actions
 # (.github/workflows/build.yml, docs/RELEASES.md) builds each on its own runner, the Windows one
-# natively there. MOONO_RELEASE=none builds a development player (it checks for no updates).
+# natively there; "macos" adds the osx-arm64 archive, built on a Mac by
+# .github/workflows/macos-package.yml and not yet published. MOONO_RELEASE=none builds a
+# development player (it checks for no updates).
 # MOONO_RELEASE is the tag the release will have: the player compares it with the releases on
 # GitHub for the main menu's update badge (src/OniMoono.Host/UpdateCheck.cs), so a release
 # build without it (or with another form) fails here. Development builds (dotnet build,
@@ -104,5 +106,32 @@ for po in zh ko ru de pt ja fr es; do [ -f "$lin/player/translations/$po.po" ] |
 manifest "$lin" "$out/oni-moono-$version-linux-x64.SHA256SUMS"
 tar -C "$out/linux" -czf "$out/oni-moono-$version-linux-x64.tar.gz" oni-moono
 $py -I "$root/scripts/check-linux-archive.py" "$out/oni-moono-$version-linux-x64.tar.gz"
+fi
+# macOS on Apple Silicon (docs/INSTALL-MODES.md, macOS): OniMoono is our own executable (the
+# native crash records and the crash window, host_linux.c's macOS branches and crash_mac.c),
+# built with clang, ad-hoc signed by the linker; so the archive is built on a Mac
+# (.github/workflows/macos-package.yml), not yet a release asset. tar.gz written by Python: no AppleDouble ._ files or extended
+# attributes (macOS's tar adds both), executable bits kept.
+if [[ " $platforms " == *" macos "* ]]; then
+build "$root/src/OniMoono.Host" osx-arm64
+mac="$out/macos/oni-moono"
+stage "$mac" setup.sh
+cp -r "$root/out/bin/OniMoono.Host/release_osx-arm64/." "$mac/player/"
+rm -f "$mac/player/"FacadeGen*
+"$root/scripts/build-native-host-mac.sh" "$mac/player/OniMoono"
+chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter"
+for po in zh ko ru de pt ja fr es; do [ -f "$mac/player/translations/$po.po" ] || { echo "$mac/player/translations/$po.po missing"; exit 1; }; done
+manifest "$mac" "$out/oni-moono-$version-osx-arm64.SHA256SUMS"
+(cd "$out/macos" && $py -I -c "
+import os, sys, tarfile
+def plain(info):
+    info.uid = info.gid = 0
+    info.uname = info.gname = ''
+    return info
+paths = sorted(os.path.join(d, f) for d, _, files in os.walk('oni-moono') for f in files)
+with tarfile.open(sys.argv[1], 'w:gz', format=tarfile.PAX_FORMAT) as t:
+    for p in paths: t.add(p, filter=plain)
+" "$out/oni-moono-$version-osx-arm64.tar.gz")
+$py -I "$root/scripts/check-macos-archive.py" "$out/oni-moono-$version-osx-arm64.tar.gz"
 fi
 ls -la "$out"/oni-moono-*

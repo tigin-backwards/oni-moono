@@ -3,6 +3,7 @@
 needs systemd and Xvfb): the macOS workflow. Two stages, each a fresh run home:
 
   headless-smoke.py --player EXE --game DIR --steam LIB --driver DIR --save SAVE --out DIR [--stage all|worldgen|load]
+                    [--launch-option]
 
 - worldgen: from the launch scene to a new colony, driven as tests/e2e/exact-worldgen.yaml is,
   with E2eDriver (tools/E2eDriver, a mod: its JSON-lines socket and its synthetic input, as a
@@ -23,6 +24,10 @@ needs systemd and Xvfb): the macOS workflow. Two stages, each a fresh run home:
 The game's `devAutoWorldGen` setting cannot stand in for the menus: it starts worldgen before
 any screen has set the coordinate, and CustomGameSettings.GetCurrentWorldgenSeed throws on the
 empty seed (in either player).
+
+--launch-option starts the player as Steam's launch options `"EXE" -- %command%` do, the game's
+executable (the bundle's Contents/MacOS/Oxygen Not Included on macOS) after `--`, in place of
+--game: the form setup.sh and the loader mod give (.github/workflows/macos-package.yml).
 
 Signatures are scripts/qa-tools.py's, against the build's budget (ci/game-tests/budget/BUILD.txt,
 as scripts/ci-game-tests.sh checks the Linux runs). settings.yml is written into the game folder
@@ -68,6 +73,14 @@ def game_root(game):
     if len(apps) != 1:
         sys.exit(f'headless-smoke: no game in {game}')
     return os.path.join(game, apps[0])
+
+
+def game_executable(game):
+    """What Steam's %command% names: the bundle's executable on macOS, else OxygenNotIncluded."""
+    root = game_root(game)
+    if root.rstrip('/').endswith('.app'):
+        return os.path.join(root, 'Contents', 'MacOS', PRODUCT)
+    return os.path.join(root, 'OxygenNotIncluded')
 
 
 def profile(home):
@@ -118,10 +131,10 @@ def prepare(home, prefs, driver=None):
 class Player:
     def __init__(self, args, stage, home):
         self.log = os.path.join(args.out, stage + '.log')
+        game = [] if args.launch_option else ['--game', args.game]
         command = [
             args.player,
-            '--game',
-            args.game,
+            *game,
             '--run-home',
             home,
             '--headless',
@@ -135,6 +148,8 @@ class Player:
             'full',
             '--no-tweaks-menu',
         ]
+        if args.launch_option:
+            command += ['--', game_executable(args.game)]
         env = dict(
             os.environ,
             ONI_NO_CONTENT='1',
@@ -343,6 +358,7 @@ def main():
     parser.add_argument('--out', required=True)
     parser.add_argument('--stage', choices=['all', 'worldgen', 'load'], default='all')
     parser.add_argument('--timeout', type=int, default=900, help='seconds per stage')
+    parser.add_argument('--launch-option', action='store_true', help="the game as Steam's -- %%command%% names it, not --game")
     parser.add_argument('--build', default='764961', help='the budget of allowed signatures (ci/game-tests/budget/BUILD.txt)')
     args = parser.parse_args()
     for name in ('out', 'game', 'player', 'steam', 'save', 'driver'):

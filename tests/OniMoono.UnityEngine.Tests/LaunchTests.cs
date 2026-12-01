@@ -307,9 +307,9 @@ namespace OniMoono.Tests
         [Fact]
         public void LinuxPlacesAreSetupsAndALinkedRootCountsOnce()
         {
-            // The places setup.sh looks in, in its order.
+            // The places setup.sh looks in on Linux, in its order (its steam_roots off macOS).
             var setup = File.ReadAllText(Path.Combine(RepoRoot(), "setup.sh"));
-            var places = System.Text.RegularExpressions.Regex.Matches(setup.Substring(setup.IndexOf("find_game()", StringComparison.Ordinal)), "\"\\$HOME/([^\"]+)\"")
+            var places = System.Text.RegularExpressions.Regex.Matches(setup.Substring(setup.IndexOf("steam_roots=(\"$HOME/.steam/steam\"", StringComparison.Ordinal)), "\"\\$HOME/([^\"]+)\"")
                 .Select(m => m.Groups[1].Value).Take(4).ToArray();
             Assert.Equal(SteamLibrary.LinuxRoots, places);
             // setup.ps1 reads the registry's SteamPath, as SteamLibrary does on Windows.

@@ -38,7 +38,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $here 'mod_info.yaml'))) { throw "mo
 $manifests = @(Get-ChildItem -LiteralPath $here -Filter 'oni-moono-*.SHA256SUMS')
 if ($manifests.Count -eq 0) { throw "no release manifests" }
 foreach ($manifest in $manifests) {
-    $platform = if ($manifest.Name -like '*-windows-x64.SHA256SUMS') { 'windows-x64' } elseif ($manifest.Name -like '*-linux-x64.SHA256SUMS') { 'linux-x64' } else { throw "unexpected $($manifest.Name)" }
+    $platform = if ($manifest.Name -like '*-windows-x64.SHA256SUMS') { 'windows-x64' } elseif ($manifest.Name -like '*-linux-x64.SHA256SUMS') { 'linux-x64' } elseif ($manifest.Name -like '*-osx-arm64.SHA256SUMS') { 'osx-arm64' } else { throw "unexpected $($manifest.Name)" }
     $branch = $null
     foreach ($b in 'master', 'u60') { if (Attested $manifest.FullName 'release.yml' $b) { $branch = $b; break } }
     if (-not $branch) { throw "$($manifest.Name): not attested as a release.yml build of master" }
