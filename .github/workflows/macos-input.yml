@@ -32,7 +32,7 @@ permissions: {}
 
 # One run at a time, and only the newest push waits for it: the macOS runners are few.
 concurrency:
-  group: macos-input-${{ github.ref }}
+  group: macos-input-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: false
 
 env:
