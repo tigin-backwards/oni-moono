@@ -344,6 +344,12 @@ Apple Paravirtual device, 3 CPUs):
   percentile 219 ms, max 464 ms, 60.4 s in all); functions 1.1 s; pipelines 1.5 s (median
   1.6 ms, max 21 ms). Default MSL language version, `preserveInvariance` on.
 
+Both jobs green from [46554343398](https://github.com/tigin-backwards/oni-moono/actions/runs/46554343398)
+on: the unit suites pass on macOS arm64 once five classes stopped assuming x86 and Linux (x86's
+negative default NaN in expected float bits, a case-sensitive file system, glibc's dlerror
+wording, Linux's rename(2) error over a folder) and the background-upload order test stopped
+racing its two readers (commit 5d99e9468).
+
 What MetalCheck's pipelines cover, and what is left to the device (phase 2): each pass's
 vertex program for each fragment variant and the reverse, paired by `VariantSelection` as the
 player does; function constants `rp_output_remap_mask` = identity and
