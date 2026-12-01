@@ -244,15 +244,19 @@ namespace OniMoono.Tests
         [Fact]
         public void MacUserFoldersFollowUnitysMacPlayer()
         {
-            // A new home: Unity's current folder.
-            var f = MacUserFolders.For("/Users/u", "unity.Klei.Oxygen Not Included", "Klei", "Oxygen Not Included", _ => false);
-            Assert.Equal("/Users/u/Library/Application Support/Klei/Oxygen Not Included", f.PersistentDataPath);
-            Assert.Equal("/Users/u/Library/Caches/unity.Klei.Oxygen Not Included", f.TemporaryCachePath);
-            Assert.Equal("/Users/u/Library/Logs/Klei/Oxygen Not Included/Player.log", f.ConsoleLogPath);
-            // A home with the older players' folder (the game's saves until now) keeps it.
-            var old = MacUserFolders.For("/Users/u", "unity.Klei.Oxygen Not Included", "Klei", "Oxygen Not Included",
-                dir => dir == "/Users/u/Library/Application Support/unity.Klei.Oxygen Not Included");
-            Assert.Equal("/Users/u/Library/Application Support/unity.Klei.Oxygen Not Included", old.PersistentDataPath);
+            const string support = "/Users/u/Library/Application Support/", legacy = support + "unity.Klei.Oxygen Not Included", current = support + "Klei/Oxygen Not Included";
+            MacUserFolders For(params string[] present) =>
+                MacUserFolders.For("/Users/u", "unity.Klei.Oxygen Not Included", "Klei", "Oxygen Not Included", present.Contains, "/var/folders/q2/x/T/");
+            // As the original chose on the macOS runner (docs/research/macos-metal.md §11): a new
+            // home gets the unity.<company>.<product> folder, either folder alone is kept, and with
+            // both the <company>/<product> one wins.
+            Assert.Equal(legacy, For().PersistentDataPath);
+            Assert.Equal(legacy, For(legacy).PersistentDataPath);
+            Assert.Equal(current, For(current).PersistentDataPath);
+            Assert.Equal(current, For(legacy, current).PersistentDataPath);
+            // Its temporaryCachePath: $TMPDIR/<bundle identifier>.
+            Assert.Equal("/var/folders/q2/x/T/unity.Klei.Oxygen Not Included", For().TemporaryCachePath);
+            Assert.Equal("/Users/u/Library/Logs/Klei/Oxygen Not Included/Player.log", For().ConsoleLogPath);
             Assert.Equal("/Users/u/Library/Preferences/unity.Klei.Oxygen Not Included.plist", MacUserFolders.PreferencesFile("/Users/u", "unity.Klei.Oxygen Not Included"));
         }
     }

@@ -40,7 +40,8 @@ namespace OniMoono.Tests
             Assert.Equal(new PrefsEntry(PrefsKind.Int, 1), MacPrefsValues.Decode(true));
             Assert.Null(MacPrefsValues.Decode(DateTime.UnixEpoch));
             Assert.Equal(7L, MacPrefsValues.Encode(new PrefsEntry(PrefsKind.Int, 7)));
-            Assert.Equal((double)0.1f, MacPrefsValues.Encode(new PrefsEntry(PrefsKind.Float, 0.1f)));
+            // A 4-byte real, as the original's setFloat stores it (real32 in its binary plist).
+            Assert.Equal(0.1f, Assert.IsType<float>(MacPrefsValues.Encode(new PrefsEntry(PrefsKind.Float, 0.1f))));
             Assert.Equal("x", MacPrefsValues.Encode(new PrefsEntry(PrefsKind.String, "x")));
         }
 

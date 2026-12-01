@@ -232,24 +232,27 @@ namespace OniMoono.Engine.Platform
     /// temporaryCachePath and the player log), under a home folder (or a test run's).
     internal readonly record struct MacUserFolders(string PersistentDataPath, string TemporaryCachePath, string ConsoleLogPath)
     {
-        /// Unity's Mac player keeps persistent data in ~/Library/Application Support/<company>/<product>;
-        /// older players used ~/Library/Application Support/unity.<company>.<product>, and Unity's
-        /// documentation says a player "finds and uses the oldest folder with the required data"
-        /// (Application.persistentDataPath, macOS). Players' reports give `unity.Klei.Oxygen Not
-        /// Included` as the game's Mac save folder, so a home that has that folder keeps it, and
-        /// a new one gets `Klei/Oxygen Not Included` (to verify on a Mac).
-        /// Caches go to ~/Library/Caches/<bundle identifier> ("unity.Klei.Oxygen Not Included"),
-        /// the log to ~/Library/Logs/<company>/<product>/Player.log. `exists`: a folder test
+        /// Application.persistentDataPath as the original Mac player picks it (measured on the
+        /// macOS runner, docs/research/macos-metal.md §11): ~/Library/Application
+        /// Support/<company>/<product> when that folder exists (alone or beside the other), else
+        /// ~/Library/Application Support/unity.<company>.<product>, which a new home gets: the
+        /// original made `unity.Klei.Oxygen Not Included` on its first start, the folder players
+        /// report as the game's Mac saves.
+        /// The cache folder is <bundle identifier> in the user's temporary folder ($TMPDIR,
+        /// /var/folders/…/T/unity.Klei.Oxygen Not Included), as the original reports it on macOS
+        /// 26 (docs/research/macos-metal.md §11); `temp` stands in for $TMPDIR (a test run's). The
+        /// log goes to ~/Library/Logs/<company>/<product>/Player.log. `exists`: a folder test
         /// (tests).
-        public static MacUserFolders For(string home, string bundleIdentifier, string company, string product, Func<string, bool> exists = null)
+        public static MacUserFolders For(string home, string bundleIdentifier, string company, string product, Func<string, bool> exists = null, string temp = null)
         {
             exists ??= Directory.Exists;
             var library = Path.Combine(home, "Library");
             var support = Path.Combine(library, "Application Support");
             var legacy = Path.Combine(support, $"unity.{company}.{product}");
+            var current = Path.Combine(support, company, product);
             return new MacUserFolders(
-                exists(legacy) ? legacy : Path.Combine(support, company, product),
-                Path.Combine(library, "Caches", bundleIdentifier),
+                exists(current) ? current : legacy,
+                Path.Combine(temp ?? Path.GetTempPath(), bundleIdentifier),
                 Path.Combine(library, "Logs", company, product, "Player.log"));
         }
 

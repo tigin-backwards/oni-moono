@@ -85,8 +85,8 @@ def game_executable(game):
 
 def profile(home):
     """Util.RootFolder under a run home: Application.persistentDataPath on Linux and macOS (the
-    host's Paths). On macOS the older players' folder, which a home that has it keeps
-    (OniMoono.Engine.Platform.MacUserFolders), as Mac players' saves are there."""
+    host's Paths). On macOS unity.Klei.Oxygen Not Included, which a home without
+    Klei/Oxygen Not Included gets, as the original's (OniMoono.Engine.Platform.MacUserFolders)."""
     if sys.platform == 'darwin':
         return os.path.join(home, 'Library', 'Application Support', f'unity.{COMPANY}.{PRODUCT}')
     return os.path.join(home, 'config', 'unity3d', COMPANY, PRODUCT)

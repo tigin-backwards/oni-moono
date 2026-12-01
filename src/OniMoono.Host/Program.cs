@@ -3343,7 +3343,8 @@ namespace OniMoono.Host
             EngineConfig.StreamingAssetsPath = layout.StreamingAssetsPath;
             var home = runHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var bundle = layout.BundleIdentifier ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}";
-            var folders = OniMoono.Engine.Platform.MacUserFolders.For(home, bundle, EngineConfig.CompanyName, EngineConfig.ProductName);
+            var folders = OniMoono.Engine.Platform.MacUserFolders.For(home, bundle, EngineConfig.CompanyName, EngineConfig.ProductName,
+                temp: runHome != null ? Path.Combine(runHome, "tmp") : null);
             EngineConfig.PersistentDataPath = folders.PersistentDataPath;
             EngineConfig.TemporaryCachePath = folders.TemporaryCachePath;
             EngineConfig.ConsoleLogPath = folders.ConsoleLogPath;

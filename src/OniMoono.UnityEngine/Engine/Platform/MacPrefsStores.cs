@@ -9,11 +9,13 @@ using System.Xml;
 namespace OniMoono.Engine.Platform
 {
     /// What a value of Unity's Mac PlayerPrefs is, as a property list holds it: ints as
-    /// integers, floats as reals (the float widened to a double), strings as strings. Unity's Mac
-    /// player keeps them in the user defaults of the bundle identifier
-    /// (~/Library/Preferences/unity.Klei.Oxygen Not Included.plist). Read leniently: a string
-    /// stored as data (UTF-8 bytes) and a boolean (1 or 0) are read too. To verify against the
-    /// original's file on a Mac.
+    /// integers, floats as 4-byte reals, strings as strings (ASCII or UTF-16, as CoreFoundation
+    /// stores any string). Unity's Mac player keeps them in the user defaults of the bundle
+    /// identifier (~/Library/Preferences/unity.Klei.Oxygen Not Included.plist), through
+    /// NSUserDefaults' setInteger, setFloat and setObject; the original's file on macOS 26 has
+    /// those types, and each player reads the other's values exactly (docs/research/macos-metal.md
+    /// §11). Read leniently: a string stored as data (UTF-8 bytes) and a boolean (1 or 0) are read
+    /// too.
     internal static class MacPrefsValues
     {
         /// The entry for a property-list value: long, double, string, byte[] or bool; null for
@@ -29,11 +31,12 @@ namespace OniMoono.Engine.Platform
             _ => null,
         };
 
-        /// The property-list value an entry is written as: long, double or string.
+        /// The property-list value an entry is written as: long, float (a 4-byte real, as
+        /// NSUserDefaults' setFloat stores it) or string.
         public static object Encode(PrefsEntry entry) => entry.Kind switch
         {
             PrefsKind.Int => (long)(int)entry.Value,
-            PrefsKind.Float => (double)(float)entry.Value,
+            PrefsKind.Float => (float)entry.Value,
             _ => (string)entry.Value,
         };
     }
@@ -105,7 +108,7 @@ namespace OniMoono.Engine.Platform
             return MacPrefsValues.Encode(entry) switch
             {
                 long l => $"<integer>{l.ToString(CultureInfo.InvariantCulture)}</integer>",
-                double d => $"<real>{d.ToString("R", CultureInfo.InvariantCulture)}</real>",
+                float f => $"<real>{((double)f).ToString("R", CultureInfo.InvariantCulture)}</real>",
                 var s => $"<string>{System.Security.SecurityElement.Escape((string)s)}</string>",
             };
         }
@@ -221,7 +224,7 @@ namespace OniMoono.Engine.Platform
         static class CF
         {
             const string Lib = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-            const int NumberSInt64 = 4, NumberFloat64 = 6;
+            const int NumberSInt64 = 4, NumberFloat32 = 5, NumberFloat64 = 6;
 
             [StructLayout(LayoutKind.Sequential)]
             struct Range
@@ -298,6 +301,8 @@ namespace OniMoono.Engine.Platform
                 {
                     case long l:
                         return new Owned(CFNumberCreate(IntPtr.Zero, NumberSInt64, &l));
+                    case float f:
+                        return new Owned(CFNumberCreate(IntPtr.Zero, NumberFloat32, &f));
                     case double d:
                         return new Owned(CFNumberCreate(IntPtr.Zero, NumberFloat64, &d));
                     default:
