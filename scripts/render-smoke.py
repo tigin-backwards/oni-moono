@@ -7,7 +7,7 @@ driver protocol and signature checks.
   render-smoke.py --player EXE --game DIR --steam LIB --driver DIR --save SAVE --out DIR --renderer NAME [--stage all|menu|colony]
 
 - menu: the launch scene to the main menu, then MENU_FRAMES more frames, captured as menu.png.
-- colony: SAVE as the profile's only colony, resumed by the main menu (KPlayerPrefs'
+- colony (and late, with --late-save): SAVE as the profile's only colony, resumed by the main menu (KPlayerPrefs'
   AutoResumeSaveFile), paused once loaded, then COLONY_FRAMES more frames, captured as
   colony.png.
 
@@ -121,17 +121,17 @@ def menu(args, budget):
     return hs.verdict('menu', ok, hs.new_signatures(player.log, budget), f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
 
 
-def colony(args, budget):
-    if not args.save:
-        sys.exit('render-smoke: the colony stage needs --save')
-    home = os.path.join(args.out, 'colony-home')
-    name = os.path.splitext(os.path.basename(args.save))[0]
+def colony(args, budget, save, stage='colony'):
+    if not save:
+        sys.exit(f'render-smoke: the {stage} stage needs its save')
+    home = os.path.join(args.out, stage + '-home')
+    name = os.path.splitext(os.path.basename(save))[0]
     folder = os.path.join(hs.profile(home), 'cloud_save_files', hs.STEAM_USER, name)
     target = os.path.join(folder, name + '.sav')
     hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, driver=args.driver)
     os.makedirs(folder)
-    shutil.copy(args.save, target)
-    player = Player(args, 'colony', home)
+    shutil.copy(save, target)
+    player = Player(args, stage, home)
     deadline = time.monotonic() + args.timeout
     ok, detail = False, ''
     try:
@@ -149,9 +149,9 @@ def colony(args, budget):
         try:
             driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
         except hs.StageFailure as e:
-            print(f'colony: not paused ({e})')
+            print(f'{stage}: not paused ({e})')
         driver.frames(COLONY_FRAMES)
-        size = capture(driver, 'colony', args.out)
+        size = capture(driver, stage, args.out)
         ok, detail = True, f'colony loaded in {loaded:.0f} s and captured ({size})'
         driver.close()
     except hs.StageFailure as e:
@@ -160,7 +160,7 @@ def colony(args, budget):
         detail = f'E2eDriver: {e}'
     finally:
         code = player.stop()
-    return hs.verdict('colony', ok, hs.new_signatures(player.log, budget), f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
+    return hs.verdict(stage, ok, hs.new_signatures(player.log, budget), f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
 
 
 def main():
@@ -170,13 +170,14 @@ def main():
     parser.add_argument('--steam', required=True, help='the DLC-owning Steam double (tools/SteamStub/build.sh --dlc)')
     parser.add_argument('--driver', required=True, help='the folder of the E2eDriver.dll build')
     parser.add_argument('--save', help='the colony the colony stage resumes')
+    parser.add_argument('--late-save', help='a late-game colony the late stage resumes, captured as late.png')
     parser.add_argument('--out', required=True)
     parser.add_argument('--renderer', required=True)
-    parser.add_argument('--stage', choices=['all', 'menu', 'colony'], default='all')
+    parser.add_argument('--stage', choices=['all', 'menu', 'colony', 'late'], default='all')
     parser.add_argument('--timeout', type=int, default=1200, help='seconds per stage')
     parser.add_argument('--build', default='764961', help='the budget of allowed signatures (ci/game-tests/budget/BUILD.txt)')
     args = parser.parse_args()
-    for name in ('out', 'game', 'player', 'steam', 'save', 'driver'):
+    for name in ('out', 'game', 'player', 'steam', 'save', 'late_save', 'driver'):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
     os.makedirs(args.out, exist_ok=True)
@@ -185,7 +186,9 @@ def main():
     if args.stage in ('all', 'menu'):
         ok &= menu(args, budget)
     if args.stage in ('all', 'colony'):
-        ok &= colony(args, budget)
+        ok &= colony(args, budget, args.save)
+    if args.stage == 'late' or (args.stage == 'all' and args.late_save):
+        ok &= colony(args, budget, args.late_save, 'late')
     sys.exit(0 if ok else 1)
 
 
