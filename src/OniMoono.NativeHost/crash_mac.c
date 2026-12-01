@@ -100,6 +100,7 @@ typedef struct
     int seen_signal, seen_code;
     uint32_t seen_tid;
     uint64_t seen_addr, seen_ip, seen_sp, seen_fp, seen_lr, seen_err, seen_ms;
+    uint64_t stack_base;             /* the address `stack` was copied from */
     char seen_thread[64];
     int dumps;                       /* 0: the crash report only, 1: a normal dump, 2: with the heap */
     int user_dumps;                  /* the user's own DOTNET_DbgEnableMiniDump: the runtime's dump */
@@ -368,13 +369,17 @@ static void abort_reason(void)
         if (!got) continue;
         text[got] = 0;
         size_t k = 0;
-        for (size_t j = 0; text[j] && k + 1 < sizeof shared->reason; j++) shared->reason[k++] = text[j] == '\n' || text[j] == '\r' ? ' ' : text[j];
-        while (k && shared->reason[k - 1] == ' ') k--;
-        shared->reason[k] = 0;
+        for (size_t j = 0; text[j] && k + 1 < sizeof text; j++) text[k++] = text[j] == '\n' || text[j] == '\r' ? ' ' : text[j];
+        while (k && text[k - 1] == ' ') k--;
+        text[k] = 0;
         if (!k) continue;
+        /* abort()'s own "abort() called" only when no library said more */
+        int plain = strcmp(text, "abort() called") == 0;
+        if (shared->reason[0] && plain) continue;
+        memcpy(shared->reason, text, k + 1);
         const char *name = _dyld_get_image_name(i);
         snprintf(shared->reason_image, sizeof shared->reason_image, "%s", name ? file_part(name) : "?");
-        return;
+        if (!plain) return;
     }
 }
 
@@ -452,7 +457,7 @@ static void format_fault(void)
     uint64_t b;
     in_module[count] = module_of(ip, &p, &b);
     frames[count++] = ip;
-    uint64_t lr = strip(shared->seen_lr), sp = shared->seen_sp, fp = shared->seen_fp;
+    uint64_t lr = strip(shared->seen_lr), sp = shared->stack_base, fp = shared->seen_fp;
     uint64_t first_return = 0;
     if (fp >= sp && fp + 16 <= sp + shared->stack_length) memcpy(&first_return, shared->stack + (fp - sp) + 8, 8);
     if (lr && strip(first_return) != lr) { in_module[count] = module_of(lr, &p, &b); frames[count++] = lr; }
@@ -578,10 +583,14 @@ static void handler(int sig, siginfo_t *info, void *context)
         shared->seen_err = (uint64_t)uc->uc_mcontext->__es.__err;
 #endif
         shared->seen_ms = monotonic_ms();
+        /* From the stack pointer up; past it when that is in the guard page (a stack overflow). */
         uint32_t copied = 0;
+        uint64_t base = shared->seen_sp;
+        for (int skipped = 0; skipped < 8 && safe_read(base, shared->stack, 8) != 8; skipped++) base = (base + 4096) & ~(uint64_t)4095;
+        shared->stack_base = base;
         while (copied < STACK_COPY)
         {
-            size_t got = safe_read(shared->seen_sp + copied, shared->stack + copied, 4096 - ((shared->seen_sp + copied) & 4095));
+            size_t got = safe_read(base + copied, shared->stack + copied, 4096 - ((base + copied) & 4095));
             if (got == 0) break;
             copied += (uint32_t)got;
         }
@@ -728,6 +737,13 @@ void crash_start(const char *exe, int argc, char **argv)
     if (order[0] >= 0) set_cloexec(order[0], 0);
     snprintf(value, sizeof value, "%d:%d:%d:%d", page_fd, ask[1], answer[0], order[0]);
     setenv("ONI_MOONO_CRASH_PAGE", value, 1);
+    /* The runtime takes breakpoint exceptions through its Mach exception port (for a managed
+     * debugger) and, for a trap in native code (__builtin_trap, Swift's and the system's checks),
+     * restarts it at the same instruction: the game spins there forever. PAL_MachExceptionMode=2
+     * leaves breakpoints to the system, which ends the game with SIGTRAP through our handler (no
+     * managed debugger then; the user's own setting wins). */
+    int pal_mode_ours = !getenv("PAL_MachExceptionMode");
+    if (pal_mode_ours) setenv("PAL_MachExceptionMode", "2", 1);
 
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
@@ -749,6 +765,7 @@ void crash_start(const char *exe, int argc, char **argv)
     posix_spawnattr_destroy(&attributes);
     unsetenv("ONI_MOONO_CRASH_PAGE");
     unsetenv("ONI_MOONO_STDERR");
+    if (pal_mode_ours) unsetenv("PAL_MachExceptionMode");
     close(page_fd);
     if (kept >= 0) close(kept);
     if (fds[1] >= 0) close(fds[1]);
