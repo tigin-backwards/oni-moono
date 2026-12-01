@@ -1,0 +1,994 @@
+# Moono's strings in Vietnamese: the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts.
+# msgctxt: the string's key; msgid: the English it was translated from (translations/moono.pot).
+msgid ""
+msgstr ""
+"Language: vi\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TITLE"
+msgid "MOONO TWEAKS"
+msgstr "TINH CHỈNH MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_APPLY_ON_RESTART"
+msgid "Changes apply when the game restarts."
+msgstr "Thay đổi sẽ có hiệu lực sau khi khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_TO_DEFAULTS"
+msgid "RESET TO DEFAULTS"
+msgstr "KHÔI PHỤC MẶC ĐỊNH"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
+msgid "RESTART TO APPLY"
+msgstr "KHỞI ĐỘNG LẠI ĐỂ ÁP DỤNG"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
+msgid "These trade a little exactness for speed. Most are off by default."
+msgstr "Các mục này đánh đổi một chút độ chính xác lấy tốc độ. Đa số mặc định tắt."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.BUG_FIXES_NOTE"
+msgid "These fix bugs in the game, so they change what the original does."
+msgstr "Các mục này sửa lỗi của game gốc nên sẽ làm thay đổi hành vi ban đầu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
+msgid "No tweaks match the search."
+msgstr "Không tìm thấy tinh chỉnh nào phù hợp."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
+msgid "LAUNCH OPTION"
+msgstr "TÙY CHỌN KHỞI CHẠY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION_LINE"
+msgid "Launch option: {0}"
+msgstr "Tùy chọn khởi chạy: {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOCKED_ON"
+msgid "Set by the launch options (on)"
+msgstr "Đã cố định qua tùy chọn khởi chạy (bật)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOCKED_OFF"
+msgid "Set by the launch options (off)"
+msgstr "Đã cố định qua tùy chọn khởi chạy (tắt)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_AVAILABLE"
+msgid "NOT AVAILABLE"
+msgstr "KHÔNG KHẢ DỤNG"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_AVAILABLE_TIP"
+msgid "Not available on this game version."
+msgstr "Không khả dụng trên phiên bản game này."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOCKED_CHOICE"
+msgid "Set by the launch options ({0})"
+msgstr "Đã cố định qua tùy chọn khởi chạy ({0})"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEXT_CHOICE"
+msgid "Click for the next choice: {0}"
+msgstr "Nhấn để chuyển lựa chọn: {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LIST_SEPARATOR"
+msgid ", "
+msgstr ", "
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SAVE_FAILED"
+msgid "The settings could not be saved to {0}:\n{1}"
+msgstr "Không thể lưu cài đặt vào {0}:\n{1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SAVED_RESTART"
+msgid "Your changes are saved and apply when the game restarts."
+msgstr "Đã lưu thay đổi. Khởi động lại game để áp dụng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LATER"
+msgid "LATER"
+msgstr "ĐỂ SAU"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATE_HEADLINE"
+msgid "Moo! An update is available"
+msgstr "Moo! Đã có bản cập nhật mới"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATE_MORE"
+msgid "…more on the release page"
+msgstr "…xem thêm trên trang phát hành"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATE_NO_NOTES"
+msgid "Click to see what changed on the release page."
+msgstr "Nhấn để xem chi tiết thay đổi trên trang phát hành."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_HEADLINE"
+msgid "Moo! Moono was updated"
+msgstr "Moo! Moono vừa được cập nhật"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
+msgid "{0} also patches {1} (it rewrites the game's code)."
+msgstr "{0} cũng can thiệp vào {1} (mod này viết lại code của game)."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_SKIPS"
+msgid "{0} also patches {1} (it can skip the game's code)."
+msgstr "{0} cũng can thiệp vào {1} (mod này có thể bỏ qua code gốc của game)."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_PATCHES"
+msgid "{0} also patches {1}."
+msgstr "{0} cũng can thiệp vào {1}."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_STEPS_ASIDE"
+msgid "Off while {0} is loaded, as it patches {1}."
+msgstr "Tự động tắt khi đang nạp {0}, vì mod này can thiệp vào {1}."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_ADVICE"
+msgid "If something looks wrong, turn this tweak off."
+msgstr "Nếu thấy có gì bất thường, hãy tắt tinh chỉnh này đi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_MORE_METHODS"
+msgid "{0} and {1} more"
+msgstr "{0} và {1} mục khác"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_ONE"
+msgid "1 overlap"
+msgstr "1 xung đột"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_MANY"
+msgid "{0} overlaps"
+msgstr "{0} xung đột"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAPS_TIP"
+msgid "Some mods patch the same code as Moono's tweaks. Open Moono Tweaks to see which."
+msgstr "Một vài mod đang can thiệp trùng chỗ với tinh chỉnh của Moono. Mở Tinh chỉnh Moono để xem chi tiết."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_TITLE"
+msgid "COULDN'T LOAD THE SAVE"
+msgstr "KHÔNG THỂ MỞ FILE SAVE"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MISSING"
+msgid "It uses things from mods that aren't enabled:"
+msgstr "File save này có dùng nội dung từ các mod chưa được bật:"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_UNNAMED"
+msgid "It may use things from mods that aren't enabled."
+msgstr "File save này có thể đang dùng nội dung từ các mod chưa được bật."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
+msgid "and {0} more"
+msgstr "và {0} mục khác"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.TITLE"
+msgid "Gassy Moo loading splash"
+msgstr "Hiệu ứng Bò bay lúc mở game"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.EFFECT"
+msgid "Gassy Moos rain over the window while the game starts."
+msgstr "Mưa Bò bay rơi trên cửa sổ trong lúc game đang khởi động."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.TITLE"
+msgid "Update check"
+msgstr "Kiểm tra cập nhật"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.EFFECT"
+msgid "The main menu says when a newer Moono is out."
+msgstr "Menu chính sẽ báo khi có bản Moono mới."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
+msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
+msgstr "Dành cho bản cài từ GitHub. Tự kiểm tra trên GitHub tối đa 6 tiếng một lần. Bản Steam Workshop sẽ do Steam tự cập nhật."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.TITLE"
+msgid "Frame stats in the log"
+msgstr "Ghi thông số khung hình vào log"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.EFFECT"
+msgid "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead."
+msgstr "Ghi thời gian xử lý từng khung hình vào Player.log để báo lỗi lag. Có tốn thêm chút hiệu năng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.TITLE"
+msgid "Hide personal paths in the log"
+msgstr "Ẩn đường dẫn cá nhân trong log"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.EFFECT"
+msgid "Player.log hides your user name, folders and account IDs."
+msgstr "Player.log sẽ che tên người dùng, thư mục và ID tài khoản của bạn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.DETAIL"
+msgid "Mods still see the full text."
+msgstr "Các mod vẫn đọc được nội dung đầy đủ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.TITLE"
+msgid "Graphics card"
+msgstr "Card đồ họa"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.EFFECT"
+msgid "Integrated or discrete graphics, on PCs that have both. Needs a restart."
+msgstr "Chọn card tích hợp hay card rời trên máy có cả hai. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.DETAIL"
+msgid "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this."
+msgstr "Mặc định sẽ chọn GPU mạnh hơn trên Windows, giống bản gốc. Nếu dùng OpenGL trên Windows, thiết lập Graphics của Windows sẽ được ưu tiên hơn mục này."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DEFAULT"
+msgid "default"
+msgstr "mặc định"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DISCRETE"
+msgid "discrete"
+msgstr "card rời"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.INTEGRATED"
+msgid "integrated"
+msgstr "card tích hợp"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.TITLE"
+msgid "Renderer"
+msgstr "Trình kết xuất (Renderer)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.EFFECT"
+msgid "Which graphics API the game uses. Needs a restart."
+msgstr "Chọn API đồ họa mà game sử dụng. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.RENDERER.DETAIL"
+msgid "Auto uses Vulkan, then Direct3D 11 (Windows only), then OpenGL, whichever starts first. Integrated graphics try Direct3D 11 first. Visuals should look the same. AMD graphics cards and older graphics drivers may crash or show glitches with Vulkan or OpenGL."
+msgstr "Tự động sẽ ưu tiên Vulkan, rồi đến Direct3D 11 (chỉ Windows), cuối cùng là OpenGL — cái nào chạy được trước thì dùng. Card tích hợp sẽ thử Direct3D 11 trước. Hình ảnh hiển thị như nhau. Card AMD hoặc driver cũ có thể bị crash hoặc lỗi hình với Vulkan hoặc OpenGL."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.AUTO"
+msgid "auto"
+msgstr "tự động"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.VULKAN"
+msgid "vulkan"
+msgstr "vulkan"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.D3D11"
+msgid "d3d11"
+msgstr "d3d11"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.OPENGL"
+msgid "opengl"
+msgstr "opengl"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.TITLE"
+msgid "Present through Direct3D on Windows"
+msgstr "Hiển thị qua Direct3D trên Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.EFFECT"
+msgid "Shows frames through Direct3D, as the original game does. Needs a restart."
+msgstr "Xuất khung hình qua Direct3D giống bản gốc. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
+msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
+msgstr "Giúp các tính năng và overlay của Windows dành cho game Direct3D (như Auto HDR) hoạt động bình thường. Không có tác dụng trên Linux."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
+msgid "Steady display during saves and loads"
+msgstr "Chống chớp màn hình khi lưu/tải game"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.EFFECT"
+msgid "G-Sync and FreeSync monitors don't flicker while the game saves or loads."
+msgstr "Màn hình G-Sync và FreeSync sẽ không bị nháy khi game đang save hoặc load."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
+msgid "Windows only."
+msgstr "Chỉ hỗ trợ Windows."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
+msgid "Auto HDR"
+msgstr "Auto HDR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgstr "Cho phép Auto HDR của Windows làm sáng hình ảnh trên màn hình HDR. Có hiệu lực từ lần mở sau."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
+msgid "Windows (default) follows the Auto HDR switch in Windows' display settings."
+msgstr "Windows (mặc định) sẽ tuân theo công tắc Auto HDR trong phần cài đặt hiển thị của Windows."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.FOLLOW"
+msgid "Windows"
+msgstr "Windows"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.ON"
+msgid "on"
+msgstr "bật"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
+msgid "off"
+msgstr "tắt"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
+msgid "Garbage collection"
+msgstr "Thu gom rác (GC)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.EFFECT"
+msgid "How the game frees memory. Needs a restart."
+msgstr "Cách game giải phóng bộ nhớ. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.DETAIL"
+msgid "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower."
+msgstr "Nhanh (mặc định) rất ít khựng và khựng ngắn nhưng ăn nhiều RAM hơn. Ít RAM dùng ít hơn khoảng 0.8 GB trên colony lớn nhưng khựng nhiều hơn và load chậm hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.FAST"
+msgid "fast"
+msgstr "nhanh"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
+msgid "low memory"
+msgstr "ít RAM"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
+msgid "Faster Load screen"
+msgstr "Mở màn hình Load nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.EFFECT"
+msgid "The Load screen opens faster with many saves."
+msgstr "Màn hình Load mở nhanh hơn khi có nhiều file save."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.LOAD_SCREEN"
+msgid "Load screen with 4,637 saves opens in ~0.6 s (was ~1.4 s)"
+msgstr "Màn hình Load với 4.637 file save mở trong ~0.6 giây (trước là ~1.4 giây)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.TITLE"
+msgid "Moving loading screen"
+msgstr "Màn hình loading vẫn chuyển động"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.EFFECT"
+msgid "The loading screen keeps moving while a colony loads."
+msgstr "Hình nền loading vẫn chạy hoạt ảnh trong lúc đang tải colony."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOADING_ANIMATION.DETAIL"
+msgid "Also plays animated loading art from mods such as Loading Pip. Loading takes as long as before."
+msgstr "Cũng chạy luôn ảnh động từ các mod như Loading Pip. Thời gian load vẫn như cũ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.TITLE"
+msgid "Sound crash guard"
+msgstr "Chống crash do âm thanh"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.EFFECT"
+msgid "Fixes a sound bug that can crash the game when many sounds play at once."
+msgstr "Sửa lỗi âm thanh có thể gây crash game khi nhiều tiếng phát cùng lúc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FMOD_STEAL_FIX.DETAIL"
+msgid "Sound is unchanged."
+msgstr "Âm thanh nghe không đổi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.TITLE"
+msgid "Worldgen as in the original"
+msgstr "Tạo bản đồ giống hệt bản gốc"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.EFFECT"
+msgid "A seed makes the same map as in the original game."
+msgstr "Cùng một seed sẽ sinh ra bản đồ giống hệt như bản gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
+msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
+msgstr "Khi tắt: ranh giới giữa các biome trên map mới tạo có thể hơi khác một chút. Save cũ không bị ảnh hưởng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SAVING"
+msgid "Saving"
+msgstr "Lưu game"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.TITLE"
+msgid "Faster save writing"
+msgstr "Ghi file save nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SERIALIZATION.EFFECT"
+msgid "Autosaves take less time."
+msgstr "Autosave tốn ít thời gian hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.SAVE"
+msgid "Saving together: autosave freeze ~12 s → ~5 s on a large colony"
+msgstr "Gộp các tối ưu lưu game: đơ lúc autosave giảm từ ~12 giây → ~5 giây trên colony lớn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.TITLE"
+msgid "Faster save checks"
+msgstr "Kiểm tra dữ liệu save nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_TYPE_CHECKS.EFFECT"
+msgid "Autosaves take less time."
+msgstr "Autosave tốn ít thời gian hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.TITLE"
+msgid "Faster save compression"
+msgstr "Nén file save nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.EFFECT"
+msgid "Saving and loading take seconds less."
+msgstr "Lưu và tải game nhanh hơn vài giây."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_COMPRESSION.DETAIL"
+msgid "Save files are about 14% larger and still open in the original game."
+msgstr "File save nặng hơn khoảng 14% nhưng vẫn mở lại bình thường trên game gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.TITLE"
+msgid "Background saving"
+msgstr "Lưu game chạy nền"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.EFFECT"
+msgid "The game keeps running while it saves."
+msgstr "Game vẫn chạy tiếp mượt mà trong lúc đang lưu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_SAVE.DETAIL"
+msgid "Quitting waits for the save to finish."
+msgstr "Thoát game sẽ chờ lưu xong hẳn rồi mới đóng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.TITLE"
+msgid "No pause when saving"
+msgstr "Không khựng sau khi lưu"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_SAVE_GC.EFFECT"
+msgid "Skips the memory cleanup pause the game takes after each save."
+msgstr "Bỏ qua bước dừng game để dọn bộ nhớ sau mỗi lần lưu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.TITLE"
+msgid "Memory cleanup during loading"
+msgstr "Dọn bộ nhớ ngay lúc đang load"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.EFFECT"
+msgid "Frees memory during the loading screen instead of a minute into play, avoiding a hitch."
+msgstr "Giải phóng RAM ngay ở màn hình loading thay vì đợi vào chơi khoảng một phút mới dọn, tránh bị khựng giữa chừng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.DETAIL"
+msgid "Loading takes a fraction of a second longer. Only with Fast garbage collection."
+msgstr "Thời gian load lâu hơn một tích tắc. Chỉ áp dụng khi chọn thu gom rác Nhanh."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.POST_LOAD"
+msgid "No ~0.3 s freeze a minute after loading a large colony; loading ~0.2 s longer"
+msgstr "Không còn cú khựng ~0.3 giây sau khi vào colony lớn được một phút; load lâu hơn ~0.2 giây"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SIMULATION"
+msgid "Simulation"
+msgstr "Mô phỏng"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.TITLE"
+msgid "Faster worker threads"
+msgstr "Tăng tốc luồng xử lý"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_JOBS.EFFECT"
+msgid "Less time lost waking idle threads every frame."
+msgstr "Giảm thời gian trễ khi đánh thức các luồng đang nghỉ ở mỗi khung hình."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.JOBS"
+msgid "+11% frame rate on a large colony"
+msgstr "+11% FPS trên colony lớn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.TITLE"
+msgid "Faster sublimation"
+msgstr "Tăng tốc tính toán bay hơi"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SUBLIMATION.EFFECT"
+msgid "Items that can't sublimate, such as polluted dirt under full gas, are skipped."
+msgstr "Bỏ qua các vật phẩm không thể bay hơi (như đất ô nhiễm bị khí đè kín)."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.TITLE"
+msgid "Faster radbolt collisions"
+msgstr "Tăng tốc va chạm radbolt"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTICLE_COLLISION.EFFECT"
+msgid "Less work checking radbolt collisions."
+msgstr "Giảm tải cho việc kiểm tra va chạm của tia radbolt."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.TITLE"
+msgid "Faster pickup checks"
+msgstr "Kiểm tra điểm nhặt đồ nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OFFSET_TABLES.EFFECT"
+msgid "Pickup spots are rechecked only when something nearby changes."
+msgstr "Chỉ kiểm tra lại vị trí nhặt đồ khi có thay đổi ở xung quanh."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.TITLE"
+msgid "Faster spatial index cleanup"
+msgstr "Dọn chỉ mục không gian nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_CLEANUP.EFFECT"
+msgid "Less work in the game's once-a-second cleanup of removed objects."
+msgstr "Giảm tải cho tác vụ dọn các đối tượng đã xóa chạy mỗi giây một lần."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.TITLE"
+msgid "Faster item moves"
+msgstr "Di chuyển vật phẩm nhẹ hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PARTITIONER_EVENTS.EFFECT"
+msgid "Less work when items move or get stored."
+msgstr "Giảm tải khi vật phẩm di chuyển hoặc được cất vào kho."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.TITLE"
+msgid "Faster pipe and rail updates"
+msgstr "Cập nhật ống dẫn và băng tải nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONDUIT_SORTS.EFFECT"
+msgid "Less work sorting pipe and rail buildings each second."
+msgstr "Giảm tải khi sắp xếp thứ tự các công trình ống dẫn và băng tải mỗi giây."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.TITLE"
+msgid "Faster conveyor rebuilds"
+msgstr "Dựng lại mạng băng tải nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_PATHS.EFFECT"
+msgid "Building or removing conveyor rails doesn't stall the game."
+msgstr "Xây hoặc phá đường ray băng tải không làm khựng game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CONVEYOR"
+msgid "No hitch on rail edits (was 0.05–0.5 s)"
+msgstr "Hết khựng khi sửa đường ray (trước là 0.05–0.5 giây)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.TITLE"
+msgid "Faster pipe network rebuilds"
+msgstr "Dựng lại mạng ống dẫn nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
+msgid "Building or removing pipes doesn't stall the game."
+msgstr "Xây hoặc phá ống dẫn không làm khựng game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
+msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
+msgstr "Mỗi lần tính lại mạng ống nhanh hơn ~25 ms trên colony có 27.000 đoạn ống (~57 → ~32 ms)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.TITLE"
+msgid "Compact navigation links"
+msgstr "Nén gọn dữ liệu dẫn đường"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.EFFECT"
+msgid "Pathfinding data uses much less memory."
+msgstr "Dữ liệu tìm đường tốn ít RAM hơn hẳn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.TITLE"
+msgid "Faster state machine lookups"
+msgstr "Tra cứu state machine nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SMI_LOOKUPS.EFFECT"
+msgid "Less work finding an object's state machines."
+msgstr "Giảm tải khi tìm state machine của một đối tượng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.TITLE"
+msgid "Faster conveyor item moves"
+msgstr "Chuyển đồ trên băng tải nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SAVE_ROOTS.EFFECT"
+msgid "Items moving between rails and buildings take less work."
+msgstr "Đồ di chuyển giữa ray băng tải và máy móc tốn ít CPU hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.TITLE"
+msgid "Paged path grids"
+msgstr "Phân trang lưới tìm đường"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAGED_PATH_GRIDS.EFFECT"
+msgid "Each Duplicant's pathfinding data uses memory only where they can walk."
+msgstr "Dữ liệu tìm đường của từng Duplicant chỉ cấp phát RAM ở những ô họ có thể đi tới."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
+msgid "Share identical data"
+msgstr "Dùng chung dữ liệu trùng lặp"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.EFFECT"
+msgid "Repeated names and other identical data are stored once, using less memory."
+msgstr "Tên gọi lặp lại và các dữ liệu giống hệt nhau chỉ lưu một bản để tiết kiệm RAM."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.SHARED"
+msgid "~0.3 GB less memory on a late-game colony"
+msgstr "Tiết kiệm ~0.3 GB RAM trên colony late-game"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.TITLE"
+msgid "Compact report history"
+msgstr "Nén gọn lịch sử báo cáo"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_HISTORY.EFFECT"
+msgid "Past days' reports use much less memory."
+msgstr "Báo cáo các chu kỳ trước tốn ít RAM hơn nhiều."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.REPORTS"
+msgid "~0.9 GB less memory on a late-game colony; loading ~1 s faster"
+msgstr "Tiết kiệm ~0.9 GB RAM trên colony late-game; load nhanh hơn ~1 giây"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.TITLE"
+msgid "Compact report entries"
+msgstr "Nén gọn từng mục báo cáo"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.EFFECT"
+msgid "Past days' report entries use less memory and shorten memory cleanups."
+msgstr "Các dòng báo cáo cũ tốn ít RAM hơn và giúp dọn rác bộ nhớ nhanh hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_REPORT_ENTRIES.DETAIL"
+msgid "Off while a mod reads past days' reports."
+msgstr "Tự tắt nếu có mod đọc báo cáo các ngày trước."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ENTRIES"
+msgid "4.2 M fewer objects and 7.9 M fewer references for a full memory cleanup to trace on a late-game colony; its pause an estimated ~12% shorter (from a cost model, not timed)"
+msgstr "Giảm 4,2 triệu object và 7,9 triệu tham chiếu cần quét khi dọn RAM toàn phần trên colony late-game; ước tính thời gian khựng ngắn hơn ~12% (theo mô hình ước lượng)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.TITLE"
+msgid "Fetch checks by pile"
+msgstr "Kiểm tra lấy đồ theo đống"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.EFFECT"
+msgid "Duplicants check each pile of identical items once when looking for things to fetch."
+msgstr "Duplicant chỉ kiểm tra mỗi đống đồ giống nhau đúng một lần khi tìm đồ cần đi lấy."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FETCH_BY_CELL.DETAIL"
+msgid "From a pile of equal items, a Duplicant may take a different one than in the original. Off while a mod changes how Duplicants choose what to fetch."
+msgstr "Trong một đống đồ y hệt nhau, Duplicant có thể bốc món khác với thứ tự ở bản gốc. Tự tắt khi có mod thay đổi cách Duplicant chọn đồ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.FETCH"
+msgid "Fetch updates ~8× shorter on a colony with big piles (3.1–3.4 → 0.4 ms each)"
+msgstr "Thời gian cập nhật việc lấy đồ nhanh hơn ~8× trên colony có nhiều đống đồ lớn (3.1–3.4 → 0.4 ms mỗi lượt)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.TITLE"
+msgid "Direct conveyor bridge moves"
+msgstr "Chuyển đồ trực tiếp qua cầu băng tải"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.EFFECT"
+msgid "Items crossing conveyor bridges take much less work, which helps colonies with lots of rails."
+msgstr "Đồ đi qua cầu băng tải tốn ít CPU hơn nhiều, rất hữu ích cho colony nhiều đường ray."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.DETAIL"
+msgid "What the rails carry is unchanged. The Conveyor overlay may draw two overlapping items in the other order. Off while a mod changes how rails store items."
+msgstr "Lượng hàng trên băng tải không đổi. Lớp phủ Băng tải có thể vẽ thứ tự hai món đè lên nhau hơi khác. Tự tắt nếu có mod sửa cách băng tải lưu trữ đồ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GRAPHICS"
+msgid "Graphics & overlays"
+msgstr "Đồ họa & lớp phủ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.TITLE"
+msgid "Update only the table rows in sight"
+msgstr "Chỉ cập nhật các dòng bảng đang hiển thị"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.EFFECT"
+msgid "Tables such as Vitals and Priorities don't stutter with many Duplicants."
+msgstr "Các bảng như Vitals và Priorities không bị giật khi có đông Duplicant."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.DETAIL"
+msgid "Rows out of sight update as they scroll into view. Off while a mod changes how tables update."
+msgstr "Các dòng khuất tầm nhìn sẽ tự cập nhật khi bạn cuộn tới. Tự tắt nếu có mod thay đổi cách cập nhật bảng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.TITLE"
+msgid "Tables open sooner"
+msgstr "Mở bảng thống kê nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.EFFECT"
+msgid "Consumables, Vitals and Priorities open much faster with many Duplicants."
+msgstr "Các bảng Consumables, Vitals và Priorities mở nhanh hơn rõ rệt khi đông Duplicant."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
+msgid "Faster animation events"
+msgstr "Sự kiện hoạt ảnh nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
+msgid "Less work checking animations' sound and effect cues."
+msgstr "Giảm tải khi kiểm tra mốc âm thanh và hiệu ứng của hoạt ảnh."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.TITLE"
+msgid "Faster animation cleanup"
+msgstr "Dọn dẹp hoạt ảnh nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.EFFECT"
+msgid "Less work clearing removed animations."
+msgstr "Giảm tải khi xóa bỏ các hoạt ảnh không còn dùng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.TITLE"
+msgid "Parallel animation uploads"
+msgstr "Đẩy dữ liệu hoạt ảnh song song"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
+msgid "Animation data for the graphics card is prepared on several threads."
+msgstr "Dữ liệu hoạt ảnh gửi lên card đồ họa được chuẩn bị đồng thời trên nhiều luồng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
+msgid "Fewer animation uploads"
+msgstr "Giảm số lần gửi dữ liệu hoạt ảnh"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.EFFECT"
+msgid "Swapped animation parts are re-sent to the graphics card only when they change."
+msgstr "Các bộ phận hoạt ảnh thay thế chỉ được gửi lại lên card đồ họa khi thực sự có thay đổi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.TITLE"
+msgid "Trimmed animation lists"
+msgstr "Cắt gọn danh sách hoạt ảnh"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.TRIM_ANIM_LISTS.EFFECT"
+msgid "Animation data uses about 65 MB less memory."
+msgstr "Dữ liệu hoạt ảnh dùng ít hơn khoảng 65 MB RAM."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.TITLE"
+msgid "Smoother decor overlay"
+msgstr "Lớp phủ trang trí (Decor) mượt hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
+msgid "The Decor overlay doesn't stutter when items are stored or used up."
+msgstr "Lớp phủ Decor không bị khựng khi vật phẩm được cất đi hoặc dùng hết."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.CHANGES_GAMEPLAY"
+msgid "Changes gameplay"
+msgstr "Thay đổi gameplay"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.TITLE"
+msgid "Incremental path probes"
+msgstr "Dò đường từng phần"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.EFFECT"
+msgid "Duplicants' path checks use less CPU."
+msgstr "Việc kiểm tra đường đi của Duplicant tốn ít CPU hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PATH_PROBE_REPAIR.DETAIL"
+msgid "Where two routes cost the same, a Duplicant may take the other one. Uses about 0.9 MB per Duplicant. Off with Fast Track's Cache Paths."
+msgstr "Nếu hai đường đi tốn công bằng nhau, Duplicant có thể chọn đường còn lại. Tốn thêm ~0.9 MB RAM cho mỗi Duplicant. Tự tắt khi dùng Cache Paths của Fast Track."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.INSTANT_REACHABILITY.TITLE"
+msgid "Instant reachability checks"
+msgstr "Kiểm tra khả năng tiếp cận tức thì"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.INSTANT_REACHABILITY.EFFECT"
+msgid "Duplicants notice a newly opened or blocked path at once, using less CPU."
+msgstr "Duplicant nhận ra ngay đường mới mở hoặc vừa bị chặn, lại tốn ít CPU hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.INSTANT_REACHABILITY.DETAIL"
+msgid "Up to 1 s sooner than in the original."
+msgstr "Nhanh hơn tới 1 giây so với bản gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.TITLE"
+msgid "Lazy unseen conveyor items"
+msgstr "Hoãn vẽ đồ băng tải ngoài màn hình"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.EFFECT"
+msgid "Items riding rails off screen are placed only when they stop or come into view."
+msgstr "Đồ chạy trên băng tải ngoài khung hình chỉ được cập nhật vị trí khi dừng lại hoặc lọt vào tầm nhìn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
+msgid "What the rails carry is unchanged."
+msgstr "Hàng hóa trên băng tải vận chuyển vẫn y nguyên."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
+msgid "Simulation not tied to FPS"
+msgstr "Tách nhịp mô phỏng khỏi FPS"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.EFFECT"
+msgid "Above 60 fps, frames don't wait for the simulation."
+msgstr "Khi trên 60 fps, khung hình không phải chờ vòng lặp mô phỏng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.DETAIL"
+msgid "Digging, building and other changes show up about 0.3 s later, as below 60 fps in the original. Off while another mod changes this."
+msgstr "Thao tác đào, xây và các thay đổi khác hiển thị trễ hơn khoảng 0.3 giây, giống như khi chạy dưới 60 fps ở bản gốc. Tự tắt nếu có mod khác chỉnh phần này."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PACE"
+msgid "112 → 220 fps at normal speed on a large modded colony"
+msgstr "112 → 220 fps ở tốc độ thường trên một colony lớn có mod"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.TITLE"
+msgid "Accurate timing at low FPS"
+msgstr "Định thời chuẩn xác khi FPS thấp"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.EFFECT"
+msgid "At low frame rates or high speeds, timers and automation keep pace with the simulation."
+msgstr "Khi FPS tụt hoặc bật tốc độ cao, bộ đếm và mạch tự động vẫn bám đúng nhịp mô phỏng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOW_FPS_TIMING.DETAIL"
+msgid "Covers automation signals, heat damage and work that waits on an animation. Each part turns off if a mod changes it."
+msgstr "Bao gồm tín hiệu tự động hóa, hư hại do nhiệt và các việc chờ hoạt ảnh. Từng phần sẽ tự tắt nếu có mod khác can thiệp."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.TITLE"
+msgid "Cap critter and Duplicant brain updates"
+msgstr "Giới hạn tần suất suy nghĩ của sinh vật & Duplicant"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.EFFECT"
+msgid "Above 30 fps, critters and Duplicants decide what to do no more often than at 30 fps."
+msgstr "Khi trên 30 fps, sinh vật và Duplicant không đưa ra quyết định mới dày hơn mức ở 30 fps."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
+msgid "Critters may act at slightly different moments than in the original."
+msgstr "Sinh vật có thể hành động lệch nhịp đôi chút so với bản gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.BUG_FIXES"
+msgid "Bug fixes"
+msgstr "Sửa lỗi"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.TITLE"
+msgid "Hungry critters get the next turn"
+msgstr "Ưu tiên lượt cho sinh vật đang đói"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.EFFECT"
+msgid "In big colonies at low frame rates, Slicksters and Pufts keep excreting and Beetas still attack."
+msgstr "Ở colony lớn có FPS thấp, Slickster và Puft vẫn bài tiết đều và Beeta vẫn tấn công."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CRITTER_NEEDS_FIRST.DETAIL"
+msgid "Other critters wait slightly longer for their turn."
+msgstr "Các sinh vật khác sẽ đợi thêm một chút tới lượt của mình."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.TITLE"
+msgid "Land items lost below a world"
+msgstr "Giữ lại vật phẩm rơi khỏi rìa bản đồ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_WORLD_FALLERS.EFFECT"
+msgid "Items that fall out of a world, such as from a rocket's chute, land instead of falling forever."
+msgstr "Đồ rơi ra ngoài giới hạn thế giới (ví dụ từ ống xả tên lửa) sẽ chạm đất thay vì rơi mãi không dừng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.TITLE"
+msgid "Open a colony once on the Load screen"
+msgstr "Chỉ mở colony một lần ở màn hình Load"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_LOAD_SCREEN_CLICKS.EFFECT"
+msgid "After Load more, clicking a colony doesn't load its saves several times over."
+msgstr "Sau khi bấm Load more, nhấn vào một colony sẽ không bị nạp đi nạp lại danh sách save nhiều lần."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.TITLE"
+msgid "Cap repeated sounds in one tile"
+msgstr "Giới hạn âm thanh chồng chéo trên một ô"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.EFFECT"
+msgid "Hundreds of critters in one tile don't freeze the game with their sounds."
+msgstr "Hàng trăm sinh vật dồn vào một ô không làm đơ game vì phát quá nhiều tiếng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SOUND_PILES.DETAIL"
+msgid "A big pile of critters sounds quieter."
+msgstr "Đàn sinh vật dồn cục sẽ nghe nhỏ tiếng hơn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.TITLE"
+msgid "Correct daily colony snapshots"
+msgstr "Sửa lỗi ảnh chụp colony hằng ngày"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TIMELAPSE_SNAPSHOTS.EFFECT"
+msgid "Daily colony snapshots don't get stripes, squeezed lights or stray effects."
+msgstr "Ảnh timelapse chụp colony mỗi ngày không còn bị sọc, méo ánh sáng hay dính hiệu ứng lạc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.TITLE"
+msgid "Keep table columns where they were scrolled"
+msgstr "Giữ nguyên vị trí cuộn ngang của bảng"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_TABLE_SCROLL.EFFECT"
+msgid "Scrolled table columns don't jump back to the start every second."
+msgstr "Các cột đã cuộn trong bảng không bị tự nhảy về đầu mỗi giây."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.TITLE"
+msgid "No mixed-up errands when debris drops"
+msgstr "Tránh lẫn lộn việc khi rác rơi hàng loạt"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PARTITIONER_SLOT_QUARANTINE.EFFECT"
+msgid "Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game."
+msgstr "Nhiều mảnh vỡ rơi cùng lúc không làm Duplicant nhầm lẫn đồ đạc/công việc hay gây crash game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.TITLE"
+msgid "Release the last colony on load"
+msgstr "Giải phóng colony cũ khi load save mới"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
+msgid "Loading a save no longer keeps the colony before it in memory."
+msgstr "Khi load file save khác, colony chơi trước đó sẽ không còn bị giữ lại trong RAM."
+
+msgctxt "STRINGS.MOONO.LOADER.TITLE"
+msgid "Play with Moono?"
+msgstr "Chơi cùng Moono?"
+
+msgctxt "STRINGS.MOONO.LOADER.INTRO"
+msgid "Moono makes Oxygen Not Included run faster. To play with it:"
+msgstr "Moono giúp Oxygen Not Included chạy mượt và nhanh hơn. Để kích hoạt:"
+
+msgctxt "STRINGS.MOONO.LOADER.STEP_COPY"
+msgid "Click Install & copy launch option to install Moono and copy:"
+msgstr "Nhấn Cài đặt & chép tùy chọn khởi chạy để cài Moono và sao chép dòng:"
+
+msgctxt "STRINGS.MOONO.LOADER.STEP_PASTE"
+msgid "In Steam, right-click Oxygen Not Included → Properties → Launch Options, and paste."
+msgstr "Trong Steam, chuột phải vào Oxygen Not Included → Properties → Launch Options rồi dán vào."
+
+msgctxt "STRINGS.MOONO.LOADER.STEP_RESTART"
+msgid "Quit the game and press Play."
+msgstr "Thoát game rồi bấm Play lại."
+
+msgctxt "STRINGS.MOONO.LOADER.DISABLE_HINT"
+msgid "To stop seeing this, disable the Moono mod."
+msgstr "Để không hiện bảng này nữa, hãy tắt mod Moono."
+
+msgctxt "STRINGS.MOONO.LOADER.NOT_NOW"
+msgid "Not now"
+msgstr "Để sau"
+
+msgctxt "STRINGS.MOONO.LOADER.COPY"
+msgid "Install & copy launch option"
+msgstr "Cài đặt & chép tùy chọn khởi chạy"
+
+msgctxt "STRINGS.MOONO.LOADER.INSTALLING"
+msgid "Installing…"
+msgstr "Đang cài đặt…"
+
+msgctxt "STRINGS.MOONO.LOADER.COPIED"
+msgid "Copied ✓"
+msgstr "Đã chép ✓"
+
+msgctxt "STRINGS.MOONO.LOADER.INSTALLED"
+msgid "Moono installed. Launch option copied."
+msgstr "Đã cài Moono và sao chép tùy chọn khởi chạy."
+
+msgctxt "STRINGS.MOONO.LOADER.COPY_LINE"
+msgid "Copy"
+msgstr "Chép"
+
+msgctxt "STRINGS.MOONO.LOADER.CLOSE_GAME"
+msgid "Close game"
+msgstr "Đóng game"
+
+msgctxt "STRINGS.MOONO.LOADER.MODS_BUTTON"
+msgid "Play with Moono"
+msgstr "Chạy bằng Moono"
+
+msgctxt "STRINGS.MOONO.LOADER.MODS_TIP"
+msgid "Install Moono and copy the launch option for Steam"
+msgstr "Cài Moono và sao chép tùy chọn khởi chạy cho Steam"
+
+msgctxt "STRINGS.MOONO.LOADER.ERROR_TITLE"
+msgid "COULDN'T INSTALL MOONO"
+msgstr "KHÔNG THỂ CÀI ĐẶT MOONO"
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED"
+msgid "Moono's download is incomplete or damaged."
+msgstr "Bản tải về của Moono bị thiếu file hoặc hỏng."
+
+msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
+msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
+msgstr "Vào Steam Workshop, hủy đăng ký (unsubscribe) Moono, khởi động lại game rồi đăng ký lại."
+
+msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
+msgid "This version of Moono has no files for your system."
+msgstr "Phiên bản Moono này chưa có file cho hệ điều hành của bạn."
+
+msgctxt "STRINGS.MOONO.LOADER.ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr "Trình diệt virus đã chặn hoặc xóa nhầm một file của Moono."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono không có quyền ghi vào thư mục cài đặt."
+
+msgctxt "STRINGS.MOONO.LOADER.PERMISSION_HELP"
+msgid "Check that you can write to {0}, then try again."
+msgstr "Hãy kiểm tra quyền ghi vào {0}, sau đó thử lại."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL"
+msgid "There isn't enough disk space to install Moono."
+msgstr "Ổ cứng không đủ dung lượng trống để cài Moono."
+
+msgctxt "STRINGS.MOONO.LOADER.DISK_FULL_HELP"
+msgid "Free up space on the drive that holds {0}, then try again."
+msgstr "Hãy dọn bớt dung lượng trên ổ đĩa chứa {0}, sau đó thử lại."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER"
+msgid "Moono could not be installed."
+msgstr "Không thể cài đặt Moono."
+
+msgctxt "STRINGS.MOONO.LOADER.OTHER_HELP"
+msgid "Close other copies of the game and Moono, then try again."
+msgstr "Hãy đóng các cửa sổ game hoặc Moono khác đang mở, rồi thử lại."
+
+msgctxt "STRINGS.MOONO.LOADER.DETAILS"
+msgid "Details: {0}"
+msgstr "Chi tiết: {0}"
+
+msgctxt "STRINGS.MOONO.LOADER.TRY_AGAIN"
+msgid "Try again"
+msgstr "Thử lại"
+
+msgctxt "STRINGS.MOONO.START.GAME_IS_OTHER"
+msgid "Your game is the {1} update of Oxygen Not Included, and this Moono build is for {2}, the current update.\n\nTo use this build, switch the game to {2}: in Steam, right-click Oxygen Not Included → Properties → Betas, and choose None.\n\nOr get Moono for {1}:\n{0}\n\nTo play now without Moono, clear the game's launch options in Steam."
+msgstr "Game của bạn đang ở bản cập nhật {1} của Oxygen Not Included, còn bản Moono này dành cho bản {2} mới nhất.\n\nĐể dùng bản Moono này, hãy chuyển game về {2}: trong Steam, chuột phải vào Oxygen Not Included → Properties → Betas và chọn None.\n\nHoặc tải bản Moono dành cho {1}:\n{0}\n\nNếu muốn chơi ngay không cần Moono, hãy xóa ô Launch Options của game trong Steam."
+
+msgctxt "STRINGS.MOONO.START.GAME_UNKNOWN"
+msgid "This Moono build doesn't support your version of Oxygen Not Included, and no Moono build supports it yet. New builds appear at:\n{0}\n\nTo play now without Moono, clear the game's launch options in Steam."
+msgstr "Bản Moono này chưa hỗ trợ phiên bản Oxygen Not Included bạn đang cài, và hiện cũng chưa có bản Moono nào hỗ trợ. Các bản mới sẽ được cập nhật tại:\n{0}\n\nNếu muốn chơi ngay không cần Moono, hãy xóa ô Launch Options của game trong Steam."
+
+msgctxt "STRINGS.MOONO.START.NOT_FOUND"
+msgid "Oxygen Not Included wasn't found in any Steam library. Install it in Steam, or start Moono from Steam's launch options."
+msgstr "Không tìm thấy Oxygen Not Included trong bất kỳ thư viện Steam nào. Hãy cài game qua Steam, hoặc chạy Moono thông qua Launch Options của Steam."
+
+msgctxt "STRINGS.MOONO.START.NONE_CHOSEN"
+msgid "Moono found several installs of Oxygen Not Included and none was chosen."
+msgstr "Moono tìm thấy nhiều bản cài đặt Oxygen Not Included nhưng bạn chưa chọn bản nào."
+
+msgctxt "STRINGS.MOONO.START.STEAM_BUSY"
+msgid "Steam has to finish installing or updating Oxygen Not Included first. Steam opens on the game's page; start Moono again once it is done."
+msgstr "Steam cần cài đặt hoặc cập nhật xong Oxygen Not Included trước. Steam đang mở trang của game; hãy chạy lại Moono sau khi hoàn tất."
+
+msgctxt "STRINGS.MOONO.START.NO_STEAM"
+msgid "Oxygen Not Included needs Steam, and Steam could not be started. Start Steam, then Moono again."
+msgstr "Oxygen Not Included cần có Steam để chạy, nhưng không khởi động được Steam. Hãy mở Steam trước rồi chạy lại Moono."
+
+msgctxt "STRINGS.MOONO.START.CHOOSE_BOX"
+msgid "Moono found {0} installs of Oxygen Not Included. Play the one at\n\n{1}\n\n(Yes: this one, kept for later starts. No: the next one.)"
+msgstr "Moono tìm thấy {0} bản cài đặt Oxygen Not Included. Bạn có muốn chơi bản tại\n\n{1}\n\n(Yes: chọn bản này và nhớ cho các lần sau. No: xem bản tiếp theo.)"
+
+msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
+msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
+msgstr "Moono tìm thấy {0} bản cài đặt Oxygen Not Included. Bạn muốn chạy bản nào (sẽ lưu cho các lần mở sau)?"
