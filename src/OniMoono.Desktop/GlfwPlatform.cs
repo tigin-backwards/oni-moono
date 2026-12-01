@@ -45,7 +45,7 @@ namespace OniMoono.Desktop
         public bool ContextFreeWindow { get; init; }
     }
 
-    internal enum RenderApi { OpenGl, Vulkan, Direct3D11 }
+    internal enum RenderApi { OpenGl, Vulkan, Direct3D11, Metal }
 
     /// The player window (GLFW, with an OpenGL 4.5 core context or for a Vulkan surface) and
     /// its input devices.
@@ -80,6 +80,10 @@ namespace OniMoono.Desktop
         public GlfwWindow Window => window;
         /// The window's HWND on Windows (the crash window opens on its monitor), else zero.
         public IntPtr Win32Handle => OperatingSystem.IsWindows() ? (IntPtr)window.GetWin32Window() : IntPtr.Zero;
+        /// The window's NSView on macOS (the Metal device puts its CAMetalLayer there), else zero.
+        public IntPtr CocoaView => OperatingSystem.IsMacOS() ? (IntPtr)Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaView(window) : IntPtr.Zero;
+        /// The window's content scale (the Metal layer's contentsScale).
+        public float ContentScale => window.ContentScale.X;
         /// The hidden window whose context the main thread renders with.
         public GlfwWindow RenderWindow => renderWindow;
         /// The window whose context the presenter thread presents with: the visible one, or with
@@ -137,7 +141,7 @@ namespace OniMoono.Desktop
             Initialize();
             Glfw.DefaultWindowHints();
             bool contextFree = Api == RenderApi.OpenGl && settings.ContextFreeWindow && OperatingSystem.IsWindows();
-            if (Api is RenderApi.Vulkan or RenderApi.Direct3D11) Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_NO_API);
+            if (Api is RenderApi.Vulkan or RenderApi.Direct3D11 or RenderApi.Metal) Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_NO_API);
             else
             {
                 // A window has one flip-model swap chain at most (CreateSwapChainForHwnd), and an

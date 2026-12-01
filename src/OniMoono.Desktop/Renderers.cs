@@ -16,8 +16,8 @@ namespace OniMoono.Desktop
     /// on as auto.
     internal static class Renderers
     {
-        public const string Auto = "auto", Vulkan = "vulkan", OpenGl = "opengl", D3d11 = "d3d11";
-        public static readonly string[] Choices = [Auto, Vulkan, OpenGl, D3d11];
+        public const string Auto = "auto", Vulkan = "vulkan", OpenGl = "opengl", D3d11 = "d3d11", Metal = "metal";
+        public static readonly string[] Choices = [Auto, Vulkan, OpenGl, D3d11, Metal];
         public static bool IsChoice(string value) => Array.IndexOf(Choices, value) >= 0;
 
         /// What settings.json may hold: every choice. d3d11 there off Windows goes on as auto, as
@@ -84,6 +84,20 @@ namespace OniMoono.Desktop
         public static (GlfwPlatform Platform, RenderDevice Device) Open(WindowSettings settings, string choice, string source, string gpu, string cacheDirectory)
         {
             var reasons = new System.Collections.Generic.List<string>();
+            // macOS draws with Metal (docs/PLAN.md M10): `auto` there and `--renderer metal`. When
+            // it cannot start, the others are tried as auto (none of them is on a Mac).
+            if (choice == Metal || (choice == Auto && OperatingSystem.IsMacOS()))
+            {
+                var (metalPlatform, metalDevice, metalFailure) = TryMetal(settings);
+                if (metalDevice != null)
+                {
+                    EngineLog.Engine($"renderer: Metal ({choice}, {source})");
+                    return (metalPlatform, metalDevice);
+                }
+                EngineLog.Engine($"renderer: Metal unavailable ({metalFailure}); trying the others as auto");
+                reasons.Add($"Metal unavailable: {metalFailure}");
+                choice = Auto;
+            }
             if (choice == OpenGl) reasons.Add($"OpenGL chosen ({source})");
             bool windows = OperatingSystem.IsWindows(), integrated = false, vulkanTried = false;
             string order = null;
@@ -260,6 +274,24 @@ namespace OniMoono.Desktop
                 context.Dispose();
                 guard?.Abandon();
                 return (null, null, e is D3d.D3d11UnavailableException ? e.Message : $"{e.GetType().Name}: {e.Message}");
+            }
+        }
+
+        /// Metal (macOS): the window without a client API, then the device, its layer on the
+        /// window's view. Any failure releases what was made.
+        static (GlfwPlatform, RenderDevice, string) TryMetal(WindowSettings settings)
+        {
+            if (!OperatingSystem.IsMacOS()) return (null, null, "Metal is macOS's");
+            GlfwPlatform platform = null;
+            try
+            {
+                platform = new GlfwPlatform(settings with { Api = RenderApi.Metal });
+                return (platform, new OniMoono.Desktop.Metal.MetalDevice(platform), null);
+            }
+            catch (Exception e)
+            {
+                platform?.Dispose();
+                return (null, null, $"{e.GetType().Name}: {e.Message}");
             }
         }
 

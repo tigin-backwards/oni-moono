@@ -78,6 +78,8 @@ namespace OniMoono.Desktop.Gl
         public Vulkan.VkTexture Vk;
         /// The Direct3D 11 device's texture (null on the other devices).
         public D3d11.D3d11Texture D3d;
+        /// The Metal device's texture (null on the other devices).
+        public Metal.MetalTexture Mtl;
 
         /// Released (GL thread): work queued ahead of use (GlAhead) leaves it alone.
         public bool Deleted;

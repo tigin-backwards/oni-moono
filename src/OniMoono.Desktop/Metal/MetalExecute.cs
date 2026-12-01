@@ -1,0 +1,886 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using OniMoono.Desktop.Gl;
+using OniMoono.Engine;
+using OniMoono.Engine.Rendering;
+using UnityEngine;
+using static OniMoono.Desktop.Gl.GlConst;
+using static OniMoono.Desktop.Metal.ObjC;
+
+namespace OniMoono.Desktop.Metal
+{
+    /// The device thread's encoding. One command buffer per frame; within it, render passes and
+    /// blit passes in the order the work was recorded. A render pass starts at the first draw
+    /// after its target is set (or a clear asked for: a clear before the pass's first draw is
+    /// its load action, one after its draws ends the pass and starts it again with clear load
+    /// actions); every pass stores, and a pass started again loads, so a target drawn in parts
+    /// (a blit in between, a readback, a flush) keeps what it holds.
+    ///
+    /// Viewport and scissor rectangles come from the bottom left (as OpenGL's); Metal's have their
+    /// origin at the top left, so they are turned over in the back buffer and in a ScreenRows
+    /// render texture (stored top row first) and kept in a render texture, rendered upside down
+    /// with its rows in OpenGL's order (as the Direct3D 11 device's). Depth is reversed: cleared
+    /// to 1 - the value asked for.
+    internal sealed unsafe partial class MetalDevice
+    {
+        /// Vertex buffer slots: channel c at 30 - c (19 to 30), the constant inputs at 18, clear of
+        /// the programs' constant buffers (0 to 5, macos-metal.md §2.2).
+        const int ChannelSlotBase = 30, ConstantSlot = 18, ImmediateSlot = 30;
+
+        nint commandBuffer, renderEncoder, blitEncoder;
+        readonly Queue<nint> inFlight = new();
+        /// Frames in flight before the device thread waits for the oldest (Unity's two).
+        const int MaxInFlight = 2;
+
+        // The current target.
+        BoundTarget lastTarget = new(null, null, 0, false, null);
+        readonly nint[] colorTextures = new nint[8], resolveTextures = new nint[8];
+        readonly int[] colorLevels = new int[8];
+        readonly nint[] colorFormats = new nint[8];
+        int colorCount, samples = 1;
+        nint depthTexture, depthFormat;
+        bool hasStencil;
+        readonly HashSet<MetalTexture> targetTextures = new();
+        bool topFirst = true, flipped;
+        int renderWidth = 1, renderHeight = 1;
+        Rect viewport = new(0, 0, 1, 1);
+        Rect? scissor;
+        nint backDepth;
+        int backDepthWidth, backDepthHeight;
+
+        // A clear waiting for the target's next pass.
+        bool clearColor, clearDepth;
+        Color clearColorValue;
+        float clearDepthValue;
+
+        // What the open render encoder has (reset with each encoder).
+        nint boundPipeline, boundDepthState;
+        int boundStencilRef = -1;
+        nint boundCull = -1, boundWinding = -1;
+        (float, float) boundBias = (float.NaN, float.NaN);
+        readonly nint[] boundVertexBuffers = new nint[31];
+        readonly long[] boundVertexOffsets = new long[31];
+        readonly nint[][] boundTextures = [new nint[32], new nint[32]], boundSamplers = [new nint[32], new nint[32]];
+
+        long draws, passes, blits, pipelinesMade;
+        bool feedbackReported;
+        readonly HashSet<string> fewerTargets = new(), pipelineFailures = new();
+
+        // ----- Command buffers and encoders -----
+
+        void NewCommandBuffer()
+        {
+            commandBuffer = Retain(Send(queue, S.commandBuffer));
+            if (commandBuffer == 0) throw new InvalidOperationException("the command queue gave no command buffer");
+        }
+
+        /// Ends the open encoder, if any.
+        void EndEncoder()
+        {
+            if (renderEncoder != 0)
+            {
+                Call(renderEncoder, S.endEncoding);
+                renderEncoder = 0;
+            }
+            if (blitEncoder != 0)
+            {
+                Call(blitEncoder, S.endEncoding);
+                blitEncoder = 0;
+            }
+        }
+
+        /// The open blit encoder (the render pass ended first; a clear it waited with stays
+        /// waiting, as a blit never writes the target).
+        nint BlitEncoder()
+        {
+            if (blitEncoder != 0) return blitEncoder;
+            if (renderEncoder != 0)
+            {
+                Call(renderEncoder, S.endEncoding);
+                renderEncoder = 0;
+            }
+            blitEncoder = Send(commandBuffer, S.blitCommandEncoder);
+            blits++;
+            return blitEncoder;
+        }
+
+        /// Commits the command buffer (the open encoder ended first) and makes the next; `wait`:
+        /// until the GPU has run it. Otherwise at most MaxInFlight stay unfinished: the oldest is
+        /// waited for.
+        void Commit(bool wait, bool next = true)
+        {
+            if (commandBuffer == 0) return;
+            EndEncoder();
+            Call(commandBuffer, S.commit);
+            if (wait)
+            {
+                Call(commandBuffer, S.waitUntilCompleted);
+                CheckCompleted(commandBuffer);
+                ObjC.Release(ref commandBuffer);
+            }
+            else
+            {
+                inFlight.Enqueue(commandBuffer);
+                commandBuffer = 0;
+                while (inFlight.Count > MaxInFlight)
+                {
+                    var oldest = inFlight.Dequeue();
+                    Call(oldest, S.waitUntilCompleted);
+                    CheckCompleted(oldest);
+                    ObjC.Release(ref oldest);
+                }
+            }
+            if (wait)
+                while (inFlight.Count > 0)
+                {
+                    var c = inFlight.Dequeue();
+                    CheckCompleted(c);
+                    ObjC.Release(ref c);
+                }
+            if (next) NewCommandBuffer();
+        }
+
+        /// A command buffer that ended in an error: logged (once per message) and counted.
+        void CheckCompleted(nint buffer)
+        {
+            if ((nint)SendU(buffer, S.status) != Mtl.StatusError) return;
+            System.Threading.Interlocked.Increment(ref failedCommands);
+            var e = Send(buffer, S.error);
+            string error = Error(e);
+            if (failuresLogged.Add("command buffer: " + error)) EngineLog.Engine($"metal: a command buffer failed: {error}");
+            // MTLCommandBufferError: AccessRevoked (4) and DeviceRemoved (11) leave no device to
+            // go on with; the game quits at its next Present.
+            long code = e == 0 ? 0 : (long)Send(e, Sel("code"));
+            if (code is 4 or 11) lost = $"a command buffer failed ({error}, MTLCommandBufferError {code})";
+        }
+
+        /// The render encoder of the current target, its pass started when it is not (with the
+        /// waiting clear as its load actions).
+        nint RenderEncoder()
+        {
+            if (renderEncoder != 0) return renderEncoder;
+            if (blitEncoder != 0)
+            {
+                Call(blitEncoder, S.endEncoding);
+                blitEncoder = 0;
+            }
+            var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
+            var attachments = Send(rpd, S.colorAttachments);
+            for (int i = 0; i < colorCount; i++)
+            {
+                if (colorTextures[i] == 0) continue;
+                var a = Index(attachments, i);
+                Call(a, S.setTexture, colorTextures[i]);
+                Call(a, S.setLevel, colorLevels[i]);
+                Call(a, S.setLoadAction, clearColor ? Mtl.LoadClear : Mtl.LoadLoad);
+                if (clearColor) Mtl.SetClearColor(a, new MTLClearColor(clearColorValue.r, clearColorValue.g, clearColorValue.b, clearColorValue.a));
+                if (resolveTextures[i] != 0)
+                {
+                    Call(a, S.setResolveTexture, resolveTextures[i]);
+                    Call(a, S.setResolveLevel, colorLevels[i]);
+                    Call(a, S.setStoreAction, Mtl.StoreStoreAndMultisampleResolve);
+                }
+                else Call(a, S.setStoreAction, Mtl.StoreStore);
+            }
+            if (depthTexture != 0) DepthAttachments(rpd, depthTexture, hasStencil, clearDepth, 1f - clearDepthValue);
+            if (colorCount == 0 && depthTexture == 0)
+            {
+                Call(rpd, S.setRenderTargetWidth, renderWidth);
+                Call(rpd, S.setRenderTargetHeight, renderHeight);
+            }
+            clearColor = clearDepth = false;
+            renderEncoder = Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd);
+            if (renderEncoder == 0) throw new InvalidOperationException($"renderCommandEncoderWithDescriptor gave no encoder ({lastTarget.Label})");
+            passes++;
+            ForgetEncoderState();
+            ApplyViewport();
+            ApplyScissor();
+            return renderEncoder;
+        }
+
+        void ForgetEncoderState()
+        {
+            boundPipeline = boundDepthState = 0;
+            boundStencilRef = -1;
+            boundCull = boundWinding = -1;
+            boundBias = (float.NaN, float.NaN);
+            Array.Clear(boundVertexBuffers);
+            Array.Clear(boundVertexOffsets);
+            foreach (var a in boundTextures) Array.Clear(a);
+            foreach (var a in boundSamplers) Array.Clear(a);
+        }
+
+        /// A waiting clear is made (its pass started, so its load actions run).
+        void FlushClear()
+        {
+            if (clearColor || clearDepth) RenderEncoder();
+        }
+
+        // ----- Targets -----
+
+        void BackDepth(int w, int h)
+        {
+            if (backDepth != 0 && backDepthWidth == w && backDepthHeight == h) return;
+            ObjC.Release(ref backDepth);
+            backDepth = NewTexture(Mtl.Texture2D, Mtl.Depth32FloatStencil8, w, h, 1, 1, 1, 1, Mtl.UsageRenderTarget);
+            backDepthWidth = w;
+            backDepthHeight = h;
+            // Cleared to the far plane, as a new surface is.
+            EndEncoder();
+            var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
+            DepthAttachments(rpd, backDepth, true, clear: true, 0f);
+            Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
+        }
+
+        void SetTarget(BoundTarget t) => SetTargetNow(t);
+
+        void SetTargetNow(BoundTarget t)
+        {
+            // The old target's waiting clear is made before it goes.
+            FlushClear();
+            EndEncoder();
+            lastTarget = t;
+            targetTextures.Clear();
+            Array.Clear(colorTextures);
+            Array.Clear(resolveTextures);
+            Array.Clear(colorLevels);
+            Array.Clear(colorFormats);
+            colorCount = 0;
+            samples = 1;
+            depthTexture = depthFormat = 0;
+            hasStencil = false;
+            int width = int.MaxValue, height = int.MaxValue;
+            if (t.Colors == null)
+            {
+                var screen = CurrentScreen;
+                topFirst = true;
+                colorTextures[0] = screen.Texture;
+                colorFormats[0] = ScreenFormat;
+                colorCount = 1;
+                BackDepth(screen.Width, screen.Height);
+                depthTexture = backDepth;
+                depthFormat = Mtl.Depth32FloatStencil8;
+                hasStencil = true;
+                (width, height) = (screen.Width, screen.Height);
+            }
+            else
+            {
+                topFirst = t.ScreenRows;
+                var depthOf = t.Colors.Length == 1 && (t.Depth == null || t.Depth == t.Colors[0]) ? t.Colors[0]?.Mtl : t.Depth?.Mtl;
+                bool depthOnly = t.Colors.Length == 1 && t.Colors[0]?.Mtl is { DepthOnly: true };
+                if (!depthOnly)
+                    for (int i = 0; i < t.Colors.Length && i < 8; i++)
+                    {
+                        var c = t.Colors[i]?.Mtl;
+                        colorCount = i + 1;
+                        if (c == null || c.Texture == 0 || c.DepthOnly) continue;
+                        int level = c.Multisampled != 0 ? 0 : Math.Clamp(t.Level, 0, c.Levels - 1);
+                        colorTextures[i] = c.Multisampled != 0 ? c.Multisampled : c.Texture;
+                        resolveTextures[i] = c.Multisampled != 0 ? c.Texture : 0;
+                        colorLevels[i] = level;
+                        colorFormats[i] = c.Format;
+                        samples = c.Samples;
+                        targetTextures.Add(c);
+                        width = Math.Min(width, Math.Max(1, c.Width >> level));
+                        height = Math.Min(height, Math.Max(1, c.Height >> level));
+                    }
+                // Every attachment of a pass has one size and sample count (as Direct3D's views):
+                // a depth texture unlike the colors is left out, logged once.
+                if (depthOf?.DepthTexture is { } dt && dt != 0)
+                {
+                    int depthSamples = depthOf.DepthOnly ? 1 : depthOf.Samples;
+                    bool fits = width == int.MaxValue || (depthOf.Width == width && depthOf.Height == height && (colorCount == 0 || depthSamples == samples));
+                    if (fits)
+                    {
+                        depthTexture = dt;
+                        depthFormat = depthOf.DepthFormat;
+                        hasStencil = depthOf.HasStencil;
+                        targetTextures.Add(depthOf);
+                        if (colorCount == 0 || colorTextures[0] == 0) samples = depthSamples;
+                        width = Math.Min(width, depthOf.Width);
+                        height = Math.Min(height, depthOf.Height);
+                    }
+                    else if (fewerTargets.Add($"depth {depthOf.Width}x{depthOf.Height}x{depthSamples} {width}x{height}x{samples}"))
+                        EngineLog.Engine($"metal: a {depthOf.Width}x{depthOf.Height} depth texture ({depthSamples} samples) with {width}x{height} color targets ({samples} samples, level {t.Level}): drawn without depth");
+                }
+            }
+            if (width == int.MaxValue) (width, height) = (1, 1);
+            renderWidth = width;
+            renderHeight = height;
+            flipped = !topFirst;
+            clearColor = clearDepth = false;
+        }
+
+        /// A texture whose storage goes is no longer the target's; true when it was.
+        bool Unbind(MetalTexture t)
+        {
+            if (!targetTextures.Contains(t)) return false;
+            FlushClear();
+            EndEncoder();
+            Array.Clear(colorTextures);
+            Array.Clear(resolveTextures);
+            colorCount = 0;
+            depthTexture = 0;
+            targetTextures.Clear();
+            return true;
+        }
+
+        void SetViewportNow(Rect pixels)
+        {
+            viewport = pixels;
+            if (renderEncoder != 0) ApplyViewport();
+        }
+
+        /// The viewport (from the bottom left): the same rectangle in a render texture, turned over
+        /// in the back buffer. Depth 0..1.
+        void ApplyViewport()
+        {
+            int h = Math.Max(1, (int)viewport.height);
+            var v = new MTLViewport
+            {
+                OriginX = (int)viewport.x, OriginY = topFirst ? renderHeight - (int)viewport.y - h : (int)viewport.y,
+                Width = Math.Max(1, (int)viewport.width), Height = h, ZNear = 0, ZFar = 1,
+            };
+            Mtl.SetViewport(renderEncoder, v);
+        }
+
+        bool ViewportEmpty => (int)viewport.width <= 0 || (int)viewport.height <= 0;
+
+        void SetScissorNow(Rect? pixels)
+        {
+            scissor = pixels;
+            if (renderEncoder != 0) ApplyScissor();
+        }
+
+        /// The scissor (the whole target when there is none: Metal's test cannot be turned off).
+        void ApplyScissor()
+        {
+            int x0 = 0, y0 = 0, x1 = renderWidth, y1 = renderHeight;
+            if (scissor is { } s)
+            {
+                x0 = Math.Clamp((int)s.x, 0, renderWidth);
+                y0 = Math.Clamp((int)s.y, 0, renderHeight);
+                x1 = Math.Clamp((int)s.x + Math.Max(0, (int)s.width), 0, renderWidth);
+                y1 = Math.Clamp((int)s.y + Math.Max(0, (int)s.height), 0, renderHeight);
+                if (topFirst) (y0, y1) = (renderHeight - y1, renderHeight - y0);
+            }
+            Mtl.SetScissor(renderEncoder, new MTLScissorRect { X = (nuint)x0, Y = (nuint)y0, Width = (nuint)Math.Max(0, x1 - x0), Height = (nuint)Math.Max(0, y1 - y0) });
+        }
+
+        bool ScissorEmpty => scissor is { } s && ((int)s.width <= 0 || (int)s.height <= 0);
+
+        /// Clears fill the whole target, whatever the scissor (as GlDevice.Clear): the target's
+        /// next pass clears as it loads, a pass already open is ended first.
+        void ClearNow(bool color, bool depth, Color background, float depthValue)
+        {
+            if (lost != null) return;
+            if (renderEncoder != 0)
+            {
+                Call(renderEncoder, S.endEncoding);
+                renderEncoder = 0;
+            }
+            if (color && colorCount > 0)
+            {
+                clearColor = true;
+                clearColorValue = background;
+            }
+            if (depth && depthTexture != 0)
+            {
+                clearDepth = true;
+                clearDepthValue = depthValue;
+            }
+            MarkDrawn();
+        }
+
+        void MarkDrawn()
+        {
+            foreach (var t in targetTextures) t.Dirty = true;
+            if (lastTarget.Colors == null) CurrentScreen.Drew();
+        }
+
+        // ----- Draws -----
+
+        void RunDraw(ProgramInputs r) => DrawNow(r);
+
+        void DrawNow(ProgramInputs r)
+        {
+            var mesh = r.Mesh?.Mtl;
+            if (lost != null || r.Program.Mtl is not { } program || program.Refused != null || mesh == null || mesh.Vertices == 0 || r.SubMesh.Count <= 0 || ViewportEmpty || ScissorEmpty) return;
+            var textures = Textures(r, program);
+            var pipeline = Pipeline(program, Vulkan.VkPipelines.LayoutKey(r.Layout), r.Layout, r.State);
+            if (pipeline == 0) return;
+            var encoder = RenderEncoder();
+            Bind(encoder, r, program, pipeline, textures);
+            for (int i = 0; i < program.Inputs.Length; i++)
+            {
+                var input = program.Inputs[i];
+                int c = input.Channel;
+                if (c >= 0 && !input.Integer && r.Layout.Components[c] != 0)
+                {
+                    if (mesh.ChannelOffsets[c] < 0)
+                    {
+                        CommandFailed(new InvalidOperationException($"metal: a mesh layout names channel {(Channel)c}, which its upload did not write"));
+                        return;
+                    }
+                    VertexBuffer(encoder, mesh.Vertices, mesh.ChannelOffsets[c], ChannelSlotBase - c);
+                }
+                else VertexBuffer(encoder, constants, 0, ConstantSlot);
+            }
+            Mtl.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Indices, (nuint)r.SubMesh.Offset * 4, r.SubMesh.BaseVertex);
+            draws++;
+            Drew(program);
+        }
+
+        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        {
+            if (lost != null || recorded.Program.Mtl is not { } program || program.Refused != null || ViewportEmpty || ScissorEmpty) return;
+            var textures = Textures(recorded, program);
+            var pipeline = Pipeline(program, Vulkan.VkPipelines.ImmediateLayout, null, recorded.State);
+            if (pipeline == 0) return;
+            var encoder = RenderEncoder();
+            Bind(encoder, recorded, program, pipeline, textures);
+            var bytes = MemoryMarshal.AsBytes(data.AsSpan());
+            nint vertices;
+            fixed (byte* p = bytes) vertices = Send(Device, S.newBufferWithBytes, (nint)p, bytes.Length, Mtl.ResourceStorageModeShared);
+            VertexBuffer(encoder, vertices, 0, ImmediateSlot);
+            VertexBuffer(encoder, constants, 0, ConstantSlot);
+            if (indices != null)
+            {
+                var ib = MemoryMarshal.AsBytes(indices.AsSpan());
+                nint indexBuffer;
+                fixed (byte* p = ib) indexBuffer = Send(Device, S.newBufferWithBytes, (nint)p, ib.Length, Mtl.ResourceStorageModeShared);
+                Mtl.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, 0, 0);
+                ObjC.Release(ref indexBuffer);
+            }
+            else
+            {
+                var type = primitive switch
+                {
+                    ImmediatePrimitive.Lines => Mtl.PrimitiveLine,
+                    ImmediatePrimitive.LineStrip => Mtl.PrimitiveLineStrip,
+                    ImmediatePrimitive.TriangleStrip => Mtl.PrimitiveTriangleStrip,
+                    _ => Mtl.PrimitiveTriangle,
+                };
+                Mtl.Draw(encoder, type, 0, (nuint)count);
+            }
+            // The encoder keeps the buffer while its command buffer runs.
+            boundVertexBuffers[ImmediateSlot] = 0;
+            ObjC.Release(ref vertices);
+            draws++;
+            Drew(program);
+        }
+
+        void Drew(MetalShaders program)
+        {
+            if (!program.Drawn)
+            {
+                program.Drawn = true;
+                if (LogCoverage) EngineLog.Engine($"metal coverage: {program.Coverage}");
+            }
+            MarkDrawn();
+        }
+
+        /// Each program's first draw logged (ONI_METAL_COVERAGE=1).
+        static readonly bool LogCoverage = Environment.GetEnvironmentVariable("ONI_METAL_COVERAGE") == "1";
+
+        void VertexBuffer(nint encoder, nint buffer, long offset, int slot)
+        {
+            if (boundVertexBuffers[slot] == buffer && boundVertexOffsets[slot] == offset) return;
+            Mtl.SetVertexBuffer(encoder, buffer, (nuint)offset, (nuint)slot);
+            boundVertexBuffers[slot] = buffer;
+            boundVertexOffsets[slot] = offset;
+        }
+
+        static nint Primitive(uint mode) => mode switch
+        {
+            Lines => Mtl.PrimitiveLine,
+            LineStrip => Mtl.PrimitiveLineStrip,
+            Points => Mtl.PrimitivePoint,
+            TriangleStrip => Mtl.PrimitiveTriangleStrip,
+            _ => Mtl.PrimitiveTriangle,
+        };
+
+        [ThreadStatic] static MetalTexture[] textureScratch;
+
+        /// The textures the draw samples, render textures made ready first (before the pass is
+        /// open: a mip rebuild is a blit).
+        MetalTexture[] Textures(ProgramInputs r, MetalShaders program)
+        {
+            int n = r.Program.Samplers.Count;
+            var list = textureScratch is { } s && s.Length >= n ? s : textureScratch = new MetalTexture[Math.Max(16, n)];
+            for (int i = 0; i < n; i++) list[i] = SampledTexture(r, i);
+            return list;
+        }
+
+        /// The texture a sampler reads: the unbound default for one with no storage, or one of the
+        /// current target (a feedback loop, undefined on OpenGL; as the Direct3D 11 device).
+        MetalTexture SampledTexture(ProgramInputs r, int index)
+        {
+            var sampled = r.Textures[index];
+            var t = sampled.Texture?.Mtl;
+            if (t != null && t.Texture != 0 && targetTextures.Contains(t))
+            {
+                if (!feedbackReported)
+                {
+                    feedbackReported = true;
+                    EngineLog.Engine("metal: a draw samples the texture it renders into; it reads no texture there (undefined on OpenGL)");
+                }
+                t = null;
+            }
+            if (t == null || t.Texture == 0) return DefaultTexture(DefaultTextures.Unbound, r.Program.Samplers[index].Target).Mtl;
+            if (sampled.RenderTexture) PrepareForSampling(t, sampled.AutoGenerateMips);
+            return t;
+        }
+
+        /// The pipeline, the fixed-function state, constant buffers, textures and samplers of a draw.
+        void Bind(nint encoder, ProgramInputs r, MetalShaders program, nint pipeline, MetalTexture[] textures)
+        {
+            if (program.Targets > colorCount && fewerTargets.Add($"{program.Name} {colorCount} {lastTarget.Label}"))
+                EngineLog.Engine($"metal: shader '{program.Name}' writes {program.Targets} render targets into {colorCount} ({lastTarget.Label})");
+            if (boundPipeline != pipeline)
+            {
+                Call(encoder, S.setRenderPipelineState, pipeline);
+                boundPipeline = pipeline;
+            }
+            var s = r.State;
+            var depth = DepthState(s, depthTexture != 0, hasStencil);
+            if (boundDepthState != depth)
+            {
+                Call(encoder, S.setDepthStencilState, depth);
+                boundDepthState = depth;
+            }
+            if (boundStencilRef != s.StencilRef)
+            {
+                Call(encoder, S.setStencilReferenceValue, (nint)(uint)s.StencilRef);
+                boundStencilRef = s.StencilRef;
+            }
+            nint cull = s.Cull == 1 ? Mtl.CullFront : s.Cull == 2 ? Mtl.CullBack : Mtl.CullNone;
+            if (boundCull != cull)
+            {
+                Call(encoder, S.setCullMode, cull);
+                boundCull = cull;
+            }
+            // Counter-clockwise is front into a render texture (rendered upside down, which turns
+            // the winding over), clockwise into the back buffer: Direct3D 11's FrontCounterClockwise.
+            nint winding = flipped ? Mtl.WindingCounterClockwise : Mtl.WindingClockwise;
+            if (boundWinding != winding)
+            {
+                Call(encoder, S.setFrontFacingWinding, winding);
+                boundWinding = winding;
+            }
+            var bias = (-MathF.Truncate(s.OffsetUnits), -s.OffsetFactor);
+            if (boundBias != bias)
+            {
+                Mtl.SetDepthBias(encoder, bias.Item1, bias.Item2, 0f);
+                boundBias = bias;
+            }
+            int blocks = r.Program.BlockSizes.Length;
+            var starts = stackalloc int[Math.Max(1, blocks)];
+            for (int b = 0, at = r.BlocksOffset; b < blocks; b++)
+            {
+                starts[b] = at;
+                at += Math.Max(r.Program.BlockSizes[b], 16);
+            }
+            fixed (byte* bytes = r.Blocks)
+                for (int st = 0; st < 2; st++)
+                {
+                    var stage = program.Stages[st];
+                    bool fragment = st == 1;
+                    foreach (var (slot, block, size) in stage.Buffers) Mtl.SetBytes(encoder, fragment, bytes + starts[block], (nuint)size, (nuint)slot);
+                    foreach (var (slot, index) in stage.Textures)
+                    {
+                        var tex = textures[index].Texture;
+                        if (slot < 32 && boundTextures[st][slot] == tex) continue;
+                        Call(encoder, fragment ? S.setFragmentTexture : S.setVertexTexture, tex, slot);
+                        if (slot < 32) boundTextures[st][slot] = tex;
+                    }
+                    foreach (var (slot, index) in stage.Samplers)
+                    {
+                        var sampler = textures[index].Sampler != 0 ? textures[index].Sampler : defaultSampler;
+                        if (slot < 32 && boundSamplers[st][slot] == sampler) continue;
+                        Call(encoder, fragment ? S.setFragmentSamplerState : S.setVertexSamplerState, sampler, slot);
+                        if (slot < 32) boundSamplers[st][slot] = sampler;
+                    }
+                }
+        }
+
+        // ----- Pipelines and depth-stencil states -----
+
+        /// The program's pipeline for the current target and the draw's blend state (made on
+        /// first use and kept; 0 when Metal refuses it, logged once).
+        nint Pipeline(MetalShaders program, long layoutKey, MeshLayout layout, in ResolvedState s)
+        {
+            ulong colors = 0;
+            for (int i = 0; i < colorCount; i++) colors |= (ulong)(colorFormats[i] & 0xFF) << (8 * i);
+            var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
+            if (program.Pipelines.TryGetValue(key, out var known)) return known;
+            var made = MakePipeline(program, key, layout, colorFormats, colorCount, out string error);
+            if (made == 0 && pipelineFailures.Add($"{program.Name}\n{error}"))
+                EngineLog.Engine($"metal: shader '{program.Name}' ({program.Coverage}): no pipeline for its draws into {lastTarget.Label}: {MetalPrograms.FirstLines(error)}");
+            program.Pipelines[key] = made;
+            if (made != 0) pipelinesMade++;
+            return made;
+        }
+
+        /// A render pipeline (+1; 0 with the reason when Metal refuses it).
+        internal nint MakePipeline(MetalShaders program, MetalPipelineKey key, MeshLayout layout, nint[] formats, int count, out string error)
+        {
+            error = null;
+            using var pool = Pool();
+            var pd = New("MTLRenderPipelineDescriptor");
+            try
+            {
+                Call(pd, S.setVertexFunction, program.Vertex);
+                Call(pd, S.setFragmentFunction, program.Fragment);
+                Call(pd, S.setVertexDescriptor, VertexDescriptor(program, key.Layout, layout));
+                var attachments = Send(pd, S.colorAttachments);
+                bool blend = !(key.Src == 1 && key.Dst == 0 && key.SrcA == 1 && key.DstA == 0 && key.Op == 0 && key.OpA == 0);
+                for (int i = 0; i < count; i++)
+                {
+                    if (formats[i] == 0) continue;
+                    var a = Index(attachments, i);
+                    Call(a, S.setPixelFormat, formats[i]);
+                    Call(a, S.setWriteMask, key.Mask & 15);
+                    bool integer = formats[i] is Mtl.RGBA32Uint or Mtl.RGBA32Sint;
+                    if (!blend || integer) continue;
+                    CallBool(a, S.setBlendingEnabled, true);
+                    Call(a, S.setSourceRGBBlendFactor, Factor(key.Src));
+                    Call(a, S.setDestinationRGBBlendFactor, Factor(key.Dst));
+                    Call(a, S.setRgbBlendOperation, Op(key.Op));
+                    Call(a, S.setSourceAlphaBlendFactor, AlphaFactor(key.SrcA));
+                    Call(a, S.setDestinationAlphaBlendFactor, AlphaFactor(key.DstA));
+                    Call(a, S.setAlphaBlendOperation, Op(key.OpA));
+                }
+                if (key.Depth != 0) Call(pd, S.setDepthAttachmentPixelFormat, key.Depth);
+                if (key.Stencil != 0) Call(pd, S.setStencilAttachmentPixelFormat, key.Stencil);
+                Call(pd, S.setRasterSampleCount, Math.Max(1, key.Samples));
+                if (key.AlphaToMask != 0) CallBool(pd, S.setAlphaToCoverageEnabled, true);
+                if (program.Layered) Call(pd, S.setInputPrimitiveTopology, Mtl.TopologyTriangle);
+                nint err = 0;
+                var state = Send(Device, S.newRenderPipelineStateWithDescriptor, pd, (nint)(&err));
+                if (state == 0) error = Error(err);
+                return state;
+            }
+            finally
+            {
+                ObjC.Release(ref pd);
+            }
+        }
+
+        /// The vertex descriptor: each attribute the program declares from its channel's buffer
+        /// slot (30 - channel) in the mesh's format (as the Direct3D 11 device's ChannelFormat:
+        /// byte colors as UChar4Normalized, floats by their count, UVs stored as Vector4 16 bytes
+        /// apart), or, when the mesh lacks the channel (or the input is an integer), from the
+        /// constants buffer at slot 18, stepped never: white color, position (0, 0, 0, 1), zero
+        /// normal, tangent and texture coordinates, (0, 0, 0, 1) for inputs of no channel (as
+        /// integers for an integer input). GL.Begin's interleaved vertices are slot 30's.
+        static nint VertexDescriptor(MetalShaders program, long layoutKey, MeshLayout layout)
+        {
+            var vd = Send(Class("MTLVertexDescriptor"), S.vertexDescriptor);
+            var attributes = Send(vd, S.attributes);
+            var layouts = Send(vd, S.layouts);
+            bool immediate = layoutKey == Vulkan.VkPipelines.ImmediateLayout;
+            bool constantUsed = false;
+            foreach (var input in program.Inputs)
+            {
+                var a = Index(attributes, input.Attribute);
+                int c = input.Channel;
+                bool fed = !input.Integer && c >= 0 && (immediate ? c != (int)Channel.Normal && c != (int)Channel.Tangent : layout.Components[c] != 0);
+                if (fed && immediate)
+                {
+                    Call(a, S.setFormat, c == (int)Channel.Position ? Mtl.VertexFloat3 : Mtl.VertexFloat4);
+                    Call(a, S.setOffset, c == (int)Channel.Position ? 0 : c == (int)Channel.Color ? 12 : 28 + (c - (int)Channel.Uv0) * 16);
+                    Call(a, S.setBufferIndex, ImmediateSlot);
+                    Call(Index(layouts, ImmediateSlot), S.setStride, Vulkan.VkPipelines.ImmediateStride);
+                }
+                else if (fed)
+                {
+                    var (format, stride) = ChannelFormat(layout, c);
+                    Call(a, S.setFormat, format);
+                    Call(a, S.setOffset, 0);
+                    Call(a, S.setBufferIndex, ChannelSlotBase - c);
+                    Call(Index(layouts, ChannelSlotBase - c), S.setStride, stride);
+                }
+                else
+                {
+                    Call(a, S.setFormat, input.Integer ? Mtl.VertexInt4 : Mtl.VertexFloat4);
+                    Call(a, S.setOffset, ConstantOffset(c, input.Integer));
+                    Call(a, S.setBufferIndex, ConstantSlot);
+                    constantUsed = true;
+                }
+            }
+            if (constantUsed)
+            {
+                var l = Index(layouts, ConstantSlot);
+                Call(l, S.setStepFunction, Mtl.StepConstant);
+                Call(l, S.setStepRate, 0);
+                Call(l, S.setStride, 16);
+            }
+            return vd;
+        }
+
+        static (nint Format, int Stride) ChannelFormat(MeshLayout layout, int c)
+        {
+            if (c == (int)Channel.Color && layout.ByteColors) return (Mtl.VertexUChar4Normalized, 4);
+            int components = layout.Components[c], size = Math.Abs(components);
+            var format = size switch { 1 => Mtl.VertexFloat, 2 => Mtl.VertexFloat2, 3 => Mtl.VertexFloat3, _ => Mtl.VertexFloat4 };
+            return (format, components < 0 ? 16 : size * 4);
+        }
+
+        static int ConstantOffset(int channel, bool integer)
+            => integer ? (channel < 0 ? 48 : 0)
+            : channel switch
+            {
+                (int)Channel.Color => 16,
+                (int)Channel.Position => 32,
+                < 0 => 32,
+                _ => 0,
+            };
+
+        /// Unity BlendMode → MTLBlendFactor.
+        static nint Factor(int m) => m switch
+        {
+            0 => Mtl.BlendZero,
+            1 => Mtl.BlendOne,
+            2 => Mtl.BlendDestinationColor,
+            3 => Mtl.BlendSourceColor,
+            4 => Mtl.BlendOneMinusDestinationColor,
+            5 => Mtl.BlendSourceAlpha,
+            6 => Mtl.BlendOneMinusSourceColor,
+            7 => Mtl.BlendDestinationAlpha,
+            8 => Mtl.BlendOneMinusDestinationAlpha,
+            9 => Mtl.BlendSourceAlphaSaturated,
+            10 => Mtl.BlendOneMinusSourceAlpha,
+            _ => Mtl.BlendOne,
+        };
+
+        /// Color factors in the alpha slots as their alpha forms (as the Direct3D 11 device's).
+        static nint AlphaFactor(int m) => Factor(m) switch
+        {
+            Mtl.BlendSourceColor => Mtl.BlendSourceAlpha,
+            Mtl.BlendOneMinusSourceColor => Mtl.BlendOneMinusSourceAlpha,
+            Mtl.BlendDestinationColor => Mtl.BlendDestinationAlpha,
+            Mtl.BlendOneMinusDestinationColor => Mtl.BlendOneMinusDestinationAlpha,
+            var f => f,
+        };
+
+        /// Unity BlendOp (0 Add, 1 Subtract, 2 ReverseSubtract, 3 Min, 4 Max) is Metal's order;
+        /// the logical and advanced ops as Add.
+        static nint Op(int op) => op is >= 0 and <= 4 ? op : Mtl.BlendOpAdd;
+
+        readonly record struct DepthKey(int ZTest, int ZWrite, int ReadMask, int WriteMask, int FComp, int FPass, int FFail, int FZFail,
+            int BComp, int BPass, int BFail, int BZFail, bool Depth, bool Stencil);
+
+        readonly Dictionary<DepthKey, nint> depthStates = new();
+
+        /// The depth-stencil state, as the Direct3D 11 device's: the comparison reversed, no test
+        /// without a depth texture or with ZTest Disabled, ZWrite as the write; stencil when a
+        /// face's comparison is set and the texture has stencil.
+        nint DepthState(in ResolvedState s, bool depth, bool stencil)
+        {
+            var key = new DepthKey(s.ZTest, s.ZWrite, s.ReadMask, s.WriteMask, s.FComp, s.FPass, s.FFail, s.FZFail, s.BComp, s.BPass, s.BFail, s.BZFail, depth, stencil);
+            if (depthStates.TryGetValue(key, out var known)) return known;
+            var d = New("MTLDepthStencilDescriptor");
+            nint front = 0, back = 0;
+            try
+            {
+                bool test = depth && s.ZTest != 0;
+                Call(d, S.setDepthCompareFunction, test ? Compare(Vulkan.VkPipelines.Reversed(s.ZTest)) : Mtl.CompareAlways);
+                CallBool(d, S.setDepthWriteEnabled, test && s.ZWrite != 0);
+                if (stencil && (s.FComp != 0 || s.BComp != 0))
+                {
+                    front = Face(s.FComp, s.FPass, s.FFail, s.FZFail, s.ReadMask, s.WriteMask);
+                    back = Face(s.BComp, s.BPass, s.BFail, s.BZFail, s.ReadMask, s.WriteMask);
+                    Call(d, S.setFrontFaceStencil, front);
+                    Call(d, S.setBackFaceStencil, back);
+                }
+                var state = Send(Device, S.newDepthStencilStateWithDescriptor, d);
+                if (state == 0) throw new InvalidOperationException("newDepthStencilStateWithDescriptor gave no state");
+                depthStates[key] = state;
+                return state;
+            }
+            finally
+            {
+                ObjC.Release(ref front);
+                ObjC.Release(ref back);
+                ObjC.Release(ref d);
+            }
+        }
+
+        static nint Face(int comp, int pass, int fail, int zFail, int readMask, int writeMask)
+        {
+            var f = New("MTLStencilDescriptor");
+            Call(f, S.setStencilCompareFunction, Compare(comp == 0 ? 8 : comp));
+            Call(f, S.setDepthStencilPassOperation, StencilOp(pass));
+            Call(f, S.setStencilFailureOperation, StencilOp(fail));
+            Call(f, S.setDepthFailureOperation, StencilOp(zFail));
+            Call(f, S.setReadMask, readMask & 0xFF);
+            Call(f, S.setWriteMask, writeMask & 0xFF);
+            return f;
+        }
+
+        /// Unity CompareFunction (1 Never … 8 Always) is Metal's numbering plus one; others Always.
+        static nint Compare(int c) => c is >= 1 and <= 8 ? c - 1 : Mtl.CompareAlways;
+
+        /// Unity StencilOp (0 Keep … 7 DecrementWrap) is Metal's order.
+        static nint StencilOp(int op) => op is >= 0 and <= 7 ? op : Mtl.StencilKeep;
+
+        // ----- Read-back -----
+
+        /// Pixels of a render texture (or the back buffer) as OpenGL's ReadPixels(RGBA, FLOAT)
+        /// gives them, rows from the bottom; texels outside the image read 0. A texture's first row
+        /// is its top: the back buffer and a ScreenRows render texture are read turned over; a
+        /// render texture rendered upside down holds OpenGL's rows as stored. The rectangle is
+        /// blitted into a shared buffer, and the command buffer committed and waited for.
+        float[] ReadNow(DeviceTexture device, bool autoMips, bool screenRows, int x, int y, int w, int h)
+        {
+            var read = new float[w * h * 4];
+            if (lost != null) return read;
+            nint source, format;
+            int width, height;
+            bool turned;
+            if (device != null)
+            {
+                var t = device.Mtl;
+                if (t == null || t.Texture == 0 || t.DepthOnly) return read;
+                if (targetTextures.Contains(t)) FlushClear();
+                PrepareForSampling(t, autoMips);
+                (source, format, width, height, turned) = (t.Texture, t.Format, t.Width, t.Height, screenRows);
+            }
+            else
+            {
+                var screen = CurrentScreen;
+                if (lastTarget.Colors == null) FlushClear();
+                (source, format, width, height, turned) = (screen.Texture, ScreenFormat, screen.Width, screen.Height, true);
+            }
+            int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(width, x + w), y1 = Math.Min(height, y + h);
+            if (x1 <= x0 || y1 <= y0) return read;
+            int rw = x1 - x0, rh = y1 - y0, texel = MetalFormats.TexelBytes(format);
+            var buffer = Send(Device, S.newBufferWithLength, (nint)((long)rw * rh * texel), Mtl.ResourceStorageModeShared);
+            try
+            {
+                var top = turned ? height - y1 : y0;
+                Mtl.CopyTextureToBuffer(BlitEncoder(), source, 0, 0, new MTLOrigin((nuint)x0, (nuint)top, 0), new MTLSize((nuint)rw, (nuint)rh, 1), buffer, 0, (nuint)(rw * texel), (nuint)(rw * rh * texel));
+                Commit(wait: true);
+                var p = (byte*)Send(buffer, S.contents);
+                for (int row = 0; row < rh; row++)
+                    for (int col = 0; col < rw; col++)
+                    {
+                        var c = MetalFormats.ReadTexel(format, p + ((long)row * rw + col) * texel);
+                        int glRow = turned ? y1 - 1 - row : y0 + row;
+                        int o = ((glRow - y) * w + (x0 - x + col)) * 4;
+                        read[o] = c.r;
+                        read[o + 1] = c.g;
+                        read[o + 2] = c.b;
+                        read[o + 3] = c.a;
+                    }
+            }
+            finally
+            {
+                ObjC.Release(ref buffer);
+            }
+            return read;
+        }
+    }
+}

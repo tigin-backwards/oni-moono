@@ -465,6 +465,45 @@ Avoid MSAA on the Intel image, which the study found faulting there; on arm64 it
 | Hosted runners' Metal "fragile" | Compile, draw, readback and CAMetalLayer presentation pass on arm64 and Intel runners (§5). |
 | 21–29 weeks | 9–15 weeks, for the reasons above. |
 
+## 10. Phase 2: the Metal device (in progress)
+
+`src/OniMoono.Desktop/Metal/` (`--renderer metal`, and `auto` on macOS). Built as the Direct3D 11
+device is: `GlDrawRecorder` and `GlWorker` on the main side, the device thread encoding.
+
+- **Interop**: `ObjC.cs` (objc_msgSend cast per signature, selectors registered once, autorelease
+  pools), `MetalApi.cs` (the structs passed by value, the enumerations used). No package.
+- **Programs**: one `MTLLibrary` per distinct MSL source (`newLibraryWithSource`,
+  `preserveInvariance`), functions with `rp_output_remap_mask` the identity and
+  `has_base_vertex_instance` false; stages selected per stage (`ShaderPrograms.SelectStages`);
+  constants at the blob's offsets with MSL strides, set with each draw (`setVertexBytes`,
+  `setFragmentBytes`). Programs with structured buffers or multisample textures are built and not
+  drawn, as on Direct3D 11.
+- **Pipelines**: per program, keyed by mesh layout, the pass's color formats, depth and stencil
+  formats, sample count and blend state; vertex channel *c* at buffer 30 − *c*, inputs no channel
+  feeds from a constants buffer (stepped never). Depth-stencil states by the pass state.
+- **Conventions**: Direct3D 11's (`RenderConventions(Vulkan: true, Flipped)`): reversed Z, render
+  textures upside down, viewports and scissors turned over in the back buffer.
+- **Resources**: private textures written by blits in the command buffer's order (OpenGL's
+  semantics: a draw before an upload reads the old texels), a new buffer per mesh upload (the
+  command buffer keeps the old one), BC formats native, render textures with depth (Depth32Float
+  with Stencil8) and multisampling resolved at each pass's end. One command buffer per frame, two in
+  flight; readback blits into a shared buffer and waits. Background uploads commit every 32 MiB.
+- **Presentation**: a `CAMetalLayer` on GLFW's Cocoa view; the frame's screen texture drawn
+  over the next drawable.
+
+Verification on the runner (`.github/workflows/macos.yml`, `metal-device`):
+
+- `--check-shaders --renderer metal`: every Metal program compiled by the device and a pipeline
+  built for each program it makes (`MetalDevice.WarmupShaders`).
+- `--device-scenes DIR` (`src/OniMoono.Host/DeviceScenes.cs`): eleven scenes drawn with the game's
+  shaders from inputs the host makes (clears, RGBA32 and DXT1 uploads, `Hidden/BlitCopy` and
+  `Klei/PostFX/FullScreen`, GL.Begin, meshes with byte colors, blending, depth, culling into a
+  texture and into the back buffer, `UI/Default`'s stencil and color mask, render textures read as
+  textures), each checked against expected pixels and compared
+  (`scripts/device-scenes-compare.py`) with the OpenGL device's pictures of the same Mac bundle on
+  Linux (Mesa's llvmpipe), made in the `scenes-reference` job. The pictures hold no game content,
+  so they go between the jobs as an artifact.
+
 ## Appendix: commands
 
 ```

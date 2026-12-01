@@ -11,6 +11,9 @@
 #   through the menus and worldgen to a new colony, then the early-base fixture loaded, with
 #   Klei's arm64 plugins, the host's Harmony patches and the offline Steam double built for
 #   macOS (tools/SteamStub), and no exception or error in either log.
+# - the Metal device (src/OniMoono.Desktop/Metal): every Metal program and pipeline built by the
+#   device (--check-shaders), and the host's device scenes drawn on Metal and compared with the
+#   OpenGL device's on Linux from the same Mac data.
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded,
 # and only verdicts and counts are printed; a run without the app's key (a fork's) skips those
 # jobs.
@@ -221,3 +224,182 @@ jobs:
         run: |
           python3 -I scripts/headless-smoke.py --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke"
+
+  # The Metal device (docs/PLAN.md M10 phase 2) against the OpenGL device on the same Mac data:
+  # the host's --device-scenes (src/OniMoono.Host/DeviceScenes.cs) draws a fixed set of scenes with
+  # the game's own shaders from inputs it makes itself (known texels, meshes and colors), so the
+  # pictures hold no game content and go between the jobs as an artifact. This job draws them with
+  # OpenGL (Mesa's llvmpipe under Xvfb) on Linux, from the Mac bundle's GLCore programs.
+  scenes-reference:
+    name: Device scenes, OpenGL reference (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the device scenes are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Xvfb and Mesa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb x11-xkb-utils libgl1 libglx-mesa0 libgl1-mesa-dri libegl1 zstd > /dev/null
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+      - if: steps.key.outputs.have == 'true'
+        name: Build the host
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: dotnet build src/OniMoono.Host -c Release -v q -nologo -clp:ErrorsOnly
+      - if: steps.key.outputs.have == 'true'
+        name: Device scenes on OpenGL
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" out/bin/OniMoono.Host/release/OniMoono --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" \
+            --renderer opengl --device-scenes "$RUNNER_TEMP/scenes" --log "$RUNNER_TEMP/scenes.log"
+      # The scenes' pictures only (made from the job's own inputs), never the log.
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-scenes-opengl
+          path: ${{ runner.temp }}/scenes/*.png
+          if-no-files-found: error
+          retention-days: 7
+
+  # The Metal device on the runner's GPU: every Metal program compiled and its pipeline built by
+  # the device itself (--check-shaders), the device scenes checked in place and compared with the
+  # OpenGL reference's (scripts/device-scenes-compare.py).
+  metal-device:
+    name: Metal device (shader check, device scenes)
+    needs: scenes-reference
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the Metal device checks are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+      - if: steps.key.outputs.have == 'true'
+        name: Publish the host (osx-arm64)
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+      - if: steps.key.outputs.have == 'true'
+        name: Every Metal program and pipeline, built by the device
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal --check-shaders \
+            --log "$RUNNER_TEMP/check-shaders.log" > "$RUNNER_TEMP/check-shaders.txt" 2>&1 || status=$?
+          grep -E '^(metal check|  FAIL|[0-9]+ shaders warmed up)|^\[engine\] (renderer|metal)' "$RUNNER_TEMP/check-shaders.txt" | cut -c1-400 | head -80 || true
+          exit "${status:-0}"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Device scenes on Metal
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal \
+            --device-scenes "$RUNNER_TEMP/scenes-metal" --log "$RUNNER_TEMP/scenes.log" > "$RUNNER_TEMP/scenes.txt" 2>&1 || status=$?
+          grep -E '^(device scenes|  )|^\[engine\] (renderer|metal)' "$RUNNER_TEMP/scenes.txt" | cut -c1-400 | head -80 || true
+          exit "${status:-0}"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: device-scenes-opengl
+          path: ${{ runner.temp }}/scenes-opengl
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Metal's scenes against OpenGL's
+        run: python3 -I scripts/device-scenes-compare.py "$RUNNER_TEMP/scenes-opengl" "$RUNNER_TEMP/scenes-metal"
+      # The Metal pictures, for a look when they differ (made from the job's own inputs).
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-scenes-metal
+          path: ${{ runner.temp }}/scenes-metal/*.png
+          if-no-files-found: ignore
+          retention-days: 7

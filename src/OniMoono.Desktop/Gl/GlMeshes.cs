@@ -69,6 +69,8 @@ namespace OniMoono.Desktop.Gl
         public Vulkan.VkMesh Vk;
         /// The Direct3D 11 device's buffers (null on the other devices).
         public D3d11.D3d11Mesh D3d;
+        /// The Metal device's buffers (null on the other devices).
+        public Metal.MetalMesh Mtl;
 
         public const string Kind = "mesh buffers";
 

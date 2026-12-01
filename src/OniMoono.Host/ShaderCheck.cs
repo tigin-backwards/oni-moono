@@ -11,7 +11,8 @@ namespace OniMoono.Host
     /// and links; on Vulkan each of U60's Vulkan programs (or, for a shader without them, its
     /// GLCore program compiled to SPIR-V) is made a module and a pipeline for its pass's state;
     /// on Direct3D 11 every subprogram's shader object and its program's input layouts are made
-    /// (D3d11Device.WarmupShaders).
+    /// (D3d11Device.WarmupShaders); on Metal every Metal program is compiled and made a function,
+    /// and each program gets a render pipeline (MetalDevice.WarmupShaders).
     /// Failures are counted, and the run goes on to the end.
     internal static class ShaderCheck
     {
@@ -31,6 +32,7 @@ namespace OniMoono.Host
             OniMoono.Desktop.D3d11.D3d11Context.Validation = options.D3d11Debug;
             OniMoono.Desktop.D3d11.D3d11Context.FeatureLevel110Only = options.D3d11FeatureLevel110;
             OniMoono.Desktop.D3d11.D3d11Device.CheckPrograms = true;
+            OniMoono.Desktop.Metal.MetalDevice.CheckPrograms = true;
             var (platform, device) = Player.OpenDevice(options, new OniMoono.Desktop.WindowSettings("shader check", 64, 64, FullScreenMode.Windowed));
             GraphicsDevice.Install(device);
             int errors = 0;
@@ -114,6 +116,9 @@ namespace OniMoono.Host
             // The Direct3D 11 device counts what it cannot build or refuses, and the debug
             // layer's messages (D3d11Device.WarmupShaders).
             errors += OniMoono.Desktop.D3d11.D3d11Device.CheckFailures;
+            // The Metal device counts the programs and pipelines it could not build
+            // (MetalDevice.WarmupShaders).
+            if (device is OniMoono.Desktop.Metal.MetalDevice) errors += OniMoono.Desktop.Metal.MetalDevice.CheckFailures;
             Console.WriteLine($"{shaders} shaders warmed up, {errors} compile/link errors{(device is OniMoono.Desktop.Vulkan.VkDevice ? $" ({OniMoono.Desktop.Vulkan.VkDevice.CheckFailures} Vulkan programs or pipelines not built)" : "")}");
             platform.Dispose();
             return errors == 0 ? 0 : 1;

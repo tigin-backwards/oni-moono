@@ -1,0 +1,554 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using OniMoono.Desktop.Gl;
+using OniMoono.Engine;
+using OniMoono.Engine.Rendering;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using static OniMoono.Desktop.Gl.GlConst;
+using static OniMoono.Desktop.Metal.ObjC;
+
+namespace OniMoono.Desktop.Metal
+{
+    /// A texture or render texture on Metal (DeviceTexture.Mtl), device thread only. Every texture
+    /// is in private storage, written by blits in the command buffer's order.
+    /// - A texture: one MTLTexture (2D, 2D array, 3D or cube), its levels.
+    /// - A render texture: its color texture (shader read and render target), a multisampled
+    ///   texture when it has samples (resolved into the color one at the end of every pass that
+    ///   draws into it), and a depth texture (DepthOnly: the texture is the depth texture).
+    internal sealed class MetalTexture
+    {
+        public nint Texture, Multisampled, DepthTexture;
+        public nint Format, DepthFormat;
+        public int Width, Height, Depth = 1, Levels = 1, Layers = 1, Samples = 1;
+        public uint Target = TexTarget2D;
+        public bool RenderTarget, DepthOnly, HasStencil, Dirty;
+        public TextureFormat StorageFormat = (TextureFormat)(-1);
+        /// The sampler its settings select (owned by the device's cache).
+        public nint Sampler;
+        public byte[] UploadedTexels;
+
+        public void Release()
+        {
+            ObjC.Release(ref Multisampled);
+            ObjC.Release(ref DepthTexture);
+            ObjC.Release(ref Texture);
+            Sampler = 0;
+        }
+    }
+
+    /// A mesh's buffers on Metal (DeviceMesh.Mtl): every channel in one shared buffer at its own
+    /// offset, the indices (32-bit) in another. Each upload makes new buffers: a command buffer
+    /// keeps what its draws bound, so draws recorded before the upload read the old ones.
+    internal sealed class MetalMesh
+    {
+        public nint Vertices, Indices;
+        public readonly long[] ChannelOffsets = new long[(int)Channel.Count];
+
+        public void Release()
+        {
+            ObjC.Release(ref Vertices);
+            ObjC.Release(ref Indices);
+        }
+    }
+
+    internal sealed unsafe partial class MetalDevice
+    {
+        readonly HashSet<MetalTexture> liveTextures = new();
+        readonly HashSet<MetalMesh> liveMeshes = new();
+        readonly HashSet<MetalShaders> livePrograms = new();
+        readonly Dictionary<(GlTextures.SamplerSettings, bool, bool), nint> samplers = new();
+        readonly Dictionary<string, DeviceTexture> defaults = new();
+        nint defaultSampler;
+        /// What vertex inputs no mesh channel feeds read: zeros, white, (0, 0, 0, 1) as floats,
+        /// (0, 0, 0, 1) as integers (16 bytes each).
+        nint constants;
+        byte[] conversionScratch;
+        long unchangedUploads, partialUploads;
+
+        void CreateShared()
+        {
+            var values = stackalloc uint[16];
+            var f = (float*)values;
+            for (int i = 0; i < 16; i++) values[i] = 0;
+            f[4] = f[5] = f[6] = f[7] = 1f;
+            f[11] = 1f;
+            values[15] = 1;
+            constants = Send(Device, S.newBufferWithBytes, (nint)values, 64, Mtl.ResourceStorageModeShared);
+            defaultSampler = Sampler(new GlTextures.SamplerSettings(FilterMode.Bilinear, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false);
+            foreach (var (name, r, g, bl, a) in DefaultTextures.Colors) MakeDefault(name, r, g, bl, a);
+        }
+
+        /// A 1x1 texture of a color for each sampler kind (as GlDevice's defaults).
+        void MakeDefault(string name, byte r, byte g, byte b, byte a)
+        {
+            uint texel = (uint)(r | g << 8 | b << 16 | a << 24);
+            var texels = stackalloc uint[6] { texel, texel, texel, texel, texel, texel };
+            void Make(string key, uint target)
+            {
+                var t = new MetalTexture { Target = target, Width = 1, Height = 1, Format = Mtl.RGBA8Unorm, Sampler = defaultSampler };
+                t.Layers = target == TexTargetCubeMap ? 6 : 1;
+                t.Texture = NewTexture(Type(target), Mtl.RGBA8Unorm, 1, 1, 1, 1, 1, 1, Mtl.UsageShaderRead);
+                var staging = Send(Device, S.newBufferWithBytes, (nint)texels, 24, Mtl.ResourceStorageModeShared);
+                var blit = BlitEncoder();
+                for (int face = 0; face < t.Layers; face++)
+                    Mtl.CopyBufferToTexture(blit, staging, (nuint)(face * 4), 4, 4, new MTLSize(1, 1, 1), t.Texture, (nuint)face, 0, default);
+                ObjC.Release(ref staging);
+                defaults[key] = new DeviceTexture { Target = target, RecordedTarget = target, Width = 1, Height = 1, Mtl = t };
+            }
+            Make(name, TexTarget2D);
+            Make("array:" + name, TexTarget2DArray);
+            Make("3d:" + name, TexTarget3D);
+            Make("cube:" + name, TexTargetCubeMap);
+        }
+
+        DeviceTexture DefaultTexture(string name, uint target)
+        {
+            name ??= "";
+            string prefix = target == TexTarget2DArray ? "array:" : target == TexTarget3D ? "3d:" : target == TexTargetCubeMap ? "cube:" : "";
+            return defaults.TryGetValue(prefix + name, out var t) ? t : defaults[prefix + DefaultTextures.Unnamed];
+        }
+
+        static nint Type(uint target) => target switch
+        {
+            TexTarget2DArray => Mtl.Texture2DArray,
+            TexTarget3D => Mtl.Texture3D,
+            TexTargetCubeMap => Mtl.TextureCube,
+            _ => Mtl.Texture2D,
+        };
+
+        /// A new private texture (+1).
+        nint NewTexture(nint type, nint format, int width, int height, int depth, int levels, int layers, int samples, nint usage)
+        {
+            var d = New("MTLTextureDescriptor");
+            try
+            {
+                Call(d, S.setTextureType, type);
+                Call(d, S.setPixelFormat, format);
+                Call(d, S.setWidth, Math.Max(1, width));
+                Call(d, S.setHeight, Math.Max(1, height));
+                Call(d, S.setDepth, Math.Max(1, depth));
+                Call(d, S.setMipmapLevelCount, Math.Max(1, levels));
+                if (type == Mtl.Texture2DArray) Call(d, S.setArrayLength, Math.Max(1, layers));
+                if (samples > 1) Call(d, S.setSampleCount, samples);
+                Call(d, S.setUsage, usage);
+                Call(d, S.setStorageMode, Mtl.StoragePrivate);
+                var t = Send(Device, S.newTextureWithDescriptor, d);
+                if (t == 0) throw new InvalidOperationException($"newTextureWithDescriptor gave no texture ({width}x{height}x{depth}, format {format}, {levels} levels, {layers} layers, {samples} samples)");
+                return t;
+            }
+            finally
+            {
+                ObjC.Release(ref d);
+            }
+        }
+
+        // ----- IResourceWork (device thread) -----
+
+        public DeviceProgram Program(ShaderNative shader, int key)
+        {
+            var p = MetalPrograms.Get(Device, shader, key);
+            if (p.Mtl != null) livePrograms.Add(p.Mtl);
+            return p;
+        }
+
+        /// New render surfaces start cleared, as Unity's: color (0, 0, 0, 0), depth at the far
+        /// plane (0, reversed), stencil 0.
+        public void CreateRenderTexture(DeviceTexture g, RenderShape shape, string name)
+        {
+            var t = g.Mtl ??= new MetalTexture();
+            liveTextures.Add(t);
+            bool wasTarget = Unbind(t);
+            t.Release();
+            MakeRenderTexture(t, shape, name);
+            if (wasTarget) SetTargetNow(lastTarget);
+        }
+
+        readonly HashSet<(nint, int)> fewerSamples = new();
+
+        void MakeRenderTexture(MetalTexture t, RenderShape shape, string name)
+        {
+            t.RenderTarget = true;
+            t.DepthOnly = shape.ColorFormat == GraphicsFormat.None;
+            t.Dirty = false;
+            t.Width = Math.Max(1, shape.Width);
+            t.Height = Math.Max(1, shape.Height);
+            t.Levels = Math.Max(1, shape.Levels);
+            t.Samples = Math.Max(1, shape.Samples);
+            t.Target = TexTarget2D;
+            t.StorageFormat = (TextureFormat)(-1);
+            t.Sampler = defaultSampler;
+            t.Layers = t.Depth = 1;
+            if (t.DepthOnly)
+            {
+                t.Samples = 1;
+                t.Levels = 1;
+                MakeDepth(t, Math.Max(shape.DepthBits, 16), 1, sampled: true);
+                t.Texture = Retain(t.DepthTexture);
+                t.Format = t.DepthFormat;
+                ClearNew(t);
+                return;
+            }
+            t.Format = MetalFormats.Color(shape.ColorFormat);
+            if (t.Samples > 1)
+            {
+                int asked = t.Samples;
+                while (t.Samples > 1 && !SendBool(Device, S.supportsTextureSampleCount, t.Samples)) t.Samples /= 2;
+                if (t.Samples != asked && fewerSamples.Add((t.Format, asked)))
+                    EngineLog.Engine($"metal: {asked} samples are not supported on this device; render texture '{name}' gets {t.Samples}");
+            }
+            t.Texture = NewTexture(Mtl.Texture2D, t.Format, t.Width, t.Height, 1, t.Levels, 1, 1, Mtl.UsageShaderRead | Mtl.UsageRenderTarget);
+            if (t.Samples > 1) t.Multisampled = NewTexture(Mtl.Texture2DMultisample, t.Format, t.Width, t.Height, 1, 1, 1, t.Samples, Mtl.UsageRenderTarget);
+            if (shape.DepthBits > 0) MakeDepth(t, shape.DepthBits, t.Samples, sampled: false);
+            ClearNew(t);
+        }
+
+        void MakeDepth(MetalTexture t, int bits, int samples, bool sampled)
+        {
+            var (format, stencil) = MetalFormats.Depth(bits);
+            t.DepthFormat = format;
+            t.HasStencil = stencil;
+            t.DepthTexture = NewTexture(samples > 1 ? Mtl.Texture2DMultisample : Mtl.Texture2D, format, t.Width, t.Height, 1, 1, 1, samples,
+                Mtl.UsageRenderTarget | (sampled ? Mtl.UsageShaderRead : 0));
+        }
+
+        /// A new render texture's surfaces cleared, every level of its color, in a pass each.
+        void ClearNew(MetalTexture t)
+        {
+            EndEncoder();
+            for (int level = 0; level < (t.DepthOnly ? 1 : t.Levels); level++)
+            {
+                var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
+                if (!t.DepthOnly)
+                {
+                    var color = Index(Send(rpd, S.colorAttachments), 0);
+                    bool ms = t.Multisampled != 0 && level == 0;
+                    Call(color, S.setTexture, ms ? t.Multisampled : t.Texture);
+                    Call(color, S.setLevel, ms ? 0 : level);
+                    Call(color, S.setLoadAction, Mtl.LoadClear);
+                    Mtl.SetClearColor(color, new MTLClearColor(0, 0, 0, 0));
+                    if (ms)
+                    {
+                        Call(color, S.setResolveTexture, t.Texture);
+                        Call(color, S.setStoreAction, Mtl.StoreStoreAndMultisampleResolve);
+                    }
+                    else Call(color, S.setStoreAction, Mtl.StoreStore);
+                }
+                if (t.DepthTexture != 0 && level == 0) DepthAttachments(rpd, t.DepthTexture, t.HasStencil, clear: true, 0f);
+                Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
+                passes++;
+            }
+        }
+
+        /// The pass's depth (and stencil) attachments: loaded or cleared (to `depth`, stencil 0),
+        /// and stored.
+        static void DepthAttachments(nint rpd, nint texture, bool stencil, bool clear, float depth)
+        {
+            var d = Send(rpd, S.depthAttachment);
+            Call(d, S.setTexture, texture);
+            Call(d, S.setLoadAction, clear ? Mtl.LoadClear : Mtl.LoadLoad);
+            Call(d, S.setStoreAction, Mtl.StoreStore);
+            CallDouble(d, S.setClearDepth, depth);
+            if (!stencil) return;
+            var s = Send(rpd, S.stencilAttachment);
+            Call(s, S.setTexture, texture);
+            Call(s, S.setLoadAction, clear ? Mtl.LoadClear : Mtl.LoadLoad);
+            Call(s, S.setStoreAction, Mtl.StoreStore);
+            Call(s, S.setClearStencil, 0);
+        }
+
+        /// Before a render texture is read: mips rebuilt (multisampling is resolved at the end of
+        /// every pass, by its store action).
+        void PrepareForSampling(MetalTexture t, bool autoGenerateMips)
+        {
+            if (!t.Dirty || !t.RenderTarget || t.DepthOnly) return;
+            t.Dirty = false;
+            if (t.Levels > 1 && autoGenerateMips) Call(BlitEncoder(), S.generateMipmapsForTexture, t.Texture);
+        }
+
+        public void UploadTexture(DeviceTexture g, TexelUpload u)
+        {
+            u.Copying.Wait();
+            try
+            {
+                Upload(g, u);
+            }
+            finally
+            {
+                if (u.Pooled) { if (u.Memory != null) UploadBuffers.Return(u.Memory); }
+                else u.Memory?.Free();
+                u.Memory = null;
+            }
+        }
+
+        /// Storage is made once per size, format and shape; the texels go in by a blit from a
+        /// shared staging buffer, in the command buffer's order.
+        void Upload(DeviceTexture g, TexelUpload u)
+        {
+            var f = MetalFormats.Of(u.Format);
+            if (f.BlockSize > 1 && (!BlockCompression || u.Width % f.BlockSize != 0 || u.Height % f.BlockSize != 0)) f = MetalFormats.Decoded(u.Format);
+            int levels = Math.Max(1, u.MipCount);
+            uint target = u.Target == TexTarget2DArray ? TexTarget2DArray : u.Target == TexTarget3D ? TexTarget3D : TexTarget2D;
+            int layers = target == TexTarget2DArray ? Math.Max(1, u.Depth) : 1, depth = target == TexTarget3D ? Math.Max(1, u.Depth) : 1;
+            var t = g.Mtl ??= new MetalTexture();
+            liveTextures.Add(t);
+            bool same = t.Texture != 0 && !t.RenderTarget && t.StorageFormat == u.Format && t.Target == target && t.Width == u.Width && t.Height == u.Height
+                        && t.Levels == levels && t.Layers == layers && t.Depth == depth && t.Format == f.Format;
+            if (same && u.Memory != null && target == TexTarget2D && UploadChanged(t, u, f, levels)) return;
+            // Each level's place in one staging buffer.
+            var places = new (long Offset, int Pitch, int Image, int W, int H, int D, int Slice, int Level)[levels * layers];
+            long total = 0;
+            for (int s = 0; s < layers; s++)
+                for (int m = 0; m < levels; m++)
+                {
+                    int w = Math.Max(1, u.Width >> m), h = Math.Max(1, u.Height >> m), d = Math.Max(1, depth >> m);
+                    int blocksWide = (w + f.BlockSize - 1) / f.BlockSize, blocksHigh = (h + f.BlockSize - 1) / f.BlockSize;
+                    int pitch = blocksWide * f.BlockBytes, image = pitch * blocksHigh;
+                    places[s * levels + m] = (total, pitch, image, w, h, d, s, m);
+                    total = (total + (long)image * d + 15) & ~15L;
+                }
+            var staging = Send(Device, S.newBufferWithLength, (nint)Math.Max(16, total), Mtl.ResourceStorageModeShared);
+            if (staging == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({total} bytes)");
+            try
+            {
+                var into = (byte*)Send(staging, S.contents);
+                foreach (var p in places)
+                {
+                    long bytes = (long)p.Image * p.D;
+                    if (u.Memory == null)
+                    {
+                        new Span<byte>(into + p.Offset, (int)bytes).Clear();
+                        continue;
+                    }
+                    long offset = target == TexTarget2DArray ? p.Slice * u.SliceBytes + u.MipOffset(p.Level) : u.MipOffset(p.Level);
+                    long length = target == TexTarget3D ? u.MipSize(p.Level) : TextureFormats.MipSize(u.Format, p.W, p.H);
+                    var data = MetalFormats.Convert(f, u.Format, u.Memory.Pointer + offset, length, p.W, p.H * p.D, ref conversionScratch);
+                    data[..(int)Math.Min(data.Length, bytes)].CopyTo(new Span<byte>(into + p.Offset, (int)bytes));
+                }
+                if (!same)
+                {
+                    var made = NewTexture(Type(target), f.Format, u.Width, u.Height, depth, levels, layers, 1, Mtl.UsageShaderRead);
+                    Unbind(t);
+                    t.Release();
+                    t.Texture = made;
+                    t.Format = f.Format;
+                    t.Target = target;
+                    t.Width = u.Width;
+                    t.Height = u.Height;
+                    t.Levels = levels;
+                    t.Layers = layers;
+                    t.Depth = depth;
+                    t.RenderTarget = t.DepthOnly = false;
+                    t.StorageFormat = u.Format;
+                    t.Sampler = defaultSampler;
+                }
+                t.UploadedTexels = pendingTexels;
+                pendingTexels = null;
+                var blit = BlitEncoder();
+                foreach (var p in places)
+                    Mtl.CopyBufferToTexture(blit, staging, (nuint)p.Offset, (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
+                        new MTLSize((nuint)p.W, (nuint)p.H, (nuint)p.D), t.Texture, (nuint)p.Slice, (nuint)p.Level, default);
+            }
+            finally
+            {
+                ObjC.Release(ref staging);
+            }
+        }
+
+        const long UploadedTexelsLimit = 4 << 20;
+
+        /// GlTextures.UploadChanged, as the Direct3D 11 device's: a re-upload into the same
+        /// storage sends only the rows between the first and the last that changed, or none.
+        bool UploadChanged(MetalTexture t, TexelUpload u, in MetalTextureFormat f, int levels)
+        {
+            long length = u.MipSize(0);
+            if (levels != 1 || f.Conversion != MetalConversion.None || f.BlockSize > 1 || length > UploadedTexelsLimit || length % u.Height != 0) return false;
+            var now = new ReadOnlySpan<byte>(u.Memory.Pointer + u.Base, (int)length);
+            var before = t.UploadedTexels;
+            if (before == null || before.Length != length)
+            {
+                // Kept after this upload (Upload clears it, so set it after).
+                pendingTexels = now.ToArray();
+                return false;
+            }
+            int rowBytes = (int)(length / u.Height), first = 0, last = u.Height - 1;
+            while (first < u.Height && now.Slice(first * rowBytes, rowBytes).SequenceEqual(before.AsSpan(first * rowBytes, rowBytes))) first++;
+            if (first >= u.Height)
+            {
+                unchangedUploads++;
+                return true;
+            }
+            while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
+            var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
+            nint staging;
+            fixed (byte* rows = changed) staging = Send(Device, S.newBufferWithBytes, (nint)rows, changed.Length, Mtl.ResourceStorageModeShared);
+            Mtl.CopyBufferToTexture(BlitEncoder(), staging, 0, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
+            ObjC.Release(ref staging);
+            changed.CopyTo(before.AsSpan(first * rowBytes));
+            partialUploads++;
+            return true;
+        }
+
+        byte[] pendingTexels;
+
+        /// Point: nearest; Bilinear: linear within a level, nearest level; Trilinear: linear
+        /// across levels; anisotropy above 1 with a filter other than Point (as the Direct3D 11
+        /// device's samplers). Metal's sampler has no LOD bias: a bias is left out.
+        public void ApplySampler(DeviceTexture g, GlTextures.SamplerSettings s)
+        {
+            var t = g.Mtl;
+            if (t == null || t.Texture == 0) return;
+            t.Sampler = Sampler(s, t.Levels > 1, t.Target == TexTarget3D);
+        }
+
+        nint Sampler(GlTextures.SamplerSettings s, bool mips, bool volume)
+        {
+            var key = (s, mips, volume);
+            if (samplers.TryGetValue(key, out var known)) return known;
+            var d = New("MTLSamplerDescriptor");
+            try
+            {
+                bool point = s.FilterMode == FilterMode.Point;
+                Call(d, S.setMinFilter, point ? Mtl.FilterNearest : Mtl.FilterLinear);
+                Call(d, S.setMagFilter, point ? Mtl.FilterNearest : Mtl.FilterLinear);
+                Call(d, S.setMipFilter, !mips ? Mtl.MipNotMipmapped : point || s.FilterMode == FilterMode.Bilinear ? Mtl.MipNearest : Mtl.MipLinear);
+                int anisotropy = Math.Clamp(s.Aniso, 1, 16);
+                if (!point && anisotropy > 1) Call(d, S.setMaxAnisotropy, anisotropy);
+                Call(d, S.setSAddressMode, Address(s.WrapU));
+                Call(d, S.setTAddressMode, Address(s.WrapV));
+                Call(d, S.setRAddressMode, volume ? Address(s.WrapW) : Mtl.AddressRepeat);
+                var state = Send(Device, S.newSamplerStateWithDescriptor, d);
+                if (state == 0) throw new InvalidOperationException("newSamplerStateWithDescriptor gave no sampler");
+                samplers[key] = state;
+                return state;
+            }
+            finally
+            {
+                ObjC.Release(ref d);
+            }
+        }
+
+        static nint Address(TextureWrapMode m) => m switch
+        {
+            TextureWrapMode.Clamp => Mtl.AddressClampToEdge,
+            TextureWrapMode.Mirror => Mtl.AddressMirrorRepeat,
+            TextureWrapMode.MirrorOnce => Mtl.AddressMirrorClampToEdge,
+            _ => Mtl.AddressRepeat,
+        };
+
+        public void UploadMesh(DeviceMesh d, MeshUpload upload)
+        {
+            try
+            {
+                if (MeshNative.VerifyReuse) MeshReuseVerify.Uploading(upload);
+                CopyMesh(d, upload);
+            }
+            finally
+            {
+                upload.Ran();
+            }
+        }
+
+        void CopyMesh(DeviceMesh d, MeshUpload upload)
+        {
+            var m = d.Mtl ??= new MetalMesh();
+            liveMeshes.Add(m);
+            long total = 0;
+            Span<long> offsets = stackalloc long[m.ChannelOffsets.Length];
+            for (int c = 0; c < upload.Channels.Length; c++)
+            {
+                offsets[c] = -1;
+                if (upload.Channels[c] is not { } array) continue;
+                offsets[c] = total;
+                total = (total + AsBytes(array, upload.VertexCount).Length + 15) / 16 * 16;
+            }
+            long vertexBytes = Math.Max(16, total), indexBytes = Math.Max(16L, (long)(upload.Indices != null ? upload.IndexCount : 0) * 4);
+            var vertices = Send(Device, S.newBufferWithLength, (nint)vertexBytes, Mtl.ResourceStorageModeShared);
+            var indices = Send(Device, S.newBufferWithLength, (nint)indexBytes, Mtl.ResourceStorageModeShared);
+            if (vertices == 0 || indices == 0)
+            {
+                ObjC.Release(ref vertices);
+                ObjC.Release(ref indices);
+                throw new InvalidOperationException($"newBufferWithLength gave no buffer ({vertexBytes} and {indexBytes} bytes)");
+            }
+            var v = (byte*)Send(vertices, S.contents);
+            for (int c = 0; c < upload.Channels.Length; c++)
+                if (upload.Channels[c] is { } array) AsBytes(array, upload.VertexCount).CopyTo(new Span<byte>(v + offsets[c], (int)(vertexBytes - offsets[c])));
+            if (upload.Indices != null) MemoryMarshal.AsBytes(upload.Indices.AsSpan(0, upload.IndexCount)).CopyTo(new Span<byte>((byte*)Send(indices, S.contents), (int)indexBytes));
+            m.Release();
+            m.Vertices = vertices;
+            m.Indices = indices;
+            offsets.CopyTo(m.ChannelOffsets);
+        }
+
+        static ReadOnlySpan<byte> AsBytes(Array a, int count) => a switch
+        {
+            Vector3[] v => MemoryMarshal.AsBytes(v.AsSpan(0, Math.Min(count, v.Length))),
+            Vector4[] v => MemoryMarshal.AsBytes(v.AsSpan(0, Math.Min(count, v.Length))),
+            Color[] v => MemoryMarshal.AsBytes(v.AsSpan(0, Math.Min(count, v.Length))),
+            Color32[] v => MemoryMarshal.AsBytes(v.AsSpan(0, Math.Min(count, v.Length))),
+            _ => throw new NotSupportedException(a.GetType().Name),
+        };
+
+        // ----- Releases (device thread) -----
+
+        void ReleaseTexture(DeviceTexture g)
+        {
+            var t = g.Mtl;
+            if (t == null) return;
+            g.Mtl = null;
+            liveTextures.Remove(t);
+            Unbind(t);
+            t.Release();
+        }
+
+        void ReleaseMesh(DeviceMesh d)
+        {
+            var m = d.Mtl;
+            if (m == null) return;
+            d.Mtl = null;
+            liveMeshes.Remove(m);
+            m.Release();
+        }
+
+        void ReleasePrograms(DeviceProgramSet set)
+        {
+            foreach (var p in set.Programs.Values)
+                if (p.Mtl != null)
+                {
+                    livePrograms.Remove(p.Mtl);
+                    p.Mtl.Release();
+                    p.Mtl = null;
+                }
+            set.Programs.Clear();
+        }
+
+        void ReleaseShared()
+        {
+            foreach (var t in liveTextures) t.Release();
+            liveTextures.Clear();
+            foreach (var m in liveMeshes) m.Release();
+            liveMeshes.Clear();
+            foreach (var p in livePrograms) p.Release();
+            livePrograms.Clear();
+            foreach (var t in defaults.Values) t.Mtl?.Release();
+            defaults.Clear();
+            foreach (var key in new List<(GlTextures.SamplerSettings, bool, bool)>(samplers.Keys))
+            {
+                var s = samplers[key];
+                ObjC.Release(ref s);
+            }
+            samplers.Clear();
+            defaultSampler = 0;
+            ObjC.Release(ref constants);
+            foreach (var state in new List<nint>(depthStates.Values))
+            {
+                var s = state;
+                ObjC.Release(ref s);
+            }
+            depthStates.Clear();
+            ReleaseScreens();
+        }
+    }
+}
