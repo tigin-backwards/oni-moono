@@ -135,6 +135,8 @@ typedef struct
     uint64_t self_size;
 #if defined(__aarch64__)
     arm_thread_state64_t seen_state; /* the crashed thread's registers at the fault */
+#else
+    x86_thread_state64_t seen_state;
 #endif
 } shared_t;
 
@@ -458,6 +460,16 @@ static void format_fault(void)
     in_module[count] = module_of(ip, &p, &b);
     frames[count++] = ip;
     uint64_t lr = strip(shared->seen_lr), sp = shared->stack_base, fp = shared->seen_fp;
+#if defined(__x86_64__)
+    /* x86_64 has no link register: a leaf function's return address is the word at the stack
+     * pointer, taken when it points into an image (a frame's local otherwise). */
+    if (!lr && sp == shared->seen_sp && shared->stack_length >= 8)
+    {
+        uint64_t top;
+        memcpy(&top, shared->stack, 8);
+        if (module_of(strip(top), &p, &b)) lr = strip(top);
+    }
+#endif
     uint64_t first_return = 0;
     if (fp >= sp && fp + 16 <= sp + shared->stack_length) memcpy(&first_return, shared->stack + (fp - sp) + 8, 8);
     if (lr && strip(first_return) != lr) { in_module[count] = module_of(lr, &p, &b); frames[count++] = lr; }
@@ -515,11 +527,7 @@ static void *formatter(void *unused)
             uint64_t size = 0;
             if (fd >= 0)
             {
-#if defined(__aarch64__)
                 const void *state = shared->self_crash ? &shared->seen_state : NULL;
-#else
-                const void *state = NULL;
-#endif
                 size = crash_core_write(fd, shared->self_crash ? shared->seen_tid : 0, state, shared->self_heap);
                 close(fd);
             }
@@ -581,6 +589,7 @@ static void handler(int sig, siginfo_t *info, void *context)
         shared->seen_fp = (uint64_t)uc->uc_mcontext->__ss.__rbp;
         shared->seen_lr = 0;
         shared->seen_err = (uint64_t)uc->uc_mcontext->__es.__err;
+        memcpy(&shared->seen_state, &uc->uc_mcontext->__ss, sizeof shared->seen_state);
 #endif
         shared->seen_ms = monotonic_ms();
         /* From the stack pointer up; past it when that is in the guard page (a stack overflow). */

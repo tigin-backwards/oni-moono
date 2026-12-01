@@ -37,7 +37,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
 #include <mach-o/dyld.h>
+#include <sys/sysctl.h>
 #define FXR_NAME "libhostfxr.dylib"
 #else
 #include <sched.h>
@@ -172,6 +174,73 @@ static int fail(int status, const char *what, const char *detail)
     }
     return status > 0 && status < 256 ? status : 1;
 }
+
+#ifdef __APPLE__
+/* The oldest macOS the player runs on (build-mac.sh's MOONO_MACOS_MIN, "15.0"): the libraries it
+ * loads (BRUTAL's GLFW, FreeType and stb, SDL 3) are built for it, and .NET 10 supports macOS 15
+ * and later. This executable itself is built for an older macOS (build-mac.sh's deployment
+ * target), so that it starts there and says so, where the player would otherwise fail in dyld or
+ * at its first newer call. */
+#ifndef MOONO_MACOS_MIN
+#error "MOONO_MACOS_MIN (build-mac.sh) names the oldest macOS"
+#endif
+#define TEXT_OF_(x) #x
+#define TEXT_OF(x) TEXT_OF_(x)
+#define MACOS_MIN TEXT_OF(MOONO_MACOS_MIN)
+
+/* "MAJOR.MINOR[.PATCH]" as MAJOR * 10000 + MINOR * 100 + PATCH; 0 when unreadable. */
+static long version_number(const char *text)
+{
+    long part[3] = { 0, 0, 0 };
+    int n = 0;
+    for (const char *c = text; *c && n < 3; c++)
+    {
+        if (*c >= '0' && *c <= '9') part[n] = part[n] * 10 + (*c - '0');
+        else if (*c == '.') n++;
+        else break;
+    }
+    return part[0] > 0 ? part[0] * 10000 + part[1] * 100 + part[2] : 0;
+}
+
+/* The running macOS older than MOONO_MACOS_MIN: the message on standard error and in Player.log
+ * (fail), and an alert (CoreFoundation's, which needs no application of ours) unless test runs
+ * ask for no dialog (ONI_HOST_NO_DIALOG=1). ONI_MOONO_TEST_MACOS_VERSION stands in for the
+ * running version, for the tests; ONI_MOONO_TEST_ALERT_SECONDS closes the alert after that many
+ * seconds and prints whether it was shown. 0 when the macOS is new enough. */
+static int macos_too_old(void)
+{
+    char running[64] = "";
+    const char *given = getenv("ONI_MOONO_TEST_MACOS_VERSION");
+    if (given && given[0]) snprintf(running, sizeof running, "%s", given);
+    else
+    {
+        size_t size = sizeof running - 1;
+        if (sysctlbyname("kern.osproductversion", running, &size, NULL, 0) != 0) return 0;
+        running[size < sizeof running ? size : sizeof running - 1] = 0;
+    }
+    long have = version_number(running), need = version_number(MACOS_MIN);
+    /* 10.16 is how macOS 11 and later present themselves to programs built for an old SDK. */
+    if (have == 0 || need == 0 || (have >= need && have != 101600)) return 0;
+    char detail[160];
+    snprintf(detail, sizeof detail, "it needs macOS %s or later, and this Mac runs macOS %s", MACOS_MIN, running);
+    int status = fail(1, "this version of macOS is too old", detail);
+    const char *quiet = getenv("ONI_HOST_NO_DIALOG");
+    if (quiet && strcmp(quiet, "1") == 0) return status;
+    char text[300];
+    snprintf(text, sizeof text, "Moono needs macOS %s or later. This Mac runs macOS %s.\n\nUpdate macOS in System Settings, or play Oxygen Not Included without Moono.",
+             MACOS_MIN, running);
+    CFStringRef header = CFStringCreateWithCString(NULL, "Moono can't start", kCFStringEncodingUTF8);
+    CFStringRef message = CFStringCreateWithCString(NULL, text, kCFStringEncodingUTF8);
+    const char *seconds = getenv("ONI_MOONO_TEST_ALERT_SECONDS");
+    CFOptionFlags response = 0;
+    SInt32 shown = CFUserNotificationDisplayAlert(seconds && seconds[0] ? atof(seconds) : 0, kCFUserNotificationStopAlertLevel, NULL, NULL, NULL,
+                                                  header, message, NULL, NULL, NULL, &response);
+    if (seconds && seconds[0]) fprintf(stderr, "[OniMoono] alert: %s (response %lu)\n", shown == 0 ? "shown" : "not shown", (unsigned long)response);
+    if (header) CFRelease(header);
+    if (message) CFRelease(message);
+    return status;
+}
+#endif
 
 /* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation
  * GC). As the player reads it: the last `--gc VALUE` on the command line, else the settings
@@ -408,7 +477,9 @@ int main(int argc, char **argv)
     fail_args = argv;
     if (argc >= 2 && strcmp(argv[1], "--crash-window") == 0) return crash_window_main(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "--crash-dialog-render") == 0) return crash_dialog_render(argc, argv);
-#ifndef __APPLE__
+#ifdef __APPLE__
+    if (macos_too_old()) return 1;
+#else
     /* ONI_AFFINITY=HEXMASK (tests of small machines): the logical processors this process may
        run on, set before the runtime starts so that it counts only those (Linux only: macOS
        has no affinity masks). */

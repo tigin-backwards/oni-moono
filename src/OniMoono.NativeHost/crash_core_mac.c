@@ -2,8 +2,8 @@
  * macOS"): the dump when createdump may not read the game, which macOS allows a debugger only
  * with Developer Tools access (task_for_pid). A process may always read its own task.
  *
- * What it holds, as a minidump would: every thread's registers (LC_THREAD, ARM_THREAD_STATE64;
- * the crashed thread's from its fault), each thread's stack from its stack pointer up, 1 KB around
+ * What it holds, as a minidump would: every thread's registers (LC_THREAD, ARM_THREAD_STATE64 on
+ * arm64, x86_THREAD_STATE64 on x86_64; the crashed thread's from its fault), each thread's stack from its stack pointer up, 1 KB around
  * each register value that points into readable memory, and dyld's record of the loaded images,
  * each image's header page, with an "all image infos" LC_NOTE (lldb's corefile format: path, UUID
  * and load address of each image), so `lldb --core` loads the binaries from disk. With `heap`, all
@@ -24,7 +24,25 @@
 #include <unistd.h>
 #include "crash_core_mac.h"
 
+#if defined(__aarch64__) || defined(__x86_64__)
+
+/* The thread state of the core's CPU: its flavor, and the registers whose values are kept 1 KB
+ * around (memory they point into: the general registers, the program counter, the link). */
 #if defined(__aarch64__)
+typedef arm_thread_state64_t state_t;
+#define STATE_FLAVOR ARM_THREAD_STATE64
+#define STATE_COUNT ARM_THREAD_STATE64_COUNT
+#define CORE_CPU CPU_TYPE_ARM64
+#define CORE_SUBTYPE CPU_SUBTYPE_ARM64_ALL
+#define STATE_SP(s) ((uint64_t)arm_thread_state64_get_sp(s))
+#else
+typedef x86_thread_state64_t state_t;
+#define STATE_FLAVOR x86_THREAD_STATE64
+#define STATE_COUNT x86_THREAD_STATE64_COUNT
+#define CORE_CPU CPU_TYPE_X86_64
+#define CORE_SUBTYPE CPU_SUBTYPE_X86_64_ALL
+#define STATE_SP(s) ((s).__rsp)
+#endif
 
 #define RANGES_MOST 16384
 #define THREADS_MOST 512
@@ -142,7 +160,7 @@ typedef struct
 static image_entry_t entries[IMAGES_MOST];
 static char paths[IMAGES_MOST * 160];
 static thread_act_t threads_held[THREADS_MOST];
-static arm_thread_state64_t states[THREADS_MOST];
+static state_t states[THREADS_MOST];
 static unsigned char buffer[1 << 16];
 
 static void uuid_of(const struct mach_header_64 *h, uint8_t *uuid)
@@ -186,9 +204,9 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
     int states_count = 0;
     for (int i = 0; i < held; i++)
     {
-        arm_thread_state64_t s;
-        mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
-        if (thread_get_state(threads_held[i], ARM_THREAD_STATE64, (thread_state_t)&s, &count) != KERN_SUCCESS) continue;
+        state_t s;
+        mach_msg_type_number_t count = STATE_COUNT;
+        if (thread_get_state(threads_held[i], STATE_FLAVOR, (thread_state_t)&s, &count) != KERN_SUCCESS) continue;
         thread_identifier_info_data_t ident;
         mach_msg_type_number_t ident_count = THREAD_IDENTIFIER_INFO_COUNT;
         if (crashed_state && thread_info(threads_held[i], THREAD_IDENTIFIER_INFO, (thread_info_t)&ident, &ident_count) == KERN_SUCCESS
@@ -200,12 +218,18 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
             else states[states_count++] = s;
         }
         else states[states_count++] = s;
-        uint64_t sp = (uint64_t)arm_thread_state64_get_sp(s), start, end;
+        uint64_t sp = STATE_SP(s), start, end;
         uint32_t prot;
         if (region_of(sp, &start, &end, &prot)) add_range(sp > start + 512 ? sp - 512 : start, end - sp > STACK_MOST ? sp + STACK_MOST : end, prot);
+#if defined(__aarch64__)
         for (int r = 0; r < 29; r++) add_around(s.__x[r], 512, 512);
         add_around((uint64_t)arm_thread_state64_get_pc(s), 256, 256);
         add_around((uint64_t)arm_thread_state64_get_lr(s), 256, 256);
+#else
+        const uint64_t general[] = { s.__rax, s.__rbx, s.__rcx, s.__rdx, s.__rdi, s.__rsi, s.__rbp, s.__r8, s.__r9, s.__r10, s.__r11, s.__r12, s.__r13, s.__r14, s.__r15 };
+        for (size_t r = 0; r < sizeof general / sizeof general[0]; r++) add_around(general[r], 512, 512);
+        add_around(s.__rip, 256, 256);
+#endif
     }
 
     /* dyld's record of the images, each image's header, and the note lldb reads them from. */
@@ -257,7 +281,7 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
     merge_ranges();
 
     /* The layout: header, the note, threads, segments; then the note's data and the memory. */
-    uint32_t thread_cmd = (uint32_t)(sizeof(struct thread_command) + 2 * sizeof(uint32_t) + sizeof(arm_thread_state64_t));
+    uint32_t thread_cmd = (uint32_t)(sizeof(struct thread_command) + 2 * sizeof(uint32_t) + sizeof(state_t));
     uint32_t commands = (uint32_t)(1 + states_count + range_count);
     uint64_t sizeofcmds = sizeof(struct note_command) + (uint64_t)states_count * thread_cmd + (uint64_t)range_count * sizeof(struct segment_command_64);
     uint64_t note_at = sizeof(struct mach_header_64) + sizeofcmds;
@@ -269,7 +293,7 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
 
     uint64_t written = 0;
     int ok = 1;
-    struct mach_header_64 header = { MH_MAGIC_64, CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL, MH_CORE, commands, (uint32_t)sizeofcmds, 0, 0 };
+    struct mach_header_64 header = { MH_MAGIC_64, CORE_CPU, CORE_SUBTYPE, MH_CORE, commands, (uint32_t)sizeofcmds, 0, 0 };
     ok = ok && put_all(fd, &header, sizeof header);
     struct note_command note;
     memset(&note, 0, sizeof note);
@@ -282,7 +306,7 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
     for (int i = 0; i < states_count && ok; i++)
     {
         struct thread_command t = { LC_THREAD, thread_cmd };
-        uint32_t flavor[2] = { ARM_THREAD_STATE64, ARM_THREAD_STATE64_COUNT };
+        uint32_t flavor[2] = { STATE_FLAVOR, STATE_COUNT };
         ok = put_all(fd, &t, sizeof t) && put_all(fd, flavor, sizeof flavor) && put_all(fd, &states[i], sizeof states[i]);
     }
     uint64_t at = data_at;
@@ -330,7 +354,7 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
 uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_state, int heap)
 {
     (void)fd; (void)crashed_thread; (void)crashed_state; (void)heap;
-    return 0;   /* arm64 only */
+    return 0;   /* arm64 and x86_64 only */
 }
 
 #endif

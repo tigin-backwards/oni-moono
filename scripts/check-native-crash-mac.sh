@@ -52,6 +52,29 @@ else
         expect "mac $1: end" "$log" "native crash: the process ended with $2"
         mdumped "$1"
     }
+    # Below the minimum macOS (build-mac.sh's MOONO_MACOS_MIN), as a stand-in version: the message
+    # on standard error and exit 1 before anything loads; the alert shown (closed by its timeout).
+    # The executable itself is built for macOS 11.0, so that it starts there to say so.
+    mkdir -p "$mtmp/old"
+    ostatus=0
+    ONI_MOONO_TEST_MACOS_VERSION=14.7.1 ONI_HOST_NO_DIALOG=1 within 30 "$mplayer" --game "$game" --run-home "$mtmp/old" --headless --frames 1 \
+        > /dev/null 2> "$mtmp/old.err" < /dev/null || ostatus=$?
+    [ "$ostatus" = 1 ] && grep -q 'Moono could not start: this version of macOS is too old: it needs macOS 15\.0 or later, and this Mac runs macOS 14\.7\.1' "$mtmp/old.err" \
+        && pass "mac below the minimum: exit 1 with its message" || fail "mac below the minimum: exit $ostatus, $(head -c 300 "$mtmp/old.err")"
+    [ ! -e "$mtmp/old/log" ] && pass "mac below the minimum: nothing started" || fail "mac below the minimum: the player went on"
+    ostatus=0
+    ONI_MOONO_TEST_MACOS_VERSION=14.7.1 ONI_HOST_NO_DIALOG=0 ONI_MOONO_TEST_ALERT_SECONDS=3 within 30 "$mplayer" --headless \
+        > /dev/null 2> "$mtmp/old-alert.err" < /dev/null || ostatus=$?
+    grep -q '^\[OniMoono\] alert: shown' "$mtmp/old-alert.err" && [ "$ostatus" = 1 ] && pass "mac below the minimum: the alert shown" \
+        || fail "mac below the minimum: alert: exit $ostatus, $(head -c 300 "$mtmp/old-alert.err")"
+    ostatus=0
+    mkdir -p "$mtmp/new/log"
+    ONI_MOONO_TEST_MACOS_VERSION=15.0 ONI_HOST_NO_DIALOG=1 within 240 "$mplayer" --game "$game" --run-home "$mtmp/new" --log "$mtmp/new/log/Player.log" \
+        --headless --frames 1 --game-tweak none --splash none > /dev/null 2> "$mtmp/new.err" < /dev/null || ostatus=$?
+    ! grep -q 'too old' "$mtmp/new.err" && [ -s "$mtmp/new/log/Player.log" ] && pass "mac at the minimum (15.0): starts (exit $ostatus)" \
+        || fail "mac at the minimum (15.0): exit $ostatus, $(head -c 300 "$mtmp/new.err")"
+    minos=$(otool -l "$mplayer" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; exit }')
+    [ "$minos" = 11.0 ] && pass "mac: the executable is built for macOS 11.0" || fail "mac: the executable is built for macOS ${minos:-?}"
     mrun managed-null; mexit managed-null 0
     expect "mac managed-null: caught" "$log" 'test native crash: the null reference was caught'
     refuse "mac managed-null: no crash line" "$log" '\[engine\] native crash:'
