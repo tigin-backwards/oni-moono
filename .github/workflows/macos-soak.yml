@@ -12,9 +12,13 @@ on:
   workflow_dispatch:
     inputs:
       segments:
-        description: Segments of 20 minutes (6 is two hours).
+        description: Segments (6 of 20 minutes is two hours).
         type: number
         default: 6
+      minutes:
+        description: Minutes of play in each segment (a short one repeats the loads alone).
+        type: number
+        default: 20
 
 permissions: {}
 
@@ -29,7 +33,7 @@ env:
 
 jobs:
   soak:
-    name: Soak on Metal (${{ inputs.segments }} x 20 minutes, saved and loaded)
+    name: Soak on Metal (${{ inputs.segments }} x ${{ inputs.minutes }} minutes, saved and loaded)
     runs-on: macos-latest
     # A free runner's job lasts 6 h at most: two hours of play, the loads, and the setup.
     timeout-minutes: 300
@@ -51,6 +55,7 @@ jobs:
       - name: Start the soak (in the background)
         env:
           SEGMENTS: ${{ inputs.segments }}
+          MINUTES: ${{ inputs.minutes }}
         run: |
           mkdir -p "$RUNNER_TEMP/soak"
           # A subshell in the background outlives this step (the runner ends the job's
@@ -58,7 +63,7 @@ jobs:
           (
             python3 -I -u scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
               --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/soak" \
-              --renderer metal --minutes 20 --segments "$SEGMENTS" --save-load --memory-floor 200
+              --renderer metal --minutes "$MINUTES" --segments "$SEGMENTS" --save-load --memory-floor 200
             echo $? > "$RUNNER_TEMP/soak/exit-code"
           ) < /dev/null > "$RUNNER_TEMP/soak/console.txt" 2>&1 &
       - name: Segment 1

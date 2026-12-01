@@ -142,16 +142,24 @@ class Player(hs.Player):
             env['ONI_RENDER_TIMING'] = '1'
         self.start = time.monotonic()
         self.killed = None
-        with open(os.path.join(args.out, 'soak.stdout.txt'), 'w') as out:
+        self.stdout = os.path.join(args.out, 'soak.stdout.txt')
+        with open(self.stdout, 'w') as out:
             self.process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=env)
 
-    def watch(self, floor_mb):
+    def watch(self, floor_mb, ceiling_mb):
         """Stops the player while the machine has less than FLOOR_MB available (a VM out of
-        memory loses its runner, and every log with it)."""
+        memory loses its runner, and every log with it), or once its log or stdout passes
+        CEILING_MB (a player logging an exception every frame fills the runner's disk)."""
         while self.process.poll() is None:
             free = available_mb()
-            if free is not None and free < floor_mb and self.killed is None:
-                self.killed = f'stopped at {self.seconds():.0f} s: {free:.0f} MB available, under the floor of {floor_mb:.0f} MB'
+            logs = sum(os.path.getsize(p) for p in (self.log, self.stdout) if os.path.exists(p)) / 1e6
+            reason = None
+            if free is not None and free < floor_mb:
+                reason = f'{free:.0f} MB available, under the floor of {floor_mb:.0f} MB'
+            elif logs > ceiling_mb:
+                reason = f'its log and stdout at {logs:.0f} MB'
+            if reason and self.killed is None:
+                self.killed = f'stopped at {self.seconds():.0f} s: {reason}'
                 print(f'soak: {self.killed}', flush=True)
                 self.process.kill()
             time.sleep(0.5)
@@ -331,7 +339,7 @@ def save_and_load(driver, player, args, segment):
     game = state(driver, 'Game.Instance.GetInstanceID()')
     started = time.monotonic()
     driver.request('setup.call', type='LoadScreen', method='DoLoad', args=[path])
-    wait_colony(driver, time.monotonic() + args.load_timeout, game)
+    wait_colony(driver, time.monotonic() + args.reload_timeout, game)
     result['load_s'] = round(time.monotonic() - started, 1)
     # The save before last is no longer needed: the disk is small.
     if segment > 1:
@@ -511,7 +519,7 @@ def soak(args, budget):
     os.makedirs(folder)
     shutil.copy(args.save, target)
     player = Player(args, home)
-    threading.Thread(target=player.watch, args=(args.memory_floor,), daemon=True).start()
+    threading.Thread(target=player.watch, args=(args.memory_floor, args.log_ceiling), daemon=True).start()
     deadline = time.monotonic() + args.load_timeout
     summary = {'save': os.path.basename(args.save), 'renderer': args.renderer, 'minutes': args.minutes, 'segments_planned': args.segments}
     samples, segments, long_frames, ok, detail = [], [], [], False, ''
@@ -600,11 +608,43 @@ def soak(args, budget):
         summary['frame_stats_lines'] = frame_stats_lines(player.log, os.path.join(args.out, 'frame-stats.txt'))
     signatures = hs.new_signatures(player.log, budget)
     summary.update(ok=ok and not signatures, detail=detail, exit_code=code, new_signatures=signatures[:20])
+    if signatures:
+        summary['first_exceptions'] = first_exceptions(player.log)
+        for trace in summary['first_exceptions']:
+            print('soak: an exception the budget lacks, as first logged:\n  ' + '\n  '.join(trace), flush=True)
     write_outputs(args, samples, summary, 'soak.json')
     with open(os.path.join(args.out, 'soak.done'), 'w') as f:
         f.write('ok\n' if summary['ok'] else 'failed\n')
     print(json.dumps({k: v for k, v in summary.items() if k not in ('new_signatures', 'segments')}, indent=1))
     return hs.verdict('soak', ok, signatures, f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
+
+
+def first_exceptions(log, count=3, frames=14):
+    """The first COUNT distinct exceptions in LOG with the stack frames after each (the
+    runtime's and the game's method names, no game data), read line by line: the log of a
+    player that threw every frame is large."""
+    found, seen, current = [], set(), None
+    try:
+        with open(log, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                line = line.rstrip()
+                if current is not None:
+                    if re.match(r'\s*(at |[\w.`<>]+[:.][\w<>`]+ ?\()', line) and len(current) <= frames:
+                        current.append(line.strip()[:200])
+                        continue
+                    found.append(current)
+                    current = None
+                    if len(found) >= count:
+                        break
+                match = re.search(r'\b(\w+(Exception|Error)\b:.*)', line)
+                if match and match.group(1)[:80] not in seen:
+                    seen.add(match.group(1)[:80])
+                    current = [re.sub(r'/(Users|home)/[^ ]*', '~', match.group(1))[:200]]
+    except OSError:
+        return []
+    if current is not None and len(found) < count:
+        found.append(current)
+    return found
 
 
 def wait(args):
@@ -649,7 +689,9 @@ def main():
     parser.add_argument('--every', type=float, default=15, help='seconds between samples')
     parser.add_argument('--stall-ms', type=float, default=1000)
     parser.add_argument('--load-timeout', type=int, default=1800, help='seconds for the colony to load')
+    parser.add_argument('--reload-timeout', type=int, default=900, help='seconds for a load after a segment (--save-load)')
     parser.add_argument('--memory-floor', type=float, default=700, help='MB available under which the player is stopped')
+    parser.add_argument('--log-ceiling', type=float, default=500, help='MB of log and stdout past which the player is stopped')
     parser.add_argument('--build', default='764961', help='the budget of allowed signatures (ci/game-tests/budget/BUILD.txt)')
     parser.add_argument('--frame-stats', action='store_true', help='frame stats in the log, its lines in OUT/frame-stats.txt')
     parser.add_argument('--profile-at', type=float, help='seconds into the play to profile the player')

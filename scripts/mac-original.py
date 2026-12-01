@@ -959,9 +959,17 @@ FACTS = {
     'pickupables': 'Components.Pickupables.Count',
     'worlds': 'ClusterManager.Instance.WorldContainers.Count',
     'base_name': 'SaveGame.Instance.BaseName',
-    'colony_guid': 'SaveLoader.Instance.GameInfo.colonyGuid',
+    'colony_guid': 'SaveLoader.Instance.GameInfo.colonyGuid.ToString()',
     'save_major': 'SaveLoader.Instance.GameInfo.saveMajorVersion',
     'save_minor': 'SaveLoader.Instance.GameInfo.saveMinorVersion',
+}
+# The clock and the pause right after a load.
+FIRST_ANSWER = {
+    'time': 'GameClock.Instance.GetTime()',
+    'paused': 'SpeedControlScreen.Instance.IsPaused',
+    'pause_count': 'SpeedControlScreen.Instance.pauseCount',
+    'time_scale': 'UnityEngine.Time.timeScale',
+    'frame': 'UnityEngine.Time.frameCount',
 }
 # Those a load must give back as the save had them.
 KEPT = ('cycle', 'time', 'duplicants', 'buildings', 'worlds', 'base_name', 'colony_guid')
@@ -1050,12 +1058,21 @@ def stage_saves_make(args, report, kinds=('original', 'ours')):
         def fresh(driver, player, root=root):
             got = {'worldgen_s': new_game(driver, player, args)}
             driver.click(driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable'))
-            driver.wait('**/MinionSelectScreen', 'gone', 20000)
+            # The click embarks as the button does; when the screen is still up a minute later
+            # (synthetic input on the drawn Mac player can miss), its own handler embarks.
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline and driver.find(path='**/MinionSelectScreen'):
+                time.sleep(2)
+            if driver.find(path='**/MinionSelectScreen'):
+                got['embarked_by'] = 'MinionSelectScreen.OnProceed'
+                driver.request('setup.call', target='all:MinionSelectScreen::[0]', method='OnProceed', args=[])
+            else:
+                got['embarked_by'] = 'the Proceed button'
             wait_loaded(driver, args.timeout)
-            # The initial save (SaveLoader.InitialSave) comes in the colony's first frames.
-            deadline = time.monotonic() + 180
+            # The initial save (SaveLoader.InitialSave) comes once the printing pod has printed.
+            deadline = time.monotonic() + 300
             while time.monotonic() < deadline and not any(p.endswith('.sav') for p in save_tree(root)):
-                driver.frames(10)
+                time.sleep(2)
             pause(driver)
             got['paths'] = {k: tilde(value(driver, e)) for k, e in SAVE_PATHS.items()}
             got['facts'] = facts(driver)
@@ -1067,7 +1084,7 @@ def stage_saves_make(args, report, kinds=('original', 'ours')):
                 driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Unpause', args=[False])
                 deadline = time.monotonic() + 180
                 while time.monotonic() < deadline and not any('auto_save' in p and p.endswith('.sav') for p in save_tree(root)):
-                    driver.frames(10)
+                    time.sleep(2)
                 time.sleep(5)
                 pause(driver)
             except hs.StageFailure as e:
@@ -1131,6 +1148,9 @@ def stage_saves_load(args, report, kinds=('original', 'ours')):
                 started = player.seconds()
                 wait_loaded(driver, args.timeout)
                 got = {'loaded_s': round(player.seconds() - started)}
+                # The clock and the pause as the first answer after the load finds them, before
+                # anything pauses the game (a load leaves it paused at the saved time).
+                got['first_answer'] = {k: value(driver, e) for k, e in FIRST_ANSWER.items()}
                 pause(driver)
                 dismiss_errors(driver)
                 got['facts'] = facts(driver)

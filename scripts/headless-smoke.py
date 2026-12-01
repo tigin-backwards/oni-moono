@@ -338,7 +338,11 @@ def verdict(stage, ok, signatures, detail, out=None):
         # The player's own lines about how it ended (the runtime's, the host's), not the game's.
         path = os.path.join(out, stage + '.stdout.txt')
         if os.path.exists(path):
-            lines = open(path, encoding='utf-8', errors='replace').read().splitlines()
+            # Its last 4 MB: a player that logged an exception every frame for half an hour
+            # leaves gigabytes, which reading whole would take the runner's memory.
+            with open(path, 'rb') as f:
+                f.seek(max(0, os.path.getsize(path) - 4_000_000))
+                lines = f.read().decode('utf-8', 'replace').splitlines()
             wanted = [
                 line for line in lines if re.match(r'(\[engine\]|Unhandled|Fatal|Stack overflow|   at |Moono: |OniMoono: |You must install|Failed to)', line)
             ]
