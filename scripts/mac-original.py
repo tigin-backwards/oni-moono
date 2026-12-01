@@ -228,15 +228,16 @@ def folders_present():
 class Player:
     """One run of either player, on the runner's home, with E2eDriver's port."""
 
-    def __init__(self, args, kind, stage, driver_port=True, logfile=True, extra_env=None):
-        self.kind, self.stage = kind, stage
+    def __init__(self, args, kind, stage, logfile=True, extra_env=None, extra_args=()):
+        self.kind, self.stage, self.out = kind, stage, args.out
+        self.limit = args.timeout + 300
         out = os.path.join(args.out, kind)
         os.makedirs(out, exist_ok=True)
         self.log = os.path.join(out, stage + '.log')
         size = ['-screen-width', str(WIDTH), '-screen-height', str(HEIGHT), '-screen-fullscreen', '0']
         env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
         if kind == 'original':
-            command = [bundle_executable(args.app), *size]
+            command = [bundle_executable(args.app), *size, *extra_args]
             if logfile:
                 command += ['-logFile', self.log]
         else:
@@ -257,27 +258,40 @@ class Player:
         threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
-        """Memory: the runner has 7.5 GB and a VM that runs out of it loses its runner (the
-        job ends with no log), so the player is killed when the machine's available memory
-        falls under MEMORY_FLOOR; its peak resident size and the lowest available memory are
-        kept for the report. A line every 30 s shows the run is alive."""
+        """The runner has 7.5 GB, a small disk, and a VM that runs out of either loses its runner
+        (the job ends with no log), so the player is killed when the machine's available memory
+        or free disk falls under MEMORY_FLOOR or DISK_FLOOR, or its log grows past LOG_CEILING;
+        its peak resident size and the lowest available memory are kept for the report. A line
+        every 30 s (and in OUT/heartbeat.txt) shows the run is alive."""
         last = 0.0
         while self.process.poll() is None:
             rss = resident(self.process.pid)
             free = available()
+            disk = shutil.disk_usage(HOME).free
+            log = os.path.getsize(self.log) if os.path.exists(self.log) else 0
             self.peak_rss = max(self.peak_rss, rss)
             if free is not None:
                 self.low_available = free if self.low_available is None else min(self.low_available, free)
-            if free is not None and free < MEMORY_FLOOR and self.killed is None:
-                self.killed = f'killed at {self.seconds():.0f} s: {free / 1e6:.0f} MB available, the player {rss / 1e6:.0f} MB'
+            reason = None
+            if free is not None and free < MEMORY_FLOOR:
+                reason = f'{free / 1e6:.0f} MB available, the player {rss / 1e6:.0f} MB'
+            elif disk < DISK_FLOOR:
+                reason = f'{disk / 1e9:.1f} GB of disk left'
+            elif log > LOG_CEILING:
+                reason = f'its log at {log / 1e6:.0f} MB'
+            elif self.seconds() > self.limit:
+                reason = f'no end after {self.limit} s'
+            if reason and self.killed is None:
+                self.killed = f'killed at {self.seconds():.0f} s: {reason}'
                 print(f'  {self.kind} {self.stage}: {self.killed}', flush=True)
                 self.process.kill()
             if time.monotonic() - last > 30:
                 last = time.monotonic()
-                print(
-                    f'  {self.kind} {self.stage}: {self.seconds():.0f} s, player {rss / 1e6:.0f} MB, available {"?" if free is None else f"{free / 1e6:.0f} MB"}',
-                    flush=True,
-                )
+                mem = '?' if free is None else f'{free / 1e6:.0f} MB'
+                line = f'{self.kind} {self.stage}: {self.seconds():.0f} s, player {rss / 1e6:.0f} MB, available {mem}, disk {disk / 1e9:.1f} GB, log {log / 1e6:.1f} MB'
+                print('  ' + line, flush=True)
+                with open(os.path.join(self.out, 'heartbeat.txt'), 'a') as f:
+                    f.write(time.strftime('%H:%M:%S ') + line + '\n')
             time.sleep(2)
 
     def memory(self):
@@ -302,6 +316,8 @@ class Player:
 
 
 MEMORY_FLOOR = 700e6
+DISK_FLOOR = 3e9
+LOG_CEILING = 300e6
 
 
 def resident(pid):
@@ -684,7 +700,61 @@ def stage_captures(args, report):
     report['captures'] = result
 
 
-STAGES = {'paths': stage_paths, 'prefs': stage_prefs, 'systeminfo': stage_systeminfo, 'worldgen': stage_worldgen, 'captures': stage_captures}
+def log_digest(path, limit=120):
+    """The lines of a player's log that tell how it started and failed: errors, exceptions, the
+    graphics device, Steam and crashes (no game content), at most LIMIT."""
+    if not os.path.exists(path):
+        return ['(no log)']
+    wanted = re.compile(r'rror|xception|Metal|GfxDevice|Graphics|Renderer|Crash|Steam|Mono|Initiali|Abort|signal', re.I)
+    lines = []
+    with open(path, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            if wanted.search(line):
+                lines.append(tilde(line.rstrip()[:300]))
+                if len(lines) >= limit:
+                    break
+    return lines
+
+
+def probe(args, report, mode):
+    """The original started once, in batch mode without graphics or drawn on Metal, with the
+    driver in both candidate profile folders: whether it reaches the main menu, and a digest of
+    its log. Each mode runs in a CI step of its own with the report uploaded after it, as a run
+    that loses the runner leaves nothing else."""
+    reset()
+    for root in (NEW, LEGACY):
+        profile(root, 'strings: {}\n' + WINDOW, args.driver)
+    extra = ['-batchmode', '-nographics'] if mode == 'batch' else ['-force-metal']
+
+    def body(driver, player):
+        got = {'ping': driver.request('ping')}
+        got.update(
+            {e: tilde(value(driver, e)) for e in PATH_VALUES + ['UnityEngine.SystemInfo.graphicsDeviceType', 'UnityEngine.SystemInfo.graphicsDeviceName']}
+        )
+        try:
+            main_menu(driver)
+            got['main_menu'] = f'{player.seconds():.0f} s'
+        except hs.StageFailure as e:
+            got['main_menu'] = str(e)
+        return got
+
+    got = run_player(args, 'original', 'probe-' + mode, body, timeout=600, extra_args=extra)
+    got['log'] = log_digest(os.path.join(args.out, 'original', f'probe-{mode}.log'))
+    report.setdefault('probe', {})[mode] = got
+    print(f'  probe {mode}: {json.dumps({k: v for k, v in got.items() if k != "log"})[:600]}', flush=True)
+    for line in got['log'][:60]:
+        print(f'    log: {line}', flush=True)
+
+
+STAGES = {
+    'probe-batch': lambda args, report: probe(args, report, 'batch'),
+    'probe-rendered': lambda args, report: probe(args, report, 'rendered'),
+    'paths': stage_paths,
+    'prefs': stage_prefs,
+    'systeminfo': stage_systeminfo,
+    'worldgen': stage_worldgen,
+    'captures': stage_captures,
+}
 
 
 def main():
