@@ -4,13 +4,13 @@
 # what they did read back through E2eDriver (scripts/macos-input.py).
 # - events (no game, by hand): whether the runner lets a process post events, its screens and display
 #   modes, and text typed into TextEdit and saved with Cmd+S.
-# - original: Klei's own Mac player (scripts/mac-original.py's bundle, the runner's home) through
-#   the menu's runs, as measurements: its key codes and characters (keys-original.json, kept as
-#   ci/macos/keys-original.json) and its window modes, printed beside ours.
+# - original (by hand): Klei's own Mac player (scripts/mac-original.py's bundle, the runner's
+#   home) through the menu's runs, as measurements: its key codes and characters
+#   (keys-original.json, to keep as ci/macos/keys-original.json) and its window modes.
 # - menu: the player on Metal at the main menu: the pointer, clicks, every key's code and
-#   character against the original's, the wheel, a text field with Cmd+A/C/V, fullscreen and back
-#   and a resize by the window's edges through real clicks, the prefs, two starts from them,
-#   Cmd+Q.
+#   character (Unity's, or the original's once ci/macos/keys-original.json holds them), the
+#   wheel, a text field with Cmd+A/C/V, fullscreen and back and a resize by the window's edges
+#   through real clicks, the prefs, two starts from them, Cmd+Q.
 # - colony: the early-base fixture: the game's keys (Space, Keypad - and +, F1, H, Ctrl+1, Shift+1),
 #   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
 #   started fullscreen at the display's size, then windowed and fullscreen again from the pause menu.
@@ -75,7 +75,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [original, menu, colony]
+        # The original only by hand: each job running it (here and in macos-original.yml) has lost
+        # its runner, the step's own timeout not firing (docs/research/macos-metal.md §12).
+        stage: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["original", "menu", "colony"]' || '["menu", "colony"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,8 +156,6 @@ jobs:
       # their runner, with every log).
       - if: steps.key.outputs.have == 'true' && matrix.stage != 'colony'
         name: Real input (${{ matrix.stage }})
-        # Within the job's life: the original's jobs (here and in macos-original.yml) lost their
-        # runner about 47 minutes in, logs and all.
         timeout-minutes: 15
         env:
           STAGE: ${{ matrix.stage }}
