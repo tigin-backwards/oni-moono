@@ -429,6 +429,23 @@ or an evidence-backed "can't on the runner" in `docs/research/macos-metal.md`:
 
 Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac releases.
 
+**Status (2026-12-01), items 5 and 7** (research note §14):
+- **Item 5, sound.** `macos-sound.yml`: both players on Metal with the full banks. The runner has
+  a virtual sound device, so "no device" means coreaudiod stopped. Then both start silently with
+  FMOD initialized and no error, as the original. With BlackHole as the default output, the
+  menu's music records at -19.1 dBFS (original) and -19.2 dBFS (ours), never silent (run
+  [46727934656](https://github.com/tigin-backwards/oni-moono/actions/runs/46727934656)).
+- **Item 7, updates.** `macos-update.yml`'s update job: the loader installs a newer item over an
+  older install (quarantined source, 0 quarantined files written, the entry point kept, the newer
+  version plays). A start after Steam's copy updates in place switches to the newer version (run
+  [46735892578](https://github.com/tigin-backwards/oni-moono/actions/runs/46735892578)).
+- **Item 7, crash reports.** A Mac crash sent with the window's buttons to staging filed staging
+  issue #3, with a Mac signature (`SIGSEGV libsystem_platform.dylib+0xAC4`) and details (run
+  [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573)). This
+  works only without the dump: onimaxxing's endpoints refuse the Mac's Mach-O core (HTTP 400, on
+  production too). The fix is committed locally in onimaxxing (branch `moono-macho-core`) and
+  waits for the user to push and deploy it.
+
 ### M11 — macOS verification on the runner (started 2026-12-01)
 
 **Done (2026-12-01).** All eight items are green or documented in `docs/research/macos-metal.md`

@@ -910,6 +910,126 @@ input step run 30 minutes past the step's 15-minute timeout without being stoppe
 the jobs running only ours, on the same runners, never failed this way. The stage runs by hand only
 (workflow_dispatch); until it completes once, ours is held to Unity's documented key codes.
 
+## 14. M12: sound, updates and crash reports (items 5 and 7)
+
+### 14.1 Sound
+
+`.github/workflows/macos-sound.yml` (run by hand, `scripts/mac-sound.py`) takes both players to the
+main menu on Metal. Each runs on the original's bundle with the stripped data (as §11's captures),
+with the Mac build's 55 FMOD banks laid over it with their samples (975 MB). The banks are a
+private refs release of their own (`ci/game-content.json`'s macos `banks`,
+`fetch-game-content.py banks`), byte-identical to the Linux build's. The game's volumes are at
+their defaults (1). Runs:
+[46725242459](https://github.com/tigin-backwards/oni-moono/actions/runs/46725242459) and
+[46727934656](https://github.com/tigin-backwards/oni-moono/actions/runs/46727934656), both green.
+
+**The runner has sound devices.** macos-latest comes with two output and input devices: "Apple
+Virtual Sound Device" (the default, built in, 48 kHz, its input a microphone) and "Null Audio
+Device" (`NullAudio.driver`), and the `ParrotAudioPlugin.driver` HAL plug-in. Neither can be
+removed, so "no output device" is made by stopping the audio server: `launchctl disable` and
+`bootout` of `com.apple.audio.coreaudiod` (SIP is off on the runner). With it stopped,
+`system_profiler` and SwitchAudioSource list no device at all. It is started again before
+BlackHole.
+
+| Case | Original | Ours |
+|---|---|---|
+| The runner's own devices | main menu in 21-38 s; `KFMOD.didFmodInitializeSuccessfully`, `RuntimeManager.IsInitialized` and `HaveAllBanksLoaded` true | the same, 22-39 s |
+| No audio server (no device) | main menu in 25 s; the three values true; no FMOD or audio line in its log | the same, 25 s; no FMOD error line |
+| BlackHole the default output | menu music recorded: RMS -19.1 dBFS, peak -4.2 dBFS, 20 of 20 s above -60 dBFS | RMS -19.2 dBFS, peak -3.9 dBFS, 20 of 20 s above -60 dBFS |
+
+- **No device.** With no device, neither player logs FMOD's "defaulting to no-sound mode" line
+  (FMODUnity's retry after a failed `Studio::System::initialize`): FMOD's CoreAudio output
+  initializes with no device, and each player plays on silently to the menu. Ours behaves as
+  Klei's original does.
+- **A virtual device installs.** BlackHole installs through Homebrew (`brew install --cask
+  blackhole-2ch`, its HAL plug-in loaded by restarting coreaudiod), and SwitchAudioSource makes it
+  the default output.
+- **The capture works.** A 440 Hz tone of our own played by `afplay` was recorded from
+  BlackHole's input by sox at -18.1 dBFS RMS. The microphone permission needed no TCC change: the
+  runner's image grants it.
+- **Sound plays.** The menu's music in both players: about -19 dBFS, never silent. The two
+  per-second RMS series are the same music: ours follows the original's within a dB, offset by
+  about a second of start time (run 46725242459: original -21.0, -17.6, -18.2, -23.0, -21.6,
+  -16.7 …; ours -17.6, -18.1, -22.9, -21.6, -16.7 …).
+
+The artifact keeps the report and the tone's recording; the game's audio stays on the runner.
+
+Seen on the way: `fmod-steal-fix` logs "not applied, FMOD Studio's library was not found in the
+process" on macOS. The tweak knows only the Windows and Linux FMOD binaries, so Mac FMOD runs as
+shipped. Not changed here.
+
+### 14.2 The Workshop loader updating a Mac install
+
+The `update` job of `.github/workflows/macos-update.yml` (run by hand) builds the Mac archive
+(`release.sh`, as macos-package.yml) and lays it out as two Workshop items, `2026.12.01.01` and
+`2026.12.01.02` (`workshop-item.py --platforms osx-arm64`). It checks two update paths on a
+made-up home with the stripped bundle in its Steam library. Run
+[46735892578](https://github.com/tigin-backwards/oni-moono/actions/runs/46735892578), the job
+green:
+
+- **The loader over an older install** (`ItemInstall`, `LoaderTests.InstallsARealItem`). The older
+  item is installed: `player/2026.12.01.01`, `state/current` 2026.12.01.01, the source the item.
+  The entry point, started as Steam's launch option starts it, loads early-base with "playing
+  version 2026.12.01.01". The newer item then has all 318 of its files quarantined (a browser
+  download's attribute, the worst a copy can carry) and is installed over it. Result:
+  `player/2026.12.01.01` and `player/2026.12.01.02`, `state/current` 2026.12.01.02, the source the
+  newer item. The entry point (an arm64 Mach-O) is unchanged, as the native launcher picks the
+  version from `state/current`. The install has 0 quarantined files, the newer player's signature
+  verifies, and the next start loads early-base with "playing version 2026.12.01.02".
+- **Steam's copy updated in place.** An install made from a copy of the older item, which
+  `state/source` records, has that copy replaced by the newer version, as Steam updates an item.
+  The next start logs "version 2026.12.01.02 installed from …/steam-item (game build 764961, its
+  minimumSupportedBuild 763796)", "switching to version 2026.12.01.02" and then "playing version
+  2026.12.01.02". `state/current` is 2026.12.01.02, with 0 quarantined files.
+
+Both items carry the same build's bytes: the versioned install tells versions by their folders and
+`moono.json`. Not measured: the loader inside Klei's running Mac game (as §6), and Steam's own
+download.
+
+### 14.3 The crash window's Report to staging
+
+`ONI_MOONO_CRASH_UPLOAD_URL`, the crash window's test override, took only a server on this
+machine. It now also takes exactly `https://staging.onimaxxing.pages.dev/api/moono`
+(`cu_staging_endpoint`; over https, with `ONI_MOONO_CRASH_UPLOAD_VERSION` standing in for the
+release). A look-alike host still turns the upload off, and renders still send nowhere off this
+machine; check-native-crash.sh checks both through a render's refusal. Staging is onimaxxing's
+Preview build, which files into `tigin-backwards/oni-moono-crashes-staging`. No secret is needed:
+the bypass cookie only lifts the rate limits, and a run sends one or two uploads.
+
+The `crash-report` job (`scripts/mac-crash-report.py`) crashes our player on purpose
+(`--test-native-crash main`, headless, the debug player with our executable). The watcher shows the
+crash window, and real key presses (tools/MacInput; event posting allowed, the window frontmost)
+type a note, press "Send without a GitHub account" (the private upload, then crash-report) and then
+"Report on GitHub".
+
+- **With the Mach-O core** (run
+  [46735892578](https://github.com/tigin-backwards/oni-moono/actions/runs/46735892578), then
+  [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573)'s second
+  step): start and the PUT succeed, and `crash-upload/finish` answers HTTP 400. The endpoints'
+  zip rules take a `*.dmp` starting with `MDMP` (Windows) or `\x7fELF` (Linux) only, and the Mac
+  dump is a Mach-O core (`cf fa ed fe`), "not a crash dump". **Every Mac crash zip with its dump
+  fails to upload today, on production too**; the window then falls back to the zip for GitHub,
+  as designed. The fix is onimaxxing's: a third signature in `functions/api/moono/_zip.ts`, with
+  a test zip. It is committed locally on branch `moono-macho-core` (f2c39fb0a0) of the onimaxxing
+  checkout, its tests green, and neither pushed nor deployed.
+- **Without the dump** (the dump's box cleared, run
+  [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573), the job
+  green): the upload finished as crash ID `2026-12-01-85dfcbae`. The zip holds `Player.log` alone
+  (1.7 KB) and went to the staging repository's release `crashes-2026-12`. The report filed staging
+  issue #3, labeled `anonymous`:
+  - title "Crash: SIGSEGV (invalid memory access) in libsystem_platform.dylib";
+  - signature `SIGSEGV libsystem_platform.dylib+0xAC4` (a Mac module and offset, hashed as sent);
+  - details "macOS 26.7.2 (arm64) · 7 GB", the fault line with the image's UUID and path, the
+    frame-pointer stack (libsystem_platform, generated code, libcoreclr, libhostpolicy,
+    libhostfxr, OniMoono, dyld), the user's name hidden as `<user>`, and the note;
+  - "Moono 2026.12.01.99" (the forced test release).
+
+  Report after it opened the issue form with "Uploaded privately for Moono's maintainers (crash
+  ID 2026-12-01-85dfcbae)" and no second upload. Production was not touched.
+
+The details' "Files:" line names the crash's files on disk (the log and the dump) even when the dump
+was left out of the zip. This is the same on every platform, and not changed here.
+
 ## Appendix: commands
 
 ```

@@ -11,8 +11,8 @@ the test override takes), which files into the staging crash repository, never p
   mac-crash-report.py --helper MACINPUT --player OniMoono --game DIR --out DIR [--dump on|off] [--version vYYYY.MM.DD.NN]
 
 With --dump off the dump's box is cleared before Send, so the zip holds the log alone: the
-endpoints took only Windows minidumps and Linux ELF cores until onimaxxing's fix for Mach-O
-cores (docs/research/macos-metal.md §14), and refused a Mac zip with its core.
+endpoints take only Windows minidumps and Linux ELF cores and refuse a Mac zip with its Mach-O
+core until onimaxxing takes those (docs/research/macos-metal.md §14.3).
 
 Prints the record, the link Report opened and the window's state, with captures of the window
 before and after; the issue it filed is read from the staging repository afterwards (the job has
