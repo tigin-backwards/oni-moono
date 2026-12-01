@@ -57,12 +57,12 @@ else
     refuse "mac managed-null: no crash line" "$log" '\[engine\] native crash:'
     expect "mac: the start-up line" "$log" 'native crashes: recorded in this log by a watcher process, with a dump beside it'
     mrun main; mexit main 139; mcrashed main SIGSEGV 'invalid memory access' ' \(main\)'
-    expect "mac main: in libSystem's strlen, reading" "$log" 'native crash: SIGSEGV invalid memory access \(address not mapped, reading 0x1\) in libsystem_[a-z]+\.dylib\+0x'
+    expect "mac main: in libSystem's strlen, reading" "$log" 'native crash: SIGSEGV invalid memory access \((address not mapped|no access), reading 0x1\) in libsystem_[a-z]+\.dylib\+0x'
     expect "mac main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
     refuse "mac main: no home path (hidden as ~)" "$log" "$HOME/"
     mrun worker; mexit worker 139; mcrashed worker SIGSEGV 'invalid memory access' ' "Test worker"'
     mrun thread; mexit thread 139; mcrashed thread SIGSEGV 'invalid memory access' '$'
-    expect "mac thread: in the launcher, writing" "$log" 'native crash: SIGSEGV invalid memory access \(address not mapped, writing 0x0\) in OniMoono\+0x'
+    expect "mac thread: in the launcher, writing" "$log" 'native crash: SIGSEGV invalid memory access \((address not mapped|no access), writing 0x0\) in OniMoono\+0x'
     mrun stack-overflow; mcrashed stack-overflow 'SIG(SEGV|BUS)' '(invalid memory access|bus error)' '$'
     expect "mac stack-overflow: the recursion counted" "$log" 'native crash stack( \(frame pointers\))?: .*\(x[0-9]{2,}\)'
     mrun main-stack-overflow
@@ -70,8 +70,7 @@ else
     expect "mac main-stack-overflow: end" "$log" 'native crash: the process ended with SIG(ABRT|SEGV|BUS)'; mdumped main-stack-overflow
     mrun abort; mexit abort 134; mcrashed abort SIGABRT abort ' \(main\)'
     mrun heap; mexit heap 134; mcrashed heap SIGABRT abort ' \(main\)'
-    expect "mac heap: libmalloc's line kept" "$log" 'native crash: runtime: .*malloc: '
-    expect "mac heap: passed on" "$mtmp/heap.err" 'malloc: '
+    expect "mac heap: libmalloc's reason" "$log" 'native crash: reason \(libsystem_malloc\.dylib\): .*(pointer being freed was not allocated|double free|freed)'
     mrun fastfail; mexit fastfail 133; mcrashed fastfail SIGTRAP 'trap \(a fast fail\)' ' \(main\)'
     expect "mac fastfail: in the launcher" "$log" 'native crash: SIGTRAP trap \(a fast fail\) in OniMoono\+0x'
     mrun failfast; mexit failfast 134

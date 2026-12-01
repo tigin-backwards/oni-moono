@@ -98,7 +98,10 @@ jobs:
           MAC_CRASH_VERBOSE: "1"
           ONI_MOONO_CRASH_DEBUG: "1"
           MAC_CRASH_KEEP: ${{ runner.temp }}/renders
-        run: scripts/check-native-crash.sh mac
+        run: |
+          # Whether a debugger may read another process without asking (createdump's task_for_pid).
+          DevToolsSecurity -status || true
+          scripts/check-native-crash.sh mac
       # The crash window's renders (drawn from sample facts, no game content), for a look.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

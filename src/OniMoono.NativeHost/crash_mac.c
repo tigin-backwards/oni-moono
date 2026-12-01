@@ -37,6 +37,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
 #include <mach-o/loader.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -117,6 +118,8 @@ typedef struct
     uint32_t stack_length;
     unsigned char stack[STACK_COPY];
     char save_path[PATH_MOST];
+    char reason[512];                /* an abort's message, as the libraries left it for crash reports */
+    char reason_image[64];
     /* The handler's dump request, answered by the watcher (crash_dump_wanted, crash_dump_done). */
     char dump_path[PATH_MOST];
     uint64_t dump_size;
@@ -334,6 +337,36 @@ static void put_frame(crash_out *o, uint64_t ip)
     else crash_put_hex(o, ip, 1);
 }
 
+/* The message a system library left for the crash report before an abort (libmalloc's
+ * "pointer being freed was not allocated", assert's, the stack protector's): each image's
+ * __DATA,__crash_info section (crashreporter_annotations_t: version, then the message's address). */
+static void abort_reason(void)
+{
+    shared->reason[0] = shared->reason_image[0] = 0;
+    for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++)
+    {
+        const struct mach_header_64 *h = (const struct mach_header_64 *)_dyld_get_image_header(i);
+        if (!h || h->magic != MH_MAGIC_64) continue;
+        unsigned long size = 0;
+        const uint8_t *info = getsectiondata(h, "__DATA", "__crash_info", &size);
+        if (!info || size < 16) continue;
+        uint64_t version = 0, message = 0;
+        if (safe_read((uint64_t)(uintptr_t)info, &version, 8) != 8 || safe_read((uint64_t)(uintptr_t)info + 8, &message, 8) != 8 || !message || version > 16) continue;
+        char text[sizeof shared->reason];
+        size_t got = safe_read(message, text, sizeof text - 1);
+        if (!got) continue;
+        text[got] = 0;
+        size_t k = 0;
+        for (size_t j = 0; text[j] && k + 1 < sizeof shared->reason; j++) shared->reason[k++] = text[j] == '\n' || text[j] == '\r' ? ' ' : text[j];
+        while (k && shared->reason[k - 1] == ' ') k--;
+        shared->reason[k] = 0;
+        if (!k) continue;
+        const char *name = _dyld_get_image_name(i);
+        snprintf(shared->reason_image, sizeof shared->reason_image, "%s", name ? file_part(name) : "?");
+        return;
+    }
+}
+
 /* Return addresses with any pointer authentication bits stripped (47-bit user addresses). */
 static uint64_t strip(uint64_t a) { return a & 0x00007FFFFFFFFFFFull; }
 
@@ -385,6 +418,18 @@ static void format_fault(void)
     if (shared->seen_tid == shared->main_tid) crash_put(&o, " (main)");
     else if (shared->seen_thread[0]) { crash_put(&o, " \""); crash_put(&o, shared->seen_thread); crash_put(&o, "\""); }
     crash_put(&o, "\n");
+    if (sig == SIGABRT)
+    {
+        abort_reason();
+        if (shared->reason[0])
+        {
+            crash_put(&o, "[engine] native crash: reason (");
+            crash_put(&o, shared->reason_image);
+            crash_put(&o, "): ");
+            crash_put(&o, shared->reason);
+            crash_put(&o, "\n");
+        }
+    }
 
     /* The stack: the fault, the link register (a leaf function's caller), then the frame records
      * (x29: the caller's frame pointer, then the return address) on the copied stack. Runs of
@@ -484,6 +529,8 @@ static void handler(int sig, siginfo_t *info, void *context)
         /* ESR: a data abort (class 0x24/0x25) says write in WnR (bit 6); an instruction abort
          * (0x20/0x21) is an execution. As Linux's page fault error code: 2 write, 0x10 execute. */
         uint32_t esr = uc->uc_mcontext->__es.__esr, ec = esr >> 26;
+        /* The fault address register: si_addr is the page's on macOS (0 for address 1). */
+        if (sig == SIGSEGV || sig == SIGBUS) shared->seen_addr = (uint64_t)uc->uc_mcontext->__es.__far;
         shared->seen_err = (ec == 0x20 || ec == 0x21) ? 0x10 : (ec == 0x24 || ec == 0x25) && (esr & 0x40) ? 2 : 0;
 #else
         shared->seen_ip = (uint64_t)uc->uc_mcontext->__ss.__rip;
@@ -732,6 +779,19 @@ EXPORT int moono_crash_install(const uint16_t *log_path, uint32_t main, int dump
         prefixes++;
     }
     find_createdump();
+    /* The runtime's handlers for SIGSEGV and SIGBUS (which call ours) on the alternate stack of a
+     * thread that has one, as ours are: macOS's runtime installs them without, so a stack
+     * overflow on a native thread could not run them (the system then ends it with SIGILL). */
+    const int on_stack[] = { SIGSEGV, SIGBUS };
+    for (int i = 0; i < 2; i++)
+    {
+        struct sigaction current;
+        if (sigaction(on_stack[i], NULL, &current) == 0 && (current.sa_flags & SA_SIGINFO) && current.sa_sigaction != handler && !(current.sa_flags & SA_ONSTACK))
+        {
+            current.sa_flags |= SA_ONSTACK;
+            sigaction(on_stack[i], &current, NULL);
+        }
+    }
     if (!pipe_cloexec(format_wanted) || !pipe_cloexec(format_done)) return 0;
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
@@ -1056,14 +1116,15 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     if (kind == 0) args[n++] = (char *)"--crashreportonly";
     else if (report) args[n++] = (char *)"--crashreport";
     if (thread) { args[n++] = (char *)"--crashthread"; args[n++] = tid; }
+    if (debugging) args[n++] = (char *)"--diag";
     if (sig) { args[n++] = (char *)"--signal"; args[n++] = signal_text; }
     args[n] = NULL;
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
     char log[PATH_MOST + 16];
     snprintf(log, sizeof log, "%s.createdump.txt", path);
-    posix_spawn_file_actions_addopen(&actions, 2, log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen(&actions, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_adddup2(&actions, 1, 2);
     uint64_t start = monotonic_ms();
     pid_t child;
     if (debugging)
@@ -1077,13 +1138,22 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     if (rc != 0) { snprintf(why, why_most, "createdump did not start (%s)", strerror(rc)); unlink(log); return 0; }
     /* Ended after 2 min (10 with the heap): the game waits for it, and a createdump stuck on
      * the system's permission to read it would keep the game from ending. */
-    int status = 0, ended = 0;
+    int status = 0, ended = 0, started = 0;
     uint64_t most = kind == 2 ? 600000 : 120000;
     for (;;)
     {
         pid_t got = waitpid(child, &status, WNOHANG);
         if (got == child || (got < 0 && errno != EINTR)) break;
-        if (!ended && monotonic_ms() - start > most) { kill(child, SIGKILL); ended = 1; }
+        /* createdump says "Gathering state" once it may read the game (task_for_pid); waiting on
+         * the system's permission for that (a prompt nobody answers) it says nothing. */
+        uint64_t now = monotonic_ms();
+        if (!started && now - start > 1000)
+        {
+            FILE *f = fopen(log, "r");
+            for (char line[400]; f && !started && fgets(line, sizeof line, f);) started = strstr(line, "Gathering state") != NULL;
+            if (f) fclose(f);
+        }
+        if (!ended && ((!started && now - start > 15000) || now - start > most)) { kill(child, SIGKILL); ended = started ? 1 : 2; }
         usleep(20000);
     }
     *took_ms = (double)(monotonic_ms() - start);
@@ -1096,7 +1166,14 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
         for (char line[400]; f && fgets(line, sizeof line, f);) { line[strcspn(line, "\r\n")] = 0; debug_text(line); }
         if (f) fclose(f);
     }
-    if (ended) { snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000)); unlink(log); unlink(path); return 0; }
+    if (ended)
+    {
+        if (ended == 2) snprintf(why, why_most, "createdump could not read the game: macOS did not let it (Developer Tools access)");
+        else snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000));
+        unlink(log);
+        unlink(path);
+        return 0;
+    }
     struct stat s;
     uint64_t size = kind && stat(path, &s) == 0 && S_ISREG(s.st_mode) ? (uint64_t)s.st_size : 0;
     if ((kind && !size) || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
@@ -1375,6 +1452,7 @@ static void error_line(int sig, int used_fault, char *out, size_t most)
         const char *meaning = signal_meaning(shared->seen_signal);
         if (meaning) { crash_put(&o, " ("); crash_put(&o, meaning); crash_put(&o, ")"); }
         if (shared->fault_module[0]) { crash_put(&o, " in "); crash_put(&o, shared->fault_module); }
+        if (shared->seen_signal == SIGABRT && shared->reason[0]) { crash_put(&o, ": "); crash_put(&o, shared->reason); }
     }
     else if (crash_managed_error(&runtime, &o)) { }
     else if (sig)
