@@ -61,6 +61,14 @@ else
     if [ -n "$report" ]; then expect "mac main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
     else echo "mac main: no crash report (createdump may not read the game here), so no managed frames"; fi
     refuse "mac main: no home path (hidden as ~)" "$log" "$HOME/"
+    # The core is one lldb reads: the crashed thread first, in libSystem's strlen, the images from
+    # their files.
+    if [ -n "$dump" ] && command -v lldb > /dev/null; then
+        within 180 lldb --batch --core "$dump" -o 'thread list' -o 'bt 6' -o 'image list -b' > "$mtmp/lldb.txt" 2>&1 || true
+        if grep -q 'frame #0: .*libsystem_platform\.dylib' "$mtmp/lldb.txt" && grep -q 'OniMoono' "$mtmp/lldb.txt"; then
+            pass "mac main: lldb reads the core ($(grep -c '^  thread #' "$mtmp/lldb.txt") threads, $(grep -cE '^\[ *[0-9]+\]' "$mtmp/lldb.txt") images)"
+        else fail "mac main: lldb on the core: $(head -c 600 "$mtmp/lldb.txt" | tr '\n' ' ')"; fi
+    fi
     mrun worker; mexit worker 139; mcrashed worker SIGSEGV 'invalid memory access' ' "Test worker"'
     mrun thread; mexit thread 139; mcrashed thread SIGSEGV 'invalid memory access' '$'
     expect "mac thread: in the launcher, writing" "$log" 'native crash: SIGSEGV invalid memory access \((address not mapped|no access), writing 0x0\) in OniMoono\+0x'

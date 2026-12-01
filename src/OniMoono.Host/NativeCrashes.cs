@@ -85,7 +85,7 @@ namespace OniMoono.Host
                     "full" => ", with a dump of the process's memory beside it (--crash-dumps full)",
                     "off" => OperatingSystem.IsWindows() ? " (no minidump: --crash-dumps off)" : " (no dump: --crash-dumps off; the runtime's crash report only)",
                     _ => OperatingSystem.IsWindows() ? ", with a minidump beside it"
-                        : OperatingSystem.IsMacOS() ? ", with a dump beside it (the runtime's createdump, run by the watcher)"
+                        : OperatingSystem.IsMacOS() ? ", with a dump beside it (createdump's, else the game's own core)"
                         : ", with a dump beside it (the runtime's createdump)",
                 };
             return "native crashes: recorded in this log by a watcher process" + dumpPart

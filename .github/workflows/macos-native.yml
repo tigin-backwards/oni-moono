@@ -101,7 +101,11 @@ jobs:
         run: |
           # Whether a debugger may read another process without asking (createdump's task_for_pid).
           DevToolsSecurity -status || true
-          scripts/check-native-crash.sh mac
+          # Homebrew's bash: macOS's own is 3.2, whose `set -u` takes an empty array for unset. The
+          # verdict from the summary line, so a check that stopped early fails the step.
+          command -v brew > /dev/null && [ -x "$(brew --prefix)/bin/bash" ] || brew install bash
+          "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac 2>&1 | tee "$RUNNER_TEMP/crash-check.txt"
+          grep -q '^check-native-crash: [0-9]* ok, 0 failed$' "$RUNNER_TEMP/crash-check.txt"
       # The crash window's renders (drawn from sample facts, no game content), for a look.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

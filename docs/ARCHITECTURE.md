@@ -4871,24 +4871,46 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   (frame pointers):`. The crash report's stack takes its place when it reaches the fault's frame;
   its managed frames are kept either way. Thread numbers are `pthread_threadid_np`'s, as
   createdump's and lldb's.
-- **The dump** is the runtime's createdump's, but run by the watcher, not by the runtime: the
-  handler asks for it through a pipe and waits (3 min at most, 15 with `--crash-dumps full`)
-  while the watcher runs `createdump PID --normal --crashreport --crashthread TID --signal SIG`
-  on it (`createdump` beside the game's `libcoreclr.dylib`; createdump suspends the game, reads
-  it through `task_for_pid` and resumes it). So a fault no handler of the runtime's sees gets
-  one too, and the hang dumps come the same way. It is a Mach-O core (`MH_CORE`), with the
-  runtime's data for SOS, named `crash-YYYYMMDD-hhmmss.dmp` beside `Player.log`, its report
-  `crash-YYYYMMDD-hhmmss.dmp.crashreport.json`; the two newest are kept. `--crash-dumps full`
-  is `--withheap`, `off` the crash report alone (`--crashreportonly`). A
+- **The dump.** The handler asks the watcher for one through a pipe and waits (3 min at most,
+  15 with `--crash-dumps full`). The watcher first runs the runtime's createdump on the stopped
+  game (`createdump PID --normal --crashreport --crashthread TID --signal SIG`, from beside the
+  game's `libcoreclr.dylib`): a Mach-O core (`MH_CORE`) with the runtime's data for SOS, and its
+  crash report, whose managed frames the record adds. createdump reads the game through
+  `task_for_pid`, which macOS grants a debugger only with Developer Tools access (an admin's
+  `DevToolsSecurity -enable` and the user in the `_developer` group, or a prompt): without it
+  createdump waits for an answer that never comes, and the watcher gives up on it once it has
+  not started reading the game after 10 s, for the rest of the session. Then the game writes its
+  own core (`crash_core_mac.c`; a process may always read itself), on its record thread with
+  the others suspended: every thread's registers (the crashed one's from the fault), each stack
+  from its stack pointer up (1 MB at most), 1 KB around each register value that points into
+  memory, dyld's record of the images and each image's header, and an `all image infos`
+  `LC_NOTE` (each image's path, UUID and load address), the way lldb finds the binaries on disk.
+  No runtime data: native frames only. About 6 MB at start-up, written in under 0.1 s. On the
+  macos-latest runner createdump waits on that access although `DevToolsSecurity -status` says
+  developer mode is on, so its dumps are these. Named
+  `crash-YYYYMMDD-hhmmss.dmp` beside `Player.log` (createdump's report beside it as
+  `crash-YYYYMMDD-hhmmss.dmp.crashreport.json`); the two newest are kept. `--crash-dumps full`:
+  createdump's `--withheap`, or all the game's writable memory in its own (250 MB at start-up);
+  `off`: createdump's crash report alone, when it may read the game. A
   `DOTNET_DbgEnableMiniDump` set by the user leaves the dump to the runtime, as on Linux.
-- **Reading one.** `lldb --core crash-….dmp` with the player's files (SOS: `dotnet-sos install`,
-  then `clrstack -all`), or `dotnet-dump analyze` on any system.
-- **Aborts.** libmalloc's checks (`malloc: *** error for object …: pointer being freed was not
-  allocated`), `assert` and the runtime's text before an `abort()` are kept from standard error,
-  which goes through the watcher as on Linux; the error line drops libmalloc's `NAME(PID,0x…)`
-  prefix.
+- **Reading one.** `lldb --core crash-….dmp` (the images load from their paths; `bt all`), with
+  SOS for a createdump core (`dotnet-sos install`, then `clrstack -all`), or `dotnet-dump
+  analyze` for those.
+- **Standard error.** The runtime's text before an `abort()` is kept from standard error, which
+  goes through the watcher as on Linux (libmalloc writes its reason to the system log instead).
 - **Fast fails.** A trap instruction (`__builtin_trap`, Swift's and the system libraries'
-  checks) is SIGTRAP, `trap (a fast fail)`, recorded and dumped as a fault.
+  checks) is SIGTRAP, `trap (a fast fail)`, recorded and dumped as a fault. The runtime takes
+  breakpoint exceptions through its Mach exception port (for a managed debugger) and restarts a
+  native one at the same instruction, so the game spun there forever; the watcher starts the
+  game with `PAL_MachExceptionMode=2`, which leaves breakpoints to the system (no managed
+  debugger then; a value the user set wins).
+- **Abort reasons.** For SIGABRT the record adds what the system libraries left for Apple's crash
+  reports (each image's `__DATA,__crash_info`), libmalloc's over `abort()`'s own:
+  `native crash: reason (libsystem_malloc.dylib): OniMoono(4119,0x…) malloc: *** error for
+  object 0x…: pointer being freed was not allocated`.
+- **Stack overflows.** The runtime's SIGSEGV and SIGBUS handlers (which call ours) are set to run
+  on a thread's alternate stack, as ours do, so an overflow on a native thread that has one is
+  recorded (`(x60)`) instead of ending with SIGILL.
 - **SIGKILL** is Force Quit, `kill -9`, or the system when memory ran out (macOS tells them
   apart nowhere a parent can read): `from outside`, no crash window, unless it came during a hang
   with a dump (below).
@@ -4896,7 +4918,8 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   Responding" in Force Quit) when its main thread has not taken its events for a few seconds.
   The game marks each pass of its main run loop in the shared page (a `CFRunLoopObserver` on the
   main run loop, added by `moono_crash_install`: one store a pass), and once a second the watcher
-  compares that with the clock. After 5 s without a pass it writes one normal dump,
+  compares that with the clock. After 5 s without a pass it writes one dump (as above: createdump's
+  `--normal`, else the game's own, which pauses it about 0.1 s),
   `hang-YYYYMMDD-hhmmss.dmp`, with Windows' rules: one an episode, 3 a session, an episode over
   after two ticks with passes, the game logging the line once it goes on, the record naming the
   episode when the game ends during it or up to 10 s after it, and the session's hang dumps in

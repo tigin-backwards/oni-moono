@@ -281,16 +281,20 @@ The Mac player's `OniMoono` is our own executable (ARCHITECTURE §2, "The macOS 
 "On macOS"), built with clang by `scripts/build-native-host-mac.sh` and checked on macos-latest by
 `.github/workflows/macos-native.yml`. What the audit above planned, and what was chosen:
 
-- **Signals, not Mach exception ports.** .NET 10's PAL on macOS still takes hardware exceptions
-  through Mach exception ports, but it also installs its signal handlers (SIGSEGV, SIGBUS,
-  SIGILL, SIGFPE, SIGABRT) and calls the previous one for a fault outside managed code, as on
-  Linux; ours go in before the runtime starts. A trap (SIGTRAP), which the PAL leaves alone on
-  macOS, reaches ours directly.
+- **Signals, not Mach exception ports.** .NET 10's PAL on macOS takes hardware exceptions through
+  Mach exception ports, but it also installs signal handlers (SIGSEGV, SIGBUS, SIGILL, SIGFPE,
+  SIGABRT) and calls the previous one for a fault outside managed code, as on Linux; ours go in
+  before the runtime starts (measured on the runner: faults on the main thread, a managed thread
+  and a native one all reach ours). Its breakpoint port restarts a native trap forever, so the
+  game runs with `PAL_MachExceptionMode=2`.
 - **No fork.** The game is the executable started again (`posix_spawn`) under the watcher, as
   CoreFoundation and Cocoa may not be used in a forked child that did not exec.
-- **The dump.** createdump (beside `libcoreclr.dylib`), run by the watcher while the crashing
-  thread waits in our handler: a Mach-O core with the runtime's data, which `lldb --core` and
-  `dotnet-dump` read, and the crash report. The same call makes the hang dumps.
+- **The dump.** createdump (beside `libcoreclr.dylib`), run by the watcher, needs `task_for_pid`:
+  on the runner it waited on that until killed, though `DevToolsSecurity -status` says developer
+  mode is on (the runner's user is not in `_developer`, so it is a prompt nobody answers), as it
+  would on most players' Macs. So
+  the game writes its own Mach-O core, with lldb's "all image infos" note: native frames, no
+  runtime data, about 6 MB. The same two ways make the hang dumps.
 - **Hangs.** A run loop observer on the main run loop; 5 s without a pass, as Windows' rule.
 - **The crash window** is Linux's SDL one, with the system's fonts in place of fontconfig's.
 
