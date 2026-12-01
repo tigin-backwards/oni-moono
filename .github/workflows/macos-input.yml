@@ -28,10 +28,10 @@ on:
 
 permissions: {}
 
-# A newer push's run takes over: the macOS runners are few.
+# One run at a time, and only the newest push waits for it: the macOS runners are few.
 concurrency:
   group: macos-input-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"

@@ -997,6 +997,14 @@ def colony(args):
         print(f'  colony: {run.aim()}')
         focus(run)
         diagnose(run, 'loaded')
+        # A dialog the load put up (its text printed), confirmed with a click.
+        dialog = [e for e in run.driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('onscreen')]
+        if dialog:
+            texts = [e.get('text') for e in run.driver.find(path='**/ConfirmDialog/**/*Text*') if e.get('onscreen') and e.get('text')]
+            print(f'  colony: a dialog on load: {texts[:4]}')
+            run.click('**/ConfirmDialog/**/OKButton')
+            run.driver.wait('**/ConfirmDialog', 'inactive')
+            run.check('a click confirms the dialog on load', True)
         pointer(run)
         paused = lambda: run.state('SpeedControlScreen.Instance.IsPaused')
         before = paused()
