@@ -243,13 +243,18 @@ class Player:
             if logfile:
                 command += ['-logFile', self.log]
         else:
+            # Ours headless and without the textures unless the run draws, as the original
+            # is in batch mode.
+            device = ['--renderer', 'metal'] if rendered else ['--headless']
             command = [
-                args.player, '--game', args.app, '--renderer', 'metal', '--native-override', 'steam_api=' + args.steam,
+                args.player, '--game', args.app, *device, '--native-override', 'steam_api=' + args.steam,
                 '--splash', 'none', '--log-paths', 'full', '--no-tweaks-menu', '--no-focus', *size,
             ]  # fmt: skip
             if logfile:
                 command += ['--log', self.log]
             env.update(ONI_HOST_NO_DIALOG='1', ONI_MOONO_CRASH_DIALOG='off', ONI_UPDATE_RELEASES_URL='none')
+            if not rendered:
+                env['ONI_NO_CONTENT'] = '1'
         env.update(extra_env or {})
         self.start = time.monotonic()
         with open(os.path.join(out, stage + '.stdout.txt'), 'w') as f:
@@ -354,7 +359,23 @@ def main_menu(driver):
     if driver.find(path='**/VideoScreen'):
         driver.request('setup.call', target='type:VideoScreen::Instance', method='Stop', args=[])
         driver.wait('**/VideoScreen', 'gone', 600)
+    dismiss_errors(driver)
     driver.wait('**/MainMenuButtons', 'stable', 6000)
+
+
+ERRORS_SEEN = []
+
+
+def dismiss_errors(driver):
+    """The game's error dialog (KCrashReporter's ReportErrorDialog over the menu), continued past
+    as its Continue button does, its stack trace's first lines kept in ERRORS_SEEN."""
+    for _ in range(5):
+        if not driver.find(path='**/ErrorCanvas/**'):
+            return
+        trace = value(driver, 'all:ReportErrorDialog::[0].m_stackTrace')
+        ERRORS_SEEN.append(tilde(trace)[:600] if isinstance(trace, str) else trace)
+        driver.request('setup.call', target='all:ReportErrorDialog::[0]', method='OnSelect_CONTINUE', args=[])
+        driver.frames(5)
 
 
 def value(driver, expr):
@@ -374,7 +395,10 @@ def run_player(args, kind, stage, body, timeout=None, **more):
         finally:
             driver.close()
     except (hs.StageFailure, Failure, OSError, ValueError, KeyError) as e:
-        return {'failed': f'{type(e).__name__}: {e}', 'memory': player.memory()}
+        failed = {'failed': f'{type(e).__name__}: {e}', 'memory': player.memory()}
+        if kind == 'original':
+            failed['log'] = log_digest(player.log, 40, errors_only=True)
+        return failed
     finally:
         code = player.stop()
         print(f'  {kind} {stage}: exit code {code} after {player.seconds():.0f} s, {json.dumps(player.memory())}', flush=True)
@@ -383,10 +407,10 @@ def run_player(args, kind, stage, body, timeout=None, **more):
 # ---------------------------------------------------------------- stages
 
 
-def stage_paths(args, report):
+def stage_paths(args, report, kinds=('original', 'ours')):
     """Which folder each player takes, by what exists before it starts."""
-    result = {}
-    for kind in ('original', 'ours'):
+    result = report.setdefault('paths', {})
+    for kind in kinds:
         result[kind] = runs = {}
         # 1. A fresh home: no driver (it would make the folder), so what the player made, and
         # where the original put its log without -logFile.
@@ -410,10 +434,10 @@ def stage_paths(args, report):
             got['folders_after'] = folders_present()
             runs[case] = got
             print(f'  {kind} paths {case}: persistentDataPath {got.get("UnityEngine.Application.persistentDataPath", got.get("failed"))}')
-    report['paths'] = result
     # The folder a fresh home gets, where the later stages put the profile.
-    made = result['original']['fresh']['made']
-    report['profile'] = 'legacy' if 'legacy' in made else 'new'
+    if 'original' in result:
+        made = result['original']['fresh']['made']
+        report['profile'] = 'legacy' if 'legacy' in made else 'new'
 
 
 def profile_root(report):
@@ -609,6 +633,8 @@ def stage_worldgen(args, report):
 
     def worldgen(driver, player):
         main_menu(driver)
+        driver.frames(60)
+        dismiss_errors(driver)
         new_game = driver.find(text='NEW GAME', under='**/MainMenuButtons')
         if not new_game:
             raise Failure('no NEW GAME button')
@@ -657,9 +683,9 @@ def fixed_clock(driver, kind):
         driver.request('setup.set', target='type:UnityEngine.Time', member='captureFramerate', value=60)
 
 
-def stage_captures(args, report):
-    result = {}
-    for kind in ('original', 'ours'):
+def stage_captures(args, report, kinds=('original', 'ours')):
+    result = report.setdefault('captures', {})
+    for kind in kinds:
         out = os.path.join(args.out, kind)
         env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668'} if kind == 'ours' else {}
         result[kind] = shots = {}
@@ -705,8 +731,7 @@ def stage_captures(args, report):
             shots[name] = run_player(args, kind, name, colony, extra_env=env, rendered=True)
         for name, got in shots.items():
             print(f'  {kind} {name}: {got.get("size") or got.get("failed")}')
-    report['captures'] = result
-    a, b = (result[k]['menu'].get('systeminfo', {}) for k in ('original', 'ours'))
+    a, b = (result.get(k, {}).get('menu', {}).get('systeminfo', {}) for k in ('original', 'ours'))
     if a and b:
         differs = {e: {'original': a.get(e), 'ours': b.get(e)} for e in a if a.get(e) != b.get(e)}
         report['systeminfo_metal'] = {'differs': differs, 'equal': len(a) - len(differs)}
@@ -715,12 +740,14 @@ def stage_captures(args, report):
             print(f'    {e}: original {json.dumps(d["original"])[:160]}, ours {json.dumps(d["ours"])[:160]}', flush=True)
 
 
-def log_digest(path, limit=120):
+def log_digest(path, limit=120, errors_only=False):
     """The lines of a player's log that tell how it started and failed: errors, exceptions, the
     graphics device, Steam and crashes (no game content), at most LIMIT."""
     if not os.path.exists(path):
         return ['(no log)']
-    wanted = re.compile(r'rror|xception|Metal|GfxDevice|Graphics|Renderer|Crash|Steam|Mono|Initiali|Abort|signal', re.I)
+    wanted = re.compile(
+        r'rror|xception|Crash|Abort|signal' if errors_only else r'rror|xception|Metal|GfxDevice|Graphics|Renderer|Crash|Steam|Mono|Initiali|Abort|signal', re.I
+    )
     lines = []
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
@@ -765,10 +792,14 @@ STAGES = {
     'probe-batch': lambda args, report: probe(args, report, 'batch'),
     'probe-rendered': lambda args, report: probe(args, report, 'rendered'),
     'paths': stage_paths,
+    'paths-original': lambda args, report: stage_paths(args, report, ('original',)),
+    'paths-ours': lambda args, report: stage_paths(args, report, ('ours',)),
     'prefs': stage_prefs,
     'systeminfo': stage_systeminfo,
     'worldgen': stage_worldgen,
     'captures': stage_captures,
+    'captures-ours': lambda args, report: stage_captures(args, report, ('ours',)),
+    'captures-original': lambda args, report: stage_captures(args, report, ('original',)),
 }
 
 
@@ -811,6 +842,11 @@ def main():
         try:
             STAGES[name](args, report)
         finally:
+            if ERRORS_SEEN:
+                report.setdefault('error_dialogs', {})[name] = list(ERRORS_SEEN)
+                for e in ERRORS_SEEN:
+                    print(f'  error dialog: {json.dumps(e)[:400]}', flush=True)
+                ERRORS_SEEN.clear()
             with open(report_path, 'w', encoding='utf-8') as f:
                 json.dump(report, f, indent=1, ensure_ascii=False)
     reset()

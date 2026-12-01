@@ -133,12 +133,34 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'facts' }}
-        name: Persistent-data folders of both players
+        name: Persistent-data folders of the original
         timeout-minutes: 40
         run: |
           python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
-            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage paths
+            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage paths-original
+      # After each stage: a stage that loses the runner takes the job's whole log with it, but
+      # not the artifacts uploaded before it.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: original-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/original/report.json
+            ${{ runner.temp }}/original/heartbeat.txt
+            ${{ runner.temp }}/original/original/*.png
+            ${{ runner.temp }}/original/ours/*.png
+            ${{ runner.temp }}/original/prefs/*.plist
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'facts' }}
+        name: Persistent-data folders of ours
+        timeout-minutes: 40
+        run: |
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
+            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage paths-ours
       # After each stage: a stage that loses the runner takes the job's whole log with it, but
       # not the artifacts uploaded before it.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
@@ -243,12 +265,34 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
-        name: Main menu and colonies captured by both players on Metal
+        name: Main menu and colonies captured by ours on Metal
         timeout-minutes: 40
         run: |
           python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
-            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage captures
+            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage captures-ours
+      # After each stage: a stage that loses the runner takes the job's whole log with it, but
+      # not the artifacts uploaded before it.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: original-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/original/report.json
+            ${{ runner.temp }}/original/heartbeat.txt
+            ${{ runner.temp }}/original/original/*.png
+            ${{ runner.temp }}/original/ours/*.png
+            ${{ runner.temp }}/original/prefs/*.plist
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}
+        name: Main menu and colonies captured by the original on Metal
+        timeout-minutes: 40
+        run: |
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
+            --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --stage captures-original
       # After each stage: a stage that loses the runner takes the job's whole log with it, but
       # not the artifacts uploaded before it.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
