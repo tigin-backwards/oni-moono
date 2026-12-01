@@ -809,6 +809,8 @@ namespace OniMoono.Desktop.Vulkan
             presenter.Frame = frame + 1;
             Presented();
             descriptorCache.Sweep(presented);
+            descriptorCache.TopUp();
+            frames.TopUpPools();
             BackgroundAtPresent();
             VkTimings.Present += System.Diagnostics.Stopwatch.GetTimestamp() - t;
         }

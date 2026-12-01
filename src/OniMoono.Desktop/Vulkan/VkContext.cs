@@ -422,6 +422,8 @@ namespace OniMoono.Desktop.Vulkan
             var memory = Physical.GetMemoryProperties();
             memoryTypeFlags = new VkMemoryPropertyFlags[memory.MemoryTypeCount];
             for (int i = 0; i < memoryTypeFlags.Length; i++) memoryTypeFlags[i] = memory.MemoryTypes[i].PropertyFlags;
+            deviceLocalHeaps = new bool[memory.MemoryHeapCount];
+            for (int i = 0; i < deviceLocalHeaps.Length; i++) deviceLocalHeaps[i] = (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0;
             var limits = stackalloc Brutal.ByteSize[Math.Max(1, (int)memory.MemoryHeapCount)];
             long heapLimit = (long)VkFault.Number("heap-limit") * 1_000_000;
             for (int i = 0; i < memory.MemoryHeapCount; i++)
@@ -448,6 +450,23 @@ namespace OniMoono.Desktop.Vulkan
         static string YesNo(bool b) => b ? "yes" : "no";
 
         VkMemoryPropertyFlags[] memoryTypeFlags = Array.Empty<VkMemoryPropertyFlags>();
+        bool[] deviceLocalHeaps = Array.Empty<bool>();
+
+        /// What DeviceLocalRoom keeps free: a spare descriptor pool is a few MB; this leaves the
+        /// rest of a frame's uploads their room too.
+        public const long RoomMargin = 128_000_000;
+
+        /// Whether every device-local heap is RoomMargin or more under its budget (VMA's figures:
+        /// the driver's with VK_EXT_memory_budget, else VMA's estimate). Device thread.
+        public bool DeviceLocalRoom()
+        {
+            if (Allocator == null) return false;
+            Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = stackalloc Brutal.VulkanApi.Vma.VmaBudget[deviceLocalHeaps.Length];
+            Allocator.GetHeapBudgets(budgets);
+            for (int i = 0; i < budgets.Length; i++)
+                if (deviceLocalHeaps[i] && (long)budgets[i].Usage.Value + RoomMargin > (long)budgets[i].Budget.Value) return false;
+            return true;
+        }
 
         /// A memory type's property flags (none for a type the device does not have).
         public VkMemoryPropertyFlags MemoryTypeFlags(uint type) => type < memoryTypeFlags.Length ? memoryTypeFlags[type] : 0;

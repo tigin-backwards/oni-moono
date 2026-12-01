@@ -3462,6 +3462,12 @@ Only the work posted for resources differs (`IResourceWork`).
   - **Frames in flight.** Two frames are in flight, each with its command pool, fence, stream,
     descriptor pools and the resources released while it was recorded (destroyed once its fence has
     signaled).
+  - **Descriptor pools ahead of need** (`PoolReserve`). AMD's Windows driver aborts inside
+    `vkCreateDescriptorPool` when video memory is out rather than returning an error
+    (oni-moono-crashes#5). The frames' and the descriptor cache's first pools are made with the
+    device, each with a spare; a pool that fills takes the spare, and spares are made again at a
+    present only while every device-local heap is 128 MB or more under its budget. VMA already
+    frees an empty block when its heap is over budget, so no release of empty blocks is added.
   - **Batches.** A frame is submitted in batches: at present, and when the main thread needs a
     result. `ReadPixels` is one: it then waits for the queue, a band of about a million pixels at a
     time.

@@ -116,6 +116,7 @@ namespace OniMoono.Desktop.Vulkan
 
         readonly VkContext vk;
         readonly Slot[] slots = new Slot[InFlight];
+        readonly PoolReserve<VkDescriptorPool> descriptorPools;
         int current;
         CommandBuffer main, uploads;
         bool mainOpen, uploadsOpen;
@@ -152,7 +153,11 @@ namespace OniMoono.Desktop.Vulkan
                 s.Pool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.TransientBit }, null);
                 s.Fence = vk.Device.CreateFence(new VkFenceCreateInfo(), null);
                 if (timestamps) s.Timestamps = vk.Device.CreateQueryPool(new VkQueryPoolCreateInfo { QueryType = VkQueryType.Timestamp, QueryCount = 2 }, null);
+                // Descriptor pools made with the device, with a spare in reserve (PoolReserve):
+                // amdvlk aborts in vkCreateDescriptorPool when video memory is out.
+                s.DescriptorPools.Add(MakeDescriptorPool());
             }
+            descriptorPools = new PoolReserve<VkDescriptorPool>(MakeDescriptorPool, vk.DeviceLocalRoom, 1);
             if (timestamps && GlGpuProfile.Enabled) Profile = new VkGpuProfile(vk, InFlight, timestampPeriodNs, 64);
         }
 
@@ -494,25 +499,32 @@ namespace OniMoono.Desktop.Vulkan
                 if (s.Uniforms[i].Used > 0) s.Uniforms[i].Buffer.Flush(vk, s.Uniforms[i].Used);
         }
 
+        /// A pool for a frame's sets: their size.
+        VkDescriptorPool MakeDescriptorPool()
+        {
+            Span<VkDescriptorPoolSize> sizes =
+            [
+                new VkDescriptorPoolSize { Type = VkDescriptorType.UniformBuffer, DescriptorCount = 4096 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 8192 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.SampledImage, DescriptorCount = 8192 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.Sampler, DescriptorCount = 8192 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = 256 },
+            ];
+            fixed (VkDescriptorPoolSize* p = sizes)
+                return vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo { MaxSets = 2048, PoolSizeCount = sizes.Length, PoolSizes = p }, null);
+        }
+
+        /// Spares of the frames' descriptor pools taken since, made again while video memory has
+        /// room (a frame's end; PoolReserve).
+        public void TopUpPools() => descriptorPools.TopUp();
+
         /// A descriptor set from the frame's pools (sets not pushed, or not kept).
         public VkDescriptorSet AllocateSet(VkDescriptorSetLayout layout)
         {
             var s = Current;
             while (true)
             {
-                if (s.DescriptorPoolIndex >= s.DescriptorPools.Count)
-                {
-                    Span<VkDescriptorPoolSize> sizes =
-                    [
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.UniformBuffer, DescriptorCount = 4096 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 8192 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.SampledImage, DescriptorCount = 8192 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.Sampler, DescriptorCount = 8192 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = 256 },
-                    ];
-                    fixed (VkDescriptorPoolSize* p = sizes)
-                        s.DescriptorPools.Add(vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo { MaxSets = 2048, PoolSizeCount = sizes.Length, PoolSizes = p }, null));
-                }
+                if (s.DescriptorPoolIndex >= s.DescriptorPools.Count) s.DescriptorPools.Add(descriptorPools.Take());
                 var pool = s.DescriptorPools[s.DescriptorPoolIndex];
                 VkDescriptorSet set = default;
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pool, DescriptorSetCount = 1, SetLayouts = &layout };
@@ -544,6 +556,8 @@ namespace OniMoono.Desktop.Vulkan
                 vk.Device.DestroyFence(s.Fence, null);
                 vk.Device.DestroyCommandPool(s.Pool, null);
             }
+            if (descriptorPools != null)
+                foreach (var pool in descriptorPools.Drain()) vk.Device.DestroyDescriptorPool(pool, null);
             Profile?.Dispose();
         }
     }

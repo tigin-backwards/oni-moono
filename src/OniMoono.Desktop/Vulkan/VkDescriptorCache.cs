@@ -248,6 +248,9 @@ namespace OniMoono.Desktop.Vulkan
             return made.Set;
         }
 
+        /// The pools' spares made again while video memory has room (a frame's end).
+        public void TopUp() => (sets as VkDescriptorPools)?.TopUp();
+
         /// Frees the sets unused for MaxAge frames (checked every MaxAge frames).
         public void Sweep(long frame)
         {
@@ -265,35 +268,55 @@ namespace OniMoono.Desktop.Vulkan
         }
     }
 
-    /// The descriptor cache's sets on the device: from pools kept for the device's life, a new
-    /// pool made only when no pool has room.
+    /// The descriptor cache's sets on the device: from pools kept for the device's life, the
+    /// first made with the device and one spare in reserve (PoolReserve); a pool is taken from
+    /// the reserve only when no pool has room.
     internal sealed unsafe class VkDescriptorPools : IDescriptorSets
     {
         readonly VkContext vk;
         readonly List<VkDescriptorPool> pools = new();
+        readonly PoolReserve<VkDescriptorPool> reserve;
 
-        public VkDescriptorPools(VkContext vk) => this.vk = vk;
+        public VkDescriptorPools(VkContext vk)
+        {
+            this.vk = vk;
+            pools.Add(MakePool());
+            try
+            {
+                reserve = new PoolReserve<VkDescriptorPool>(MakePool, vk.DeviceLocalRoom, 1);
+            }
+            catch
+            {
+                vk.Device.DestroyDescriptorPool(pools[0], null);
+                throw;
+            }
+        }
+
+        VkDescriptorPool MakePool()
+        {
+            Span<VkDescriptorPoolSize> sizes =
+            [
+                new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 16384 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.SampledImage, DescriptorCount = 16384 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.Sampler, DescriptorCount = 16384 },
+                new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = 4096 },
+            ];
+            fixed (VkDescriptorPoolSize* p = sizes)
+                return vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo
+                {
+                    Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit, MaxSets = 1024, PoolSizeCount = sizes.Length, PoolSizes = p,
+                }, null);
+        }
+
+        /// Spares taken since are made again while video memory has room (a frame's end).
+        public void TopUp() => reserve.TopUp();
 
         public (VkDescriptorPool Pool, VkDescriptorSet Set) Allocate(VkDescriptorSetLayout layout)
         {
             VkDescriptorSet set = default;
-            for (bool full = pools.Count == 0; ; full = true)
+            for (bool full = false; ; full = true)
             {
-                if (full)
-                {
-                    Span<VkDescriptorPoolSize> sizes =
-                    [
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 16384 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.SampledImage, DescriptorCount = 16384 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.Sampler, DescriptorCount = 16384 },
-                        new VkDescriptorPoolSize { Type = VkDescriptorType.StorageBuffer, DescriptorCount = 4096 },
-                    ];
-                    fixed (VkDescriptorPoolSize* p = sizes)
-                        pools.Add(vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo
-                        {
-                            Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit, MaxSets = 1024, PoolSizeCount = sizes.Length, PoolSizes = p,
-                        }, null));
-                }
+                if (full) pools.Add(reserve.Take());
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pools[^1], DescriptorSetCount = 1, SetLayouts = &layout };
                 var r = vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &info, &set);
                 if (r == VkResult.Success) break;
@@ -324,6 +347,7 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             foreach (var p in pools) vk.Device.DestroyDescriptorPool(p, null);
+            foreach (var p in reserve.Drain()) vk.Device.DestroyDescriptorPool(p, null);
             pools.Clear();
         }
     }
