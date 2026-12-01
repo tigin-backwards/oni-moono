@@ -19,6 +19,7 @@ namespace OniMoono.Host.Launch
         internal sealed class Machine
         {
             public bool Windows = OperatingSystem.IsWindows();
+            public bool Mac = OperatingSystem.IsMacOS();
             public string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             public Func<string, string?> Env = Environment.GetEnvironmentVariable;
             /// HKCU's value at a subkey and name (Windows); null when there is none.
@@ -82,6 +83,10 @@ namespace OniMoono.Host.Launch
         public static readonly string[] LinuxRoots =
             [".steam/steam", ".local/share/Steam", "snap/steam/common/.local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"];
 
+        /// The macOS place: Steam's own folder in the user's Application Support (to verify on a
+        /// Mac; GameLayout.DefaultMacSteamInstall names the game's folder in it).
+        public const string MacRoot = "Library/Application Support/Steam";
+
         /// Test runs: ONI_MOONO_STEAM_ROOTS (folders separated as PATH's are) in place of the
         /// machine's Steam installs. Its presence also keeps SteamClient from starting or
         /// opening anything of the real Steam's.
@@ -110,6 +115,8 @@ namespace OniMoono.Host.Launch
                 var x86 = machine.Env("ProgramFiles(x86)");
                 if (x86 != null) Add(Path.Combine(x86, "Steam"));
             }
+            else if (machine.Mac)
+                Add(Path.Combine(machine.Home, MacRoot));
             else
                 foreach (var relative in LinuxRoots) Add(Path.Combine(machine.Home, relative));
             return found;
@@ -170,12 +177,17 @@ namespace OniMoono.Host.Launch
                     var manifestPath = Path.Combine(steamapps, $"appmanifest_{AppId}.acf");
                     var manifest = File.Exists(manifestPath) ? AppManifest.Read(manifestPath) : null;
                     var dir = Path.Combine(steamapps, "common", manifest?.InstallDir is { Length: > 0 } named ? named : GameFolder);
-                    if (manifest == null && !Directory.Exists(Path.Combine(dir, GameFolder + "_Data"))) continue;
+                    if (manifest == null && !HasGame(dir)) continue;
                     if (!seen.Add(Resolved(dir))) continue;
                     installs.Add(new GameInstall(dir, library, root, manifest));
                 }
             return installs;
         }
+
+        /// The game's data in a folder: OxygenNotIncluded_Data (Linux, Windows), or the Mac's
+        /// OxygenNotIncluded.app.
+        static bool HasGame(string dir) =>
+            Directory.Exists(Path.Combine(dir, GameFolder + "_Data")) || Directory.Exists(Path.Combine(dir, GameFolder + ".app", "Contents", "Resources", "Data"));
 
         /// Every library of every Steam install, each once.
         public IReadOnlyList<string> AllLibraries()
@@ -190,8 +202,8 @@ namespace OniMoono.Host.Launch
 
         /// Steam's running client, as it records itself: on Windows HKCU's
         /// Software\Valve\Steam\ActiveProcess (pid, ActiveUser); on Linux the same keys in
-        /// registry.vdf beside the install's ~/.steam. Running: the process is alive; logged in:
-        /// ActiveUser is not 0.
+        /// registry.vdf beside the install's ~/.steam, on macOS in Steam's folder (to verify on a
+        /// Mac). Running: the process is alive; logged in: ActiveUser is not 0.
         public (bool Running, bool LoggedIn) ClientState(Func<int, bool> alive)
         {
             int pid = 0, user = 0;
@@ -226,6 +238,12 @@ namespace OniMoono.Host.Launch
             if (IsTest)
             {
                 foreach (var root in Roots()) yield return Path.Combine(root.Dir, "registry.vdf");
+                yield break;
+            }
+            if (machine.Mac)
+            {
+                var mac = Path.Combine(machine.Home, MacRoot, "registry.vdf");
+                if (File.Exists(mac)) yield return mac;
                 yield break;
             }
             foreach (var home in new[] { machine.Home, Path.Combine(machine.Home, "snap/steam/common"), Path.Combine(machine.Home, ".var/app/com.valvesoftware.Steam") })

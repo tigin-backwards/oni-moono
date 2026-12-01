@@ -40,7 +40,8 @@ namespace OniMoono.Host
         {
             var forced = Environment.GetEnvironmentVariable("ONI_CRASH_DUMPS");
             if (forced is "on" or "off" or "full") dumps = forced;
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return "native crashes: recorded on Windows and Linux only";
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+                return "native crashes: recorded on Windows and Linux only (macOS runs on the .NET SDK's apphost, without a crash watcher)";
             var exe = NativeLibrary.GetMainProgramHandle();
             if (!NativeLibrary.TryGetExport(exe, "moono_crash_install", out var installAt)
                 || !NativeLibrary.TryGetExport(exe, "moono_crash_exiting", out var exitingAt)

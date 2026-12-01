@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using OniMoono.Engine.Platform;
 using OniMoono.Host.Launch;
 using Xunit;
 
@@ -21,9 +22,10 @@ namespace OniMoono.Tests
         public LaunchTests() => Directory.CreateDirectory(dir);
         public void Dispose() { try { Directory.Delete(dir, true); } catch (IOException) { } }
 
-        SteamLibrary.Machine Machine(bool windows = false) => new()
+        SteamLibrary.Machine Machine(bool windows = false, bool mac = false) => new()
         {
             Windows = windows,
+            Mac = mac,
             Home = Path.Combine(dir, "home"),
             Env = name => env.TryGetValue(name, out var v) ? v : null,
             Registry = (_, _) => null,
@@ -338,6 +340,52 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void MacFindsSteamInApplicationSupport()
+        {
+            var home = Path.Combine(dir, "home");
+            var root = Path.Combine(home, "Library", "Application Support", "Steam");
+            Directory.CreateDirectory(Path.Combine(root, "steamapps"));
+            File.WriteAllText(Path.Combine(root, "steamapps", "libraryfolders.vdf"), "\"libraryfolders\" { }");
+            // The Mac's game folder holds the bundle, no OxygenNotIncluded_Data; no appmanifest.
+            var game = Path.Combine(root, "steamapps", "common", "OxygenNotIncluded");
+            Directory.CreateDirectory(Path.Combine(game, "OxygenNotIncluded.app", "Contents", "Resources", "Data"));
+            // Linux's places are not looked in on a Mac.
+            Game(Path.Combine(home, ".local", "share", "Steam"), 4);
+            var library = new SteamLibrary(Machine(mac: true));
+            var installs = library.GameInstalls();
+            Assert.Single(installs);
+            Assert.Equal(game, installs[0].Dir);
+            Assert.Equal(GameLayout.DefaultMacSteamInstall(home), installs[0].Dir);
+            // The client's state in registry.vdf in Steam's folder.
+            Running(root);
+            Assert.Equal((true, true), library.ClientState(pid => pid == Environment.ProcessId));
+            Assert.Equal(Path.Combine(home, "Library", "Application Support", "oni-moono", "launch.json"), StandaloneLaunch.MemoryPath(null, Machine(mac: true)));
+        }
+
+        [Fact]
+        public void MacDialogsGoThroughOsascript()
+        {
+            var ran = new List<string>();
+            var dialog = Dialog(new() { ["osascript"] = (0, "") }, ran);
+            dialog.Mac = true;
+            env.Remove("DISPLAY");
+            Assert.Equal("osascript", dialog.Tell("a \"b\" & c", error: true, test: false));
+            // The message is an argument of the script, not part of its text.
+            Assert.Equal(["osascript -e on run argv -e display dialog (item 1 of argv) with title \"Moono\" buttons {\"OK\"} default button 1 with icon stop -e end run a \"b\" & c"], ran);
+            ran.Clear();
+            var chooser = Dialog(new() { ["osascript"] = (0, "1\n") }, ran);
+            chooser.Mac = true;
+            Assert.Equal((true, 1), chooser.Choose("Which?", ["/a", "/b"], test: false));
+            Assert.EndsWith("-e end run Which? /a /b", ran[0]);
+            // Canceled: nothing back.
+            var canceled = Dialog(new() { ["osascript"] = (0, "\n") }, ran);
+            canceled.Mac = true;
+            Assert.Equal((true, (int?)null), canceled.Choose("Which?", ["/a", "/b"], test: false));
+            // Quiet in test runs.
+            Assert.Null(dialog.Tell("x", error: true, test: true));
+        }
+
+        [Fact]
         public void OptionsTellAStandaloneStart()
         {
             Assert.False(OniMoono.Host.Options.Parse([])!.GameDirGiven);
@@ -362,6 +410,7 @@ namespace OniMoono.Tests
                 },
                 ErrorIsTerminal = errorTerminal,
                 InputIsTerminal = inputTerminal,
+                Mac = false,
             };
         }
 

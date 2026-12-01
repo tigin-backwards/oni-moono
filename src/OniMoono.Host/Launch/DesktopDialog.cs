@@ -8,9 +8,10 @@ namespace OniMoono.Host.Launch
 {
     /// The Linux desktop's dialogs for a start without a terminal (the launcher, a file manager):
     /// what StandaloneLaunch tells the player and the install chooser, through the first of
-    /// zenity, kdialog and notify-send that runs (docs/INSTALL-MODES.md). None in test runs
+    /// zenity, kdialog and notify-send that runs (docs/INSTALL-MODES.md); on macOS AppleScript's
+    /// `display dialog` and `choose from list` through osascript. None in test runs
     /// (StandaloneLaunch's `test`, or ONI_HOST_NO_DIALOG=1 as the Windows host reads it), nor
-    /// without a display. Tests replace Env, Run and the terminal flags.
+    /// without a display. Tests replace Env, Run, Mac and the terminal flags.
     internal sealed class DesktopDialog
     {
         public const string NoDialogVariable = "ONI_HOST_NO_DIALOG";
@@ -22,19 +23,38 @@ namespace OniMoono.Host.Launch
         public Func<string, IReadOnlyList<string>, (int Exit, string Output)?> Run = RunProcess;
         public bool ErrorIsTerminal = !Console.IsErrorRedirected;
         public bool InputIsTerminal = !Console.IsInputRedirected;
+        public bool Mac = OperatingSystem.IsMacOS();
 
         /// No dialog at all: a test run, or ONI_HOST_NO_DIALOG=1.
         public static bool Quiet(Func<string, string?> env, bool test) => test || env(NoDialogVariable) == "1";
 
-        /// Dialogs can be shown: not quiet, and a display (X11 or Wayland) to show them on.
+        /// Dialogs can be shown: not quiet, and a display (X11 or Wayland; a Mac's always) to show
+        /// them on.
         public bool Available(bool test) =>
-            !Quiet(Env, test) && (Env("DISPLAY") is { Length: > 0 } || Env("WAYLAND_DISPLAY") is { Length: > 0 });
+            !Quiet(Env, test) && (Mac || Env("DISPLAY") is { Length: > 0 } || Env("WAYLAND_DISPLAY") is { Length: > 0 });
+
+        /// osascript's arguments for a script of these lines run on ARGS (its `argv`, so the
+        /// texts need no AppleScript quoting).
+        static List<string> AppleScript(string[] lines, IEnumerable<string> args)
+        {
+            var list = new List<string> { "-e", "on run argv" };
+            foreach (var line in lines) { list.Add("-e"); list.Add(line); }
+            list.Add("-e");
+            list.Add("end run");
+            list.AddRange(args);
+            return list;
+        }
 
         /// A message as a dialog when stderr, where it is written anyway, is not a terminal the
         /// player sees: the tool that showed it, or null (none ran, or none was wanted).
         public string? Tell(string message, bool error, bool test)
         {
             if (ErrorIsTerminal || !Available(test)) return null;
+            if (Mac)
+            {
+                var script = AppleScript([$"display dialog (item 1 of argv) with title \"{Title}\" buttons {{\"OK\"}} default button 1 with icon {(error ? "stop" : "note")}"], [message]);
+                return Shown(Run("osascript", script), "osascript") ? "osascript" : null;
+            }
             var markup = Escape(message);
             (string Tool, string[] Args)[] tools =
             [
@@ -54,6 +74,23 @@ namespace OniMoono.Host.Launch
         public (bool Asked, int? Index) Choose(string text, IReadOnlyList<string> items, bool test)
         {
             if (InputIsTerminal || !Available(test)) return (false, null);
+            if (Mac)
+            {
+                // The chosen line's number, or nothing when canceled.
+                var script = AppleScript([
+                    "set choices to rest of argv",
+                    $"set chosen to choose from list choices with title \"{Title}\" with prompt (item 1 of argv)",
+                    "if chosen is false then return \"\"",
+                    "repeat with i from 1 to count of choices",
+                    "if item i of choices is item 1 of chosen then return i - 1",
+                    "end repeat",
+                ], [text, .. items]);
+                var chosen = Run("osascript", script);
+                if (!Shown(chosen, "osascript")) return (false, null);
+                var (exit, output) = chosen!.Value;
+                if (exit != 0) return (true, null);
+                return (true, int.TryParse(output.Trim(), out var m) && m >= 0 && m < items.Count ? m : null);
+            }
             var zenity = new List<string> { "--list", "--title=" + Title, "--text=" + Escape(text), "--column=#", "--column=Install",
                 "--hide-column=1", "--print-column=1", "--width=640", "--height=320" };
             for (int i = 0; i < items.Count; i++) { zenity.Add(i.ToString()); zenity.Add(items[i]); }

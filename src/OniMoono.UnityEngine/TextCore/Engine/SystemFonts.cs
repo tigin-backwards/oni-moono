@@ -6,8 +6,8 @@ using UnityEngine.TextCore.LowLevel;
 namespace OniMoono.Engine.Text
 {
     /// The operating system's installed fonts: font files under the system font directories on Linux,
-    /// the system and per-user font folders on Windows (what Unity's players scan), and their
-    /// faces' family and style names.
+    /// the system and per-user font folders on Windows and macOS (what Unity's players scan), and
+    /// their faces' family and style names.
     internal static class SystemFonts
     {
         static string[] paths;
@@ -20,6 +20,16 @@ namespace OniMoono.Engine.Text
             {
                 yield return Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
                 yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+                yield break;
+            }
+            if (OperatingSystem.IsMacOS())
+            {
+                // The Mac's font folders (Font.GetPathsToOSFonts in Unity's Mac player is
+                // unmeasured): the user's, the local machine's, the system's and its
+                // Supplemental subfolder (under the system's, which the walk descends into).
+                yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Fonts");
+                yield return "/Library/Fonts";
+                yield return "/System/Library/Fonts";
                 yield break;
             }
             // Not ~/.local/share/fonts: measured on Linux (2026-10-24), the original's

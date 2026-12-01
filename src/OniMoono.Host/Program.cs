@@ -23,7 +23,7 @@ namespace OniMoono.Host
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.
             var language = Launch.PlayerLanguage.Choose(Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS()),
                 System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launch.StartText.Use(language.Strings);
             Launch.LaunchStep.Log.Add($"start messages: {(language.Code.Length > 0 ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
@@ -363,6 +363,20 @@ namespace OniMoono.Host
                 {
                     folder.Delete(recursive: true);
                 }
+            });
+            Check("MonoMod's own span over a struct of pointers (MonoModSpanPointers)", () =>
+            {
+                // What MonoMod's macOS system does to find CoreCLR's JIT makes a ReadOnlySpan of
+                // its own over dyld's image infos (two pointers each) from a pointer; the span's
+                // constructor asks this test first (the span itself, a ref struct, cannot be
+                // made through reflection).
+                var harmony = typeof(HarmonyLib.Harmony).Assembly;
+                var info = harmony.GetType("MonoMod.Core.Interop.OSX+dyld_image_info", true)!;
+                var test = harmony.GetType("System.SpanHelpers", true)!.GetMethod("IsReferenceOrContainsReferences", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+                bool references = (bool)test.MakeGenericMethod(info).Invoke(null, null)!;
+                bool strings = (bool)test.MakeGenericMethod(typeof(KeyValuePair<string, int>)).Invoke(null, null)!;
+                if (references) throw new InvalidOperationException("dyld_image_info counted as holding references: its span would be refused");
+                return strings ? "dyld_image_info holds no references; a struct with a string still does" : throw new InvalidOperationException("a struct with a string counted as holding none");
             });
             Check("System.Configuration's settings classes (mods' generated Properties.Settings)", () =>
                 (Type.GetType("System.Configuration.ApplicationSettingsBase, System", throwOnError: true)!).Assembly.GetName().Name!);
@@ -3319,18 +3333,21 @@ namespace OniMoono.Host
         }
 
         /// Unity's macOS player (OniMoono.Engine.Platform.MacUserFolders): dataPath the bundle's
-        /// Contents, persistent data and caches under ~/Library by the bundle identifier, the log
-        /// in ~/Library/Logs.
+        /// Contents, persistent data, caches and the log under ~/Library, PlayerPrefs in the
+        /// bundle identifier's user defaults; with a run home, all of it under the run home, the
+        /// PlayerPrefs in a property list file there (the user defaults are the real user's).
         static void ConfigureMac(OniMoono.Engine.Platform.GameLayout layout, string? runHome)
         {
             EngineConfig.DataPath = layout.DataPath;
             EngineConfig.StreamingAssetsPath = layout.StreamingAssetsPath;
             var home = runHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var folders = OniMoono.Engine.Platform.MacUserFolders.For(home, layout.BundleIdentifier ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}",
-                EngineConfig.CompanyName, EngineConfig.ProductName);
+            var bundle = layout.BundleIdentifier ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}";
+            var folders = OniMoono.Engine.Platform.MacUserFolders.For(home, bundle, EngineConfig.CompanyName, EngineConfig.ProductName);
             EngineConfig.PersistentDataPath = folders.PersistentDataPath;
             EngineConfig.TemporaryCachePath = folders.TemporaryCachePath;
             EngineConfig.ConsoleLogPath = folders.ConsoleLogPath;
+            if (runHome != null) EngineConfig.PlayerPrefsPlist = OniMoono.Engine.Platform.MacUserFolders.PreferencesFile(runHome, bundle);
+            else EngineConfig.PlayerPrefsDomain = bundle;
         }
 
         static void ConfigureLinux(string dataDir, string? runHome)

@@ -232,18 +232,29 @@ namespace OniMoono.Engine.Platform
     /// temporaryCachePath and the player log), under a home folder (or a test run's).
     internal readonly record struct MacUserFolders(string PersistentDataPath, string TemporaryCachePath, string ConsoleLogPath)
     {
-        /// `bundleIdentifier`: the game bundle's CFBundleIdentifier ("unity.Klei.Oxygen Not
-        /// Included"). Unity's Mac player keeps persistent data in
-        /// ~/Library/Application Support/<bundle identifier>, its caches in ~/Library/Caches/<bundle
-        /// identifier> and its log in ~/Library/Logs/<company>/<product>/Player.log
-        /// (docs/research/macos-feasibility.md §5.2; to verify on a Mac).
-        public static MacUserFolders For(string home, string bundleIdentifier, string company, string product)
+        /// Unity's Mac player keeps persistent data in ~/Library/Application Support/<company>/<product>;
+        /// older players used ~/Library/Application Support/unity.<company>.<product>, and Unity's
+        /// documentation says a player "finds and uses the oldest folder with the required data"
+        /// (Application.persistentDataPath, macOS). Players' reports give `unity.Klei.Oxygen Not
+        /// Included` as the game's Mac save folder, so a home that has that folder keeps it, and
+        /// a new one gets `Klei/Oxygen Not Included` (to verify on a Mac).
+        /// Caches go to ~/Library/Caches/<bundle identifier> ("unity.Klei.Oxygen Not Included"),
+        /// the log to ~/Library/Logs/<company>/<product>/Player.log. `exists`: a folder test
+        /// (tests).
+        public static MacUserFolders For(string home, string bundleIdentifier, string company, string product, Func<string, bool> exists = null)
         {
+            exists ??= Directory.Exists;
             var library = Path.Combine(home, "Library");
+            var support = Path.Combine(library, "Application Support");
+            var legacy = Path.Combine(support, $"unity.{company}.{product}");
             return new MacUserFolders(
-                Path.Combine(library, "Application Support", bundleIdentifier),
+                exists(legacy) ? legacy : Path.Combine(support, company, product),
                 Path.Combine(library, "Caches", bundleIdentifier),
                 Path.Combine(library, "Logs", company, product, "Player.log"));
         }
+
+        /// Unity's Mac PlayerPrefs: the user defaults of the bundle identifier, the property list
+        /// ~/Library/Preferences/<bundle identifier>.plist.
+        public static string PreferencesFile(string home, string bundleIdentifier) => Path.Combine(home, "Library", "Preferences", bundleIdentifier + ".plist");
     }
 }

@@ -87,6 +87,8 @@ namespace OniMoono.Host.Launch
                 if (string.IsNullOrEmpty(exe) && root != null) exe = Path.Combine(root.Dir, "steam.exe");
                 return exe != null && Run(exe, ["-silent"]);
             }
+            // macOS: Launch Services starts the Steam app, in the background.
+            if (machine.Mac) return Run("open", ["-g", "-a", "Steam", "--args", "-silent"]);
             return root?.Sandbox switch
             {
                 SteamLibrary.Sandbox.Flatpak => Run("flatpak", ["run", "com.valvesoftware.Steam", "-silent"]),
@@ -133,6 +135,7 @@ namespace OniMoono.Host.Launch
                     return false;
                 }
             }
+            if (machine.Mac) return Run("open", [url]);
             return root?.Sandbox switch
             {
                 SteamLibrary.Sandbox.Flatpak => Run("flatpak", ["run", "com.valvesoftware.Steam", url]),

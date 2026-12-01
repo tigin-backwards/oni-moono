@@ -101,14 +101,16 @@ namespace OniMoono.Engine
             return all;
         }
 
-        /// The kernel's ID of this thread (/proc/self/task/<tid>, or Windows' thread ID); 0 if
-        /// unknown.
+        /// The kernel's ID of this thread (/proc/self/task/<tid>, Windows' or the Mac's thread
+        /// ID); 0 if unknown.
         static int OsThreadId()
         {
             try
             {
                 if (OperatingSystem.IsWindows()) return (int)GetCurrentThreadId();
                 if (OperatingSystem.IsLinux()) return GetTid();
+                // macOS: the system-wide thread ID (what Activity Monitor and sample(1) show).
+                if (OperatingSystem.IsMacOS()) return pthread_threadid_np(IntPtr.Zero, out ulong id) == 0 ? (int)id : 0;
             }
             catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException) { }
             return 0;
@@ -116,6 +118,9 @@ namespace OniMoono.Engine
 
         [DllImport("libc", EntryPoint = "gettid")]
         static extern int GetTid();
+
+        [DllImport("libc")]
+        static extern int pthread_threadid_np(IntPtr thread, out ulong id);
 
         [DllImport("kernel32")]
         static extern uint GetCurrentThreadId();

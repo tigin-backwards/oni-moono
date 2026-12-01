@@ -59,11 +59,13 @@ namespace OniMoono.Host.Launch
         }
 
         /// Where Memory is kept: oni-moono/launch.json in the local application data folder
-        /// (Windows), XDG_DATA_HOME or ~/.local/share (Linux); under the run home in test runs.
+        /// (Windows), ~/Library/Application Support (macOS), XDG_DATA_HOME or ~/.local/share
+        /// (Linux); under the run home in test runs.
         public static string MemoryPath(string? runHome, SteamLibrary.Machine machine)
         {
             if (runHome != null) return Path.Combine(runHome, "oni-moono", "launch.json");
             if (machine.Windows) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "oni-moono", "launch.json");
+            if (machine.Mac) return Path.Combine(machine.Home, "Library", "Application Support", "oni-moono", "launch.json");
             var data = machine.Env("XDG_DATA_HOME") is { Length: > 0 } xdg ? xdg : Path.Combine(machine.Home, ".local", "share");
             return Path.Combine(data, "oni-moono", "launch.json");
         }
@@ -178,7 +180,7 @@ namespace OniMoono.Host.Launch
                 }
                 return null;
             }
-            dialog ??= new DesktopDialog { Env = machine.Env };
+            dialog ??= new DesktopDialog { Env = machine.Env, Mac = machine.Mac };
             if (dialog.InputIsTerminal)
             {
                 Console.Error.WriteLine($"Moono found {installs.Count} installs of Oxygen Not Included:");

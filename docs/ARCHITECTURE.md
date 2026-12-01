@@ -1889,6 +1889,18 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   the first later one within the LOD that has. Ours drew nothing for these effects (no forward
   pass). No other shader in the game's data or the downloaded Workshop bundles has a first
   subshader without a forward pass.
+- **D69 MonoMod's own spans over pointers.** The game's 0Harmony is MonoMod's .NET Framework
+  build, with its own `Span<T>` and `ReadOnlySpan<T>` (MonoMod.Backports, System.Memory's
+  portable code). Their pointer constructor refuses a T that contains references, and the test
+  (`SpanHelpers.IsReferenceOrContainsReferencesCore`) counts a pointer-typed field as one (a
+  pointer type is neither primitive nor a value type); CoreCLR's
+  `RuntimeHelpers.IsReferenceOrContainsReferences` does not. On macOS arm64 MonoMod hooks
+  CoreCLR's JIT natively and finds it by walking dyld's image list through such a span of
+  `OSX.dyld_image_info` (two pointers), so the host's first Harmony patch threw "Type
+  MonoMod.Core.Interop.OSX+dyld_image_info with managed pointers cannot be used in a Span" (the
+  first macOS headless run). **Resolved in** `MonoModSpanPointers`, in `MonoConversions`' pass
+  over the game's 0Harmony and mods' copies of MonoMod: the test answers false for a pointer
+  type first. Linux and Windows never make such a span in MonoMod; `--check-types` makes one.
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.
@@ -4106,6 +4118,19 @@ formatting (D2).
   known folder), `temporaryCachePath` under `%TEMP%`, all paths with forward slashes as Unity
   reports them. The game itself keeps saves, mods and its settings under
   `Documents\Klei\OxygenNotIncluded` (`Environment.GetFolderPath`).
+- **macOS** (M10; the game's `.app` bundle, Apple Silicon, on the .NET SDK's apphost):
+  `platform` = `OSXPlayer`, `SystemInfo.operatingSystemFamily` = `MacOSX`; `dataPath` = the
+  bundle's `Contents`, the data in `Contents/Resources/Data`; `persistentDataPath` =
+  `~/Library/Application Support/<company>/<product>`, or `unity.<company>.<product>` there when
+  that older folder exists (Unity's rule: the oldest folder with data wins; players' reports
+  put the game's Mac saves there). The game's saves, mods and settings are in
+  `persistentDataPath` itself (`Util.RootFolder`, as on Linux). Caches go to
+  `~/Library/Caches/<bundle identifier>`, the player log to
+  `~/Library/Logs/<company>/<product>/Player.log` (`MacUserFolders`). `SystemInfo` reads
+  sysctl: `processorType` `machdep.cpu.brand_string`, `deviceModel` `hw.model`,
+  `systemMemorySize` `hw.memsize`; `operatingSystem` = `Mac OS X 15.7.2`. System fonts come
+  from `~/Library/Fonts`, `/Library/Fonts` and `/System/Library/Fonts`. All of it to verify
+  against the original on a Mac; CI runs it headless on macos-latest (§9).
 - **PlayerPrefs** live where Unity's player keeps them, so ours and the original read and write
   the same values (`PlayerPrefsStores`, measured in the original with a probe mod):
   - Windows: the registry key `HKCU\Software\<company>\<product>`. Each value is named
@@ -4114,8 +4139,13 @@ formatting (D2).
     it an invalid DWORD); strings a REG_BINARY of their UTF-8 bytes and a NUL. A save writes
     only the values that changed. Values of other names are left alone.
   - Linux: the XML file `<persistentDataPath>/prefs` (`<pref name="…" type="int|float|string">`,
-    strings as base64 UTF-8, floats with six significant digits). macOS, groundwork only, uses
-    the same file, not Unity's plist.
+    strings as base64 UTF-8, floats with six significant digits).
+  - macOS: the user defaults of the bundle identifier (`~/Library/Preferences/unity.Klei.Oxygen
+    Not Included.plist`), read and written through CFPreferences (`CFPreferencesStore`; the
+    defaults daemon caches the file, so it is never written directly): ints as integers, floats
+    as reals, strings as strings (data and booleans are read too). A save writes only what
+    changed. A test run (`--run-home`) keeps them in an XML property list under its run home
+    (`PlistPrefsStore`), never in the user's defaults.
   - Changes are written by `Save` and at quit. A key set with another type replaces the old
     value. Reading one as another type gives the default. The original reads a string's first
     bytes as `GetInt` (`"now"` gave 7827310); ours does not.
@@ -4131,8 +4161,10 @@ formatting (D2).
   - Linux: the first `lib<name>.so` anywhere under `Plugins/` in ordinal path order, as Unity's
     Linux player loads and binds them. So a folder Steam left of another branch's build hides
     nothing (#49).
-  - The macOS bundle: the executable of `Contents/PlugIns/<name>.bundle`. macOS is groundwork
-    only (`docs/research/metal-backend-design.md`).
+  - The macOS bundle: the executable of `Contents/PlugIns/<name>.bundle` (its Info.plist's
+    `CFBundleExecutable`), then `Contents/PlugIns/lib<name>.dylib` and `<name>.dylib` (cimgui).
+    Every plugin of the U60 Mac build is universal, so the arm64 process loads Klei's own
+    (`docs/research/macos-metal.md`).
 - **Steamworks.NET** is built per runtime identifier (library name and callback packing
   differ). FreeType comes from BRUTAL's package on both.
 - **Company/product/version** come from `globalgamemanagers` PlayerSettings.
@@ -4360,11 +4392,12 @@ Test runs (not the product):
 
 - `--run-home DIR` keeps a run's per-user data under DIR (Unity's paths, and on Windows the
   Documents and local application data folders the game asks .NET for). On Windows its
-  PlayerPrefs go to a registry key of DIR's own (§6).
+  PlayerPrefs go to a registry key of DIR's own, on macOS to a property list file under DIR
+  (§6).
 - `--audio-wav DIR` sends the game's audio to `DIR/fmodoutput.wav` (FMOD's WAV writer) instead
   of the sound device.
-- The offline Steam double (`tools/SteamStub`, an ELF library or a PE DLL written directly)
-  stands in for the Steam client.
+- The offline Steam double (`tools/SteamStub`: an ELF library, a PE DLL written directly, or
+  on a Mac an arm64 dylib assembled with clang) stands in for the Steam client.
 
 `scripts/run-windows.sh` uses all three.
 
@@ -5228,13 +5261,15 @@ suppressions only), central package versions in `Directory.Packages.props`.
 3. **Unit tests** for math, serialization rules, cloning, lifecycle ordering, coroutine
    semantics, layout of uGUI (via the shipped DLL), shader variant selection.
 4. **Headless boot runs** asserting the scene/bootstrap sequence reaches defined checkpoints
-   with zero logged exceptions.
+   with zero logged exceptions. On macOS (no e2e harness there) `scripts/headless-smoke.py`
+   does it in the macOS workflow: the menus to a new colony through worldgen (E2eDriver's
+   synthetic input), then a fixture's load (the game's `devQuitAfterLoadingSave`).
 5. **Visual checks:** `--capture` screenshots at checkpoints, reviewed against reference
    screenshots of the real game.
 6. **Gameplay soak:** new colony → N cycles → save → reload → continue, no exceptions.
 7. **Offline Steam test double** (`tools/SteamStub`, `scripts/run-offline.sh`). The game
    requires a logged-in Steam client (`SteamAPI_Init`). On machines without one, test runs
-   load a generated stand-in for `libsteam_api.so` through the host's dev-only
+   load a generated stand-in for `libsteam_api.so` (`libsteam_api.dylib` on macOS) through the host's dev-only
    `--native-override steam_api=PATH`. Every entry point Steamworks.NET binds exists and
    returns zero, except a small table describing a logged-in owner of the base game (no DLC,
    no Workshop items, English). No callback is ever delivered. It is test infrastructure,

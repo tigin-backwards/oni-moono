@@ -125,10 +125,12 @@ namespace OniMoono.Host.Launch
 
         /// The game's settings folder, where kplayerprefs.yaml and mods/ are (Util.RootFolder):
         /// Documents\Klei\OxygenNotIncluded on Windows, Unity's persistent data folder on Linux
-        /// ($XDG_CONFIG_HOME/unity3d/Klei/Oxygen Not Included); under the run home in test runs,
-        /// as RunHome and Paths place them.
-        public static string SettingsFolder(string? runHome, bool windows, Func<string, string?> env, string home, string documents)
+        /// ($XDG_CONFIG_HOME/unity3d/Klei/Oxygen Not Included) and macOS (MacUserFolders); under
+        /// the run home in test runs, as RunHome and Paths place them.
+        public static string SettingsFolder(string? runHome, bool windows, Func<string, string?> env, string home, string documents, bool mac = false)
         {
+            if (mac)
+                return OniMoono.Engine.Platform.MacUserFolders.For(runHome ?? home, "unity.Klei.Oxygen Not Included", "Klei", "Oxygen Not Included").PersistentDataPath;
             if (windows) return Path.Combine(runHome != null ? Path.Combine(runHome, "Documents") : documents, "Klei", "OxygenNotIncluded");
             var config = runHome != null ? Path.Combine(runHome, "config") : env("XDG_CONFIG_HOME");
             if (string.IsNullOrEmpty(config)) config = Path.Combine(home, ".config");

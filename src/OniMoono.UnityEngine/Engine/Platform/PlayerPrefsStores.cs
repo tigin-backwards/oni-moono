@@ -17,7 +17,9 @@ namespace OniMoono.Engine.Platform
     internal readonly record struct PrefsEntry(PrefsKind Kind, object Value, string Raw = null);
 
     /// Where PlayerPrefs live (UnityEngine.PlayerPrefs), chosen by the host: EngineConfig's
-    /// PlayerPrefsRegistryKey on Windows, else the `prefs` file in the persistent data folder.
+    /// PlayerPrefsRegistryKey on Windows, its PlayerPrefsDomain (the user defaults) or
+    /// PlayerPrefsPlist (a test run's) on macOS, else the `prefs` file in the persistent data
+    /// folder.
     internal abstract class PrefsStore
     {
         public abstract void Load(Dictionary<string, PrefsEntry> entries, List<string> order);
@@ -28,6 +30,8 @@ namespace OniMoono.Engine.Platform
         public static PrefsStore ForConfig()
         {
             if (EngineConfig.PlayerPrefsRegistryKey is { } key && OperatingSystem.IsWindows()) return new RegistryPrefsStore(key);
+            if (EngineConfig.PlayerPrefsDomain is { } domain && OperatingSystem.IsMacOS()) return new CFPreferencesStore(domain);
+            if (EngineConfig.PlayerPrefsPlist is { } plist) return new PlistPrefsStore(plist);
             return new FilePrefsStore(Path.Combine(EngineConfig.PersistentDataPath, "prefs"));
         }
 

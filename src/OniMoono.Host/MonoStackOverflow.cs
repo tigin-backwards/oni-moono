@@ -67,6 +67,14 @@ namespace OniMoono.Host
                     pthread_attr_destroy(attr);
                 }
             }
+            else if (OperatingSystem.IsMacOS())
+            {
+                // The stack's top (its highest address) and size.
+                nint self = pthread_self();
+                nuint top = (nuint)pthread_get_stackaddr_np(self);
+                size = pthread_get_stacksize_np(self);
+                low = top - size;
+            }
             return size == 0 || size > SmallStack ? nuint.MaxValue : low + size / 2;
         }
 
@@ -80,6 +88,10 @@ namespace OniMoono.Host
         static extern unsafe int pthread_attr_destroy(byte* attr);
         [System.Runtime.InteropServices.DllImport("libc")]
         static extern nint pthread_self();
+        [System.Runtime.InteropServices.DllImport("libc")]
+        static extern nint pthread_get_stackaddr_np(nint thread);
+        [System.Runtime.InteropServices.DllImport("libc")]
+        static extern nuint pthread_get_stacksize_np(nint thread);
 
         /// The image with probes in its methods that can recurse, or null when it has none.
         /// `symbols` (portable PDB bytes or null) are rewritten to match.

@@ -18,7 +18,8 @@ namespace UnityEngine
         public static string unityVersion => EngineConfig.UnityVersion;
 
         /// The player of the operating system the engine runs on.
-        public static RuntimePlatform platform => OperatingSystem.IsWindows() ? RuntimePlatform.WindowsPlayer : RuntimePlatform.LinuxPlayer;
+        public static RuntimePlatform platform => OperatingSystem.IsWindows() ? RuntimePlatform.WindowsPlayer
+            : OperatingSystem.IsMacOS() ? RuntimePlatform.OSXPlayer : RuntimePlatform.LinuxPlayer;
         public static bool isEditor => false;
         public static bool isPlaying => true;
         public static bool isBatchMode => EngineConfig.IsBatchMode;
@@ -210,6 +211,12 @@ namespace OniMoono.Engine
         /// (PrefsStore.RegistryKeyFor); null: the prefs file in the persistent data folder (other
         /// platforms, tests).
         public static string PlayerPrefsRegistryKey;
+        /// macOS: the user defaults domain (the bundle identifier) that holds PlayerPrefs, as in
+        /// Unity's Mac player (CFPreferencesStore); null elsewhere, and in test runs.
+        public static string PlayerPrefsDomain;
+        /// macOS test runs: the property list file that holds PlayerPrefs in place of the user
+        /// defaults (PlistPrefsStore).
+        public static string PlayerPrefsPlist;
         public static string Version = "";
         public static string UnityVersion = "";
         public static bool IsBatchMode;

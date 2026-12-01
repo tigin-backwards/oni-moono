@@ -15,7 +15,8 @@ namespace UnityEngine
         public static string processorType => cpuModel.Value;
         public static int systemMemorySize => memoryMB.Value;
         public static string operatingSystem => osName.Value;
-        public static OperatingSystemFamily operatingSystemFamily => OperatingSystem.IsWindows() ? OperatingSystemFamily.Windows : OperatingSystemFamily.Linux;
+        public static OperatingSystemFamily operatingSystemFamily => OperatingSystem.IsWindows() ? OperatingSystemFamily.Windows
+            : OperatingSystem.IsMacOS() ? OperatingSystemFamily.MacOSX : OperatingSystemFamily.Linux;
         public static DeviceType deviceType => DeviceType.Desktop;
         public static string deviceModel => deviceModelName.Value;
 
@@ -69,6 +70,9 @@ namespace UnityEngine
         {
             if (OperatingSystem.IsWindows())
                 return MachineRegistryString(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") ?? RuntimeInformation.ProcessArchitecture.ToString();
+            // macOS: the CPU's brand string ("Apple M1 Pro"), as Unity's Mac player reports it.
+            if (OperatingSystem.IsMacOS())
+                return OniMoono.Engine.Platform.MacSysctl.String("machdep.cpu.brand_string") ?? RuntimeInformation.ProcessArchitecture.ToString();
             try
             {
                 var line = File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal));
@@ -90,9 +94,14 @@ namespace UnityEngine
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
 
-        /// Physical memory in MB (Linux: MemTotal; Windows: GlobalMemoryStatusEx).
+        /// Physical memory in MB (Linux: MemTotal; Windows: GlobalMemoryStatusEx; macOS: hw.memsize).
         static readonly Lazy<int> memoryMB = new(() =>
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                long bytes = OniMoono.Engine.Platform.MacSysctl.Int64("hw.memsize");
+                return bytes > 0 ? (int)(bytes / (1024 * 1024)) : (int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
+            }
             if (OperatingSystem.IsWindows())
             {
                 var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
@@ -112,9 +121,11 @@ namespace UnityEngine
         });
 
         /// Unity on Linux: "<distribution> <version> <architecture>" with the kernel version; on
-        /// Windows: "Windows 10  (10.0.19045) 64bit", Windows 11 from build 22000.
+        /// Windows: "Windows 10  (10.0.19045) 64bit", Windows 11 from build 22000; on macOS:
+        /// "Mac OS X 15.7.2" (OperatingSystemName.MacOS).
         static readonly Lazy<string> osName = new(() =>
         {
+            if (OperatingSystem.IsMacOS()) return OniMoono.Engine.Platform.OperatingSystemName.MacOS(Environment.OSVersion.Version);
             if (OperatingSystem.IsWindows())
             {
                 var v = Environment.OSVersion.Version;
@@ -132,9 +143,11 @@ namespace UnityEngine
         });
 
         /// Linux: the DMI product name; Windows: "<product> (<manufacturer>)" from the BIOS
-        /// description, as Unity reports them.
+        /// description; macOS: the model identifier (hw.model, "MacBookPro18,3"), as Unity
+        /// reports them.
         static readonly Lazy<string> deviceModelName = new(() =>
         {
+            if (OperatingSystem.IsMacOS()) return OniMoono.Engine.Platform.MacSysctl.String("hw.model") ?? "Mac";
             if (OperatingSystem.IsWindows())
             {
                 var product = MachineRegistryString(@"HARDWARE\DESCRIPTION\System\BIOS", "SystemProductName");
