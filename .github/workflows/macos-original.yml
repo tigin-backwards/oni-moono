@@ -106,10 +106,12 @@ jobs:
           python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
             | sudo tee -a /etc/hosts > /dev/null
           sudo dscacheutil -flushcache
+          sudo mdutil -a -i off > /dev/null || true
+          echo "memory: $(sysctl -n hw.memsize) bytes; $(memory_pressure -Q 2>/dev/null | tail -1)"
       - if: steps.key.outputs.have == 'true'
         name: Both players, ${{ matrix.part }}
         run: |
-          python3 -I scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/original" \
             --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav ${{ matrix.stages }}
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.part == 'pictures' }}

@@ -44,6 +44,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -249,7 +250,42 @@ class Player:
         env.update(extra_env or {})
         self.start = time.monotonic()
         with open(os.path.join(out, stage + '.stdout.txt'), 'w') as f:
-            self.process = subprocess.Popen(command, stdout=f, stderr=subprocess.STDOUT, env=env)
+            # Below the runner's own agent, which a starved machine otherwise loses (nice execs
+            # the player, so the pid is the player's).
+            self.process = subprocess.Popen(['nice', '-n', '10', *command], stdout=f, stderr=subprocess.STDOUT, env=env)
+        self.peak_rss, self.low_available, self.killed = 0, None, None
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        """Memory: the runner has 7.5 GB and a VM that runs out of it loses its runner (the
+        job ends with no log), so the player is killed when the machine's available memory
+        falls under MEMORY_FLOOR; its peak resident size and the lowest available memory are
+        kept for the report. A line every 30 s shows the run is alive."""
+        last = 0.0
+        while self.process.poll() is None:
+            rss = resident(self.process.pid)
+            free = available()
+            self.peak_rss = max(self.peak_rss, rss)
+            if free is not None:
+                self.low_available = free if self.low_available is None else min(self.low_available, free)
+            if free is not None and free < MEMORY_FLOOR and self.killed is None:
+                self.killed = f'killed at {self.seconds():.0f} s: {free / 1e6:.0f} MB available, the player {rss / 1e6:.0f} MB'
+                print(f'  {self.kind} {self.stage}: {self.killed}', flush=True)
+                self.process.kill()
+            if time.monotonic() - last > 30:
+                last = time.monotonic()
+                print(
+                    f'  {self.kind} {self.stage}: {self.seconds():.0f} s, player {rss / 1e6:.0f} MB, available {"?" if free is None else f"{free / 1e6:.0f} MB"}',
+                    flush=True,
+                )
+            time.sleep(2)
+
+    def memory(self):
+        return {
+            'peak_rss_mb': round(self.peak_rss / 1e6),
+            'low_available_mb': None if self.low_available is None else round(self.low_available / 1e6),
+            'killed': self.killed,
+        }
 
     def seconds(self):
         return time.monotonic() - self.start
@@ -263,6 +299,29 @@ class Player:
                 self.process.kill()
                 self.process.wait()
         return self.process.returncode
+
+
+MEMORY_FLOOR = 700e6
+
+
+def resident(pid):
+    """A process's resident size in bytes (ps), 0 once it is gone."""
+    out = subprocess.run(['ps', '-o', 'rss=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
+    return int(out) * 1024 if out.isdigit() else 0
+
+
+def available():
+    """Free, inactive, speculative and purgeable pages (vm_stat), in bytes: what the system can
+    hand out without swapping."""
+    try:
+        text = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    page = re.search(r'page size of (\d+) bytes', text)
+    counts = dict(re.findall(r'^Pages (free|inactive|speculative|purgeable):\s+(\d+)\.', text, re.M))
+    if not page or not counts:
+        return None
+    return int(page.group(1)) * sum(int(v) for v in counts.values())
 
 
 def connect(player, timeout):
@@ -294,10 +353,10 @@ def run_player(args, kind, stage, body, timeout=None, **more):
         finally:
             driver.close()
     except (hs.StageFailure, Failure, OSError, ValueError, KeyError) as e:
-        return {'failed': f'{type(e).__name__}: {e}'}
+        return {'failed': f'{type(e).__name__}: {e}', 'memory': player.memory()}
     finally:
         code = player.stop()
-        print(f'  {kind} {stage}: exit code {code} after {player.seconds():.0f} s')
+        print(f'  {kind} {stage}: exit code {code} after {player.seconds():.0f} s, {json.dumps(player.memory())}', flush=True)
 
 
 # ---------------------------------------------------------------- stages
