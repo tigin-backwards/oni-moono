@@ -988,7 +988,13 @@ def menu(args, original=False):
             for offset in (3, 1, -1, -3):
                 win = run.keys.window(run.player.process.pid)
                 start = grab(win, offset)
-                run.keys.drag(start, (start[0] + delta[0], start[1] + delta[1]), game=False)
+                # By the clock: while macOS tracks a window's live resize the player's main thread
+                # is in AppKit's tracking loop and draws no frame until the button is up.
+                driver, run.keys.driver = run.keys.driver, None
+                try:
+                    run.keys.drag(start, (start[0] + delta[0], start[1] + delta[1]), game=False)
+                finally:
+                    run.keys.driver = driver
                 run.keys.frames(10)
                 after = run.keys.window(run.player.process.pid)
                 if abs(after[axis] - win[axis]) >= 1:
