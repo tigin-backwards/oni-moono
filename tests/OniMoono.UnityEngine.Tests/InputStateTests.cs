@@ -143,23 +143,5 @@ namespace OniMoono.Tests
         {
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 6, 7, -1 }, new[] { 0, 1, 2, 3, 4, 5, 6, 7 }.Select(InputStateFeed.UnityButton).ToArray());
         }
-
-        // A button down for the game and up for the system is released at the second poll in a
-        // row; a release that comes between resets the count.
-        [Fact]
-        public void MissedReleaseWaitsTwoPolls()
-        {
-            int polls = 0;
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: true));
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: false));
-            Assert.True(MissedRelease.Step(ref polls, down: true, held: false));
-            Assert.Equal(0, polls);
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: false));
-            Assert.False(MissedRelease.Step(ref polls, down: false, held: false));
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: false));
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: true));
-            Assert.False(MissedRelease.Step(ref polls, down: true, held: false));
-            Assert.False(MissedRelease.Step(ref polls, down: false, held: true));
-        }
     }
 }

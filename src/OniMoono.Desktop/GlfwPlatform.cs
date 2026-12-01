@@ -1074,32 +1074,11 @@ namespace OniMoono.Desktop
             }
             ReadFramebufferSize();
             if (!scripted) FollowCursorOutside();
-            if (!scripted && OperatingSystem.IsMacOS()) ReleaseMissedButtons();
             // Each close of the window is one quit request: Application.wantsToQuit may refuse it.
             bool open = !closeRequested;
             closeRequested = false;
             return open;
         }
-
-        /// macOS: a press on the window's edge reaches GLFW's view, then starts AppKit's live
-        /// resize, whose tracking loop takes the release, which GLFW never sees: the button stays
-        /// down for the game (on the runner, with posted events, the main menu's buttons took no
-        /// click after a resize by the right edge). A button the system has not held at two
-        /// polls in a row is released
-        /// ([NSEvent pressedMouseButtons]: bit 0 left, 1 right, 2 the middle and other buttons);
-        /// one poll could be a release GLFW is about to report.
-        void ReleaseMissedButtons()
-        {
-            nuint held = Metal.ObjC.SendU(Metal.ObjC.Class("NSEvent"), Metal.ObjC.Sel("pressedMouseButtons"));
-            for (int button = 0; button < missedRelease.Length; button++)
-            {
-                if (!MissedRelease.Step(ref missedRelease[button], feed.IsDown(button), (held & ((nuint)1 << button)) != 0)) continue;
-                OniMoono.Engine.EngineLog.Engine($"input: mouse button {button} released by the system without a release event (a window drag or resize); released");
-                feed.MouseUp(button, Modifiers(), MouseGuiPosition());
-            }
-        }
-
-        readonly int[] missedRelease = new int[3];
 
         /// Unity's Input.mousePosition follows the pointer outside the window too, relative to the
         /// window (measured in the original player: (1400, -133) for a pointer beside a 1024x768
@@ -1467,8 +1446,6 @@ namespace OniMoono.Desktop
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern int GetSystemMetrics(int index);
 
-        public bool IsDown(int button) => buttonsDown[button];
-
         public void MouseUp(int button, EventModifiers modifiers, Vector2 guiPosition)
         {
             buttonsDown[button] = false;
@@ -1532,25 +1509,6 @@ namespace OniMoono.Desktop
                 return AltGrStep.ControlRepeats;
             }
             return AltGrStep.None;
-        }
-    }
-
-    /// A mouse button down for the game but not held by the system (GlfwPlatform's
-    /// ReleaseMissedButtons): released at the second poll in a row that finds it so.
-    internal static class MissedRelease
-    {
-        /// One poll for one button: `polls` counts the polls in a row that found the button down
-        /// for the game and up for the system; true when it is to be released now.
-        public static bool Step(ref int polls, bool down, bool held)
-        {
-            if (!down || held)
-            {
-                polls = 0;
-                return false;
-            }
-            if (++polls < 2) return false;
-            polls = 0;
-            return true;
         }
     }
 
