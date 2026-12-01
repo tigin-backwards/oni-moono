@@ -53,14 +53,20 @@ namespace OniMoono.Tests
         [Fact]
         public void TheQuitsWaitCallsBackUntilTheWritesAreDone()
         {
+            // The write ends only after the second callback, so a slow machine (one 100 ms wait
+            // taking far longer) can't make the count depend on timing.
             bool written = false;
+            using var called = new System.Threading.ManualResetEventSlim();
             BackgroundSave.Enqueue(() =>
             {
-                System.Threading.Thread.Sleep(400);
+                Assert.True(called.Wait(TimeSpan.FromSeconds(30)), "the wait never called back twice");
                 written = true;
             });
             int calls = 0;
-            BackgroundSave.WaitAll(() => calls++);
+            BackgroundSave.WaitAll(() =>
+            {
+                if (++calls == 2) called.Set();
+            });
             Assert.True(written);
             Assert.InRange(calls, 2, 40);
             // Nothing in flight: no callback.
