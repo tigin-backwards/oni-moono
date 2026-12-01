@@ -415,6 +415,14 @@ frames are platform-independent); unit tests and check.sh green on Linux and the
 
 ### M11 — macOS verification on the runner (started 2026-12-01)
 
+**Done (2026-12-01).** All eight items are green or documented in `docs/research/macos-metal.md`
+(§4.5 host and crash watcher, §6 Gatekeeper and packaging, §11 the original player, §12 e2e and
+soak, §13 input and window modes). On 278892e95 every macOS workflow passed (macos, native host,
+original player, package, input), the e2e list and soak passed on 0dc1a6ac6 (run 46684730423),
+and check.sh is green on Linux. Left for real hardware: Retina scale, a
+signed-in Steam (launch options, Workshop download quarantine), frame rate, and drawing the full
+texture set, which loses the runner.
+
 **Status (2026-12-01), items 2 and 6:** `.github/workflows/macos-e2e.yml` runs the release list
 (`tests/e2e/release.txt`) and a Metal gate with our player alone on Metal on six macos-latest
 runners (`scripts/e2e-macos/run.py`): real input (CGEvents aimed at the window), the display set to
