@@ -223,7 +223,9 @@ if with_timeout 600 brew install --cask steam > "$work/brew-steam.txt" 2>&1 && [
     out "| Version | $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>&1 | oneline) |"
     out "| LSFileQuarantineEnabled | $(/usr/libexec/PlistBuddy -c 'Print :LSFileQuarantineEnabled' "$plist" 2>&1 | oneline) |"
     out "| Signature | $(codesign -dv /Applications/Steam.app 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime Version)=' | head -3 | oneline 200) |"
-    out "| Entitlements | $(codesign -d --entitlements - --xml /Applications/Steam.app 2>/dev/null | plutil -convert json -o - - 2>/dev/null | oneline 400) |"
+    entitlements=$(codesign -d --entitlements - --xml /Applications/Steam.app 2>/dev/null | plutil -convert json -o - - 2>/dev/null)
+    out "| App Sandbox | $(printf '%s' "$entitlements" | grep -q 'com.apple.security.app-sandbox' && echo yes || echo "no (com.apple.security.app-sandbox absent)") |"
+    out "| Entitlements | $(printf '%s' "$entitlements" | oneline 1200) |"
     out "| Executables in the bundle | $(find /Applications/Steam.app/Contents/MacOS -type f | sed 's|.*/||' | oneline 200) |"
 else
     out "Homebrew's steam cask did not install: $(tail -3 "$work/brew-steam.txt" | oneline 300)"

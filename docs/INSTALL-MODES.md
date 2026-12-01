@@ -282,7 +282,9 @@ have it). The loader mod in Klei's Mac game installs it into
 OniMoono, as on Linux (the shell script `PlayerFiles.EntryScript` for an apphost's), and the
 launch option is
 `"/Users/<you>/Library/Application Support/oni-moono/versioned/OniMoono" -- %command%`. The
-item's `OniMoono.sh` is the first start on macOS too (`sh OniMoono.sh`). An item without an
+item's `OniMoono.sh` is the first start on macOS too (`sh OniMoono.sh`); it removes a quarantine
+from its copy of the player, as setup.sh does ([research/macos-metal.md](research/macos-metal.md)
+§6 has what Gatekeeper does on each path). An item without an
 `osx-arm64` folder (every one so far) offers nothing on a Mac ([The loader
 mod](#the-loader-mod)).
 

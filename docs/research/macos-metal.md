@@ -338,25 +338,74 @@ What it shows:
 
 ## 6. Signing, Gatekeeper and distribution
 
-- **Apple Silicon requires arm64 code to be signed; ad-hoc is enough.** Ours already is: the
-  SDK's apphost (made on Linux) and BRUTAL's dylibs carry ad-hoc signatures, the runtime's
-  Microsoft's. Our own native host, when it comes, needs `codesign -s -` on a Mac or
-  `rcodesign` (apple-codesign) on Linux CI.
-- **Quarantine.** A browser download of the release archive gets `com.apple.quarantine`, and
-  since macOS 15 the user must allow it in System Settings → Privacy & Security, or run
-  `xattr -dr com.apple.quarantine`. Notarization removes that, and needs an Apple Developer ID
-  (paid) and the hardened runtime, which a JIT needs `allow-jit` (or `allow-unsigned-executable-memory`)
-  for, plus `disable-library-validation` to load Klei's and BRUTAL's dylibs.
-- **The Workshop item.** Files Steam downloads and files the loader mod writes from inside the
-  game process are not, as far as documented, quarantined: quarantine is set by apps that opt in
-  (`LSFileQuarantineEnabled`) or use the download APIs. **To verify on a Mac**, first thing in
-  Phase 4. If they aren't, the Workshop route needs only ad-hoc signatures, the same as `setup.sh`
-  builds.
-- **Size.** A self-contained osx-arm64 player is about 85–100 MB (the study measured 84 MB for
-  osx-x64, before BRUTAL's dylibs; SDL3 and SDL3_ttf add 4.9 MB for a crash window). With the
-  Workshop item at about 404 MB, a Mac player adds roughly a quarter.
-- **SLSA and releases.** `release.yml` would gain a macos-latest job; the archive is built and
-  attested the same way.
+Measured on macos-latest (M11, 2026-12-01) by `.github/workflows/macos-package.yml`, run
+[46635796671](https://github.com/tigin-backwards/oni-moono/actions/runs/46635796671):
+`scripts/macos-gatekeeper.sh` gives the archive a browser download's quarantine
+(`0083;<time>;Safari;<UUID>`, and Chrome's `0081;…;Google Chrome;…` for one program), extracts and
+starts it every way below, and writes its tables to the run's summary.
+
+**The archive is signed as Apple Silicon needs, and no more.** `oni-moono-<version>-osx-arm64.tar.gz`
+(309 files, 46 MB) has 36 Mach-O files, all arm64 and signed (`scripts/check-macos-archive.py`,
+`codesign --verify --strict` on each): `player/OniMoono`, Moono's own host
+(`scripts/build-native-host-mac.sh`, 540 KB), and BRUTAL's dylibs ad-hoc (`Signature=adhoc`, no
+team), the .NET runtime's by Microsoft. `spctl --assess --type execute` rejects every ad-hoc
+program, quarantined or not ("rejecting due to lack of matching active rule" in syspolicyd's log):
+only a Developer ID signature with notarization passes it.
+
+**The runner is not a stock Mac.** SIP is disabled there (`csrutil status`), and a direct exec of a
+quarantined program runs: ad-hoc and also unsigned arm64 code ran (`hello`, exit 0), and a clean
+program `dlopen`ed a quarantined ad-hoc dylib, while syspolicyd logged its rejection each time. A
+stock Mac kills unsigned arm64 code at exec, so the runner's exec results don't carry over; what
+does is the extraction, the writers, spctl's verdicts and Launch Services' behavior below.
+
+| What | Result on the runner |
+|---|---|
+| Extracted by bsdtar (`tar -xzf`), `ditto -x -k`, Archive Utility (`open -a`, as a double-click) | quarantine on 309 of 309 files, the archive's value |
+| Extracted by Python's `tarfile` | 0 of 309 |
+| `open player/OniMoono` (Launch Services, as Finder and Steam's helpers start an app), quarantined copy | `open` did not return in 30 s and no player process started; syspolicyd rejected it and CoreServicesUIAgent (the Gatekeeper prompt) was asked: the launch waits for a "can't be opened" decision nobody can give |
+| `open player/OniMoono`, unquarantined copy | `open` exit 0 at once |
+| `./setup.sh` on the quarantined extraction (a script; run through its interpreter) | runs (exit 0) |
+| `bash setup.sh` on the quarantined extraction | quarantine on 309 files before, 0 after; it says it removed it |
+| Copies of a quarantined file by `cp`, `cp -R` (306 of 306), `ditto`, `copyfile(3)` with metadata (`shutil.copy2`, as Mono's `File.Copy`) | quarantine kept |
+| A process reading and writing the bytes (as `PlayerFiles.Copy` does, in Moono's installer and in the loader mod) | no quarantine |
+| The loader mod's install of a Workshop item (`ItemInstall`, `LoaderTests.InstallsARealItem`) | 0 quarantined files in `~/Library/Application Support/oni-moono/versioned`; its entry point loads a colony headless |
+| Steam.app (Homebrew's `steam` cask, never started) | no `LSFileQuarantineEnabled` in its Info.plist; Developer ID (team MXGJJ98X76), hardened runtime; one executable, `steam_osx` |
+
+Klei's Mac game (764961, read from the build) is not sandboxed and has no
+`LSFileQuarantineEnabled`: its entitlements are `allow-jit`, `disable-library-validation`,
+`allow-dyld-environment-variables` and `disable-executable-page-protection`, with the hardened
+runtime. macOS quarantines what an app writes only when the app opts in with that key or runs in
+the App Sandbox, so files the loader mod writes from the game process carry none, whatever they
+were copied from (and `PlayerFiles.Copy` writes bytes, which carries no attribute anyway).
+
+**Per distribution path:**
+
+- **GitHub archive, downloaded by a browser:** every file is quarantined, by any of the user's
+  extraction tools. Steam would start a quarantined player, and Gatekeeper refuses ad-hoc code
+  under quarantine (spctl's verdict; Launch Services held the launch on the runner). Two ways out:
+  `setup.sh` removes the quarantine from the extracted folder (`xattr -dr`), which the user approves
+  by running it (approved by the user for Moono, 2026-12-01), and the measured result is 0 of 309
+  files left; or a Developer ID with notarization, with the hardened runtime and the entitlements
+  a JIT host loading Klei's and BRUTAL's libraries needs (`allow-jit`, `disable-library-validation`,
+  as Klei's game has). **Not required** with setup.sh; it would be for a double-click start
+  without setup.
+- **Workshop item via Steam:** Steam.app does not opt into quarantine and is not sandboxed as far
+  as its bundle shows. What writes the Workshop files is the Steam client it downloads on first
+  start (`steamclient`), which needs a signed-in Steam: **not measured**. The first start, `sh OniMoono.sh`,
+  copies the player with `cp -R`, which keeps a quarantine (306 of 306 measured), so the script
+  removes it from its copy on macOS; the copy then installs the version with `PlayerFiles.Copy`,
+  which carries none. **No Developer ID needed** either way.
+- **Loader-installed (the loader mod in Klei's Mac game):** no quarantine (an unsandboxed game
+  process without `LSFileQuarantineEnabled`, writing bytes; 0 files measured), so ad-hoc
+  signatures are enough and Steam's launch option starts the entry point. **No Developer ID
+  needed.** Not measured: the loader inside Klei's running Mac game (the runner's install ran
+  the same `ItemInstall` code on .NET).
+
+- **Size.** The osx-arm64 player is 46 MB packed (309 files), about 120 MB installed, with SDL3
+  and SDL3_ttf for the crash window. A Workshop item with it would grow by about that.
+- **SLSA and releases.** `release.yml` would gain a macos-latest job building this archive
+  (`MOONO_PLATFORMS=macos`, as macos-package.yml does), attested the same way; `attest.yml`'s
+  platform names would need `osx-arm64`. Not done: publishing for Mac is a later decision.
 
 ## 7. The game build for CI, privately
 
