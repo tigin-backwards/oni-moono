@@ -200,7 +200,7 @@ for Metal. Consequences:
 | Area | Code | Lines | macOS needs |
 |---|---|---|---|
 | Native host (Windows) | `NativeHost/host.c`, `crash.c`, `crash_window.c`, `crash_dialog.cpp`, `wer_helper.c`, `crash_wer.h`, `dxbc_check.cpp` | 534 + 2170 + 1390 + 1560 + 88 + 38 + 105 | — |
-| Native host (Linux) | `host_linux.c`, `crash_linux.c`, `crash_window_linux.c`, `crash_linux.h`, `sdl_min.h` | 445 + 1484 + 1902 + 23 + 197 | A `host_mac.c`: hostfxr start as on Linux (about 300 lines). Crash watcher: Mach exception ports or signal handlers plus `createdump` (macOS supports it); the SDL crash window ports as is (BRUTAL ships SDL3 for osx-arm64). Can start with the SDK apphost, which already works, and add the watcher later. |
+| Native host (Linux) | `host_linux.c`, `crash_linux.c`, `crash_window_linux.c`, `crash_linux.h`, `sdl_min.h` | 445 + 1484 + 1902 + 23 + 197 | **Done (M11, §4.5):** `host_linux.c` with macOS branches, `crash_mac.c` (signal handlers, createdump run by the watcher, hangs), the SDL crash window through Cocoa. |
 | Shared crash code | `crash_common.c/.h`, `crash_dialog.h`, `crash_window.h` | 98 + 56 + 66 + 275 | reused |
 | Managed crash side | `NativeCrashes.cs` | 323 | a macOS branch |
 | Win32 windowing | `Win32Cursor.cs`, `Win32Ime.cs`, `Gl/Win32GlWindow.cs`, `Gl/Dxgi.cs`, `Gl/DxgiWindowReport.cs`, `Vulkan/VkDxgiSupport.cs`, `VkDxgiTarget.cs`, `WindowsConsole.cs`, `MainApartment.cs` | 194 + 298 + 253 + 461 + 226 + 106 + 362 + 72 + 48 | — (GLFW's Cocoa cursors; IME through GLFW's Cocoa text input, to verify) |
@@ -248,7 +248,7 @@ osx publishes already build it).
 
 ### 4.4 Phase 1: what the port does (2026-11-30)
 
-The host runs on macOS through the SDK's apphost (no native host, so no crash watcher: the log
+Phase 1 ran on the SDK's apphost (no native host, so no crash watcher until M11, §4.5: the log
 says "native crashes: recorded on Windows and Linux only"). What changed for it, each to verify
 against the original on a Mac:
 
@@ -274,6 +274,25 @@ exit code 0; no exception or error in either log. **Worldgen parity on arm64**: 
 polygon, cell, mass and temperature hashes equal exact-worldgen's, which are the x86-64
 original's (§3.2, D25). Whether the Mac original on arm64 Mono draws the same maps is still to
 measure on a Mac. The first run before the port stopped at the host's first Harmony patch (D69).
+
+### 4.5 The native host and crash watcher (M11)
+
+The Mac player's `OniMoono` is our own executable (ARCHITECTURE §2, "The macOS executable"; §7,
+"On macOS"), built with clang by `scripts/build-native-host-mac.sh` and checked on macos-latest by
+`.github/workflows/macos-native.yml`. What the audit above planned, and what was chosen:
+
+- **Signals, not Mach exception ports.** .NET 10's PAL on macOS still takes hardware exceptions
+  through Mach exception ports, but it also installs its signal handlers (SIGSEGV, SIGBUS,
+  SIGILL, SIGFPE, SIGABRT) and calls the previous one for a fault outside managed code, as on
+  Linux; ours go in before the runtime starts. A trap (SIGTRAP), which the PAL leaves alone on
+  macOS, reaches ours directly.
+- **No fork.** The game is the executable started again (`posix_spawn`) under the watcher, as
+  CoreFoundation and Cocoa may not be used in a forked child that did not exec.
+- **The dump.** createdump (beside `libcoreclr.dylib`), run by the watcher while the crashing
+  thread waits in our handler: a Mach-O core with the runtime's data, which `lldb --core` and
+  `dotnet-dump` read, and the crash report. The same call makes the hang dumps.
+- **Hangs.** A run loop observer on the main run loop; 5 s without a pass, as Windows' rule.
+- **The crash window** is Linux's SDL one, with the system's fonts in place of fontconfig's.
 
 ## 5. The probe (approved, committed bc934fb7d)
 

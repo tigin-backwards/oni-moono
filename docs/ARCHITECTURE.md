@@ -172,6 +172,25 @@ C only), so a crash in native code can be recorded and shown (§7, "Native crash
   SDL3_ttf (BRUTAL's `Ahwoo.BRUTAL.Sdl.Native` and `Sdl.Ttf.Native`, 4.2 and 2.4 MB) go beside
   it, loaded only by the crash window.
 
+**The macOS executable.** On macOS `OniMoono` is our own as well: `host_linux.c` with macOS
+branches and `crash_mac.c` (§7, "On macOS"), built with clang.
+
+- **Starting .NET.** As on Linux, with `libhostfxr.dylib` (an installed .NET: `DOTNET_ROOT_ARM64`,
+  `DOTNET_ROOT`, `/etc/dotnet/install_location_arm64`, `/usr/local/share/dotnet`).
+- **Per-user folders.** The GC option's settings file and the failure line's `Player.log` are
+  where `Program.ConfigureMac` puts them: `Library/Application Support/unity.Klei.Oxygen Not
+  Included` (else `Klei/Oxygen Not Included`) and `Library/Logs/Klei/Oxygen Not Included` under
+  the run home or HOME. No `ONI_AFFINITY` (macOS has no affinity masks).
+- **Exports.** The crash records' functions and `moono_crash_hang_slot`, the only exported
+  symbols (`exports_mac.list`).
+- **Build.** `build-mac.sh` (arm64, macOS 15, BRUTAL's minimum; the linker's ad-hoc signature),
+  through `scripts/build-native-host-mac.sh` on a Mac, which checks the Mach-O file (arm64, the
+  five exports, only system libraries) and puts BRUTAL's `libSDL3.0.dylib` and
+  `libSDL3_ttf.0.dylib` beside it. An osx-arm64 build or publish copies
+  `out/native/mac/OniMoono` over the apphost when it is there, and the two SDL libraries always.
+  The fonts, icon and picture are in it through `fonts_mac.c` (`.incbin`, as `fonts_linux.S`).
+  CI: `.github/workflows/macos-native.yml`.
+
 **The GPU option** (`GpuChoice`; Moono Tweaks' "Graphics card", settings.json `"gpu"`, `--gpu
 default|discrete|integrated`) is applied in `Program.Main` before the window opens, so before
 anything loads the OpenGL driver.
@@ -4514,7 +4533,8 @@ The original writes them all as they are. How it works:
   replaced too.
 - **Start.** The settings are read before the log opens, so its first lines are covered.
 
-**Native crashes** (`src/OniMoono.NativeHost`: `crash.c` on Windows, `crash_linux.c` on Linux;
+**Native crashes** (`src/OniMoono.NativeHost`: `crash.c` on Windows, `crash_linux.c` on Linux,
+`crash_mac.c` on macOS;
 `NativeCrashes.cs`). A crash in native code (the GPU driver, Klei's SimDLL, a mod's library, the
 runtime) has no managed exception, so before this the log just stopped. Now Player.log ends with
 what crashed, the native stack (module+offset frames, runs of managed code counted), the
@@ -4669,7 +4689,7 @@ with the game.
   - **Cost.** One `IsHungAppWindow` call a second in the watcher; in the game one store and
     one load a frame, and the suspension only while it is already hung.
   - Linux has no hung state the system acts on (a compositor's "not responding" dialog ends
-    the game with SIGKILL, which the record names), so hangs are Windows-only.
+    the game with SIGKILL, which the record names), so hangs are Windows' and macOS's (below).
 - **Formatting.** A note copies the fault into the shared page and a thread made at start
   formats it there (the faulting thread may have no stack left; nothing allocates; a structured
   exception handler covers a broken stack).
@@ -4816,8 +4836,75 @@ launcher sets it up before the runtime starts, through `DOTNET_DbgEnableMiniDump
 - **Privacy.** As on Windows: stacks and nearby memory, module paths with the home folder,
   written only on a crash and never sent.
 
+**On macOS** our `OniMoono` (§2, "The macOS executable"; `crash_mac.c`) records the same as on
+Linux. The process Steam started stays the watcher, the game's parent, but the game is the same
+executable started again (`posix_spawn`), not a fork: a forked child may not use CoreFoundation
+or Cocoa without an exec, and the game's window needs both. They share a page (an unlinked
+file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
+
+```
+[engine] native crash: SIGSEGV invalid memory access (address not mapped, reading 0x1) in libsystem_platform.dylib+0x1234 (uuid 0A1B…, /usr/lib/system/libsystem_platform.dylib) on thread 3456789 (main)
+[engine] native crash stack: libsystem_platform.dylib+0x1234, 4 frames of generated code, libcoreclr.dylib+0x…, …
+[engine] native crash: managed:    at OniMoono.Host.NativeCrashes.Fault(System.String)
+[engine] native crash: the process ended with SIGSEGV (invalid memory access)
+[engine] native crash dump: ~/Library/Logs/Klei/Oxygen Not Included/crash-20261130-231502.dmp (… KB)
+```
+
+- **Seeing a fault.** Our handlers for SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP and SIGABRT go
+  in before the runtime's, which call them for a fault not in managed code, as on Linux. They copy
+  the fault into the shared page (the registers, the exception syndrome for reading, writing or
+  executing, the thread's name) and a thread made at start formats it: the image and offset
+  (`dladdr`), the image's `LC_UUID` (what Apple's crash reports and `dsymutil` match on), and a
+  stack walked by the frame records (arm64 code keeps its frame pointers), `native crash stack
+  (frame pointers):`. The crash report's stack takes its place when it reaches the fault's frame;
+  its managed frames are kept either way. Thread numbers are `pthread_threadid_np`'s, as
+  createdump's and lldb's.
+- **The dump** is the runtime's createdump's, but run by the watcher, not by the runtime: the
+  handler asks for it through a pipe and waits (3 min at most, 15 with `--crash-dumps full`)
+  while the watcher runs `createdump PID --normal --crashreport --crashthread TID --signal SIG`
+  on it (`createdump` beside the game's `libcoreclr.dylib`; createdump suspends the game, reads
+  it through `task_for_pid` and resumes it). So a fault no handler of the runtime's sees gets
+  one too, and the hang dumps come the same way. It is a Mach-O core (`MH_CORE`), with the
+  runtime's data for SOS, named `crash-YYYYMMDD-hhmmss.dmp` beside `Player.log`, its report
+  `crash-YYYYMMDD-hhmmss.dmp.crashreport.json`; the two newest are kept. `--crash-dumps full`
+  is `--withheap`, `off` the crash report alone (`--crashreportonly`). A
+  `DOTNET_DbgEnableMiniDump` set by the user leaves the dump to the runtime, as on Linux.
+- **Reading one.** `lldb --core crash-….dmp` with the player's files (SOS: `dotnet-sos install`,
+  then `clrstack -all`), or `dotnet-dump analyze` on any system.
+- **Aborts.** libmalloc's checks (`malloc: *** error for object …: pointer being freed was not
+  allocated`), `assert` and the runtime's text before an `abort()` are kept from standard error,
+  which goes through the watcher as on Linux; the error line drops libmalloc's `NAME(PID,0x…)`
+  prefix.
+- **Fast fails.** A trap instruction (`__builtin_trap`, Swift's and the system libraries'
+  checks) is SIGTRAP, `trap (a fast fail)`, recorded and dumped as a fault.
+- **SIGKILL** is Force Quit, `kill -9`, or the system when memory ran out (macOS tells them
+  apart nowhere a parent can read): `from outside`, no crash window, unless it came during a hang
+  with a dump (below).
+- **Hangs**, as on Windows. macOS calls an app not responding (the spinning wait cursor, "Not
+  Responding" in Force Quit) when its main thread has not taken its events for a few seconds.
+  The game marks each pass of its main run loop in the shared page (a `CFRunLoopObserver` on the
+  main run loop, added by `moono_crash_install`: one store a pass), and once a second the watcher
+  compares that with the clock. After 5 s without a pass it writes one normal dump,
+  `hang-YYYYMMDD-hhmmss.dmp`, with Windows' rules: one an episode, 3 a session, an episode over
+  after two ticks with passes, the game logging the line once it goes on, the record naming the
+  episode when the game ends during it or up to 10 s after it, and the session's hang dumps in
+  the crash zip:
+
+  ```
+  [engine] hang: the game did not take macOS's events for 12 s (from 14:03:05, after frame 1234); a dump was written 5 s in: ~/Library/Logs/Klei/Oxygen Not Included/hang-20261130-140310.dmp (… KB; the game paused … ms for it)
+  [engine] native crash: the game stopped taking macOS's events 31 s before the end (main thread 3456789, after frame 300); a dump was written 5 s in (… KB; the game paused … ms for it)
+  [engine] native crash: the process ended with SIGKILL (killed); Force Quit, or the system, ended it while it did not answer
+  ```
+
+  A game whose run loop never ran (headless) is never hung; nor one exiting, after a fault, or
+  under a debugger (`P_TRACED`).
+- **Standard error, the watcher, Steam.** As on Linux: standard error through the watcher,
+  `ONI_MOONO_STDERR` for a restarted player, the watcher's command line `OniMoono
+  --crash-watch`, SIGTERM and SIGHUP passed on, SIGINT and SIGQUIT left to the game, its exit
+  status the game's. `ONI_MOONO_CRASH_WATCH=off` leaves it out.
+
 **The crash window** (`crash_window.c`, with each platform's canvas and window:
-`crash_dialog.cpp` on Windows, `crash_window_linux.c` on Linux). Once the watcher has written a
+`crash_dialog.cpp` on Windows, `crash_window_linux.c` on Linux and macOS). Once the watcher has written a
 crash record it shows a window, the onimaxxing site's dialog in its light or dark palette. It
 has:
 
@@ -5107,6 +5194,16 @@ fallback finds them by the text's locale. The
 - **Not yet:** screen readers (AT-SPI), and placing the window on the game's monitor (it opens
   centered on the primary display).
 
+**The macOS crash window** is the Linux one through SDL's Cocoa backend (`crash_window_linux.c`
+with `#ifdef __APPLE__` for what differs): the watcher starts itself again in place with the
+report in an unlinked file, Steam's `DYLD_INSERT_LIBRARIES` dropped. The same drawing, copied to
+the window through SDL's renderer (Cocoa has no window surface of its own). The fonts for what
+Gabarito lacks come from the system's files (Hiragino Sans GB, Apple SD Gothic Neo, Hiragino Sans,
+Arial, Apple Symbols), each taken only when it has the language's glyphs. The issue and Show in
+folder go through `open` (`open -R`: the zip selected in Finder); the copy for the browser goes
+to `~/Downloads`; Command works as Control does on Linux (A, C, X, V); high contrast is
+Accessibility's Increase contrast. Not yet: VoiceOver, and the game's monitor.
+
 `scripts/check-native-crash.sh` (in `check.sh`) runs every case above on Windows, as Steam
 starts the player and with standard error redirected, and every Linux case headless in its own
 run home (with the SDK's apphost, only the runtime's own dump recipe:
@@ -5116,6 +5213,12 @@ key presses (XTest): the window shows, a note, Enter writes the zip and its Down
 opens the issue, Esc ends the watcher with the game's status. The debug player is a commit
 build, so with the upload pointed at the stub nothing is sent and the zip is offered as before,
 with the save `ONI_MOONO_TEST_SAVE` gave.
+On macOS (`.github/workflows/macos-native.yml`, on every push to master) it runs the Mac cases
+(`scripts/check-native-crash-mac.sh`): the debug player with our executable over its apphost on
+the stripped Mac bundle, each crash, fast fail, abort and hang above with its record and
+createdump's core, then the window's renders, zip, link and upload offscreen and the window live
+(shown, drawn in its palette when the runner lets `screencapture` read the screen, closed by
+SIGTERM with the game's status).
 
 **The sim data check** (`src/OniMoono.GameTweaks/SimDataCheck.cs`, always on, #91). The game
 reads element and building temperatures through `Game.simData`, five pointers into the sim's
