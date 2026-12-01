@@ -43,6 +43,17 @@ namespace OniMoono.Assets.Tests
         }
 
         [Fact]
+        public void MacBundleKeepsDataPlistAndPluginsButNotThePlayer()
+        {
+            foreach (var kept in new[] { "Contents/Info.plist", "Contents/Resources", "Contents/PlugIns", "Contents/PlugIns/SimDLL.bundle/Contents/_CodeSignature" })
+                Assert.False(Selection.Skips(kept, macBundle: true), kept);
+            foreach (var dropped in new[] { "Contents/MacOS", "Contents/Frameworks", "Contents/MonoBleedingEdge", "Contents/_CodeSignature", "Contents/CodeResources" })
+                Assert.True(Selection.Skips(dropped, macBundle: true), dropped);
+            Assert.True(Selection.Skips("UnityPlayer.so", macBundle: false));
+            Assert.False(Selection.Skips("Contents/MacOS", macBundle: false));
+        }
+
+        [Fact]
         public void NonBankIsRefused()
         {
             Assert.Throws<InvalidDataException>(() => Banks.Strip(Riff("WAVE", Chunk("data", new byte[4])), "x.wav"));

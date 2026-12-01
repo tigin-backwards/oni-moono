@@ -6,7 +6,10 @@
 //   strip GAMEDIR OUT           writes the stripped copy to OUT (an empty or missing folder)
 //
 // GAMEDIR is a Linux install (OxygenNotIncluded_Data/ beside the executable), symbolic links
-// followed, with any DLC content laid into StreamingAssets as the game's own installs have it.
+// followed, with any DLC content laid into StreamingAssets as the game's own installs have it; or
+// the Mac build's OxygenNotIncluded.app, whose data folder is Contents/Resources/Data and whose
+// stripped copy is written as OUT/OxygenNotIncluded.app (a folder holding the bundle, as the Mac
+// Steam install has it, which --game accepts).
 // The copy keeps every serialized file and every header; it drops the texel, mesh, audio and
 // video payloads the simulation never reads (Selection.cs says which are kept and why), the
 // FMOD banks' sample data (Banks.cs), and the files Moono never loads (Unity's player and
@@ -18,11 +21,12 @@ if (args.Length < 2)
     Console.Error.WriteLine("usage: GameStrip census GAMEDIR | GameStrip strip GAMEDIR OUT");
     return 2;
 }
-var game = Path.GetFullPath(args[1]);
-var dataDir = Path.Combine(game, "OxygenNotIncluded_Data");
-if (!Directory.Exists(dataDir))
+var game = Path.GetFullPath(args[1]).TrimEnd('/');
+if (game.EndsWith(".app", StringComparison.Ordinal) && Directory.Exists(Path.Combine(game, "Contents", "Resources", "Data")))
+    Install.Data = Path.Combine("Contents", "Resources", "Data");
+else if (!Directory.Exists(Path.Combine(game, Install.Data)))
 {
-    Console.Error.WriteLine($"{game}: no OxygenNotIncluded_Data folder");
+    Console.Error.WriteLine($"{game}: no OxygenNotIncluded_Data folder, and not a .app bundle with Contents/Resources/Data");
     return 2;
 }
 switch (args[0])
@@ -31,7 +35,7 @@ switch (args[0])
         Census.Run(game);
         return 0;
     case "strip" when args.Length == 3:
-        return Strip.Run(game, Path.GetFullPath(args[2]));
+        return Strip.Run(game, Path.GetFullPath(args[2]), Install.IsMacBundle ? Path.GetFileName(game) : null);
     default:
         Console.Error.WriteLine($"unknown command {args[0]}");
         return 2;

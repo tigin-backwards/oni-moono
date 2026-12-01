@@ -14,12 +14,21 @@ sealed record Subprogram(string Id, Fields Pass, PlayerSubprogram Sub);
 /// The data folder's shaders and their programs.
 static class Data
 {
-    static readonly string[] files = ["level0", "level1", "level2", "globalgamemanagers.assets", "resources.assets", "sharedassets0.assets", "sharedassets1.assets", "sharedassets2.assets",
+    /// The data folder's serialized files that hold shaders.
+    public static readonly string[] Files = ["level0", "level1", "level2", "globalgamemanagers.assets", "resources.assets", "sharedassets0.assets", "sharedassets1.assets", "sharedassets2.assets",
         "Resources/unity default resources", "Resources/unity_builtin_extra"];
 
-    public static IEnumerable<(string File, Fields Shader)> Shaders(string dataDir)
+    /// The data folder's shaders; or, when `dataDir` is a shader pack (ShaderPack.cs), the pack's
+    /// data-folder shaders, and its bundles' too with `bundles`.
+    public static IEnumerable<(string File, Fields Shader)> Shaders(string dataDir, bool bundles = false)
     {
-        foreach (var name in files)
+        if (ShaderPack.IsPack(dataDir))
+        {
+            foreach (var e in ShaderPack.Load(dataDir))
+                if (bundles || e.InDataFolder) yield return (e.Source, e.Read());
+            yield break;
+        }
+        foreach (var name in Files)
         {
             var path = Path.Combine(dataDir, name);
             if (!File.Exists(path)) continue;

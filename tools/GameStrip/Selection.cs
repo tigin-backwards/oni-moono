@@ -30,8 +30,15 @@ namespace GameStrip
         /// kept whole, though Moono's facades, packages and the .NET runtime answer for Unity's
         /// assemblies and Mono's class libraries there: mods' patches resolve their references
         /// through it (Harmony's Cecil resolver reads UnityEngine.UI, mscorlib… from Managed/).
-        public static bool Skips(string relative)
+        /// A Mac bundle keeps its Info.plist (the layout's identifier), Resources (the data and a few
+        /// small files) and PlugIns (each .bundle whole, signature included: Klei's universal
+        /// SimDLL, FMOD, Steam and cimgui, which the player loads); it drops the Unity player and
+        /// its Mono (MacOS, Frameworks, MonoBleedingEdge) and the bundle's own signature, which no
+        /// longer matches.
+        public static bool Skips(string relative, bool macBundle)
         {
+            if (macBundle)
+                return relative is "Contents/MacOS" or "Contents/Frameworks" or "Contents/MonoBleedingEdge" or "Contents/_CodeSignature" or "Contents/CodeResources";
             return relative is "UnityPlayer.so" or "UnityPlayer_s.debug" or "OxygenNotIncluded" or "OxygenNotIncluded_s.debug"
                        or "steamapps" or "unity.lock" or "Restarter" or "OxygenNotIncluded_Data/MonoBleedingEdge"
                    || relative.StartsWith("libdecor", StringComparison.Ordinal);

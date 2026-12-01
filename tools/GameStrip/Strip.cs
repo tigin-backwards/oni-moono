@@ -10,13 +10,15 @@ namespace GameStrip
         /// Kept payloads start at multiples of this in a rewritten resource file, as Unity aligns them.
         const int PayloadAlignment = 16;
 
-        public static int Run(string game, string output)
+        /// Writes the copy of `game` to `output`, or to `output/bundle` for a Mac .app.
+        public static int Run(string game, string output, string? bundle = null)
         {
             if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             {
                 Console.Error.WriteLine($"{output} is not empty");
                 return 2;
             }
+            if (bundle != null) output = Path.Combine(output, bundle);
             var serialized = Install.SerializedFiles(game).ToHashSet(StringComparer.Ordinal);
             var bundles = Install.Bundles(game).ToHashSet(StringComparer.Ordinal);
             var report = new Report();
@@ -50,7 +52,7 @@ namespace GameStrip
                 else File.Copy(source, target);
                 report.Sizes.Add((relative, Install.Length(source), new FileInfo(target).Length));
             }
-            report.Write(Path.Combine(output, "OxygenNotIncluded_Data", Report.FileName));
+            report.Write(Path.Combine(output, Install.Data, Report.FileName));
             report.Print();
             return 0;
         }
@@ -65,7 +67,7 @@ namespace GameStrip
             foreach (var entry in Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.Ordinal))
             {
                 var rel = Path.GetRelativePath(game, entry);
-                if (Selection.Skips(rel)) continue;
+                if (Selection.Skips(rel, Install.IsMacBundle)) continue;
                 if (Directory.Exists(entry))
                     foreach (var f in Files(game, rel)) yield return f;
                 else yield return rel;

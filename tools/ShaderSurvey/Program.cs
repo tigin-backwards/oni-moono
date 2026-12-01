@@ -28,6 +28,9 @@
 //   dxbc DATADIR                each Direct3D 11 (platform 4) subprogram's DXBC container checksum
 //                               (bytes 4..19 after the magic), with shader, pass, stage and keywords:
 //                               names the shaders a running player creates by their bytecode
+//   pack DATADIR OUT            every Shader object of the data folder and its StreamingAssets
+//                               bundles, as stored, into the shader pack OUT (ShaderPack.cs);
+//                               the other modes take such a pack in place of DATADIR
 //   states DATADIR              each pass's fixed-function state as serialized: cull, ZTest,
 //                               ZWrite, Offset factor and units (constant, or [property])
 // It reads the shipped release type trees (OniMoono.Assets), so it needs no engine or device.
@@ -49,6 +52,7 @@ string mode = args[0], dataDir = args[1];
 switch (mode)
 {
     case "summary": Summary(); return 0;
+    case "pack": return ShaderPack.Write(dataDir, args[2], Console.Out);
     case "states": States(); return 0;
     case "dxbc": Dxbc(); return 0;
     case "variants": Variants(); return 0;

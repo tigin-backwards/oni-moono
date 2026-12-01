@@ -7,10 +7,17 @@ namespace GameStrip
 
     static class Install
     {
+        /// The data folder relative to the install: `OxygenNotIncluded_Data` (Linux), or the Mac
+        /// bundle's `Contents/Resources/Data` when GAMEDIR is the .app (Program.cs sets it).
+        public static string Data { get; set; } = "OxygenNotIncluded_Data";
+
+        /// Whether the install is a Mac .app bundle (Selection.Skips differs).
+        public static bool IsMacBundle => Data != "OxygenNotIncluded_Data";
+
         /// The serialized files of the data folder (by relative path from the install).
         public static IEnumerable<string> SerializedFiles(string game)
         {
-            var data = Path.Combine(game, "OxygenNotIncluded_Data");
+            var data = Path.Combine(game, Data);
             foreach (var path in Directory.EnumerateFiles(data).Order(StringComparer.Ordinal))
             {
                 var name = Path.GetFileName(path);
@@ -18,13 +25,13 @@ namespace GameStrip
                     yield return Path.GetRelativePath(game, path);
             }
             foreach (var name in new[] { "unity default resources", "unity_builtin_extra" })
-                if (File.Exists(Path.Combine(data, "Resources", name))) yield return Path.Combine("OxygenNotIncluded_Data", "Resources", name);
+                if (File.Exists(Path.Combine(data, "Resources", name))) yield return Path.Combine(Data, "Resources", name);
         }
 
         /// The AssetBundles under StreamingAssets (UnityFS archives, found by their signature).
         public static IEnumerable<string> Bundles(string game)
         {
-            var streaming = Path.Combine(game, "OxygenNotIncluded_Data", "StreamingAssets");
+            var streaming = Path.Combine(game, Data, "StreamingAssets");
             foreach (var path in Directory.EnumerateFiles(streaming, "*", new EnumerationOptions { RecurseSubdirectories = true }).Order(StringComparer.Ordinal))
             {
                 using var f = File.OpenRead(path);
@@ -106,7 +113,7 @@ namespace GameStrip
                 var f = Install.Load(game, relative);
                 Count(relative, f);
             }
-            foreach (var path in Directory.EnumerateFiles(Path.Combine(game, "OxygenNotIncluded_Data")))
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(game, Install.Data)))
                 if (path.EndsWith(".resS", StringComparison.Ordinal) || path.EndsWith(".resource", StringComparison.Ordinal))
                     resourceSizes[Path.GetFileName(path)] = Install.Length(path);
             foreach (var relative in Install.Bundles(game))
