@@ -154,6 +154,9 @@ jobs:
       # their runner, with every log).
       - if: steps.key.outputs.have == 'true' && matrix.stage != 'colony'
         name: Real input (${{ matrix.stage }})
+        # Within the job's life: the original's jobs (here and in macos-original.yml) lost their
+        # runner about 47 minutes in, logs and all.
+        timeout-minutes: 15
         env:
           STAGE: ${{ matrix.stage }}
         run: |
@@ -174,6 +177,7 @@ jobs:
           retention-days: 7
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         name: Window modes (${{ matrix.stage }})
+        timeout-minutes: 20
         env:
           STAGE: ${{ matrix.stage }}
         run: |

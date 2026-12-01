@@ -424,6 +424,8 @@ class Run:
 
     def connect(self):
         self.driver = hs.Driver(self.player, self.deadline)
+        # A game that stops answering fails the run instead of holding the job to its timeout.
+        self.driver.sock.settimeout(180)
         self.keys.driver = self.driver
 
     def state(self, expr):
