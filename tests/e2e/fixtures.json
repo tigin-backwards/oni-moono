@@ -84,6 +84,16 @@
       "tag": "saves/0c5b7c22b40e413c",
       "asset": "gas-boundary.sav"
     },
+    "issue-130-modded.sav": {
+      "description": "early-base with a Critter Drop-Off recorded as made of SolidZinc (an element of Ronivan's Legacy - Industrial Revolution) carrying germs, and an algae chunk beside it",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none (the drop-off names the mod's element)",
+      "used_by": [
+        "issue-130-missing-mod-element"
+      ],
+      "not_stored": "scripts/e2e.py --player original --bless issue-130-modded-save"
+    },
     "issue-45-old.sav": {
       "description": "a mid-game colony with a Bonbon Tree branch in a cell its trunk occupies, cycle 150 (2.5 MB)",
       "game": "Spaced Out",
@@ -255,15 +265,31 @@
       "tag": "saves/86c2a8c9919e3c04",
       "asset": "vanilla-base.sav"
     },
-    "issue-130-modded.sav": {
-      "description": "early-base with a Critter Drop-Off recorded as made of SolidZinc (an element of Ronivan's Legacy - Industrial Revolution) carrying germs, and an algae chunk beside it",
+    "xplat-linux-original.sav": {
+      "description": "early-base played for 300 game seconds and saved by the original player on Linux (cycle 0, 3 Duplicants), for the Mac players' loads",
       "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
       "build": "764961 (U60)",
-      "mods": "none (the drop-off names the mod's element)",
+      "mods": "none",
       "used_by": [
-        "issue-130-missing-mod-element"
+        ".github/workflows/macos-saves.yml"
       ],
-      "not_stored": "scripts/e2e.py --player original --bless issue-130-modded-save"
+      "sha256": "b734b494f417697999d9a982ec1b9ed6ad2857b2776899b3ede64113757bcf3b",
+      "size": 1362793,
+      "tag": "saves/b734b494f4176979",
+      "asset": "xplat-linux-original.sav"
+    },
+    "xplat-linux-ours.sav": {
+      "description": "early-base played for 300 game seconds and saved by our player on Linux (cycle 0, 3 Duplicants), for the Mac players' loads",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        ".github/workflows/macos-saves.yml"
+      ],
+      "sha256": "4a120d85f7da204f1dae1bba77c0366132806766cf9ec9a943ce2d689b6954ea",
+      "size": 1569111,
+      "tag": "saves/4a120d85f7da204f",
+      "asset": "xplat-linux-ours.sav"
     }
   }
 }
