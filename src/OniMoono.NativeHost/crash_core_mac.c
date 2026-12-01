@@ -157,6 +157,18 @@ typedef struct
     uint32_t unused;
 } image_entry_t;
 
+/* An entry's segments: name and load address (lldb's segment_vmaddr). The lldb on the macOS 15
+ * runner (Xcode 16's) loaded no image of a note without them; macOS 26's takes the header's
+ * load address alone. */
+typedef struct
+{
+    char name[16];
+    uint64_t vmaddr;
+    uint64_t unused;
+} segment_vmaddr_t;
+
+#define SEGMENTS_MOST (IMAGES_MOST * 8)
+static segment_vmaddr_t segments[SEGMENTS_MOST];
 static image_entry_t entries[IMAGES_MOST];
 static char paths[IMAGES_MOST * 160];
 static thread_act_t threads_held[THREADS_MOST];
@@ -181,6 +193,38 @@ static void uuid_of(const struct mach_header_64 *h, uint8_t *uuid)
         }
         at += lc.cmdsize;
     }
+}
+
+/* The image's segments at their load addresses into segments[first...]; how many. */
+static uint32_t segments_of(uint64_t at_header, uint32_t first)
+{
+    struct mach_header_64 header;
+    if (read_own(at_header, &header, sizeof header) != sizeof header || header.magic != MH_MAGIC_64) return 0;
+    uint64_t text = 0, n = 0;
+    int have_text = 0;
+    for (int pass = 0; pass < 2; pass++)
+    {
+        uint64_t at = at_header + sizeof header;
+        for (uint32_t i = 0; i < header.ncmds && i < 512; i++)
+        {
+            struct segment_command_64 seg;
+            if (read_own(at, &seg, sizeof(struct load_command)) != sizeof(struct load_command) || seg.cmdsize < sizeof(struct load_command)) break;
+            if (seg.cmd == LC_SEGMENT_64 && read_own(at, &seg, sizeof seg) == sizeof seg)
+            {
+                if (pass == 0 && strncmp(seg.segname, "__TEXT", 16) == 0) { text = seg.vmaddr; have_text = 1; }
+                if (pass == 1 && have_text && strncmp(seg.segname, "__PAGEZERO", 16) != 0 && first + n < SEGMENTS_MOST)
+                {
+                    memcpy(segments[first + n].name, seg.segname, 16);
+                    segments[first + n].vmaddr = seg.vmaddr - text + at_header;
+                    segments[first + n].unused = 0;
+                    n++;
+                }
+            }
+            at += seg.cmdsize;
+        }
+        if (!have_text) return 0;
+    }
+    return (uint32_t)n;
 }
 
 uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_state, int heap)
@@ -237,6 +281,7 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
     mach_msg_type_number_t dyld_count = TASK_DYLD_INFO_COUNT;
     int images = 0;
     size_t paths_used = 0;
+    uint32_t segments_used = 0;
     if (task_info(mach_task_self(), TASK_DYLD_INFO, (task_info_t)&dyld, &dyld_count) == KERN_SUCCESS && dyld.all_image_info_addr)
     {
         add_around(dyld.all_image_info_addr, 0, dyld.all_image_info_size ? dyld.all_image_info_size : 4096);
@@ -255,8 +300,9 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
             entries[images].filepath_offset = paths_used;   /* made absolute below */
             uuid_of((const struct mach_header_64 *)h, entries[images].uuid);
             entries[images].load_address = (uint64_t)(uintptr_t)h;
-            entries[images].seg_addrs_offset = 0;
-            entries[images].segment_count = 0;
+            entries[images].seg_addrs_offset = segments_used;   /* an index, made an offset below */
+            entries[images].segment_count = segments_of((uint64_t)(uintptr_t)h, segments_used);
+            segments_used += entries[images].segment_count;
             entries[images].unused = 0;
             paths_used += length;
             images++;
@@ -286,10 +332,15 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
     uint64_t sizeofcmds = sizeof(struct note_command) + (uint64_t)states_count * thread_cmd + (uint64_t)range_count * sizeof(struct segment_command_64);
     uint64_t note_at = sizeof(struct mach_header_64) + sizeofcmds;
     uint64_t entries_at = note_at + sizeof(image_infos_header_t);
-    uint64_t paths_at = entries_at + (uint64_t)images * sizeof(image_entry_t);
+    uint64_t segments_at = entries_at + (uint64_t)images * sizeof(image_entry_t);
+    uint64_t paths_at = segments_at + (uint64_t)segments_used * sizeof(segment_vmaddr_t);
     uint64_t note_size = paths_at + paths_used - note_at;
     uint64_t data_at = (note_at + note_size + 16383) & ~(uint64_t)16383;
-    for (int i = 0; i < images; i++) entries[i].filepath_offset += paths_at;
+    for (int i = 0; i < images; i++)
+    {
+        entries[i].filepath_offset += paths_at;
+        entries[i].seg_addrs_offset = segments_at + entries[i].seg_addrs_offset * sizeof(segment_vmaddr_t);
+    }
 
     uint64_t written = 0;
     int ok = 1;
@@ -325,7 +376,8 @@ uint64_t crash_core_write(int fd, uint64_t crashed_thread, const void *crashed_s
         ok = put_all(fd, &s, sizeof s);
     }
     image_infos_header_t infos = { 1, (uint32_t)images, entries_at, (uint32_t)sizeof(image_entry_t), 0 };
-    ok = ok && put_all(fd, &infos, sizeof infos) && put_all(fd, entries, (size_t)images * sizeof(image_entry_t)) && put_all(fd, paths, paths_used);
+    ok = ok && put_all(fd, &infos, sizeof infos) && put_all(fd, entries, (size_t)images * sizeof(image_entry_t))
+         && put_all(fd, segments, (size_t)segments_used * sizeof(segment_vmaddr_t)) && put_all(fd, paths, paths_used);
     memset(buffer, 0, sizeof buffer);
     for (uint64_t pad = data_at - (note_at + note_size); pad && ok; )
     {

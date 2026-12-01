@@ -70,8 +70,8 @@ else
     ostatus=0
     mkdir -p "$mtmp/new/log"
     ONI_MOONO_TEST_MACOS_VERSION=15.0 ONI_HOST_NO_DIALOG=1 within 240 "$mplayer" --game "$game" --run-home "$mtmp/new" --log "$mtmp/new/log/Player.log" \
-        --headless --frames 1 --game-tweak none --splash none > /dev/null 2> "$mtmp/new.err" < /dev/null || ostatus=$?
-    ! grep -q 'too old' "$mtmp/new.err" && [ -s "$mtmp/new/log/Player.log" ] && pass "mac at the minimum (15.0): starts (exit $ostatus)" \
+        --headless --frames 300 --game-tweak none --splash none > /dev/null 2> "$mtmp/new.err" < /dev/null || ostatus=$?
+    [ "$ostatus" = 0 ] && [ -s "$mtmp/new/log/Player.log" ] && pass "mac at the minimum (15.0): starts and ends with 0" \
         || fail "mac at the minimum (15.0): exit $ostatus, $(head -c 300 "$mtmp/new.err")"
     minos=$(otool -l "$mplayer" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; exit }')
     [ "$minos" = 11.0 ] && pass "mac: the executable is built for macOS 11.0" || fail "mac: the executable is built for macOS ${minos:-?}"
