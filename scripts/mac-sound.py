@@ -12,7 +12,8 @@ scripts/mac-original.py drives them.
       capture works when the recording isn't silent
   mac-sound.py run --app APP --steam LIB --driver DIR --player OURS --out DIR --case CASE
                    [--device NAME]
-      each player to the main menu, the game's volumes at their defaults (1), FMOD's state
+      CASE: runner (the devices the runner has), noserver (the workflow stopped coreaudiod: no
+      device at all) or device (BlackHole the default output); each player to the main menu, the game's volumes at their defaults (1), FMOD's state
       read there (KFMOD.didFmodInitializeSuccessfully, RuntimeManager.IsInitialized) and the
       lines of its log about FMOD and audio; with --device, NAME's input recorded for
       RECORD_SECONDS while the menu's music plays (the device is the default output, as the
@@ -57,7 +58,12 @@ FMOD_VALUES = [
     'FMODUnity.RuntimeManager.IsInitialized',
     'FMODUnity.RuntimeManager.HaveAllBanksLoaded',
 ]
-AUDIO_LINE = re.compile(r'fmod|audio|sound|coreaudio|output device|bank', re.I)
+CASES = {
+    'runner': 'the runner as it comes (its own devices)',
+    'noserver': 'no audio server (coreaudiod stopped): no device at all',
+    'device': 'BlackHole the default output, its input recorded',
+}
+AUDIO_LINE = re.compile(r'fmod|audio|\bsound|output device|\.bank\b', re.I)
 
 
 # ---------------------------------------------------------------- devices
@@ -258,7 +264,7 @@ def main():
     r.add_argument('--driver', required=True)
     r.add_argument('--player', required=True)
     r.add_argument('--out', required=True)
-    r.add_argument('--case', required=True, choices=['nodevice', 'device'])
+    r.add_argument('--case', required=True, choices=list(CASES))
     r.add_argument('--device')
     r.add_argument('--timeout', type=int, default=600)
     r.add_argument('--scratch-mac', action='store_true')
