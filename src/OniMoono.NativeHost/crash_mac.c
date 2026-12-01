@@ -770,6 +770,7 @@ __attribute__((noinline)) static int recurse(volatile int depth)
 {
     volatile char frame[1024];
     frame[0] = (char)depth;
+    if (depth < 0) return 0;   /* never: a way out, so clang sees a recursion, not a loop forever */
     return recurse(depth + 1) + frame[0];
 }
 
@@ -786,10 +787,23 @@ static void *faulting_thread(void *what)
     return NULL;
 }
 
+static void tick(CFRunLoopTimerRef timer, void *unused)
+{
+    (void)timer;
+    (void)unused;
+}
+
 /* The main run loop's passes for `ms` (the test's "window" taking its events), or until the
- * watcher ends a hang episode (`until_episode`). */
+ * watcher ends a hang episode (`until_episode`). A run loop with nothing in its mode returns at
+ * once without a pass, so a timer stands in for the window's event source. */
 static void pump(int ms, int until_episode)
 {
+    static CFRunLoopTimerRef timer;
+    if (!timer)
+    {
+        timer = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 0.02, 0.02, 0, 0, tick, NULL);
+        if (timer) CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes);
+    }
     int32_t episodes = shared->hang.episodes;
     uint64_t until = monotonic_ms() + (uint64_t)ms;
     while (monotonic_ms() < until && !(until_episode && shared->hang.episodes != episodes))

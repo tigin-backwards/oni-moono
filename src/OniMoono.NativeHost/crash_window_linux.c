@@ -1868,7 +1868,7 @@ static int system_contrast(void)
     if (!fgets(answer, sizeof answer, p)) answer[0] = 0;
     pclose(p);
     return answer[0] == '1';
-#endif
+#else
     const char *theme = getenv("GTK_THEME");
     if (theme && strstr(theme, "HighContrast")) return 1;
     if (!on_path("gsettings")) return 0;
@@ -1878,6 +1878,7 @@ static int system_contrast(void)
     if (!fgets(answer, sizeof answer, p)) answer[0] = 0;
     pclose(p);
     return strncmp(answer, "true", 4) == 0;
+#endif
 }
 
 /* GNOME's text-scaling-factor (KDE's forced font DPI shows in the display scale), 100 to 225%. */
