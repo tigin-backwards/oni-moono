@@ -274,6 +274,13 @@ Details:
 
 - **References.** `--bless` stores a run's results as the references once they have been looked
   at.
+- **Scenario input.** A dogfood scenario (`scripts/qa-scenarios`, `scripts/m9-scenarios`; its
+  settings are listed in `qa.sh`'s `run_scenario`) clicks UI elements by path, `--input
+  FRAME:click:@PATH`, not by pixel, so a scenario still hits its button when an update moves it
+  (the path syntax is in [ARCHITECTURE.md](ARCHITECTURE.md), "Development diagnostics"). Take the
+  path from the scenario's `--dump-ui` output (`f*.txt` beside its captures), and prefer names and
+  `[text=...]` to sibling indices. Clicks on the world stay pixels, with a comment. A path that
+  matches no element, several, or a covered one drops its input and fails the scenario.
 - **Local setup.** The large-colony stages need local setup in `out/local-tools/qa.env`, and are
   skipped without it.
 - **Hangs.** A large-colony run that logs no frame rate for `QA_HANG_MIN` minutes (default 5) is

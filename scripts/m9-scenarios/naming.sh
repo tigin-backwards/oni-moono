@@ -7,9 +7,9 @@
 SAVE="${ONI_M9_SAVE:-$root/tests/e2e/fixtures/decrew.sav}"
 FRAMES=1960
 DUMPS="1810 1950"
-ARGS=(--input 620:click:891,176 --input 1600:click:511,567
-      --input 1640:key:V --input 1700:click:203,210 --input 1706:click:203,210
-      --input 1760:click:814,246
+ARGS=(--input "620:click:@MainMenuButtons/Button_ResumeGame" --input "1600:click:@ConfirmDialog/**/OKButton"
+      --input 1640:key:V --input "1700:click:@VitalsTableScreen/**/Joshua/MinionPortrait" --input "1706:click:@VitalsTableScreen/**/Joshua/MinionPortrait"
+      --input "1760:click:@DetailsScreen/TitleBar/**/RenameButton"
       --input 1780:keydown:LeftControl --input 1781:key:A --input 1784:keyup:LeftControl
       --input "1790:text:Qa Renamedx" --input 1800:key:Backspace --input 1820:key:Return)
 DUMP_MATCH=('1810:DetailsScreen#0/TitleBar#1/.*/LocTextInputField#[0-9]+[[:space:]].*text="Qa Renamed"'

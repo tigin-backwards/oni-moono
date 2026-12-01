@@ -171,7 +171,7 @@ stage_unit()
 }
 
 # ---- dogfood ----
-SCENARIOS=(menu options newgame colony colony-glcore codex management research naming overlays saveload resize burst intro)
+SCENARIOS=(menu input-paths options newgame colony colony-glcore codex management research naming overlays saveload resize burst intro)
 [ -n "${QA_SCENARIOS:-}" ] && read -ra SCENARIOS <<< "$QA_SCENARIOS"
 
 # The main menu's news tiles (Klei's MOTD, fetched live: they change from day to day), in
@@ -199,9 +199,17 @@ run_scenario() # NAME
     # MASKS: "FRAMES:X,Y,W,H" rectangles (capture pixels, top left origin) left out of the
     # comparison of those captures (FRAMES: a comma list, or * for all): content that changes
     # without a change of ours, as the main menu's news tiles (MENU_TILES).
+    # Pointer input (--input click/move/press/release/burst) on a UI element names it by path,
+    # `@PATH` (`--dump-ui` keys with `*`, `#*`, `**`, `[text=...]`, `[contains=...]`;
+    # docs/ARCHITECTURE.md, "Development diagnostics"), so a moved element is still hit; a world
+    # click stays a pixel, with a comment saying so. A path that matches no element on screen,
+    # several, or one under another logs a ScriptedInputError line and its input is dropped: the
+    # scenario fails (and is not blessed).
+    # EXPECTED_ERRORS: extended regexes of the ScriptedInputError lines a scenario must log (one
+    # that checks a wrong path drops its click); any other one fails it.
     SAVE=""; FRAMES=0; DUMPS=""; ARGS=(); TOLERANCE=0.03; DLC=0; KEPT_MAX=1; REQUIRE=(); MOVING=""
     ENV=(); REFERENCE=""; VULKAN=0; MASKS=()
-    DUMP_MATCH=(); DUMP_ABSENT=()
+    DUMP_MATCH=(); DUMP_ABSENT=(); EXPECTED_ERRORS=()
     # shellcheck source=/dev/null  # a scenario file (scripts/qa-scenarios, scripts/m9-scenarios)
     source "$file"
     # DLC=1: the scenario needs the DLC content and a DLC-owning Steam double (qa.env).
@@ -239,6 +247,17 @@ run_scenario() # NAME
         note "dogfood $name: skipped ($(grep -aoE 'Vulkan unavailable[^)]*' "$out/stdout.txt" | head -1))"; return
     fi
     local rdir="$ref/dogfood/${REFERENCE:-$name}"
+    # Pointer input dropped because its UI path named no element, several, or a covered one.
+    local dropped expected
+    dropped=$(grep -aoE 'ScriptedInputError: .*' "$out/stdout.txt")
+    for expected in "${EXPECTED_ERRORS[@]}"; do
+        grep -qE "$expected" <<< "$dropped" || fail "dogfood $name: the log lacks a ScriptedInputError matching $expected"
+        dropped=$(grep -vE "$expected" <<< "$dropped")
+    done
+    if [ -n "$dropped" ]; then
+        fail "dogfood $name: scripted input dropped (see $out/stdout.txt):"; echo "$dropped" | sed 's/^/       /' | tee -a "$run/summary.txt"
+        [ "$bless" -eq 0 ] || return
+    fi
     if [ "$bless" -eq 1 ] && [ -n "$REFERENCE" ]; then
         note "dogfood $name: not blessed (compared with $REFERENCE's references)"
     fi
@@ -250,7 +269,7 @@ run_scenario() # NAME
         ok "dogfood $name: blessed ($(($(wc -l < "$out/signatures.txt") - 1)) signatures)"; return
     fi
     if [ ! -d "$rdir" ]; then fail "dogfood $name: no reference (run with --bless after checking $out)"; return; fi
-    local new; new=$(python3 "$tools" new-signatures "$rdir/signatures.txt" "$out/signatures.txt")
+    local new; new=$(python3 "$tools" new-signatures "$rdir/signatures.txt" "$out/signatures.txt" | grep -v 'ScriptedInputError')
     if [ -n "$new" ]; then fail "dogfood $name: new log signatures:"; echo "$new" | sed 's/^/       /' | tee -a "$run/summary.txt"; fi
     local worst=0 bad=""
     local previous=""
