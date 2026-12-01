@@ -465,7 +465,7 @@ Avoid MSAA on the Intel image, which the study found faulting there; on arm64 it
 | Hosted runners' Metal "fragile" | Compile, draw, readback and CAMetalLayer presentation pass on arm64 and Intel runners (§5). |
 | 21–29 weeks | 9–15 weeks, for the reasons above. |
 
-## 10. Phase 2: the Metal device (in progress)
+## 10. Phase 2: the Metal device
 
 `src/OniMoono.Desktop/Metal/` (`--renderer metal`, and `auto` on macOS). Built as the Direct3D 11
 device is: `GlDrawRecorder` and `GlWorker` on the main side, the device thread encoding.
@@ -503,6 +503,21 @@ Verification on the runner (`.github/workflows/macos.yml`, `metal-device`):
   (`scripts/device-scenes-compare.py`) with the OpenGL device's pictures of the same Mac bundle on
   Linux (Mesa's llvmpipe), made in the `scenes-reference` job. The pictures hold no game content,
   so they go between the jobs as an artifact.
+- `scripts/render-smoke.py`: the player drawn, at 960x540 (the game's resolution prefs set), in
+  no-content mode with the game's clocks fixed at 1/60 s a frame: the main menu, an early colony
+  and a mid-game Spaced Out colony (cycle ~2,000, 50 Duplicants), each captured through
+  E2eDriver. The reference is our OpenGL device on Linux with the Linux build of the same game
+  build (the Mac bundle's plugins cannot run on Linux; the data differs only in shader platforms
+  and atlas packing, and no-content mode draws placeholders for the dropped textures on both). The
+  captures go to the Mac job encrypted (a key derived from the refs app's secret), and are
+  compared at the e2e `shot` level (a channel past 40) within the dogfood tolerance (6%).
+
+First green run, [46569252577](https://github.com/tigin-backwards/oni-moono/actions/runs/46569252577):
+577 programs and pipelines, 0 failures (67 programs with structured buffers or multisample
+textures built and not drawn, as on Direct3D 11); scenes 14 of 14 (largest difference 1); menu
+0.41%, early colony 0.01%, Spaced Out colony 0% of pixels past 40; no new signature in any run.
+The shader check counts 967 distinct subprograms (shader, blob); MetalCheck's 1,079 counts them
+per pass.
 
 ## Appendix: commands
 

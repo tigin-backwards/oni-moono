@@ -346,8 +346,16 @@ note §4.4): Mac paths, PlayerPrefs in the user defaults, `SystemInfo` from sysc
 places, and D69 (MonoMod's own spans, which broke the first Harmony patch on macOS arm64). The
 workflow's headless player goes from the main menu through worldgen to a new colony and loads
 the early-base fixture with no exceptions ([46560696040](https://github.com/tigin-backwards/oni-moono/actions/runs/46560696040)),
-and worldgen drew all 8 of exact-worldgen's maps to the bit on arm64. Next: phase 2, the Metal
-device.
+and worldgen drew all 8 of exact-worldgen's maps to the bit on arm64. Phase 2, the Metal device
+(`src/OniMoono.Desktop/Metal`, research note §10), the same night: on the runner the device
+compiles every Metal program the player loads and builds a pipeline for each of its 577 programs
+(`--check-shaders`, no failure); the host's eleven device scenes match the OpenGL device's
+pictures of the same Mac bundle (largest difference 1 of 255); and the player reaches the main
+menu, an early colony and the cycle-2,000 Spaced Out colony with 50 Duplicants on Metal with no
+exception or error, their captures against OpenGL's of the Linux build differing past the e2e
+shot level in 0.41%, 0.01% and 0% of pixels ([46569252577](https://github.com/tigin-backwards/oni-moono/actions/runs/46569252577)).
+Open: a late-game colony (the base-game fixtures load into a DLC profile with ManagementMenu
+errors on either renderer; the large Spaced Out one needs more memory than the runner's 7.5 GB).
 
 Findings (`docs/research/macos-metal.md`, build 764961): the macOS build is universal (x86_64 and
 arm64), Klei's SimDLL included, and the host's native check finds every entry point it needs in
