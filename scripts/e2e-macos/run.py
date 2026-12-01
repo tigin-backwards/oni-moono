@@ -24,7 +24,7 @@ are reported as skipped (docs/research/macos-metal.md, "e2e on the runner", has 
 --shard K/N runs every Nth spec of the list from the Kth, so N runners share it.
 """
 
-import contextlib, importlib.util, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import contextlib, importlib.util, json, os, plistlib, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -44,6 +44,8 @@ STEAM_USER = '76561197960265729'
 MAC_SKIPS = {
     'vk-gate': 'the Vulkan gate: no Vulkan device on macOS (Metal draws; the Metal gate is macos/metal-gate)',
     'keyboard-layout-text': 'switches the X server\'s keyboard layout (AZERTY) and types physical keys: needs real input, which the runner\'s 1024x768 display cannot take for a 1280x720 window',
+    'scroll-zoom': 'checks the wheel as Input reads it (E2eDriver KeyLog::Wheel), which E2eDriver\'s synthetic input does not feed; real wheel input on macOS is macos-input.yml\'s colony stage',
+    'path-probe-repair': 'memory: decrew\'s player needs about 15 GB (memory_gb 15); on the 7.5 GB runner it loaded in 716 s and an OniMcp request timed out at 120 s after under 30 game seconds of its 180 (run 46572814997)',
     'screen-dpi': 'the DPI is the lane\'s Xvfb option (display_dpi 144); the runner\'s display has its own',
     'fullscreen-window-resolution': 'picks 960x720 from the resolution dropdown, a mode of the lane\'s 1280x720 Xvfb; the dropdown lists the display\'s modes, and the runner\'s 1024x768 display has no 960x720',
     'issue-108-fullscreen-over-panel': 'a model X11 window manager\'s panel (window_manager): X11 only',
@@ -339,7 +341,9 @@ class MacPlayer(e2e.Player):
         env['E2E_OPENED_URLS'] = os.path.join(self.profile, 'opened-urls.txt')
         settings = self.extra_env.get('ONI_TWEAK_SETTINGS') == '1'
         tweaks = [] if settings else os.environ.get('E2E_GAME_TWEAKS', 'exact path-probe-repair').split() + self.game_tweaks
-        app = next((a for a in os.listdir(game) if a.endswith('.app')), 'OxygenNotIncluded.app')
+        app = os.path.join(game, next((a for a in os.listdir(game) if a.endswith('.app')), 'OxygenNotIncluded.app'))
+        with open(os.path.join(app, 'Contents', 'Info.plist'), 'rb') as f:
+            executable = os.path.join(app, 'Contents', 'MacOS', plistlib.load(f)['CFBundleExecutable'])
         command = [
             host,
             '--game',
@@ -358,7 +362,7 @@ class MacPlayer(e2e.Player):
             *([] if self.tweaks_menu else ['--no-tweaks-menu']),
             *os.environ.get('E2E_PLAYER_ARGS', '--renderer metal').split(),
             *self.player_args,
-            *(['--', os.path.join(game, app, 'Contents', 'MacOS', 'OxygenNotIncluded'), *self.game_args] if self.game_args else []),
+            *(['--', executable, *self.game_args] if self.game_args else []),
         ]
         with open(os.path.join(self.out, 'command.txt'), 'w') as f:
             f.write(' '.join(command) + '\n')
