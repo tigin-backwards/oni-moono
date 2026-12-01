@@ -122,6 +122,8 @@ namespace OniMoono.Desktop
             {
                 if (OperatingSystem.IsWindows()) return Windows(scancode);
                 if (OperatingSystem.IsLinux()) return Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? X11(scancode) : Named(key, scancode);
+                // GLFW's Cocoa key names come from the active input source (UCKeyTranslate).
+                if (OperatingSystem.IsMacOS()) return Named(key, scancode);
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -162,7 +164,7 @@ namespace OniMoono.Desktop
         [DllImport("libX11.so.6")]
         static extern nuint XkbKeycodeToKeysym(nint display, byte keycode, int group, int level);
 
-        // ---- Other Linux backends (Wayland): GLFW's name for the key, its first level only.
+        // ---- Other Linux backends (Wayland), and macOS: GLFW's name for the key, its first level only.
 
         static KeyCode? Named(GlfwKey key, int scancode)
         {

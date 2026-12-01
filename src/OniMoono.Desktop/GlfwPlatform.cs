@@ -1276,6 +1276,7 @@ namespace OniMoono.Desktop
             else
             {
                 code = KeyMap.ToUnity(key);
+                if (OperatingSystem.IsMacOS() && KeyMap.MacFunctionKey(scancode) is var function and not KeyCode.None) code = function;
                 // Printable keys follow the layout unless the build asks for positions (KeyboardLayout).
                 if (KeyboardLayout.IsPrintable(key) && !OniMoono.Engine.Assets.ProjectSettings.UsePhysicalKeys
                     && KeyboardLayout.Current(key, scancode) is { } layoutCode)
@@ -1517,8 +1518,27 @@ namespace OniMoono.Desktop
         // Unity flags Backspace as a function key too (its text editing key bindings expect it).
         public static bool IsFunction(KeyCode k) => k is >= KeyCode.UpArrow and <= KeyCode.F15 or KeyCode.Delete or KeyCode.Insert or KeyCode.Backspace;
 
-        public static KeyCode ToUnity(GlfwKey key) => key switch
+        public static KeyCode ToUnity(GlfwKey key) => ToUnity(key, OperatingSystem.IsMacOS());
+
+        /// F13 to F15 of a Mac keyboard by their virtual key codes (kVK_F13 0x69, kVK_F14 0x6B,
+        /// kVK_F15 0x71, GLFW's scancodes on macOS): GLFW's Cocoa table gives F13 as Print Screen
+        /// (measured on the runner: the F13 key read KeyCode.Print), where Unity's Mac player
+        /// names the keys by their labels. KeyCode.None for any other key.
+        internal static KeyCode MacFunctionKey(int scancode) => scancode switch
         {
+            0x69 => KeyCode.F13,
+            0x6B => KeyCode.F14,
+            0x71 => KeyCode.F15,
+            _ => KeyCode.None,
+        };
+
+        /// `mac`: the Command keys are Unity's Command key codes (LeftCommand, 310, which
+        /// LeftApple and LeftMeta share), as Unity's Mac player reports Cmd; elsewhere GLFW's
+        /// Super keys are the Windows keys (LeftWindows, 311).
+        internal static KeyCode ToUnity(GlfwKey key, bool mac) => key switch
+        {
+            GlfwKey.LeftSuper when mac => KeyCode.LeftCommand,
+            GlfwKey.RightSuper when mac => KeyCode.RightCommand,
             GlfwKey.Space => KeyCode.Space,
             GlfwKey.Apostrophe => KeyCode.Quote,
             GlfwKey.Comma => KeyCode.Comma,

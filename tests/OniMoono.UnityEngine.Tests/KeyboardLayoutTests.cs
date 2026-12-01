@@ -63,6 +63,28 @@ namespace OniMoono.Tests
         public void UsLayoutKeepsThePositions(GlfwKey key, int level1, int level2)
             => Assert.Equal(KeyMap.ToUnity(key), KeyboardLayout.FromCharacters(level1, level2));
 
+        // Cmd is the Command key on a Mac (KeyCode 310, LeftCommand = LeftApple = LeftMeta, as
+        // Unity's Mac player reports it); GLFW's Super keys elsewhere are the Windows keys (311).
+        [Theory]
+        [InlineData(GlfwKey.LeftSuper, true, KeyCode.LeftCommand)]
+        [InlineData(GlfwKey.RightSuper, true, KeyCode.RightCommand)]
+        [InlineData(GlfwKey.LeftSuper, false, KeyCode.LeftWindows)]
+        [InlineData(GlfwKey.RightSuper, false, KeyCode.RightWindows)]
+        [InlineData(GlfwKey.LeftControl, true, KeyCode.LeftControl)]
+        [InlineData(GlfwKey.LeftAlt, true, KeyCode.LeftAlt)]
+        [InlineData(GlfwKey.RightAlt, true, KeyCode.RightAlt)]
+        public void SuperKeysAreCommandKeysOnAMac(GlfwKey key, bool mac, KeyCode expected)
+            => Assert.Equal(expected, KeyMap.ToUnity(key, mac));
+
+        [Theory]
+        [InlineData(0x69, KeyCode.F13)]      // kVK_F13, which GLFW reports as Print Screen
+        [InlineData(0x6B, KeyCode.F14)]
+        [InlineData(0x71, KeyCode.F15)]
+        [InlineData(0x7A, KeyCode.None)]     // kVK_F1: GLFW's own F1
+        [InlineData(0x00, KeyCode.None)]     // kVK_ANSI_A
+        public void MacFunctionKeysByTheirVirtualKeys(int scancode, KeyCode expected)
+            => Assert.Equal(expected, KeyMap.MacFunctionKey(scancode));
+
         [Theory]
         [InlineData(0x61ul, 'a')]            // XK_a
         [InlineData(0x26ul, '&')]            // XK_ampersand
