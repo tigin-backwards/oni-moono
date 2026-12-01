@@ -2,7 +2,7 @@
 # docs/research/macos-metal.md §11): events posted as a mouse's and a keyboard's are, with
 # Quartz Event Services at the HID event tap (tools/MacInput), never the player's scripted input;
 # what they did read back through E2eDriver (scripts/macos-input.py).
-# - events (no game): whether the runner lets a process post events, its screens and display
+# - events (no game, by hand): whether the runner lets a process post events, its screens and display
 #   modes, and text typed into TextEdit and saved with Cmd+S.
 # - original: Klei's own Mac player (scripts/mac-original.py's bundle, the runner's home) through
 #   the menu's runs, as measurements: its key codes and characters (keys-original.json, kept as
@@ -42,6 +42,8 @@ env:
 jobs:
   events:
     name: Event posting, screens, TextEdit
+    # By hand: what it measures does not change with the code.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:

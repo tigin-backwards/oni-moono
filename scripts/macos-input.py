@@ -451,17 +451,27 @@ class Run:
         )
 
     def find(self, path=None, text=None, under=None):
+        """The first element QUERY finds with its center on screen, else the first with a part on
+        screen (a button the layout cuts at the window's edge, as the main menu's lower buttons
+        at 960x540), its center moved into that part, where a person would click it."""
         query = {k: v for k, v in (('path', path), ('text', text), ('under', under)) if v}
-        found = [e for e in self.driver.find(**query) if e.get('onscreen')]
-        if not found:
-            raise Failure(f'nothing on screen for {query}')
-        return found[0]
+        found = self.driver.find(**query)
+        for e in found:
+            if e.get('onscreen'):
+                return e
+        width, height, _ = self.screen()
+        for e in found:
+            r = e.get('rect') or {}
+            x0, y0 = max(r.get('x', 0), 0), max(r.get('y', 0), 0)
+            x1, y1 = min(r.get('x', 0) + r.get('w', 0), width), min(r.get('y', 0) + r.get('h', 0), height)
+            if x1 - x0 >= 4 and y1 - y0 >= 4:
+                return dict(e, center={'x': (x0 + x1) / 2, 'y': (y0 + y1) / 2})
+        raise Failure(f'nothing on screen for {query}: {[e.get("rect") for e in found][:3]}')
 
     def click(self, path=None, text=None, under=None, button=0, wait=True):
         element = self.driver.wait(path, 'stable') if path and wait else None
-        if element and not element.get('onscreen'):
-            raise Failure(f'{element["path"]} is not on screen: {element.get("rect")}')
-        element = element or self.find(path, text, under)
+        if not element or not element.get('onscreen'):
+            element = self.find(path, text, under)
         hit = element.get('hit') or {}
         if hit.get('relation') in ('other', 'ancestor'):
             raise Failure(f'{element["path"]} is covered by {hit.get("path")}')
@@ -487,10 +497,12 @@ class Run:
     def finish(self, extra_ok=True, quit_by_cmd_q=False):
         code = None
         if quit_by_cmd_q and self.player.process.poll() is None:
-            self.keys.key('cmd+q')
+            # Timed, not by the game's frames: the game quits while the keys are down.
             if self.driver:
                 self.driver.close()
                 self.driver = None
+            self.keys.driver = None
+            self.keys.key('cmd+q')
             code = self.player.wait(120)
             self.check('Cmd+Q quits the game', code is not None, f'exit code {code}')
         if self.driver:
