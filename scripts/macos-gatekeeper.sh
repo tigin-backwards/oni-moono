@@ -34,15 +34,29 @@ counted() {
 }
 oneline() { tr '\n' ' ' | sed -e 's/|/\//g' -e 's/  */ /g' | cut -c1-"${1:-220}"; }
 assess() { spctl --assess --type execute -vv "$1" 2>&1 | oneline; }
-# run EXE ARGS: a direct exec's exit status and first output, 60 s at most.
+# run EXE ARGS: a direct exec's exit status and first output, 45 s at most. The output goes to a
+# file and the program runs in its own process group, killed whole on the timeout: Moono's host
+# leaves a watcher holding a pipe, and an exec Gatekeeper holds for a decision never returns.
 run() {
-    local output status
-    output=$(with_timeout 60 "$@" 2>&1); status=$?
-    printf 'exit %s%s: %s' "$status" "$([ "$status" -gt 128 ] && echo " (signal $((status - 128)))")" "$(printf '%s' "$output" | oneline 160)"
+    local log pid status=0 waited=0 state
+    log=$(mktemp)
+    perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' "$@" > "$log" 2>&1 < /dev/null &
+    pid=$!
+    while kill -0 "$pid" 2> /dev/null && [ $waited -lt 45 ]; do sleep 1; waited=$((waited + 1)); done
+    if kill -0 "$pid" 2> /dev/null; then
+        state=$(ps -o stat=,wchan=,comm= -p "$pid" 2> /dev/null | oneline 80)
+        kill -9 -- "-$pid" 2> /dev/null; kill -9 "$pid" 2> /dev/null
+        wait "$pid" 2> /dev/null
+        printf 'still running after 45 s (ps: %s), killed: %s' "$state" "$(oneline 160 < "$log")"
+    else
+        wait "$pid"; status=$?
+        printf 'exit %s%s: %s' "$status" "$([ "$status" -gt 128 ] && echo " (signal $((status - 128)))")" "$(oneline 160 < "$log")"
+    fi
+    rm -f "$log"
 }
 # syspolicyd's and the exec policy's log lines since MARK naming WHAT.
 policy_log() {
-    log show --start "$1" --style compact \
+    with_timeout 120 log show --start "$1" --style compact \
         --predicate 'process == "syspolicyd" OR subsystem == "com.apple.syspolicy.exec" OR (process == "kernel" AND eventMessage CONTAINS "ASP")' 2>/dev/null \
         | grep -iF "$2" | grep -viE 'getattrlist|xattr' | tail -3 | oneline 400
 }
@@ -112,8 +126,9 @@ for name in tar ditto au python; do
     a=$(assess "$p")
     m=$(mark); r=$(run "$p" "$probe_arg"); rl=$(policy_log "$m" OniMoono)
     m=$(mark)
-    open "$p" --args "$probe_arg" > "$work/open-$name.txt" 2>&1; os=$?
+    with_timeout 30 open "$p" --args "$probe_arg" > "$work/open-$name.txt" 2>&1 < /dev/null; os=$?
     sleep 8
+    pkill -9 -f "$p" 2> /dev/null
     ol=$(policy_log "$m" OniMoono)
     pkill -x Terminal 2> /dev/null
     out "| $name | $sig | $a | $r${rl:+ — log: $rl} | open exit $os $(oneline 120 < "$work/open-$name.txt")${ol:+ — log: $ol} |"

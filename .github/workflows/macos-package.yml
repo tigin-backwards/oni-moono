@@ -102,6 +102,7 @@ jobs:
           name: release-macos
           path: ${{ runner.temp }}/release
       - name: Quarantined archive, extracted and started
+        timeout-minutes: 25
         run: scripts/macos-gatekeeper.sh "$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.tar.gz)" "$RUNNER_TEMP/gatekeeper"
 
   install:
@@ -220,8 +221,10 @@ jobs:
         run: |
           assets="$RUNNER_TEMP/assets"
           mkdir -p "$assets"
+          # Named as a release's assets are, by a tag's version.
+          built="oni-moono-$(scripts/release-version.sh)"
           for f in "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.*; do
-            name=$(basename "$f"); cp "$f" "$assets/${name/oni-moono-$(scripts/release-version.sh)/oni-moono-2026.12.01.01}"
+            name=$(basename "$f"); cp "$f" "$assets/oni-moono-2026.12.01.01${name#"$built"}"
           done
           python3 -I scripts/workshop-item.py --assets "$assets" --tag v2026.12.01.01 --loader out/bin/MoonoLoader/release/MoonoLoader.dll \
             --platforms osx-arm64 "$RUNNER_TEMP/item"
