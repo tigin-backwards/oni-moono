@@ -17,7 +17,7 @@ state.get, keys.log, screen.capture).
   row, letters, function keys, the editing keys, the keypad and each modifier (keys.log), the
   wheel, text typed into the coordinate field with Cmd+A, Cmd+C and Cmd+V. Then the window's
   modes through the Graphics options, clicked: fullscreen and back, the window resized by
-  dragging its corner, each with captures, the game's prefs and Unity's Screenmanager prefs;
+  dragging its edges, each with captures, the game's prefs and Unity's Screenmanager prefs;
   Cmd+Q quits. A second run starts from those prefs (fullscreen), goes windowed, and quits; a
   third starts windowed from them. Each key's code and character must be the original's
   (ci/macos/keys-original.json).
@@ -974,14 +974,21 @@ def menu(args, original=False):
             rendered(run, 'menu-windowed-again', 'menu-windowed')
         else:
             rendered(run, 'menu-windowed-again')
-        # Resized by its corner: the window's bottom right dragged out 160 by 90 points.
+        # Resized by its edges: the right edge dragged 64 points left, then the bottom edge 60
+        # up, each grabbed 2 points outside the frame, in the resize margin macOS keeps around a
+        # window (its rounded corner itself lets a click through to the desktop: measured).
         win = run.keys.window(run.player.process.pid)
-        corner = (win['x'] + win['w'] - 2, win['y'] + win['h'] - 2)
-        run.keys.drag(corner, (corner[0] + 160, corner[1] + 90), game=False)
+        right = (win['x'] + win['w'] + 2, win['y'] + win['h'] / 2)
+        run.keys.drag(right, (right[0] - 64, right[1]), game=False)
+        win = run.keys.window(run.player.process.pid)
+        bottom = (win['x'] + win['w'] / 2, win['y'] + win['h'] + 2)
+        run.keys.drag(bottom, (bottom[0], bottom[1] - 60), game=False)
         run.keys.frames(30)
+        front = run.keys.call('front')
+        run.check('the player keeps the focus through the drags', front['pid'] == run.player.process.pid, f'frontmost {front["name"]!r}')
         w2, h2, fs, *_ = window_state(run)
         print(f'  {run.stage}: after the drag: {run.aim()}')
-        run.check('the window resized by its corner', (w2, h2) != (w, h) and not fs, f'{w}x{h} -> {w2}x{h2}')
+        run.check('the window resized by its edges', (w2, h2) == (w - 64, h - 60) and not fs, f'{w}x{h} -> {w2}x{h2}')
         pointer(run)
         rendered(run, 'menu-resized')
         buttons = run.find('**/MainMenuButtons')

@@ -9,7 +9,7 @@
 #   ci/macos/keys-original.json) and its window modes, printed beside ours.
 # - menu: the player on Metal at the main menu: the pointer, clicks, every key's code and
 #   character against the original's, the wheel, a text field with Cmd+A/C/V, fullscreen and back
-#   and a resize by the window's corner through real clicks, the prefs, two starts from them,
+#   and a resize by the window's edges through real clicks, the prefs, two starts from them,
 #   Cmd+Q.
 # - colony: the early-base fixture: the game's keys (Space, Keypad - and +, F1, H, Ctrl+1, Shift+1),
 #   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
