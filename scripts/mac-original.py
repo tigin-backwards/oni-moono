@@ -31,7 +31,15 @@ Stages (all by default, in this order):
   a translation mod installed as a Local mod from --ws), the main menu, then a colony (SAVE) with
   its HUD, the priorities screen and the research screen, by each player on Metal, as
   LANG-menu.png, LANG-colony.png, LANG-priorities.png, LANG-research.png, with each player's
-  locale and the characters TextMeshPro logged as missing from every font and fallback.
+  locale and the characters TextMeshPro logged as missing from every font and fallback;
+- saves-make (not in the default list): by each player on Metal, a new colony of
+  exact-worldgen's coordinate embarked, with SaveLoader's folders and the files its initial save
+  and an autosave write (the Steam Cloud layout, cloud_save_files/USER/COLONY/...), then SAVE
+  played for --play-seconds game seconds at speed 3 and saved as OUT/saves/xplat-mac-KIND.sav,
+  its facts (cycle, time, Duplicants, buildings, the colony's name and id) read first;
+- saves-load (not in the default list): each --load save (the Linux players') and this run's
+  xplat-mac saves loaded by each player, its facts read, and saved again at once as
+  OUT/saves/NAME-resaved-KIND.sav, for a diff against the input with the oni-save tools.
 
 --quality N starts both players at Unity quality level N (the UnityGraphicsQuality user default,
 which Unity's player and ours restore before loading anything) with the game's Low Res Textures
@@ -69,6 +77,7 @@ def load(name):
 
 
 hs = load('headless-smoke')
+soak = load('soak')
 
 HOME = os.path.expanduser('~')
 SUPPORT = os.path.join(HOME, 'Library', 'Application Support')
@@ -661,40 +670,47 @@ def stage_systeminfo(args, report):
         print(f'    {e}: original {json.dumps(d["original"])[:160]}, ours {json.dumps(d["ours"])[:160]}')
 
 
+def new_game(driver, player, args):
+    """From the main menu through New Game, Standard, Classic and exact-worldgen's coordinate to
+    the Duplicant selection, the colony generated behind it; the seconds from Launch."""
+    main_menu(driver)
+    driver.frames(60)
+    dismiss_errors(driver)
+    new_game = driver.find(text='NEW GAME', under='**/MainMenuButtons')
+    if not new_game:
+        raise Failure('no NEW GAME button')
+    driver.click(new_game[0])
+    driver.click(driver.wait('**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame', 'stable'))
+    driver.click(driver.wait('**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/ClassicStyleGame', 'stable'))
+    driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable')
+    driver.click(driver.wait('**/CoordinateContainer/SeedInput', 'stable'))
+    driver.request('input.text', text=hs.SEED)
+    driver.request('input.submit')
+    driver.wait('**/CoordinateContainer/SeedInput/Text Area/Text', 'text', 600, value='~' + hs.SEED)
+    driver.click(driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable'))
+    started = player.seconds()
+    # By the clock, not by frames: in batch mode the frames run unthrottled, thousands a
+    # second, and worldgen outlasts any frame count.
+    deadline = time.monotonic() + args.timeout
+    while True:
+        try:
+            driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable', 3000)
+            break
+        except hs.StageFailure as e:
+            if 'timeout' not in str(e) or time.monotonic() > deadline:
+                raise
+        dismiss_errors(driver)
+    return round(player.seconds() - started)
+
+
 def stage_worldgen(args, report):
     reset()
     profile(profile_root(report), 'strings: {}\nints: {}\n', args.driver)
 
     def worldgen(driver, player):
-        main_menu(driver)
-        driver.frames(60)
-        dismiss_errors(driver)
-        new_game = driver.find(text='NEW GAME', under='**/MainMenuButtons')
-        if not new_game:
-            raise Failure('no NEW GAME button')
-        driver.click(new_game[0])
-        driver.click(driver.wait('**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame', 'stable'))
-        driver.click(driver.wait('**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/ClassicStyleGame', 'stable'))
-        driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable')
-        driver.click(driver.wait('**/CoordinateContainer/SeedInput', 'stable'))
-        driver.request('input.text', text=hs.SEED)
-        driver.request('input.submit')
-        driver.wait('**/CoordinateContainer/SeedInput/Text Area/Text', 'text', 600, value='~' + hs.SEED)
-        driver.click(driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable'))
-        started = player.seconds()
-        # By the clock, not by frames: in batch mode the frames run unthrottled, thousands a
-        # second, and worldgen outlasts any frame count.
-        deadline = time.monotonic() + args.timeout
-        while True:
-            try:
-                driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable', 3000)
-                break
-            except hs.StageFailure as e:
-                if 'timeout' not in str(e) or time.monotonic() > deadline:
-                    raise
-            dismiss_errors(driver)
+        seconds = new_game(driver, player, args)
         lines = (driver.request('state.get', expr='type:E2eDriver.Worldgen::Lines')['value'] or '').splitlines()
-        return {'seconds': round(player.seconds() - started), 'lines': lines}
+        return {'seconds': seconds, 'lines': lines}
 
     # Drawn (on the bundle with the stripped data, which the runner survives): in batch mode the
     # original's worldgen never got past the launch (15 minutes at a flat 1.5 GB).
@@ -904,6 +920,220 @@ def stage_text(args, report, kinds=('original', 'ours')):
                 print(f'  {lang} {name}: locale {a.get("locale")} in the original, {b.get("locale")} in ours, {locale} wanted', flush=True)
 
 
+# ---------------------------------------------------------------- saves across players and platforms
+
+# Where each player says a colony's saves go (saves-make).
+SAVE_PATHS = {
+    'root': 'Util.RootFolder()',
+    'user_id': 'type:SaveLoader::GetUserID()',
+    'cloud_prefix': 'type:SaveLoader::GetCloudSavePrefix()',
+    'save_prefix': 'type:SaveLoader::GetSavePrefix()',
+    'cloud_default': 'type:SaveLoader::GetCloudSavesDefault()',
+    'cloud_available': 'type:SaveLoader::GetCloudSavesAvailable()',
+    'active_save': 'type:SaveLoader::GetActiveSaveFilePath()',
+    'colony_folder': 'type:SaveLoader::GetActiveSaveColonyFolder()',
+    'autosave_folder': 'type:SaveLoader::GetActiveAutoSavePath()',
+}
+
+# A colony's facts, read before a save and after its load in the other player or platform.
+FACTS = {
+    'cycle': 'GameClock.Instance.GetCycle()',
+    'time': 'GameClock.Instance.GetTime()',
+    'duplicants': 'Components.LiveMinionIdentities.Count',
+    'buildings': 'Components.BuildingCompletes.Count',
+    'pickupables': 'Components.Pickupables.Count',
+    'worlds': 'ClusterManager.Instance.WorldContainers.Count',
+    'base_name': 'SaveGame.Instance.BaseName',
+    'colony_guid': 'SaveLoader.Instance.GameInfo.colonyGuid',
+    'save_major': 'SaveLoader.Instance.GameInfo.saveMajorVersion',
+    'save_minor': 'SaveLoader.Instance.GameInfo.saveMinorVersion',
+}
+# Those a load must give back as the save had them.
+KEPT = ('cycle', 'time', 'duplicants', 'buildings', 'worlds', 'base_name', 'colony_guid')
+SAVE_TREES = ('cloud_save_files', 'save_files', 'RetiredColonies')
+
+
+def facts(driver):
+    return {k: value(driver, e) for k, e in FACTS.items()}
+
+
+def save_tree(root):
+    """The files under ROOT's save folders, ROOT-relative and sorted."""
+    found = []
+    for top in SAVE_TREES:
+        for folder, _, files in os.walk(os.path.join(root, top)):
+            found += [os.path.relpath(os.path.join(folder, f), root) for f in files]
+    return sorted(found)
+
+
+def wait_loaded(driver, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        state = driver.request('ping')
+        if state.get('world') and state.get('paused') is not None:
+            return
+        if time.monotonic() > deadline:
+            raise Failure('the colony did not load in time')
+        time.sleep(1)
+
+
+def pause(driver):
+    driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
+    driver.frames(2)
+
+
+def save_as(driver, player, path, out):
+    """The colony saved to PATH as SaveScreen's new save does (SaveLoader.Save, the save
+    pointer moved to it), waited for until the file is whole and its preview written, and
+    copied to OUT."""
+    offset = os.path.getsize(player.log) if os.path.exists(player.log) else 0
+    started = time.monotonic()
+    driver.request('setup.call', target='SaveLoader.Instance', method='Save', args=[path, False, True])
+    written = soak.wait_save_written(path, player.log, offset)
+    if written is None:
+        raise Failure(f'{os.path.basename(path)} was not whole on disk after 300 s')
+    preview = os.path.splitext(path)[0] + '.png'
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not os.path.exists(preview):
+        time.sleep(0.5)
+    os.makedirs(out, exist_ok=True)
+    shutil.copy(path, os.path.join(out, os.path.basename(path)))
+    return {'seconds': round(time.monotonic() - started, 1), 'bytes': os.path.getsize(path), 'preview': os.path.exists(preview)}
+
+
+def resume_profile(report, save, driver, name=None):
+    """A fresh profile with SAVE as its only colony, at cloud_save_files/USER/NAME/NAME.sav,
+    resumed by the main menu."""
+    reset()
+    root = profile_root(report)
+    base = name or os.path.splitext(os.path.basename(save))[0]
+    folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, base)
+    target = os.path.join(folder, base + '.sav')
+    profile(root, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, driver)
+    os.makedirs(folder, exist_ok=True)
+    shutil.copy(save, target)
+    return root
+
+
+OURS_ENV = {'ONI_NO_CONTENT': '1'}
+
+
+def stage_saves_make(args, report, kinds=('original', 'ours')):
+    """Each player on Metal (ours in no-content mode, as the captures): (1) a new colony from
+    exact-worldgen's coordinate, embarked, where its saves go (SaveLoader's folders and the
+    files the initial save and an autosave write); (2) SAVE (early-base) resumed, played for
+    --play-seconds game seconds at speed 3 and saved as xplat-mac-KIND.sav in its colony
+    folder, its facts read before the save. The saves go to OUT/saves."""
+    result = report.setdefault('saves', {}).setdefault('made', {})
+    out = os.path.join(args.out, 'saves')
+    for kind in kinds:
+        env = OURS_ENV if kind == 'ours' else {}
+        reset()
+        root = profile_root(report)
+        profile(root, 'strings: {}\n' + WINDOW, args.driver)
+
+        def fresh(driver, player, root=root):
+            got = {'worldgen_s': new_game(driver, player, args)}
+            driver.click(driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable'))
+            driver.wait('**/MinionSelectScreen', 'gone', 20000)
+            wait_loaded(driver, args.timeout)
+            # The initial save (SaveLoader.InitialSave) comes in the colony's first frames.
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline and not any(p.endswith('.sav') for p in save_tree(root)):
+                driver.frames(10)
+            pause(driver)
+            got['paths'] = {k: tilde(value(driver, e)) for k, e in SAVE_PATHS.items()}
+            got['facts'] = facts(driver)
+            got['after_initial_save'] = save_tree(root)
+            # An autosave as the new cycle's makes it (GameClock.DoAutoSave), played until it is
+            # on disk (Game.StartDelayedSave waits for its indicator).
+            try:
+                driver.request('setup.call', target='GameClock.Instance', method='DoAutoSave', args=[0])
+                driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Unpause', args=[False])
+                deadline = time.monotonic() + 180
+                while time.monotonic() < deadline and not any('auto_save' in p and p.endswith('.sav') for p in save_tree(root)):
+                    driver.frames(10)
+                time.sleep(5)
+                pause(driver)
+            except hs.StageFailure as e:
+                got['autosave_failed'] = str(e)[:300]
+            got['after_autosave'] = save_tree(root)
+            return got
+
+        result[kind + '_new_colony'] = got = run_player(args, kind, 'saves-new', fresh, extra_env=env, rendered=True)
+        print(f'  {kind} new colony: {json.dumps(got.get("paths") or got.get("failed"))[:600]}', flush=True)
+        for line in got.get('after_autosave', []):
+            print(f'    {kind} file: {line}', flush=True)
+        if not args.save:
+            continue
+        resume_profile(report, args.save, args.driver)
+
+        def played(driver, player, kind=kind):
+            wait_loaded(driver, args.timeout)
+            soak.play(driver)
+            start = value(driver, 'GameClock.Instance.GetTime()')
+            deadline = time.monotonic() + args.timeout
+            while True:
+                now = value(driver, 'GameClock.Instance.GetTime()')
+                if isinstance(now, (int, float)) and isinstance(start, (int, float)) and now - start >= args.play_seconds:
+                    break
+                if time.monotonic() > deadline:
+                    raise Failure(f'{args.play_seconds} game seconds not played in time ({start} -> {now})')
+                if value(driver, 'SpeedControlScreen.Instance.IsPaused') is True:
+                    soak.play(driver)
+                time.sleep(2)
+            pause(driver)
+            got = {'facts': facts(driver)}
+            folder = value(driver, 'type:SaveLoader::GetActiveSaveColonyFolder()')
+            got['save'] = save_as(driver, player, os.path.join(folder, f'xplat-mac-{kind}.sav'), out)
+            got['facts_after_save'] = facts(driver)
+            return got
+
+        result[kind + '_played'] = got = run_player(args, kind, 'saves-played', played, extra_env=env, rendered=True)
+        print(f'  {kind} played and saved: {json.dumps(got)[:600]}', flush=True)
+
+
+def stage_saves_load(args, report, kinds=('original', 'ours')):
+    """Each save of --load (the Linux players' saves) and of OUT/saves/xplat-mac-*.sav (this
+    run's, from saves-make) resumed by each player on Metal, its facts read paused, then saved
+    again at once as NAME-resaved-KIND.sav (OUT/saves) for a diff against the input."""
+    result = report.setdefault('saves', {}).setdefault('loaded', {})
+    out = os.path.join(args.out, 'saves')
+    made = report.get('saves', {}).get('made', {})
+    inputs = [os.path.abspath(p) for p in (args.load or [])]
+    for kind in ('original', 'ours'):
+        mine = os.path.join(out, f'xplat-mac-{kind}.sav')
+        if os.path.exists(mine):
+            inputs.append(mine)
+    for save in inputs:
+        base = os.path.splitext(os.path.basename(save))[0]
+        for kind in kinds:
+            env = OURS_ENV if kind == 'ours' else {}
+            # A copy: the input in OUT/saves stays as it was made.
+            resume_profile(report, save, args.driver, base + '-in')
+
+            def load(driver, player, base=base, kind=kind):
+                started = player.seconds()
+                wait_loaded(driver, args.timeout)
+                got = {'loaded_s': round(player.seconds() - started)}
+                pause(driver)
+                dismiss_errors(driver)
+                got['facts'] = facts(driver)
+                folder = value(driver, 'type:SaveLoader::GetActiveSaveColonyFolder()')
+                got['resave'] = save_as(driver, player, os.path.join(folder, f'{base}-resaved-{kind}.sav'), out)
+                return got
+
+            got = run_player(args, kind, f'load-{base}', load, extra_env=env, rendered=True)
+            # Against the facts the maker read before saving (this run's own saves).
+            maker = next((made.get(k + '_played', {}) for k in ('original', 'ours') if base == f'xplat-mac-{k}'), {})
+            if maker.get('facts') and got.get('facts'):
+                got['differs'] = {
+                    f: {'saved': maker['facts'].get(f), 'loaded': got['facts'].get(f)} for f in KEPT if maker['facts'].get(f) != got['facts'].get(f)
+                }
+            result[f'{base} in {kind}'] = got
+            print(f'  {base} in {kind}: {json.dumps({k: v for k, v in got.items() if k != "memory"})[:700]}', flush=True)
+
+
 def log_digest(path, limit=120, errors_only=False):
     """The lines of a player's log that tell how it started and failed: errors, exceptions, the
     graphics device, Steam and crashes (no game content), at most LIMIT."""
@@ -995,7 +1225,29 @@ def problems(report):
             x, y = a[name].get('missing_glyphs') or {}, b[name].get('missing_glyphs') or {}
             if set(y) - set(x):
                 found.append(f'text {lang} {name}: ours misses {sorted(set(y) - set(x))[:20]}, the original does not')
+    saves = report.get('saves', {})
+    for name, got in {**saves.get('made', {}), **saves.get('loaded', {})}.items():
+        if 'failed' in got:
+            found.append(f'saves: {name}: {got["failed"][:200]}')
+        for fact, d in got.get('differs', {}).items():
+            found.append(f'saves: {name}: {fact} saved as {d["saved"]}, loaded as {d["loaded"]}')
+    layouts = {k: normalized_layout(saves.get('made', {}).get(k + '_new_colony', {})) for k in ('original', 'ours')}
+    if all(layouts.values()) and layouts['original'] != layouts['ours']:
+        found.append(f'saves layout: the original writes {layouts["original"]}, ours {layouts["ours"]}')
     return found
+
+
+def normalized_layout(got):
+    """A new colony's save files and SaveLoader's folders with the colony's name and the Steam
+    user written as COLONY and USER (the name is random), or None."""
+    name = (got.get('facts') or {}).get('base_name')
+    if not isinstance(name, str) or 'after_autosave' not in got:
+        return None
+
+    def norm(text):
+        return text.replace(name, 'COLONY').replace(hs.STEAM_USER, 'USER') if isinstance(text, str) else text
+
+    return {'files': [norm(p) for p in got['after_autosave']], 'paths': {k: norm(v) for k, v in got.get('paths', {}).items()}}
 
 
 STAGES = {
@@ -1013,6 +1265,10 @@ STAGES = {
     'text': stage_text,
     'text-ours': lambda args, report: stage_text(args, report, ('ours',)),
     'text-original': lambda args, report: stage_text(args, report, ('original',)),
+    'saves-make': stage_saves_make,
+    'saves-make-ours': lambda args, report: stage_saves_make(args, report, ('ours',)),
+    'saves-make-original': lambda args, report: stage_saves_make(args, report, ('original',)),
+    'saves-load': stage_saves_load,
 }
 
 
@@ -1031,6 +1287,8 @@ def main():
     r.add_argument('--late-save')
     r.add_argument('--out', required=True)
     r.add_argument('--stage', action='append', choices=list(STAGES))
+    r.add_argument('--load', action='append', help='a save for saves-load (more than one: repeat)')
+    r.add_argument('--play-seconds', type=float, default=300, help='game seconds saves-make plays before its save')
     r.add_argument('--timeout', type=int, default=900, help='seconds a player run may take')
     r.add_argument('--quality', type=int, help='the Unity quality level both players start at (1: Low Res Textures)')
     r.add_argument('--content', action='store_true', help='ours draws the bundle\'s textures (no ONI_NO_CONTENT)')
@@ -1052,13 +1310,14 @@ def main():
     for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out', 'ws'):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
+    args.load = [os.path.abspath(p) for p in args.load or []]
     os.makedirs(args.out, exist_ok=True)
     report_path = os.path.join(args.out, 'report.json')
     report = {}
     if os.path.exists(report_path):
         with open(report_path, encoding='utf-8') as f:
             report = json.load(f)
-    for name in args.stage or list(STAGES):
+    for name in args.stage or [n for n in STAGES if not n.startswith('saves')]:
         print(f'== {name}')
         try:
             STAGES[name](args, report)

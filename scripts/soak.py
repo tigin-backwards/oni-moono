@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """A soak run of the player, drawn: a colony resumed and left playing at speed 3 for a while,
-with its memory, GC pauses and stalls sampled, for the macOS workflow (docs/PLAN.md M11) and any
-machine without the e2e harness. scripts/headless-smoke.py's run homes, E2eDriver protocol and
-signature checks.
+with its memory, GC pauses and stalls sampled, for the macOS workflows (docs/PLAN.md M11 and
+M12) and any machine without the e2e harness. scripts/headless-smoke.py's run homes, E2eDriver
+protocol and signature checks.
 
   soak.py --player EXE --game DIR --steam LIB --driver DIR --save SAVE --out DIR [--renderer NAME] [--minutes 20]
+          [--segments N --save-load]
+  soak.py wait --out DIR --segment K [--timeout S]
 
 SAVE is the profile's only colony, resumed by the main menu (KPlayerPrefs' AutoResumeSaveFile).
 Once it has loaded, the game runs at speed 3 (unpaused again if anything pauses it) with the
@@ -18,6 +20,19 @@ cycle. At the end, every frame over --stall-ms (1000) since the colony started p
 stopwatch, each with the driver's own work in it), and the game's saves' count and time
 (autosaves, at each new cycle, make some of them).
 
+The long soak (M12 item 8) plays --segments segments of --minutes each. With --save-load, each
+segment ends as a player's session would go on: the colony saved as a new file in its folder
+(SaveLoader.Save, as the pause menu's Save As does), timed until the file is whole on disk, then
+that file loaded through LoadScreen.DoLoad (the Load screen's own call), timed until the new
+colony answers; --settle seconds of play later a baseline sample, and once more after a full
+blocking collection (GC.GetTotalMemory(true)) for the managed heap's live size. The leak
+verdict compares those baselines: the footprint and the live heap after each load against the
+first load's. After each segment DIR/segment-K.json holds the summary so far, so a workflow can
+upload it while the run goes on (`soak.py wait` waits for it, or for the run's end); a
+runner lost later keeps what was uploaded. While the machine's available memory (vm_stat) is
+under --memory-floor MB the player is stopped and the run fails with that reason, as a VM that
+runs out of memory loses its runner with no log.
+
 Writes DIR/soak.csv (the samples) and DIR/soak.json (the summary); prints the summary only (CI
 logs are public, the game's data is not). Fails when the player dies, the game does not advance,
 or its log has an exception or error signature outside the build's budget
@@ -28,16 +43,23 @@ import csv
 import importlib.util
 import json
 import os
+import re
 import shutil
+import struct
 import subprocess
 import sys
+import threading
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOW = 'ints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\n'
 SAVE = 'SaveLoader:Save(System.String,System.Boolean,System.Boolean)'
+# Ours with background-save writes this line, then the save's path, once the file is whole.
+BACKGROUND_SAVE_WRITTEN = '[engine] background save written: '
 FIELDS = (
     'seconds',
+    'segment',
     'rss_mb',
     'footprint_mb',
     'heap_mb',
@@ -51,6 +73,8 @@ FIELDS = (
     'frame',
     'cycle',
     'paused',
+    'available_mb',
+    'note',
 )
 
 
@@ -103,8 +127,20 @@ class Player(hs.Player):
             E2E_DRIVER_PORT=str(hs.DRIVER_PORT),
         )
         self.start = time.monotonic()
+        self.killed = None
         with open(os.path.join(args.out, 'soak.stdout.txt'), 'w') as out:
             self.process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=env)
+
+    def watch(self, floor_mb):
+        """Stops the player while the machine has less than FLOOR_MB available (a VM out of
+        memory loses its runner, and every log with it)."""
+        while self.process.poll() is None:
+            free = available_mb()
+            if free is not None and free < floor_mb and self.killed is None:
+                self.killed = f'stopped at {self.seconds():.0f} s: {free:.0f} MB available, under the floor of {floor_mb:.0f} MB'
+                print(f'soak: {self.killed}', flush=True)
+                self.process.kill()
+            time.sleep(0.5)
 
 
 def memory_mb(pid):
@@ -122,6 +158,73 @@ def memory_mb(pid):
     if libc.proc_pid_rusage(int(pid), 2, ctypes.byref(info)) != 0:
         return rss, None
     return rss, round(info[9] / 2**20, 1)  # ri_phys_footprint, after ri_resident_size
+
+
+def available_mb():
+    """What the system can hand out without swapping, in MB: on macOS the free, inactive,
+    speculative and purgeable pages (vm_stat), elsewhere MemAvailable."""
+    try:
+        if sys.platform == 'darwin':
+            text = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=10).stdout
+            page = re.search(r'page size of (\d+) bytes', text)
+            counts = dict(re.findall(r'^Pages (free|inactive|speculative|purgeable):\s+(\d+)\.', text, re.M))
+            if not page or not counts:
+                return None
+            return round(int(page.group(1)) * sum(int(v) for v in counts.values()) / 2**20)
+        with open('/proc/meminfo') as f:
+            found = re.search(r'^MemAvailable:\s+(\d+) kB', f.read(), re.M)
+        return round(int(found.group(1)) / 1024) if found else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def save_written(path):
+    """Whether the save at PATH is whole: after its 16-byte prefix and JSON header, a compressed
+    save ends with one zlib stream, checksum and all (scripts/e2e.py's save_written, which says
+    why each place a zlib header may start is tried)."""
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except OSError:
+        return False
+    if len(data) < 16:
+        return False
+    _, header_size, _, compression = struct.unpack_from('<IiIi', data)
+    start = 16 + header_size
+    if header_size < 0 or start > len(data):
+        return False
+    if not compression:
+        return True
+    for i in range(start, len(data) - 1):
+        if data[i] & 0x0F != 8 or ((data[i] << 8) | data[i + 1]) % 31:
+            continue
+        stream = zlib.decompressobj()
+        try:
+            stream.decompress(data[i:], 0)
+        except zlib.error:
+            continue
+        if stream.eof and not stream.unused_data:
+            return True
+    return False
+
+
+def wait_save_written(path, log, offset, timeout=300.0):
+    """Seconds until the save at PATH is whole on disk (ours' background-save log line, or the
+    file itself), or None after TIMEOUT."""
+    start = time.monotonic()
+    line = BACKGROUND_SAVE_WRITTEN + path
+    while time.monotonic() - start < timeout:
+        try:
+            with open(log, 'rb') as f:
+                f.seek(offset)
+                if any(entry.decode('utf-8', 'replace').rstrip('\r\n') == line for entry in f):
+                    return time.monotonic() - start
+        except OSError:
+            pass
+        if save_written(path):
+            return time.monotonic() - start
+        time.sleep(0.2)
+    return None
 
 
 def state(driver, expr):
@@ -145,12 +248,13 @@ def play(driver):
         driver.frames(2)
 
 
-def sample(driver, pid, started):
+def sample(driver, pid, started, segment, note=''):
     info = state(driver, 'type:System.GC::GetGCMemoryInfo()') or {}
     pause = state(driver, 'type:System.GC::GetTotalPauseDuration().TotalMilliseconds')
     rss, footprint = memory_mb(pid)
     return {
         'seconds': round(time.monotonic() - started),
+        'segment': segment,
         'rss_mb': rss,
         'footprint_mb': footprint,
         'heap_mb': mb(state(driver, 'type:System.GC::GetTotalMemory(false)')),
@@ -164,7 +268,140 @@ def sample(driver, pid, started):
         'frame': state(driver, 'UnityEngine.Time.frameCount'),
         'cycle': state(driver, 'GameClock.Instance.GetTimeInCycles()'),
         'paused': state(driver, 'SpeedControlScreen.Instance.IsPaused'),
+        'available_mb': available_mb(),
+        'note': note,
     }
+
+
+def wait_colony(driver, deadline, game=None):
+    """Until a colony is loaded and answers (and, given GAME, Game.Instance is another object)."""
+    while True:
+        ping = driver.request('ping')
+        if ping.get('world') and ping.get('paused') is not None:
+            now = state(driver, 'Game.Instance.GetInstanceID()')
+            if game is None or (now is not None and now != game):
+                return now
+        if time.monotonic() > deadline:
+            raise hs.StageFailure('the colony did not load in time')
+        time.sleep(1)
+
+
+def save_and_load(driver, player, args, segment):
+    """The colony saved as a new file in its folder, then that file loaded; the times, as a
+    player sees them (the save until the file is whole, the load until the colony answers)."""
+    folder = state(driver, 'type:SaveLoader::GetActiveSaveColonyFolder()')
+    if not folder:
+        raise hs.StageFailure('no active colony folder to save in')
+    path = os.path.join(folder, f'soak-{segment}.sav')
+    offset = os.path.getsize(player.log) if os.path.exists(player.log) else 0
+    driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
+    started = time.monotonic()
+    driver.request('setup.call', target='SaveLoader.Instance', method='Save', args=[path, False, True])
+    returned = time.monotonic() - started
+    written = wait_save_written(path, player.log, offset)
+    if written is None:
+        raise hs.StageFailure(f'segment {segment}: the save was not whole on disk after 300 s')
+    timed = driver.request('stopwatch').get(SAVE) or {}
+    result = {
+        'save_s': round(returned, 2),
+        'save_written_s': round(written, 2),
+        'save_method_ms': timed.get('ms'),
+        'save_mb': round(os.path.getsize(path) / 1e6, 1),
+    }
+    # The colony preview's capture ends before a load (e2e.py's wait_preview_written says why).
+    preview = os.path.splitext(path)[0] + '.png'
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and not os.path.exists(preview):
+        time.sleep(0.5)
+    time.sleep(2)
+    game = state(driver, 'Game.Instance.GetInstanceID()')
+    started = time.monotonic()
+    driver.request('setup.call', type='LoadScreen', method='DoLoad', args=[path])
+    wait_colony(driver, time.monotonic() + args.load_timeout, game)
+    result['load_s'] = round(time.monotonic() - started, 1)
+    # The save before last is no longer needed: the disk is small.
+    if segment > 1:
+        for ext in ('.sav', '.png'):
+            try:
+                os.remove(os.path.join(folder, f'soak-{segment - 1}{ext}'))
+            except OSError:
+                pass
+    return result
+
+
+def summarize(args, samples, segments, long_frames, saves, pauses):
+    first, last = samples[0], samples[-1]
+    rss = [s['rss_mb'] for s in samples if s['rss_mb'] is not None]
+    footprint = [s['footprint_mb'] for s in samples if s['footprint_mb'] is not None]
+    summary = dict(
+        played_seconds=last['seconds'],
+        frames=(last['frame'] or 0) - (first['frame'] or 0),
+        cycles=round((last['cycle'] or 0) - (first['cycle'] or 0), 2),
+        rss_mb={'start': rss[0] if rss else None, 'end': rss[-1] if rss else None, 'peak': max(rss) if rss else None},
+        footprint_mb={
+            'start': footprint[0] if footprint else None,
+            'end': footprint[-1] if footprint else None,
+            'peak': max(footprint) if footprint else None,
+        },
+        heap_mb={'start': first['heap_mb'], 'end': last['heap_mb'], 'peak': max((s['heap_mb'] or 0) for s in samples)},
+        gc={
+            'gen0': (last['gen0'] or 0) - (first['gen0'] or 0),
+            'gen1': (last['gen1'] or 0) - (first['gen1'] or 0),
+            'gen2': (last['gen2'] or 0) - (first['gen2'] or 0),
+            'pause_ms': round((last['gc_pause_ms'] or 0) - (first['gc_pause_ms'] or 0), 1),
+            'most_in_one_frame_ms': last['most_in_frame_ms'],
+        },
+        saves={'count': saves['calls'], 'ms': round(saves['ms'], 1)},
+        stalls_over_ms=args.stall_ms,
+        stalls=long_frames,
+        repaused=pauses,
+        lowest_available_mb=min((s['available_mb'] for s in samples if s['available_mb'] is not None), default=None),
+    )
+    if segments:
+        summary['segments'] = segments
+        summary['leak'] = leak_verdict(segments)
+    return summary
+
+
+def leak_verdict(segments):
+    """The baselines after each load (footprint, live managed heap after a full collection)
+    against the first load's: growth of more than 10% (or 300 MB of live heap) from the first
+    load to the last, rising at every load, is a leak; otherwise none seen."""
+    loads = [s['after_load'] for s in segments if s.get('after_load')]
+    if len(loads) < 2:
+        return {'verdict': 'too few loads', 'loads': len(loads)}
+    out = {'loads': len(loads)}
+    rising = False
+    for key in ('footprint_mb', 'live_heap_mb', 'gc_committed_mb'):
+        values = [b.get(key) for b in loads if b.get(key) is not None]
+        if len(values) < 2:
+            continue
+        growth = values[-1] - values[0]
+        monotonic = all(b > a for a, b in zip(values, values[1:]))
+        out[key] = {
+            'first': values[0],
+            'last': values[-1],
+            'min': min(values),
+            'max': max(values),
+            'growth': round(growth, 1),
+            'rising_at_every_load': monotonic,
+        }
+        limit = 300 if key == 'live_heap_mb' else 0.10 * values[0]
+        if monotonic and growth > limit:
+            rising = True
+    out['verdict'] = 'leak: the baseline rises at every load' if rising else 'no leak seen: the baselines return'
+    return out
+
+
+def write_outputs(args, samples, summary, name):
+    with open(os.path.join(args.out, 'soak.csv'), 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(samples)
+    temp = os.path.join(args.out, name + '.tmp')
+    with open(temp, 'w') as f:
+        json.dump(summary, f, indent=1)
+    os.replace(temp, os.path.join(args.out, name))
 
 
 def soak(args, budget):
@@ -176,91 +413,123 @@ def soak(args, budget):
     os.makedirs(folder)
     shutil.copy(args.save, target)
     player = Player(args, home)
+    threading.Thread(target=player.watch, args=(args.memory_floor,), daemon=True).start()
     deadline = time.monotonic() + args.load_timeout
-    samples, summary, ok, detail = [], {'save': os.path.basename(args.save), 'renderer': args.renderer, 'minutes': args.minutes}, False, ''
+    summary = {'save': os.path.basename(args.save), 'renderer': args.renderer, 'minutes': args.minutes, 'segments_planned': args.segments}
+    samples, segments, long_frames, ok, detail = [], [], [], False, ''
+    saves = {'calls': 0, 'ms': 0.0}
+    pauses = 0
     try:
         driver = hs.Driver(player, deadline)
-        while True:
-            ping = driver.request('ping')
-            if ping.get('world') and ping.get('paused') is not None:
-                break
-            if time.monotonic() > deadline:
-                raise hs.StageFailure('the colony did not load in time')
-            time.sleep(2)
+        wait_colony(driver, deadline)
         summary['load_seconds'] = round(player.seconds())
         summary['duplicants'] = state(driver, 'Components.LiveMinionIdentities.Count')
         driver.request('gc.watch')
-        # The long frames, and the game's saves (autosaves at each new cycle) that make some.
-        driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
         play(driver)
         started = time.monotonic()
-        end = started + args.minutes * 60
-        pauses = 0
-        while time.monotonic() < end:
-            if player.process.poll() is not None:
-                raise hs.StageFailure(f'the player ended (exit code {player.process.returncode})')
-            row = sample(driver, player.process.pid, started)
+        for segment in range(1, args.segments + 1):
+            # The long frames, and the game's saves (autosaves at each new cycle) that make some.
+            driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
+            seg = {'segment': segment, 'start_s': round(time.monotonic() - started)}
+            end = time.monotonic() + args.minutes * 60
+            while time.monotonic() < end:
+                if player.process.poll() is not None:
+                    raise hs.StageFailure(player.killed or f'the player ended (exit code {player.process.returncode})')
+                row = sample(driver, player.process.pid, started, segment)
+                samples.append(row)
+                print(' '.join(f'{k}={row[k]}' for k in FIELDS if k != 'note'), flush=True)
+                if row['paused']:
+                    pauses += 1
+                    play(driver)
+                time.sleep(max(0.0, min(args.every, end - time.monotonic())))
+            row = sample(driver, player.process.pid, started, segment, 'segment end')
             samples.append(row)
-            print(' '.join(f'{k}={row[k]}' for k in FIELDS), flush=True)
-            if row['paused']:
-                pauses += 1
+            watched = driver.request('stopwatch')
+            frames = [dict(f, segment=segment) if isinstance(f, dict) else {'frame': f, 'segment': segment} for f in watched.get('long_frames', [])]
+            long_frames += frames
+            autosaves = watched.get(SAVE) or {}
+            saves['calls'] += autosaves.get('calls') or 0
+            saves['ms'] += autosaves.get('ms') or 0
+            seg.update(stalls=len(frames), autosaves=autosaves.get('calls') or 0, autosave_ms=autosaves.get('ms'), end=row)
+            if args.save_load:
+                seg.update(save_and_load(driver, player, args, segment))
+                driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
                 play(driver)
-            time.sleep(max(0.0, min(args.every, end - time.monotonic())))
-        row = sample(driver, player.process.pid, started)
-        samples.append(row)
-        watched = driver.request('stopwatch')
-        long_frames = watched.get('long_frames', [])
-        saves = watched.get(SAVE) or {}
-        first, last = samples[0], samples[-1]
-        rss = [s['rss_mb'] for s in samples if s['rss_mb'] is not None]
-        footprint = [s['footprint_mb'] for s in samples if s['footprint_mb'] is not None]
-        summary.update(
-            played_seconds=last['seconds'],
-            frames=(last['frame'] or 0) - (first['frame'] or 0),
-            cycles=round((last['cycle'] or 0) - (first['cycle'] or 0), 2),
-            rss_mb={'start': rss[0] if rss else None, 'end': rss[-1] if rss else None, 'peak': max(rss) if rss else None},
-            footprint_mb={
-                'start': footprint[0] if footprint else None,
-                'end': footprint[-1] if footprint else None,
-                'peak': max(footprint) if footprint else None,
-            },
-            heap_mb={'start': first['heap_mb'], 'end': last['heap_mb'], 'peak': max((s['heap_mb'] or 0) for s in samples)},
-            gc={
-                'gen0': (last['gen0'] or 0) - (first['gen0'] or 0),
-                'gen1': (last['gen1'] or 0) - (first['gen1'] or 0),
-                'gen2': (last['gen2'] or 0) - (first['gen2'] or 0),
-                'pause_ms': round((last['gc_pause_ms'] or 0) - (first['gc_pause_ms'] or 0), 1),
-                'most_in_one_frame_ms': last['most_in_frame_ms'],
-            },
-            saves={'count': saves.get('calls'), 'ms': saves.get('ms')},
-            stalls_over_ms=args.stall_ms,
-            stalls=long_frames,
-            repaused=pauses,
-        )
+                time.sleep(args.settle)
+                base = sample(driver, player.process.pid, started, segment, 'after load')
+                samples.append(base)
+                live = state(driver, 'type:System.GC::GetTotalMemory(true)')
+                after = sample(driver, player.process.pid, started, segment, 'after a full collection')
+                samples.append(after)
+                seg['after_load'] = {
+                    'footprint_mb': base['footprint_mb'],
+                    'rss_mb': base['rss_mb'],
+                    'heap_mb': base['heap_mb'],
+                    'gc_committed_mb': base['gc_committed_mb'],
+                    'live_heap_mb': mb(live),
+                    'footprint_after_collection_mb': after['footprint_mb'],
+                }
+                settle = driver.request('stopwatch')
+                seg['stalls_after_load'] = len(settle.get('long_frames', []))
+                long_frames += [
+                    dict(f, segment=segment, after_load=True) if isinstance(f, dict) else {'frame': f, 'segment': segment, 'after_load': True}
+                    for f in settle.get('long_frames', [])
+                ]
+                print(f'soak: segment {segment}: ' + json.dumps({k: v for k, v in seg.items() if k != 'end'}), flush=True)
+            segments.append(seg)
+            interim = dict(summary, **summarize(args, samples, segments if args.save_load or args.segments > 1 else None, long_frames, saves, pauses))
+            interim.update(ok=None, detail=f'{segment} of {args.segments} segments played')
+            write_outputs(args, samples, interim, f'segment-{segment}.json')
+        summary.update(summarize(args, samples, segments if args.save_load or args.segments > 1 else None, long_frames, saves, pauses))
         if summary['frames'] <= 0 or summary['cycles'] <= 0:
             raise hs.StageFailure(f'the game did not advance ({summary["frames"]} frames, {summary["cycles"]} cycles)')
         ok = True
         detail = f'{summary["played_seconds"]} s played, {summary["cycles"]} cycles, {summary["frames"]} frames'
         driver.close()
     except hs.StageFailure as e:
-        detail = str(e)
+        detail = player.killed or str(e)
     except (OSError, ValueError, KeyError) as e:
-        detail = f'E2eDriver: {e}'
+        detail = player.killed or f'E2eDriver: {e}'
     finally:
         code = player.stop()
-    with open(os.path.join(args.out, 'soak.csv'), 'w', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
-        writer.writeheader()
-        writer.writerows(samples)
+    if samples and 'played_seconds' not in summary:
+        summary.update(summarize(args, samples, segments or None, long_frames, saves, pauses))
     signatures = hs.new_signatures(player.log, budget)
     summary.update(ok=ok and not signatures, detail=detail, exit_code=code, new_signatures=signatures[:20])
-    with open(os.path.join(args.out, 'soak.json'), 'w') as f:
-        json.dump(summary, f, indent=1)
-    print(json.dumps({k: v for k, v in summary.items() if k != 'new_signatures'}, indent=1))
+    write_outputs(args, samples, summary, 'soak.json')
+    with open(os.path.join(args.out, 'soak.done'), 'w') as f:
+        f.write('ok\n' if summary['ok'] else 'failed\n')
+    print(json.dumps({k: v for k, v in summary.items() if k not in ('new_signatures', 'segments')}, indent=1))
     return hs.verdict('soak', ok, signatures, f'{detail} (exit code {code} after {player.seconds():.0f} s)', args.out)
 
 
+def wait(args):
+    """Until DIR/segment-K.json exists or the run has ended (soak.done); prints that segment's
+    numbers. Exit code 0 when the segment was written, 1 when the run ended without it."""
+    target = os.path.join(args.out, f'segment-{args.segment}.json')
+    done = os.path.join(args.out, 'soak.done')
+    deadline = time.monotonic() + args.timeout
+    while not os.path.exists(target) and not os.path.exists(done) and time.monotonic() < deadline:
+        time.sleep(10)
+    if not os.path.exists(target):
+        print(f'soak: no segment {args.segment} ({"the run ended" if os.path.exists(done) else "timed out"})')
+        return 1
+    with open(target) as f:
+        summary = json.load(f)
+    seg = next((s for s in summary.get('segments', []) if s.get('segment') == args.segment), {})
+    print(json.dumps({k: v for k, v in seg.items() if k != 'end'}, indent=1))
+    print(json.dumps({k: summary.get(k) for k in ('played_seconds', 'cycles', 'footprint_mb', 'heap_mb', 'gc', 'lowest_available_mb', 'leak')}, indent=1))
+    return 0
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'wait':
+        parser = argparse.ArgumentParser(description='Waits for a soak segment\'s summary.')
+        parser.add_argument('command')
+        parser.add_argument('--out', required=True)
+        parser.add_argument('--segment', type=int, required=True)
+        parser.add_argument('--timeout', type=int, default=3600)
+        sys.exit(wait(parser.parse_args()))
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--player', required=True, help="the host's executable (OniMoono)")
     parser.add_argument('--game', required=True)
@@ -269,10 +538,14 @@ def main():
     parser.add_argument('--save', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--renderer', default='auto')
-    parser.add_argument('--minutes', type=float, default=20)
+    parser.add_argument('--minutes', type=float, default=20, help='minutes of play per segment')
+    parser.add_argument('--segments', type=int, default=1)
+    parser.add_argument('--save-load', action='store_true', help='save and load again after each segment')
+    parser.add_argument('--settle', type=float, default=60, help='seconds of play after a load before its baseline')
     parser.add_argument('--every', type=float, default=15, help='seconds between samples')
     parser.add_argument('--stall-ms', type=float, default=1000)
     parser.add_argument('--load-timeout', type=int, default=1800, help='seconds for the colony to load')
+    parser.add_argument('--memory-floor', type=float, default=700, help='MB available under which the player is stopped')
     parser.add_argument('--build', default='764961', help='the budget of allowed signatures (ci/game-tests/budget/BUILD.txt)')
     args = parser.parse_args()
     for name in ('out', 'game', 'player', 'steam', 'save', 'driver'):

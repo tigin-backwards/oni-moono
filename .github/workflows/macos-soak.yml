@@ -1,0 +1,157 @@
+# The long soak on macos-latest (docs/PLAN.md M12 item 8, docs/research/macos-metal.md §15):
+# the cycle-2,000 Spaced Out colony with 50 Duplicants (the largest fixture that fits the 7.5 GB
+# runner) played by ours on Metal at speed 3 in segments of 20 minutes, saved and loaded again
+# after each (scripts/soak.py --segments --save-load): memory over time, GC pauses, frames over a
+# second, save and load times, new signatures, and a leak verdict from the baselines after each
+# load. The soak runs in the background from one step; each segment's step waits for its summary
+# and uploads it, so a runner lost later keeps the segments before. Only numbers are printed or
+# uploaded (no game files, saves, logs or shots). By hand only.
+name: macOS soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      segments:
+        description: Segments of 20 minutes (6 is two hours).
+        type: number
+        default: 6
+
+permissions: {}
+
+concurrency:
+  group: macos-soak-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  ONI_GAME_BUILD: "764961"
+
+jobs:
+  soak:
+    name: Soak on Metal (${{ inputs.segments }} x 20 minutes, saved and loaded)
+    runs-on: macos-latest
+    # A free runner's job lasts 6 h at most: two hours of play, the loads, and the setup.
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: 2minnow
+      - run: |
+          dotnet build-server shutdown > /dev/null || true
+          sysctl -n hw.memsize hw.ncpu
+          vm_stat | head -12
+      - name: Start the soak (in the background)
+        env:
+          SEGMENTS: ${{ inputs.segments }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/soak"
+          # A subshell in the background outlives this step (the runner ends the job's
+          # processes only at the job's end).
+          (
+            python3 -I -u scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
+              --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/soak" \
+              --renderer metal --minutes 20 --segments "$SEGMENTS" --save-load --memory-floor 200
+            echo $? > "$RUNNER_TEMP/soak/exit-code"
+          ) < /dev/null > "$RUNNER_TEMP/soak/console.txt" 2>&1 &
+      - name: Segment 1
+        timeout-minutes: 75
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 1 --timeout 4200
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - if: ${{ !cancelled() && inputs.segments >= 2 }}
+        name: Segment 2
+        timeout-minutes: 45
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 2 --timeout 2600
+      - if: ${{ !cancelled() && inputs.segments >= 2 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - if: ${{ !cancelled() && inputs.segments >= 3 }}
+        name: Segment 3
+        timeout-minutes: 45
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 3 --timeout 2600
+      - if: ${{ !cancelled() && inputs.segments >= 3 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - if: ${{ !cancelled() && inputs.segments >= 4 }}
+        name: Segment 4
+        timeout-minutes: 45
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 4 --timeout 2600
+      - if: ${{ !cancelled() && inputs.segments >= 4 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - if: ${{ !cancelled() && inputs.segments >= 5 }}
+        name: Segment 5
+        timeout-minutes: 45
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 5 --timeout 2600
+      - if: ${{ !cancelled() && inputs.segments >= 5 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - if: ${{ !cancelled() && inputs.segments >= 6 }}
+        name: Segment 6
+        timeout-minutes: 45
+        run: python3 -I scripts/soak.py wait --out "$RUNNER_TEMP/soak" --segment 6 --timeout 2600
+      # The end: the whole summary, and the run's verdict.
+      - if: ${{ !cancelled() }}
+        name: The soak's end
+        timeout-minutes: 30
+        run: |
+          for _ in $(seq 360); do [ -f "$RUNNER_TEMP/soak/exit-code" ] && break; sleep 5; done
+          # Numbers only: the console holds the samples and the summary, never the game's log.
+          tail -60 "$RUNNER_TEMP/soak/console.txt"
+          code=$(cat "$RUNNER_TEMP/soak/exit-code" 2>/dev/null || echo 1)
+          exit "$code"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-long
+          path: |
+            ${{ runner.temp }}/soak/segment-*.json
+            ${{ runner.temp }}/soak/soak.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
