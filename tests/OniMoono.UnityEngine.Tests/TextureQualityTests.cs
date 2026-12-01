@@ -129,6 +129,28 @@ namespace OniMoono.Tests
             });
         }
 
+        /// QualitySettings.globalTextureMipmapLimit (and its old name masterTextureLimit) reads and
+        /// sets the limit directly, keeping the anisotropic mode; a negative value counts as 0.
+        [Fact]
+        public void TheLimitIsSetDirectly()
+        {
+            var t = Asset(64, 64, TextureFormat.RGBA32, 7, readable: false);
+            At(0, TextureQuality.AnisoDisable, () =>
+            {
+                QualitySettings.globalTextureMipmapLimit = 2;
+                Assert.Equal(2, QualitySettings.globalTextureMipmapLimit);
+                Assert.Equal(2, TextureQuality.SkippedLevels(Native(t)));
+                Assert.Equal(TextureQuality.AnisoDisable, TextureQuality.Anisotropic);
+#pragma warning disable CS0618
+                QualitySettings.masterTextureLimit = 3;
+                Assert.Equal(3, QualitySettings.masterTextureLimit);
+#pragma warning restore CS0618
+                Assert.Equal(3, TextureQuality.SkippedLevels(Native(t)));
+                QualitySettings.globalTextureMipmapLimit = -1;
+                Assert.Equal(0, QualitySettings.globalTextureMipmapLimit);
+            });
+        }
+
         [Fact]
         public void AtLeastOneLevelIsKept()
         {

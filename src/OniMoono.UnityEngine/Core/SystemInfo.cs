@@ -251,6 +251,24 @@ namespace UnityEngine
             set => s_MaxQueuedFrames = Math.Min(value, 10);
         }
 
+        /// How many of each loaded texture's largest mip levels are not uploaded (TextureQuality):
+        /// the active level's until set, and again its own when a level is made active. Set, the
+        /// textures it affects are uploaded again; a negative value counts as 0. The game sets
+        /// it only through its quality levels; a mod or test may set it directly.
+        public static int globalTextureMipmapLimit
+        {
+            get => OniMoono.Engine.Rendering.TextureQuality.MipmapLimit;
+            set => OniMoono.Engine.Rendering.TextureQuality.Apply(value, OniMoono.Engine.Rendering.TextureQuality.Anisotropic);
+        }
+
+        /// globalTextureMipmapLimit's name before Unity 2022.2.
+        [Obsolete("masterTextureLimit has been deprecated. Use globalTextureMipmapLimit instead (UnityUpgradable) -> globalTextureMipmapLimit")]
+        public static int masterTextureLimit
+        {
+            get => globalTextureMipmapLimit;
+            set => globalTextureMipmapLimit = value;
+        }
+
         /// Gamma or linear, from the project's player settings.
         public static ColorSpace activeColorSpace
             => OniMoono.Engine.Assets.ProjectSettings.PlayerSettings.Int("m_ActiveColorSpace") == 1 ? ColorSpace.Linear : ColorSpace.Gamma;
