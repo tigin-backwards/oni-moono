@@ -219,7 +219,11 @@ def soak(args, budget):
             frames=(last['frame'] or 0) - (first['frame'] or 0),
             cycles=round((last['cycle'] or 0) - (first['cycle'] or 0), 2),
             rss_mb={'start': rss[0] if rss else None, 'end': rss[-1] if rss else None, 'peak': max(rss) if rss else None},
-            footprint_mb={'start': footprint[0] if footprint else None, 'end': footprint[-1] if footprint else None, 'peak': max(footprint) if footprint else None},
+            footprint_mb={
+                'start': footprint[0] if footprint else None,
+                'end': footprint[-1] if footprint else None,
+                'peak': max(footprint) if footprint else None,
+            },
             heap_mb={'start': first['heap_mb'], 'end': last['heap_mb'], 'peak': max((s['heap_mb'] or 0) for s in samples)},
             gc={
                 'gen0': (last['gen0'] or 0) - (first['gen0'] or 0),
