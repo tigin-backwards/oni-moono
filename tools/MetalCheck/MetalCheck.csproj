@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Every Metal program of a shader pack (tools/ShaderSurvey's `pack`) compiled on the
+         machine's Metal device, with a render pipeline for each pass's program pairs; `plan`
+         runs anywhere, `run` on macOS (.github/workflows/macos.yml, docs/research/macos-metal.md). -->
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OniMoono.Assets/OniMoono.Assets.csproj" />
+    <Compile Include="../ShaderSurvey/Data.cs" Link="Shared/Data.cs" />
+    <Compile Include="../ShaderSurvey/ShaderPack.cs" Link="Shared/ShaderPack.cs" />
+    <Compile Include="../MacProbe/Objc.cs" Link="Shared/Objc.cs" />
+  </ItemGroup>
+</Project>
