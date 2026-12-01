@@ -8,7 +8,11 @@ GitHub" (the issue form's link with the crash ID, recorded through ONI_MOONO_CRA
 upload goes to onimaxxing's staging deployment (ONI_MOONO_CRASH_UPLOAD_URL, the one remote root
 the test override takes), which files into the staging crash repository, never production.
 
-  mac-crash-report.py --helper MACINPUT --player OniMoono --game DIR --out DIR [--version vYYYY.MM.DD.NN]
+  mac-crash-report.py --helper MACINPUT --player OniMoono --game DIR --out DIR [--dump on|off] [--version vYYYY.MM.DD.NN]
+
+With --dump off the dump's box is cleared before Send, so the zip holds the log alone: the
+endpoints took only Windows minidumps and Linux ELF cores until onimaxxing's fix for Mach-O
+cores (docs/research/macos-metal.md §14), and refused a Mac zip with its core.
 
 Prints the record, the link Report opened and the window's state, with captures of the window
 before and after; the issue it filed is read from the staging repository afterwards (the job has
@@ -52,8 +56,10 @@ def main():
     parser.add_argument('--player', required=True)
     parser.add_argument('--game', required=True)
     parser.add_argument('--out', required=True)
+    parser.add_argument('--dump', choices=['on', 'off'], default='on', help="the dump's box as the window has it (on), or cleared")
     parser.add_argument('--version', default='v2026.12.01.99', help='the release the upload names (a commit build has none)')
     args = parser.parse_args()
+    args.dump = args.dump == 'on'
     if sys.platform != 'darwin':
         sys.exit('mac-crash-report: macOS only')
     mi = load('macos_input', 'macos-input.py')
@@ -100,7 +106,10 @@ def main():
         # The focus starts in the note: the note, then (as Linux's live check) the dump's box,
         # Close, Report, the link "Send without a GitHub account".
         keys.type_text(NOTE)
-        for _ in range(4):
+        keys.key('tab', 1)
+        if not args.dump:
+            keys.key('space', 1)  # the dump's box cleared: the zip holds the log alone
+        for _ in range(3):
             keys.key('tab', 1)
         keys.key('space', 1)
         # The upload (the log and the Mach-O core, a few MB) and crash-report.

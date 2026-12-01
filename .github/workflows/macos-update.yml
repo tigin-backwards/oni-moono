@@ -19,6 +19,12 @@ name: macOS update and crash report
 
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: Which job to run
+        type: choice
+        options: [both, update, crash-report]
+        default: both
 
 permissions: {}
 
@@ -33,6 +39,7 @@ env:
 jobs:
   update:
     name: The loader mod updating a Mac install
+    if: inputs.part != 'crash-report'
     runs-on: macos-latest
     timeout-minutes: 75
     permissions:
@@ -186,6 +193,7 @@ jobs:
 
   crash-report:
     name: A Mac crash reported to staging
+    if: inputs.part != 'update'
     runs-on: macos-latest
     timeout-minutes: 45
     permissions:
@@ -247,18 +255,31 @@ jobs:
           scripts/build-native-host-mac.sh out/native/mac/OniMoono
           cp out/native/mac/OniMoono out/bin/OniMoono.Host/debug/OniMoono
           swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      # The zip with the log alone (the dump's box cleared): what the endpoints take today.
       - if: steps.key.outputs.have == 'true'
-        name: The crash, Send and Report pressed, to staging
+        name: The crash, Send and Report pressed, to staging, without the dump
         env:
           DOTNET_ROOT: ${{ runner.temp }}/dotnet
         run: |
           python3 -I -u scripts/mac-crash-report.py --helper "$RUNNER_TEMP/macinput" --player out/bin/OniMoono.Host/debug/OniMoono \
-            --game "$RUNNER_TEMP/oni-mac" --out "$RUNNER_TEMP/crash"
+            --game "$RUNNER_TEMP/oni-mac" --out "$RUNNER_TEMP/crash" --dump off
+      # With the Mach-O core: finish refuses it ("not a crash dump") until onimaxxing's endpoints
+      # take Mach-O cores (research note §14), so this step may fail until then.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: The crash, Send and Report pressed, to staging, with the dump
+        continue-on-error: true
+        env:
+          DOTNET_ROOT: ${{ runner.temp }}/dotnet
+        run: |
+          python3 -I -u scripts/mac-crash-report.py --helper "$RUNNER_TEMP/macinput" --player out/bin/OniMoono.Host/debug/OniMoono \
+            --game "$RUNNER_TEMP/oni-mac" --out "$RUNNER_TEMP/crash-dump" --dump on
       # The window's captures (our own window over the runner's desktop, no game content).
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crash-report-mac
-          path: ${{ runner.temp }}/crash/window-*.png
+          path: |
+            ${{ runner.temp }}/crash/window-*.png
+            ${{ runner.temp }}/crash-dump/window-*.png
           if-no-files-found: ignore
           retention-days: 14
