@@ -13,7 +13,7 @@
 #   Cmd+Q.
 # - colony: the early-base fixture: the game's keys (Space, Keypad - and +, F1, H, Ctrl+1, Shift+1),
 #   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
-#   fullscreen and back from the pause menu.
+#   started fullscreen at the display's size, then windowed and fullscreen again from the pause menu.
 # The captures (the game's frames, and the display's) are uploaded for a look; the logs stay on
 # the runner. A run without the refs app's key (a fork's) runs the events job only.
 name: macOS input

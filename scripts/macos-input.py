@@ -24,11 +24,11 @@ state.get, keys.log, screen.capture).
 - original (CI only: the runner's own home, as scripts/mac-original.py runs it): Klei's own Mac
   player through the menu's three runs, as measurements, never a failure; its keys go to
   OUT/keys-original.json, the source of ci/macos/keys-original.json.
-- colony: SAVE resumed at 960x540: Space pauses, F1 opens the oxygen overlay, the wheel zooms,
+- colony: SAVE resumed fullscreen at the display's 1024x768: Space pauses, F1 opens the oxygen overlay, the wheel zooms,
   Ctrl+1 and Shift+1 keep and return to a camera place, H goes home, a building selected with a
   click and renamed by typing (an Option dead key included) and Return, a right click
-  deselects; then fullscreen and back through the pause menu's Graphics options, the colony
-  captured in each mode.
+  deselects; then windowed and fullscreen again through the pause menu's Graphics options, the
+  colony captured in each mode.
 
 Each stage passes when every check holds and the log has no exception or error signature outside
 the build's budget (scripts/headless-smoke.py's). Captures and logs stay in --out; only verdicts
@@ -1004,10 +1004,13 @@ def colony(args):
     name = os.path.splitext(os.path.basename(args.save))[0]
     folder = os.path.join(hs.profile(home), 'cloud_save_files', hs.STEAM_USER, name)
     target = os.path.join(folder, name + '.sav')
-    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + rs.WINDOW, driver=args.driver)
+    # Fullscreen at the display's 1024x768: at 960x540 the details screen's title bar (the rename
+    # button) is laid out above the window's top.
+    window = 'ints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 1\n'
+    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + window, driver=args.driver)
     os.makedirs(folder)
     shutil.copy(args.save, target)
-    run = Run(args, 'colony', home)
+    run = Run(args, 'colony', home, extra=['-screen-width', '1024', '-screen-height', '768', '-screen-fullscreen', '1'], window_args=False)
     ok = False
     try:
         run.connect()
@@ -1109,15 +1112,16 @@ def colony(args):
         run.check('a right click deselects', not after, f'selected {after}')
         run.driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
         run.keys.frames(30)
-        rendered(run, 'windowed')
-        graphics(run, True, in_game=True)
-        check_mode(run, 'pause menu Graphics options', True)
-        pointer(run)
+        check_mode(run, 'start', True)
         rendered(run, 'fullscreen')
         graphics(run, False, in_game=True)
-        w, h = check_mode(run, 'pause menu Graphics options', False)
+        check_mode(run, 'pause menu Graphics options', False)
         pointer(run)
-        rendered(run, 'windowed-again', 'windowed' if (w, h) == (960, 540) else None)
+        rendered(run, 'windowed')
+        graphics(run, True, in_game=True)
+        w, h = check_mode(run, 'pause menu Graphics options', True)
+        pointer(run)
+        rendered(run, 'fullscreen-again', 'fullscreen' if (w, h) == (1024, 768) else None)
         ok = True
     except Failure as e:
         run.check('the run', False, str(e))
