@@ -10,6 +10,9 @@ namespace GameStrip
         /// Kept payloads start at multiples of this in a rewritten resource file, as Unity aligns them.
         const int PayloadAlignment = 16;
 
+        const UnixFileMode ReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        const UnixFileMode Execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
         /// Writes the copy of `game` to `output`, or to `output/bundle` for a Mac .app.
         public static int Run(string game, string output, string? bundle = null)
         {
@@ -57,19 +60,54 @@ namespace GameStrip
             return 0;
         }
 
+        /// Writes a copy of the Mac bundle `game` that Klei's own player runs (OUT/bundle): every
+        /// file as it is but the FMOD banks, without their samples (silent, as in the stripped
+        /// copy), and the bundle's signature, which the copy no longer matches (a runner signs it
+        /// again, ad hoc, once its Steam double is in place).
+        public static int RunPlayer(string game, string output, string bundle)
+        {
+            if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+            {
+                Console.Error.WriteLine($"{output} is not empty");
+                return 2;
+            }
+            output = Path.Combine(output, bundle);
+            long before = 0, after = 0;
+            int count = 0;
+            foreach (var relative in Files(game, "", Selection.SkipsForPlayer))
+            {
+                var target = Path.Combine(output, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                var source = Path.Combine(game, relative);
+                if (relative.EndsWith(".bank", StringComparison.Ordinal)) File.WriteAllBytes(target, Banks.Strip(File.ReadAllBytes(source), relative));
+                else File.Copy(source, target);
+                // Modes as the Mac install has them (a copy from a Windows drive has them all
+                // 0777): the Mach-O code 0755, the rest 0644.
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(target, Selection.IsExecutable(relative) ? ReadWrite | Execute : ReadWrite);
+                before += Install.Length(source);
+                after += new FileInfo(target).Length;
+                count++;
+            }
+            Console.WriteLine($"files: {count}, {before:N0} bytes before, {after:N0} after");
+            return 0;
+        }
+
         static bool IsResourceFile(string relative) => relative.EndsWith(".resS", StringComparison.Ordinal) || relative.EndsWith(".resource", StringComparison.Ordinal);
 
         /// The install's files to copy (relative paths), through symbolic links, without those
         /// Selection skips.
-        static IEnumerable<string> Files(string game, string relative)
+        static IEnumerable<string> Files(string game, string relative) => Files(game, relative, rel => Selection.Skips(rel, Install.IsMacBundle));
+
+        static IEnumerable<string> Files(string game, string relative, Func<string, bool> skips)
         {
             var dir = Path.Combine(game, relative);
             foreach (var entry in Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.Ordinal))
             {
                 var rel = Path.GetRelativePath(game, entry);
-                if (Selection.Skips(rel, Install.IsMacBundle)) continue;
+                if (skips(rel)) continue;
                 if (Directory.Exists(entry))
-                    foreach (var f in Files(game, rel)) yield return f;
+                    foreach (var f in Files(game, rel, skips)) yield return f;
                 else yield return rel;
             }
         }

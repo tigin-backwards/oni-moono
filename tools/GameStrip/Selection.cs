@@ -43,5 +43,16 @@ namespace GameStrip
                        or "steamapps" or "unity.lock" or "Restarter" or "OxygenNotIncluded_Data/MonoBleedingEdge"
                    || relative.StartsWith("libdecor", StringComparison.Ordinal);
         }
+
+        /// What strip-player leaves out of a Mac bundle: only the signature, which no longer
+        /// matches the copy.
+        public static bool SkipsForPlayer(string relative) => relative is "Contents/_CodeSignature" or "Contents/CodeResources";
+
+        /// Mach-O files of a Mac bundle that are run or loaded: the executables, the frameworks'
+        /// libraries and the plugins' code.
+        public static bool IsExecutable(string relative) =>
+            relative.StartsWith("Contents/MacOS/", StringComparison.Ordinal)
+            || (relative.StartsWith("Contents/Frameworks/", StringComparison.Ordinal) && relative.EndsWith(".dylib", StringComparison.Ordinal))
+            || (relative.StartsWith("Contents/PlugIns/", StringComparison.Ordinal) && (relative.Contains("/Contents/MacOS/", StringComparison.Ordinal) || relative.EndsWith(".dylib", StringComparison.Ordinal)));
     }
 }

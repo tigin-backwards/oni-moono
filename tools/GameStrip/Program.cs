@@ -4,6 +4,10 @@
 //   census GAMEDIR              the streamed payloads of every data file and bundle, by file,
 //                               class and fate (kept or stripped), and the largest files
 //   strip GAMEDIR OUT           writes the stripped copy to OUT (an empty or missing folder)
+//   strip-player APP OUT        a Mac .app copy the original Unity player still runs: its player,
+//                               Mono, plugins and every texture, mesh and video kept; only the FMOD
+//                               banks' samples dropped (Banks.cs) and the bundle's signature, which
+//                               no longer matches (docs/research/macos-metal.md §11)
 //
 // GAMEDIR is a Linux install (OxygenNotIncluded_Data/ beside the executable), symbolic links
 // followed, with any DLC content laid into StreamingAssets as the game's own installs have it; or
@@ -18,7 +22,7 @@ using GameStrip;
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("usage: GameStrip census GAMEDIR | GameStrip strip GAMEDIR OUT");
+    Console.Error.WriteLine("usage: GameStrip census GAMEDIR | GameStrip strip GAMEDIR OUT | GameStrip strip-player APP OUT");
     return 2;
 }
 var game = Path.GetFullPath(args[1]).TrimEnd('/');
@@ -36,6 +40,8 @@ switch (args[0])
         return 0;
     case "strip" when args.Length == 3:
         return Strip.Run(game, Path.GetFullPath(args[2]), Install.IsMacBundle ? Path.GetFileName(game) : null);
+    case "strip-player" when args.Length == 3 && Install.IsMacBundle:
+        return Strip.RunPlayer(game, Path.GetFullPath(args[2]), Path.GetFileName(game));
     default:
         Console.Error.WriteLine($"unknown command {args[0]}");
         return 2;
