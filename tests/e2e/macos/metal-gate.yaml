@@ -1,0 +1,30 @@
+# The Metal counterpart of u60/vk-gate, for the macOS runs (scripts/e2e-macos/run.py,
+# .github/workflows/macos-e2e.yml): a short run of a colony in ours alone, on Metal, macOS's
+# device.
+#
+# The device must be Metal: the host logs "renderer: Metal (metal, ...)" when Metal started, and
+# SystemInfo then reports Metal. early-base is played at speed 3, two overlays and the research
+# screen are opened, and each shot must not look blank (`varied`). Ours must log no error or
+# exception signature at all (`allowed_signatures`).
+#
+# Ours only, on macOS: scripts/e2e-macos/run.py macos/metal-gate.
+from: early-base
+expect_log: ['renderer: Metal \(metal, ']
+allowed_signatures: []
+steps:
+  - expect_state: {"type:UnityEngine.SystemInfo::graphicsDeviceType": "== 'Metal'"}
+  - run: {seconds: 45}
+  - world_shot: {name: world, ortho: 12, at: [114, 208], varied: true}
+  - key: {code: F1}
+  - ui_wait: {path: "**/OverlayLegend", cond: stable}
+  - world_shot: {name: oxygen, ortho: 12, at: [114, 208], varied: true}
+  - key: {code: F3}
+  - ui_wait: {path: "**/OverlayLegend", cond: stable}
+  - world_shot: {name: temperature, ortho: 12, at: [114, 208], varied: true}
+  - key: {code: F3}
+  - ui_wait: {path: "**/BottomPanelRight/ToolMenu", cond: stable}
+  - shot: {name: hud, varied: true}
+  - open: {management: research}
+  - shot: {name: research, varied: true}
+  - key: {code: Escape}
+  - run: {seconds: 5}

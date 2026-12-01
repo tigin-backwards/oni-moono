@@ -1,0 +1,164 @@
+# Game tests with our player on macOS (docs/PLAN.md M11, docs/research/macos-metal.md "e2e on the
+# runner"), on macos-latest (an arm64 VM with a paravirtual Metal device, 3 CPUs, 7.5 GB):
+# - e2e: tests/e2e/release.txt, the release QA list, and macos/metal-gate, with our player alone
+#   on Metal (scripts/e2e-macos/run.py), split across runners; Workshop mods fetched by SteamCMD
+#   and played only once the mod gate (scripts/mod-gate.py) passes them; every spec passes or is
+#   one of run.py's MAC_SKIPS, each with its reason.
+# - soak: the cycle-2,000 Spaced Out colony with 50 Duplicants played for 20 minutes at speed 3
+#   on Metal (scripts/soak.py): memory over time, GC pauses, frames over a second, no new
+#   signature against the build's budget.
+# The game data is fetched with the refs-reader app's short-lived token, never cached; only
+# verdicts, counts and the runs' records are printed or uploaded (no game files, saves, logs or
+# shots). A run without the app's key (a fork's) skips everything.
+name: macOS game tests
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/macos-e2e.yml
+      - .github/actions/macos-player/**
+      - scripts/e2e-macos/**
+      - scripts/soak.py
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Run only these specs, space-separated (one runner); empty runs the list.
+        type: string
+        default: ""
+      soak:
+        description: Run the soak job.
+        type: boolean
+        default: true
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  # The onimaxxing data the mod gate reads is the Mac build's game build.
+  ONI_GAME_BUILD: "764961"
+
+jobs:
+  e2e:
+    name: e2e on Metal (${{ matrix.shard }}/6)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' }}
+    runs-on: macos-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the macOS game tests are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: early-base landing gas-boundary rockets-so decrew U57
+      - if: steps.key.outputs.have == 'true'
+        name: The list, test mods, OniMcp, Workshop mods
+        uses: ./.github/actions/macos-e2e-prepare
+        with:
+          only: ""
+      - if: steps.key.outputs.have == 'true'
+        name: e2e
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          "$E2E_PY" -I scripts/e2e-macos/run.py --budget-refs "$ONI_GAME_BUILD" --run-id "macos-$SHARD" --list "$RUNNER_TEMP/macos.txt" --shard "$SHARD/6"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-records-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e/runs/macos-*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # A by-hand run of named specs (workflow_dispatch's `only`), on one runner.
+  only:
+    name: e2e on Metal (named specs)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.only != '' }}
+    runs-on: macos-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: early-base landing gas-boundary rockets-so decrew U57
+      - uses: ./.github/actions/macos-e2e-prepare
+        with:
+          only: ${{ inputs.only }}
+      - name: e2e
+        run: |
+          "$E2E_PY" -I scripts/e2e-macos/run.py --budget-refs "$ONI_GAME_BUILD" --run-id macos-only --list "$RUNNER_TEMP/macos.txt"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-records-only
+          path: ${{ runner.temp }}/e2e/runs/macos-*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  soak:
+    name: Soak on Metal (20 minutes at speed 3)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.soak }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the soak is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: 2minnow
+      # The machine's memory before the player starts: what the soak has to work with.
+      - if: steps.key.outputs.have == 'true'
+        run: |
+          sysctl -n hw.memsize hw.ncpu
+          vm_stat | head -12
+      - if: steps.key.outputs.have == 'true'
+        name: Soak, the cycle-2,000 Spaced Out colony on Metal
+        run: |
+          python3 -I scripts/soak.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release \
+            --save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/soak" --renderer metal --minutes 20
+      # The samples and the summary: numbers only.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-metal
+          path: |
+            ${{ runner.temp }}/soak/soak.json
+            ${{ runner.temp }}/soak/soak.csv
+          if-no-files-found: ignore
+          retention-days: 30

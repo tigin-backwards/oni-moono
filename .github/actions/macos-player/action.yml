@@ -1,0 +1,74 @@
+name: macOS player
+description: >
+  Sets up the osx-arm64 player on the macos-latest runner for the macOS game tests
+  (.github/workflows/macos-e2e.yml): global.json's SDK, the game's reference assemblies, the Mac
+  build's stripped OxygenNotIncluded.app and the fixture saves named (fetched from the private
+  refs repository with a short-lived token of the GitHub App oni-moono-refs-reader, Contents
+  read-only, held only in the fetch step's environment), the host published for osx-arm64,
+  E2eDriver and the Steam double built for macOS. Sets MAC_GAME (the folder holding the bundle),
+  MAC_MANAGED (its Managed folder), MAC_HOST (the published OniMoono), STEAM_DOUBLE and
+  ONI_GAME_DIR (the reference assemblies) in the job's environment. Nothing is cached but NuGet
+  packages and the reference assemblies; the game and the saves stay on the runner.
+inputs:
+  app-id:
+    description: The refs-reading GitHub App's ID (variable REFS_APP_ID).
+    required: true
+  app-key:
+    description: The refs-reading GitHub App's private key (secret REFS_APP_KEY).
+    required: true
+  saves:
+    description: The fixtures to fetch, space-separated (tests/e2e/fixtures.json names).
+    required: true
+runs:
+  using: composite
+  steps:
+    # Exactly global.json's SDK, alone in a folder of its own (build.yml says why).
+    - id: sdk
+      shell: bash
+      run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      with:
+        dotnet-version: ${{ steps.sdk.outputs.version }}
+        skip-lts-prepass: true
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+    - id: refs
+      uses: ./.github/actions/game-refs
+      with:
+        app-id: ${{ inputs.app-id }}
+        app-key: ${{ inputs.app-key }}
+    - id: token
+      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.app-key }}
+        owner: tigin-backwards
+        repositories: oni-moono-refs
+        permission-contents: read
+    # Both checked against their size and SHA-256 before anything is written or unpacked.
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        SAVES: ${{ inputs.saves }}
+      run: |
+        command -v zstd > /dev/null || brew install zstd
+        python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+        # shellcheck disable=SC2086  # a space-separated list
+        python3 -I scripts/fetch-game-content.py saves $SAVES
+        {
+          echo "MAC_GAME=$RUNNER_TEMP/oni-mac"
+          echo "MAC_MANAGED=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "MAC_HOST=$RUNNER_TEMP/host/OniMoono"
+        } >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+      run: |
+        echo "ONI_GAME_DIR=$ONI_GAME_DIR" >> "$GITHUB_ENV"
+        dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+        dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$MAC_MANAGED"
+        echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"

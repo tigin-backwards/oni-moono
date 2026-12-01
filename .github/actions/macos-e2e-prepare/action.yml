@@ -1,0 +1,71 @@
+name: macOS e2e preparation
+description: >
+  After macos-player: the list file the run plays ($RUNNER_TEMP/macos.txt: tests/e2e/release.txt
+  and macos/metal-gate, or the specs `only` names), our test mods and OniMcp (scripts/onimcp.py,
+  a fresh build from its author's repository, never cached or uploaded) built against the Mac
+  bundle's assemblies, and the list's Workshop mods fetched with SteamCMD (anonymous) for the mod
+  gate. Also prints what the runner's display and input permissions are.
+inputs:
+  only:
+    description: Specs to run in place of the list, space-separated; empty for the list.
+    default: ""
+runs:
+  using: composite
+  steps:
+    # e2e.py reads specs with PyYAML and compares pictures with Pillow: in a venv of their own
+    # (the runner's Homebrew Python is externally managed).
+    - shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install -q pyyaml==6.0.3 pillow==12.0.0
+        echo "E2E_PY=$RUNNER_TEMP/venv/bin/python3" >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        ONLY: ${{ inputs.only }}
+      run: |
+        list="$RUNNER_TEMP/macos.txt"
+        if [ -n "$ONLY" ]; then
+          for spec in $ONLY; do echo "$spec ours"; done > "$list"
+        else
+          { grep -vE '^\s*(#|$)' tests/e2e/release.txt; echo 'macos/metal-gate ours'; } > "$list"
+        fi
+        echo "$(grep -c . "$list") specs"
+    - shell: bash
+      run: |
+        for tool in OverlapTestMod SelectCycleTestMod CommandLineTestMod ReachStressTestMod TimelapseProbeTestMod SlotWrapTestMod PatchTypesTestMod UnpauseProbeTestMod; do
+          [ -d "tools/$tool" ] || continue
+          dotnet build "tools/$tool" -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$MAC_MANAGED"
+        done
+        # OniMcp's build reads the Linux layout's Managed folder: the bundle's, linked there.
+        mkdir -p "$RUNNER_TEMP/onimcp-game/OxygenNotIncluded_Data"
+        ln -sfn "$MAC_MANAGED" "$RUNNER_TEMP/onimcp-game/OxygenNotIncluded_Data/Managed"
+        ONI_GAME_DIR="$RUNNER_TEMP/onimcp-game" python3 -I scripts/onimcp.py "$RUNNER_TEMP/onimcp"
+    - shell: bash
+      run: |
+        mkdir -p out/local-tools/steamcmd
+        curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar -xz -C out/local-tools/steamcmd
+        ONI_STEAMCMD_SNAP= "$E2E_PY" -I scripts/e2e-macos/run.py --download-mods --list "$RUNNER_TEMP/macos.txt"
+    # What the display is, and whether this job may post input events or read the screen
+    # (TCC): the reasons the runs use E2eDriver's synthetic input.
+    - shell: bash
+      run: |
+        system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina|Main Display' || true
+        python3 -I - <<'EOF'
+        import ctypes
+        cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
+        for name in ('CGPreflightPostEventAccess', 'CGPreflightListenEventAccess', 'CGPreflightScreenCaptureAccess'):
+            f = getattr(cg, name)
+            f.restype = ctypes.c_bool
+            print(f'{name}: {f()}')
+        EOF
+    - shell: bash
+      run: |
+        {
+          echo "QA_U57_GAME=$MAC_GAME"
+          echo "QA_U57_STEAM=$STEAM_DOUBLE"
+          echo "E2E_MAC_HOST=$MAC_HOST"
+          echo "E2E_ONIMCP=$RUNNER_TEMP/onimcp"
+          echo "E2E_DRIVER=$GITHUB_WORKSPACE/out/bin/E2eDriver/release"
+          echo "E2E_OUT=$RUNNER_TEMP/e2e"
+          echo "E2E_HANG_MIN=10"
+        } >> "$GITHUB_ENV"
