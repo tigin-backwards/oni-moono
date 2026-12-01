@@ -149,20 +149,49 @@ jobs:
             | sudo tee -a /etc/hosts > /dev/null
           sudo dscacheutil -flushcache
           echo "ORIGINAL=--original=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" >> "$GITHUB_ENV"
-      # Verdicts and normalized signatures only; the logs stay on the runner.
-      - if: steps.key.outputs.have == 'true'
-        name: Real input and window modes (${{ matrix.stage }})
+      # Verdicts and normalized signatures only; the logs stay on the runner. The input part's
+      # verdicts and pictures go up before the window modes run (two runs of the original lost
+      # their runner, with every log).
+      - if: steps.key.outputs.have == 'true' && matrix.stage != 'colony'
+        name: Real input (${{ matrix.stage }})
         env:
           STAGE: ${{ matrix.stage }}
         run: |
-          python3 -I -u scripts/macos-input.py "$STAGE" --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
-            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/input" ${ORIGINAL:+"$ORIGINAL"}
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/input"
+          python3 -I -u scripts/macos-input.py "$STAGE" --part input --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --out "$RUNNER_TEMP/input" ${ORIGINAL:+"$ORIGINAL"} 2>&1 | tee "$RUNNER_TEMP/input/$STAGE-input.txt"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' && matrix.stage != 'colony' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-${{ matrix.stage }}-input
+          path: |
+            ${{ runner.temp }}/input/*.png
+            ${{ runner.temp }}/input/${{ matrix.stage }}-input.txt
+            ${{ runner.temp }}/input/${{ matrix.stage }}-modes.txt
+            ${{ runner.temp }}/input/keys-original.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Window modes (${{ matrix.stage }})
+        env:
+          STAGE: ${{ matrix.stage }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/input"
+          part=(--part modes)
+          [ "$STAGE" = colony ] && part=()
+          python3 -I -u scripts/macos-input.py "$STAGE" "${part[@]}" --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/input" ${ORIGINAL:+"$ORIGINAL"} \
+            2>&1 | tee "$RUNNER_TEMP/input/$STAGE-modes.txt"
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: input-captures-${{ matrix.stage }}
+          name: input-${{ matrix.stage }}
           path: |
             ${{ runner.temp }}/input/*.png
+            ${{ runner.temp }}/input/${{ matrix.stage }}-input.txt
+            ${{ runner.temp }}/input/${{ matrix.stage }}-modes.txt
             ${{ runner.temp }}/input/keys-original.json
           if-no-files-found: ignore
           retention-days: 7

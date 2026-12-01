@@ -431,7 +431,7 @@ class Run:
 
     def check(self, name, ok, detail=''):
         self.checks.append((name, bool(ok)))
-        print(f'  {"ok  " if ok else "FAIL"} {self.stage}: {name}{": " + detail if detail else ""}')
+        print(f'  {"ok  " if ok else "FAIL"} {self.stage} ({self.player.seconds():.0f} s): {name}{": " + detail if detail else ""}')
         if not ok and self.driver and (not self.diagnosed or name == 'the run'):
             diagnose(self, 'the-run' if self.diagnosed else 'first-failure')
             self.diagnosed = True
@@ -925,25 +925,43 @@ def menu_run(args, home, stage, window_args, expect_fullscreen, steps, original=
     return run.finish(ok, quit_by_cmd_q=ok)
 
 
-def menu(args, original=False):
-    """Three runs of ours, or of the original (ORIGINAL: in the runner's own home, as
-    scripts/mac-original.py runs it), each from the last one's prefs."""
-    prefix = 'original' if original else 'menu'
-    home = None
+def fresh_home(args, original, prefix):
+    """A new profile with the 960x540 window prefs: ours in OUT, the original's in the runner's
+    own home (as scripts/mac-original.py runs it). Ours' run home, or None."""
     if original:
         mo.reset()
         mo.profile(mo.NEW, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
-    else:
-        home = os.path.join(args.out, 'menu-home')
-        hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+        return None
+    home = os.path.join(args.out, prefix + '-home')
+    hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+    return home
 
-    def first(run):
+
+def menu(args, original=False):
+    """The main menu with ours, or the original (ORIGINAL), in two parts (--part): input, one
+    run; modes, three runs, each from the last one's prefs."""
+    prefix = 'original' if original else 'menu'
+    ok = True
+
+    def inputs(run):
         pointer(run)
         rendered(run, 'menu-windowed')
         keys_stage(run)
         wheel_stage(run)
         text_stage(run)
-        run.aim()
+
+    if args.part in ('all', 'input'):
+        home = fresh_home(args, original, prefix + '-input')
+        ok &= menu_run(args, home, prefix + '-input', True, False, inputs, original)
+    if args.part == 'input':
+        if original:
+            mo.reset()
+        return ok
+    home = fresh_home(args, original, prefix)
+
+    def first(run):
+        pointer(run)
+        rendered(run, 'menu-windowed')
         # Fullscreen through the Graphics options, and back.
         graphics(run, True)
         check_mode(run, 'Graphics options', True)
@@ -975,7 +993,7 @@ def menu(args, original=False):
         graphics(run, True)
         check_mode(run, 'Graphics options', True)
 
-    ok = menu_run(args, home, prefix, True, False, first, original)
+    ok &= menu_run(args, home, prefix, True, False, first, original)
 
     def second(run):
         pointer(run)
@@ -1141,6 +1159,7 @@ def main():
     parser.add_argument('--driver')
     parser.add_argument('--save')
     parser.add_argument('--renderer', default='metal')
+    parser.add_argument('--part', choices=['all', 'input', 'modes'], default='all', help='the menu stages: input, window modes, or both')
     parser.add_argument('--original', help="the original's bundle, prepared by scripts/mac-original.py (the original stage)")
     parser.add_argument('--timeout', type=int, default=1500, help='seconds per run')
     parser.add_argument('--build', default='764961')
