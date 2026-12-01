@@ -292,7 +292,7 @@ class Player:
             if not rendered:
                 env['ONI_NO_CONTENT'] = '1'
         env.update(extra_env or {})
-        self.start = time.monotonic()
+        self.start, self.wall_start = time.monotonic(), time.time()
         with open(os.path.join(out, stage + '.stdout.txt'), 'w') as f:
             # Below the runner's own agent, which a starved machine otherwise loses (nice execs
             # the player, so the pid is the player's).
@@ -439,8 +439,18 @@ def run_player(args, kind, stage, body, timeout=None, **more):
             driver.close()
     except (hs.StageFailure, Failure, OSError, ValueError, KeyError) as e:
         failed = {'failed': f'{type(e).__name__}: {e}', 'memory': player.memory()}
+        # The player's end: its exit code, the last lines of its log and the crash report macOS
+        # wrote for it (the crashed thread's frames), once it has exited.
+        try:
+            failed['exit_code'] = player.process.wait(30)
+        except subprocess.TimeoutExpired:
+            pass
         if kind == 'original':
             failed['log'] = log_digest(player.log, 40, errors_only=True)
+        failed['log_tail'] = log_tail(player.log, 60)
+        crash = crash_report(player.wall_start)
+        if crash:
+            failed['crash'] = crash
         return failed
     finally:
         code = player.stop()
@@ -1132,6 +1142,49 @@ def stage_saves_load(args, report, kinds=('original', 'ours')):
                 }
             result[f'{base} in {kind}'] = got
             print(f'  {base} in {kind}: {json.dumps({k: v for k, v in got.items() if k != "memory"})[:700]}', flush=True)
+
+
+def log_tail(path, limit):
+    """The last LIMIT lines of a player's log, each cut to 300 characters."""
+    if not os.path.exists(path):
+        return ['(no log)']
+    with open(path, encoding='utf-8', errors='replace') as f:
+        lines = f.read().splitlines()
+    return [tilde(line[:300]) for line in lines[-limit:]]
+
+
+def crash_report(since):
+    """The newest crash report macOS wrote after SINCE (~/Library/Logs/DiagnosticReports, .ips: a
+    JSON header line, then a JSON body): the exception, and the crashed thread's first frames as
+    image + symbol or offset. None when there is none."""
+    folder = os.path.join(HOME, 'Library', 'Logs', 'DiagnosticReports')
+    try:
+        names = [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith('.ips')]
+    except OSError:
+        return None
+    names = sorted((p for p in names if os.path.getmtime(p) >= since - 1), key=os.path.getmtime)
+    if not names:
+        return None
+    try:
+        with open(names[-1], encoding='utf-8', errors='replace') as f:
+            header, _, body = f.read().partition('\n')
+        head, report = json.loads(header), json.loads(body)
+    except (OSError, ValueError):
+        return {'file': os.path.basename(names[-1]), 'error': 'not read'}
+    images = report.get('usedImages', [])
+    frames = []
+    for thread in report.get('threads', []):
+        if thread.get('triggered'):
+            for fr in thread.get('frames', [])[:25]:
+                i = fr.get('imageIndex')
+                image = images[i].get('name', '?') if isinstance(i, int) and i < len(images) else '?'
+                frames.append(f'{image} {fr.get("symbol") or hex(fr.get("imageOffset", 0))}')
+    return {
+        'process': head.get('app_name') or report.get('procName'),
+        'exception': report.get('exception'),
+        'termination': report.get('termination', {}).get('indicator'),
+        'frames': frames,
+    }
 
 
 def log_digest(path, limit=120, errors_only=False):
