@@ -10,9 +10,10 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// The background uploads' queue as every device uses it (GlBackgroundUploads with a device's
-    /// IBackgroundUploader): the device thread's idle work uploads loaded textures in load order,
-    /// waits while the device says the GPU is too far behind, leaves due presenter work first, and
-    /// drops a texture taken back for its release.
+    /// IBackgroundUploader): the device thread's idle work uploads loaded textures as their texels
+    /// are read (several readers, starting in load order), waits while the device says the GPU is
+    /// too far behind, leaves due presenter work first, and drops a texture taken back for its
+    /// release.
     public class BackgroundUploadTests : EngineTest
     {
         sealed class Device : IBackgroundUploader
@@ -58,20 +59,33 @@ namespace OniMoono.Tests
             }
         }
 
+        /// Waits until a queued texture is read and in the device thread's ready queue.
+        void WaitUntilReady()
+        {
+            var clock = Stopwatch.StartNew();
+            while (!worker.HasIdleWork())
+            {
+                if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException("no texture read");
+                Thread.Yield();
+            }
+        }
+
         [Fact]
         public void LoadedTexturesGoUpInLoadOrder()
         {
             GlBackgroundUploads.Start(worker, device);
             var first = Queued(16, 8);
             // Reads start in load order and uploads follow them as they finish: the second is
-            // queued once the first is read, or a reader may finish it first (as on a 3-CPU
-            // macOS runner, where the small second texture went up first).
-            Assert.True(first.Background.Read.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            // queued once the first is read and in the ready queue, or a reader may finish it
+            // first (as on a 3-CPU macOS runner, where the small second texture went up first).
+            // A finished read alone is not enough: the reader sets Read before it enqueues.
+            WaitUntilReady();
             var second = Queued(4, 4);
             RunUntil(2);
             Assert.Same(first, device.Uploads[0].Texture);
             Assert.Same(second, device.Uploads[1].Texture);
             Assert.Equal((16, 8, 16L * 8 * 4), (device.Uploads[0].Width, device.Uploads[0].Height, device.Uploads[0].Bytes));
+            Assert.Equal((4, 4, 4L * 4 * 4), (device.Uploads[1].Width, device.Uploads[1].Height, device.Uploads[1].Bytes));
             // The texture's own sampler settings (TextureQualityTests.Asset: bilinear, anisotropy 4).
             Assert.Equal(FilterMode.Bilinear, device.Uploads[0].Sampler.FilterMode);
             Assert.Equal(4, device.Uploads[0].Sampler.Aniso);
@@ -85,9 +99,7 @@ namespace OniMoono.Tests
             GlBackgroundUploads.Start(worker, device);
             device.Behind = true;
             Queued(8, 8);
-            var clock = Stopwatch.StartNew();
-            while (!worker.HasIdleWork() && clock.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(1);
-            Assert.True(worker.HasIdleWork());
+            WaitUntilReady();
             // Could not go on, with work left: the device thread tries again soon.
             Assert.False(worker.IdleWork());
             Assert.Empty(device.Uploads);

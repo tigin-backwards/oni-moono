@@ -3140,11 +3140,11 @@ second and throw off the game's time-based UI animation.
 
 - **Background uploads.** A non-readable texture loaded on the main thread is handed to the
   background uploads (`GlBackgroundUploads`) as it loads. Worker threads read its texels from
-  the asset file, and the GL thread uploads one texture at a time whenever it has no frame to
-  execute, in load order, with a fence keeping the GPU no more than 33.6 MB behind. A frame
-  therefore waits at most for one texture's upload, and loading goes on meanwhile (the first
-  scene's 2.1 GB of animation textures go up while the game starts up; a DLC bundle's while the
-  next bundles load).
+  the asset file, several at once and starting in load order, and the GL thread uploads one
+  texture at a time, in the order their reads finish, whenever it has no frame to execute, with
+  a fence keeping the GPU no more than 33.6 MB behind. A frame therefore waits at most for one
+  texture's upload, and loading goes on meanwhile (the first scene's 2.1 GB of animation
+  textures go up while the game starts up; a DLC bundle's while the next bundles load).
 - **A texture still queued.** A draw that samples it takes it back and records its upload into
   the frame ahead of the draw, as every upload was recorded before. So does a change to the
   texture, and a release drops it. The texture gives up its texels when queued (a non-readable
