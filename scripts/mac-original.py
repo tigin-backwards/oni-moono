@@ -376,6 +376,10 @@ def dismiss_errors(driver):
         ERRORS_SEEN.append(tilde(trace)[:600] if isinstance(trace, str) else trace)
         driver.request('setup.call', target='all:ReportErrorDialog::[0]', method='OnSelect_CONTINUE', args=[])
         driver.frames(5)
+    # Still there (in batch mode each new error opens it again): the canvas set aside.
+    if driver.find(path='**/ErrorCanvas'):
+        driver.request('setup.call', target='ui:**/ErrorCanvas', method='SetActive', args=[False])
+        driver.frames(2)
 
 
 def value(driver, expr):
@@ -687,7 +691,9 @@ def stage_captures(args, report, kinds=('original', 'ours')):
     result = report.setdefault('captures', {})
     for kind in kinds:
         out = os.path.join(args.out, kind)
-        env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668'} if kind == 'ours' else {}
+        # Ours in no-content mode, as macos.yml draws it: a player drawing every texture on the
+        # runner's Metal device loses the runner, ours as the original (research note §11).
+        env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668', 'ONI_NO_CONTENT': '1'} if kind == 'ours' else {}
         result[kind] = shots = {}
         reset()
         profile(profile_root(report), 'strings: {}\n' + WINDOW, args.driver)
