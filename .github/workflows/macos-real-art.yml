@@ -20,6 +20,9 @@ on:
       quality:
         description: Quality level both players start at (1 = Low Res Textures, 0 = full size)
         default: "1"
+      mipmap_limit:
+        description: Global mipmap limit set as soon as E2eDriver answers (empty for the level's)
+        default: ""
       parts:
         description: Jobs to run (textures, text or both)
         type: choice
@@ -49,6 +52,7 @@ jobs:
         part: ${{ fromJSON(inputs.parts == 'both' && '["textures", "text"]' || format('["{0}"]', inputs.parts)) }}
     env:
       QUALITY: ${{ inputs.quality }}
+      MIPMAP_LIMIT: ${{ inputs.mipmap_limit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +60,7 @@ jobs:
       - id: sdk
         run: |
           case "$QUALITY" in 0|1) ;; *) echo "::error::quality is 0 or 1"; exit 1 ;; esac
+          case "$MIPMAP_LIMIT" in ''|[0-9]) ;; *) echo "::error::mipmap_limit is empty or a digit"; exit 1 ;; esac
           echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
@@ -118,7 +123,7 @@ jobs:
             echo "RUN_ARGS<<EOF"
             echo "--app $RUNNER_TEMP/oni-mac/OxygenNotIncluded.app --steam $STEAM_DOUBLE --driver out/bin/E2eDriver/release"
             echo "--player $RUNNER_TEMP/host/OniMoono --out $RUNNER_TEMP/art --quality $QUALITY --content"
-            echo "--save tests/e2e/fixtures/early-base.sav"
+            echo "--save tests/e2e/fixtures/early-base.sav${MIPMAP_LIMIT:+ --mipmap-limit $MIPMAP_LIMIT}"
             echo "EOF"
           } >> "$GITHUB_ENV"
       # textures: ours first (the player whose behavior is the question), then the original.
@@ -131,7 +136,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'textures' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-textures-q${{ inputs.quality }}
+          name: art-textures-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt
@@ -149,7 +154,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'textures' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-textures-q${{ inputs.quality }}
+          name: art-textures-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt
@@ -168,7 +173,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-text-q${{ inputs.quality }}
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt
@@ -186,7 +191,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-text-q${{ inputs.quality }}
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt
@@ -204,7 +209,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-text-q${{ inputs.quality }}
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt
@@ -222,7 +227,7 @@ jobs:
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: art-text-q${{ inputs.quality }}
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}
           path: |
             ${{ runner.temp }}/art/report.json
             ${{ runner.temp }}/art/heartbeat.txt

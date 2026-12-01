@@ -431,6 +431,10 @@ def run_player(args, kind, stage, body, timeout=None, **more):
     try:
         driver = connect(player, timeout or args.timeout)
         try:
+            if getattr(args, 'mipmap_limit', None) is not None:
+                # As soon as the driver answers: the textures loaded after this at the limit,
+                # those loaded before uploaded again at it.
+                driver.request('setup.set', target='type:UnityEngine.QualitySettings', member='globalTextureMipmapLimit', value=args.mipmap_limit)
             got = body(driver, player)
             if isinstance(got, dict):
                 got.setdefault('memory', player.memory())
@@ -813,6 +817,7 @@ def quality(driver):
     """The active quality level and the game's Low Res Textures pref, as the player reads them."""
     return {
         'level': value(driver, 'UnityEngine.QualitySettings.GetQualityLevel()'),
+        'mipmap_limit': value(driver, 'UnityEngine.QualitySettings.globalTextureMipmapLimit'),
         'low_res_pref': value(driver, 'KPlayerPrefs.GetInt("LowResTextures")'),
     }
 
@@ -1344,6 +1349,7 @@ def main():
     r.add_argument('--play-seconds', type=float, default=300, help='game seconds saves-make plays before its save')
     r.add_argument('--timeout', type=int, default=900, help='seconds a player run may take')
     r.add_argument('--quality', type=int, help='the Unity quality level both players start at (1: Low Res Textures)')
+    r.add_argument('--mipmap-limit', type=int, help='QualitySettings.globalTextureMipmapLimit set as soon as the driver answers')
     r.add_argument('--content', action='store_true', help='ours draws the bundle\'s textures (no ONI_NO_CONTENT)')
     r.add_argument('--language', action='append', choices=list(LANGUAGES), help='the text stage\'s languages')
     r.add_argument('--ws', default=os.path.join(ROOT, 'out', 'ws'), help='unpacked Workshop mods (the Japanese Language Pack)')
