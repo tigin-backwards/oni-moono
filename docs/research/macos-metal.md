@@ -591,6 +591,90 @@ textures built and not drawn, as on Direct3D 11); scenes 14 of 14 (largest diffe
 The shader check counts 967 distinct subprograms (shader, blob); MetalCheck's 1,079 counts them
 per pass.
 
+## 12. M11: the e2e release list and a soak on the runner
+
+`.github/workflows/macos-e2e.yml` (nightly, on pushes to its own files, and by hand with
+`only`): `tests/e2e/release.txt` and `macos/metal-gate` (the Metal counterpart of
+`u60/vk-gate`) with our player alone on Metal, split over six macos-latest runners, through
+`scripts/e2e-macos/run.py` (e2e.py with the Mac bundle, the Mac profile under the run home, one
+lane, no Xvfb, systemd or runq); and a soak job (`scripts/soak.py`).
+
+- **Reference.** Ours alone against the build's signature budget, as CI's Linux game tests run
+  (`--budget-refs`): each spec's own expectations hold, and no exception or error signature
+  outside `ci/game-tests/budget/764961.txt`. Shots are taken (OniMcp and E2eDriver captures on
+  Metal, kept on the runner) and `varied` shots must not look blank; with no reference picture
+  they are not compared. The original Mac player now runs on the runner too
+  (`macos-original.yml`), but it reads its folders from the runner's real home, which the e2e
+  per-run homes would have to be copied into: not done yet.
+- **The display.** The runner starts at 1024x768, smaller than the specs' 1280x720 window, which
+  the host then maximizes to the work area (`TooLargeForWorkArea`); the game's UI laid out for
+  that size covered sandbox-search's filter field. The display offers 640x480 to 1920x1080;
+  `scripts/e2e-macos/display.py` takes 1280x960 for the session, and the game's screen is then
+  1280x720 in every spec.
+- **Input.** Real: CGEvents posted at the HID event tap by `tools/MacInput`, aimed at the window
+  from its frame (`scripts/macos-input.py`'s helper; the runner grants event posting:
+  `CGPreflightPostEventAccess` true). The window is activated and its title bar clicked first.
+  Keys are the US layout's; Ctrl+A/C/V/X/Z in a text field are Cmd's; a character no US key types
+  (Chinese) goes as a key event carrying it. With synthetic input (E2eDriver `input.*`, the
+  Windows runs' way) sandbox-search's filter was never selected and scroll-zoom's wheel never
+  reached Input; with real input both pass.
+- **Mods.** The list's Workshop mods (7) are downloaded on the runner by SteamCMD for macOS,
+  anonymously, and every one passes the mod gate against onimaxxing's 764961 data before it is
+  installed. SteamCMD's first start (its self-update) sometimes ends with exit code 134 and
+  nothing downloaded; the second start downloads them. A spec skipped for any reason but its
+  Mac skip fails the run.
+- **Runs.** First green run of the whole list and the soak:
+  [46623816292](https://github.com/tigin-backwards/oni-moono/actions/runs/46623816292).
+- **Harmony at scale.** The specs patch through the host's own patches, OniMcp, Jlib, E2eDriver
+  (prefixes added at run time, `late-patch`'s patch reaching tier-up code), our test mods
+  (SelectCycleTestMod's transpiler, OverlapTestMod, SlotWrapTestMod, TimelapseProbeTestMod,
+  CommandLineTestMod) and the Workshop mods (PLib options in four mods, Better Info Cards with
+  Blueprints, a translation). No Harmony failure on arm64 in any of them.
+
+| Spec | macOS | |
+|---|---|---|
+| late-patch, early-base, u60-start-aquatic, u60-a1-templates | pass | |
+| paused-overlays, issue-47-missile-trail, issue-57-colony-summary-charts, gas-view | pass | |
+| issue-52-click-cycle-patched, issue-52-automation-overlay, plib-options-copies, issue-32-better-info-cards-blueprints, translation-screen, issue-53-command-line | pass | |
+| unreachable-materials, sandbox-search, consumables-scroll, issue-23-storage-row-click, scroll-zoom, issue-48-click-cycle, build-menu-search, geyser-title, menu-tiles | pass | |
+| overlap-manual | pass | |
+| fix-table-scroll | pass | the late-game sandbox colony (150 MB) loads in 252–398 s on the 7.5 GB runner; e2e.py's status reads time out meanwhile, and OniMcp's lines for those late replies (`Broken pipe`) are left out of the signatures |
+| update-badge-states, fix-sound-piles, fix-timelapse-snapshots, partitioner-slot-quarantine, mod-overlaps-en/zh/badges/none, moono-tweaks-en/zh, moono-tweaks-search-en/zh, update-badge, update-badge-none, menu-button-states | pass | |
+| macos/metal-gate | pass | renderer Metal, SystemInfo Metal, no shot blank, no signature |
+| u60/vk-gate | skip | no Vulkan device on macOS; macos/metal-gate in its place |
+| keyboard-layout-text | skip | switches the X server's keymap to AZERTY and presses X keycodes |
+| screen-dpi | skip | the DPI is an Xvfb option (`display_dpi: 144`) |
+| fullscreen-window-resolution | skip | picks 960x720, a mode of the lane's Xvfb, which the Mac display lacks (its modes above); fullscreen on macOS is macos-input.yml's |
+| issue-108-fullscreen-over-panel | skip | a model X11 window manager's panel |
+| path-probe-repair | skip | the late-game base-game colony needs about 15 GB: loaded in 716 s, then an OniMcp request timed out at 120 s within 30 of its 180 game seconds (run 46572814997) |
+| issue-52-fast-track-no-tiering | skip | Fast Track's build runs on U59 only, as on Linux |
+
+Fixed on the way (CI scripts): the Steam form's executable is the bundle's
+`CFBundleExecutable` ("Oxygen Not Included"), not `OxygenNotIncluded`, which the host read as
+an executable in `Contents/MacOS` and so took that folder for the game's.
+
+**Soak** (`soak.py`, the cycle-2,000 Spaced Out colony with 50 Duplicants, 30 MB, the largest
+fixture that fits: the two 145–150 MB late-game colonies need about 15 GB; 20 minutes at speed 3
+on Metal, at 960x540, the users' default tweaks), three runs:
+
+| | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| load | 57 s | 70 s | 61 s |
+| played | 2.23 cycles, 6,677 frames | 1.82 cycles, 5,449 frames | 1.43 cycles, 4,284 frames |
+| footprint (resident + compressed) | 5.41 → 6.30 GB, peak 6.48 | 5.66 → 6.29 GB, peak 6.53 | 5.45 → 6.47 GB, peak 6.48 |
+| resident | 1.1–2.1 GB (the rest compressed) | 1.7–2.1 GB | 1.8–2.1 GB |
+| managed heap | 4.35 → 5.12 GB, peak 5.79 | 4.35 → 4.79 GB, peak 5.80 | 4.35 → 5.59 GB, peak 5.59 |
+| collections | gen0 4, gen1 1, gen2 1; 3.4 s paused | the same; 5.0 s | gen0 2; 4.9 s |
+| frames over 1 s | 17 | 17 | 20 |
+| saves | 2 autosaves, 6.1 s | 2, 6.7 s | 2, 7.8 s |
+| signatures | none new | none new | none new |
+
+The long frames fall in the same places in both runs: at each new cycle (frames ~730 and
+~3,730: the autosave, 5.6–10.1 s, then 1.1–4.8 s), at each half cycle (frame ~2,222, 4.7–5.4 s),
+and at each collection (1.1–3.8 s: on 3 CPUs, with the heap partly compressed). The heap grows
+between full collections and falls back after the gen2 (5.8 → 4.7 GB); 20 minutes is two
+cycles here, too short to call the footprint's 0.6–0.9 GB rise a leak.
+
 ## Appendix: commands
 
 ```

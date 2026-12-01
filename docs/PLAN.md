@@ -399,6 +399,21 @@ same build within the dogfood tolerances (the original Mac player can't run on t
 the reference is our own GL device on the same data, plus Linux original captures where the
 frames are platform-independent); unit tests and check.sh green on Linux and the Mac job green.
 
+### M11 — macOS verification on the runner (started 2026-12-01)
+
+**Status (2026-12-01), items 2 and 6:** `.github/workflows/macos-e2e.yml` runs the release list
+(`tests/e2e/release.txt`) and a Metal gate with our player alone on Metal on six macos-latest
+runners (`scripts/e2e-macos/run.py`): real input (CGEvents aimed at the window), the display set to
+1280x960 so the 1280x720 window fits, Workshop mods from SteamCMD through the mod gate. 41 of the 48
+specs pass and 7 are Mac skips with their reasons (Vulkan, X keymaps and keycodes, Xvfb's DPI and
+modes, an X11 window manager, Fast Track on U59 only, and the late-game base-game colony's 15 GB);
+no Harmony failure across the host's, OniMcp's, our test mods' and the Workshop mods' patches and
+transpilers. The soak (`scripts/soak.py`) plays the cycle-2,000 Spaced Out colony with 50 Duplicants
+for 20 minutes at speed 3 on Metal: footprint 5.4–5.7 → 6.3 GB (peak 6.5 of 7.5), six collections
+pausing 3.4–5.0 s in all, 17 frames over a second (the autosaves, the half cycle, the collections),
+no new signature (research note §12). First green run:
+[46623816292](https://github.com/tigin-backwards/oni-moono/actions/runs/46623816292).
+
 ## Game tweaks (separate from the engine)
 
 Game tweaks are changes to Klei's own code (Harmony patches in `src/OniMoono.Host/GameTweaks`
