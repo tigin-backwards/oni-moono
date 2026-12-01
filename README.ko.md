@@ -1,7 +1,7 @@
-<!-- translated from README.md blob 7c69d5456daea65e89d0a787eeb67ed8491f8c73 -->
+<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
 # Moono
 
-[English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
 Oxygen Not Included의 Unity 계층을 대체하는 비공식, 엄청 빠르고, 엄청 수상한(sus) 물건입니다.
 Claude가 한 땀 한 땀 장인 정신으로 빚었습니다. 후반부 콜로니에서 게임이 원본보다 최대 13배 높은

@@ -1,7 +1,7 @@
-<!-- translated from README.md blob 7c69d5456daea65e89d0a787eeb67ed8491f8c73 -->
+<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
 # Moono
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
 Ein inoffizieller, superschneller, super sussy Ersatz für die Unity-Schicht von Oxygen Not Included,
 handwerklich liebevoll von Claude gefertigt. In einer Kolonie im späten Spiel läuft das Spiel mit bis zu 13× der
