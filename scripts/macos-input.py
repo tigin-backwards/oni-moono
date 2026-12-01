@@ -1,0 +1,1060 @@
+#!/usr/bin/env python3
+"""Real macOS input and the window's modes, on a Mac (docs/PLAN.md M11 items 4 and 5,
+.github/workflows/macos-input.yml): the player is driven with events posted as a mouse's and a
+keyboard's are (tools/MacInput, CGEvent at the HID event tap), never with the player's scripted
+or E2eDriver's synthetic input, and what they did is read back through E2eDriver (ui.find,
+state.get, keys.log, screen.capture).
+
+  macos-input.py --helper BIN probe --out DIR
+  macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] --out DIR
+
+- probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
+  the screens and the display's modes, and text typed into TextEdit with key events and saved
+  with Cmd+S, read back from the file.
+- menu: the main menu at 960x540, windowed. The pointer's position as Input.mousePosition, real
+  clicks on the video's close button and the menus, the key codes and characters of the number
+  row, letters, function keys, the editing keys, the keypad and each modifier (keys.log), the
+  wheel, text typed into the coordinate field with Cmd+A, Cmd+C and Cmd+V. Then the window's
+  modes through the Graphics options, clicked: fullscreen and back, the window resized by
+  dragging its corner, each with captures, the game's prefs and Unity's Screenmanager prefs;
+  Cmd+Q quits. A second run starts from those prefs (fullscreen), goes windowed, and quits; a
+  third starts windowed from them.
+- colony: SAVE resumed at 960x540: Space pauses, F1 opens the oxygen overlay, the wheel zooms,
+  Ctrl+1 and Shift+1 keep and return to a camera place, H goes home, a building selected with a
+  click and renamed by typing (an Option dead key included) and Return, a right click
+  deselects; then fullscreen and back through the pause menu's Graphics options, the colony
+  captured in each mode.
+
+Each stage passes when every check holds and the log has no exception or error signature outside
+the build's budget (scripts/headless-smoke.py's). Captures and logs stay in --out; only verdicts
+are printed. Not part of the product."""
+
+import argparse
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, 'scripts', file))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+rs = load('render_smoke', 'render-smoke.py')
+hs = rs.hs
+dsc = load('device_scenes_compare', 'device-scenes-compare.py')
+Failure = hs.StageFailure
+
+# Carbon's virtual key codes (kVK_*, HIToolbox Events.h): the key's place on an ANSI keyboard.
+VK = {
+    'a': 0x00,
+    's': 0x01,
+    'd': 0x02,
+    'f': 0x03,
+    'h': 0x04,
+    'g': 0x05,
+    'z': 0x06,
+    'x': 0x07,
+    'c': 0x08,
+    'v': 0x09,
+    'b': 0x0B,
+    'q': 0x0C,
+    'w': 0x0D,
+    'e': 0x0E,
+    'r': 0x0F,
+    'y': 0x10,
+    't': 0x11,
+    '1': 0x12,
+    '2': 0x13,
+    '3': 0x14,
+    '4': 0x15,
+    '6': 0x16,
+    '5': 0x17,
+    '=': 0x18,
+    '9': 0x19,
+    '7': 0x1A,
+    '-': 0x1B,
+    '8': 0x1C,
+    '0': 0x1D,
+    ']': 0x1E,
+    'o': 0x1F,
+    'u': 0x20,
+    '[': 0x21,
+    'i': 0x22,
+    'p': 0x23,
+    'return': 0x24,
+    'l': 0x25,
+    'j': 0x26,
+    "'": 0x27,
+    'k': 0x28,
+    ';': 0x29,
+    '\\': 0x2A,
+    ',': 0x2B,
+    '/': 0x2C,
+    'n': 0x2D,
+    'm': 0x2E,
+    '.': 0x2F,
+    'tab': 0x30,
+    'space': 0x31,
+    '`': 0x32,
+    'backspace': 0x33,
+    'escape': 0x35,
+    'kpdot': 0x41,
+    'kpstar': 0x43,
+    'kpplus': 0x45,
+    'kpslash': 0x4B,
+    'kpenter': 0x4C,
+    'kpminus': 0x4E,
+    'kpequal': 0x51,
+    'kp0': 0x52,
+    'kp1': 0x53,
+    'kp2': 0x54,
+    'kp3': 0x55,
+    'kp4': 0x56,
+    'kp5': 0x57,
+    'kp6': 0x58,
+    'kp7': 0x59,
+    'kp8': 0x5B,
+    'kp9': 0x5C,
+    'f1': 0x7A,
+    'f2': 0x78,
+    'f3': 0x63,
+    'f4': 0x76,
+    'f5': 0x60,
+    'f6': 0x61,
+    'f7': 0x62,
+    'f8': 0x64,
+    'f9': 0x65,
+    'f10': 0x6D,
+    'f11': 0x67,
+    'f12': 0x6F,
+    'f13': 0x69,
+    'f14': 0x6B,
+    'f15': 0x71,
+    'home': 0x73,
+    'pageup': 0x74,
+    'delete': 0x75,
+    'end': 0x77,
+    'pagedown': 0x79,
+    'left': 0x7B,
+    'right': 0x7C,
+    'down': 0x7D,
+    'up': 0x7E,
+}
+# Modifiers: virtual key, CGEventFlags mask, and the device-dependent bit (IOLLEvent.h's
+# NX_DEVICE*KEYMASK) that tells left from right.
+MODS = {
+    'shift': (0x38, 0x20000, 0x2),
+    'rshift': (0x3C, 0x20000, 0x4),
+    'ctrl': (0x3B, 0x40000, 0x1),
+    'rctrl': (0x3E, 0x40000, 0x2000),
+    'alt': (0x3A, 0x80000, 0x20),
+    'ralt': (0x3D, 0x80000, 0x40),
+    'cmd': (0x37, 0x100000, 0x8),
+    'rcmd': (0x36, 0x100000, 0x10),
+}
+KEYPAD_FLAG = 0x200000  # kCGEventFlagMaskNumericPad
+FN_FLAG = 0x800000  # kCGEventFlagMaskSecondaryFn: function keys, arrows and the editing keys
+SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', '`1234567890-=[]\\;\',./'))
+
+
+class MacInput:
+    """tools/MacInput's process: a command a line, a JSON reply a line. Points are the global
+    display's (top left of the main display); the game's pixels go through `geometry`."""
+
+    def __init__(self, helper, log=None):
+        self.process = subprocess.Popen([helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.held = []
+        self.driver = None
+        self.log = log
+        self.origin, self.scale = (0.0, 0.0), (1.0, 1.0)
+
+    def call(self, *words, check=True):
+        line = ' '.join(str(w) for w in words)
+        self.process.stdin.write(line + '\n')
+        self.process.stdin.flush()
+        answer = self.process.stdout.readline()
+        if not answer:
+            raise Failure(f'MacInput ended at {line!r}')
+        result = json.loads(answer)
+        if self.log:
+            self.log.write(f'{line} -> {answer}')
+        if check and not result.get('ok'):
+            raise Failure(f'MacInput {line!r}: {result}')
+        return result
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait(10)
+
+    def frames(self, n):
+        if self.driver:
+            self.driver.frames(n)
+        else:
+            time.sleep(n / 30)
+
+    # ---- where the game's pixels are on the display
+
+    def window(self, pid):
+        """The process's main window: its largest on-screen one, in points."""
+        windows = [w for w in self.call('windows', pid)['windows'] if w['alpha'] > 0]
+        if not windows:
+            raise Failure(f'no on-screen window of pid {pid}')
+        return max(windows, key=lambda w: w['w'] * w['h'])
+
+    def geometry(self, pid, width, height, fullscreen):
+        """The game's screen (WIDTH x HEIGHT pixels, Screen.width/height) on the display: a
+        decorated window's content is its frame below the title bar, at the frame's width; a
+        fullscreen window's content is its whole frame, the rendered frame stretched over it."""
+        w = self.window(pid)
+        sx = w['w'] / width
+        if fullscreen:
+            sy, top = w['h'] / height, w['y']
+        else:
+            sy, top = sx, w['y'] + w['h'] - height * sx
+        self.origin, self.scale = (w['x'], top), (sx, sy)
+        return {'frame': w, 'origin': self.origin, 'scale': self.scale, 'titlebar': top - w['y']}
+
+    def point(self, x, y):
+        return round(self.origin[0] + x * self.scale[0], 2), round(self.origin[1] + y * self.scale[1], 2)
+
+    # ---- mouse
+
+    def move(self, x, y, game=True):
+        px, py = self.point(x, y) if game else (x, y)
+        self.call('move', px, py)
+
+    def click(self, x, y, button=0, mods=(), clicks=1):
+        with self.modifiers(mods):
+            self.move(x, y)
+            self.frames(2)
+            for n in range(1, clicks + 1):
+                self.call('down', button, n)
+                self.frames(2 if clicks == 1 else 1)
+                self.call('up', button, n)
+                self.frames(1)
+            self.frames(2)
+
+    def drag(self, start, end, steps=10, game=True):
+        self.move(*start, game=game)
+        self.frames(2)
+        self.call('down', 0, 1)
+        self.frames(2)
+        for i in range(1, steps + 1):
+            self.move(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps, game=game)
+            self.frames(1)
+        self.call('up', 0, 1)
+        self.frames(3)
+
+    def scroll(self, x, y, lines):
+        self.move(x, y)
+        self.frames(2)
+        for _ in range(abs(lines)):
+            self.call('scroll', 1 if lines > 0 else -1)
+            self.frames(1)
+        self.frames(2)
+
+    # ---- keyboard
+
+    def flags(self, extra=0):
+        value = extra
+        for name in self.held:
+            value |= MODS[name][1] | MODS[name][2]
+        return value
+
+    def modifier(self, name, down):
+        if down:
+            self.held.append(name)
+        else:
+            self.held.remove(name)
+        self.call('flags', MODS[name][0], self.flags())
+
+    class _Held:
+        def __init__(self, keys, names):
+            self.keys, self.names = keys, list(names)
+
+        def __enter__(self):
+            for n in self.names:
+                self.keys.modifier(n, True)
+            if self.names:
+                self.keys.frames(2)
+
+        def __exit__(self, *exc):
+            for n in reversed(self.names):
+                self.keys.modifier(n, False)
+            if self.names:
+                self.keys.frames(2)
+
+    def modifiers(self, names):
+        return self._Held(self, names)
+
+    def key(self, combo, hold=2):
+        """A combination such as 'ctrl+1', 'cmd+a', 'f1', 'kp5' or a modifier alone ('rshift')."""
+        *mods, key = combo.split('+')
+        if key in MODS and not mods:
+            self.modifier(key, True)
+            self.frames(hold)
+            self.modifier(key, False)
+            self.frames(2)
+            return
+        vk = VK[key]
+        extra = KEYPAD_FLAG if key.startswith('kp') else FN_FLAG if key in FN_KEYS else 0
+        with self.modifiers(mods):
+            self.call('key', vk, 1, self.flags(extra))
+            self.frames(hold)
+            self.call('key', vk, 0, self.flags(extra))
+            self.frames(2)
+
+    def type_text(self, text):
+        """Types TEXT with the US layout's keys (Shift for its shifted characters), as a person
+        does: each character's key down and up."""
+        for ch in text:
+            if ch == ' ':
+                self.key('space', 1)
+            elif ch in SHIFTED or ch.isupper():
+                self.key('shift+' + SHIFTED.get(ch, ch.lower()), 1)
+            elif ch in VK:
+                self.key(ch, 1)
+            else:
+                raise Failure(f'no US key types {ch!r}')
+
+
+FN_KEYS = {k for k in VK if k.startswith('f') and k[1:].isdigit()} | {'home', 'end', 'pageup', 'pagedown', 'delete', 'left', 'right', 'up', 'down'}
+
+
+# ---------------------------------------------------------------- the probe (no game)
+
+
+def probe(args):
+    """What the runner allows, and the helper's events into a real application's window."""
+    os.makedirs(args.out, exist_ok=True)
+    keys = MacInput(args.helper, open(os.path.join(args.out, 'probe-events.txt'), 'w'))
+    access = keys.call('access')
+    print(f'access: Accessibility {access["ax"]}, post events {access["post"]}, listen {access["listen"]}')
+    if not access['post']:
+        print(f'request post access: {keys.call("request")}')
+    for s in keys.call('screens')['screens']:
+        print(f'screen {s["name"]}: frame {s["frame"]}, visible {s["visible"]}, backing scale {s["scale"]}')
+    modes = keys.call('modes')
+    print(f'display: {modes["bounds"]} points, {modes["pixels"]} pixels, current mode {modes["current"]}')
+    for i, m in enumerate(modes['modes']):
+        print(f'  mode {i}: {m["w"]}x{m["h"]} points, {m["pw"]}x{m["ph"]} pixels, {m["hz"]} Hz, desktop {m["gui"]}')
+    ok = True
+    for target in ('hid', 'session'):
+        keys.call('target', target)
+        ok &= textedit(keys, args.out, target)
+    keys.close()
+    print(f'{"PASS" if ok else "FAIL"} probe')
+    return ok
+
+
+def textedit(keys, out, target):
+    """TextEdit opened on an empty file, clicked into, typed into and saved with Cmd+S."""
+    path = os.path.join(out, f'typed-{target}.txt')
+    open(path, 'w').close()
+    subprocess.run(['open', '-a', 'TextEdit', path], check=True)
+    pid = None
+    for _ in range(60):
+        found = subprocess.run(['pgrep', '-x', 'TextEdit'], capture_output=True, text=True).stdout.split()
+        if found:
+            pid = int(found[0])
+            try:
+                keys.window(pid)
+                break
+            except Failure:
+                pass
+        time.sleep(0.5)
+    if not pid:
+        print(f'textedit ({target}): TextEdit did not open')
+        return False
+    keys.call('activate', pid, check=False)
+    time.sleep(1)
+    w = keys.window(pid)
+    keys.move(w['x'] + w['w'] / 2, w['y'] + w['h'] / 2, game=False)
+    time.sleep(0.3)
+    cursor = keys.call('cursor')
+    keys.call('down', 0, 1)
+    keys.call('up', 0, 1)
+    time.sleep(0.5)
+    front = keys.call('front')['pid']
+    text = 'Hello, Moono! 123'
+    keys.type_text(text)
+    keys.key('cmd+s')
+    time.sleep(2)
+    typed = open(path, encoding='utf-8', errors='replace').read()
+    subprocess.run(['osascript', '-e', 'tell application "TextEdit" to quit saving no'], capture_output=True)
+    time.sleep(1)
+    ok = typed == text
+    print(
+        f'textedit ({target}): window {w["w"]:.0f}x{w["h"]:.0f} at {w["x"]:.0f},{w["y"]:.0f}; pointer moved to '
+        f'{cursor["x"]:.0f},{cursor["y"]:.0f}; frontmost {"TextEdit" if front == pid else front}; file {typed!r} '
+        f'({"typed and saved" if ok else "not as typed"})'
+    )
+    return ok
+
+
+# ---------------------------------------------------------------- the player
+
+
+class Run:
+    """One player run with the helper aimed at its window and E2eDriver reading it back."""
+
+    def __init__(self, args, stage, home, extra=(), window_args=True):
+        self.args, self.stage = args, stage
+        self.player = Player(args, stage, home, extra, window_args)
+        self.deadline = time.monotonic() + args.timeout
+        self.keys = MacInput(args.helper, open(os.path.join(args.out, stage + '-events.txt'), 'w'))
+        self.driver = None
+        self.checks = []
+        self.shots = 0
+
+    def connect(self):
+        self.driver = hs.Driver(self.player, self.deadline)
+        self.keys.driver = self.driver
+
+    def state(self, expr):
+        return self.driver.request('state.get', expr=expr)['value']
+
+    def check(self, name, ok, detail=''):
+        self.checks.append((name, bool(ok)))
+        print(f'  {"ok  " if ok else "FAIL"} {self.stage}: {name}{": " + detail if detail else ""}')
+        return ok
+
+    def screen(self):
+        return self.state('UnityEngine.Screen.width'), self.state('UnityEngine.Screen.height'), self.state('UnityEngine.Screen.fullScreen')
+
+    def aim(self):
+        """The helper's geometry from the window's frame and Screen.width/height."""
+        width, height, fullscreen = self.screen()
+        g = self.keys.geometry(self.player.process.pid, width, height, fullscreen)
+        f = g['frame']
+        return (
+            f'{width}x{height} {"fullscreen" if fullscreen else "windowed"}, window {f["w"]:.0f}x{f["h"]:.0f} at {f["x"]:.0f},{f["y"]:.0f} '
+            f'(layer {f["layer"]}), title bar {g["titlebar"]:.0f}, {g["scale"][0]:.3f} points a pixel'
+        )
+
+    def find(self, path=None, text=None, under=None):
+        query = {k: v for k, v in (('path', path), ('text', text), ('under', under)) if v}
+        found = [e for e in self.driver.find(**query) if e.get('onscreen')]
+        if not found:
+            raise Failure(f'nothing on screen for {query}')
+        return found[0]
+
+    def click(self, path=None, text=None, under=None, button=0, wait=True):
+        element = self.driver.wait(path, 'stable') if path and wait else None
+        element = element if element and element.get('onscreen') else self.find(path, text, under)
+        hit = element.get('hit') or {}
+        if hit.get('relation') in ('other', 'ancestor'):
+            raise Failure(f'{element["path"]} is covered by {hit.get("path")}')
+        c = element['center']
+        self.keys.click(c['x'], c['y'], button)
+        return element
+
+    def mouse_at(self, x, y):
+        """Input.mousePosition after a real move to x, y (top-left pixels)."""
+        self.keys.move(x, y)
+        self.keys.frames(3)
+        p = self.state('UnityEngine.Input.mousePosition')
+        height = self.state('UnityEngine.Screen.height')
+        return p['x'], height - p['y']
+
+    def capture(self, name):
+        result = self.driver.request('screen.capture', name=name)
+        shutil.copy(result['path'], os.path.join(self.args.out, f'{self.stage}-{name}.png'))
+        # What the display shows (the window server's picture): the window's place and mode.
+        subprocess.run(['screencapture', '-x', os.path.join(self.args.out, f'{self.stage}-{name}-display.png')], capture_output=True)
+        return f'{result["w"]}x{result["h"]}'
+
+    def finish(self, extra_ok=True, quit_by_cmd_q=False):
+        code = None
+        if quit_by_cmd_q and self.player.process.poll() is None:
+            self.keys.key('cmd+q')
+            if self.driver:
+                self.driver.close()
+                self.driver = None
+            code = self.player.wait(120)
+            self.check('Cmd+Q quits the game', code is not None, f'exit code {code}')
+        if self.driver:
+            self.driver.close()
+        code = self.player.stop()
+        self.keys.close()
+        failed = [n for n, ok in self.checks if not ok]
+        ok = extra_ok and not failed and bool(self.checks)
+        detail = f'{len(self.checks) - len(failed)} of {len(self.checks)} checks' + (f' (failed: {", ".join(failed)})' if failed else '')
+        return hs.verdict(
+            self.stage,
+            ok,
+            hs.new_signatures(self.player.log, self.args.budget),
+            f'{detail} (exit code {code} after {self.player.seconds():.0f} s)',
+            self.args.out,
+        )
+
+
+class Player(rs.Player):
+    """render-smoke's player, focused (real input goes to the key window), with Unity's window
+    arguments when WINDOW_ARGS (else the window comes from the prefs) and EXTRA after them."""
+
+    def __init__(self, args, stage, home, extra, window_args):
+        self.log = os.path.join(args.out, stage + '.log')
+        command = [
+            args.player,
+            '--game',
+            args.game,
+            '--run-home',
+            home,
+            '--renderer',
+            args.renderer,
+            '--log',
+            self.log,
+            '--native-override',
+            'steam_api=' + args.steam,
+            '--splash',
+            'none',
+            '--log-paths',
+            'full',
+            '--no-tweaks-menu',
+        ]
+        if window_args:
+            command += ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
+        command += list(extra)
+        env = dict(
+            os.environ,
+            ONI_NO_CONTENT='1',
+            ONI_HOST_NO_DIALOG='1',
+            ONI_MOONO_CRASH_DIALOG='off',
+            ONI_UPDATE_RELEASES_URL='none',
+            ONI_FIXED_FRAME_SECONDS='0.016666668',
+            E2E_DRIVER_PORT=str(hs.DRIVER_PORT),
+        )
+        self.start = time.monotonic()
+        with open(os.path.join(args.out, stage + '.stdout.txt'), 'w') as out:
+            self.process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=env)
+
+
+def focus(run):
+    """The player's application active and its window key: activated, then clicked on the
+    window's title bar (or, without one, the content's top left corner), as a person does."""
+    run.keys.call('activate', run.player.process.pid, check=False)
+    run.keys.frames(10)
+    width, height, fullscreen = run.screen()
+    g = run.keys.geometry(run.player.process.pid, width, height, fullscreen)
+    if g['titlebar'] > 4:
+        f = g['frame']
+        run.keys.move(f['x'] + f['w'] / 2, f['y'] + g['titlebar'] / 2, game=False)
+        run.keys.frames(2)
+        run.keys.call('down', 0, 1)
+        run.keys.frames(2)
+        run.keys.call('up', 0, 1)
+        run.keys.frames(5)
+    else:
+        run.keys.click(2, 2)
+    front = run.keys.call('front')['pid']
+    focused = run.state('KInputManager.isFocused')
+    run.check(
+        'the window has the focus',
+        front == run.player.process.pid and focused is not False,
+        f'frontmost pid {front} (player {run.player.process.pid}), KInputManager.isFocused {focused}',
+    )
+
+
+def selected(run):
+    try:
+        return run.state('selected:name')
+    except Failure:
+        return None
+
+
+def pointer(run):
+    """Input.mousePosition where the pointer was moved, at three places."""
+    width, height, _ = run.screen()
+    worst = 0.0
+    for x, y in ((40, 30), (width / 2, height / 2), (width - 50, height - 20)):
+        got = run.mouse_at(x, y)
+        worst = max(worst, abs(got[0] - x), abs(got[1] - y))
+    return run.check('Input.mousePosition follows the pointer', worst <= 1.01, f'largest difference {worst:.2f} pixels')
+
+
+def key_log(run):
+    run.driver.request('keys.log', on=True)
+
+
+def key_read(run):
+    s = lambda name: run.state(f'type:E2eDriver.KeyLog::{name}') or ''
+    return {'down': s('Down'), 'events': s('Events'), 'chars': s('Chars'), 'wheel': s('Wheel'), 'wheelEvents': s('WheelEvents'), 'mouse': s('MouseDown')}
+
+
+# The key code names Unity gives each key (KeyCode), as KeyLog writes them; '|' between names
+# of one value (KeyCode's aliases, of which ToString gives one).
+KEYS = [
+    ('a', 'A', 'a'),
+    ('z', 'Z', 'z'),
+    ('q', 'Q', 'q'),
+    ('m', 'M', 'm'),
+    *[(d, 'Alpha' + d, d) for d in '1234567890'],
+    ('-', 'Minus', '-'),
+    ('=', 'Equals', '='),
+    ('[', 'LeftBracket', '['),
+    (']', 'RightBracket', ']'),
+    ('\\', 'Backslash', '\\'),
+    (';', 'Semicolon', ';'),
+    ("'", 'Quote', "'"),
+    (',', 'Comma', ','),
+    ('.', 'Period', '.'),
+    ('/', 'Slash', '/'),
+    ('`', 'BackQuote', '`'),
+    ('space', 'Space', ' '),
+    ('return', 'Return', '\n'),
+    ('tab', 'Tab', '\t'),
+    ('backspace', 'Backspace', ''),
+    ('delete', 'Delete', ''),
+    ('home', 'Home', ''),
+    ('end', 'End', ''),
+    ('pageup', 'PageUp', ''),
+    ('pagedown', 'PageDown', ''),
+    ('left', 'LeftArrow', ''),
+    ('right', 'RightArrow', ''),
+    ('up', 'UpArrow', ''),
+    ('down', 'DownArrow', ''),
+    *[(f'f{n}', f'F{n}', '') for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15)],
+    *[(f'kp{d}', f'Keypad{d}', '') for d in '0123456789'],
+    ('kpdot', 'KeypadPeriod', ''),
+    ('kpslash', 'KeypadDivide', ''),
+    ('kpstar', 'KeypadMultiply', ''),
+    ('kpminus', 'KeypadMinus', ''),
+    ('kpplus', 'KeypadPlus', ''),
+    ('kpenter', 'KeypadEnter', '\n'),
+    ('kpequal', 'KeypadEquals', ''),
+    ('shift', 'LeftShift', ''),
+    ('rshift', 'RightShift', ''),
+    ('ctrl', 'LeftControl', ''),
+    ('rctrl', 'RightControl', ''),
+    ('alt', 'LeftAlt', ''),
+    ('ralt', 'RightAlt', ''),
+    ('cmd', 'LeftCommand|LeftApple', ''),
+    ('rcmd', 'RightCommand|RightApple', ''),
+]
+
+
+def keys_stage(run):
+    """Each key of KEYS alone: the key code Input.GetKeyDown gives, the IMGUI KeyDown event's,
+    and the character typed (letters, digits and punctuation type themselves; the keypad's
+    digits are not checked as characters)."""
+    wrong = []
+    for key, codes, char in KEYS:
+        key_log(run)
+        run.keys.key(key)
+        got = key_read(run)
+        names = codes.split('|')
+        if got['down'] not in names:
+            wrong.append(f'{key}: GetKeyDown {got["down"]!r}, wanted {codes}')
+        elif got['events'].split(' ')[0] not in names:
+            wrong.append(f'{key}: KeyDown event {got["events"]!r}, wanted {codes}')
+        elif char and got['chars'] != char:
+            wrong.append(f'{key}: typed {got["chars"]!r}, wanted {char!r}')
+    for line in wrong:
+        print(f'    {line}')
+    run.check(f'{len(KEYS)} keys give their key codes and characters', not wrong, f'{len(wrong)} wrong')
+    # Shift's characters, and the modifiers on an event.
+    key_log(run)
+    run.keys.type_text('A!@')
+    got = key_read(run)
+    run.check('Shift types the shifted characters', got['chars'] == 'A!@', f'typed {got["chars"]!r}')
+    # Cmd held: no character (as on a Mac, a command key equivalent), the key's code still.
+    key_log(run)
+    run.keys.key('cmd+k')
+    got = key_read(run)
+    run.check(
+        'Cmd+K: Cmd and K down', 'K' in got['down'].replace('+', ' ').split(' '), f'down {got["down"]!r}, events {got["events"]!r}, typed {got["chars"]!r}'
+    )
+
+
+def wheel_stage(run):
+    width, height, _ = run.screen()
+    key_log(run)
+    run.keys.scroll(width / 2, height / 2, 1)
+    run.keys.scroll(width / 2, height / 2, -2)
+    got = key_read(run)
+    run.check(
+        'the wheel reaches Input.mouseScrollDelta and IMGUI',
+        got['wheel'] and got['wheelEvents'],
+        f'mouseScrollDelta/axis {got["wheel"]!r}, ScrollWheel events {got["wheelEvents"]!r}',
+    )
+
+
+def window_state(run):
+    w, h, fs = run.screen()
+    mode = run.state('UnityEngine.Screen.fullScreenMode')
+    prefs = {k: run.state(f'KPlayerPrefs.GetInt("{k}")') for k in ('ResolutionWidth', 'ResolutionHeight', 'FullScreen')}
+    unity = {k: run.state(f'UnityEngine.PlayerPrefs.GetInt("Screenmanager {k}")') for k in ('Fullscreen mode', 'Resolution Width', 'Resolution Height')}
+    return w, h, fs, mode, prefs, unity
+
+
+def screen_frame(run):
+    s = run.keys.call('screens')['screens'][0]
+    return s['frame'], s['scale']
+
+
+def graphics(run, fullscreen, in_game=False):
+    """The Graphics options clicked to FULLSCREEN (the toggle when it differs), Apply, and the
+    confirmation's OK; the options closed again."""
+    if in_game:
+        run.keys.key('escape')
+        run.driver.wait('**/PauseScreen', 'stable')
+        run.click(text='OPTIONS', under='**/PauseScreen')
+    else:
+        run.click(text='OPTIONS', under='**/MainMenuButtons', wait=False)
+    run.click('**/OptionsMenu/**/GraphicsButton')
+    run.driver.wait('**/GraphicsOptionsScreen', 'stable')
+    if bool(run.state('UnityEngine.Screen.fullScreen')) != fullscreen:
+        run.click('**/GraphicsOptionsScreen/**/FullscreenToggle')
+    run.click('**/GraphicsOptionsScreen/**/Buttons/Apply')
+    run.keys.frames(30)
+    # The window changed: aimed again before the next click.
+    run.aim()
+    run.click('**/ConfirmDialog/**/OKButton')
+    run.driver.wait('**/ConfirmDialog', 'gone')
+    run.click('**/GraphicsOptionsScreen/Content/TitleBar/CloseButton')
+    run.driver.wait('**/GraphicsOptionsScreen', 'gone')
+    # The options menu's own close.
+    found = [e for e in run.driver.find(path='**/OptionsMenu/**/CloseButton') if e.get('onscreen')]
+    if found:
+        run.click('**/OptionsMenu/**/CloseButton', wait=False)
+    if in_game:
+        run.keys.frames(10)
+        if [e for e in run.driver.find(path='**/PauseScreen') if e.get('onscreen')]:
+            run.keys.key('escape')
+    run.keys.frames(30)
+    return run.aim()
+
+
+def check_mode(run, name, fullscreen):
+    w, h, fs, mode, prefs, unity = window_state(run)
+    frame, scale = screen_frame(run)
+    win = run.keys.window(run.player.process.pid)
+    covers = abs(win['w'] - frame['w']) < 1 and abs(win['h'] - frame['h']) < 1 and abs(win['x'] - frame['x']) < 1 and abs(win['y'] - frame['y']) < 1
+    detail = f'Screen {w}x{h} fullScreen {fs} ({mode}), window {win["w"]:.0f}x{win["h"]:.0f} at {win["x"]:.0f},{win["y"]:.0f}, display {frame["w"]:.0f}x{frame["h"]:.0f} @{scale}x; prefs {prefs}, Screenmanager {unity}'
+    ok = bool(fs) == fullscreen and covers == fullscreen and prefs['FullScreen'] == (1 if fullscreen else 0)
+    run.check(f'{name}: {"fullscreen" if fullscreen else "windowed"}', ok, detail)
+    return w, h
+
+
+def rendered(run, name, reference=None):
+    """A capture of the frame: drawn (its pixels not one color) and, against REFERENCE (a capture
+    of the same size), within the dogfood tolerance at the e2e shot level (scripts/device-scenes-compare.py)."""
+    size = run.capture(name)
+    path = os.path.join(run.args.out, f'{run.stage}-{name}.png')
+    w, h, rows = dsc.read_png(path)
+    values = [row[x] for row in rows[::8] for x in range(0, w * 4, 32)]
+    mean = sum(values) / len(values)
+    spread = (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+    ok, detail = spread > 8, f'{size}, channel spread {spread:.1f}'
+    if reference:
+        rw, rh, ref = dsc.read_png(os.path.join(run.args.out, f'{run.stage}-{reference}.png'))
+        if (rw, rh) != (w, h):
+            ok, detail = False, detail + f', {reference} is {rw}x{rh}'
+        else:
+            differing = sum(1 for y in range(h) for x in range(w) if max(abs(rows[y][x * 4 + c] - ref[y][x * 4 + c]) for c in range(3)) > 40)
+            share = differing / (w * h)
+            ok &= share <= 0.06
+            detail += f', {share:.2%} of pixels past 40 against {reference}'
+    return run.check(f'{name} drawn', ok, detail)
+
+
+def text_stage(run):
+    """The coordinate field of a new game's destination screen: clicked, typed into, Cmd+A,
+    Cmd+C and Cmd+V; Escape back."""
+    run.click(text='NEW GAME', under='**/MainMenuButtons', wait=False)
+    run.click('**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame')
+    run.click('**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/ClassicStyleGame')
+    run.driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable')
+    field = '**/CoordinateContainer/SeedInput'
+    text = '**/CoordinateContainer/SeedInput/Text Area/Text'
+    run.click(field)
+    run.keys.frames(5)
+    run.keys.key('cmd+a')
+    seed = 'V-SNDST-C-424242-0-0-0'
+    run.keys.type_text(seed)
+    run.keys.frames(5)
+    got = run.state(f'ui:{field}::GetComponent<TMPro.TMP_InputField>.text')
+    run.check('text typed into the coordinate field', got == seed, f'{got!r}')
+    # Cmd+A then Cmd+C, End, Cmd+V: the text twice (the system's clipboard, GLFW's).
+    run.keys.key('cmd+a')
+    run.keys.key('cmd+c')
+    run.keys.key('right')
+    run.keys.key('cmd+v')
+    run.keys.frames(5)
+    got = run.state(f'ui:{field}::GetComponent<TMPro.TMP_InputField>.text')
+    board = subprocess.run(['pbpaste'], capture_output=True, text=True).stdout
+    run.check('Cmd+A, Cmd+C, Cmd+V in the field', got == seed + seed, f'field {got!r}, clipboard {board!r}')
+    # Ctrl+A is not select-all on a Mac (TMP_InputField takes Cmd there): typing replaces nothing.
+    run.keys.key('ctrl+a')
+    run.keys.type_text('9')
+    run.keys.frames(5)
+    got = run.state(f'ui:{field}::GetComponent<TMPro.TMP_InputField>.text')
+    run.check('Ctrl+A does not select all on a Mac', got != '9' and got.endswith('9'), f'{got!r}')
+    # Backspace removes the 9; Return submits.
+    run.keys.key('backspace')
+    run.keys.key('return')
+    run.keys.frames(10)
+    shown = run.state(f'ui:{text}::GetComponent<TMPro.TMP_Text>.text')
+    run.check('Backspace and Return', shown is not None, f'shown {shown!r}')
+    # Back to the main menu: Escape on each screen.
+    for _ in range(4):
+        if [e for e in run.driver.find(path='**/MainMenuButtons') if e.get('onscreen')] and not [
+            e for e in run.driver.find(path='**/ColonyDestinationScreen2') if e.get('onscreen')
+        ]:
+            break
+        run.keys.key('escape')
+        run.keys.frames(20)
+    run.driver.wait('**/MainMenuButtons', 'stable')
+
+
+def menu_run(args, home, stage, window_args, expect_fullscreen, steps):
+    run = Run(args, stage, home, window_args=window_args)
+    ok = False
+    try:
+        run.connect()
+        if run.driver.find(path='**/VideoScreen/CloseButton'):
+            run.driver.wait('**/VideoScreen/CloseButton', 'stable')
+        else:
+            run.driver.wait('**/MainMenuButtons', 'stable')
+        print(f'  {stage}: {run.aim()}')
+        print(f'  {stage}: screens {run.keys.call("screens")["screens"]}')
+        if expect_fullscreen is not None:
+            check_mode(run, 'start from the prefs' if not window_args else 'start', expect_fullscreen)
+        focus(run)
+        if run.driver.find(path='**/VideoScreen/CloseButton'):
+            run.click('**/VideoScreen/CloseButton')
+            run.driver.wait('**/VideoScreen', 'gone', 600)
+            run.check('a click closes the intro video', True)
+        run.driver.wait('**/MainMenuButtons', 'stable')
+        run.keys.frames(60)
+        steps(run)
+        ok = True
+    except Failure as e:
+        run.check('the run', False, str(e))
+    except (OSError, ValueError, KeyError) as e:
+        run.check('the run', False, f'E2eDriver: {type(e).__name__}: {e}')
+    return run.finish(ok, quit_by_cmd_q=ok)
+
+
+def menu(args):
+    home = os.path.join(args.out, 'menu-home')
+    hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+
+    def first(run):
+        pointer(run)
+        rendered(run, 'menu-windowed')
+        keys_stage(run)
+        wheel_stage(run)
+        text_stage(run)
+        run.aim()
+        # Fullscreen through the Graphics options, and back.
+        graphics(run, True)
+        check_mode(run, 'Graphics options', True)
+        pointer(run)
+        rendered(run, 'menu-fullscreen')
+        graphics(run, False)
+        w, h = check_mode(run, 'Graphics options', False)
+        pointer(run)
+        if (w, h) == (960, 540):
+            rendered(run, 'menu-windowed-again', 'menu-windowed')
+        else:
+            rendered(run, 'menu-windowed-again')
+        # Resized by its corner: the window's bottom right dragged out 160 by 90 points.
+        win = run.keys.window(run.player.process.pid)
+        corner = (win['x'] + win['w'] - 2, win['y'] + win['h'] - 2)
+        run.keys.drag(corner, (corner[0] + 160, corner[1] + 90), game=False)
+        run.keys.frames(30)
+        w2, h2, fs, *_ = window_state(run)
+        print(f'  {run.stage}: after the drag: {run.aim()}')
+        run.check('the window resized by its corner', (w2, h2) != (w, h) and not fs, f'{w}x{h} -> {w2}x{h2}')
+        pointer(run)
+        rendered(run, 'menu-resized')
+        buttons = run.find('**/MainMenuButtons')
+        r = buttons['rect']
+        run.check(
+            'the menu laid out in the resized window', r['x'] >= 0 and r['y'] >= 0 and r['x'] + r['w'] <= w2 and r['y'] + r['h'] <= h2, f'MainMenuButtons {r}'
+        )
+        # Fullscreen again, for the next run to start from.
+        graphics(run, True)
+        check_mode(run, 'Graphics options', True)
+
+    ok = menu_run(args, home, 'menu', True, False, first)
+
+    def second(run):
+        pointer(run)
+        rendered(run, 'menu-from-prefs')
+        graphics(run, False)
+        check_mode(run, 'Graphics options', False)
+        pointer(run)
+        rendered(run, 'menu-windowed')
+
+    ok &= menu_run(args, home, 'menu-prefs', False, True, second)
+
+    def third(run):
+        pointer(run)
+        rendered(run, 'menu-windowed')
+
+    ok &= menu_run(args, home, 'menu-prefs-windowed', False, False, third)
+    return ok
+
+
+def colony(args):
+    if not args.save:
+        sys.exit('macos-input: the colony stage needs --save')
+    home = os.path.join(args.out, 'colony-home')
+    name = os.path.splitext(os.path.basename(args.save))[0]
+    folder = os.path.join(hs.profile(home), 'cloud_save_files', hs.STEAM_USER, name)
+    target = os.path.join(folder, name + '.sav')
+    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + rs.WINDOW, driver=args.driver)
+    os.makedirs(folder)
+    shutil.copy(args.save, target)
+    run = Run(args, 'colony', home)
+    ok = False
+    try:
+        run.connect()
+        while True:
+            state = run.driver.request('ping')
+            if state.get('world') and state.get('paused') is not None:
+                break
+            if time.monotonic() > run.deadline:
+                raise Failure('the colony did not load in time')
+            time.sleep(1)
+        run.keys.frames(30)
+        print(f'  colony: {run.aim()}')
+        focus(run)
+        pointer(run)
+        paused = lambda: run.state('SpeedControlScreen.Instance.IsPaused')
+        before = paused()
+        run.keys.key('space')
+        run.keys.frames(5)
+        after = paused()
+        run.check('Space toggles the pause', after != before, f'paused {before} -> {after}')
+        if not after:
+            run.keys.key('space')
+            run.keys.frames(5)
+        # Speed: the keypad's plus.
+        speed = run.state('SpeedControlScreen.Instance.GetSpeed()')
+        run.keys.key('kpplus')
+        run.keys.frames(5)
+        run.check(
+            'Keypad + speeds up',
+            run.state('SpeedControlScreen.Instance.GetSpeed()') != speed,
+            f'speed {speed} -> {run.state("SpeedControlScreen.Instance.GetSpeed()")}',
+        )
+        # F1: the oxygen overlay, and F1 again back.
+        run.keys.key('f1')
+        run.keys.frames(10)
+        mode = run.state('OverlayScreen.Instance.mode')
+        run.check('F1 opens the oxygen overlay', 'Oxygen' in json.dumps(mode), f'mode {mode}')
+        run.keys.key('f1')
+        run.keys.frames(10)
+        # The camera: H home, the wheel zooms, Ctrl+1 and Shift+1.
+        run.driver.request('camera.set', pos=[118.5, 209.5], ortho=10)
+        run.keys.frames(10)
+        cam = run.driver.request('camera.get')
+        width, height, _ = run.screen()
+        run.keys.scroll(width / 2, height / 2, -3)
+        run.keys.frames(30)
+        zoomed = run.driver.request('camera.get')
+        run.check('the wheel zooms the camera', zoomed['ortho'] > cam['ortho'] + 0.5, f'orthographic size {cam["ortho"]:.2f} -> {zoomed["ortho"]:.2f}')
+        run.keys.key('ctrl+1')
+        run.keys.key('h')
+        run.keys.frames(30)
+        home_cam = run.driver.request('camera.get')
+        run.check(
+            'H moves the camera home',
+            abs(home_cam['pos']['x'] - zoomed['pos']['x']) + abs(home_cam['pos']['y'] - zoomed['pos']['y']) > 1,
+            f'{zoomed["pos"]} -> {home_cam["pos"]}',
+        )
+        run.keys.key('shift+1')
+        run.keys.frames(60)
+        back = run.driver.request('camera.get')
+        run.check(
+            'Ctrl+1 keeps the place, Shift+1 returns to it',
+            abs(back['pos']['x'] - zoomed['pos']['x']) + abs(back['pos']['y'] - zoomed['pos']['y']) < 1,
+            f'kept {zoomed["pos"]}, returned to {back["pos"]}',
+        )
+        # A building clicked, renamed by typing, a right click deselects.
+        run.driver.request('camera.set', pos=[118.5, 209.5], ortho=10)
+        run.keys.frames(10)
+        cell = run.driver.request('world.to_screen', cell=[121, 207])
+        run.keys.click(cell['x'], cell['y'])
+        run.keys.frames(10)
+        chosen = selected(run)
+        run.check('a click selects the Ration Box', chosen and 'RationBox' in str(chosen), f'selected {chosen}')
+        run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
+        run.driver.wait('**/DetailsScreen/TitleBar/**/*Input*', 'stable')
+        run.keys.key('cmd+a')
+        run.keys.type_text('Mac Box ')
+        # Option+U then U: the dead key's umlaut, u with diaeresis.
+        run.keys.key('alt+u')
+        run.keys.key('u')
+        run.keys.key('return')
+        run.keys.frames(15)
+        saved = run.state('all:RationBox::[0].GetComponent<UserNameable>.savedName')
+        run.check('the building renamed by typing, Option+U U types ü', saved == 'Mac Box ü', f'{saved!r}')
+        width, height, _ = run.screen()
+        run.keys.click(width / 2, height / 2 + 120, button=1)
+        run.keys.frames(10)
+        after = selected(run)
+        run.check('a right click deselects', not after, f'selected {after}')
+        run.driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
+        run.keys.frames(30)
+        rendered(run, 'windowed')
+        graphics(run, True, in_game=True)
+        check_mode(run, 'pause menu Graphics options', True)
+        pointer(run)
+        rendered(run, 'fullscreen')
+        graphics(run, False, in_game=True)
+        w, h = check_mode(run, 'pause menu Graphics options', False)
+        pointer(run)
+        rendered(run, 'windowed-again', 'windowed' if (w, h) == (960, 540) else None)
+        ok = True
+    except Failure as e:
+        run.check('the run', False, str(e))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        run.check('the run', False, f'{type(e).__name__}: {e}')
+    return run.finish(ok, quit_by_cmd_q=ok)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('stage', choices=['probe', 'menu', 'colony'])
+    parser.add_argument('--helper', required=True, help="tools/MacInput's executable")
+    parser.add_argument('--out', required=True)
+    parser.add_argument('--player')
+    parser.add_argument('--game')
+    parser.add_argument('--steam')
+    parser.add_argument('--driver')
+    parser.add_argument('--save')
+    parser.add_argument('--renderer', default='metal')
+    parser.add_argument('--timeout', type=int, default=1500, help='seconds per run')
+    parser.add_argument('--build', default='764961')
+    args = parser.parse_args()
+    for name in ('out', 'game', 'player', 'steam', 'save', 'driver', 'helper'):
+        if getattr(args, name):
+            setattr(args, name, os.path.abspath(getattr(args, name)))
+    os.makedirs(args.out, exist_ok=True)
+    args.budget = os.path.join(ROOT, 'ci', 'game-tests', 'budget', args.build + '.txt')
+    if args.stage == 'probe':
+        ok = probe(args)
+    else:
+        for name in ('player', 'game', 'steam', 'driver'):
+            if not getattr(args, name):
+                sys.exit(f'macos-input: {args.stage} needs --{name}')
+        ok = menu(args) if args.stage == 'menu' else colony(args)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,142 @@
+# Real macOS input and the window's modes on macos-latest (docs/PLAN.md M11 items 4 and 5,
+# docs/research/macos-metal.md §11): events posted as a mouse's and a keyboard's are, with
+# Quartz Event Services at the HID event tap (tools/MacInput), never the player's scripted input;
+# what they did read back through E2eDriver (scripts/macos-input.py).
+# - events (no game): whether the runner lets a process post events, its screens and display
+#   modes, and text typed into TextEdit and saved with Cmd+S.
+# - menu: the player on Metal at the main menu: the pointer, clicks, every key's code and
+#   character, the wheel, a text field with Cmd+A/C/V, fullscreen and back and a resize by the
+#   window's corner through real clicks, the prefs, two starts from them, Cmd+Q.
+# - colony: the early-base fixture: the game's keys (Space, Keypad +, F1, H, Ctrl+1, Shift+1),
+#   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
+#   fullscreen and back from the pause menu.
+# The captures (the game's frames, and the display's) are uploaded for a look; the logs stay on
+# the runner. A run without the refs app's key (a fork's) runs the events job only.
+name: macOS input
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      player:
+        description: Run the player jobs (else the events probe only)
+        type: boolean
+        default: true
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  events:
+    name: Event posting, screens, TextEdit
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build tools/MacInput
+        run: swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      - name: Probe
+        run: python3 -I scripts/macos-input.py probe --helper "$RUNNER_TEMP/macinput" --out "$RUNNER_TEMP/probe"
+      - if: ${{ !cancelled() }}
+        name: The TCC entries for posting events
+        run: |
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            echo "$db:"
+            sudo sqlite3 "$db" "select service, client, auth_value from access where service in ('kTCCServiceAccessibility', 'kTCCServicePostEvent', 'kTCCServiceListenEvent')" || true
+          done
+          csrutil status || true
+
+  player:
+    name: Player on Metal (${{ matrix.stage }})
+    if: ${{ github.event_name == 'push' || inputs.player }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [menu, colony]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the player is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        name: Build tools/MacInput
+        run: swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle and the early-base fixture
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # Verdicts and normalized signatures only; the logs stay on the runner.
+      - if: steps.key.outputs.have == 'true'
+        name: Real input and window modes (${{ matrix.stage }})
+        env:
+          STAGE: ${{ matrix.stage }}
+        run: |
+          python3 -I scripts/macos-input.py "$STAGE" --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/input"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-captures-${{ matrix.stage }}
+          path: ${{ runner.temp }}/input/*.png
+          if-no-files-found: ignore
+          retention-days: 7
