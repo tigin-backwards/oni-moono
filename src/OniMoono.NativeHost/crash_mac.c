@@ -58,6 +58,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "crash_common.h"
+#include "crash_core_mac.h"
 #include "crash_linux.h"
 #include "crash_report.h"
 #include "crash_window.h"
@@ -125,6 +126,15 @@ typedef struct
     uint64_t dump_size;
     volatile int dump_state;         /* 0 none, 1 asked, 2 written, 3 failed */
     char dump_failure[160];
+    /* The game's own core (crash_core_mac.c), ordered by the watcher when createdump may not read
+     * the game: where, which, and when it is done. */
+    char self_path[PATH_MOST];
+    int self_heap, self_crash;
+    volatile int self_state;         /* 0 none, 1 ordered, 2 written, 3 failed */
+    uint64_t self_size;
+#if defined(__aarch64__)
+    arm_thread_state64_t seen_state; /* the crashed thread's registers at the fault */
+#endif
 } shared_t;
 
 static shared_t *shared;
@@ -272,6 +282,7 @@ static int env_is(const char *name, const char *value)
 
 static int format_wanted[2] = { -1, -1 }, format_done[2] = { -1, -1 };   /* pipes: handler to formatter and back */
 static int dump_ask = -1, dump_answer = -1;                              /* to the watcher and back (inherited) */
+static int dump_order = -1;                                              /* the watcher's orders for the game's own core */
 static uint32_t formatter_tid;
 static volatile int noting;
 static int watched;
@@ -480,11 +491,37 @@ static void *formatter(void *unused)
     formatter_tid = thread_id();
     pthread_setname_np("Crash record");
     char v;
-    while (read(format_wanted[0], &v, 1) == 1)
+    for (;;)
     {
-        format_fault();
-        v = 1;
-        if (write(format_done[1], &v, 1) < 0) { /* the handler gives up after its wait */ }
+        struct pollfd wait[2] = { { format_wanted[0], POLLIN, 0 }, { dump_order, POLLIN, 0 } };
+        if (poll(wait, dump_order >= 0 ? 2 : 1, -1) < 0) { if (errno == EINTR) continue; break; }
+        if (wait[0].revents & POLLIN)
+        {
+            if (read(format_wanted[0], &v, 1) != 1) break;
+            format_fault();
+            v = 1;
+            if (write(format_done[1], &v, 1) < 0) { /* the handler gives up after its wait */ }
+        }
+        if (dump_order >= 0 && (wait[1].revents & (POLLIN | POLLHUP)))
+        {
+            if (read(dump_order, &v, 1) != 1) { dump_order = -1; continue; }
+            /* The core the watcher ordered (its path in the page), written here. */
+            int fd = open(shared->self_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+            uint64_t size = 0;
+            if (fd >= 0)
+            {
+#if defined(__aarch64__)
+                const void *state = shared->self_crash ? &shared->seen_state : NULL;
+#else
+                const void *state = NULL;
+#endif
+                size = crash_core_write(fd, shared->self_crash ? shared->seen_tid : 0, state, shared->self_heap);
+                close(fd);
+            }
+            shared->self_size = size;
+            __sync_synchronize();
+            shared->self_state = size ? 2 : 3;
+        }
     }
     return NULL;
 }
@@ -526,6 +563,7 @@ static void handler(int sig, siginfo_t *info, void *context)
         shared->seen_sp = (uint64_t)__darwin_arm_thread_state64_get_sp(uc->uc_mcontext->__ss);
         shared->seen_fp = (uint64_t)__darwin_arm_thread_state64_get_fp(uc->uc_mcontext->__ss);
         shared->seen_lr = (uint64_t)__darwin_arm_thread_state64_get_lr(uc->uc_mcontext->__ss);
+        memcpy(&shared->seen_state, &uc->uc_mcontext->__ss, sizeof shared->seen_state);
         /* ESR: a data abort (class 0x24/0x25) says write in WnR (bit 6); an instruction abort
          * (0x20/0x21) is an execution. As Linux's page fault error code: 2 write, 0x10 execute. */
         uint32_t esr = uc->uc_mcontext->__es.__esr, ec = esr >> 26;
@@ -573,6 +611,7 @@ static void handler(int sig, siginfo_t *info, void *context)
 }
 
 static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answer_write, const char *exe, int argc, char **argv);
+static int order_write = -1;
 
 static void set_cloexec(int fd, int on)
 {
@@ -589,12 +628,12 @@ static int pipe_cloexec(int fds[2])
 }
 
 /* The game: started by the watcher with the shared page and the dump pipes as
- * ONI_MOONO_CRASH_PAGE=PAGE:ASK:ANSWER. */
+ * ONI_MOONO_CRASH_PAGE=PAGE:ASK:ANSWER:ORDER. */
 static void start_game(const char *page)
 {
     debugging = getenv("ONI_MOONO_CRASH_DEBUG") != NULL;
-    int fd = -1, ask = -1, answer = -1;
-    if (sscanf(page, "%d:%d:%d", &fd, &ask, &answer) != 3) return;
+    int fd = -1, ask = -1, answer = -1, order = -1;
+    if (sscanf(page, "%d:%d:%d:%d", &fd, &ask, &answer, &order) != 4) return;
     unsetenv("ONI_MOONO_CRASH_PAGE");
     void *map = mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -602,6 +641,8 @@ static void start_game(const char *page)
     shared = (shared_t *)map;
     dump_ask = ask;
     dump_answer = answer;
+    dump_order = order;
+    if (order >= 0) set_cloexec(order, 1);
     set_cloexec(ask, 1);
     set_cloexec(answer, 1);
     watched = 1;
@@ -665,12 +706,13 @@ void crash_start(const char *exe, int argc, char **argv)
     shared->dumps = strcmp(dumps, "full") == 0 ? 2 : strcmp(dumps, "off") == 0 ? 0 : 1;
     shared->user_dumps = getenv("DOTNET_DbgEnableMiniDump") != NULL;
 
-    int fds[2] = { -1, -1 }, ask[2] = { -1, -1 }, answer[2] = { -1, -1 };
+    int fds[2] = { -1, -1 }, ask[2] = { -1, -1 }, answer[2] = { -1, -1 }, order[2] = { -1, -1 };
     int err_valid = fcntl(2, F_GETFD) >= 0;
     if (!err_valid || !isatty(2)) pipe_cloexec(fds);
     int err_copy = fds[0] >= 0 && err_valid ? fcntl(2, F_DUPFD_CLOEXEC, 3) : -1;
     pipe_cloexec(ask);
     pipe_cloexec(answer);
+    pipe_cloexec(order);
 
     /* What the game inherits: the page, its ends of the dump pipes, a copy of where standard error
      * went (ONI_MOONO_STDERR, for a player App.Restart starts), the pipe as standard error. */
@@ -683,7 +725,8 @@ void crash_start(const char *exe, int argc, char **argv)
     set_cloexec(page_fd, 0);
     if (ask[1] >= 0) set_cloexec(ask[1], 0);
     if (answer[0] >= 0) set_cloexec(answer[0], 0);
-    snprintf(value, sizeof value, "%d:%d:%d", page_fd, ask[1], answer[0]);
+    if (order[0] >= 0) set_cloexec(order[0], 0);
+    snprintf(value, sizeof value, "%d:%d:%d:%d", page_fd, ask[1], answer[0], order[0]);
     setenv("ONI_MOONO_CRASH_PAGE", value, 1);
 
     posix_spawn_file_actions_t actions;
@@ -711,6 +754,8 @@ void crash_start(const char *exe, int argc, char **argv)
     if (fds[1] >= 0) close(fds[1]);
     if (ask[1] >= 0) close(ask[1]);
     if (answer[0] >= 0) close(answer[0]);
+    if (order[0] >= 0) close(order[0]);
+    order_write = order[1];
     if (spawned != 0)
     {
         /* No watcher: this process runs the game, unrecorded. */
@@ -718,6 +763,7 @@ void crash_start(const char *exe, int argc, char **argv)
         if (err_copy >= 0) close(err_copy);
         if (ask[0] >= 0) close(ask[0]);
         if (answer[1] >= 0) close(answer[1]);
+        if (order[1] >= 0) close(order[1]);
         munmap(shared, sizeof(shared_t));
         shared = NULL;
         return;
@@ -1099,6 +1145,8 @@ static void dump_name(const char *prefix, char *out, size_t most)
 /* createdump on the game: `kind` 0 the crash report alone, 1 normal, 2 with the heap; with its
  * crash report (`report`), naming the crashed thread and signal when given. Its size (0: none)
  * and how long the game was stopped for it. */
+static int createdump_denied;   /* once: the rest of the session's dumps are the game's own */
+
 static uint64_t run_createdump(const char *path, int kind, int report, uint32_t thread, int sig, double *took_ms, char *why, size_t why_most)
 {
     if (!shared->createdump[0]) { snprintf(why, why_most, "no createdump beside the runtime"); return 0; }
@@ -1153,7 +1201,7 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
             for (char line[400]; f && !started && fgets(line, sizeof line, f);) started = strstr(line, "Gathering state") != NULL;
             if (f) fclose(f);
         }
-        if (!ended && ((!started && now - start > 15000) || now - start > most)) { kill(child, SIGKILL); ended = started ? 1 : 2; }
+        if (!ended && ((!started && now - start > 10000) || now - start > most)) { kill(child, SIGKILL); ended = started ? 1 : 2; }
         usleep(20000);
     }
     *took_ms = (double)(monotonic_ms() - start);
@@ -1168,7 +1216,7 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     }
     if (ended)
     {
-        if (ended == 2) snprintf(why, why_most, "createdump could not read the game: macOS did not let it (Developer Tools access)");
+        if (ended == 2) { snprintf(why, why_most, "createdump could not read the game: macOS did not let it (Developer Tools access)"); createdump_denied = 1; }
         else snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000));
         unlink(log);
         unlink(path);
@@ -1188,6 +1236,43 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     }
     unlink(log);
     return size;
+}
+
+/* A dump of the game at `path`: createdump's (with a crash report when `report`), else, when
+ * macOS does not let createdump read the game or it fails, the game's own core
+ * (crash_core_mac.c), ordered through the page and written by its formatter thread. `kind` 0 is
+ * the crash report alone, which only createdump writes. Its size, 0 for none (`why` says why). */
+static uint64_t take_dump(const char *path, int kind, int report, int crash, uint32_t thread, int sig, double *took_ms, char *why, size_t why_most)
+{
+    uint64_t size = 0;
+    *took_ms = 0;
+    why[0] = 0;
+    if (!createdump_denied) size = run_createdump(path, kind, report, thread, sig, took_ms, why, why_most);
+    else if (!kind) snprintf(why, why_most, "macOS does not let createdump read the game");
+    if (size || !kind || order_write < 0) return size;
+    char first[200];
+    snprintf(first, sizeof first, "%s", why);
+    snprintf(shared->self_path, sizeof shared->self_path, "%s", path);
+    shared->self_heap = kind == 2;
+    shared->self_crash = crash;
+    shared->self_size = 0;
+    __sync_synchronize();
+    shared->self_state = 1;
+    char v = 1;
+    uint64_t start = monotonic_ms(), most = kind == 2 ? 600000 : 60000;
+    debug_text("the game's own core ordered");
+    if (write(order_write, &v, 1) != 1) { snprintf(why, why_most, "%s; the game could not be asked for its own core", first); return 0; }
+    while (shared->self_state == 1 && monotonic_ms() - start < most && (watched_game <= 0 || kill(watched_game, 0) == 0)) usleep(10000);
+    *took_ms = (double)(monotonic_ms() - start);
+    if (shared->self_state == 2 && shared->self_size)
+    {
+        debug_text("the game's own core written");
+        why[0] = 0;
+        return shared->self_size;
+    }
+    unlink(path);
+    snprintf(why, why_most, "%s%sthe game's own core was not written", first, first[0] ? "; " : "");
+    return 0;
 }
 
 /* The crash's dump, asked for by the game's handler (ask_dump): written while it waits. */
@@ -1225,7 +1310,7 @@ static void *serve_dumps(void *pipes_p)
         double took = 0;
         crash_dump_why[0] = 0;
         int kind = shared->dumps;
-        uint64_t size = run_createdump(path, kind, 1, shared->seen_tid, (int)(unsigned char)v, &took, crash_dump_why, sizeof crash_dump_why);
+        uint64_t size = take_dump(path, kind, 1, 1, shared->seen_tid, (int)(unsigned char)v, &took, crash_dump_why, sizeof crash_dump_why);
         char report[PATH_MOST + 96];
         snprintf(report, sizeof report, "%s.crashreport.json", path);
         struct stat s;
@@ -1346,7 +1431,7 @@ static void hang_tick(void)
             else
             {
                 dump_name("hang", hang.path, sizeof hang.path);
-                hang.size = run_createdump(hang.path, 1, 0, shared->main_tid, 0, &hang.paused, hang.why, sizeof hang.why);
+                hang.size = take_dump(hang.path, 1, 0, 0, shared->main_tid, 0, &hang.paused, hang.why, sizeof hang.why);
                 if (hang.size)
                 {
                     hang.dump_at = monotonic_ms();
