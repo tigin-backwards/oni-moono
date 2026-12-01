@@ -238,8 +238,7 @@ jobs:
           ONI_MOONO_TEST_ITEM: ${{ runner.temp }}/item
           ONI_MOONO_TEST_ITEM_ROOT: ${{ runner.temp }}/home/Library/Application Support/oni-moono/versioned
         run: |
-          dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem" --logger "console;verbosity=detailed" \
-            | grep -E 'loader install|Passed|Failed|total' || true
+          dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem"
           root="$ONI_MOONO_TEST_ITEM_ROOT"
           [ -x "$root/OniMoono" ] || { echo "::error::no entry point in $root"; exit 1; }
           ls "$root/player"

@@ -54,11 +54,13 @@ run() {
     fi
     rm -f "$log"
 }
-# syspolicyd's and the exec policy's log lines since MARK naming WHAT.
+# syspolicyd's and the exec policy's decisions since MARK (paths are <private> in the log, so
+# the lines are picked by what they say, not by file).
 policy_log() {
     with_timeout 120 log show --start "$1" --style compact \
-        --predicate 'process == "syspolicyd" OR subsystem == "com.apple.syspolicy.exec" OR (process == "kernel" AND eventMessage CONTAINS "ASP")' 2>/dev/null \
-        | grep -iF "$2" | grep -viE 'getattrlist|xattr' | tail -3 | oneline 400
+        --predicate 'process == "syspolicyd" OR subsystem == "com.apple.syspolicy.exec" OR process == "CoreServicesUIAgent"' 2>/dev/null \
+        | grep -iE 'prompt|reject|denied|deny|allow|GK |gatekeeper|evaluat|notar|quarantin|translocat' | grep -viE 'getattrlist' \
+        | tail -4 | sed -E 's/^[0-9-]+ [0-9:.]+ +[A-Za-z]+ +//' | oneline 600
 }
 mark() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -68,6 +70,7 @@ out "| | |"
 out "|---|---|"
 out "| macOS | $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m) |"
 out "| SIP | $(csrutil status 2>&1 | oneline) |"
+out "| Boot arguments (AMFI) | $(nvram boot-args 2>&1 | oneline) |"
 before=$(spctl --status 2>&1 | oneline)
 if [ "$before" != "assessments enabled " ]; then
     sudo spctl --global-enable 2> /dev/null || sudo spctl --master-enable 2> /dev/null
@@ -128,10 +131,11 @@ for name in tar ditto au python; do
     m=$(mark)
     with_timeout 30 open "$p" --args "$probe_arg" > "$work/open-$name.txt" 2>&1 < /dev/null; os=$?
     sleep 8
+    started=$(pgrep -f -- "$p --moono" | wc -l | tr -d " ")
     pkill -9 -f "$p" 2> /dev/null
     ol=$(policy_log "$m" OniMoono)
     pkill -x Terminal 2> /dev/null
-    out "| $name | $sig | $a | $r${rl:+ — log: $rl} | open exit $os $(oneline 120 < "$work/open-$name.txt")${ol:+ — log: $ol} |"
+    out "| $name | $sig | $a | $r${rl:+ — log: $rl} | open exit $os $(oneline 120 < "$work/open-$name.txt"); player processes 8 s later: $started${ol:+ — log: $ol} |"
 done
 out ""
 
@@ -212,7 +216,7 @@ out ""
 # quarantined (LSFileQuarantineEnabled, the App Sandbox).
 out "### Steam.app (Homebrew's steam cask, not started)"
 out ""
-if with_timeout 600 brew install --cask --no-quarantine steam > "$work/brew-steam.txt" 2>&1 && [ -d /Applications/Steam.app ]; then
+if with_timeout 600 brew install --cask steam > "$work/brew-steam.txt" 2>&1 && [ -d /Applications/Steam.app ]; then
     plist=/Applications/Steam.app/Contents/Info.plist
     out "| | |"
     out "|---|---|"
