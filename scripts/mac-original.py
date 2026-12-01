@@ -652,7 +652,17 @@ def stage_worldgen(args, report):
         driver.wait('**/CoordinateContainer/SeedInput/Text Area/Text', 'text', 600, value='~' + hs.SEED)
         driver.click(driver.wait('**/ColonyDestinationScreen2/Layout/Buttons/LaunchButton', 'stable'))
         started = player.seconds()
-        driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable', 60000)
+        # By the clock, not by frames: in batch mode the frames run unthrottled, thousands a
+        # second, and worldgen outlasts any frame count.
+        deadline = time.monotonic() + args.timeout
+        while True:
+            try:
+                driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable', 3000)
+                break
+            except hs.StageFailure as e:
+                if 'timeout' not in str(e) or time.monotonic() > deadline:
+                    raise
+            dismiss_errors(driver)
         lines = (driver.request('state.get', expr='type:E2eDriver.Worldgen::Lines')['value'] or '').splitlines()
         return {'seconds': round(player.seconds() - started), 'lines': lines}
 
@@ -794,6 +804,34 @@ def probe(args, report, mode):
         print(f'    log: {line}', flush=True)
 
 
+def problems(report):
+    """Where ours differs from the original in what the report holds, as lines (the verdict)."""
+    found = []
+    paths = report.get('paths', {})
+    if 'original' in paths and 'ours' in paths:
+        a, b = paths['original'], paths['ours']
+        made = lambda run: sorted(k for k in ('new', 'legacy') if k in run.get('made', {}))  # noqa: E731
+        if 'fresh' in a and 'fresh' in b and made(a['fresh']) != made(b['fresh']):
+            found.append(f'paths: a new home gets {made(a["fresh"])} in the original, {made(b["fresh"])} in ours')
+        for case in ('legacy', 'new', 'both'):
+            for e in ('UnityEngine.Application.persistentDataPath', 'UnityEngine.Application.temporaryCachePath'):
+                x, y = a.get(case, {}).get(e), b.get(case, {}).get(e)
+                if x and y and x != y:
+                    found.append(f'paths {case}: {e.rsplit(".", 1)[1]} {x} in the original, {y} in ours')
+    prefs = report.get('prefs', {})
+    for what, bad in prefs.get('checks', {}).items():
+        if bad:
+            found.append(f'prefs: {what}: {json.dumps(bad, ensure_ascii=False)}')
+    for name, st in prefs.get('storage', {}).items():
+        if st.get('original') != st.get('ours'):
+            found.append(f'prefs storage {name}: {st.get("original")} in the original, {st.get("ours")} in ours')
+    for kind, shots in report.get('captures', {}).items():
+        for name, got in shots.items():
+            if 'failed' in got:
+                found.append(f'captures: {kind} {name}: {got["failed"][:200]}')
+    return found
+
+
 STAGES = {
     'probe-batch': lambda args, report: probe(args, report, 'batch'),
     'probe-rendered': lambda args, report: probe(args, report, 'rendered'),
@@ -856,6 +894,11 @@ def main():
             with open(report_path, 'w', encoding='utf-8') as f:
                 json.dump(report, f, indent=1, ensure_ascii=False)
     reset()
+    found = problems(report)
+    for line in found:
+        print(f'DIFFERS {line}', flush=True)
+    if found:
+        sys.exit(1)
 
 
 if __name__ == '__main__':
