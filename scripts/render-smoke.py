@@ -42,7 +42,7 @@ hs = headless_smoke()
 
 
 class Player(hs.Player):
-    """headless-smoke's player, drawn: with a window on the renderer asked for, 1280x720."""
+    """headless-smoke's player, drawn: with a window on the renderer asked for, 960x540 (the macOS runner's display is 1024x768)."""
 
     def __init__(self, args, stage, home):
         self.log = os.path.join(args.out, stage + '.log')
@@ -65,9 +65,9 @@ class Player(hs.Player):
             '--no-tweaks-menu',
             '--no-focus',
             '-screen-width',
-            '1280',
+            '960',
             '-screen-height',
-            '720',
+            '540',
             '-screen-fullscreen',
             '0',
         ]
