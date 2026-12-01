@@ -13,7 +13,8 @@
 //   screens                         each NSScreen: frame, visible frame, backing scale
 //   modes                           the main display's modes (HiDPI duplicates included) and the current one
 //   setmode INDEX                   CGDisplaySetDisplayMode to `modes`' entry INDEX
-//   front                           the frontmost application's pid
+//   front                           the frontmost application's pid and name
+//   held                            the modifier flags and modifier keys the system has down
 //   activate PID                    NSRunningApplication.activate for PID
 //   cursor                          the pointer's location (points)
 //   move X Y                        mouse moved (dragged while a button is down) to X, Y (points)
@@ -146,7 +147,12 @@ func handle(_ words: [String]) -> [String: Any] {
             "bounds": rect(CGDisplayBounds(display)), "pixels": ["w": CGDisplayPixelsWide(display), "h": CGDisplayPixelsHigh(display)]]
     case "front":
         spin()
-        return ["ok": true, "pid": Int(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1)]
+        let app = NSWorkspace.shared.frontmostApplication
+        return ["ok": true, "pid": Int(app?.processIdentifier ?? -1), "name": app?.localizedName ?? ""]
+    case "held":
+        let down = [0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F].filter { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }
+        return ["ok": true, "flags": CGEventSource.flagsState(.hidSystemState).rawValue,
+            "session": CGEventSource.flagsState(.combinedSessionState).rawValue, "down": down]
     case "activate":
         guard let pid = int(0), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { return ["ok": false, "error": "no application with that pid"] }
         let done = app.activate(options: [.activateIgnoringOtherApps])

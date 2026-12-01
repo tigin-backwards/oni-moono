@@ -414,7 +414,7 @@ class Run:
         self.keys = MacInput(args.helper, open(os.path.join(args.out, stage + '-events.txt'), 'w'))
         self.driver = None
         self.checks = []
-        self.shots = 0
+        self.diagnosed = False
 
     def connect(self):
         self.driver = hs.Driver(self.player, self.deadline)
@@ -426,6 +426,9 @@ class Run:
     def check(self, name, ok, detail=''):
         self.checks.append((name, bool(ok)))
         print(f'  {"ok  " if ok else "FAIL"} {self.stage}: {name}{": " + detail if detail else ""}')
+        if not ok and not self.diagnosed and self.driver:
+            self.diagnosed = True
+            diagnose(self, 'first-failure')
         return ok
 
     def screen(self):
@@ -565,6 +568,20 @@ def focus(run):
     )
 
 
+def diagnose(run, label):
+    """What holds the input where a check failed: the frontmost application, the modifiers the
+    system has down, the game's screen stack, and the display."""
+    try:
+        front = run.keys.call('front')
+        held = run.keys.call('held')
+        print(f'    {label}: frontmost {front["name"]!r} (pid {front["pid"]}), flags {held["flags"]:#x}, modifier keys down {held["down"]}')
+        stack = run.driver.request('state.each', expr='KScreenManager.Instance.screenStack', members=['.name', '.isActiveAndEnabled'])
+        print(f'    {label}: screen stack {stack["items"]}')
+        subprocess.run(['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-diagnose-{label}.png')], capture_output=True)
+    except (Failure, OSError, ValueError, KeyError) as e:
+        print(f'    {label}: no diagnosis ({e})')
+
+
 def selected(run):
     try:
         return run.state('selected:name')
@@ -594,6 +611,10 @@ def key_read(run):
 # The key code names Unity gives each key (KeyCode), as KeyLog writes them; '|' between names
 # of one value (KeyCode's aliases, of which ToString gives one).
 KEYS = [
+    ('shift', 'LeftShift', ''),
+    ('ctrl', 'LeftControl', ''),
+    ('alt', 'LeftAlt', ''),
+    ('cmd', 'LeftCommand|LeftApple|LeftMeta', ''),
     ('a', 'A', 'a'),
     ('z', 'Z', 'z'),
     ('q', 'Q', 'q'),
@@ -632,14 +653,12 @@ KEYS = [
     ('kpplus', 'KeypadPlus', ''),
     ('kpenter', 'KeypadEnter', '\n'),
     ('kpequal', 'KeypadEquals', ''),
-    ('shift', 'LeftShift', ''),
+    # The right-hand modifiers far from the left ones: a modifier pressed twice in a row is a
+    # system shortcut (Control twice starts dictation where there is no Globe key).
     ('rshift', 'RightShift', ''),
-    ('ctrl', 'LeftControl', ''),
     ('rctrl', 'RightControl', ''),
-    ('alt', 'LeftAlt', ''),
     ('ralt', 'RightAlt', ''),
-    ('cmd', 'LeftCommand|LeftApple', ''),
-    ('rcmd', 'RightCommand|RightApple', ''),
+    ('rcmd', 'RightCommand|RightApple|RightMeta', ''),
 ]
 
 
@@ -661,6 +680,7 @@ def keys_stage(run):
             wrong.append(f'{key}: typed {got["chars"]!r}, wanted {char!r}')
     for line in wrong:
         print(f'    {line}')
+    diagnose(run, 'keys')
     run.check(f'{len(KEYS)} keys give their key codes and characters', not wrong, f'{len(wrong)} wrong')
     # Shift's characters, and the modifiers on an event.
     key_log(run)
@@ -932,6 +952,7 @@ def colony(args):
         run.keys.frames(30)
         print(f'  colony: {run.aim()}')
         focus(run)
+        diagnose(run, 'loaded')
         pointer(run)
         paused = lambda: run.state('SpeedControlScreen.Instance.IsPaused')
         before = paused()
@@ -954,8 +975,9 @@ def colony(args):
         # F1: the oxygen overlay, and F1 again back.
         run.keys.key('f1')
         run.keys.frames(10)
-        mode = run.state('OverlayScreen.Instance.mode')
-        run.check('F1 opens the oxygen overlay', 'Oxygen' in json.dumps(mode), f'mode {mode}')
+        mode = run.state('OverlayScreen.Instance.mode.HashValue')
+        oxygen = run.state('OverlayModes.Oxygen.ID.HashValue')
+        run.check('F1 opens the oxygen overlay', mode == oxygen, f'mode {mode}, oxygen {oxygen}')
         run.keys.key('f1')
         run.keys.frames(10)
         # The camera: H home, the wheel zooms, Ctrl+1 and Shift+1.
