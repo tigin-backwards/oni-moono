@@ -6,7 +6,8 @@ libsteam_api.so (System V calling convention; assembled and linked by build.sh),
 output path ending in .dll, steam_api64.dll itself (Win64 calling convention; written here as
 a PE32+ image, since neither side has a native toolchain for Windows), or, with --macos, arm64
 assembly in Apple's syntax for libsteam_api.dylib (AAPCS64; build.sh assembles and links it
-with the Xcode tools on a Mac, which also sign it ad hoc, as arm64 code must be). TEST INFRASTRUCTURE
+with the Xcode tools on a Mac, which also sign it ad hoc, as arm64 code must be), and with
+--macos-x86_64 its x86-64 slice (System V; build.sh makes the dylib universal). TEST INFRASTRUCTURE
 ONLY: the product loads the game's own library; this one is used only when a run passes
 `--native-override steam_api=<path>` (scripts/run-offline.sh, scripts/run-windows.sh).
 
@@ -14,7 +15,7 @@ Every function returns zero (false, null, invalid handle, empty count) except th
 VALUES, which describe a logged-in Steam user who owns the base game, has no DLC and no
 Workshop subscriptions, with English as the language. No callback is ever delivered.
 
-  gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos]
+  gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos | --macos-x86_64]
 
 --dlc describes a user who owns and has installed every DLC (BIsSubscribedApp,
 BIsDlcInstalled and UserHasLicenseForApp answer yes for any app), as the e2e and QA runs'
@@ -276,6 +277,33 @@ def write_macho_assembly(names, out):
     open(out, "w").write("\n".join(lines) + "\n")
 
 
+def write_macho_x86_assembly(names, out):
+    """x86-64 assembly for clang on macOS: the ELF form's bodies, with Mach-O's leading
+    underscores and sections."""
+    lines = [".intel_syntax noprefix", ".text"]
+    strings = {}
+    for name in names:
+        v = value_of(name)
+        if v is None:
+            body = "xor eax, eax"
+        elif v[0] == "int":
+            body = f"mov rax, {v[1]:#x}"
+        elif v[0] == "ptr":
+            body = "lea rax, [rip + _stub_object]"
+        elif v[0] == "str":
+            label = strings.setdefault(v[1], f"Lstub_str{len(strings)}")
+            body = f"lea rax, [rip + {label}]"
+        else:
+            _, arg, value, test = v
+            body = f"xor eax, eax\n  cmp {SYSV_ARGS[arg]}, {value}\n  set{'e' if test == 'eq' else 'ne'} al"
+        lines += [f".globl _{name}", ".p2align 4", f"_{name}:", f"  {body}", "  pxor xmm0, xmm0", "  ret"]
+    lines += [".section __TEXT,__cstring,cstring_literals"]
+    for text, label in strings.items():
+        lines += [f"{label}:", f'  .asciz "{text}"']
+    lines += [".zerofill __DATA,__bss,_stub_object,4096,6", ".subsections_via_symbols"]
+    open(out, "w").write("\n".join(lines) + "\n")
+
+
 def own_dlc(except_app=None):
     """VALUES for a user who owns every DLC, or every DLC but EXCEPT_APP."""
     if except_app is None:
@@ -299,15 +327,18 @@ def main(native_methods, out, options=()):
     ugc = "--ugc" in options
     if ugc:
         options.remove("--ugc")
-    macos = "--macos" in options
-    if macos:
+    macos_x86 = "--macos-x86_64" in options
+    if macos_x86:
+        options.remove("--macos-x86_64")
+    macos = "--macos" in options or macos_x86
+    if "--macos" in options:
         options.remove("--macos")
     if options[:1] == ["--dlc"] and len(options) == 1:
         own_dlc()
     elif options[:1] == ["--dlc-except"] and len(options) == 2:
         own_dlc(int(options[1]))
     elif options:
-        sys.exit("usage: gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos]")
+        sys.exit("usage: gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos | --macos-x86_64]")
     names = entry_points(native_methods)
     if ugc:
         if out.endswith(".dll") or macos:
@@ -315,6 +346,8 @@ def main(native_methods, out, options=()):
         names = [n for n in names if n not in ugc_names()]
     if out.endswith(".dll"):
         write_pe(names, out)
+    elif macos_x86:
+        write_macho_x86_assembly(names, out)
     elif macos:
         write_macho_assembly(names, out)
     else:

@@ -1,0 +1,270 @@
+# The player on another macOS runner than macos-latest, by hand (docs/PLAN.md M12 items 4 and 9,
+# docs/research/macos-metal.md §14): the oldest macOS a free runner offers, and Intel
+# (macos-15-intel, x86_64). On the runner named:
+# - the machine: macOS, CPU, GPU and its Metal device;
+# - the build: the host published self-contained for osx-arm64 or osx-x64, with our executable
+#   (scripts/build-native-host-mac.sh, ARCH) over the apphost; each Mach-O file's architecture and
+#   minimum macOS, and whether dyld loads it here. BRUTAL ships arm64 natives only, so on Intel
+#   the player takes Homebrew's GLFW, FreeType and SDL 3 and an stb built here (verification
+#   only: no Intel release);
+# - every Metal program and pipeline built by the device, then the main menu and a colony on Metal
+#   (scripts/render-smoke.py), whose captures are uploaded;
+# - scripts/check-native-crash.sh mac with the debug player (as macos-native.yml);
+# - optionally a few e2e specs (scripts/e2e-macos/run.py).
+# The game data is fetched with the refs-reader app's short-lived token, never cached; game files
+# are not uploaded.
+name: macOS other runners
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The runner label (macos-15-intel for Intel; macos-15, macos-14 if offered).
+        type: string
+        default: macos-15-intel
+      arch:
+        description: The player's architecture.
+        type: choice
+        options: [x86_64, arm64]
+        default: x86_64
+      e2e:
+        description: e2e specs to run after the checks, space-separated; empty for none.
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: macos-compat-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  ONI_GAME_BUILD: "764961"
+
+jobs:
+  verify:
+    name: ${{ inputs.arch }} on ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      ARCH: ${{ inputs.arch }}
+      RID: ${{ inputs.arch == 'x86_64' && 'osx-x64' || 'osx-arm64' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The machine
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string hw.model hw.memsize hw.ncpu
+          system_profiler SPDisplaysDataType | grep -v -i -E 'serial|uuid'
+          cat > "$RUNNER_TEMP/metal.swift" <<'EOF'
+          import Metal
+          for d in MTLCopyAllDevices() {
+              let families: [(String, MTLGPUFamily)] = [("Apple1", .apple1), ("Apple5", .apple5), ("Apple7", .apple7), ("Mac2", .mac2), ("Common1", .common1), ("Common2", .common2), ("Common3", .common3), ("Metal3", .metal3)]
+              let have = families.filter { d.supportsFamily($0.1) }.map { $0.0 }.joined(separator: " ")
+              print("Metal: \(d.name), low power \(d.isLowPower), headless \(d.isHeadless), removable \(d.isRemovable), unified memory \(d.hasUnifiedMemory), BC \(d.supportsBCTextureCompression), working set \(d.recommendedMaxWorkingSetSize / 1_000_000) MB, MSAA 4 \(d.supportsTextureSampleCount(4)), families: \(have)")
+          }
+          if MTLCreateSystemDefaultDevice() == nil { print("Metal: no default device") }
+          EOF
+          swiftc -O "$RUNNER_TEMP/metal.swift" -o "$RUNNER_TEMP/metal" && "$RUNNER_TEMP/metal" || echo "::warning::the Metal probe failed"
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - name: Fetch the Mac build's stripped bundle and the fixtures
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base 2minnow landing gas-boundary
+          {
+            echo "MAC_GAME=$RUNNER_TEMP/oni-mac"
+            echo "MAC_MANAGED=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+            echo "MAC_HOST=$RUNNER_TEMP/host/OniMoono"
+          } >> "$GITHUB_ENV"
+      # BRUTAL's natives are arm64 only: Homebrew's GLFW, FreeType and SDL 3, and stb_image with
+      # stb_image_write (BRUTAL's libstb, the same exports) built from stb's sources at a pinned
+      # commit, checked against their SHA-256.
+      - if: inputs.arch == 'x86_64'
+        name: x86_64 natives
+        run: |
+          brew install glfw freetype sdl3 sdl3_ttf
+          natives="$RUNNER_TEMP/natives"; mkdir -p "$natives/sdl"
+          prefix="$(brew --prefix)"
+          for name in libglfw.3.dylib libglfw.dylib libglfw.3.5.dylib; do cp "$prefix/opt/glfw/lib/libglfw.3.dylib" "$natives/$name"; done
+          for name in libfreetype.6.dylib libfreetype.dylib; do cp "$prefix/opt/freetype/lib/libfreetype.6.dylib" "$natives/$name"; done
+          cp "$prefix/opt/sdl3/lib/libSDL3.0.dylib" "$natives/sdl/"
+          cp "$prefix/opt/sdl3_ttf/lib/libSDL3_ttf.0.dylib" "$natives/sdl/"
+          stb=6b5799bae8a1fe3792691ef4b72ae26434c3e799
+          mkdir -p "$RUNNER_TEMP/stb"
+          curl -fsSL -o "$RUNNER_TEMP/stb/stb_image.h" "https://raw.githubusercontent.com/nothings/stb/$stb/stb_image.h"
+          curl -fsSL -o "$RUNNER_TEMP/stb/stb_image_write.h" "https://raw.githubusercontent.com/nothings/stb/$stb/stb_image_write.h"
+          (cd "$RUNNER_TEMP/stb" && shasum -a 256 -c - <<'EOF'
+          dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020  stb_image.h
+          5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b  stb_image_write.h
+          EOF
+          )
+          printf '#define STB_IMAGE_IMPLEMENTATION\n#define STB_IMAGE_WRITE_IMPLEMENTATION\n#include "stb_image.h"\n#include "stb_image_write.h"\n' > "$RUNNER_TEMP/stb/stb.c"
+          clang -arch x86_64 -O2 -dynamiclib -install_name @rpath/libstb.dylib -o "$natives/libstb.dylib" "$RUNNER_TEMP/stb/stb.c"
+          nm -gU "$natives/libstb.dylib" | awk '{print $3}' | sed 's/^_//' | sort > "$RUNNER_TEMP/stb/ours.txt"
+          echo "stb: $(wc -l < "$RUNNER_TEMP/stb/ours.txt" | tr -d ' ') exports"
+          echo "MAC_SDL_DIR=$natives/sdl" >> "$GITHUB_ENV"
+          echo "MAC_NATIVES=$natives" >> "$GITHUB_ENV"
+      - name: Build the player, our executable, E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          echo "ONI_GAME_DIR=$ONI_GAME_DIR" >> "$GITHUB_ENV"
+          dotnet publish src/OniMoono.Host -c Release -r "$RID" --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build src/OniMoono.Host -c Debug -v q -nologo -clp:ErrorsOnly
+          if [ -n "${MAC_NATIVES:-}" ]; then
+            cp "$MAC_NATIVES"/*.dylib "$RUNNER_TEMP/host/"
+            cp "$MAC_NATIVES"/*.dylib out/bin/OniMoono.Host/debug/
+          fi
+          scripts/build-native-host-mac.sh "$RUNNER_TEMP/host/OniMoono"
+          cp "$RUNNER_TEMP/host/OniMoono" out/bin/OniMoono.Host/debug/OniMoono
+          if [ -n "${MAC_SDL_DIR:-}" ]; then cp "$MAC_SDL_DIR"/*.dylib out/bin/OniMoono.Host/debug/; fi
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$MAC_MANAGED"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # Each Mach-O file of the player: its architectures and minimum macOS (LC_BUILD_VERSION),
+      # then a dlopen of each library on this macOS (dyld's verdict).
+      - name: The player's Mach-O files on this macOS
+        run: |
+          python3 -I - "$RUNNER_TEMP/host" "$MAC_GAME/OxygenNotIncluded.app/Contents/PlugIns" <<'EOF'
+          import ctypes, os, struct, sys
+          from collections import Counter
+          CPU = {0x01000007: 'x86_64', 0x0100000C: 'arm64'}
+          def slices(data):
+              magic = struct.unpack_from('>I', data, 0)[0]
+              if magic == 0xCAFEBABE:
+                  n = struct.unpack_from('>I', data, 4)[0]
+                  return [struct.unpack_from('>iiIII', data, 8 + 20 * i) for i in range(n)]
+              if struct.unpack_from('<I', data, 0)[0] == 0xFEEDFACF:
+                  return [(struct.unpack_from('<i', data, 4)[0], 0, 0, len(data), 0)]
+              return []
+          def minos(data, off):
+              ncmds = struct.unpack_from('<I', data, off + 16)[0]
+              at = off + 32
+              for _ in range(ncmds):
+                  cmd, size = struct.unpack_from('<II', data, at)
+                  if cmd == 0x32:
+                      v = struct.unpack_from('<I', data, at + 12)[0]
+                      return f'{v >> 16}.{(v >> 8) & 255}'
+                  if cmd == 0x24:
+                      v = struct.unpack_from('<I', data, at + 8)[0]
+                      return f'{v >> 16}.{(v >> 8) & 255}'
+                  at += size
+              return '?'
+          table = Counter()
+          libraries = []
+          for top in sys.argv[1:]:
+              for folder, _, files in os.walk(top):
+                  for name in files:
+                      path = os.path.join(folder, name)
+                      if os.path.islink(path):
+                          continue
+                      with open(path, 'rb') as f:
+                          data = f.read()
+                      parts = slices(data)
+                      if not parts:
+                          continue
+                      desc = ' + '.join(f'{CPU.get(c, hex(c))} {minos(data, o)}' for c, _, o, _, _ in parts)
+                      rel = os.path.relpath(path, top)
+                      print(f'{rel}: {desc}')
+                      table[desc] += 1
+                      if name.endswith('.dylib') or '.bundle/Contents/MacOS/' in path:
+                          libraries.append(path)
+          print('summary:', dict(table))
+          bad = 0
+          for path in libraries:
+              try:
+                  ctypes.CDLL(path, mode=os.RTLD_NOW | os.RTLD_LOCAL)
+              except OSError as e:
+                  bad += 1
+                  print(f'dlopen {os.path.basename(path)}: {str(e)[:300]}')
+          print(f'dlopen: {len(libraries) - bad} of {len(libraries)} libraries load here')
+          EOF
+      - if: ${{ !cancelled() }}
+        name: Every Metal program and pipeline, built by the device
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          "$MAC_HOST" --game "$MAC_GAME" --run-home "$RUNNER_TEMP/home" --renderer metal --check-shaders \
+            --log "$RUNNER_TEMP/check-shaders.log" > "$RUNNER_TEMP/check-shaders.txt" 2>&1 || status=$?
+          grep -E '^(metal check|  FAIL|[0-9]+ shaders warmed up)|^\[engine\] (renderer|metal)|Moono could not start' "$RUNNER_TEMP/check-shaders.txt" | cut -c1-400 | head -80 || true
+          exit "${status:-0}"
+      - if: ${{ !cancelled() }}
+        name: Player on Metal, main menu and colony captures
+        run: |
+          python3 -I scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/render/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: Native crashes, hangs and the crash window
+        env:
+          ONI_GAME_DIR: ${{ runner.temp }}/oni-mac
+          DOTNET_ROOT: ${{ runner.temp }}/dotnet
+          MAC_CRASH_VERBOSE: "1"
+          ONI_MOONO_CRASH_DEBUG: "1"
+          MAC_CRASH_KEEP: ${{ runner.temp }}/renders
+        run: |
+          command -v brew > /dev/null && [ -x "$(brew --prefix)/bin/bash" ] || brew install bash
+          "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac 2>&1 | tee "$RUNNER_TEMP/crash-check.txt"
+          grep -q '^check-native-crash: [0-9]* ok, 0 failed$' "$RUNNER_TEMP/crash-check.txt"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-window-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/renders/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: ${{ !cancelled() && inputs.e2e != '' }}
+        name: The e2e specs' preparation
+        uses: ./.github/actions/macos-e2e-prepare
+        with:
+          only: ${{ inputs.e2e }}
+      - if: ${{ !cancelled() && inputs.e2e != '' }}
+        name: e2e
+        run: |
+          "$E2E_PY" -I scripts/e2e-macos/run.py --budget-refs "$ONI_GAME_BUILD" --run-id macos-compat --list "$RUNNER_TEMP/macos.txt"
+      - if: ${{ !cancelled() && inputs.e2e != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-records-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/e2e/runs/macos-*.json
+          if-no-files-found: ignore
+          retention-days: 14
