@@ -379,9 +379,18 @@ Scope of this milestone (phases 0–2 of the research note's plan; Apple Silicon
    MSL compiled at runtime from the game's programs, the D3D11 device's conventions, background
    texture uploads as on the other devices, presentation through GLFW's Metal layer.
 
-Not in scope until someone can try it on a Mac: the native host and Mach-exception crash
-watcher, setup and the Workshop item on macOS, signing and notarization, the MSL binary-archive
-cache, an Intel build, frame-rate work.
+Not in scope until someone can try it on a Mac: setup and the Workshop item on macOS, signing and
+notarization, the MSL binary-archive cache, an Intel build, frame-rate work.
+
+**M11 status, the native host and crash watcher (2026-12-01):** done. The Mac `OniMoono` is our
+own executable (`host_linux.c` with macOS branches, `crash_mac.c`, `crash_core_mac.c`; built with
+clang by `scripts/build-native-host-mac.sh`), with the Windows and Linux hosts' duties (hostfxr,
+the GC option, the versioned install's entry point, failures to `Player.log`) and a watcher:
+native crashes, aborts, traps and hangs recorded with a Mach-O core (createdump's, else the
+game's own, which lldb reads), and the crash window through SDL's Cocoa backend
+(ARCHITECTURE §7, "On macOS"; research note §4.5). `.github/workflows/macos-native.yml` runs
+`check-native-crash.sh`'s Mac cases on macos-latest: 191 checks green
+([46646364418](https://github.com/tigin-backwards/oni-moono/actions/runs/46646364418)).
 
 **Exit:** on macos-latest, every one of the 1,067 Metal programs compiles and builds its
 pipelines; the player reaches the main menu and loads a late-game colony through Metal with no
