@@ -1,0 +1,254 @@
+# Moono
+
+[English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
+
+Bản thay thế không chính thức cho tầng Unity của *Oxygen Not Included* — siêu nhanh, hơi "tà đạo" một chút, được Claude "nặn" tỉ mỉ từng dòng. Với các colony late-game nặng máy, FPS có thể tăng tới **gấp 13×** bản gốc ([Hiệu năng](#hiệu-năng)).
+
+<p align="center"><img src="docs/images/moo-comet.webp" alt="Một chú bò bay rơi xuống như sao chổi" height="240"></p>
+
+Mình làm dự án này chủ yếu cho vui, để thử xem *Oxygen Not Included* có thể chạy mượt tới mức nào khi đưa lên .NET runtime hiện đại (CoreCLR). Ý tưởng này ấp ủ cũng lâu rồi, nhưng trước giờ mấy bộ render bằng C# sẵn có chẳng cái nào làm mình thấy ưng bụng. Đúng lúc [BRUTAL](https://github.com/ahwootech/BRUTAL) mở mã nguồn, thế là có cớ để lôi món đồ chơi mới này ra vọc.
+
+Moono chạy thẳng các file DLL gốc của Klei, chỉ can thiệp patch lúc nạp vào bộ nhớ ở những điểm mà Mono và .NET [khác nhau](docs/ARCHITECTURE.md). Toàn bộ những gì các DLL này gọi từ Unity đều được viết lại trong dự án này.
+
+## Cài đặt
+
+Bạn cần có sẵn game bản quyền trên Steam, chạy trên Linux hoặc Windows (chưa hỗ trợ macOS). Bản trên Epic Games Store và WeGame (Trung Quốc) hiện chưa dùng được.
+
+Vì Moono thay thế hẳn engine chứ không phải mod game, nên không thể cài kiểu mod Harmony thông thường. Thay vào đó, mục Workshop hoặc script cài đặt sẽ gắn Moono vào Steam Launch Options, còn bạn vẫn bấm Play trên Steam như mọi khi.
+
+### Cài qua Steam Workshop (Cách A)
+
+Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3837112063) rồi mở game từ Steam. Khi Moono hiện bảng hỏi, bấm **Install & copy launch option**, dán dòng lệnh vừa copy vào ô **Launch Options** của *Oxygen Not Included* trong Steam, sau đó thoát game và bấm Play lại. Từ đó trở đi Moono sẽ tự cập nhật theo Workshop.
+
+### Cài từ GitHub Releases (Cách B)
+
+1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip` hoặc `oni-moono-…-linux-x64.tar.gz` rồi giải nén ra đâu cũng được.
+   (Hoặc clone thẳng repo này về: script cài đặt sẽ tự build lại player, và tự cài .NET SDK cho user nếu máy chưa có.) Các bản release mới đang dành cho bản cập nhật U60; nếu bạn chơi bản U59 thì dùng bản [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
+2. Chạy script cài đặt nằm trong thư mục `oni-moono` vừa giải nén:
+   - **Windows:** nhấp đúp `setup.cmd` (nó sẽ gọi `setup.ps1` và giữ cửa sổ mở để bạn xem kết quả)
+   - **Linux:** chạy `./setup.sh`
+
+   Script sẽ tự dò thư mục *Oxygen Not Included* từ Steam, in ra dòng lệnh cần điền vào Launch Options và tự copy sẵn vào clipboard nếu hỗ trợ.
+3. Trên Steam, chuột phải vào *Oxygen Not Included* → Properties → Launch Options, rồi dán dòng lệnh đó vào.
+
+   ![Ô Launch Options trong Properties của Steam](docs/images/steam-launch-options.png)
+
+Xong xuôi thì cứ bấm Play trên Steam như bình thường.
+
+- **Tweaks (Tinh chỉnh):** muốn bật/tắt các tối ưu thêm thì vào mục **Moono Tweaks** ngay ở menu chính (bên dưới Mods).
+- **Cập nhật:** tải bản mới về rồi chạy lại script cài đặt; Launch Options và các tweak bạn đã chọn vẫn giữ nguyên.
+- **Quay về bản gốc:** xóa trắng ô Launch Options trong Steam là xong.
+
+Trên Linux, nếu bạn cài Steam qua Flatpak hoặc Snap thì game chạy trong sandbox nên không đọc được phần lớn thư mục home. Script cài đặt sẽ tự phát hiện và chép player vào đúng chỗ mà sandbox của Steam nhìn thấy (Snap đã test kỹ, Flatpak thì chưa).
+
+Máy bạn cần có driver hỗ trợ Vulkan 1.3, hoặc OpenGL 4.5 để chạy dự phòng. Tài khoản Steam, DLC, file save, cài đặt và mod của bạn vẫn dùng bình thường.
+
+### Cài đặt thủ công
+
+Cách chạy script ở trên là gọn nhất cho hầu hết mọi người. Chỉ cần làm thủ công nếu bạn muốn tự kiểm soát đường dẫn, tùy biến chỗ cài, hoặc đang dùng môi trường sandbox không muốn chạy script ngoài. Phần dưới đây chỉ hướng dẫn cài bản dựng sẵn; nếu muốn tự build từ source, xem thêm trong các script `setup` hoặc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+<details>
+<summary>Linux</summary>
+
+Các đường dẫn ví dụ bên dưới khớp với cách `setup.sh` làm (giả sử bạn giải nén vào `~/Downloads/oni-moono/`). Bạn có thể để chỗ khác, miễn sửa đường dẫn tương ứng ở các lệnh và Launch Options.
+
+1. **Tìm thư mục game.** Thư mục này phải có sẵn file `OxygenNotIncluded` và `OxygenNotIncluded_Data/Managed`. Một số đường dẫn Steam phổ biến:
+
+   - Steam thường: `~/.steam/steam/steamapps/common/OxygenNotIncluded` hoặc `~/.local/share/Steam/steamapps/common/OxygenNotIncluded`
+   - Snap Steam: `~/snap/steam/common/.local/share/Steam/steamapps/common/OxygenNotIncluded`
+   - Flatpak Steam: `~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/OxygenNotIncluded`
+
+   Nếu bạn cài game ở ổ/thư viện Steam khác thì trỏ vào `steamapps/common/OxygenNotIncluded` của thư viện đó. Lưu ý phải là bản Linux gốc (`OxygenNotIncluded`), bản Windows chạy qua Proton sẽ không chạy được.
+
+2. **Chép thư mục `player` vào chỗ Steam đọc được.** Trong file nén tải về, thư mục `player` chứa file thực thi `OniMoono` và các file đi kèm.
+
+   (Các lệnh `rm -rf` bên dưới dùng để xóa bản `player` cũ nếu bạn đang cập nhật — nhớ kiểm tra kỹ đường dẫn trước khi bấm Enter, hoặc thao tác bằng trình quản lý file cho chắc.)
+
+   Với Steam thường, bạn để nguyên `player` ở chỗ vừa giải nén cũng được, hoặc chép gọn sang `~/.local/bin/oni-moono`:
+
+   ```bash
+   # Steam thường
+   mkdir -p "$HOME/.local/bin/oni-moono"
+   rm -rf "$HOME/.local/bin/oni-moono/player"
+   cp -rp "$HOME/Downloads/oni-moono/player" "$HOME/.local/bin/oni-moono/player"
+   ```
+
+   Với Snap hoặc Flatpak Steam, phải chép vào bên trong vùng sandbox thì Steam mới thấy:
+
+   ```bash
+   # Snap Steam
+   mkdir -p "$HOME/snap/steam/common/oni-moono"
+   rm -rf "$HOME/snap/steam/common/oni-moono/player"
+   cp -rp "$HOME/Downloads/oni-moono/player" "$HOME/snap/steam/common/oni-moono/player"
+   ```
+
+   ```bash
+   # Flatpak Steam
+   mkdir -p "$HOME/.var/app/com.valvesoftware.Steam/data/oni-moono"
+   rm -rf "$HOME/.var/app/com.valvesoftware.Steam/data/oni-moono/player"
+   cp -rp "$HOME/Downloads/oni-moono/player" \
+     "$HOME/.var/app/com.valvesoftware.Steam/data/oni-moono/player"
+   ```
+
+3. **Cấp quyền thực thi.** Đảm bảo file `OniMoono` có quyền chạy (`+x`):
+
+   ```bash
+   chmod +x "$HOME/.local/bin/oni-moono/player/OniMoono"
+   ```
+
+   (Với Snap/Flatpak thì thay bằng đường dẫn tương ứng ở bước 2; kiểm tra lại bằng `ls -l`.)
+
+4. **Điền Launch Options trong Steam.** Chuột phải *Oxygen Not Included* → Properties → Launch Options, dán một dòng sau (nhớ đổi `/home/your-username` thành đường dẫn home thật của bạn):
+
+   ```text
+   "/home/your-username/.local/bin/oni-moono/player/OniMoono" -- %command%
+   ```
+
+   Với Snap:
+
+   ```text
+   "/home/your-username/snap/steam/common/oni-moono/player/OniMoono" -- %command%
+   ```
+
+   Với Flatpak:
+
+   ```text
+   "/home/your-username/.var/app/com.valvesoftware.Steam/data/oni-moono/player/OniMoono" -- %command%
+   ```
+
+   Không viết tắt `~` hay `$HOME` trong ô Launch Options, và giữ nguyên dấu ngoặc kép quanh đường dẫn (nhất là khi đường dẫn có dấu cách).
+
+Bấm Play trên Steam. Nếu game không lên, kiểm tra lại xem đường dẫn trong Launch Options có đúng chỗ đặt `player` không, file `OniMoono` đã có quyền chạy chưa, và thư mục game có đúng là bản Linux không. Nếu vẫn tịt, hãy mở Steam từ terminal rồi bấm Play để xem log báo lỗi gì.
+
+Khi có bản mới, tải về và chép đè lại thư mục `player` là xong. Muốn gỡ bỏ thì xóa thư mục `player` và xóa sạch Launch Options trong Steam.
+
+</details>
+
+<details>
+<summary>Windows</summary>
+
+1. **Chép thư mục `player`.** Lấy thư mục `player` (chứa `OniMoono.exe` và các file đi kèm) chép vào `%LOCALAPPDATA%\oni-moono\player` — đây là đường dẫn mặc định của `setup.ps1` (dán `%LOCALAPPDATA%` vào thanh địa chỉ Explorer để mở nhanh). Bạn đặt chỗ khác cũng được, nhưng để ở đây thì sau này chạy `setup` cập nhật sẽ giữ nguyên được Launch Options. Nếu đang cập nhật, nhớ xóa thư mục `player` cũ trước.
+
+2. **Điền Launch Options trong Steam.** Chuột phải *Oxygen Not Included* → Properties → Launch Options, dán dòng sau vào (thay `C:\Users\your-username` bằng thư mục user thật của bạn):
+
+   ```text
+   "C:\Users\your-username\AppData\Local\oni-moono\player\OniMoono.exe" -- %command%
+   ```
+
+   Không dùng biến `%LOCALAPPDATA%` trong Launch Options và nhớ giữ nguyên dấu ngoặc kép.
+
+Bấm Play trên Steam. Nếu game không chạy, kiểm tra lại đường dẫn trong Launch Options có khớp với vị trí thật của `OniMoono.exe` chưa.
+
+Khi có bản mới, chỉ cần tải về và thay thế thư mục `player`. Muốn quay lại bản gốc thì xóa thư mục `player` rồi xóa sạch Launch Options trong Steam.
+
+</details>
+
+## Hiệu năng
+
+Ngay cả khi chưa bật tinh chỉnh nào, Moono đã chạy cùng một đoạn code game nhanh hơn bản gốc **3–4.5×**, và lên tới **13×** khi bật đầy đủ các tweak. Tốc độ này đến từ 3 yếu tố chính:
+
+- **Engine thiết kế riêng cho thói quen của ONI:** Mỗi frame, game gọi hơn một triệu hàm nhỏ tới engine (hỏi tọa độ vật thể, lấy component, kiểm tra đối tượng còn tồn tại không...). Moono xử lý các lệnh này nhanh gấp ~15× Unity.
+- **CoreCLR thay cho Mono runtime ì ạch của Unity:** Quản lý bộ nhớ và các thư viện nền chỉ tốn khoảng 1/5 thời gian so với trước.
+- **Hơn 40 tinh chỉnh (tweaks):** Viết lại những đoạn code chậm chạp trong game. Đa số cho kết quả y hệt bản gốc, một số ít có sai khác nhỏ nhưng không ảnh hưởng trải nghiệm.
+
+Thử nghiệm đối chứng trực tiếp trên cùng một máy Windows, với một colony *Spaced Out* late-game bật đủ mọi DLC (hơn 17.000 cycle) và bật toàn bộ Moono tweaks:
+
+|                                           | Bản gốc                       | Moono           |                 |
+|-------------------------------------------|-------------------------------|-----------------|-----------------|
+| FPS ở tốc độ&nbsp;X3                      | ~11&nbsp;fps                  | ~144&nbsp;fps   | nhanh hơn ~13×  |
+| Load file save                            | 2&nbsp;phút&nbsp;22&nbsp;giây | ~25&nbsp;giây   | nhanh hơn ~5.5× |
+| Khựng máy lúc autosave                    | ~26&nbsp;giây                 | ~2.2&nbsp;giây  | ngắn hơn ~12×   |
+| Mở game tới menu chính (đủ DLC, từ lần 2) | ~17.4&nbsp;giây               | ~10.3&nbsp;giây | nhanh hơn ~1.7× |
+
+Tăng được bao nhiêu còn tùy cấu hình máy. Moono triệt tiêu overhead của runtime, nên CPU càng khỏe thì mức nhảy vọt càng đã. Trên máy yếu hơn, bạn sẽ chạm nút thắt cổ chai ở chỗ khác sớm hơn: thiếu RAM, hoặc chính phần mô phỏng C++ của game — phần này Moono không tăng tốc được (nhất là trên các map custom siêu lớn).
+
+Tình trạng khựng hình do garbage collection (dọn rác bộ nhớ) gần như biến mất: việc dọn rác giờ chạy ngầm, chia đều lên tất cả các nhân CPU, thời gian tạm dừng chỉ còn khoảng 1/4.
+
+Colony late-game ở tốc độ 3: bản gốc chỉ được khoảng ~11 fps, Moono lên được ~136 fps.
+
+https://github.com/user-attachments/assets/5775cbda-42b6-49cb-b178-669fdbeb9f0a
+
+Mở game tới menu chính (đủ DLC, lần 2): bản gốc mất 17.5 giây, Moono mất 9.8 giây.
+
+https://github.com/user-attachments/assets/e5293dda-2aa1-4dd9-9ef8-eeaa8808e7dd
+
+Autosave trên colony late-game: bản gốc đứng hình ~25 giây, Moono chỉ mất ~2.1 giây.
+
+https://github.com/user-attachments/assets/99767c1f-8600-467c-94c3-f92398aa833d
+
+Kéo map khi bật so đồ nhiệt độ (temperature overlay) trên colony late-game: bản gốc ~7 fps, Moono ~57 fps.
+
+https://github.com/user-attachments/assets/02076cf7-15ec-406a-889d-254ceb7a3e61
+
+Colony mid-game ở tốc độ 3: bản gốc ~28 fps, Moono ~126 fps.
+
+https://github.com/user-attachments/assets/f73ebf1a-8440-4579-ab2a-0b2eaa2a6853
+
+Muốn xem số liệu chi tiết hơn, đọc thêm tại [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
+### Tweaks
+
+Moono còn tối ưu thêm nhiều đoạn code của chính game. Phần lớn không đụng chạm gameplay nên được bật sẵn; có 5 tweak có thay đổi cơ chế game nên mặc định tắt. Bạn có thể bật/tắt tùy ý trong mục **Moono Tweaks** ở menu chính. Danh sách chi tiết xem tại [docs/TWEAKS.md](docs/TWEAKS.md).
+
+![Menu chính với nút Moono Tweaks bên dưới Mods](docs/images/main-menu.png)
+
+<p align="center"><img src="docs/images/moono-tweaks.png" alt="Màn hình Moono Tweaks với danh sách các tinh chỉnh" /></p>
+
+## Tương thích file Save
+
+Save cũ từ bản gốc load vào chạy bình thường, và save tạo từ Moono vẫn mang ngược về bản gốc mở lại được (kể cả khi bật tweak `fast-save-compression`).
+
+File save có thể nặng hơn khoảng 14% vì `fast-save-compression` ưu tiên nén nhanh thay vì nén chặt, đổi lại tiết kiệm được cả vài giây mỗi lần save.
+
+## Tương thích Mod
+
+Đa số mod đều chạy ổn vì code game và Harmony vẫn được nạp nguyên bản. Xem danh sách các mod đã test tại [docs/MOD_COMPATIBILITY.md](docs/MOD_COMPATIBILITY.md). Nếu gặp mod bị lỗi, hãy [tạo issue](#báo-lỗi) và đính kèm file log.
+
+## Klei có tự làm được thế này không?
+
+Chắc là được. Thời đại AI agent bây giờ, bản prototype đầu tiên mình dựng chỉ mất khoảng 5 ngày, nên nó không còn là chuyện bất khả thi như ngày xưa nữa.
+
+Tuy vậy, phần lớn mức tăng hiệu năng đến từ bản thân CoreCLR — thứ mà sớm muộn Unity 7 cũng sẽ mang lại cho bản gốc khi chuyển sang CoreCLR (dù vẫn đang ở trạng thái Soon™ nhiều năm nay).
+
+Hơn nữa, dự án này chỉ dựng lại vừa đủ những gì game cần để chạy. Nếu bỏ Unity, Klei sẽ mất toàn bộ hệ sinh thái phục vụ phát triển game:
+- Unity Editor
+- Bộ công cụ viết/build shader của Unity
+- Pipeline đóng gói asset bundle
+- Các công cụ profile và debug
+- Hiện chưa có hỗ trợ macOS
+- Toàn bộ kinh nghiệm tích lũy nhiều năm của team về cách Unity vận hành
+
+Vì thế, chỉ khi nào CoreCLR của Unity 7 không kéo hiệu năng lên gần mức này thì mới đáng cân nhắc hướng đi như Moono.
+
+Còn các tweak tối ưu thì khác: về lý thuyết hoàn toàn có thể áp dụng cho bản gốc, dù mình chưa đo thử trên Mono nên chưa rõ mức cải thiện sẽ ra sao. Riêng phần tăng tốc từ phía engine thì chịu, vì muốn làm trên bản gốc phải build lại Unity từ mã nguồn.
+
+## Đóng góp
+
+Cứ thoải mái "slop" (gửi PR/đóng góp). Xem hướng dẫn cho dev tại [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Báo lỗi
+
+Nếu gặp lỗi, hãy [tạo issue](https://github.com/tigin-backwards/oni-moono/issues) kèm theo file log và file save lúc bị lỗi.
+
+File log là `Player.log` nằm ở:
+- **Windows:** `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
+- **Linux:** `~/.config/unity3d/Klei/Oxygen Not Included/`
+
+File save (`.sav`) nằm trong thư mục mang tên colony tại:
+- **Windows:** `Documents\Klei\OxygenNotIncluded\cloud_save_files\<Steam ID của bạn>\` (hoặc `save_files\` nếu tắt Steam Cloud)
+- **Linux:** `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<Steam ID của bạn>/` (hoặc `save_files/`)
+
+Nếu dùng Steam bản Snap trên Linux, cả hai đường dẫn trên nằm dưới `~/snap/steam/common/` thay vì `~`. Còn với Flatpak Steam, `~/.config/` đổi thành `~/.var/app/com.valvesoftware.Steam/config/`.
+
+## Giấy phép
+
+All rights reserved.
+
+Xây dựng trên nền [BRUTAL](https://github.com/ahwootech/BRUTAL), Copyright (c) 2024 Ahwoo Limited.
+*Oxygen Not Included* thuộc bản quyền © Klei Entertainment. Moono là dự án không chính thức, không liên kết và không được bảo trợ bởi Klei Entertainment, Unity Technologies hay dự án Mono.
+
+Moono được viết hoàn toàn không đụng tới mã nguồn của Unity: không dùng Unity C# reference source, không dịch ngược (decompile) DLL của Unity hay disassemble engine binary. Các gói UI của Unity (uGUI, TextMeshPro, Timeline) đều được cài đặt lại theo hướng clean-room: quan sát hành vi từ bên ngoài, viết đặc tả tại [docs/cleanroom](docs/cleanroom), rồi tự code lại từ đặc tả đó. Một số đoạn mã nguồn mở khác (Mono, Mesa, SGI's GLU) được dùng theo giấy phép riêng; chi tiết xem trong [NOTICE.txt](NOTICE.txt) và [docs/LICENSING.md](docs/LICENSING.md).
+
+## Lưu ý về bản phát hành chưa ký số
+
+Các bản release hiện chưa được ký số (code signing), nên Windows sẽ coi đây là phần mềm lạ tải từ internet. Lúc giải nén hoặc chạy setup, máy có thể khựng lại chút để quét antivirus đám mây, hoặc hiện bảng xanh *"Windows protected your PC"* (bấm **More info** → **Run anyway**). Chuyện này hoàn toàn bình thường với phần mềm "tà đạo" kiểu này. Để đỡ bị hỏi nhiều, bạn có thể chuột phải vào file `.zip` vừa tải → **Properties** → tích **Unblock** trước khi giải nén.

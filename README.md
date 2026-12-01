@@ -1,6 +1,6 @@
 # Moono
 
-English | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md)
+English | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
 An unofficial, super fast, super sussy replacement for the Unity layer of Oxygen Not Included,
 artisanally crafted by Claude. On a late-game colony the game runs at up to 13× the original's
@@ -215,12 +215,12 @@ Three things do it:
 
 On a late-game Spaced Out colony with every DLC (cycle 17,000+), on Windows, on the same machine, back to back, with every Moono tweak on:
 
-| | Original | Moono | |
-|---|---|---|---|
-| Frame rate at speed&nbsp;3 | about 11&nbsp;fps | about 144&nbsp;fps | about 13× |
-| Loading the save | 2&nbsp;min&nbsp;22&nbsp;s | about 25&nbsp;s | about 5.5× faster |
-| Autosave freeze | about 26&nbsp;s | about 2.2&nbsp;s | about 12× shorter |
-| Starting the game, to the main menu (every DLC, second launch) | about 17.4&nbsp;s | about 10.3&nbsp;s | about 1.7× faster |
+|                                                                | Original                  | Moono              |                   |
+|----------------------------------------------------------------|---------------------------|--------------------|-------------------|
+| Frame rate at speed&nbsp;3                                     | about 11&nbsp;fps         | about 144&nbsp;fps | about 13×         |
+| Loading the save                                               | 2&nbsp;min&nbsp;22&nbsp;s | about 25&nbsp;s    | about 5.5× faster |
+| Autosave freeze                                                | about 26&nbsp;s           | about 2.2&nbsp;s   | about 12× shorter |
+| Starting the game, to the main menu (every DLC, second launch) | about 17.4&nbsp;s         | about 10.3&nbsp;s  | about 1.7× faster |
 
 How much faster it runs depends on your hardware. Moono removes the runtime's overhead, so the
 faster your CPU, the more of the gain you see. On slower machines, you'll get bottlenecked by other
