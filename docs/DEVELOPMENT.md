@@ -424,6 +424,30 @@ To refresh a copy after a game update:
    `gh release create game/BUILD-SHA16 -R tigin-backwards/oni-moono-refs --latest=false oni-BUILD.tar.zst SHA256SUMS`.
 4. Point `ci/game-content.json` at the tag, with the archive's size and SHA-256.
 
+### The Mac build in CI
+
+The **macOS** workflow (`.github/workflows/macos.yml`, macos-latest, arm64) publishes the host
+for osx-arm64 and runs the unit tests as the Linux job does. Its second job fetches the Mac
+build's private data, named by `ci/game-content.json`'s `macos` entry: both are assets of one
+refs release, `game/BUILD-mac-SHA16` (the bundle archive's hash).
+
+- **The stripped bundle**, `oni-BUILD-mac.tar.zst`: `GameStrip strip …/OxygenNotIncluded.app OUT`
+  writes `OUT/OxygenNotIncluded.app` (its Info.plist, Resources with the data stripped as above,
+  and PlugIns whole; no Unity player, Mono or bundle signature). The job checks the host's
+  P/Invokes against its plugins' arm64 slices (`--check-natives --native-arch arm64`).
+  `scripts/fetch-game-content.py game OUT --platform macos` unpacks it as
+  `OUT/OxygenNotIncluded.app`.
+- **The shader pack**, `shaders-BUILD-mac.pack`: `ShaderSurvey pack DATADIR OUT` keeps every
+  Shader object of the data folder and its bundles as stored (each platform's programs,
+  parameter blobs and pass state). ShaderSurvey's other modes take a pack in place of a data
+  folder. The job runs `tools/MetalCheck run PACK --bundles`: every Metal program compiled on
+  the runner's device and each pass's pipelines built. `MetalCheck plan PACK` shows the same
+  work on any OS. `scripts/fetch-game-content.py shaders OUT` fetches it.
+
+To refresh them, strip the `.app` into a folder named `BUILD-mac`, archive that folder as above
+(no `--transform`), pack the shaders, and upload both with one `SHA256SUMS` as release
+`game/BUILD-mac-SHA16`.
+
 ## The OniMoono rename
 
 The internals were renamed from OniBrutal to OniMoono. `scripts/rename-internals.py` does that

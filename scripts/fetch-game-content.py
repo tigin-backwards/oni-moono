@@ -3,10 +3,14 @@
 saves they load, from the private refs repository's release assets by the hashes in
 ci/game-content.json and tests/e2e/fixtures.json.
 
-    scripts/fetch-game-content.py game OUT [--build N]
+    scripts/fetch-game-content.py game OUT [--build N] [--platform macos]
         the build's stripped install into OUT (an empty or missing folder): its archive, release
         TAG's asset, is downloaded, checked against its size and SHA-256, then unpacked (zstd
-        and tar)
+        and tar); with --platform macos the Mac build's stripped bundle, as
+        OUT/OxygenNotIncluded.app
+    scripts/fetch-game-content.py shaders OUT [--build N]
+        the Mac build's shader pack (tools/ShaderSurvey `pack`: every shader's Metal and GLCore
+        programs) as the file OUT, checked against its size and SHA-256
     scripts/fetch-game-content.py saves NAME...
         the fixtures NAME... into tests/e2e/fixtures, through scripts/fixtures.py and its cache
     scripts/fetch-game-content.py --print-default-build
@@ -22,6 +26,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +35,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, 'ci', 'game-content.json')
 BUILD = re.compile(r'^[0-9]+$')
 ASSET = re.compile(r'^oni-[0-9]+\.tar\.zst$')
+MAC_ASSET = re.compile(r'^oni-[0-9]+-mac\.tar\.zst$')
+SHADER_ASSET = re.compile(r'^shaders-[0-9]+-mac\.pack$')
 
 
 def load(name):
@@ -62,22 +69,54 @@ def manifest():
             raise ContentError(f'game-content.json: build {build}: the tag must be game/{build}- and the hash\'s first 16 digits, not {entry.get("tag")!r}')
         if not ASSET.match(entry.get('asset', '')) or not isinstance(entry.get('size'), int) or entry['size'] <= 0:
             raise ContentError(f'game-content.json: build {build}: unexpected asset {entry.get("asset")!r} or size {entry.get("size")!r}')
+    # The Mac build (docs/research/macos-metal.md §7): its stripped bundle and its shader pack, two
+    # assets of one release named by the bundle archive's hash.
+    for build, entry in m.get('macos', {}).get('builds', {}).items():
+        digest = entry.get('sha256', '')
+        if not BUILD.match(build) or not fixtures.SHA256.match(digest):
+            raise ContentError(f'game-content.json: macos build {build!r}: no archive SHA-256')
+        if entry.get('tag') != f'game/{build}-mac-{digest[:16]}':
+            raise ContentError(
+                f'game-content.json: macos build {build}: the tag must be game/{build}-mac- and the hash\'s first 16 digits, not {entry.get("tag")!r}'
+            )
+        shaders = entry.get('shaders', {})
+        for asset, pattern in ((entry, MAC_ASSET), (shaders, SHADER_ASSET)):
+            if (
+                not pattern.match(asset.get('asset', ''))
+                or not isinstance(asset.get('size'), int)
+                or asset['size'] <= 0
+                or not fixtures.SHA256.match(asset.get('sha256', ''))
+            ):
+                raise ContentError(f'game-content.json: macos build {build}: unexpected asset {asset.get("asset")!r}, size or SHA-256')
     return m
 
 
-def fetch_game(out, build):
-    m = manifest()
+def download(m, tag, asset, work, what):
+    """Downloads release TAG's ASSET (a manifest entry with asset, size and sha256) into WORK and
+    checks it; returns its path."""
+    path = fixtures.gh_download(m['source']['repository'], tag, asset['asset'], work)
+    if os.path.getsize(path) != asset['size'] or fixtures.sha256_file(path) != asset['sha256']:
+        raise ContentError(f'{what}: the size or SHA-256 of {asset["asset"]} differs from the manifest; nothing written')
+    return path
+
+
+def entry_of(m, build, platform):
+    builds = m['builds'] if platform == 'linux' else m.get('macos', {}).get('builds', {})
     build = build or m['default_build']
-    entry = m['builds'].get(build)
+    entry = builds.get(build)
     if entry is None:
-        raise ContentError(f'build {build} is not in game-content.json (it has {", ".join(sorted(m["builds"]))})')
+        raise ContentError(f'{platform} build {build} is not in game-content.json (it has {", ".join(sorted(builds)) or "none"})')
+    return build, entry
+
+
+def fetch_game(out, build, platform):
+    m = manifest()
+    build, entry = entry_of(m, build, platform)
     if os.path.isdir(out) and os.listdir(out):
         raise ContentError(f'{out} is not empty')
     with tempfile.TemporaryDirectory(prefix='game-content-') as work:
-        archive = fixtures.gh_download(m['source']['repository'], entry['tag'], entry['asset'], work)
+        archive = download(m, entry['tag'], entry, work, f'{platform} build {build}')
         size = os.path.getsize(archive)
-        if size != entry['size'] or fixtures.sha256_file(archive) != entry['sha256']:
-            raise ContentError(f'build {build}: the archive\'s size or SHA-256 differs from the manifest; nothing unpacked')
         os.makedirs(out, exist_ok=True)
         # The archive holds one folder (the build's), unpacked into OUT itself.
         with open(archive, 'rb') as f:
@@ -86,7 +125,19 @@ def fetch_game(out, build):
             unzstd.stdout.close()
             if unzstd.wait() or tar.wait():
                 raise ContentError(f'build {build}: unpacking failed')
-    print(f'game-content: build {build} ({entry["game"]}) in {out}, {size / 2**20:.0f} MiB fetched')
+    print(f'game-content: {platform} build {build} ({entry["game"]}) in {out}, {size / 1e6:.0f} MB fetched')
+
+
+def fetch_shaders(out, build):
+    m = manifest()
+    build, entry = entry_of(m, build, 'macos')
+    if os.path.exists(out):
+        raise ContentError(f'{out} exists')
+    with tempfile.TemporaryDirectory(prefix='game-content-') as work:
+        path = download(m, entry['tag'], entry['shaders'], work, f'macos build {build} shaders')
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        shutil.move(path, out)
+    print(f'game-content: macos build {build} shader pack in {out}, {entry["shaders"]["size"] / 1e6:.1f} MB')
 
 
 def fetch_saves(names):
@@ -106,15 +157,20 @@ def main():
         print(manifest()['default_build'])
         return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('what', choices=['game', 'saves'])
+    parser.add_argument('what', choices=['game', 'shaders', 'saves'])
     parser.add_argument('args', nargs='+')
     parser.add_argument('--build')
+    parser.add_argument('--platform', choices=['linux', 'macos'], default='linux')
     a = parser.parse_args()
     try:
         if a.what == 'game':
             if len(a.args) != 1:
                 parser.error('game takes one OUT folder')
-            fetch_game(a.args[0], a.build)
+            fetch_game(a.args[0], a.build, a.platform)
+        elif a.what == 'shaders':
+            if len(a.args) != 1:
+                parser.error('shaders takes one OUT file')
+            fetch_shaders(a.args[0], a.build)
         else:
             fetch_saves(a.args)
     except (ContentError, fixtures.FixtureError, OSError) as e:

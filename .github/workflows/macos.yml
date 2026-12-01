@@ -1,0 +1,145 @@
+# macOS on Apple Silicon (docs/PLAN.md M10, docs/research/macos-metal.md), on macos-latest (an
+# arm64 VM with a paravirtual Metal device):
+# - the host published for osx-arm64, and the unit tests that need no game (as build.yml's Linux
+#   job runs them, scripts/ci-unit-tests.sh);
+# - the Mac build's private data from the refs repository (ci/game-content.json's "macos"
+#   entry): the stripped bundle (tools/GameStrip), whose plugins the host's --check-natives
+#   checks for the arm64 player, and the shader pack (tools/ShaderSurvey `pack`), whose every
+#   Metal program tools/MetalCheck compiles on the runner's device, building each pass's
+#   pipelines.
+# The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded,
+# and only verdicts and counts are printed; a run without the app's key (a fork's) skips that job.
+name: macOS
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build:
+    name: osx-arm64 build and unit tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Exactly global.json's SDK, alone in a folder of its own (build.yml says why).
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      # The player as check.sh cross-publishes it on Linux, here natively: an arm64 Mach-O apphost
+      # (magic feedfacf, CPU type 0x0100000c) with BRUTAL's osx-arm64 dylibs beside it.
+      - name: Publish the host (osx-arm64)
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          [ "$(od -An -tx4 -N8 "$RUNNER_TEMP/host/OniMoono" | tr -s ' ')" = " feedfacf 0100000c" ] || { echo "::error::not an arm64 Mach-O apphost"; exit 1; }
+          echo "published: $(ls "$RUNNER_TEMP/host" | wc -l | tr -d ' ') files, $(du -sh "$RUNNER_TEMP/host" | cut -f1)"
+      - name: Unit tests
+        env:
+          GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: scripts/ci-unit-tests.sh "$GAME_DIR"
+
+  game-data:
+    name: Mac game data, natives and Metal programs
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the Mac game data checks are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      # Both checked against their size and SHA-256 before anything is written or unpacked.
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle and shader pack
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py shaders "$RUNNER_TEMP/shaders.pack"
+          app="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app"
+          [ -f "$app/Contents/Info.plist" ] && [ -f "$app/Contents/Resources/Data/globalgamemanagers" ] || { echo "::error::no bundle in the archive"; exit 1; }
+          echo "bundle: $(find "$app" -type f | wc -l | tr -d ' ') files, $(du -sh "$app" | cut -f1)"
+      - if: steps.key.outputs.have == 'true'
+        name: Publish the host (osx-arm64)
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+      # Every P/Invoke of the host's and the game's assemblies against the arm64 slices of the
+      # bundle's plugins (Klei's SimDLL, FMOD, Steam, cimgui) and BRUTAL's dylibs.
+      - if: steps.key.outputs.have == 'true'
+        name: Native entry points (arm64)
+        run: |
+          "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --check-natives --native-arch arm64 \
+            --native-dir "$RUNNER_TEMP/host" --log "$RUNNER_TEMP/check-natives.log" > "$RUNNER_TEMP/natives.txt" || status=$?
+          grep -E '^  [^ ]+: [0-9]+ of |MISSING|NO PLUGIN|NO LIBRARY| CODE in' "$RUNNER_TEMP/natives.txt" || true
+          tail -1 "$RUNNER_TEMP/natives.txt"
+          exit "${status:-0}"
+      - if: steps.key.outputs.have == 'true'
+        name: Every Metal program compiled, every pass's pipelines built
+        run: |
+          dotnet build tools/MetalCheck -c Release -v q -nologo -clp:ErrorsOnly
+          dotnet out/bin/MetalCheck/release/MetalCheck.dll run "$RUNNER_TEMP/shaders.pack" --bundles

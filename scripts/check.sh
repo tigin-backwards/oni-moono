@@ -67,24 +67,20 @@ else
     failed+=(osx-x64-publish); echo "osx-x64 publish failed: out/publish-osx-x64.log"
 fi
 # The primary Mac build, native on Apple Silicon: arm64 apphost (CPU type 0x0100000c), with
-# BRUTAL's osx-arm64 dylibs beside it. Its SimDLL is onimaxxing-sim's arm64 port (Klei's is
-# x86_64 only), in plugins/ when one is at hand (ONI_SIM_PORT_ARM64).
+# BRUTAL's osx-arm64 dylibs beside it. Klei's SimDLL is universal since U60, so the game's own
+# arm64 slice serves (docs/research/macos-metal.md §1.2).
 osx_arm="$root/out/publish/osx-arm64"; clean_publish "$osx_arm"
-sim_port="${ONI_SIM_PORT_ARM64:-$HOME/projects/oni-worldgen/dist/simdll-macos/libSimDLL-arm64-simthread.dylib}"
 if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-arm64 --self-contained -o "$osx_arm" -v q -nologo > "$root/out/publish-osx-arm64.log" 2>&1 \
     && [ "$(od -An -tx4 -N8 "$osx_arm/OniMoono" | tr -s ' ')" = " feedfacf 0100000c" ] && host_files "$osx_arm"; then
     echo "osx-arm64 publish: $(ls "$osx_arm" | wc -l) files, arm64 Mach-O apphost, the host's files"
-    if [ -f "$sim_port" ]; then mkdir -p "$osx_arm/plugins"; cp "$sim_port" "$osx_arm/plugins/libSimDLL.dylib"; else rm -f "$osx_arm/plugins/libSimDLL.dylib"; fi
 else
     failed+=(osx-arm64-publish); echo "osx-arm64 publish failed: out/publish-osx-arm64.log"
 fi
-# The macOS build's shaders (docs/research/macos-feasibility.md §6.1), when its data is here: Metal
+# The macOS build's shaders (docs/research/macos-metal.md §2), when its data is here: Metal
 # reflection against the MSL, every Metal program's parameters against GLCore's, and the natives.
-# master checks U60's Mac data (a frozen copy of depot 457142 at build 761015, fetched as
-# the Linux one was); until it is there, the Mac checks are left out rather than run on U59's data,
-# which the version check refuses. The 761211 hotfix changed game code only (the Linux and Windows
-# builds' bundles, shaders and natives hold 761015's content), so 761015's Mac data stands for it.
-mac_app="${ONI_MAC_APP:-$HOME/projects/oni-mac-761015/OxygenNotIncluded.app}"
+# The frozen copy of the 764961 Mac build (E:\oni-builds\oni-mac-764961), read only; CI checks
+# the same build's shader pack and stripped bundle on a Mac (.github/workflows/macos.yml).
+mac_app="${ONI_MAC_APP:-/mnt/e/oni-builds/oni-mac-764961/OxygenNotIncluded.app}"
 mac_data="$mac_app/Contents/Resources/Data"
 if [ -d "$mac_data" ]; then
     survey=("$root/out/bin/ShaderSurvey/debug/ShaderSurvey")
@@ -93,19 +89,15 @@ if [ -d "$mac_data" ]; then
     echo "compare-metal: $(head -1 <<< "$compare"); $(tail -1 <<< "$compare")"
     grep -A20 UNEXPLAINED <<< "$compare" | head -40 || true
     # The host's P/Invokes against the Mac bundle's plugins (their Mach-O exports), for the
-    # x86_64 build (Klei's SimDLL) and, with the port in plugins/, for the arm64 build (its arm64
-    # slices, the port, and BRUTAL's dylibs in the publish folder with what they link).
+    # x86_64 build (Klei's x86_64 slices) and the arm64 build (the arm64 slices, and BRUTAL's
+    # dylibs in the publish folder with what they link).
     natives_summary() { echo "$(grep -E '^  (SimDLL|fmodstudio|steam_api|glfw|freetype|stb|glad): [0-9]+ of ' <<< "$1" | sed -E 's/^  ([^:]+): ([0-9]+ of [0-9]+).*/\1 \2/' | paste -sd, -); $(tail -1 <<< "$1")"; }
     natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch x86_64 --log "$root/out/check-natives-mac.log") || failed+=(check-natives-mac)
     echo "check-natives (macOS x86_64): $(natives_summary "$natives")"
     grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
-    if [ -f "$osx_arm/plugins/libSimDLL.dylib" ]; then
-        natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch arm64 --native-dir "$osx_arm" --log "$root/out/check-natives-mac-arm64.log") || failed+=(check-natives-mac-arm64)
-        echo "check-natives (macOS arm64, onimaxxing-sim): $(natives_summary "$natives")"
-        grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
-    else
-        echo "check-natives (macOS arm64) skipped: no arm64 onimaxxing-sim at $sim_port (set ONI_SIM_PORT_ARM64)"
-    fi
+    natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch arm64 --native-dir "$osx_arm" --log "$root/out/check-natives-mac-arm64.log") || failed+=(check-natives-mac-arm64)
+    echo "check-natives (macOS arm64): $(natives_summary "$natives")"
+    grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
 else
     echo "macOS data not found: its shader and native checks skipped (set ONI_MAC_APP)"
 fi
