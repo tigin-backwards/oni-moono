@@ -392,6 +392,20 @@ game's own, which lldb reads), and the crash window through SDL's Cocoa backend
 `check-native-crash.sh`'s Mac cases on macos-latest: 191 checks green
 ([46646364418](https://github.com/tigin-backwards/oni-moono/actions/runs/46646364418)).
 
+**M11 status, real input and window modes (2026-12-01):** done for ours.
+`.github/workflows/macos-input.yml` drives the player on Metal with mouse, wheel and keyboard events
+posted at the HID event tap (`tools/MacInput`, CGEvent; the runner's TCC already grants it, no
+prompt), aimed from the window's frame and read back through E2eDriver (`scripts/macos-input.py`):
+clicks through the menus, 77 keys' codes and characters, Shift and Option dead-key text, Cmd+A/C/V
+in a TMP field, the wheel, the game's own keys in a colony (Space, Keypad -/+, F1, H,
+Ctrl+1/Shift+1), renaming a building, a right click, Cmd+Q; windowed and fullscreen through the
+Graphics options in the menu and the pause menu, a resize by the window's edges, and starts from the
+saved prefs, each mode drawn with no new signature
+([46670007801](https://github.com/tigin-backwards/oni-moono/actions/runs/46670007801)). Fixed: Cmd
+was reported as the Windows keys (now LeftCommand/RightCommand, as Unity's Mac player), F13 as
+Print. Open: the original Mac player's own key table (every runner that ran it was lost), a content
+scale above 1 (the runner has no HiDPI mode), MaximizedWindow as a macOS Space (research note §13).
+
 **Exit:** on macos-latest, every one of the 1,067 Metal programs compiles and builds its
 pipelines; the player reaches the main menu and loads a late-game colony through Metal with no
 exceptions; captured frames of the menu and the colony match the GLCore device's captures of the

@@ -674,6 +674,122 @@ and at each collection (1.1–3.8 s: on 3 CPUs, with the heap partly compressed)
 between full collections and falls back after the gen2 (5.8 → 4.7 GB); 20 minutes is two
 cycles here, too short to call the footprint's 0.6–0.9 GB rise a leak.
 
+## 13. M11: real input and window modes (items 4 and 5)
+
+`.github/workflows/macos-input.yml` drives the player on the runner with events posted as a mouse's
+and a keyboard's are, never with the player's scripted input or E2eDriver's synthetic input:
+`tools/MacInput` (Swift, a command a line) makes them with Quartz Event Services and posts them at
+the HID event tap; `scripts/macos-input.py` aims them and reads back what they did through
+E2eDriver (`ui.find`, `state.get`, `keys.log`, `screen.capture`).
+
+**Posting events on GitHub's runners works.** The image's TCC databases grant Accessibility to
+`/bin/bash` and to the hosted-compute agent that starts the jobs, and PostEvent to `/bin/bash`
+(`actions/runner-images`, `configure-tccdb-macos.sh`); SIP is disabled. A process started from a
+step reads `AXIsProcessTrusted`, `CGPreflightPostEventAccess` and `CGPreflightListenEventAccess`
+true with no prompt, and its events reach other applications at both the HID and the session
+tap: TextEdit, clicked into, took "Hello, Moono! 123" typed key by key (Shift for the capitals and
+`!`) and saved it with Cmd+S. `CGEventPostToPid` was not needed.
+
+**The display.** One screen, "Apple Virtual", 1024x768 points at a backing scale of 1, the menu
+bar 31 points and the Dock below 705. Its twelve modes (640x480 to 1920x1080) all have as many
+pixels as points: no HiDPI mode, so a content scale of 2 cannot be shown on the runner (below).
+
+**Aiming.** A window's frame comes from `CGWindowListCopyWindowInfo` (the player's pid, its
+largest on-screen window). A decorated window's content is the frame below its 28-point title
+bar; a fullscreen window's is the whole frame, the rendered frame stretched over it when the game
+renders smaller (Screen.width/height). Input.mousePosition read back after a move lands within 1
+pixel at three places, in every mode.
+
+
+**Keys** (the main menu, `keys.log`: Input.GetKeyDown's codes, the IMGUI KeyDown events' codes and
+the characters typed). Each of 77 keys alone: the letters, the number row, the punctuation, Space,
+Return, Tab, Backspace, forward Delete, Home, End, Page Up and Down, the arrows, F1 to F15, the
+keypad's digits, operators, Enter and `=`, and each modifier on either side. Two of ours were
+wrong and are fixed (`KeyMap`, unit tests in `KeyboardLayoutTests`):
+
+- **Cmd** came as LeftWindows/RightWindows (311/312), GLFW's Super keys as on Windows and Linux.
+  Unity's Mac player reports Command as KeyCode 310/309 (LeftCommand, which LeftApple and
+  LeftMeta share); ours does now, and Event.modifiers carries Command as before. The game itself
+  binds no Command key (KInputController polls Control, Alt and Shift only; its Ctrl shortcuts
+  are the physical Control key on a Mac, as in the original), but TMP and uGUI text fields take
+  Cmd as their shortcut modifier on macOS.
+- **F13** came as KeyCode.Print: GLFW's Cocoa table names kVK_F13 Print Screen. F13 to F15 are
+  now named by their virtual keys. F14 and F15 reached no key code on the runner (macOS's
+  default shortcuts give them the display's brightness); F11 is the system's Show Desktop and
+  was not pressed.
+
+Printable keys now follow the active input source through GLFW's key names (UCKeyTranslate), as on
+Wayland: the game's Input Manager has Use Physical Keys off, so Unity reports the layout's keys.
+The runner's layout is US, where names and positions agree, so this is unmeasured beyond US.
+
+Shift types the shifted characters; Cmd+K gives Command and K down and no character; a
+modifier pressed twice in a row is a system shortcut on a Mac without a Globe key (Control twice
+starts dictation), so the test presses the left and right ones far apart.
+
+**Text.** The coordinate field of a new game's destination screen, clicked into, took a typed
+coordinate; Cmd+A, Cmd+C, Right, Cmd+V doubled it through the system clipboard (TMP_InputField
+takes Command on macOS); Ctrl+A selected nothing; Backspace and Return. In the colony, a building's
+rename field took "Mac Box " and Option+U, U (the US layout's dead key) as "ü", saved with Return.
+
+**Mouse and wheel.** Clicks on the intro video's close button, the menus and the Graphics
+options; a click on a building selects it and a right click deselects it. One wheel line up and
+two down read Input.mouseScrollDelta 0,1 and 0,-1 (the axis ±0.1) and IMGUI ScrollWheel deltas
+0,-1 and 0,1, Linux's values; in the colony three lines down zoom the camera out (orthographic size
+10 to 19).
+
+**The game's keys in a colony** (early-base, after clicking away the load's mods dialog): Space
+pauses and resumes, Keypad - and + slow and restore the speed, F1 opens the oxygen overlay, H
+moves the camera home, Ctrl+1 keeps the camera's place and Shift+1 returns to it. Cmd+Q quits the
+game through GLFW's application menu (exit code 0) in every run.
+
+**Window modes.** The game offers Windowed and Fullscreen (FullScreenWindow) in its Graphics
+options; Unity documents ExclusiveFullScreen as Windows-only (other platforms fall back to
+FullScreenWindow) and MaximizedWindow on macOS as "a full-screen window with a hidden menu bar and
+dock". Ours, clicked through the Graphics options (Fullscreen toggle, Apply, the confirmation's
+OK), in the menu and from the colony's pause menu:
+
+- FullScreenWindow is GLFW's monitor window: a borderless 1024x768 window at layer 25 over the
+  menu bar and the Dock (not a separate Space); a 960x540 request renders at 960x540, stretched
+  over it, the pointer mapped into the rendered frame. The prefs: KPlayerPrefs FullScreen 1 and
+  Screenmanager Fullscreen mode 1.
+- Windowed: a titled 960x568 frame (28-point title bar), Screenmanager mode 3. Windowed at
+  1024x768 (the display's size) gives a 1024x649 window, as macOS keeps a window within the
+  visible frame; going fullscreen again from there keeps rendering at 1024x649 stretched over the
+  display (the dropdown takes the current size), as the game asks.
+- Resized by dragging its edges, at 1024x640 (the largest window the visible frame holds; at
+  960x540 the main menu's OPTIONS, the way to the Graphics options, is mostly below the window):
+  the right edge grabbed 1 point inside the frame, the top edge 3 points outside (2 points inside
+  the rounded corner, and 2 outside the right edge, went to the desktop; the bottom edge is
+  behind the Dock). 1024x640 to 960x580 and back, drawn at each size, the pointer still mapped to
+  1 pixel, no mouse button left down, and the game's ResolutionWidth/Height prefs follow the
+  window. While macOS tracks the drag the player draws no frame and E2eDriver gets no answer:
+  the main thread is in AppKit's live-resize tracking loop until the button is up (a test paced
+  by the game's frames deadlocked there).
+- Starts from the prefs: the second run of the menu stage started fullscreen from the first's
+  prefs (no window arguments), went windowed, and the third started windowed.
+- Each mode's capture is drawn (no blank frames); the windowed menu after a fullscreen round trip
+  matches the first at the e2e shot level with 0.00% of pixels past 40, and no run logged a new
+  signature.
+
+First run with both jobs green: [46670007801](https://github.com/tigin-backwards/oni-moono/actions/runs/46670007801)
+(the menu's input run 14 of 14 checks, its three window-mode runs 23, 8 and 5, and the colony).
+
+Open: a content scale above 1 (the runner has no HiDPI mode; on a Retina Mac ours sizes the window
+in points, so a windowed 960x540 request gives a 1920x1080 framebuffer and Screen.width 1920, where
+Unity's Mac player with Retina support keeps the request in pixels, unmeasured), MaximizedWindow
+as a macOS full-screen Space (ours zooms the window; the game never asks for it), and the
+original player's own answers.
+
+**The original player.** The workflow's `original` stage runs Klei's own Mac player
+(`scripts/mac-original.py`'s bundle and home) through the same input and window modes, to keep its
+key table as `ci/macos/keys-original.json` and hold ours to it key for key. Every job that ran it
+lost its runner ("The hosted runner lost communication with the server"), 46 to 48 minutes after the
+job started, with no log kept: three of this workflow's (runs 46579330271, 46595691354 and
+46605654336) and both jobs of macos-original.yml's run 46584542472. A fourth (46626748783) had its
+input step run 30 minutes past the step's 15-minute timeout without being stopped and was canceled;
+the jobs running only ours, on the same runners, never failed this way. The stage runs by hand only
+(workflow_dispatch); until it completes once, ours is held to Unity's documented key codes.
+
 ## Appendix: commands
 
 ```
