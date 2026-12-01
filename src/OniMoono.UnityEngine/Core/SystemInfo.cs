@@ -28,7 +28,7 @@ namespace UnityEngine
         public static int graphicsDeviceVendorID => Gfx.VendorId;
         public static int graphicsMemorySize => Gfx.MemorySizeMB;
         public static int graphicsShaderLevel => Gfx.ShaderLevel;
-        public static bool graphicsMultiThreaded => false;
+        public static bool graphicsMultiThreaded => Gfx.MultiThreaded;
         public static int maxTextureSize => Gfx.MaxTextureSize;
         public static int supportedRenderTargetCount => Gfx.MaxRenderTargets;
         public static bool supports2DArrayTextures => Gfx.Supports2DArrayTextures;
@@ -46,11 +46,12 @@ namespace UnityEngine
         public static bool SupportsRenderTextureFormat(RenderTextureFormat format) => Gfx.SupportsRenderTexture(format);
 
         /// The platform's default formats, as the original's GLCore player gives them in gamma
-        /// color space (UnityProbe's apigaps "rtctor"); DepthStencil is the device's
-        /// (GraphicsCaps.DefaultDepthStencilFormat: Direct3D 11's differs).
+        /// color space (UnityProbe's apigaps "rtctor"); LDR and DepthStencil are the device's
+        /// (GraphicsCaps.DefaultLdrFormat, DefaultDepthStencilFormat: Metal's and Direct3D 11's
+        /// differ).
         public static UnityEngine.Experimental.Rendering.GraphicsFormat GetGraphicsFormat(UnityEngine.Experimental.Rendering.DefaultFormat format) => format switch
         {
-            UnityEngine.Experimental.Rendering.DefaultFormat.LDR => UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,
+            UnityEngine.Experimental.Rendering.DefaultFormat.LDR => Gfx.DefaultLdrFormat,
             UnityEngine.Experimental.Rendering.DefaultFormat.HDR => UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat,
             UnityEngine.Experimental.Rendering.DefaultFormat.DepthStencil => Gfx.DefaultDepthStencilFormat,
             UnityEngine.Experimental.Rendering.DefaultFormat.Shadow => UnityEngine.Experimental.Rendering.GraphicsFormat.D16_UNorm,

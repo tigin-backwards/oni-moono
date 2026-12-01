@@ -9,10 +9,11 @@ using static OniMoono.Desktop.Metal.ObjC;
 
 namespace OniMoono.Desktop.Metal
 {
-    /// What SystemInfo reports on the Metal device. The original's Mac answers are not measured
-    /// (no Mac runs the original here, macos-metal.md §8.1 item 7): the device's own name, Apple as
-    /// the vendor, the working set the device recommends as its memory, and the Direct3D 11
-    /// device's answers where Unity's are the same across its desktop devices.
+    /// What SystemInfo reports on the Metal device, as the original Mac player reports it on the
+    /// macOS runner's paravirtual device (macos-metal.md §11): the device's own name, Apple as the
+    /// vendor, the working set the device recommends as its memory, multithreaded, BGRA8 as the
+    /// LDR format. Where ours still differs (compute, the ASTC, ETC, PVRTC and signed formats it
+    /// does not upload) it says so in §11.
     internal sealed class MetalCaps(MetalDevice device) : GraphicsCaps
     {
         public override GraphicsDeviceType DeviceType => GraphicsDeviceType.Metal;
@@ -24,6 +25,8 @@ namespace OniMoono.Desktop.Metal
         public override int MemorySizeMB => (int)(device.WorkingSet / (1024 * 1024));
         public override int ShaderLevel => 50;
         public override UnityEngine.Experimental.Rendering.GraphicsFormat DefaultDepthStencilFormat => UnityEngine.Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt;
+        public override UnityEngine.Experimental.Rendering.GraphicsFormat DefaultLdrFormat => UnityEngine.Experimental.Rendering.GraphicsFormat.B8G8R8A8_UNorm;
+        public override bool MultiThreaded => true;
         public override int MaxTextureSize => 16384;
         public override int MaxRenderTargets => 8;
         public override bool Supports2DArrayTextures => true;

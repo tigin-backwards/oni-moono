@@ -13,6 +13,17 @@ namespace OniMoono.Tests
     public class MetalDeviceTests
     {
         [Fact]
+        public void CapsAnswerAsTheOriginalOnMetal()
+        {
+            // The original Mac player on the runner's Metal device (macos-metal.md §11).
+            var caps = new MetalCaps(null);
+            Assert.Equal(UnityEngine.Experimental.Rendering.GraphicsFormat.B8G8R8A8_UNorm, caps.DefaultLdrFormat);
+            Assert.True(caps.MultiThreaded);
+            Assert.Equal(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, new OniMoono.Engine.Rendering.NullCaps().DefaultLdrFormat);
+            Assert.False(new OniMoono.Engine.Rendering.NullCaps().MultiThreaded);
+        }
+
+        [Fact]
         public void StructsHaveApplesLayouts()
         {
             // MTLTypes.h, MTLRenderCommandEncoder.h, MTLRenderPass.h: NSUInteger and double fields.

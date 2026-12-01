@@ -28,6 +28,11 @@ namespace OniMoono.Engine.Rendering
         /// SystemInfo.GetGraphicsFormat(DefaultFormat.DepthStencil): D24_UNorm_S8_UInt, as the
         /// original's GLCore player answers (d3d11-unity-probes.md §1).
         public virtual UnityEngine.Experimental.Rendering.GraphicsFormat DefaultDepthStencilFormat => UnityEngine.Experimental.Rendering.GraphicsFormat.D24_UNorm_S8_UInt;
+        /// SystemInfo.GetGraphicsFormat(DefaultFormat.LDR): R8G8B8A8_UNorm, as the original's
+        /// GLCore player answers (Metal's differs).
+        public virtual UnityEngine.Experimental.Rendering.GraphicsFormat DefaultLdrFormat => UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm;
+        /// SystemInfo.graphicsMultiThreaded: false, but on Metal.
+        public virtual bool MultiThreaded => false;
     }
 
     internal sealed class NullCaps : GraphicsCaps
