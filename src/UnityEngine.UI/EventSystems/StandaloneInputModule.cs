@@ -179,8 +179,8 @@ namespace UnityEngine.EventSystems
             if (!released) return;
             ExecuteEvents.Execute(pointerEvent.pointerPress, pointerEvent, ExecuteEvents.pointerUpHandler);
             var clickHandler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(over);
-            if (pointerEvent.pointerPress == clickHandler && pointerEvent.eligibleForClick)
-                ExecuteEvents.Execute(pointerEvent.pointerPress, pointerEvent, ExecuteEvents.pointerClickHandler);
+            if (pointerEvent.pointerClick == clickHandler && pointerEvent.eligibleForClick)
+                ExecuteEvents.Execute(pointerEvent.pointerClick, pointerEvent, ExecuteEvents.pointerClickHandler);
             else if (pointerEvent.pointerDrag != null && pointerEvent.dragging)
                 ExecuteEvents.ExecuteHierarchy(over, pointerEvent, ExecuteEvents.dropHandler);
             if (pointerEvent.pointerDrag != null && pointerEvent.dragging)
@@ -325,14 +325,16 @@ namespace UnityEngine.EventSystems
             if (data.ReleasedThisFrame()) ReleaseMouse(pointerEvent, over);
         }
 
-        /// Up to the press target, click when released over its click handler (otherwise drop
-        /// when dragging), end of drag; then hover catches up with the pointer.
+        /// Up to the press target; click to the click handler found at the press when released
+        /// over it (otherwise drop when dragging), even when a parent took the press (Mod
+        /// Manager's Steam icon in a MultiToggle row); end of drag; then hover catches up with
+        /// the pointer.
         void ReleaseMouse(PointerEventData pointerEvent, GameObject over)
         {
             ExecuteEvents.Execute(pointerEvent.pointerPress, pointerEvent, ExecuteEvents.pointerUpHandler);
             var clickHandler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(over);
-            if (pointerEvent.pointerPress == clickHandler && pointerEvent.eligibleForClick)
-                ExecuteEvents.Execute(pointerEvent.pointerPress, pointerEvent, ExecuteEvents.pointerClickHandler);
+            if (pointerEvent.pointerClick == clickHandler && pointerEvent.eligibleForClick)
+                ExecuteEvents.Execute(pointerEvent.pointerClick, pointerEvent, ExecuteEvents.pointerClickHandler);
             else if (pointerEvent.pointerDrag != null && pointerEvent.dragging)
                 ExecuteEvents.ExecuteHierarchy(over, pointerEvent, ExecuteEvents.dropHandler);
 

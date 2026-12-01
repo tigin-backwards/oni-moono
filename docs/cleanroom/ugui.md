@@ -530,8 +530,11 @@ It updates when its rect or its parent's rect changes, and in the update after i
   6. The drag handler gets `initializePotentialDrag`.
 - **Release:**
   1. `pointerUp` goes to the press target.
-  2. `pointerClick` goes to the press target when it equals the click handler under the
-     pointer and the press is still eligible.
+  2. `pointerClick` goes to the click handler recorded at the press (`pointerClick`), not
+     the press target, when it equals the click handler under the pointer and the press is
+     still eligible. A child that only handles clicks, in a parent that takes `pointerDown`,
+     still gets them (seen in the original player: Mod Manager's Steam icon in a mod row's
+     MultiToggle).
   3. Otherwise `drop` goes to the drop handler under the pointer, when dragging.
   4. `endDrag` is sent when dragging.
   5. The press fields are cleared.

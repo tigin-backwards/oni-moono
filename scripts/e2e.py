@@ -3427,6 +3427,16 @@ class Player:
             **child_marks(self.lane),
         )
         env.update(self.workshop_env)  # the Steam double's Workshop item (install_workshop_item)
+        # Links and folders the game opens (Application.OpenURL, a mod's Process.Start of
+        # xdg-open) go to a stand-in that writes them, one a line, to the profile's
+        # opened-urls.txt (`file:opened-urls.txt`), not to the desktop's browser.
+        opener = os.path.join(self.home, 'opener')
+        os.makedirs(opener, exist_ok=True)
+        with open(os.path.join(opener, 'xdg-open'), 'w') as f:
+            f.write('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$E2E_OPENED_URLS"\n')
+        os.chmod(os.path.join(opener, 'xdg-open'), 0o755)
+        env['PATH'] = opener + os.pathsep + env.get('PATH', '/usr/bin:/bin')
+        env['E2E_OPENED_URLS'] = os.path.join(self.profile, 'opened-urls.txt')
         # The player's own systemd scope (scripts/contain.sh), which a teardown stops whole.
         self.scope = scope_name(f'lane{self.lane.number}-{self.kind}-{next(_scopes)}') if has_systemd() else None
         if self.scope:

@@ -420,6 +420,11 @@ but never against `original`), checked every quarter second in wall time, so als
 is paused; it fails after `seconds` (default 60) and records nothing. It waits for what the game
 does at its own pace, such as an autosave that starts once its indicator has played.
 
+Links and folders a player opens (`Application.OpenURL`, a mod starting `xdg-open`) never reach
+a browser: both players find a stand-in `xdg-open` first on their `PATH`, which writes each one,
+a line, to the profile's `opened-urls.txt`. A spec checks them with `file:opened-urls.txt`
+([`mods/1843965353-mod-manager.yaml`](mods/1843965353-mod-manager.yaml)).
+
 `expect_hit` takes `at` as `scroll` does (`center`, a cell or a UI path) and checks the path of
 the topmost raycast hit there, the empty path when nothing is hit: `top` must match it, `not`
 must not (exact, `~sub` or `/regex/`). It checks every 3 frames until that holds or `frames`

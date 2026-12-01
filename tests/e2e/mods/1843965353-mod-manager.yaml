@@ -10,7 +10,9 @@
 # What changes: which mods the list shows.
 #
 # The main menu cannot be screenshot through OniMcp, so the screen is compared by its layout
-# dump only. The filter is typed into: only E2eDriver stays listed.
+# dump only. The Steam icon on the mod's own row opens its Workshop page (#153: the icon handles
+# clicks only, in a row whose MultiToggle takes the press). The filter is typed into: only
+# E2eDriver stays listed.
 from: early-base
 mods: [1843965353]
 steps:
@@ -22,11 +24,16 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - click: {text: "MODS", under: "**/MainMenuButtons"}
   - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
-  # The list: the mod, OniMcp and E2eDriver; the filter over it.
+  # The list: the mod, OniMcp, its Jlib and E2eDriver; the filter over it.
   - expect_ui:
       "**/ModsScreen/Panel/FilterModsPanel/FilterLabelHolder": {text: "~Filter mods by name/author"}
-      "**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 3}
+      "**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 4}
   - ui_dump: {name: filter, root: "**/ModsScreen/Panel/FilterModsPanel"}
+  # The Steam icon opens the mod's Workshop page (e2e.py's stand-in opener writes it down).
+  - click: {ui: "**/ModsScreen/Panel/ListView/Files/Viewport/Content/1843965353/steam-logo"}
+  - wait_state: {state: {"file:opened-urls.txt": exists}, seconds: 30}
+  - expect_state:
+      "file:opened-urls.txt": {equals: "https://steamcommunity.com/sharedfiles/filedetails/?id=1843965353\n"}
   # Typing in the filter leaves only the mods whose name matches.
   - type: {ui: "**/ModsScreen/Panel/FilterModsPanel/TextField", text: "driver"}
   - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
