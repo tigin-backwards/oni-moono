@@ -26,7 +26,18 @@ Stages (all by default, in this order):
 - captures: the main menu and the colonies (SAVE, LATE-SAVE) by each player on Metal, the game's
   clocks at a fixed 1/60 s a frame in both (Time.captureFramerate in the original,
   ONI_FIXED_FRAME_SECONDS in ours), as menu.png, colony.png, late.png under OUT/original and
-  OUT/ours.
+  OUT/ours;
+- text: per --language (zh, ko, ru: the game's own translations; ja: the Japanese Language Pack,
+  a translation mod installed as a Local mod from --ws), the main menu, then a colony (SAVE) with
+  its HUD, the priorities screen and the research screen, by each player on Metal, as
+  LANG-menu.png, LANG-colony.png, LANG-priorities.png, LANG-research.png, with each player's
+  locale and the characters TextMeshPro logged as missing from every font and fallback.
+
+--quality N starts both players at Unity quality level N (the UnityGraphicsQuality user default,
+which Unity's player and ours restore before loading anything) with the game's Low Res Textures
+pref (LowResTextures) at N, so this game's level 1 draws every loaded texture from its second
+mip level (global mipmap limit 1). --content draws ours with the bundle's textures (no
+ONI_NO_CONTENT), as the original draws them.
 
 The players use the runner's own home (Unity's Mac player takes its folders from the user's
 home, not from $HOME), so the script refuses to run outside CI (GITHUB_ACTIONS) unless given
@@ -69,6 +80,20 @@ CACHES = os.path.join(HOME, 'Library', 'Caches', DOMAIN)
 LOGS = os.path.join(HOME, 'Library', 'Logs', 'Klei', 'Oxygen Not Included')
 FOLDERS = {'new': NEW, 'legacy': LEGACY}
 WIDTH, HEIGHT = 960, 540
+# --quality: the quality level both players start at, None for the defaults' (research note §14).
+QUALITY = None
+# --language: the kplayerprefs strings that pick it, and the locale code the game then reports.
+# Japanese is a translation mod's (the Japanese Language Pack, Local, left disabled as a
+# subscription leaves it: the game loads any installed mod's strings.po it is told to).
+JAPANESE_PACK = '928606476'
+LANGUAGES = {
+    'zh': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: zh_klei\n', 'zh'),
+    'ko': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ko_klei\n', 'ko'),
+    'ru': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ru_klei\n', 'ru'),
+    'ja': (f"strings:\n  SelectedLanguageType: UGC\n  InstalledLanguage: '{JAPANESE_PACK}'\n", 'ja'),
+}
+# TextMeshPro's warning for a character no font or fallback has (ours logs Unity's text).
+MISSING_GLYPH = re.compile(r'The character with Unicode value (\\[uU][0-9A-Fa-f]+) was not found in the \[([^\]]*)\] font asset')
 WINDOW = f'ints:\n  ResolutionWidth: {WIDTH}\n  ResolutionHeight: {HEIGHT}\n  FullScreen: 0\n'
 MENU_FRAMES, COLONY_FRAMES = 120, 60
 
@@ -182,6 +207,8 @@ def reset():
         if os.path.isdir(parent) and not os.listdir(parent):
             os.rmdir(parent)
     subprocess.run(['defaults', 'delete', DOMAIN], capture_output=True)
+    if QUALITY is not None:
+        subprocess.run(['defaults', 'write', DOMAIN, 'UnityGraphicsQuality', '-int', str(QUALITY)], check=True)
 
 
 def profile(root, prefs, driver=None):
@@ -395,7 +422,10 @@ def run_player(args, kind, stage, body, timeout=None, **more):
     try:
         driver = connect(player, timeout or args.timeout)
         try:
-            return body(driver, player)
+            got = body(driver, player)
+            if isinstance(got, dict):
+                got.setdefault('memory', player.memory())
+            return got
         finally:
             driver.close()
     except (hs.StageFailure, Failure, OSError, ValueError, KeyError) as e:
@@ -705,7 +735,7 @@ def stage_captures(args, report, kinds=('original', 'ours')):
         out = os.path.join(args.out, kind)
         # Ours in no-content mode, as macos.yml draws it: a player drawing every texture on the
         # runner's Metal device loses the runner, ours as the original (research note §11).
-        env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668', 'ONI_NO_CONTENT': '1'} if kind == 'ours' else {}
+        env = ours_env(args) if kind == 'ours' else {}
         result[kind] = shots = {}
         reset()
         profile(profile_root(report), 'strings: {}\n' + WINDOW, args.driver)
@@ -717,34 +747,19 @@ def stage_captures(args, report, kinds=('original', 'ours')):
             size = capture(driver, 'menu', out)
             # SystemInfo with the Metal device in place (the systeminfo stage's original runs
             # in batch mode, with Unity's null device).
-            return {'size': size, 'systeminfo': {e: value(driver, e) for e in systeminfo_expressions()}}
+            return {'size': size, 'quality': quality(driver), 'systeminfo': {e: value(driver, e) for e in systeminfo_expressions()}}
 
         shots['menu'] = run_player(args, kind, 'menu', menu, extra_env=env, rendered=True)
         for name, save in (('colony', args.save), ('late', args.late_save)):
             if not save:
                 continue
             reset()
-            root = profile_root(report)
-            base = os.path.splitext(os.path.basename(save))[0]
-            folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, base)
-            target = os.path.join(folder, base + '.sav')
-            profile(root, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, args.driver)
-            os.makedirs(folder, exist_ok=True)
-            shutil.copy(save, target)
+            colony_profile(report, save, '', args.driver)
 
             def colony(driver, player, name=name, kind=kind, out=out):
                 fixed_clock(driver, kind)
-                deadline = time.monotonic() + args.timeout
-                while True:
-                    state = driver.request('ping')
-                    if state.get('world') and state.get('paused') is not None:
-                        break
-                    if time.monotonic() > deadline:
-                        raise Failure('the colony did not load in time')
-                    time.sleep(1)
-                driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
-                driver.frames(COLONY_FRAMES)
-                return {'size': capture(driver, name, out)}
+                colony_loaded(driver, args.timeout)
+                return {'size': capture(driver, name, out), 'quality': quality(driver)}
 
             shots[name] = run_player(args, kind, name, colony, extra_env=env, rendered=True)
         for name, got in shots.items():
@@ -756,6 +771,137 @@ def stage_captures(args, report, kinds=('original', 'ours')):
         print(f'  systeminfo on Metal: {len(a) - len(differs)} of {len(a)} values equal', flush=True)
         for e, d in differs.items():
             print(f'    {e}: original {json.dumps(d["original"])[:160]}, ours {json.dumps(d["ours"])[:160]}', flush=True)
+
+
+def ours_env(args):
+    """Ours with the game's clocks at 1/60 s a frame and, unless --content, in no-content mode
+    as macos.yml draws it (a player drawing every texture at full size on the runner's Metal
+    device loses the runner, ours as the original: research note §11)."""
+    env = {'ONI_FIXED_FRAME_SECONDS': '0.016666668'}
+    if not args.content:
+        env['ONI_NO_CONTENT'] = '1'
+    return env
+
+
+def quality(driver):
+    """The active quality level and the game's Low Res Textures pref, as the player reads them."""
+    return {
+        'level': value(driver, 'UnityEngine.QualitySettings.GetQualityLevel()'),
+        'low_res_pref': value(driver, 'KPlayerPrefs.GetInt("LowResTextures")'),
+    }
+
+
+def colony_profile(report, save, strings, driver):
+    """A fresh profile that resumes SAVE (copied into it) at the start, with STRINGS' other
+    entries (indented kplayerprefs strings lines)."""
+    root = profile_root(report)
+    base = os.path.splitext(os.path.basename(save))[0]
+    folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, base)
+    target = os.path.join(folder, base + '.sav')
+    profile(root, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + strings + WINDOW, driver)
+    os.makedirs(folder, exist_ok=True)
+    shutil.copy(save, target)
+    return root
+
+
+def colony_loaded(driver, timeout):
+    """Waits for the resumed colony, then unpauses it and lets COLONY_FRAMES frames run."""
+    deadline = time.monotonic() + timeout
+    while True:
+        state = driver.request('ping')
+        if state.get('world') and state.get('paused') is not None:
+            break
+        if time.monotonic() > deadline:
+            raise Failure('the colony did not load in time')
+        time.sleep(1)
+    driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
+    driver.frames(COLONY_FRAMES)
+
+
+def missing_glyphs(path):
+    """{character: [fonts]} of TextMeshPro's missing-character warnings in a player's log."""
+    found = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                m = MISSING_GLYPH.search(line)
+                if m and m.group(2) not in found.setdefault(m.group(1), []):
+                    found[m.group(1)].append(m.group(2))
+    return found
+
+
+def install_translation(root, ws):
+    """The Japanese Language Pack, from the unpacked Workshop folder WS after the mod gate passed
+    it (scripts/e2e-macos/run.py --download-mods fetched it), as a Local mod of the profile."""
+    verdict = load('ws-mods').gate([JAPANESE_PACK])[JAPANESE_PACK]
+    if verdict.get('verdict') != 'pass':
+        raise Failure(f'the mod gate did not pass {JAPANESE_PACK}: {verdict}')
+    dest = os.path.join(root, 'mods', 'Local', JAPANESE_PACK)
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(os.path.join(ws, JAPANESE_PACK), dest)
+
+
+TEXT_SCREENS = (
+    ('priorities', 'ManagePriorities', '**/JobsTableScreen'),
+    ('research', 'ManageResearch', '**/ResearchScreen/Content/ScrollRectRoot/ScrollContent'),
+)
+
+
+def stage_text(args, report, kinds=('original', 'ours')):
+    """Each --language's main menu and colony screens by each player (module docstring)."""
+    result = report.setdefault('text', {})
+    for lang in args.language or []:
+        strings, locale = LANGUAGES[lang]
+        for kind in kinds:
+            out = os.path.join(args.out, kind)
+            env = ours_env(args) if kind == 'ours' else {}
+            shots = result.setdefault(lang, {})[kind] = {}
+
+            def setup(root, lang=lang):
+                if lang == 'ja':
+                    install_translation(root, args.ws)
+
+            def menu(driver, player, kind=kind, out=out, lang=lang):
+                fixed_clock(driver, kind)
+                main_menu(driver)
+                driver.frames(MENU_FRAMES)
+                return {'locale': value(driver, 'Localization.GetLocale().Code'), 'size': capture(driver, f'{lang}-menu', out), 'quality': quality(driver)}
+
+            reset()
+            root = profile_root(report)
+            profile(root, strings + WINDOW, args.driver)
+            setup(root)
+            shots['menu'] = run_player(args, kind, f'text-{lang}-menu', menu, extra_env=env, rendered=True)
+            shots['menu']['missing_glyphs'] = missing_glyphs(os.path.join(out, f'text-{lang}-menu.log'))
+
+            def colony(driver, player, kind=kind, out=out, lang=lang):
+                fixed_clock(driver, kind)
+                colony_loaded(driver, args.timeout)
+                got = {'locale': value(driver, 'Localization.GetLocale().Code'), 'colony': capture(driver, f'{lang}-colony', out)}
+                for name, action, path in TEXT_SCREENS:
+                    driver.request('ui.action', action=action)
+                    driver.wait(path, 'stable', 600)
+                    driver.frames(COLONY_FRAMES)
+                    got[name] = capture(driver, f'{lang}-{name}', out)
+                    driver.request('ui.action', action=action)
+                    driver.frames(10)
+                return got
+
+            if args.save:
+                reset()
+                root = colony_profile(report, args.save, strings.removeprefix('strings:\n'), args.driver)
+                setup(root)
+                shots['colony'] = run_player(args, kind, f'text-{lang}-colony', colony, extra_env=env, rendered=True)
+                shots['colony']['missing_glyphs'] = missing_glyphs(os.path.join(out, f'text-{lang}-colony.log'))
+            for name, got in shots.items():
+                print(
+                    f'  {kind} {lang} {name}: locale {got.get("locale")}, missing glyphs {json.dumps(got.get("missing_glyphs"))[:300]}{"; " + got["failed"] if "failed" in got else ""}',
+                    flush=True,
+                )
+        for name in ('menu', 'colony'):
+            a, b = (result[lang].get(k, {}).get(name, {}) for k in ('original', 'ours'))
+            if a.get('locale') != locale or b.get('locale') != locale:
+                print(f'  {lang} {name}: locale {a.get("locale")} in the original, {b.get("locale")} in ours, {locale} wanted', flush=True)
 
 
 def log_digest(path, limit=120, errors_only=False):
@@ -836,6 +982,19 @@ def problems(report):
         for name, got in shots.items():
             if 'failed' in got:
                 found.append(f'captures: {kind} {name}: {got["failed"][:200]}')
+    for lang, players in report.get('text', {}).items():
+        locale = LANGUAGES[lang][1]
+        for kind, runs in players.items():
+            for name, got in runs.items():
+                if 'failed' in got:
+                    found.append(f'text {lang}: {kind} {name}: {got["failed"][:200]}')
+                elif got.get('locale') != locale:
+                    found.append(f'text {lang}: {kind} {name}: locale {got.get("locale")}, not {locale}')
+        a, b = players.get('original', {}), players.get('ours', {})
+        for name in set(a) & set(b):
+            x, y = a[name].get('missing_glyphs') or {}, b[name].get('missing_glyphs') or {}
+            if set(y) - set(x):
+                found.append(f'text {lang} {name}: ours misses {sorted(set(y) - set(x))[:20]}, the original does not')
     return found
 
 
@@ -851,6 +1010,9 @@ STAGES = {
     'captures': stage_captures,
     'captures-ours': lambda args, report: stage_captures(args, report, ('ours',)),
     'captures-original': lambda args, report: stage_captures(args, report, ('original',)),
+    'text': stage_text,
+    'text-ours': lambda args, report: stage_text(args, report, ('ours',)),
+    'text-original': lambda args, report: stage_text(args, report, ('original',)),
 }
 
 
@@ -870,6 +1032,10 @@ def main():
     r.add_argument('--out', required=True)
     r.add_argument('--stage', action='append', choices=list(STAGES))
     r.add_argument('--timeout', type=int, default=900, help='seconds a player run may take')
+    r.add_argument('--quality', type=int, help='the Unity quality level both players start at (1: Low Res Textures)')
+    r.add_argument('--content', action='store_true', help='ours draws the bundle\'s textures (no ONI_NO_CONTENT)')
+    r.add_argument('--language', action='append', choices=list(LANGUAGES), help='the text stage\'s languages')
+    r.add_argument('--ws', default=os.path.join(ROOT, 'out', 'ws'), help='unpacked Workshop mods (the Japanese Language Pack)')
     r.add_argument('--scratch-mac', action='store_true', help='allow a run outside CI (it deletes the game\'s folders in this home)')
     args = parser.parse_args()
     if sys.platform != 'darwin':
@@ -879,7 +1045,11 @@ def main():
         return
     if os.environ.get('GITHUB_ACTIONS') != 'true' and not args.scratch_mac:
         sys.exit("mac-original: this deletes the game's folders and user defaults in this home; outside CI, pass --scratch-mac")
-    for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out'):
+    global QUALITY, WINDOW
+    if args.quality is not None:
+        QUALITY = args.quality
+        WINDOW += f'  LowResTextures: {args.quality}\n'
+    for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out', 'ws'):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
     os.makedirs(args.out, exist_ok=True)

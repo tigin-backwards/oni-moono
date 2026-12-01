@@ -1,0 +1,243 @@
+# Real art on macos-latest, ours against Klei's own Mac player (docs/PLAN.md M12 items 2 and 6,
+# docs/research/macos-metal.md §14): both players on the original's bundle with every texture
+# (ci/game-content.json's macos `player`), drawn on the runner's Metal device, driven through
+# E2eDriver by scripts/mac-original.py as macos-original.yml drives them. Drawn at full size
+# either player loses the runner (§11), so both start at the quality level `quality` names (1 is
+# the game's Low Res Textures: every loaded texture from its second mip level). Two jobs:
+# - textures: the main menu, the early-base colony and the cycle-2,000 Spaced Out colony by each
+#   player, ours compared with the original's at the e2e `shot` level;
+# - text: the main menu and a colony's HUD, priorities and research screens in Chinese, Korean
+#   and Russian (the game's own translations) and Japanese (the Japanese Language Pack, fetched
+#   with SteamCMD through the mod gate), with each player's locale and missing characters.
+# Each player's run is a step of its own with the report uploaded after it, so a lost runner
+# still leaves what ran before. By hand only. The game data is fetched with the refs-reader app's
+# short-lived token, never cached; the artifacts hold the report and the captures.
+name: macOS real art
+
+on:
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: Quality level both players start at (1 = Low Res Textures, 0 = full size)
+        default: "1"
+      parts:
+        description: Jobs to run (textures, text or both)
+        type: choice
+        options: [both, textures, text]
+        default: both
+
+permissions: {}
+
+concurrency:
+  group: macos-real-art-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  art:
+    name: Real art (${{ matrix.part }})
+    runs-on: macos-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts == 'both' && '["textures", "text"]' || format('["{0}"]', inputs.parts)) }}
+    env:
+      QUALITY: ${{ inputs.quality }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sdk
+        run: |
+          case "$QUALITY" in 0|1) ;; *) echo "::error::quality is 0 or 1"; exit 1 ;; esac
+          echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - name: Fetch the original player's bundle and the fixtures
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base 2minnow
+      - name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+          dotnet build-server shutdown > /dev/null || true
+      # The Japanese Language Pack, anonymously, for the mod gate (scripts/e2e-macos/run.py
+      # --download-mods unpacks it to out/ws; mac-original.py gates it again before installing).
+      - if: matrix.part == 'text'
+        name: Fetch the Japanese Language Pack
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q pyyaml==6.0.3 pillow==12.0.0
+          mkdir -p out/local-tools/steamcmd
+          curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar -xz -C out/local-tools/steamcmd
+          ONI_STEAMCMD_SNAP="" "$RUNNER_TEMP/venv/bin/python3" -I scripts/e2e-macos/run.py --download-mods mods/928606476-japanese-language-pack
+      - name: The Steam double in the bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          sudo mdutil -a -i off > /dev/null || true
+          echo "memory: $(sysctl -n hw.memsize) bytes; $(memory_pressure -Q 2>/dev/null | tail -1)"
+          {
+            echo "RUN_ARGS<<EOF"
+            echo "--app $RUNNER_TEMP/oni-mac/OxygenNotIncluded.app --steam $STEAM_DOUBLE --driver out/bin/E2eDriver/release"
+            echo "--player $RUNNER_TEMP/host/OniMoono --out $RUNNER_TEMP/art --quality $QUALITY --content"
+            echo "--save tests/e2e/fixtures/early-base.sav"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+      # textures: ours first (the player whose behavior is the question), then the original.
+      - if: ${{ !cancelled() && matrix.part == 'textures' }}
+        name: Ours, real textures at the quality level
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --late-save tests/e2e/fixtures/2minnow.sav --stage captures-ours
+      - if: ${{ !cancelled() && matrix.part == 'textures' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-textures-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'textures' }}
+        name: The original, real textures at the quality level
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --late-save tests/e2e/fixtures/2minnow.sav --stage captures-original
+      - if: ${{ !cancelled() && matrix.part == 'textures' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-textures-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      # text: a step per language, both players in it.
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Chinese
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language zh
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Japanese
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ja
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Korean
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ko
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Russian
+        timeout-minutes: 40
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ru
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: Our Metal captures against the original's
+        run: |
+          mkdir -p "$RUNNER_TEMP/compare/original" "$RUNNER_TEMP/compare/ours"
+          for f in "$RUNNER_TEMP/art/original/"*.png; do
+            [ -f "$RUNNER_TEMP/art/ours/$(basename "$f")" ] || continue
+            cp "$f" "$RUNNER_TEMP/compare/original/"
+            cp "$RUNNER_TEMP/art/ours/$(basename "$f")" "$RUNNER_TEMP/compare/ours/"
+          done
+          python3 -I scripts/device-scenes-compare.py "$RUNNER_TEMP/compare/original" "$RUNNER_TEMP/compare/ours" --level 40 --fraction 0.06 --rgb
