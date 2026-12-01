@@ -413,6 +413,22 @@ same build within the dogfood tolerances (the original Mac player can't run on t
 the reference is our own GL device on the same data, plus Linux original captures where the
 frames are platform-independent); unit tests and check.sh green on Linux and the Mac job green.
 
+### M12 — macOS: deeper verification on the runners (started 2026-12-01)
+
+Follows M11. Closes what the free macOS runners can still answer, each item a green macOS CI job
+or an evidence-backed "can't on the runner" in `docs/research/macos-metal.md`:
+1. Frame-time profile on Metal, stage by stage against our Linux Vulkan and OpenGL players.
+2. Real textures with Low Res Textures (or a higher mipmap limit), against Klei's Mac player.
+3. Cross-platform saves: Mac to Windows/Linux and back, in both players; Steam Cloud layout.
+4. Minimum macOS on macos-14; the bundle's and host's minimum set, with a message below it.
+5. Sound: FMOD with no output device, and with a virtual device if one installs.
+6. Chinese, Japanese, Korean and Russian text on Metal against the original's.
+7. The Workshop loader updating a Mac install; the crash window's Report to staging.
+8. A two-hour soak with save and load cycles and a leak verdict.
+9. Intel: an x86_64 build on macos-13.
+
+Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac releases.
+
 ### M11 — macOS verification on the runner (started 2026-12-01)
 
 **Done (2026-12-01).** All eight items are green or documented in `docs/research/macos-metal.md`
