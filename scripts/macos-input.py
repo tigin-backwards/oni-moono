@@ -986,10 +986,11 @@ def menu(args, original=False):
         else:
             rendered(run, 'menu-windowed-again')
 
-        # Resized by its edges: the right edge dragged 64 points left, then the bottom edge 60 up,
-        # each grabbed at the first of a few offsets from the frame that moves it (where macOS
-        # puts a window's resize margin is not documented; its rounded corner itself lets a click
-        # through to the desktop: measured). The focus is taken back after a miss.
+        # Resized by its edges: the right edge dragged 64 points left, then the top edge 60 down
+        # (the bottom one is behind the Dock at 1024x640), each grabbed at the first of a few
+        # offsets from the frame that moves it (where macOS puts a window's resize margin is not
+        # documented; its rounded corner itself lets a click through to the desktop: measured).
+        # The focus is taken back after a miss.
         def edge_drag(grab, delta, axis):
             for offset in (3, 1, -1, -3):
                 win = run.keys.window(run.player.process.pid)
@@ -1009,8 +1010,14 @@ def menu(args, original=False):
             return None
 
         right = edge_drag(lambda w, o: (w['x'] + w['w'] + o, w['y'] + w['h'] / 2), (-64, 0), 'w')
-        bottom = edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] + w['h'] + o), (0, -60), 'h')
-        print(f'  {run.stage}: the right edge moved from {right} points past the frame, the bottom from {bottom}')
+        top = edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] - o), (0, 60), 'h')
+        print(f'  {run.stage}: the right edge moved from {right} points past the frame, the top from {top}')
+        # The press that started each resize reached the game; its release went to AppKit's
+        # tracking loop (GlfwPlatform.ReleaseMissedButtons).
+        run.keys.frames(5)
+        held = run.state('UnityEngine.Input.GetMouseButton(0)')
+        released = [line.strip() for line in open(run.player.log, errors='replace') if 'released by the system' in line]
+        run.check('no mouse button left down by the resizes', held is False, f'Input.GetMouseButton(0) {held}; {len(released)} missed release(s) logged')
         run.keys.frames(30)
         front = run.keys.call('front')
         run.check('the player keeps the focus through the drags', front['pid'] == run.player.process.pid, f'frontmost {front["name"]!r}')
@@ -1024,7 +1031,7 @@ def menu(args, original=False):
         run.check('the game keeps the dragged size', (prefs['ResolutionWidth'], prefs['ResolutionHeight']) == (w2, h2), f'prefs {prefs}')
         # Back to its size the same way (smaller, the main menu's OPTIONS is below the window).
         edge_drag(lambda w, o: (w['x'] + w['w'] + o, w['y'] + w['h'] / 2), (64, 0), 'w')
-        edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] + w['h'] + o), (0, 60), 'h')
+        edge_drag(lambda w, o: (w['x'] + w['w'] / 2, w['y'] - o), (0, -60), 'h')
         run.keys.frames(30)
         w3, h3, *_ = window_state(run)
         print(f'  {run.stage}: dragged back: {run.aim()}')
