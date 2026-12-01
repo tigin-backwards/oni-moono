@@ -228,7 +228,7 @@ def folders_present():
 class Player:
     """One run of either player, on the runner's home, with E2eDriver's port."""
 
-    def __init__(self, args, kind, stage, logfile=True, extra_env=None, extra_args=()):
+    def __init__(self, args, kind, stage, logfile=True, extra_env=None, extra_args=(), rendered=False):
         self.kind, self.stage, self.out = kind, stage, args.out
         self.limit = args.timeout + 300
         out = os.path.join(args.out, kind)
@@ -237,7 +237,9 @@ class Player:
         size = ['-screen-width', str(WIDTH), '-screen-height', str(HEIGHT), '-screen-fullscreen', '0']
         env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
         if kind == 'original':
-            command = [bundle_executable(args.app), *size, *extra_args]
+            # Batch mode without graphics unless the run draws: the original drawn on the
+            # runner's Metal device loses the runner (research note §11).
+            command = [bundle_executable(args.app), *size, *(() if rendered else BATCH), *extra_args]
             if logfile:
                 command += ['-logFile', self.log]
         else:
@@ -292,7 +294,7 @@ class Player:
                 print('  ' + line, flush=True)
                 with open(os.path.join(self.out, 'heartbeat.txt'), 'a') as f:
                     f.write(time.strftime('%H:%M:%S ') + line + '\n')
-            time.sleep(2)
+            time.sleep(0.5)
 
     def memory(self):
         return {
@@ -315,7 +317,8 @@ class Player:
         return self.process.returncode
 
 
-MEMORY_FLOOR = 700e6
+BATCH = ('-batchmode', '-nographics')
+MEMORY_FLOOR = 1500e6
 DISK_FLOOR = 3e9
 LOG_CEILING = 300e6
 
@@ -345,9 +348,11 @@ def connect(player, timeout):
 
 
 def main_menu(driver):
-    """Past the intro video of a first start, to the main menu's buttons."""
-    if driver.find(path='**/VideoScreen/CloseButton'):
-        driver.click(driver.wait('**/VideoScreen/CloseButton', 'stable'))
+    """Past the intro video of a first start, to the main menu's buttons. The video ends through
+    VideoScreen.Stop, as its close button's click does: in batch mode the video never plays
+    (no video shaders without a graphics device) and its screen stays."""
+    if driver.find(path='**/VideoScreen'):
+        driver.request('setup.call', target='type:VideoScreen::Instance', method='Stop', args=[])
         driver.wait('**/VideoScreen', 'gone', 600)
     driver.wait('**/MainMenuButtons', 'stable', 6000)
 
@@ -665,9 +670,12 @@ def stage_captures(args, report):
             fixed_clock(driver, kind)
             main_menu(driver)
             driver.frames(MENU_FRAMES)
-            return {'size': capture(driver, 'menu', out)}
+            size = capture(driver, 'menu', out)
+            # SystemInfo with the Metal device in place (the systeminfo stage's original runs
+            # in batch mode, with Unity's null device).
+            return {'size': size, 'systeminfo': {e: value(driver, e) for e in systeminfo_expressions()}}
 
-        shots['menu'] = run_player(args, kind, 'menu', menu, extra_env=env)
+        shots['menu'] = run_player(args, kind, 'menu', menu, extra_env=env, rendered=True)
         for name, save in (('colony', args.save), ('late', args.late_save)):
             if not save:
                 continue
@@ -694,10 +702,17 @@ def stage_captures(args, report):
                 driver.frames(COLONY_FRAMES)
                 return {'size': capture(driver, name, out)}
 
-            shots[name] = run_player(args, kind, name, colony, extra_env=env)
+            shots[name] = run_player(args, kind, name, colony, extra_env=env, rendered=True)
         for name, got in shots.items():
             print(f'  {kind} {name}: {got.get("size") or got.get("failed")}')
     report['captures'] = result
+    a, b = (result[k]['menu'].get('systeminfo', {}) for k in ('original', 'ours'))
+    if a and b:
+        differs = {e: {'original': a.get(e), 'ours': b.get(e)} for e in a if a.get(e) != b.get(e)}
+        report['systeminfo_metal'] = {'differs': differs, 'equal': len(a) - len(differs)}
+        print(f'  systeminfo on Metal: {len(a) - len(differs)} of {len(a)} values equal', flush=True)
+        for e, d in differs.items():
+            print(f'    {e}: original {json.dumps(d["original"])[:160]}, ours {json.dumps(d["ours"])[:160]}', flush=True)
 
 
 def log_digest(path, limit=120):
@@ -724,7 +739,7 @@ def probe(args, report, mode):
     reset()
     for root in (NEW, LEGACY):
         profile(root, 'strings: {}\n' + WINDOW, args.driver)
-    extra = ['-batchmode', '-nographics'] if mode == 'batch' else ['-force-metal']
+    rendered = mode != 'batch'
 
     def body(driver, player):
         got = {'ping': driver.request('ping')}
@@ -738,7 +753,7 @@ def probe(args, report, mode):
             got['main_menu'] = str(e)
         return got
 
-    got = run_player(args, 'original', 'probe-' + mode, body, timeout=600, extra_args=extra)
+    got = run_player(args, 'original', 'probe-' + mode, body, timeout=600, rendered=rendered, extra_args=['-force-metal'] if rendered else [])
     got['log'] = log_digest(os.path.join(args.out, 'original', f'probe-{mode}.log'))
     report.setdefault('probe', {})[mode] = got
     print(f'  probe {mode}: {json.dumps({k: v for k, v in got.items() if k != "log"})[:600]}', flush=True)
