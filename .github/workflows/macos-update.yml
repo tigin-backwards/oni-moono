@@ -1,0 +1,264 @@
+# Updates and crash reports on macos-latest (docs/PLAN.md M12 item 7, docs/research/macos-metal.md
+# §14), run by hand:
+# - update: the Mac archive (scripts/release.sh, as macos-package.yml) laid out as two Workshop
+#   items of different versions (scripts/workshop-item.py). The older one installed by the loader
+#   mod's code (ItemInstall, LoaderTests.InstallsARealItem) and started; then the newer one, its
+#   files quarantined as a browser's download, installed over it and started. Then the path
+#   Steam takes: an install recorded with Steam's copy of the item as its source, that copy
+#   replaced by the newer version, and the entry point started: the player installs the newer
+#   version and switches to it. Each time the versioned folder, the state, the entry point and the
+#   quarantine left are checked, and which version played (the player's log).
+# - crash-report: a Mac crash (`--test-native-crash main`) with the crash window shown, its "Send
+#   without a GitHub account" and "Report on GitHub" pressed with real key presses (tools/MacInput),
+#   the upload and the anonymous report sent to onimaxxing's staging deployment
+#   (ONI_MOONO_CRASH_UPLOAD_URL), which files into the staging crash repository, never production
+#   (scripts/mac-crash-report.py).
+# The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded;
+# a run without the app's key (a fork's) skips the jobs.
+name: macOS update and crash report
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: macos-update-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  update:
+    name: The loader mod updating a Mac install
+    runs-on: macos-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the update is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Build the macOS archive
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          MOONO_RELEASE: none
+          MOONO_PLATFORMS: macos
+          ContinuousIntegrationBuild: "true"
+        run: scripts/release.sh "$(scripts/release-version.sh)"
+      # A made-up home whose Steam library holds the stripped Mac bundle, as macos-package.yml's.
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle and the early-base fixture, into a made-up Steam
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          lib="$RUNNER_TEMP/home/SteamLibrary"
+          python3 -I scripts/fetch-game-content.py game "$lib/steamapps/common/OxygenNotIncluded" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base
+          steam="$RUNNER_TEMP/home/Library/Application Support/Steam"
+          mkdir -p "$steam/steamapps" "$steam/userdata/22202/config"
+          printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' "$lib" > "$steam/steamapps/libraryfolders.vdf"
+          printf '"UserLocalConfigStore"\n{\n\t"friends"\n\t{\n\t\t"PersonaName"\t\t"Runner"\n\t}\n}\n' > "$steam/userdata/22202/config/localconfig.vdf"
+      - if: steps.key.outputs.have == 'true'
+        name: Build E2eDriver, the Steam double and the loader mod
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          managed="$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          dotnet build src/MoonoLoader -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # The same archive as two releases' assets, an older and a newer tag: the versioned install
+      # tells versions by their folders and moono.json, so the bytes may be the same.
+      - if: steps.key.outputs.have == 'true'
+        name: Two Workshop items, 2026.12.01.01 and 2026.12.01.02
+        run: |
+          built="oni-moono-$(scripts/release-version.sh)"
+          for v in 2026.12.01.01 2026.12.01.02; do
+            assets="$RUNNER_TEMP/assets-$v"
+            mkdir -p "$assets"
+            for f in out/release/oni-moono-*-osx-arm64.*; do
+              name=$(basename "$f"); cp "$f" "$assets/oni-moono-$v${name#"$built"}"
+            done
+            python3 -I scripts/workshop-item.py --assets "$assets" --tag "v$v" --loader out/bin/MoonoLoader/release/MoonoLoader.dll \
+              --platforms osx-arm64 "$RUNNER_TEMP/item-$v"
+            grep -o '"version": *"[^"]*"' "$RUNNER_TEMP/item-$v/moono.json"
+          done
+      - if: steps.key.outputs.have == 'true'
+        name: The loader installs the older version, then the newer one over it
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          ROOT: ${{ runner.temp }}/home/Library/Application Support/oni-moono/versioned
+        run: |
+          game="$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded"
+          quarantined() { xattr -r "$1" 2> /dev/null | grep -c com.apple.quarantine || true; }
+          played() { grep -rhoE 'install: game build [0-9]+: (playing|switching to) version [0-9.]+' "$1" | sort -u; }
+          ONI_MOONO_TEST_ITEM="$RUNNER_TEMP/item-2026.12.01.01" ONI_MOONO_TEST_ITEM_ROOT="$ROOT" \
+            dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem"
+          echo "after the older: $(ls "$ROOT/player" | tr '\n' ' '); current $(cat "$ROOT/state/current"); source $(cat "$ROOT/state/source")"
+          [ "$(cat "$ROOT/state/current")" = 2026.12.01.01 ] || { echo "::error::the older install isn't current"; exit 1; }
+          python3 -I scripts/headless-smoke.py --player "$ROOT/OniMoono" --launch-option --game "$game" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-old" --stage load
+          echo "played: $(played "$RUNNER_TEMP/smoke-old")"
+          played "$RUNNER_TEMP/smoke-old" | grep -q 'playing version 2026.12.01.01' || { echo "::error::the older version didn't play"; exit 1; }
+          entry_old=$(shasum -a 256 "$ROOT/OniMoono" | cut -d' ' -f1)
+          # The newer item's files with a browser download's quarantine, the worst a copy can carry.
+          new="$RUNNER_TEMP/item-2026.12.01.02"
+          find "$new" -type f -exec xattr -w com.apple.quarantine "$(printf '0083;%08x;Safari;%s' "$(date +%s)" "$(uuidgen)")" {} +
+          echo "the newer item: $(find "$new" -type f | wc -l | tr -d ' ') files, $(quarantined "$new") quarantined"
+          ONI_MOONO_TEST_ITEM="$new" ONI_MOONO_TEST_ITEM_ROOT="$ROOT" \
+            dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem"
+          echo "after the newer: $(ls "$ROOT/player" | tr '\n' ' '); current $(cat "$ROOT/state/current"); source $(cat "$ROOT/state/source")"
+          echo "entry point: $(file -b "$ROOT/OniMoono"), $( [ "$(shasum -a 256 "$ROOT/OniMoono" | cut -d' ' -f1)" = "$entry_old" ] && echo unchanged || echo replaced)"
+          echo "quarantined files in the install: $(quarantined "$ROOT")"
+          [ "$(cat "$ROOT/state/current")" = 2026.12.01.02 ] || { echo "::error::the newer version isn't current"; exit 1; }
+          [ -x "$ROOT/player/2026.12.01.02/OniMoono" ] || { echo "::error::no newer player"; exit 1; }
+          [ "$(quarantined "$ROOT")" = 0 ] || { echo "::error::the update left quarantined files"; exit 1; }
+          codesign --verify --strict "$ROOT/player/2026.12.01.02/OniMoono" && echo "the newer player's signature verifies"
+          python3 -I scripts/headless-smoke.py --player "$ROOT/OniMoono" --launch-option --game "$game" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-new" --stage load
+          echo "played: $(played "$RUNNER_TEMP/smoke-new")"
+          played "$RUNNER_TEMP/smoke-new" | grep -q 'playing version 2026.12.01.02' || { echo "::error::the newer version didn't play"; exit 1; }
+      # Steam updates its copy of the item in place; the next start updates from it.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Steam's copy of the item updated in place, the next start updates the install
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          ROOT: ${{ runner.temp }}/versioned-steam
+        run: |
+          game="$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded"
+          played() { grep -rhoE 'install: [^"]*version [0-9.]+[^"]*' "$1" | cut -c1-200 | sort -u; }
+          copy="$RUNNER_TEMP/steam-item"
+          cp -R "$RUNNER_TEMP/item-2026.12.01.01" "$copy"
+          ONI_MOONO_TEST_ITEM="$copy" ONI_MOONO_TEST_ITEM_ROOT="$ROOT" \
+            dotnet test tests/OniMoono.UnityEngine.Tests -c Release -v q -nologo --filter "FullyQualifiedName~LoaderTests.InstallsARealItem"
+          rm -rf "$copy"
+          cp -R "$RUNNER_TEMP/item-2026.12.01.02" "$copy"
+          xattr -dr com.apple.quarantine "$copy"
+          echo "before: $(ls "$ROOT/player" | tr '\n' ' '); current $(cat "$ROOT/state/current"); source $(cat "$ROOT/state/source")"
+          python3 -I scripts/headless-smoke.py --player "$ROOT/OniMoono" --launch-option --game "$game" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-steam" --stage load
+          echo "after: $(ls "$ROOT/player" | tr '\n' ' '); current $(cat "$ROOT/state/current")"
+          played "$RUNNER_TEMP/smoke-steam"
+          echo "quarantined files in the install: $(xattr -r "$ROOT" 2> /dev/null | grep -c com.apple.quarantine || true)"
+          [ "$(cat "$ROOT/state/current")" = 2026.12.01.02 ] || { echo "::error::the start didn't update to the newer version"; exit 1; }
+          played "$RUNNER_TEMP/smoke-steam" | grep -q 'playing version 2026.12.01.02' || { echo "::error::the newer version didn't play"; exit 1; }
+
+  crash-report:
+    name: A Mac crash reported to staging
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the crash report is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the Mac build's stripped bundle
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+      # As macos-native.yml: the debug player with our executable over its apphost.
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player, its native host and tools/MacInput
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet build src/OniMoono.Host -c Debug -v q -nologo -clp:ErrorsOnly
+          scripts/build-native-host-mac.sh out/native/mac/OniMoono
+          cp out/native/mac/OniMoono out/bin/OniMoono.Host/debug/OniMoono
+          swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      - if: steps.key.outputs.have == 'true'
+        name: The crash, Send and Report pressed, to staging
+        env:
+          DOTNET_ROOT: ${{ runner.temp }}/dotnet
+        run: |
+          python3 -I -u scripts/mac-crash-report.py --helper "$RUNNER_TEMP/macinput" --player out/bin/OniMoono.Host/debug/OniMoono \
+            --game "$RUNNER_TEMP/oni-mac" --out "$RUNNER_TEMP/crash"
+      # The window's captures (our own window over the runner's desktop, no game content).
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-report-mac
+          path: ${{ runner.temp }}/crash/window-*.png
+          if-no-files-found: ignore
+          retention-days: 14
