@@ -6,7 +6,7 @@ or E2eDriver's synthetic input, and what they did is read back through E2eDriver
 state.get, keys.log, screen.capture).
 
   macos-input.py --helper BIN probe --out DIR
-  macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] --out DIR
+  macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] [--original APP] --out DIR
 
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
@@ -18,7 +18,9 @@ state.get, keys.log, screen.capture).
   modes through the Graphics options, clicked: fullscreen and back, the window resized by
   dragging its corner, each with captures, the game's prefs and Unity's Screenmanager prefs;
   Cmd+Q quits. A second run starts from those prefs (fullscreen), goes windowed, and quits; a
-  third starts windowed from them.
+  third starts windowed from them. With --original APP (CI only: it uses the runner's own home,
+  as scripts/mac-original.py does), Klei's own Mac player goes through the same three runs
+  first, as measurements, and ours must give its key codes and characters key for key.
 - colony: SAVE resumed at 960x540: Space pauses, F1 opens the oxygen overlay, the wheel zooms,
   Ctrl+1 and Shift+1 keep and return to a camera place, H goes home, a building selected with a
   click and renamed by typing (an Option dead key included) and Return, a right click
@@ -51,6 +53,7 @@ def load(name, file):
 rs = load('render_smoke', 'render-smoke.py')
 hs = rs.hs
 dsc = load('device_scenes_compare', 'device-scenes-compare.py')
+mo = load('mac_original', 'mac-original.py')
 Failure = hs.StageFailure
 
 # Carbon's virtual key codes (kVK_*, HIToolbox Events.h): the key's place on an ANSI keyboard.
@@ -407,9 +410,9 @@ def textedit(keys, out, target):
 class Run:
     """One player run with the helper aimed at its window and E2eDriver reading it back."""
 
-    def __init__(self, args, stage, home, extra=(), window_args=True):
-        self.args, self.stage = args, stage
-        self.player = Player(args, stage, home, extra, window_args)
+    def __init__(self, args, stage, home, extra=(), window_args=True, original=False):
+        self.args, self.stage, self.original = args, stage, original
+        self.player = OriginalPlayer(args, stage, window_args) if original else Player(args, stage, home, extra, window_args)
         self.deadline = time.monotonic() + args.timeout
         self.keys = MacInput(args.helper, open(os.path.join(args.out, stage + '-events.txt'), 'w'))
         self.driver = None
@@ -492,6 +495,10 @@ class Run:
         failed = [n for n, ok in self.checks if not ok]
         ok = extra_ok and not failed and bool(self.checks)
         detail = f'{len(self.checks) - len(failed)} of {len(self.checks)} checks' + (f' (failed: {", ".join(failed)})' if failed else '')
+        if self.original:
+            # The original's runs are measurements: what ours is compared with, never a failure.
+            print(f'MEASURED {self.stage}: {detail} (exit code {code} after {self.player.seconds():.0f} s)')
+            return True
         return hs.verdict(
             self.stage,
             ok,
@@ -499,6 +506,21 @@ class Run:
             f'{detail} (exit code {code} after {self.player.seconds():.0f} s)',
             self.args.out,
         )
+
+
+class OriginalPlayer(rs.Player):
+    """Klei's own Mac player (scripts/mac-original.py: the bundle prepared, the runner's home), at
+    960x540 windowed when WINDOW_ARGS."""
+
+    def __init__(self, args, stage, window_args):
+        self.log = os.path.join(args.out, stage + '.log')
+        command = [mo.bundle_executable(args.original), '-logFile', self.log]
+        if window_args:
+            command += ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
+        env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
+        self.start = time.monotonic()
+        with open(os.path.join(args.out, stage + '.stdout.txt'), 'w') as out:
+            self.process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=env)
 
 
 class Player(rs.Player):
@@ -666,13 +688,19 @@ def keys_stage(run):
     """Each key of KEYS alone: the key code Input.GetKeyDown gives, the IMGUI KeyDown event's,
     and the character typed (letters, digits and punctuation type themselves; the keypad's
     digits are not checked as characters)."""
-    wrong = []
+    wrong, table = [], {}
+    reference = os.path.join(run.args.out, 'keys-original.json')
+    original = json.load(open(reference)) if os.path.exists(reference) and not run.original else None
     for key, codes, char in KEYS:
         key_log(run)
         run.keys.key(key)
         got = key_read(run)
+        table[key] = [got['down'], got['events'], got['chars']]
         names = codes.split('|')
-        if got['down'] not in names:
+        if original is not None:
+            if table[key] != original.get(key):
+                wrong.append(f'{key}: down {got["down"]!r}, events {got["events"]!r}, typed {got["chars"]!r}; the original {original.get(key)}')
+        elif got['down'] not in names:
             wrong.append(f'{key}: GetKeyDown {got["down"]!r}, wanted {codes}')
         elif got['events'].split(' ')[0] not in names:
             wrong.append(f'{key}: KeyDown event {got["events"]!r}, wanted {codes}')
@@ -680,8 +708,14 @@ def keys_stage(run):
             wrong.append(f'{key}: typed {got["chars"]!r}, wanted {char!r}')
     for line in wrong:
         print(f'    {line}')
+    if run.original:
+        with open(reference, 'w') as f:
+            json.dump(table, f, indent=1)
+        for key, (down, events, chars) in table.items():
+            print(f'    original {key}: down {down!r}, events {events!r}, typed {chars!r}')
     diagnose(run, 'keys')
-    run.check(f'{len(KEYS)} keys give their key codes and characters', not wrong, f'{len(wrong)} wrong')
+    against = "the original's" if original is not None else 'Unity\'s'
+    run.check(f'{len(KEYS)} keys give {against} key codes and characters', not wrong, f'{len(wrong)} differ')
     # Shift's characters, and the modifiers on an event.
     key_log(run)
     run.keys.type_text('A!@')
@@ -728,7 +762,7 @@ def graphics(run, fullscreen, in_game=False):
     if in_game:
         run.keys.key('escape')
         run.driver.wait('**/PauseScreen', 'stable')
-        run.click(text='OPTIONS', under='**/PauseScreen')
+        run.click(text='Options', under='**/PauseScreen/LayoutContent')
     else:
         run.click(text='OPTIONS', under='**/MainMenuButtons', wait=False)
     run.click('**/OptionsMenu/**/GraphicsButton')
@@ -837,8 +871,8 @@ def text_stage(run):
     run.driver.wait('**/MainMenuButtons', 'stable')
 
 
-def menu_run(args, home, stage, window_args, expect_fullscreen, steps):
-    run = Run(args, stage, home, window_args=window_args)
+def menu_run(args, home, stage, window_args, expect_fullscreen, steps, original=False):
+    run = Run(args, stage, home, window_args=window_args, original=original)
     ok = False
     try:
         run.connect()
@@ -866,9 +900,17 @@ def menu_run(args, home, stage, window_args, expect_fullscreen, steps):
     return run.finish(ok, quit_by_cmd_q=ok)
 
 
-def menu(args):
-    home = os.path.join(args.out, 'menu-home')
-    hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+def menu(args, original=False):
+    """Three runs of ours, or of the original (ORIGINAL: in the runner's own home, as
+    scripts/mac-original.py runs it), each from the last one's prefs."""
+    prefix = 'original' if original else 'menu'
+    home = None
+    if original:
+        mo.reset()
+        mo.profile(mo.NEW, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
+    else:
+        home = os.path.join(args.out, 'menu-home')
+        hs.prepare(home, 'strings: {}\n' + rs.WINDOW, driver=args.driver)
 
     def first(run):
         pointer(run)
@@ -908,7 +950,7 @@ def menu(args):
         graphics(run, True)
         check_mode(run, 'Graphics options', True)
 
-    ok = menu_run(args, home, 'menu', True, False, first)
+    ok = menu_run(args, home, prefix, True, False, first, original)
 
     def second(run):
         pointer(run)
@@ -918,13 +960,15 @@ def menu(args):
         pointer(run)
         rendered(run, 'menu-windowed')
 
-    ok &= menu_run(args, home, 'menu-prefs', False, True, second)
+    ok &= menu_run(args, home, prefix + '-prefs', False, True, second, original)
 
     def third(run):
         pointer(run)
         rendered(run, 'menu-windowed')
 
-    ok &= menu_run(args, home, 'menu-prefs-windowed', False, False, third)
+    ok &= menu_run(args, home, prefix + '-prefs-windowed', False, False, third, original)
+    if original:
+        mo.reset()
     return ok
 
 
@@ -1060,10 +1104,11 @@ def main():
     parser.add_argument('--driver')
     parser.add_argument('--save')
     parser.add_argument('--renderer', default='metal')
+    parser.add_argument('--original', help="the original's bundle (scripts/mac-original.py prepare'd): menu runs it first, and ours is compared with it")
     parser.add_argument('--timeout', type=int, default=1500, help='seconds per run')
     parser.add_argument('--build', default='764961')
     args = parser.parse_args()
-    for name in ('out', 'game', 'player', 'steam', 'save', 'driver', 'helper'):
+    for name in ('out', 'game', 'player', 'steam', 'save', 'driver', 'helper', 'original'):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
     os.makedirs(args.out, exist_ok=True)
@@ -1074,6 +1119,10 @@ def main():
         for name in ('player', 'game', 'steam', 'driver'):
             if not getattr(args, name):
                 sys.exit(f'macos-input: {args.stage} needs --{name}')
+        if args.stage == 'menu' and args.original:
+            if not os.environ.get('GITHUB_ACTIONS'):
+                sys.exit("macos-input: --original runs in the runner's own home (scripts/mac-original.py), on CI only")
+            menu(args, original=True)
         ok = menu(args) if args.stage == 'menu' else colony(args)
     sys.exit(0 if ok else 1)
 

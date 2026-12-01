@@ -6,7 +6,9 @@
 #   modes, and text typed into TextEdit and saved with Cmd+S.
 # - menu: the player on Metal at the main menu: the pointer, clicks, every key's code and
 #   character, the wheel, a text field with Cmd+A/C/V, fullscreen and back and a resize by the
-#   window's corner through real clicks, the prefs, two starts from them, Cmd+Q.
+#   window's corner through real clicks, the prefs, two starts from them, Cmd+Q. Klei's own Mac
+#   player (scripts/mac-original.py's bundle) runs the same first, and ours is compared with its
+#   key codes and characters; its window modes are printed beside ours.
 # - colony: the early-base fixture: the game's keys (Space, Keypad +, F1, H, Ctrl+1, Shift+1),
 #   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
 #   fullscreen and back from the pause menu.
@@ -25,6 +27,11 @@ on:
         default: true
 
 permissions: {}
+
+# A newer push's run takes over: the macOS runners are few.
+concurrency:
+  group: macos-input-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -108,13 +115,16 @@ jobs:
           owner: tigin-backwards
           repositories: oni-moono-refs
           permission-contents: read
+      # The menu job takes the bundle with Klei's own player (scripts/mac-original.py), which it
+      # runs first and compares ours with; the colony job the stripped bundle.
       - if: steps.key.outputs.have == 'true'
-        name: Fetch the Mac build's stripped bundle and the early-base fixture
+        name: Fetch the Mac build's bundle and the early-base fixture
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
+          KIND: ${{ matrix.stage == 'menu' && 'player' || 'game' }}
         run: |
           command -v zstd > /dev/null || brew install zstd
-          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py "$KIND" "$RUNNER_TEMP/oni-mac" --platform macos
           python3 -I scripts/fetch-game-content.py saves early-base
       - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
@@ -125,6 +135,16 @@ jobs:
           dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
             -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
           echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # A fresh profile has the game's data collection on until its privacy file is written: the
+      # original's runs must not reach Klei's servers (as macos-original.yml).
+      - if: steps.key.outputs.have == 'true' && matrix.stage == 'menu'
+        name: The Steam double in the original's bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          echo "ORIGINAL=--original=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" >> "$GITHUB_ENV"
       # Verdicts and normalized signatures only; the logs stay on the runner.
       - if: steps.key.outputs.have == 'true'
         name: Real input and window modes (${{ matrix.stage }})
@@ -132,11 +152,13 @@ jobs:
           STAGE: ${{ matrix.stage }}
         run: |
           python3 -I scripts/macos-input.py "$STAGE" --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
-            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/input"
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/input" ${ORIGINAL:+"$ORIGINAL"}
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: input-captures-${{ matrix.stage }}
-          path: ${{ runner.temp }}/input/*.png
+          path: |
+            ${{ runner.temp }}/input/*.png
+            ${{ runner.temp }}/input/keys-original.json
           if-no-files-found: ignore
           retention-days: 7
