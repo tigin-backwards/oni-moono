@@ -25,7 +25,7 @@ namespace OniMoono.Engine.Assets
         /// and Windows, U57) have it off. True until the settings are loaded.
         public static bool UsePhysicalKeys { get; private set; } = true;
         public static Fields PlayerSettings { get; private set; }
-        public static Fields QualitySettings { get; private set; }
+        public static Fields QualitySettings { get; internal set; }
         public static Fields GraphicsSettings { get; private set; }
         /// ShaderNameRegistry: ShaderLab name → shader object (Shader.Find).
         public static IReadOnlyDictionary<string, PPtr> ShaderNames { get; private set; } = new Dictionary<string, PPtr>();

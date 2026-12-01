@@ -250,5 +250,57 @@ namespace OniMoono.Tests
                 Assert.Equal(16, TextureQuality.Aniso(20));
             });
         }
+
+        /// Unity's player keeps the level SetQualityLevel set in PlayerPrefs (UnityGraphicsQuality)
+        /// and starts the next run at it, so textures load at its mipmap limit from the start
+        /// (oni-moono-crashes#5). The value is written at once, not only at quit.
+        [Fact]
+        public void TheLevelSetIsKeptForTheNextStart()
+        {
+            var dir = System.IO.Directory.CreateTempSubdirectory("oni-moono-quality-").FullName;
+            var savedPath = OniMoono.Engine.EngineConfig.PersistentDataPath;
+            var savedSettings = OniMoono.Engine.Assets.ProjectSettings.QualitySettings;
+            var project = new Fields();
+            project.Add("m_CurrentQuality", 0);
+            var low = Level(1, TextureQuality.AnisoDisable);
+            var standard = Level(0, TextureQuality.AnisoPerTexture);
+            project.Add("m_QualitySettings", new object[] { standard, low });
+            try
+            {
+                OniMoono.Engine.EngineConfig.PersistentDataPath = dir;
+                OniMoono.Engine.Assets.ProjectSettings.QualitySettings = project;
+                PlayerPrefs.Reload();
+                // Nothing kept: the project's level.
+                QualitySettings.RestoreSavedLevel();
+                Assert.Equal(0, TextureQuality.MipmapLimit);
+
+                QualitySettings.SetQualityLevel(1, true);
+                Assert.Equal(1, TextureQuality.MipmapLimit);
+                Assert.Contains("<pref name=\"UnityGraphicsQuality\" type=\"int\">1</pref>", System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "prefs")));
+
+                // The next start: the kept level's limit before anything loads.
+                TextureQuality.Apply(0, TextureQuality.AnisoPerTexture);
+                PlayerPrefs.Reload();
+                QualitySettings.RestoreSavedLevel();
+                Assert.Equal(1, QualitySettings.GetQualityLevel());
+                Assert.Equal(1, TextureQuality.MipmapLimit);
+                Assert.Equal(TextureQuality.AnisoDisable, TextureQuality.Anisotropic);
+
+                // A level the project does not have is ignored.
+                PlayerPrefs.SetInt(QualitySettings.SavedLevelKey, 7);
+                TextureQuality.Apply(0, TextureQuality.AnisoPerTexture);
+                QualitySettings.RestoreSavedLevel();
+                Assert.Equal(0, TextureQuality.MipmapLimit);
+            }
+            finally
+            {
+                QualitySettings.SetQualityLevel(0, true);
+                TextureQuality.Apply(0, TextureQuality.AnisoPerTexture);
+                OniMoono.Engine.Assets.ProjectSettings.QualitySettings = savedSettings;
+                OniMoono.Engine.EngineConfig.PersistentDataPath = savedPath;
+                PlayerPrefs.Reload();
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
     }
 }

@@ -192,6 +192,35 @@ namespace UnityEngine
             // expensive change applyExpensiveChanges is for and says nothing of textures; they
             // apply either way (the game always passes true).
             OniMoono.Engine.Rendering.TextureQuality.Apply((OniMoono.Assets.TypeTrees.Fields)levels[s_Current]);
+            // Unity's player keeps the level for its next start (RestoreSavedLevel). Written at
+            // once rather than with the other changes at Save or quit, so a run that ends in a
+            // crash still starts the next one at this level (oni-moono-crashes#5).
+            if (PlayerPrefs.GetInt(SavedLevelKey, -1) != s_Current)
+            {
+                PlayerPrefs.SetInt(SavedLevelKey, s_Current);
+                PlayerPrefs.SaveKey(SavedLevelKey);
+            }
+        }
+
+        /// The PlayerPrefs key Unity's player keeps the active quality level in (on Windows the
+        /// registry value UnityGraphicsQuality_h1669003810 beside the game's own).
+        internal const string SavedLevelKey = "UnityGraphicsQuality";
+
+        /// Player start-up, before anything is loaded: Unity's player starts at the level its
+        /// last run set (SetQualityLevel keeps it in PlayerPrefs) rather than the project's, so
+        /// textures load at that level's mipmap limit from the start. This game sets its level
+        /// from its own Low Res Textures option once its first scene runs; starting at the kept
+        /// level spares uploading every texture of that scene at full size first and again
+        /// reduced (a 4 GB card ran out of video memory doing both, oni-moono-crashes#5).
+        internal static void RestoreSavedLevel()
+        {
+            var levels = Levels.Array("m_QualitySettings");
+            int saved = PlayerPrefs.GetInt(SavedLevelKey, -1);
+            if ((uint)saved >= (uint)levels.Length) return;
+            s_Current = saved;
+            OniMoono.Engine.Rendering.TextureQuality.Configure((OniMoono.Assets.TypeTrees.Fields)levels[saved]);
+            if (saved != Levels.Int("m_CurrentQuality"))
+                OniMoono.Engine.EngineLog.Engine($"quality level {saved} ({names[saved]}) from the last run");
         }
 
         public static string[] names => Levels.Array("m_QualitySettings").Cast<OniMoono.Assets.TypeTrees.Fields>().Select(q => q.String("name")).ToArray();

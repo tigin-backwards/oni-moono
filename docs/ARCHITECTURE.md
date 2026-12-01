@@ -3215,6 +3215,12 @@ second and throw off the game's time-based UI animation.
     applies every sampler again.
   - At level 0 none of this runs: `SkippedLevels` returns 0 at its first test, and anisotropy
     passes through.
+  - *The level at start-up.* As Unity's player, `SetQualityLevel` keeps the level in PlayerPrefs
+    (`UnityGraphicsQuality`), and the player starts at the kept level before anything loads
+    (`QualitySettings.RestoreSavedLevel`). With Low Res Textures on, the first scene's textures
+    are then uploaded reduced from the start, not at full size and again reduced when the game
+    applies its option (a 4 GB card ran out of video memory doing both, oni-moono-crashes#5).
+    Ours writes the value at once rather than at quit, so a run that crashes keeps it too.
 
 What scripts make is put on the device ahead of its first draw (`GlAhead`):
 

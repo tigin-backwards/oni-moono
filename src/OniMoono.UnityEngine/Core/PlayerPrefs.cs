@@ -115,6 +115,26 @@ namespace UnityEngine
             }
         }
 
+        /// Writes one key's value to the store now (a registry store writes that value alone; a
+        /// file store writes the file, other unsaved values with it). The rest stays for Save.
+        internal static void SaveKey(string key)
+        {
+            lock (gate)
+            {
+                Entries();
+                if (!changed.Contains(key)) return;
+                try
+                {
+                    store.Save(entries, order, new HashSet<string>(StringComparer.Ordinal) { key }, new HashSet<string>(), false);
+                    changed.Remove(key);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    EngineLog.Engine($"PlayerPrefs: {key} not saved ({e.Message})");
+                }
+            }
+        }
+
         static void SaveLocked()
         {
             store.Save(entries, order, changed, deleted, cleared);
