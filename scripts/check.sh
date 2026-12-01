@@ -14,6 +14,7 @@ runq_self_submit --kind check --label "check.sh${*:+ $*}" -- "$root/scripts/chec
 # The Linux player's own executable (scripts/build-native-host-linux.sh, in Docker, its ELF file
 # checked), which the host's build then puts over the debug and release builds' apphost.
 native_failed=
+mkdir -p "$root/out"
 if command -v docker > /dev/null; then
     "$root/scripts/build-native-host-linux.sh" "$root/out/native/linux/OniMoono" > "$root/out/build-native-host-linux.log" 2>&1 || native_failed=1
     echo "build-native-host-linux: $(tail -1 "$root/out/build-native-host-linux.log")"
