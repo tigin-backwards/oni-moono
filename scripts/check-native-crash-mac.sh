@@ -27,7 +27,7 @@ else
         home="$mtmp/${name:-$c}"
         mkdir -p "$home/log"
         mstatus=0
-        ONI_CRASH_DUMPS="${dumps_env:-}" within 180 "$mplayer" --game "$game" --run-home "$home" --log "$home/log/Player.log" --headless --frames 300 \
+        within 240 "$mplayer" --game "$game" --run-home "$home" --log "$home/log/Player.log" --headless --frames 300 \
             --game-tweak none --splash none --test-native-crash "$c" "$@" > "$home.out" 2> "$home.err" < /dev/null || mstatus=$?
         mdir="$home/log"; log="$mdir/Player.log"
         dump=$(ls -t "$mdir"/crash-*.dmp 2> /dev/null | head -1) || true
@@ -36,13 +36,13 @@ else
         # What the run wrote, for a failure's reading: the record and standard error's end.
         if [ -n "${MAC_CRASH_VERBOSE:-}" ]; then
             echo "---- mac $c (exit $mstatus)"; grep -E '\[engine\] (native crash|hang|test native|native crashes)' "$log" 2> /dev/null | cut -c1-400 | sed 's/^/    /'
-            tail -5 "$home.err" | cut -c1-300 | sed 's/^/    err: /'
+            { grep -F '[crash-watch]' "$home.err"; tail -4 "$home.err"; } | cut -c1-300 | sed 's/^/    err: /'
         fi
     }
     mexit() { [ "$mstatus" -eq "$2" ] && pass "mac $1: exit $2" || fail "mac $1: exit $mstatus, not $2"; }
     mdumped() { # mdumped CASE: the dump line, a Mach-O core with its crash report beside it
         expect "mac $1: dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
-        local what; what=$([ -n "$dump" ] && mcore "$dump")
+        local what; what=$([ -n "$dump" ] && mcore "$dump") || true
         if [ "$what" = core ] && [ -n "$report" ]; then pass "mac $1: dump a Mach-O core with its crash report ($(du -k "$dump" | cut -f1) KB)"
         else fail "mac $1: dump ${dump:-none} (${what:-}), crash report ${report:-none}"; fi
     }
@@ -111,7 +111,7 @@ else
     # Force Quit ends it, and the record and window use the hang dump; `hang-recover` goes on
     # after 9 s, and the game logs the hang itself.
     mhang_dump() { # mhang_dump CASE: the hang dump is a Mach-O core
-        local what; what=$([ -n "$hdump" ] && mcore "$hdump")
+        local what; what=$([ -n "$hdump" ] && mcore "$hdump") || true
         [ "$what" = core ] && pass "mac $1: hang dump, a Mach-O core ($(du -k "$hdump" | cut -f1) KB)" || fail "mac $1: hang dump ${hdump:-none} (${what:-})"
     }
     mrun hang; mexit hang 137

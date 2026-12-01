@@ -96,6 +96,7 @@ jobs:
           ONI_GAME_DIR: ${{ runner.temp }}/oni-mac
           DOTNET_ROOT: ${{ runner.temp }}/dotnet
           MAC_CRASH_VERBOSE: "1"
+          ONI_MOONO_CRASH_DEBUG: "1"
           MAC_CRASH_KEEP: ${{ runner.temp }}/renders
         run: scripts/check-native-crash.sh mac
       # The crash window's renders (drawn from sample facts, no game content), for a look.

@@ -126,6 +126,21 @@ typedef struct
 
 static shared_t *shared;
 
+/* ONI_MOONO_CRASH_DEBUG=1 (the CI's checks): the watcher's and the handler's steps on standard
+ * error, "[crash-watch] ...". */
+static int debugging;
+
+static void debug_text(const char *text)
+{
+    if (!debugging) return;
+    char line[600];
+    size_t n = 0;
+    for (const char *p = "[crash-watch] "; *p && n < sizeof line - 2; p++) line[n++] = *p;
+    for (const char *p = text; *p && n < sizeof line - 2; p++) line[n++] = *p;
+    line[n++] = '\n';
+    if (write(2, line, n) < 0) { }
+}
+
 static uint64_t monotonic_ms(void)
 {
     struct timespec t;
@@ -499,7 +514,9 @@ static void handler(int sig, siginfo_t *info, void *context)
         }
         __sync_synchronize();
         shared->seen = SEEN_SIGNAL;
+        debug_text("handler: noted, asking for the dump");
         ask_dump(sig);
+        debug_text("handler: the dump's answer came (or the wait ended)");
     }
     struct sigaction dfl;
     memset(&dfl, 0, sizeof dfl);
@@ -528,6 +545,7 @@ static int pipe_cloexec(int fds[2])
  * ONI_MOONO_CRASH_PAGE=PAGE:ASK:ANSWER. */
 static void start_game(const char *page)
 {
+    debugging = getenv("ONI_MOONO_CRASH_DEBUG") != NULL;
     int fd = -1, ask = -1, answer = -1;
     if (sscanf(page, "%d:%d:%d", &fd, &ask, &answer) != 3) return;
     unsetenv("ONI_MOONO_CRASH_PAGE");
@@ -572,6 +590,7 @@ void crash_start(const char *exe, int argc, char **argv)
     }
     unsetenv("ONI_MOONO_STDERR");
     if (env_is("ONI_MOONO_CRASH_WATCH", "off")) return;
+    debugging = getenv("ONI_MOONO_CRASH_DEBUG") != NULL;
 
     /* The shared page: an unlinked file, its descriptor inherited by the game. */
     const char *tmp = getenv("TMPDIR");
@@ -1047,12 +1066,37 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     posix_spawn_file_actions_addopen(&actions, 2, log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     uint64_t start = monotonic_ms();
     pid_t child;
+    if (debugging)
+    {
+        char text[600];
+        snprintf(text, sizeof text, "createdump %s %s %s %s%s%s", pid, path, args[4], args[5] ? args[5] : "", thread ? " thread " : "", thread ? tid : "");
+        debug_text(text);
+    }
     int rc = posix_spawn(&child, shared->createdump, &actions, NULL, args, environ);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) { snprintf(why, why_most, "createdump did not start (%s)", strerror(rc)); unlink(log); return 0; }
-    int status = 0;
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR) { }
+    /* Ended after 2 min (10 with the heap): the game waits for it, and a createdump stuck on
+     * the system's permission to read it would keep the game from ending. */
+    int status = 0, ended = 0;
+    uint64_t most = kind == 2 ? 600000 : 120000;
+    for (;;)
+    {
+        pid_t got = waitpid(child, &status, WNOHANG);
+        if (got == child || (got < 0 && errno != EINTR)) break;
+        if (!ended && monotonic_ms() - start > most) { kill(child, SIGKILL); ended = 1; }
+        usleep(20000);
+    }
     *took_ms = (double)(monotonic_ms() - start);
+    if (ended) { snprintf(why, why_most, "createdump did not finish in %u s", (unsigned)(most / 1000)); unlink(log); unlink(path); return 0; }
+    if (debugging)
+    {
+        char text[600];
+        snprintf(text, sizeof text, "createdump ended (status 0x%x) after %.0f ms; its output:", status, *took_ms);
+        debug_text(text);
+        FILE *f = fopen(log, "r");
+        for (char line[400]; f && fgets(line, sizeof line, f);) { line[strcspn(line, "\r\n")] = 0; debug_text(line); }
+        if (f) fclose(f);
+    }
     struct stat s;
     uint64_t size = kind && stat(path, &s) == 0 && S_ISREG(s.st_mode) ? (uint64_t)s.st_size : 0;
     if ((kind && !size) || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
@@ -1096,6 +1140,7 @@ static void *serve_dumps(void *pipes_p)
     char v;
     while (read(pipes->ask, &v, 1) == 1)
     {
+        debug_text("a dump asked for");
         pthread_mutex_lock(&dump_lock);
         char path[PATH_MOST + 64];
         if (!have_log_folder()) { shared->dump_state = 3; pthread_mutex_unlock(&dump_lock); continue; }
@@ -1456,6 +1501,7 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     int status = 0;
     while (waitpid(game, &status, 0) < 0 && errno == EINTR) { }
     uint64_t end = monotonic_ms();
+    if (debugging) { char text[96]; snprintf(text, sizeof text, "the game ended: status 0x%x", status); debug_text(text); }
     game_over = 1;
     if (hang_watching) pthread_join(hangs_thread, NULL);
     (void)serving;
