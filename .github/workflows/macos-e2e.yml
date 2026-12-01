@@ -1,7 +1,8 @@
-# Game tests with our player on macOS (docs/PLAN.md M11, docs/research/macos-metal.md "e2e on the
-# runner"), on macos-latest (an arm64 VM with a paravirtual Metal device, 3 CPUs, 7.5 GB):
+# Game tests with our player on macOS (docs/PLAN.md M11, docs/research/macos-metal.md §12), on
+# macos-latest (an arm64 VM with a paravirtual Metal device, 3 CPUs, 7.5 GB):
 # - e2e: tests/e2e/release.txt, the release QA list, and macos/metal-gate, with our player alone
-#   on Metal (scripts/e2e-macos/run.py), split across runners; Workshop mods fetched by SteamCMD
+#   on Metal (scripts/e2e-macos/run.py) with real input, the display at a mode that holds the
+#   1280x720 window, split across runners; Workshop mods fetched by SteamCMD
 #   and played only once the mod gate (scripts/mod-gate.py) passes them; every spec passes or is
 #   one of run.py's MAC_SKIPS, each with its reason.
 # - soak: the cycle-2,000 Spaced Out colony with 50 Duplicants played for 20 minutes at speed 3

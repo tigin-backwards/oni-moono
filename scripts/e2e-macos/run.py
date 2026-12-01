@@ -21,7 +21,7 @@ need an X server (keyboard layouts, X keycodes, grabs of the display) fail with 
 input".
 
 MAC_SKIPS below are the release list's specs that cannot run here, each with its reason; they
-are reported as skipped (docs/research/macos-metal.md, "e2e on the runner", has the evidence).
+are reported as skipped (docs/research/macos-metal.md, §12, has the evidence).
 --shard K/N runs every Nth spec of the list from the Kth, so N runners share it.
 """
 
@@ -45,9 +45,9 @@ STEAM_USER = '76561197960265729'
 MAC_SKIPS = {
     'vk-gate': 'the Vulkan gate: no Vulkan device on macOS (Metal draws; the Metal gate is macos/metal-gate)',
     'keyboard-layout-text': 'switches the X server\'s keyboard layout to AZERTY and presses keys by their X keycodes: an X server\'s keymap (real input here types with the US layout)',
-    'path-probe-repair': 'memory: decrew\'s player needs about 15 GB (memory_gb 15); on the 7.5 GB runner it loaded in 716 s and an OniMcp request timed out at 120 s after under 30 game seconds of its 180 (run 46572814997)',
+    'path-probe-repair': 'memory: the late-game base-game colony\'s player needs about 15 GB (memory_gb 15); on the 7.5 GB runner it loaded in 716 s and an OniMcp request timed out at 120 s after under 30 game seconds of its 180 (run 46572814997)',
     'screen-dpi': 'the DPI is the lane\'s Xvfb option (display_dpi 144); the runner\'s display has its own',
-    'fullscreen-window-resolution': 'picks 960x720 from the resolution dropdown, a mode of the lane\'s 1280x720 Xvfb; the dropdown lists the display\'s modes, and the runner\'s 1024x768 display has no 960x720',
+    'fullscreen-window-resolution': 'picks 960x720 from the resolution dropdown, a mode of the lane\'s 1280x720 Xvfb; the dropdown lists the display\'s modes, and the runner\'s display has none at 960x720 (640x480 to 1920x1080)',
     'issue-108-fullscreen-over-panel': 'a model X11 window manager\'s panel (window_manager): X11 only',
     'issue-52-fast-track-no-tiering': 'Fast Track\'s GitHub build runs on U59 only (scripts/mod-gate.py NOT_ON_THIS_UPDATE), as on Linux',
 }
@@ -561,6 +561,13 @@ class MacPlayer(e2e.Player):
         deadline = time.time() + 30
         while (e2e.port_open(self.lane.mcp_port) or e2e.port_open(self.lane.driver_port)) and time.time() < deadline:
             time.sleep(1)
+
+    def signatures(self):
+        """The log's signatures, but OniMcp's own line for a reply whose request the runner had
+        given up on (`Broken pipe`): e2e.py's colony status reads time out at 120 s while a
+        late-game colony loads (several minutes here, with the heap partly compressed), and are
+        asked again. Test infrastructure, not the game's."""
+        return {s for s in super().signatures() if not (s.startswith('[OniMcp] Failed to send MCP response:') and 'Broken pipe' in s)}
 
 
 def hang_dump(self, pid, folder):
