@@ -26,6 +26,8 @@ namespace OniMoono.Tests
         public void An_unreadable_plugin_gives_the_loaders_error()
         {
             if (OperatingSystem.IsWindows()) return;
+            // The message is the loader's own (dlerror): glibc's wording, which macOS's differs from.
+            if (!OperatingSystem.IsLinux()) Assert.Skip("glibc's dlerror wording, on Linux only");
             var path = Path.Combine(root, "libSimDLL.so");
             File.WriteAllBytes(path, new byte[64]);
             File.SetUnixFileMode(path, UnixFileMode.None);

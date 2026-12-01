@@ -44,10 +44,11 @@ namespace OniMoono.Desktop.Gl
         }
     }
 
-    /// Textures loaded from asset files go to the GPU in the background, in load order: worker
-    /// threads read their texels, and the device thread (OpenGL's GL thread, or the Vulkan or
-    /// Direct3D 11 device's thread: IBackgroundUploader) uploads them one at a time whenever it
-    /// has no frame to execute (so a frame waits at most for one texture's upload). A draw that
+    /// Textures loaded from asset files go to the GPU in the background: worker threads read
+    /// their texels, taking them in load order, and the device thread (OpenGL's GL thread, or the
+    /// Vulkan or Direct3D 11 device's thread: IBackgroundUploader) uploads them as their reads
+    /// finish, one at a time whenever it has no frame to execute (so a frame waits at most for
+    /// one texture's upload). A draw that
     /// samples one not yet uploaded takes it, and the upload is recorded into its frame ahead of
     /// the draw (GlTextures.Prepare), as every upload was before; a texture released first is
     /// dropped (the device's ReleaseResource). So the first scene shows without waiting for its

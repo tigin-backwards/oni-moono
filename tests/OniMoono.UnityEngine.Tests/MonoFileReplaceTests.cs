@@ -100,6 +100,8 @@ namespace OniMoono.Tests
         [Fact]
         public void WithAFolderAsTheBackup()
         {
+            // rename(2) over a folder: EISDIR on Linux (IOException), EPERM-class on macOS.
+            if (!OperatingSystem.IsLinux()) Assert.Skip("Linux's rename(2) error for a folder, on Linux only");
             W("tmp", "new"); W("final", "old"); Directory.CreateDirectory(P("final.bak"));
             Assert.Equal("IOException | final=old final.bak/ tmp=new", Run(() => Replace("final.bak")));
         }

@@ -38,6 +38,13 @@ namespace OniMoono.Tests
             }
         }
 
+        /// Skips a test whose fixture needs names that differ only in case (B.txt and b.txt): not
+        /// on a file system that folds case (macOS's APFS by default).
+        void RequireCaseSensitive()
+        {
+            if (Directory.GetFiles(root).Length != Files.Length) Assert.Skip("needs a case-sensitive file system: the fixture's names differ in case only");
+        }
+
         public void Dispose()
         {
             try { Directory.Delete(root, true); } catch (IOException) { }
@@ -81,6 +88,7 @@ namespace OniMoono.Tests
         [Fact]
         public void OneFolderIsSortedByName()
         {
+            RequireCaseSensitive();
             Assert.Equal(RootFiles, R(MonoDirectoryOrder.Sorted(Directory.GetFiles(root))));
             Assert.Equal(RootFolders, R(MonoDirectoryOrder.Sorted(Directory.GetDirectories(root))));
             Assert.Equal(RootFolders, R(MonoDirectoryOrder.SortedLazily(Directory.EnumerateDirectories(root))));
@@ -92,6 +100,7 @@ namespace OniMoono.Tests
         [Fact]
         public void AnEnumerationReadsTheFolderOnItsFirstStep()
         {
+            RequireCaseSensitive();
             var listing = MonoDirectoryOrder.SortedLazily(Directory.EnumerateFiles(Path.Combine(root, "da")));
             File.WriteAllText(Path.Combine(root, "da", "added.txt"), "");
             Assert.Equal("R/da/X.txt|R/da/added.txt|R/da/x.txt|R/da/y.txt", R(listing));
@@ -103,6 +112,7 @@ namespace OniMoono.Tests
         [Fact]
         public void ARecursiveListingWalksBreadthFirstInSortedOrder()
         {
+            RequireCaseSensitive();
             Assert.Equal(AllFiles(), R(Recursive(root, "*")));
             Assert.Equal(string.Join("|", SortedFolders.SelectMany(f => new[] { $"R/{f}/S1/deep.txt", $"R/{f}/s1/deep.txt", $"R/{f}/s2/deep.txt" })),
                 R(Recursive(root, "deep.txt")));
@@ -111,6 +121,7 @@ namespace OniMoono.Tests
         [Fact]
         public void ARecursiveListingHasNetsEntriesAndPaths()
         {
+            RequireCaseSensitive();
             var relative = Path.GetRelativePath(Environment.CurrentDirectory, root);
             foreach (var (path, pattern) in new[] { (root, "*"), (root + "/", "*"), (root + "//", "*.txt"), (relative, "*"), (root, "da/*"), (root, "da/s?"), (root, "*.*") })
             {
@@ -124,6 +135,7 @@ namespace OniMoono.Tests
         [Fact]
         public void ARecursiveListingOfInfosAndOptions()
         {
+            RequireCaseSensitive();
             var info = new DirectoryInfo(root);
             var options = new EnumerationOptions { RecurseSubdirectories = true };
             var infos = MonoDirectoryOrder.Breadth(info.EnumerateFileSystemInfos("*", options), "*",

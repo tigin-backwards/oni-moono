@@ -72,7 +72,7 @@ namespace OniMoono.Tests
         public void PerspectiveIsTheOriginals(string input, string expected)
         {
             var v = Bits(input);
-            Assert.Equal(expected, Hex(Matrix4x4.Perspective(v[0], v[1], v[2], v[3])));
+            Assert.Equal(MathTests.CpuNaNs(expected), MathTests.CpuNaNs(Hex(Matrix4x4.Perspective(v[0], v[1], v[2], v[3]))));
         }
 
         /// Ortho(left, right, bottom, top, near, far): Mesa's _math_float_ortho.
@@ -101,7 +101,7 @@ namespace OniMoono.Tests
         public void OrthoIsMesas(string input, string expected)
         {
             var v = Bits(input);
-            Assert.Equal(expected, Hex(Matrix4x4.Ortho(v[0], v[1], v[2], v[3], v[4], v[5])));
+            Assert.Equal(MathTests.CpuNaNs(expected), MathTests.CpuNaNs(Hex(Matrix4x4.Ortho(v[0], v[1], v[2], v[3], v[4], v[5]))));
         }
 
         /// Frustum(left, right, bottom, top, near, far): Mesa's _math_matrix_frustum.
@@ -130,7 +130,7 @@ namespace OniMoono.Tests
         public void FrustumIsMesas(string input, string expected)
         {
             var v = Bits(input);
-            Assert.Equal(expected, Hex(Matrix4x4.Frustum(v[0], v[1], v[2], v[3], v[4], v[5])));
+            Assert.Equal(MathTests.CpuNaNs(expected), MathTests.CpuNaNs(Hex(Matrix4x4.Frustum(v[0], v[1], v[2], v[3], v[4], v[5]))));
         }
 
         /// LookAt(from, to, up): gluLookAt's basis arithmetic, Unity's operand order and layout,
@@ -214,7 +214,7 @@ namespace OniMoono.Tests
         {
             var v = Bits(input);
             var m = Matrix4x4.LookAt(new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), new Vector3(v[6], v[7], v[8]));
-            Assert.Equal(expected, Hex(m));
+            Assert.Equal(MathTests.CpuNaNs(expected), MathTests.CpuNaNs(Hex(m)));
         }
 
         /// AngleAxis(angle, axis): sinf and cosf of (angle / 360) · π, the identity unless the
@@ -255,7 +255,7 @@ namespace OniMoono.Tests
         {
             var v = Bits(input);
             var q = Quaternion.AngleAxis(v[0], new Vector3(v[1], v[2], v[3]));
-            Assert.Equal(expected, Hex(q.x, q.y, q.z, q.w));
+            Assert.Equal(MathTests.CpuNaNs(expected), MathTests.CpuNaNs(Hex(q.x, q.y, q.z, q.w)));
         }
     }
 }

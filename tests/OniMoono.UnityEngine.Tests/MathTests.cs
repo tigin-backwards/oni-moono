@@ -309,7 +309,19 @@ namespace OniMoono.Tests
         }
 
         static void SameBits(string expected, params float[] actual)
-            => Assert.Equal(expected, string.Join(",", System.Array.ConvertAll(actual, f => System.BitConverter.SingleToInt32Bits(f).ToString("x8"))));
+            => Assert.Equal(CpuNaNs(expected), CpuNaNs(string.Join(",", System.Array.ConvertAll(actual, f => System.BitConverter.SingleToInt32Bits(f).ToString("x8")))));
+
+        /// Float bits in hex as compared on this CPU. The expected values are the original
+        /// player's on x86, whose arithmetic makes the negative default NaN (ffc00000); an arm64
+        /// CPU makes the positive one (7fc00000), as the original's arm64 Mac player does, and
+        /// propagates payloads by its own rules. On arm64 every NaN reads as "nan"; elsewhere
+        /// the bits are compared as they are.
+        internal static string CpuNaNs(string hex)
+        {
+            if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.Arm64) return hex;
+            return System.Text.RegularExpressions.Regex.Replace(hex, "[0-9a-fA-F]{8}", m =>
+                float.IsNaN(System.BitConverter.Int32BitsToSingle(System.Convert.ToInt32(m.Value, 16))) ? "nan" : m.Value);
+        }
 
         /// Cases from the original player (tools/UnityProbe MatrixMath.cs, PROBE_SCENARIO=matmul,
         /// float bits in hex, matrices row by row): Unity's Matrix4x4 sums each element's products

@@ -63,6 +63,10 @@ namespace OniMoono.Tests
         {
             GlBackgroundUploads.Start(worker, device);
             var first = Queued(16, 8);
+            // Reads start in load order and uploads follow them as they finish: the second is
+            // queued once the first is read, or a reader may finish it first (as on a 3-CPU
+            // macOS runner, where the small second texture went up first).
+            Assert.True(first.Background.Read.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
             var second = Queued(4, 4);
             RunUntil(2);
             Assert.Same(first, device.Uploads[0].Texture);
