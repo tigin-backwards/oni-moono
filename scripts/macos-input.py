@@ -429,9 +429,9 @@ class Run:
     def check(self, name, ok, detail=''):
         self.checks.append((name, bool(ok)))
         print(f'  {"ok  " if ok else "FAIL"} {self.stage}: {name}{": " + detail if detail else ""}')
-        if not ok and not self.diagnosed and self.driver:
+        if not ok and self.driver and (not self.diagnosed or name == 'the run'):
+            diagnose(self, 'the-run' if self.diagnosed else 'first-failure')
             self.diagnosed = True
-            diagnose(self, 'first-failure')
         return ok
 
     def screen(self):
@@ -456,7 +456,9 @@ class Run:
 
     def click(self, path=None, text=None, under=None, button=0, wait=True):
         element = self.driver.wait(path, 'stable') if path and wait else None
-        element = element if element and element.get('onscreen') else self.find(path, text, under)
+        if element and not element.get('onscreen'):
+            raise Failure(f'{element["path"]} is not on screen: {element.get("rect")}')
+        element = element or self.find(path, text, under)
         hit = element.get('hit') or {}
         if hit.get('relation') in ('other', 'ancestor'):
             raise Failure(f'{element["path"]} is covered by {hit.get("path")}')
@@ -1015,15 +1017,15 @@ def colony(args):
         if not after:
             run.keys.key('space')
             run.keys.frames(5)
-        # Speed: the keypad's plus.
+        # Speed: the keypad's minus and plus (the load's speed is the fastest, 2).
         speed = run.state('SpeedControlScreen.Instance.GetSpeed()')
+        run.keys.key('kpminus')
+        run.keys.frames(5)
+        slower = run.state('SpeedControlScreen.Instance.GetSpeed()')
         run.keys.key('kpplus')
         run.keys.frames(5)
-        run.check(
-            'Keypad + speeds up',
-            run.state('SpeedControlScreen.Instance.GetSpeed()') != speed,
-            f'speed {speed} -> {run.state("SpeedControlScreen.Instance.GetSpeed()")}',
-        )
+        again = run.state('SpeedControlScreen.Instance.GetSpeed()')
+        run.check('Keypad - and + change the speed', slower < speed and again == speed, f'speed {speed} -> {slower} -> {again}')
         # F1: the oxygen overlay, and F1 again back.
         run.keys.key('f1')
         run.keys.frames(10)
@@ -1065,7 +1067,7 @@ def colony(args):
         run.keys.click(cell['x'], cell['y'])
         run.keys.frames(10)
         chosen = selected(run)
-        run.check('a click selects the Ration Box', chosen and 'RationBox' in str(chosen), f'selected {chosen}')
+        run.check('a click selects the Ration Box', chosen and 'Ration Box' in str(chosen), f'selected {chosen}')
         run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
         run.driver.wait('**/DetailsScreen/TitleBar/**/*Input*', 'stable')
         run.keys.key('cmd+a')
