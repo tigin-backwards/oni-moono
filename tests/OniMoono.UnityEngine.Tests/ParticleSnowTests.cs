@@ -118,7 +118,9 @@ namespace OniMoono.Tests
             Assert.True(first.Max() - first.Min() > 0.1f);
             ps.Simulate(1f, true, false, false);
             var second = ps.Data.Particles.ToArray().Select(p => p.Position.y).ToArray();
-            for (int i = 0; i < first.Length; i++) Assert.Equal(2f * first[i], second[i], 4);
+            // Within a tolerance, not rounded to 4 decimals: the seed is the clock's, and two
+            // values a float's error apart can round to different fourth decimals.
+            for (int i = 0; i < first.Length; i++) Assert.True(Math.Abs(2f * first[i] - second[i]) < 1e-4f, $"particle {i}: {2f * first[i]:R} and {second[i]:R}");
             Object.DestroyImmediate(ps.gameObject);
         }
 

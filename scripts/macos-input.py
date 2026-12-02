@@ -1659,6 +1659,44 @@ def over_game(run):
     return got
 
 
+# Japanese Romaji's conversion learns: what Space converts "nihongo" to depends on what was
+# committed before (日本語版 after earlier runs on a runner). Each player starts from Kotoeri
+# without its learned words, live conversion or predictions.
+KOTOERI = 'com.apple.inputmethod.Kotoeri'
+KOTOERI_OFF = ('JIMPrefLiveConversionKey', 'JIMPrefPredictiveCandidateKey')
+
+
+def reset_japanese(out, label):
+    """Kotoeri's learning removed and its live conversion and predictions off, its processes
+    restarted; what was found goes to OUT/kotoeri-LABEL.txt."""
+    home = os.path.expanduser('~/Library')
+    lines = []
+    for key in KOTOERI_OFF:
+        subprocess.run(['defaults', 'write', KOTOERI, key, '-bool', 'false'], capture_output=True)
+    lines.append(subprocess.run(['defaults', 'read', KOTOERI], capture_output=True, text=True).stdout)
+    for root, dirs, files in os.walk(home):
+        if root.count(os.sep) - home.count(os.sep) > 6:
+            dirs[:] = []
+            continue
+        for name in dirs + files:
+            path = os.path.join(root, name)
+            low = path.lower()
+            if ('japaneseim' in low or 'kotoeri' in low) and any(w in low for w in ('learn', 'userdict', 'history', 'conversion')):
+                lines.append(f'removed {path}')
+                shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.remove(path)
+    procs = subprocess.run(['ps', '-axo', 'pid=,comm='], capture_output=True, text=True).stdout.splitlines()
+    for line in procs:
+        pid, _, comm = line.strip().partition(' ')
+        if 'JapaneseIM' in comm or 'Kotoeri' in comm:
+            lines.append(f'killed {pid} {comm.strip()}')
+            subprocess.run(['kill', '-9', pid], capture_output=True)
+    with open(os.path.join(out, f'kotoeri-{label}.txt'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    print(
+        f'  Kotoeri reset before {label}: {sum(l.startswith("removed") for l in lines)} learned files removed, {sum(l.startswith("killed") for l in lines)} processes restarted'
+    )
+
+
 def field_state(run, field):
     """The field's text, what its label shows and Input.compositionString; the texts None once
     the field has closed (Return ends the rename)."""
@@ -1912,6 +1950,8 @@ def parity(args, stage):
     results = {}
     players = args.players.split(',') if args.players else (['ours-glfw'] if stage == 'ime' else []) + ['ours'] + (['original'] if args.original else [])
     for player in players:
+        if stage == 'ime' and (os.environ.get('GITHUB_ACTIONS') or args.scratch_mac):
+            reset_japanese(args.out, player)
         if player == 'ours-glfw':
             # Ours with GLFW's own text input (MacContentView's key hooks off), for the record.
             os.environ['ONI_MAC_GLFW_TEXT_INPUT'] = '1'

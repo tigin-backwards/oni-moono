@@ -348,6 +348,7 @@ jobs:
             ${{ runner.temp }}/parity/scroll.txt
             ${{ runner.temp }}/parity/ime.txt
             ${{ runner.temp }}/parity/ime-sources.txt
+            ${{ runner.temp }}/parity/kotoeri-*.txt
           if-no-files-found: ignore
           overwrite: true
           retention-days: 7
