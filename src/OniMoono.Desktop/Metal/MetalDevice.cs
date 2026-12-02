@@ -315,7 +315,7 @@ namespace OniMoono.Desktop.Metal
             if (!passMaterial) return null;
             var material = (MaterialNative)passMaterial.NativeOrThrow;
             if (!material.Shader) return null;
-            var shader = (ShaderNative)material.Shader.NativeOrThrow;
+            var shader = ((ShaderNative)material.Shader.NativeOrThrow).DrawnBy(this);
             var sub = shader.ActiveSubShader;
             if (sub == null || passIndex >= sub.Passes.Length) return null;
             var pass = sub.Passes[passIndex];

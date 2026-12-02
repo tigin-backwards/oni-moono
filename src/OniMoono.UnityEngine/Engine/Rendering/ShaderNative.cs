@@ -251,6 +251,45 @@ namespace OniMoono.Engine.Rendering
             }
         }
 
+        // DrawnBy's answer (standInState: 0 not asked, 1 asked).
+        ShaderNative standIn;
+        volatile int standInState;
+
+        /// The shader a device draws in this one's place (main thread): this one when the device
+        /// can draw it; else the game's own shader of the same name (Shader.Find's registry) when
+        /// the device can draw that one; else this one (which then draws nothing). A mod's bundle
+        /// may carry its copy of a game shader with Direct3D 11 programs only (Proper Cyrillic
+        /// Fonts' and True Tiles' TextMeshPro/Distance Field): the original on Windows draws it
+        /// with them; our Vulkan and OpenGL devices draw the game's shader, which has the same
+        /// properties and keywords.
+        public ShaderNative DrawnBy(RenderDevice device)
+        {
+            if (standInState != 0) return standIn;
+            var found = this;
+            if (!device.Supports(this))
+            {
+                var pptr = ProjectSettings.ShaderNames.GetValueOrDefault(ShaderName);
+                if (!pptr.IsNull && ObjectLoader.Resolve(ProjectSettings.Managers, pptr) is Shader own && own
+                    && own.NativeOrThrow is ShaderNative native && native != this && device.Supports(native))
+                {
+                    found = native;
+                    EngineLog.Engine($"shader '{ShaderName}': the device cannot draw this copy; the game's shader of that name draws in its place");
+                }
+            }
+            standIn = found;
+            standInState = 1;
+            return found;
+        }
+
+        /// DrawnBy's answer on any thread, once the main thread has asked (false before).
+        public bool TryDrawn(out ShaderNative shader)
+        {
+            // The state first: its volatile read makes the stand-in written before it visible.
+            bool asked = standInState != 0;
+            shader = asked ? standIn : null;
+            return asked;
+        }
+
         bool? readsVertexPosition;
 
         /// Whether any of its OpenGLCore vertex programs reads the vertex position (its channel
@@ -281,6 +320,8 @@ namespace OniMoono.Engine.Rendering
             Serialized = null;
             Data = f;
             readsVertexPosition = null;
+            standInState = 0;
+            standIn = null;
             var parsed = f.Struct("m_ParsedForm");
             ShaderName = parsed.String("m_Name");
             if (Name.Length == 0) Name = ShaderName;

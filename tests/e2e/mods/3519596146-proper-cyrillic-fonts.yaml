@@ -1,0 +1,42 @@
+# Proper Cyrillic Fonts (3519596146), class V (fonts).
+#
+# What it does: loads two TMP fonts from its asset bundle (Assets/font: GRAYSTROKE REGULAR SDF
+# and Economica-Bold-OTF SDF) and, in a prefix that replaces Localization.SwapToLocalizedFont,
+# gives every TextStyleSetting and LocText whose font has one of their names the mod's font,
+# and every other one (but NotoSans-Regular) the language's font.
+# How a player reaches it: the game in Russian; every screen (the game swaps fonts at each
+# scene).
+# What changes: the look of Russian titles and buttons.
+#
+# The bundle's copy of TextMeshPro/Distance Field, which its fonts' materials use, carries
+# Direct3D 11 programs only: the original on Windows draws it with them; ours draws the game's
+# shader of that name in its place (on Vulkan and OpenGL it drew nothing: in Russian every title
+# and button was blank). The spec plays in the game's own Russian (`language: ru_klei`): the
+# pause menu and the main menu's buttons are in the mod's GRAYSTROKE font, and their text shows,
+# as their shots compared with the original's check. Compared on Windows
+# (scripts/e2e-windows/run.py --player both): on Linux the original exits while loading the
+# colony (its log has NullReferenceExceptions in TMP_Settings.get_fallbackFontAssets), so there
+# `--player ours` plays it alone.
+from: early-base
+mods: [3519596146]
+language: ru_klei
+steps:
+  - expect_state:
+      "Localization.GetCurrentLanguageCode()": ru_klei
+      "count:Global.Instance.modManager.mods[*] if .label.id == 3519596146 and .IsEnabledForActiveDlc() == true": 1
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/LayoutContent", cond: stable}
+  - expect_state:
+      "ui:**/PauseScreen/LayoutContent/ButtonContent/*Button::GetComponentInChildren<LocText>.font.name": {contains: GRAYSTROKE}
+  - ui_dump: {name: pause, root: "**/PauseScreen/LayoutContent"}
+  # OniMcp's tool-call bubble is masked wherever it shows (on Windows over the left of the screen).
+  - shot: {name: pause, crop: "**/PauseScreen/LayoutContent", mask: ["OniMcp_ToolCallSpeechOverlay/**/ToolCallSpeechBubble"]}
+  # Main Menu (the eighth button), then Quit Without Saving.
+  - click: {ui: "**/PauseScreen/LayoutContent/ButtonContent/*Button", index: 7}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/ConfigurableButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/ConfigurableButton"}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_dump: {name: menu, root: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons"}
+  # Ours draws BRUTAL's credit tile (IMGUI) left of the news tiles, over the lower buttons'
+  # right edge: masked, as is OniMcp's tool-call bubble wherever it shows.
+  - shot: {name: menu, crop: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", mask: [[210, 525, 60, 195], "OniMcp_ToolCallSpeechOverlay/**/ToolCallSpeechBubble"]}

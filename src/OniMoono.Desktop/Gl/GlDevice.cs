@@ -968,7 +968,7 @@ namespace OniMoono.Desktop.Gl
             if (!passMaterial) return null;
             var material = (MaterialNative)passMaterial.NativeOrThrow;
             if (!material.Shader) return null;
-            shader = (ShaderNative)material.Shader.NativeOrThrow;
+            shader = ((ShaderNative)material.Shader.NativeOrThrow).DrawnBy(this);
             var sub = shader.ActiveSubShader;
             if (sub == null || passIndex >= sub.Passes.Length) return null;
             var pass = sub.Passes[passIndex];

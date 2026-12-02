@@ -6,6 +6,7 @@ Which cached Workshop mods (`out/ws/<id>/`, 2,120 mods) ship AssetBundles with S
 
 - **34 mods** ship bundles with shaders (364 shader objects in all, counting each bundle's copy).
 - **5 mods** have shaders with no GLCore programs in any of their bundles; neither device draws those shaders today: their bundles carry only D3D11 or Metal programs for them: 2815406414 (True Tiles (texture mod): 2 shaders), 2968184715 (Portal Network: 3 shaders), 3152316922 (Spring Festival Pack: 3 shaders), 3519596146 (Proper Cyrillic Fonts: 2 shaders), 3732422991 (StorageNetwork-储存网络: 2 shaders).
+  A shader of theirs that the game also has (TextMeshPro/Distance Field and its Mobile variant) is drawn with the game's shader of that name since 2026-12-02 (`ShaderNative.DrawnBy`); the others still draw nothing.
 - **13 mods** have shaders with GLCore programs but no Vulkan programs U60's player reads (other Unity versions' entries); the Vulkan device compiles their GLCore programs: 2119648603 (Font Loader for Traditional Chinese), 2787598894 (The Golden Throne (Buffed gold lavatories)), 2869608898 (Bio-Inks: Rechargeable Printing Pod), 2921809973 (Backwalls), 2966940337 (传送端口（Transfer Port）), 2977728791 (Preset Manager), 3135364297 (Japanese Font Patch), 3179880371 (The Capsules 2.0), 3371129389 (传送端口修复(TransferPost Fix)), 3433108302 (Chaos Events for Twitch Integration), 3519386331 ([FIXED]传送端口 (Transfer Port)), 3747431307 (WannaPrint: Bio-Inks), 3753518460 (Backwalls Fixed).
 - **16 mods** have only shaders with readable Vulkan programs.
 

@@ -234,7 +234,7 @@ Windows.
 |---|---|---|
 | 2119648603 | 字型模組 | `win`/`other` folder. It swaps to the game's TMP shader **only on Linux** (`FontUtil.cs:31`, platform 13), so on Windows it would keep the D3D11-only shader. But MOD_COMPATIBILITY marks it broken upstream (`FaceInfo` missing). |
 | 3046440992 | 字型模組。新 | `win`; "other" platforms are refused; no shader swap. Broken upstream (`FaceInfo`). |
-| 3519596146 | Proper Cyrillic Fonts | `Assets/font`, one bundle, D3D11-only. Fails in the original too (MOD_COMPATIBILITY row 1174). |
+| 3519596146 | Proper Cyrillic Fonts | `Assets/font`, one bundle, D3D11-only. Works in the original on Windows (Direct3D 11); fails in the original on Linux. Ours on Vulkan and OpenGL draws its fonts with the game's TextMeshPro/Distance Field since 2026-12-02 (`ShaderNative.DrawnBy`). |
 | 3290446954 | Mod GUI Pro | `oni_default`, one bundle, D3D11-only. Broken on U60 (MissingMethod, row 2679). |
 
 ### Caveats for a D3D11 device

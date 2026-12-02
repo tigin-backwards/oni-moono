@@ -336,7 +336,7 @@ namespace OniMoono.Desktop.Gl
             if (!draw.Material || draw.Mesh == null) return;
             var material = (MaterialNative)draw.Material.NativeOrThrow;
             if (!material.Shader) return;
-            var shader = (ShaderNative)material.Shader.NativeOrThrow;
+            var shader = ((ShaderNative)material.Shader.NativeOrThrow).DrawnBy(GraphicsDevice.Current);
             if (!HasPrograms(shader)) return;
             if (draw.SubMesh < 0 || draw.SubMesh >= draw.Mesh.SubMeshes.Count) return;
             var mesh = GlMeshes.Prepare(worker, draw.Mesh);
@@ -602,7 +602,8 @@ namespace OniMoono.Desktop.Gl
             if (!draw.Material || draw.Mesh == null) return true;
             var material = (MaterialNative)draw.Material.NativeOrThrow;
             if (!material.Shader) return true;
-            var shader = (ShaderNative)material.Shader.NativeOrThrow;
+            // Which shader draws in its place is asked on the main thread first (Draw).
+            if (!((ShaderNative)material.Shader.NativeOrThrow).TryDrawn(out var shader)) return false;
             if (!HasPrograms(shader)) return true;
             if (draw.SubMesh < 0 || draw.SubMesh >= draw.Mesh.SubMeshes.Count) return true;
             DeviceMesh mesh = null;

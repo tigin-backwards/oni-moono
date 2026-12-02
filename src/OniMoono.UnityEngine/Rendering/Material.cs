@@ -17,8 +17,9 @@ namespace UnityEngine
         /// Looks the shader up by its ShaderLab name; null when there is none.
         public static Shader Find(string name) => ShaderRegistry.Find(name);
 
-        /// Whether the device can draw the shader (it has programs for the device's graphics API).
-        public bool isSupported => GraphicsDevice.Current.Supports(Data);
+        /// Whether the device can draw the shader (it has programs for the device's graphics API),
+        /// itself or through the game's shader that draws in its place (ShaderNative.DrawnBy).
+        public bool isSupported => GraphicsDevice.Current.Supports(Data.DrawnBy(GraphicsDevice.Current));
 
         public int renderQueue => Data.RenderQueue;
 
