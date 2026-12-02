@@ -1,0 +1,83 @@
+{
+ "spec": "mods/3519596146-proper-cyrillic-fonts.yaml",
+ "mods": [
+  "3519596146"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "in Russian, the pause menu and main menu text shows in the mod's fonts, as in the original on Windows",
+ "updated": "2026-12-02",
+ "commit": "245eb4b69",
+ "mod_dlls": {
+  "3519596146": {
+   "FontLoader.dll": "df02eaba69f3b52efbf60548dc8a25603039e580fc07e91155ff7acb7426d5df"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261202-121738-1ad87818",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-02T12:17:38",
+    "lane": 25,
+    "signatures": 0
+   },
+   {
+    "run": "20261202-121738-1ad87818",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-02T12:18:13",
+    "lane": 25,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261202-121738-1ad87818",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-02T12:18:49",
+    "lane": 25,
+    "reference_run": "20261202-121738-1ad87818",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "pause": {
+      "differences": 0
+     },
+     "menu": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "pause": 0.0,
+     "menu": 0.0
+    }
+   },
+   {
+    "run": "20261202-121738-1ad87818",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-02T12:19:24",
+    "lane": 25,
+    "reference_run": "20261202-121738-1ad87818",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "pause": {
+      "differences": 0
+     },
+     "menu": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "pause": 0.0,
+     "menu": 0.0
+    }
+   }
+  ]
+ }
+}
