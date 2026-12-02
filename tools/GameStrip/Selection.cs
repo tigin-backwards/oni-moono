@@ -29,7 +29,7 @@ namespace GameStrip
         /// Classes whose payloads are all kept besides those (GAMESTRIP_KEEP, comma-separated class
         /// names: Texture2D, Cubemap, Texture3D, Texture2DArray, Mesh, AudioClip, VideoClip), for a
         /// copy that strips only some kinds of content (the Mac runner's real-art runs,
-        /// docs/research/macos-metal.md §14). Empty by default.
+        /// docs/research/macos-metal.md §18). Empty by default.
         static readonly HashSet<string> KeptClasses = new(
             (Environment.GetEnvironmentVariable("GAMESTRIP_KEEP") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.Ordinal);
 

@@ -89,7 +89,7 @@ CACHES = os.path.join(HOME, 'Library', 'Caches', DOMAIN)
 LOGS = os.path.join(HOME, 'Library', 'Logs', 'Klei', 'Oxygen Not Included')
 FOLDERS = {'new': NEW, 'legacy': LEGACY}
 WIDTH, HEIGHT = 960, 540
-# --quality: the quality level both players start at, None for the defaults' (research note §14).
+# --quality: the quality level both players start at, None for the defaults' (research note §18).
 QUALITY = None
 # --language: the kplayerprefs strings that pick it, and the locale code the game then reports.
 # Japanese is a translation mod's (the Japanese Language Pack, Local, left disabled as a

@@ -1,14 +1,17 @@
 # Real art on macos-latest, ours against Klei's own Mac player (docs/PLAN.md M12 items 2 and 6,
-# docs/research/macos-metal.md §14): both players on the original's bundle with every texture
-# (ci/game-content.json's macos `player`), drawn on the runner's Metal device, driven through
-# E2eDriver by scripts/mac-original.py as macos-original.yml drives them. Drawn at full size
-# either player loses the runner (§11), so both start at the quality level `quality` names (1 is
-# the game's Low Res Textures: every loaded texture from its second mip level). Two jobs:
+# docs/research/macos-metal.md §18): both players on the original's bundle (ci/game-content.json's
+# macos `player`), drawn on the runner's Metal device, driven through E2eDriver by
+# scripts/mac-original.py as macos-original.yml drives them. The inputs pick what is drawn: the
+# full data or a stripped copy keeping some payloads (keep, keep_names), the quality level and
+# mipmap limit, ours with BC decoded on the CPU (no_bc). Parts:
 # - textures: the main menu, the early-base colony and the cycle-2,000 Spaced Out colony by each
-#   player, ours compared with the original's at the e2e `shot` level;
+#   player, ours compared with the original's at the e2e `shot` level. On the free runner no
+#   setting lets both players draw the real textures (§18.1);
 # - text: the main menu and a colony's HUD, priorities and research screens in Chinese, Korean
 #   and Russian (the game's own translations) and Japanese (the Japanese Language Pack, fetched
-#   with SteamCMD through the mod gate), with each player's locale and missing characters.
+#   with SteamCMD through the mod gate), with each player's locale and missing characters. Green
+#   with keep_names=NoSuchTexture (the readable textures only, as tier B);
+# - probe: the original's menu in English, then in Chinese.
 # Each player's run is a step of its own with the report uploaded after it, so a lost runner
 # still leaves what ran before. By hand only. The game data is fetched with the refs-reader app's
 # short-lived token, never cached; the artifacts hold the report and the captures.

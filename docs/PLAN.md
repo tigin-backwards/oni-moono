@@ -467,6 +467,25 @@ Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac
     own containers, against about 1.6 GB in Klei's original.
   - Loading while the game runs never loads, in either player; the soak now pauses first.
 
+**Status (2026-12-02), items 2 and 6** (research note §18, `macos-real-art.yml`):
+- **Item 2, real textures: can't on the runner.** No setting lets both players draw the real
+  textures.
+  - Klei's original crashes in the main menu at Low Res Textures (a UnityPlayer worker thread,
+    three runs) and loses the runner at full size (§11).
+  - Ours at Low Res with BC decoded on the CPU drew the real menu once (run
+    [46776993628](https://github.com/tigin-backwards/oni-moono/actions/runs/46776993628)). Its
+    colonies ran the paravirtual device out of textures, and ours then crashed.
+  - Five other runs at limits 1–3 lost the runner.
+  - Fixed: `QualitySettings.globalTextureMipmapLimit` and `masterTextureLimit` were missing from
+    ours (f09fd69bf).
+- **Item 6, text: green.** Chinese, Japanese (the Japanese Language Pack), Korean and Russian,
+  each in the main menu and a colony's HUD, priorities and research screens. In both players: the
+  right locale and no missing glyph; all 16 scenes within the e2e shot tolerance (0.00–4.37%; run
+  [46808776760](https://github.com/tigin-backwards/oni-moono/actions/runs/46808776760)).
+  - The data keeps only the readable textures, so the CJK fonts' dynamic atlases draw.
+  - Ours alone also drew all four with every static font atlas; the original crashes on that
+    copy.
+
 ### M11 — macOS verification on the runner (started 2026-12-01)
 
 **Done (2026-12-01).** All eight items are green or documented in `docs/research/macos-metal.md`

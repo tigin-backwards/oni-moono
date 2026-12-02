@@ -1940,6 +1940,125 @@ Fixed on the way, all in the CI scripts:
 - `headless-smoke.py` reads only a stdout's last 4 MB, as reading one of gigabytes whole hung the
   runner.
 
+## 18. M12: real art and CJK text on the runner (items 2 and 6)
+
+`.github/workflows/macos-real-art.yml` (by hand) draws both players on Metal on the original's
+bundle through `scripts/mac-original.py`, as §11 does, with inputs for what is drawn:
+
+- `quality`: the Unity quality level both players start at. 1 is the game's Low Res Textures: the
+  script writes the `UnityGraphicsQuality` user default, which Unity's player and ours restore
+  before loading anything, and the game's `LowResTextures` pref.
+- `mipmap_limit`: `QualitySettings.globalTextureMipmapLimit`, set in either player as soon as
+  E2eDriver answers.
+- `keep` and `keep_names`: draw on a stripped copy of the data (`tools/GameStrip` strip on the
+  runner) that keeps the payloads of those classes (`GAMESTRIP_KEEP`) or of the objects whose
+  names match (`GAMESTRIP_KEEP_NAMES`); ours then runs in no-content mode. Empty, both draw the
+  full data.
+- `no_bc`: ours decodes BC textures on the CPU (`ONI_METAL_NO_BC=1`), as on a GPU without BC.
+- `parts`: `textures` (the main menu, the early-base colony and the cycle-2,000 Spaced Out
+  colony), `text` (per language: the main menu, and a colony's HUD with the load's MOD
+  DIFFERENCES dialog, its priorities screen and its research screen) or `probe` (the original's
+  menu in English, then in Chinese).
+
+Each player's run is a step with the report uploaded after it, so a lost runner leaves what ran
+before it. A failed run's report keeps the player's exit code, its log's last 60 lines and the
+crashed thread's frames from macOS's crash report.
+
+### 18.1 Real textures (item 2): not on the free runner
+
+No setting let both players draw the real textures on the runner. Every attempt either lost the
+runner or crashed a player:
+
+| Run | Data, setting | Ours | The original |
+|---|---|---|---|
+| [46724033681](https://github.com/tigin-backwards/oni-moono/actions/runs/46724033681) | full, Low Res | menu and colonies: exit code 1 after 31–51 s | menu and colonies: crash after 20–24 s |
+| [46726343377](https://github.com/tigin-backwards/oni-moono/actions/runs/46726343377) | full, Low Res | runner lost | not reached |
+| [46737170231](https://github.com/tigin-backwards/oni-moono/actions/runs/46737170231) | full, Low Res, limit 2 | runner lost | not reached |
+| [46757881958](https://github.com/tigin-backwards/oni-moono/actions/runs/46757881958) | textures kept, meshes, audio and video stripped; Low Res | runner lost | runner lost (text job) |
+| [46776993628](https://github.com/tigin-backwards/oni-moono/actions/runs/46776993628) | full, Low Res, ours without BC | **menu drawn**; early-base: Metal objects refused, then a crash; late colony: killed at 1.4 GB free | menu and colonies: crash after 26–33 s |
+| [46781032908](https://github.com/tigin-backwards/oni-moono/actions/runs/46781032908) | full, Low Res, limit 2, ours without BC | runner lost | not reached |
+| [46811038623](https://github.com/tigin-backwards/oni-moono/actions/runs/46811038623) | full, Low Res, limit 3, ours without BC | runner lost | not reached |
+
+What each says:
+
+- **The original crashes at Low Res Textures.** Each of its runs at quality level 1 on the full
+  data ended 20–33 s after the start, in the main menu, with a SIGSEGV in one of
+  UnityPlayer.dylib's worker threads (frames in `unity_operator_delete_dealloc`), Mono's native
+  crash report ending "Exiting early due to double fault", exit code 255. At level 0 it loses the
+  runner (§11). So no capture of the original with real textures exists to compare ours with.
+- **Ours draws the real menu at Low Res Textures** when its BC textures are decoded on the CPU
+  (run 46776993628), with the right quality level and limit read back (1, 1). The other runs of
+  ours lost the runner: with BC uploaded as BC at limits 1 and 2, and without BC at limits 2 and
+  3. One run in five drew; a higher limit did not help.
+- **The paravirtual device runs out.** In the same run, loading the early-base colony, the
+  device refused to create a 96x32 texture (`newTextureWithDescriptor` returned nil) and a
+  depth-stencil state, and ours then crashed (SIGSEGV in `objc_release`, the device thread). The
+  late colony's load was stopped by the script's memory floor (1.4 GB available, the runner has
+  7.5 GB). Ours reported the device's resource refusals as engine faults before the crash; the
+  crash after them is not fixed (it needs the device to refuse resources, which no other host
+  does).
+- **A partly stripped copy breaks the original.** With some non-readable textures kept
+  (`keep_names` `SDF|Atlas`, the font atlases), the original logged "async texture load: failed
+  to load error_message from sharedassets0.assets.resS (unable to read texture data, read
+  operation returned value 4)" and crashed in the same worker thread, in English and in Chinese
+  (run [46807131644](https://github.com/tigin-backwards/oni-moono/actions/runs/46807131644)). On
+  the copy that keeps only the readable textures, as tier B does, it drew both menus (run
+  [46807135220](https://github.com/tigin-backwards/oni-moono/actions/runs/46807135220)).
+
+Fixed in ours on the way: `QualitySettings.globalTextureMipmapLimit` and its old name
+`masterTextureLimit` were missing from the facade (the game sets the limit only through its
+quality levels; a mod or test may set it directly). Commit f09fd69bf, with a unit test.
+
+Left for a Mac with a real GPU: the three scenes with real textures in both players, and
+whether ours crashes after the device refuses a resource. The comparison on the runner stays
+§11's, on the stripped data.
+
+### 18.2 Chinese, Japanese, Korean and Russian (item 6)
+
+Each language is set as the e2e specs set it: the game's own translations through
+`SelectedLanguageType: Preinstalled` and `SelectedLanguageCode` `zh_klei`, `ko_klei` or
+`ru_klei`. Japanese is the Japanese Language Pack (928606476), fetched by SteamCMD on the runner,
+passed by the mod gate and installed as a Local mod listed disabled in mods.json, with
+`SelectedLanguageType: UGC` and `InstalledLanguage`. Missing glyphs are counted from TextMeshPro's
+"The character with Unicode value … was not found in the [font] font asset or any potential
+fallbacks" warnings in each player's log.
+
+**Against the original** (run
+[46808776760](https://github.com/tigin-backwards/oni-moono/actions/runs/46808776760), green):
+
+- **Setup.** Both players on the copy that keeps only the readable textures, as §11's captures.
+  The CJK fonts' atlases are dynamic (made from the font files at run time), so Chinese, Japanese
+  and Korean text, and the Latin text set in those fonts, are drawn with real glyphs in both.
+  Roboto's static atlases are stripped, so Russian and the English strings around it show as
+  blocks in both.
+- **Locale.** Each player reports the locale asked for: zh, ja, ko, ru.
+- **Missing glyphs.** No warning in either player, in any language or screen.
+- **Pictures.** All 16 scenes (4 languages × menu, colony, priorities, research) are within the
+  e2e `shot` tolerance (a channel past 40, at most 6% of pixels):
+
+  | | menu | colony | priorities | research |
+  |---|---|---|---|---|
+  | Chinese | 0.00% | 0.76% | 0.87% | 4.11% |
+  | Japanese | 0.00% | 0.77% | 0.87% | 4.14% |
+  | Korean | 0.00% | 0.64% | 0.81% | 4.07% |
+  | Russian | 0.00% | 1.85% | 1.10% | 4.37% |
+
+  What differs:
+  - The original's pointer tooltip at the top left, and the resource list's open state, as in
+    §11.
+  - On the research screen, the tree's resting place, a few pixels off. It pans by the frame's
+    time, as `tests/e2e/mods/928606476-japanese-language-pack.yaml` notes.
+  - The text itself does not differ.
+
+**Ours with every font atlas** (run
+[46800723844](https://github.com/tigin-backwards/oni-moono/actions/runs/46800723844),
+`keep_names` `SDF|Atlas`):
+
+- **Results.** Ours draws all four languages with the static atlases too, Cyrillic included: the
+  right locale, no missing glyph.
+- **The original.** It could not draw on that copy (§18.1, a partly stripped copy).
+- **No fix needed.** Ours differs from the original in no language.
+
 ## 19. A rented Mac for a day: the runbook (2026-12-02)
 
 **Why.** What the runners cannot answer needs a real Mac (§11–§17, PLAN.md M11 and M12): frame

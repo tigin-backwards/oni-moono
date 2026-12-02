@@ -127,7 +127,7 @@ namespace OniMoono.Desktop.Metal
                 Name = ObjC.String(Send(Device, S.name)) ?? "Metal device";
                 WorkingSet = SendU64(Device, S.recommendedMaxWorkingSetSize);
                 // ONI_METAL_NO_BC=1: BC textures decoded on the CPU as on a GPU without BC support
-                // (a diagnostic: the Mac runner's paravirtual device, research note §14).
+                // (a diagnostic: the Mac runner's paravirtual device, research note §18).
                 BlockCompression = Environment.GetEnvironmentVariable("ONI_METAL_NO_BC") != "1"
                     && Responds(Device, "supportsBCTextureCompression") && SendBool(Device, S.supportsBCTextureCompression);
                 Float32Filtering = Responds(Device, "supports32BitFloatFiltering") && SendBool(Device, Sel("supports32BitFloatFiltering"));
