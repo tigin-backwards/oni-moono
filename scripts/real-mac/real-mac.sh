@@ -369,7 +369,7 @@ case "$part" in
     prepare) prepare "$@" ;;
     sync)
         push_source
-        [ "${1:-}" = --build ] && mac "bash $on_mac build" ;;
+        if [ "${1:-}" = --build ]; then mac "bash $on_mac build"; fi ;;
     jpack) mac "bash $on_mac jpack" ;;
     perf) part_perf "$@" ;;
     real-art) part_real_art ;;
