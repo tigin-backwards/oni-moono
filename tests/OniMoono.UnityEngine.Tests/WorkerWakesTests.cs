@@ -7,7 +7,8 @@ namespace OniMoono.Tests
 {
     /// The fast-jobs game tweak's worker wakes (src/OniMoono.GameTweaks/WorkerWakes.cs, compiled
     /// in here): Wake(n) wakes the first n workers once each, and a wake given while a worker is
-    /// busy waits for it, as the one shared semaphore's count did.
+    /// busy waits for it, as the one shared semaphore's count did; a worker that blocked after its
+    /// spin is woken as one still spinning.
     public class WorkerWakesTests
     {
         [Fact]
@@ -46,11 +47,33 @@ namespace OniMoono.Tests
             Assert.False(wakes.Pending(1));
         }
 
+        /// A worker past its spin blocks, and a later wake still reaches it.
         [Fact]
-        public void WaitingWorkersTakeEveryWake()
+        public void BlockedWorkerIsWoken()
+        {
+            var wakes = new WorkerWakes(1, spinMicroseconds: 0);
+            var woken = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                wakes.Wait(0);
+                woken.Set();
+            })
+            { IsBackground = true };
+            thread.Start();
+            Assert.False(woken.Wait(200, TestContext.Current.CancellationToken));
+            wakes.Wake(1);
+            Assert.True(woken.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(WorkerWakes.SpinMicroseconds)]
+        [InlineData(1000.0)]
+        public void WaitingWorkersTakeEveryWake(double spin)
         {
             const int workers = 8, rounds = 200;
-            var wakes = new WorkerWakes(workers);
+            var wakes = new WorkerWakes(workers, spin);
             var counts = new int[workers];
             var threads = new Thread[workers];
             for (int w = 0; w < workers; w++)

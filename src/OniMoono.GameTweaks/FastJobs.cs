@@ -17,7 +17,7 @@ namespace OniMoono.GameTweaks
     /// The tweak replaces Run with a scheduler of its own threads (as many as the JobManager has
     /// workers, each with the same fixed thread index the work items use for per-thread data): it
     /// wakes only as many workers as there are items beyond the caller's first, each through a
-    /// semaphore of its own that spins briefly before blocking (WorkerWakes), and returns as soon
+    /// wake of its own that spins for 20 µs before blocking (WorkerWakes), and returns as soon
     /// as every item has completed. Each item still runs exactly once, on one thread, and all are
     /// done before Run returns; which thread runs which item was never fixed. A single item runs on
     /// the caller.
