@@ -621,6 +621,13 @@ three `GameClock.AddTime` calls after a spawn with a dt above 0 add their dt and
 Read as state: `type:E2eDriver.LoadWatch::Text`. `mac-original.py`'s saves-load stage records it
 for each load.
 
+### Frame watch
+
+With `E2E_FRAME_WATCH=1` in the player's environment, each frame's `Update` records
+`Time.realtimeSinceStartupAsDouble`. `type:E2eDriver.FrameWatch::Take()` returns the intervals
+since the last call in ms, comma-separated, and starts over. `mac-original.py`'s idle stage reads
+it for each state's frame pacing.
+
 ### game.load `{path}`
 
 Loads the save at `path` as the Load screen's Load button does: `LoadingOverlay.Load` with

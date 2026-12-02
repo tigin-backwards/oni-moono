@@ -28,6 +28,8 @@
 //                                   windows (a covered window's occlusion state), without the focus
 //   uncover                         that window gone
 //   app PID                         NSRunningApplication for PID: bundle identifier, URLs, activation policy
+//   minimize PID / unminimize PID   PID's windows minimized to the Dock or back (Accessibility's
+//                                   AXMinimized), with how many there were
 // Not part of the product.
 
 import AppKit
@@ -242,6 +244,18 @@ func handle(_ words: [String]) -> [String: Any] {
             "executableURL": app.executableURL?.path ?? NSNull(), "name": app.localizedName ?? NSNull(),
             "activationPolicy": policy[min(app.activationPolicy.rawValue, 2)],
         ]
+    case "minimize", "unminimize":
+        guard let pid = int(0) else { return ["ok": false, "error": "\(command) PID"] }
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+            let windows = value as? [AXUIElement]
+        else { return ["ok": false, "error": "no windows through Accessibility"] }
+        let flag: CFBoolean = command == "minimize" ? kCFBooleanTrue : kCFBooleanFalse
+        var done = 0
+        for window in windows where AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, flag) == .success { done += 1 }
+        for _ in 0..<25 { spin() }
+        return ["ok": done > 0, "windows": windows.count, "changed": done]
     default:
         return ["ok": false, "error": "unknown command \(command)"]
     }

@@ -40,6 +40,8 @@ namespace E2eDriver
             UnityEngine.Object.DontDestroyOnLoad(keeper);
             keeper.AddComponent<Driver>().Listen(port);
             GlobalTextures.StartIfAsked(keeper);
+            // Each frame's time, when the environment asks (FrameWatch).
+            FrameWatch.InstallIfAsked(keeper);
         }
     }
 
