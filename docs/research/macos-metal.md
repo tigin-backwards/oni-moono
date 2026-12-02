@@ -3620,8 +3620,12 @@ field, Input.imeCompositionMode On:
 - **Outside a field** (the mode Auto) the input method sees no key: with Korean 2-Set selected,
   G and K are key downs G and K (the ASCII-capable layout's names, as a1157d068 had it) typing
   "ㅎㅏ", the event's own characters, nothing composed. Under U.S., Option+U types nothing and
-  the U after it "u": no dead key composes. Option has no IMGUI KeyDown event there (only its key
-  down); ours has one, left as it is (a modifier key's events, not the input method's).
+  the U after it "u": no dead key composes.
+- **Modifier keys** (session mods3): Shift, Control, Option and Command, left and right, are key
+  downs without IMGUI KeyDown events; Caps Lock (its flagsChanged events on, then off) is not
+  even a key down. Ours sent an event for each and a key down for Caps Lock; now neither
+  (`KeyMap.HasKeyEvents`, `KeyMap.Reported`, macOS only: the Windows and Linux players send
+  them), and the menu stage expects no event for a modifier.
 
 **Ours** (MacContentView, replacing 47201c0a0's and a1157d068's typed characters; 6fb4fb64a had
 the composition and the candidate window but sent every key to the input method): while
@@ -3640,8 +3644,8 @@ it inherits, was replaced on NSResponder before.
 
 After the fix (ime10): `PASS ime: 0 differences from the original`, every key's composition,
 the field's text, the key downs, IMGUI events and characters, the candidate window's place
-(Pinyin at 1135,355 in ours, 1133,355 in the original; Japanese 1143,353 and 1141,353) and the
-keys outside a field. GLFW's own text input (`ONI_MAC_GLFW_TEXT_INPUT=1`, for the record) typed
+(Pinyin at 1135,355 in ours, 1133,355 in the original; Japanese 1143,353 and 1141,353) the keys outside a field and the
+modifier keys alone. GLFW's own text input (`ONI_MAC_GLFW_TEXT_INPUT=1`, for the record) typed
 the same CJK text with an empty compositionString, the candidate window at the window's bottom
 left, Backspace sent to the field as well, and Return ending the rename mid-composition.
 

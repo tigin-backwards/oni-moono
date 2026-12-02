@@ -1552,7 +1552,7 @@ namespace OniMoono.Desktop
                     code = layoutCode;
                 if (action == GlfwKeyAction.Press) pressed[scancode] = code;
             }
-            if (code == KeyCode.None) return;
+            if (code == KeyCode.None || !KeyMap.Reported(code, OperatingSystem.IsMacOS())) return;
             var modifiers = held;
             if ((mods & GlfwModifier.CapsLock) != 0) modifiers |= EventModifiers.CapsLock;
             if (KeyMap.IsKeypad(code)) modifiers |= EventModifiers.Numeric;
@@ -1560,10 +1560,10 @@ namespace OniMoono.Desktop
             switch (action)
             {
                 case GlfwKeyAction.Press:
-                    feed.KeyDown(code, modifiers, repeat: false, MouseGuiPosition(), events: !takenByInputMethod);
+                    feed.KeyDown(code, modifiers, repeat: false, MouseGuiPosition(), events: !takenByInputMethod && KeyMap.HasKeyEvents(code, OperatingSystem.IsMacOS()));
                     break;
                 case GlfwKeyAction.Repeat:
-                    feed.KeyDown(code, modifiers, repeat: true, MouseGuiPosition(), events: !takenByInputMethod);
+                    feed.KeyDown(code, modifiers, repeat: true, MouseGuiPosition(), events: !takenByInputMethod && KeyMap.HasKeyEvents(code, OperatingSystem.IsMacOS()));
                     break;
                 case GlfwKeyAction.Release:
                     feed.KeyUp(code, modifiers, MouseGuiPosition());
@@ -1789,6 +1789,16 @@ namespace OniMoono.Desktop
         public static bool IsKeypad(KeyCode k) => k is >= KeyCode.Keypad0 and <= KeyCode.KeypadEquals;
         // Unity flags Backspace as a function key too (its text editing key bindings expect it).
         public static bool IsFunction(KeyCode k) => k is >= KeyCode.UpArrow and <= KeyCode.F15 or KeyCode.Delete or KeyCode.Insert or KeyCode.Backspace;
+
+        /// Whether a key is reported at all: Unity's Mac player gives Caps Lock no key down
+        /// (measured with the flagsChanged events that turn it on and off, §25.3).
+        public static bool Reported(KeyCode k, bool mac) => !mac || k != KeyCode.CapsLock;
+
+        /// Whether a key press has IMGUI KeyDown events. Unity's Mac player sends none for the
+        /// modifier keys (Shift, Control, Option and Command, left or right), only
+        /// their key downs (measured on an M2, docs/research/macos-metal.md §25.3); the Windows
+        /// and Linux players send them.
+        public static bool HasKeyEvents(KeyCode k, bool mac) => !mac || k is not (KeyCode.CapsLock or (>= KeyCode.RightShift and <= KeyCode.RightWindows) or KeyCode.AltGr);
 
         public static KeyCode ToUnity(GlfwKey key) => ToUnity(key, OperatingSystem.IsMacOS());
 

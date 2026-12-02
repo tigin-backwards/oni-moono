@@ -819,7 +819,10 @@ def keys_stage(run):
                 wrong.append(f'{key}: down {got["down"]!r}, events {got["events"]!r}, typed {got["chars"]!r}; the original {original.get(key)}')
         elif got['down'] not in names:
             wrong.append(f'{key}: GetKeyDown {got["down"]!r}, wanted {codes}')
-        elif got['events'].split(' ')[0] not in names:
+        elif key in MODS and got['events']:
+            # Klei's Mac player sends no IMGUI KeyDown event for a modifier key (§25.3).
+            wrong.append(f'{key}: KeyDown event {got["events"]!r}, wanted none')
+        elif key not in MODS and got['events'].split(' ')[0] not in names:
             wrong.append(f'{key}: KeyDown event {got["events"]!r}, wanted {codes}')
         elif char and got['chars'] != char:
             wrong.append(f'{key}: typed {got["chars"]!r}, wanted {char!r}')
@@ -1621,6 +1624,7 @@ def switch(run, source):
     time.sleep(1.5)
     # macOS's Tips application opens on a first input source switch and takes the keyboard.
     subprocess.run(['pkill', '-x', 'Tips'], capture_output=True)
+    subprocess.run(['pkill', '-9', '-x', 'DictationIM'], capture_output=True)
     finder = subprocess.run(['pgrep', '-x', 'Finder'], capture_output=True, text=True).stdout.split()
     if finder:
         run.keys.call('activate', finder[0], check=False)
@@ -1810,6 +1814,24 @@ def ime_body(run):
         'compositions': run.state('type:E2eDriver.KeyLog::Compositions') or '',
     }
     print(f'  {run.stage}: Option+U, U outside a field: {result["dead key outside a field"]}')
+    # Each modifier alone, outside a field: its key down and IMGUI events (Caps Lock as the
+    # flagsChanged event that turns it on, then off).
+    result['modifiers'] = {}
+    # Control's two presses are apart: Control pressed twice starts Dictation.
+    for name in ('shift', 'ctrl', 'alt', 'cmd', 'capslock', 'rshift', 'rctrl', 'ralt', 'rcmd'):
+        key_log(run)
+        if name == 'capslock':
+            run.keys.call('flags', 0x39, 0x10000)
+            run.keys.frames(4)
+            run.keys.call('flags', 0x39, 0)
+            run.keys.frames(4)
+        else:
+            run.keys.key(name, 2)
+        run.keys.frames(4)
+        got = key_read(run)
+        result['modifiers'][name] = {'down': got['down'], 'events': got['events'], 'chars': got['chars']}
+    print(f'  {run.stage}: modifiers alone: {result["modifiers"]}')
+    subprocess.run(['pkill', '-9', '-x', 'DictationIM'], capture_output=True)
     return result
 
 
@@ -1943,14 +1965,16 @@ def parity(args, stage):
                 differs.append(f'{label}: candidate window (from the game window\'s top left): ours {wa}, the original {wb}')
         if ours.get('outside a field') != theirs.get('outside a field'):
             differs.append(f'Korean outside a field: ours {ours.get("outside a field")}, the original {theirs.get("outside a field")}')
-        # The dead key's characters and key downs; not its IMGUI events: the original sends none
-        # for Option (a modifier key's, apart from the input method).
+        # The dead key's key downs, IMGUI events and characters.
         a, b = ours.get('dead key outside a field') or {}, theirs.get('dead key outside a field') or {}
         for key in ('down', 'chars', 'compositions'):
             if a.get(key) != b.get(key):
                 differs.append(f'dead key outside a field: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
         if a.get('events') != b.get('events'):
-            print(f'  not compared: the dead key\'s IMGUI events: ours {a.get("events")!r}, the original {b.get("events")!r}')
+            differs.append(f'dead key outside a field: events: ours {a.get("events")!r}, the original {b.get("events")!r}')
+        for name, got in (ours.get('modifiers') or {}).items():
+            if got != (theirs.get('modifiers') or {}).get(name):
+                differs.append(f'{name} alone: ours {got}, the original {(theirs.get("modifiers") or {}).get(name)}')
         if ours.get('saved') != theirs.get('saved'):
             differs.append(f'saved name: ours {ours.get("saved")!r}, the original {theirs.get("saved")!r}')
     for line in differs:

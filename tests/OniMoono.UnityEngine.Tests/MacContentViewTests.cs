@@ -55,5 +55,23 @@ namespace OniMoono.Tests
             Assert.Equal((1440.0, 0.0), MacContentView.CaretInView((32767, 32767), (1440, 900), (1440.0, 900.0)));
             Assert.Equal((0.0, 900.0), MacContentView.CaretInView((5, 5), (0, 0), (1440.0, 900.0)));
         }
+
+        [Fact]
+        public void ModifierKeysHaveNoKeyEventsOnTheMac()
+        {
+            // Klei's Mac player: key downs for Shift, Control, Option and Command, no IMGUI
+            // KeyDown event; letters and the other keys keep theirs. Other platforms send them.
+            foreach (var k in new[] { KeyCode.LeftShift, KeyCode.RightShift, KeyCode.LeftControl, KeyCode.RightControl, KeyCode.LeftAlt, KeyCode.RightAlt, KeyCode.LeftCommand, KeyCode.RightCommand, KeyCode.CapsLock, KeyCode.AltGr })
+            {
+                Assert.False(KeyMap.HasKeyEvents(k, mac: true), k.ToString());
+                Assert.True(KeyMap.HasKeyEvents(k, mac: false), k.ToString());
+            }
+            foreach (var k in new[] { KeyCode.A, KeyCode.Space, KeyCode.Return, KeyCode.Escape, KeyCode.F1, KeyCode.Keypad1, KeyCode.Numlock, KeyCode.ScrollLock })
+                Assert.True(KeyMap.HasKeyEvents(k, mac: true), k.ToString());
+            // Caps Lock has no key down there at all.
+            Assert.False(KeyMap.Reported(KeyCode.CapsLock, mac: true));
+            Assert.True(KeyMap.Reported(KeyCode.CapsLock, mac: false));
+            Assert.True(KeyMap.Reported(KeyCode.LeftShift, mac: true));
+        }
     }
 }
