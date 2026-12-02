@@ -14,7 +14,10 @@
 # - the Metal device (src/OniMoono.Desktop/Metal): every Metal program and pipeline built by the
 #   device (--check-shaders), the host's device scenes drawn on Metal and compared with the
 #   OpenGL device's on Linux from the same Mac data, and the player's main menu and a colony on
-#   Metal compared with OpenGL's captures of the Linux build.
+#   Metal compared with OpenGL's captures of the Linux build. Each runs with Metal's API validation
+#   (MTL_DEBUG_LAYER=1), and an error it reports fails the step (scripts/metal-validation.py); the
+#   render smoke also with load and store action validation, so an attachment wrongly loaded or
+#   stored as DontCare shows as fuchsia or a checkerboard and fails the comparison.
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded,
 # and only verdicts and counts are printed; a run without the app's key (a fork's) skips those
 # jobs.
@@ -410,23 +413,34 @@ jobs:
           dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
             -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
           echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+      # Metal's API validation on (Apple's "Validating your app's Metal API usage"): errors
+      # logged, not fatal, so that one run lists them all; scripts/metal-validation.py fails the
+      # step on any.
       - if: steps.key.outputs.have == 'true'
         name: Every Metal program and pipeline, built by the device
         env:
           ONI_NO_CONTENT: "1"
+          MTL_DEBUG_LAYER: "1"
+          MTL_DEBUG_LAYER_ERROR_MODE: nslog
+          MTL_DEBUG_LAYER_WARNING_MODE: nslog
         run: |
           "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal --check-shaders \
             --log "$RUNNER_TEMP/check-shaders.log" > "$RUNNER_TEMP/check-shaders.txt" 2>&1 || status=$?
           grep -E '^(metal check|  FAIL|[0-9]+ shaders warmed up)|^\[engine\] (renderer|metal)' "$RUNNER_TEMP/check-shaders.txt" | cut -c1-400 | head -80 || true
+          python3 -I scripts/metal-validation.py "$RUNNER_TEMP/check-shaders.txt" || status=${status:-1}
           exit "${status:-0}"
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         name: Device scenes on Metal
         env:
           ONI_NO_CONTENT: "1"
+          MTL_DEBUG_LAYER: "1"
+          MTL_DEBUG_LAYER_ERROR_MODE: nslog
+          MTL_DEBUG_LAYER_WARNING_MODE: nslog
         run: |
           "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal \
             --device-scenes "$RUNNER_TEMP/scenes-metal" --log "$RUNNER_TEMP/scenes.log" > "$RUNNER_TEMP/scenes.txt" 2>&1 || status=$?
           grep -E '^(device scenes|  )|^\[engine\] (renderer|metal)' "$RUNNER_TEMP/scenes.txt" | cut -c1-400 | head -80 || true
+          python3 -I scripts/metal-validation.py "$RUNNER_TEMP/scenes.txt" || status=${status:-1}
           exit "${status:-0}"
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -447,11 +461,23 @@ jobs:
       # The player on Metal: the main menu and a colony (scripts/render-smoke.py), no exception or
       # error signature outside the budget, and the captures compared with OpenGL's at the e2e
       # `shot` level (a pixel differs past 40 in a channel) within the dogfood tolerance (6%).
+      # With API validation, and load and store action validation: a DontCare load clears to
+      # fuchsia and a DontCare store leaves a checkerboard, so a pass that needed what it dropped
+      # fails the comparison.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         name: Player on Metal, main menu and colony captures
+        env:
+          MTL_DEBUG_LAYER: "1"
+          MTL_DEBUG_LAYER_ERROR_MODE: nslog
+          MTL_DEBUG_LAYER_WARNING_MODE: nslog
+          MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS: "1"
+          MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS: "1"
         run: |
           python3 -I scripts/render-smoke.py --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --steam "$STEAM_DOUBLE" \
-            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
+            || status=$?
+          python3 -I scripts/metal-validation.py "$RUNNER_TEMP/render/"*.stdout.txt || status=${status:-1}
+          exit "${status:-0}"
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
