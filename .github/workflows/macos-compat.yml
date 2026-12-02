@@ -5,7 +5,7 @@
 # - the build: the host published self-contained for osx-arm64 or osx-x64, with our executable
 #   (scripts/build-native-host-mac.sh, ARCH) over the apphost; each Mach-O file's architecture and
 #   minimum macOS, and whether dyld loads it here. BRUTAL ships arm64 natives only, so on Intel
-#   the player takes Homebrew's GLFW, FreeType and SDL 3 and an stb built here (verification
+#   the player takes GLFW and stb built here and Homebrew's FreeType and SDL 3 (verification
 #   only: no Intel release);
 # - every Metal program and pipeline built by the device, then the main menu and a colony on Metal
 #   (scripts/render-smoke.py), whose captures are uploaded;
@@ -118,16 +118,27 @@ jobs:
             echo "MAC_MANAGED=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
             echo "MAC_HOST=$RUNNER_TEMP/host/OniMoono"
           } >> "$GITHUB_ENV"
-      # BRUTAL's natives are arm64 only: Homebrew's GLFW, FreeType and SDL 3, and stb_image with
-      # stb_image_write (BRUTAL's libstb, the same exports) built from stb's sources at a pinned
-      # commit, checked against their SHA-256.
+      # BRUTAL's natives are arm64 only: GLFW built as BRUTAL's (below), Homebrew's FreeType and
+      # SDL 3, and stb_image with stb_image_write (BRUTAL's libstb, the same exports) built from
+      # stb's sources at a pinned commit, checked against their SHA-256.
       - if: inputs.arch == 'x86_64'
         name: x86_64 natives
         run: |
-          brew install glfw freetype sdl3 sdl3_ttf
+          brew install freetype sdl3 sdl3_ttf
           natives="$RUNNER_TEMP/natives"; mkdir -p "$natives/sdl"
           prefix="$(brew --prefix)"
-          for name in libglfw.3.dylib libglfw.dylib libglfw.3.5.dylib; do cp "$prefix/opt/glfw/lib/libglfw.3.dylib" "$natives/$name"; done
+          # GLFW as BRUTAL builds it: RocketWerkz's fork (3.5.1 with scroll detail, trackpad
+          # gestures and desktop video modes, which the player binds), at a pinned commit.
+          glfw=d02a9def75dc5e03411d7f7fc5e0fbad506d2938
+          git init -q "$RUNNER_TEMP/glfw"
+          git -C "$RUNNER_TEMP/glfw" fetch -q --depth 1 https://github.com/RocketWerkz/glfw "$glfw"
+          git -C "$RUNNER_TEMP/glfw" checkout -q FETCH_HEAD
+          cmake -S "$RUNNER_TEMP/glfw" -B "$RUNNER_TEMP/glfw/build" -DBUILD_SHARED_LIBS=ON -DGLFW_BUILD_EXAMPLES=OFF -DGLFW_BUILD_TESTS=OFF \
+            -DGLFW_BUILD_DOCS=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 > /dev/null
+          cmake --build "$RUNNER_TEMP/glfw/build" -j 4 > /dev/null
+          built=$(find "$RUNNER_TEMP/glfw/build/src" -name 'libglfw.3.5*.dylib' -type f | head -1)
+          nm -gU "$built" | grep -q _glfwSetScrollDetailCallback || { echo "GLFW: no glfwSetScrollDetailCallback in $built"; exit 1; }
+          for name in libglfw.3.dylib libglfw.dylib libglfw.3.5.dylib; do cp "$built" "$natives/$name"; done
           for name in libfreetype.6.dylib libfreetype.dylib; do cp "$prefix/opt/freetype/lib/libfreetype.6.dylib" "$natives/$name"; done
           cp "$prefix/opt/sdl3/lib/libSDL3.0.dylib" "$natives/sdl/"
           cp "$prefix/opt/sdl3_ttf/lib/libSDL3_ttf.0.dylib" "$natives/sdl/"
