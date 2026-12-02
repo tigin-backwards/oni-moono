@@ -20,8 +20,9 @@
  * but run by the watcher, not by the runtime: our handler asks for one and waits, the game
  * stopped in it, while the watcher runs createdump on the game (task_for_pid, as the runtime's own
  * request would). So a fault the runtime never sees gets its dump too, and the watcher writes the
- * hang dumps the same way. createdump runs only when macOS gives it the game without asking for a
- * password (createdump_may_read); otherwise the game writes its own core (crash_core_mac.c). In
+ * hang dumps the same way. createdump runs only when ONI_MOONO_CRASH_CREATEDUMP=1 asks for it and
+ * macOS gives it the game without asking for a password (createdump_may_read); otherwise, the
+ * default, the game writes its own core (crash_core_mac.c). In
  * the crashing process nothing allocates: a handler copies the fault
  * (siginfo, registers, the top 64 KB of the stack) into the shared page and wakes a thread made
  * at start, which formats it there.
@@ -1276,7 +1277,8 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
  * player's Mac, in the middle of play, for a dump nobody asked for. So the rights are evaluated
  * here first, with no interaction allowed, which shows nothing; createdump runs only when they are
  * granted, else the game writes its own core. Measured on a real Mac (M13, macOS 27.2.1):
- * DevToolsSecurity off, the user in _developer, createdump raised that prompt. 1: may read. */
+ * DevToolsSecurity off, the user in _developer, createdump raised that prompt. Asked only when
+ * ONI_MOONO_CRASH_CREATEDUMP=1 asks for createdump at all (take_dump). 1: may read. */
 static int createdump_may_read(char *why, size_t why_most)
 {
     AuthorizationRef authorization = NULL;
@@ -1313,12 +1315,23 @@ static uint64_t take_dump(const char *path, int kind, int report, int crash, uin
     uint64_t size = 0;
     *took_ms = 0;
     why[0] = 0;
-    /* Asked once a session, before the first createdump (dump_lock held). */
+    /* createdump only when asked for (ONI_MOONO_CRASH_CREATEDUMP=1) and granted the game without
+     * a prompt; decided once a session, before the first dump (dump_lock held). On the rented Mac
+     * (M13) it never finished, with DevToolsSecurity off or on and the user in _developer: it
+     * waited before reading the game until the watcher ended it after 10 s, while the game's own
+     * core took 0.1 to 0.4 s; on the runners it waits the same way. */
     static char denied_why[160];
     if (!createdump_checked)
     {
         createdump_checked = 1;
-        if (shared->createdump[0] && !createdump_may_read(denied_why, sizeof denied_why)) createdump_denied = 1;
+        const char *wanted = getenv("ONI_MOONO_CRASH_CREATEDUMP");
+        if (!wanted || strcmp(wanted, "1") != 0)
+        {
+            createdump_denied = 1;
+            snprintf(denied_why, sizeof denied_why, "createdump is not used on macOS (ONI_MOONO_CRASH_CREATEDUMP=1 asks for it)");
+            debug_text(denied_why);
+        }
+        else if (shared->createdump[0] && !createdump_may_read(denied_why, sizeof denied_why)) createdump_denied = 1;
     }
     if (!createdump_denied) size = run_createdump(path, kind, report, thread, sig, took_ms, why, why_most);
     else snprintf(why, why_most, "%s", denied_why[0] ? denied_why : "macOS does not let createdump read the game");

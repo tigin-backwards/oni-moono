@@ -300,10 +300,14 @@ The Mac player's `OniMoono` is our own executable (ARCHITECTURE §2, "The macOS 
   control of another process" (SecurityAgent) with a password field, in the middle of the perf
   run. The watcher now asks first: `AuthorizationCopyRights` for `system.privilege.taskport` and
   `.debug`, the rights taskgated checks for `task_for_pid`, with no interaction allowed, which
-  shows nothing. createdump runs only when they are granted (DevToolsSecurity on with the user in
-  `_developer`, or a password typed in the rights' 10 hours); otherwise the game's own core is
-  written at once, for crashes and hangs alike. `check-native-crash-mac.sh` checks that a refusal
-  starts no createdump.
+  shows nothing. Then the `dumps` part showed createdump never finishing on that Mac, with
+  DevToolsSecurity off or on and the user in `_developer` (no authd evaluation logged with it on):
+  it waited before reading the game until the watcher ended it after 10 s, three runs of three,
+  while the game's own core took 0.1 to 0.4 s (about 21 MB). So createdump is no longer used on
+  macOS: only `ONI_MOONO_CRASH_CREATEDUMP=1` asks for it, and even then it runs only when those
+  rights are granted unasked. The game's own core is written at once, for crashes and hangs
+  alike. `check-native-crash-mac.sh` checks that no createdump starts by default, nor on a
+  refusal.
 - **Hangs.** A run loop observer on the main run loop; 5 s without a pass, as Windows' rule.
 - **The crash window** is Linux's SDL one, with the system's fonts in place of fontconfig's.
 
@@ -2296,8 +2300,8 @@ part's log.
 - **A password prompt from a hang dump.** The hang below got a dump whose createdump raised
   macOS's "Developer Tools Access" password dialog (authd: "Validating session owner m1 for
   system.privilege.taskport", then SecurityAgent), with DevToolsSecurity off and the user in
-  `_developer`. Fixed: the watcher asks for those rights with no interaction first and runs
-  createdump only when they are granted (§4.5). The same check from a small program over SSH
+  `_developer`; with it on, createdump still never finished (`dumps`). Fixed: createdump is not
+  used on macOS unless asked for, and then only when those rights are granted unasked (§4.5). The same check from a small program over SSH
   answers -60007 (`errAuthorizationInteractionNotAllowed`) and shows nothing.
 - **The hang: Gatekeeper's scan of Klei's bundle, not the load.** It came on ours' first launch
   (the warm-up of the start-up timings), after frame 0, at `LaunchInitializer`'s first plugin

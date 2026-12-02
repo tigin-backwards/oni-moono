@@ -4886,18 +4886,20 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   its managed frames are kept either way. Thread numbers are `pthread_threadid_np`'s, as
   createdump's and lldb's.
 - **The dump.** The handler asks the watcher for one through a pipe and waits (3 min at most,
-  15 with `--crash-dumps full`). The watcher first runs the runtime's createdump on the stopped
+  15 with `--crash-dumps full`). The watcher can run the runtime's createdump on the stopped
   game (`createdump PID --normal --crashreport --crashthread TID --signal SIG`, from beside the
   game's `libcoreclr.dylib`): a Mach-O core (`MH_CORE`) with the runtime's data for SOS, and its
   crash report, whose managed frames the record adds. createdump reads the game through
   `task_for_pid`, which macOS grants a debugger only with Developer Tools access (an admin's
   `DevToolsSecurity -enable` and the user in the `_developer` group, or a prompt): without it
   macOS asks the player for a password ("Developer Tools Access is trying to take control of
-  another process"). So before its first createdump the watcher evaluates those rights
-  (`system.privilege.taskport` and `.debug`) with `AuthorizationCopyRights` and no interaction
-  allowed, which shows nothing, and runs createdump only when they are granted. A createdump that
-  still has not started reading the game after 10 s is given up on, for the rest of the session.
-  Otherwise, the game writes its
+  another process"), and on a real Mac it never finished even with Developer Tools access on
+  (research note §4.5). So createdump is not used unless `ONI_MOONO_CRASH_CREATEDUMP=1` asks for
+  it; then the watcher first evaluates those rights (`system.privilege.taskport` and `.debug`)
+  with `AuthorizationCopyRights` and no interaction allowed, which shows nothing, and runs
+  createdump only when they are granted. A createdump that still has not started reading the
+  game after 10 s is given up on, for the rest of the session. Otherwise, the default, the game
+  writes its
   own core (`crash_core_mac.c`; a process may always read itself), on its record thread with
   the others suspended: every thread's registers (the crashed one's from the fault), each stack
   from its stack pointer up (1 MB at most), 1 KB around each register value that points into
