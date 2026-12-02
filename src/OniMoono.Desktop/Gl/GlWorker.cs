@@ -525,7 +525,9 @@ namespace OniMoono.Desktop.Gl
             return (floats, offset);
         }
 
-        /// `length` zeroed bytes.
+        /// `length` bytes, not cleared: the caller writes them all (GlUniforms.Record and
+        /// RecordFrom: a material's whole block bytes copied, or cleared without a material).
+        /// Clearing them as well was most of a draw's recording on Metal (macos-metal.md §15).
         public (byte[] Array, int Offset) Bytes(int length)
         {
             if (byteCount + length > bytes.Length)
@@ -535,7 +537,6 @@ namespace OniMoono.Desktop.Gl
             }
             int offset = byteCount;
             byteCount += length;
-            Array.Clear(bytes, offset, length);
             return (bytes, offset);
         }
     }

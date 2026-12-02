@@ -73,6 +73,33 @@ namespace OniMoono.Tests
             Assert.Equal(5f, v[9 + 12]);
         }
 
+        [Fact]
+        public void BlockBytesAreWrittenWholeOverWhatTheArenaHeld()
+        {
+            // FrameArena.Bytes leaves its bytes as they were: recording must write every byte of
+            // the blocks, padding too, with a material and without one.
+            var p = new DeviceProgram();
+            p.Uniforms.Add(new UniformBinding { Name = "_Color", Type = FloatVec4, Size = 1, Source = UniformSource.Property, PropertyId = ColorId, Block = 0, Offset = 0 });
+            p.BlockSizes = [32];
+            p.BlocksLength = 32;
+            var material = new MaterialNative();
+            material.Properties.SetVector(ColorId, new Vector4(1f, 2f, 3f, 4f));
+            foreach (var d in new[] { new DrawInputs { Material = material }, new DrawInputs() })
+            {
+                var arena = new FrameArena();
+                var (bytes, offset) = arena.Bytes(32);
+                bytes.AsSpan(offset, 32).Fill(0xCD);
+                GlUniforms.Record(p, d, Span<float>.Empty, bytes.AsSpan(offset, 32));
+                var fresh = new byte[32];
+                GlUniforms.Record(p, d, Span<float>.Empty, fresh);
+                Assert.Equal(fresh, bytes.AsSpan(offset, 32).ToArray());
+                arena.Reset();
+                var (again, at) = arena.Bytes(32);
+                Assert.Same(bytes, again);
+                Assert.Equal(offset, at);
+            }
+        }
+
         static readonly int MainTexId = Shader.PropertyToID("_RecordingTestTex");
         static readonly int CountId = Shader.PropertyToID("_RecordingTestCount");
 
