@@ -2956,6 +2956,112 @@ spends 3 ms a frame less of the GPU there. The places to look: the 4K world pass
 Depth32Float_Stencil8), and the separate pass that draws the picture into the drawable, which
 could be the back buffer's last pass when the sizes match.
 
+### 20.1 Unity's passes against ours at 3840x2160 (2026-12-02s)
+
+**Question.** Where ours spends about 3 ms a frame more of the GPU than Unity's player at
+3840x2160 on the 2x display, and what Unity's Metal renderer does differently pass by pass:
+formats, storage modes, sample counts, load and store actions, attachments, draws.
+
+**Method.** Metal System Trace exports no attachments, so a small `DYLD_INSERT_LIBRARIES`
+library on the Mac (never committed; Klei's player is ad hoc signed without the hardened runtime)
+swapped `renderCommandEncoderWithDescriptor:`, `endEncoding`, the draw calls, the encoders'
+deferred `set…StoreAction:` calls, `newTextureWithDescriptor:` and the drawable's `present`,
+and logged every pass of a 0.2 s window (a file the job touched after three PerfProbe windows)
+in both players, 2minnow at speed 3, fullscreen 3840x2160. The traces' GPU intervals were
+averaged per pass over the frames whose pass sequence is the most common one.
+
+**What Unity's player does** (Unity 6000.3, the frame's 38 render encoders):
+- Formats: the same as ours where it counts. The world's `MRT0`, `MRT1` and every depth
+  surface are RGBA8 and **Depth32Float_Stencil8 in one texture** (fmt 260, private), as ours;
+  the light buffer RGBA16Float at the drawable's size, as ours. Its default render textures are
+  BGRA8 where ours are RGBA8. No memoryless texture, no multisampling, one sample everywhere.
+- Storage: its color render textures are **shared**, depth private; ours are all private.
+  Tried in ours (`ONI_METAL_RT_SHARED=1`, the same build): 38.14 fps against 38.02, the same.
+  Not kept.
+- Loads: `DontCare` for the colors of most Graphics.Blit passes (the 4K `ImageEffects Temp`
+  targets, bloom), as the parked `metal-load-skip` branch did, without a gain (§20).
+- Stores: every store action is left to the pass's end (`MTLStoreActionUnknown`) and set
+  then; every attachment is stored, except the back buffer's depth and stencil at the frame's
+  last pass (`DontCare`).
+- **Passes**: the cameras that draw into `CameraScreen` after the cluster cover share one
+  encoder (126 to 136 draws), and the back buffer is one encoder (the blit of the camera's
+  picture, then the UI, about 160 draws). Ours made three passes of the first (the cluster
+  cover's blit, then a pass started by a depth clear with no draws, then the status items and
+  UI with another depth clear) and two of the second (the blit, then the UI after a depth
+  clear). Each extra 4K pass stores and loads a color and a 5-byte depth surface again.
+- The back buffer is a texture of its own (`DrawableProxy`, BGRA8, shared) copied to the
+  drawable by a blit encoder (about 0.6 ms of compute at 4K, beside the next frame's work). So
+  Unity pays for the copy as ours does with its 0.29 ms draw over the drawable: drawing the last
+  pass into the drawable would go further than Unity and was not done.
+
+**The vertex time was the GPU being full.** At 3840x2160 ours' world pass took 2.97 ms of
+vertex time against Unity's 1.72, equal at 1080p. Ours is GPU-bound there and Unity's player is
+not (19 fps, held by its main thread), so ours' tiling ran beside the previous frame's
+fragment work and was stretched by it. Ours capped at 19 fps (`--max-frame-rate 19`) took
+1.63 ms, Unity's 1.67. The world pass's attachments cost nothing extra.
+
+**GPU time a pass, ms a frame at 3840x2160** (fragment unless noted; ours' passes as the pass
+log names them; Unity's matched by order and draws):
+
+| Pass | Unity's player | ours before, uncapped | ours after, uncapped | ours after, capped at 19 fps |
+|---|---|---|---|---|
+| the world (`MRT0`), vertex | 1.67 | 3.10 | 4.11 | 1.63 |
+| the world (`MRT0`), fragment | 9.47 | 9.75 | 9.84 | 9.43 |
+| Klei/Liquid into `MRT0` | 4.65 | 4.70 | 5.00 | 4.62 |
+| `LightBuffer` (50 draws, RGBA16Float) | 0.43 | 0.70 | 0.46 | 0.49 |
+| LightBufferCompositor (`TempBuffer 2`) | 1.85 | 2.03 | 2.04 | 1.98 |
+| `MRT0_Copy`, `MRT1_Copy` | 0.40, 0.19 | 0.51, 0.20 | 0.49, 0.19 | 0.42, 0.19 |
+| four full-screen blits (FogOfWar and copies) | 0.41 each | 0.41 each | 0.45 each | 0.38 each |
+| `CameraScreen` after the cluster cover | 0.79 (one pass) | 1.22 (three passes) | 0.95 (one) | 0.75 (one) |
+| the back buffer | 1.12 (one pass) | 1.60 (two passes) | 1.13 (one) | 1.09 (one) |
+| the picture into the drawable | (a blit, compute) | 0.35 | 0.34 | 0.29 |
+| **all** | **23.6 fragment, 2.5 vertex** | **25.9, 4.1** | **25.7, 5.2** | **23.6, 2.4** |
+
+The uncapped columns are of a GPU that is full: every pass stretches with what runs beside it,
+so they compare with each other loosely and not with Unity's. Capped, ours spends the GPU time
+Unity's player spends, pass for pass.
+
+**Changed** (`MetalPassMerge.cs`; `ONI_METAL_PASS_MERGE=0` turns all three off):
+- A render pass stays open when the target changes, until something else is encoded (a draw
+  or clear into another target, a blit, an upload into a texture the frame used, a readback,
+  the present); a target set back to the same attachments (textures, levels, resolve targets,
+  depth, samples, size, row order) takes it back. Nothing is encoded in between, so the order
+  of the GPU's work is the same.
+- A depth-only clear into an open pass whose depth is Depth32Float or Depth32Float_Stencil8 is
+  a draw over the whole target (a triangle at the reversed clear depth, depth Always and
+  written, stencil replaced with 0, no color written, no depth bias, viewport and scissor the
+  whole target and set back after): what the clear load action leaves. A float depth from the
+  vertex stage is stored as it is; a Depth16Unorm one would be rounded, and a color clear
+  still ends the pass and goes in as the next pass's load action.
+- The back buffer's depth and stencil are stored unless the present ends the pass (their store
+  action set at the pass's end, as Unity's player does).
+
+42 render passes a frame became 38; the frame counts' attachments loaded went from about
+1,020 to 850 MB a frame and stored from 1,500 to 1,205 MB. A device scene
+(`depth-clear-between`) draws a depth and stencil clear between draws into one target; the
+scenes pass with Metal's API validation, merged and not, and match each other pixel for pixel
+on the Mac. `render-smoke.py` (menu, colony, late colony) passes with API and load action
+validation both ways, and its captures match within CI's level (the animated menu and colony
+differ between any two launches).
+
+**Before and after on the Mac** (the same build, `ONI_METAL_PASS_MERGE=0` for before; PerfProbe's
+12 windows of 600 frames, the first 3 left out; 2minnow at speed 3, fullscreen):
+
+| | merged | before |
+|---|---|---|
+| 3840x2160 on the 2x display: fps, p50, p99, 1% low | 38.02, 25.97 ms, 54.42 ms, 18.4 | 36.87, 26.83 ms, 56.64 ms, 17.7 |
+| 1920x1080 on the 2x display (scaled): fps, p50, p99, 1% low | 64.40, 15.30 ms, 21.35 ms, 46.8 | 63.87, 15.42 ms, 21.72 ms, 46.0 |
+| 1920x1080 on the 1x display: fps, p50, p99, 1% low | 62.52, 15.69 ms, 22.61 ms, 44.2 | 61.41, 15.99 ms, 22.64 ms, 44.2 |
+
+At 3840x2160 the frame is 0.86 ms shorter at the median (3%); at 1920x1080 the main thread
+holds the frame and the change is within the launches' spread; native 1920x1080 on the 1x display is not worse.
+
+**What is left.** Capped to the same frame rate, ours and Unity's player spend the same GPU
+time a frame at 3840x2160, so the 4K frame rate is now Unity's renderer's cost: about 26 ms of
+the M2's GPU a frame, 38 fps. Going lower means less work than Unity does: the 0.29 ms
+picture into the drawable (rendering the back buffer into the drawable when the sizes match),
+and the blits' DontCare loads (no gain measured).
+
 ## 21. arm64 fast paths (2026-12-02)
 
 **Question.** Which of our hand-vectorized paths are x86-only, so scalar on Apple Silicon, and
