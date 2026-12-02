@@ -1193,14 +1193,17 @@ namespace OniMoono.Engine.Rendering
 
             VideoPlanes.Draw(camera, cam, nearPlane: false);
             Event(CameraEvent.BeforeForwardOpaque);
-            DrawQueue(device, draws, opaque: true, departed: candidateDepartures != departuresAtCull);
+            // The draws split into the two queues in one pass, each in the draws' order; each
+            // queue leaves out departed renderers' draws when it is drawn.
+            var (opaqueDraws, transparentDraws) = SplitQueues(draws);
+            DrawQueue(device, opaqueDraws, opaque: true, departed: candidateDepartures != departuresAtCull);
             Event(CameraEvent.AfterForwardOpaque);
             Event(CameraEvent.BeforeSkybox);
             Event(CameraEvent.AfterSkybox);
             Event(CameraEvent.BeforeImageEffectsOpaque);
             Event(CameraEvent.AfterImageEffectsOpaque);
             Event(CameraEvent.BeforeForwardAlpha);
-            DrawQueue(device, draws, opaque: false, departed: candidateDepartures != departuresAtCull);
+            DrawQueue(device, transparentDraws, opaque: false, departed: candidateDepartures != departuresAtCull);
             Event(CameraEvent.AfterForwardAlpha);
             VideoPlanes.Draw(camera, cam, nearPlane: true);
 
@@ -1335,11 +1338,12 @@ namespace OniMoono.Engine.Rendering
             // Renderers that OnBecameVisible enables or creates are drawn from the next render
             // on, and those it disables are not drawn in this one (measured: UnityProbe
             // renderercull): the pass covers the candidates it started with.
-            int mask = cam.CullingMask;
+            // The culling mask's layers only, in ascending order (the lowest set bit each time).
+            uint mask = (uint)cam.CullingMask;
             Span<int> counts = stackalloc int[32];
-            for (int layer = 0; layer < 32; layer++)
+            for (uint bits = mask; bits != 0; bits &= bits - 1)
             {
-                if ((mask & (1 << layer)) == 0) continue;
+                int layer = System.Numerics.BitOperations.TrailingZeroCount(bits);
                 Compact(candidates[layer]);
                 counts[layer] = candidates[layer].Items.Count;
             }
@@ -1348,8 +1352,9 @@ namespace OniMoono.Engine.Rendering
             bool cache = CullCache.Enabled, verify = CullCache.Verifying;
             try
             {
-                for (int layer = 0; layer < 32; layer++)
+                for (uint bits = mask; bits != 0; bits &= bits - 1)
                 {
+                    int layer = System.Numerics.BitOperations.TrailingZeroCount(bits);
                     var list = candidates[layer];
                     var items = list.Items;
                     // Reloaded after a renderer's draws are collected: scripts (OnBecameVisible)
@@ -1489,23 +1494,31 @@ namespace OniMoono.Engine.Rendering
         /// ascending (the material made last first, under the others), whatever order they were
         /// submitted in (measured: UnityProbe draworder, as KAnimBatchManager draws batches whose
         /// z offsets fall within a float step of each other at the camera's distance).
-        static void DrawQueue(RenderDevice device, List<DrawItem> all, bool opaque, bool departed)
+        static void DrawQueue(RenderDevice device, List<DrawItem> list, bool opaque, bool departed)
         {
             RenderSplit.Enter(RenderSplit.Part.QueueSort);
-            var list = NewDrawList();
-            foreach (var d in all)
-            {
-                // A renderer disabled, deactivated or destroyed after culling (from OnPreRender,
-                // say) is not drawn (measured: UnityProbe renderercull). Looked at only when a
-                // renderer has left the candidates since: reading each draw's renderer costs a
-                // cache miss a draw.
-                if (departed && d.Renderer is { CandidateSlot: < 0 }) continue;
-                if (opaque ? d.Queue <= 2500 : d.Queue > 2500) list.Add(d);
-            }
+            // A renderer disabled, deactivated or destroyed after culling (from OnPreRender,
+            // say) is not drawn (measured: UnityProbe renderercull). Looked at only when a
+            // renderer has left the candidates since: reading each draw's renderer costs a
+            // cache miss a draw. Removed in place, the others keeping their order.
+            if (departed) list.RemoveAll(Departed);
             list.Sort(opaque ? OpaqueOrder : TransparentOrder);
             RenderSplit.SortedDraws += list.Count;
             RenderSplit.Exit();
             DrawQueue(device, list);
+        }
+
+        static readonly Predicate<DrawItem> Departed = d => d.Renderer is { CandidateSlot: < 0 };
+
+        /// The opaque (queue ≤ 2500) and the transparent draws, each list in the draws' order.
+        static (List<DrawItem> Opaque, List<DrawItem> Transparent) SplitQueues(List<DrawItem> all)
+        {
+            RenderSplit.Enter(RenderSplit.Part.QueueSort);
+            var opaque = NewDrawList();
+            var transparent = NewDrawList();
+            foreach (var d in all) (d.Queue <= 2500 ? opaque : transparent).Add(d);
+            RenderSplit.Exit();
+            return (opaque, transparent);
         }
 
         static readonly Comparison<DrawItem> OpaqueOrder = (a, b) =>
