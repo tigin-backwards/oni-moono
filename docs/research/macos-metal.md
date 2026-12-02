@@ -2433,6 +2433,12 @@ part's log.
   reads the folder it is given; the pack is fetched on the Mac with SteamCMD and the gate, as the
   macos-real-art workflow does (`on-mac.sh jpack`, from prepare, and from real-art when it is
   missing); without it Japanese is skipped with the reason, and the other languages run.
+- **profile: the GPU is not the limit, and ours draws a frame in less GPU time than Klei's
+  player.** On 2minnow at 1920x1080, speed 3, ours ran 76 fps with the main thread's game code
+  as the limit (`update` and `late` 9.9 ms of a 12.8 ms frame). The GPU was busy 9.5 ms a frame,
+  against 10.7 ms for Unity's own Metal renderer on the same colony; no pass of ours costs more
+  than its counterpart there. The pass traffic counts came back empty because the device thread
+  wrote decimals in the Mac's French locale (fixed). §20 has the trace and what was changed.
 
 ### 19.7 Retina: ours sized as the original (M13 item 8, 2026-12-02)
 
@@ -2543,6 +2549,121 @@ covered (vsync's 60 Hz pace) and 120.0 uncovered. Klei's player runs 112.3 to 11
 lost its visible flag (in the first run it stayed at 17 ms). The skipping then holds, but the
 frame that covers the window waits out the layer's one-second timeout. Window placement differs
 too: ours centers a 960x540 window on the display, and Klei's player puts it near the top (y 50).
+
+## 20. M13: the real-GPU profile (item 3, 2026-12-02)
+
+**Question.** What a frame costs the GPU on a real Apple GPU (M2, macOS 27, 1920x1080 at
+120 Hz), pass by pass, and whether any of it is Metal-specific waste in our device: the
+"main: gpu 9.49" row, texture uploads at 2.17 ms a frame, drawable waits, redundant encoders,
+load and store actions, memoryless candidates.
+
+**Method.**
+- `real-mac.sh profile --xctrace` (§19) on 2minnow, ours, fullscreen 1920x1080, speed 3: a
+  6-minute frame stats launch, a launch with `sample` (30 s) and dotnet-trace (45 s), and a
+  launch with a 15 s Metal System Trace a minute into play.
+- A rerun (`--date 2026-12-02b profile --xctrace --xctrace-original --no-sampled`) with the
+  encoders labeled by their pass (`ONI_METAL_PASS_LOG=1`, 2925fdda4: the encoder's label is
+  `#index 'target'`, and every 600th frame's passes are logged with their attachments, draws,
+  indices and programs), and a Metal System Trace of Klei's player on the same colony
+  (`--xctrace-original`).
+- The traces' `metal-gpu-intervals` tables, exported on the Mac with `xcrun xctrace export
+  --xpath` and summed by encoder label and channel (vertex, fragment, compute) over the frames
+  of the 15 s.
+
+**What "main: gpu" is.** Each finished command buffer's GPUEndTime − GPUStartTime, summed
+and divided by the frames presented: the GPU's busy time, not a wait of the main thread. It
+comes in the main thread's frame stats line, so `frame-split.py` listed it as a main phase; it
+is now "gpu: command buffers". The main thread waited 0.07 ms a frame for the device. The trace
+agrees: ours' encoders took 7.4 ms of fragment, 2.0 ms of vertex and 0.06 ms of compute time a
+frame (the stages overlap), and the GPU sat in its maximum performance state for 13.6 s of the
+15 s. At 76 fps the GPU is busy about 70% of the time and the main thread nearly all of it, so a
+GPU change does not move this colony's frame rate at 1080p.
+
+**Where the GPU's time goes, ours against Klei's player** (ms a frame, the labeled trace; one
+frame's passes are 42 render passes and one uploads blit encoder; Klei's player labels its
+encoders by Unity's own stages and ran the colony at 21 fps):
+
+| Pass | ours: vertex | ours: fragment | Klei's player |
+|---|---|---|---|
+| `MRT0`, the world (1,239 draws, 1.56 million indices; BatchedAnimation 828, TiledBlock 102, Substance 100) | 1.65 | 2.81 | RenderForward.RenderLoopJob: 1.76 vertex, 3.20 fragment |
+| `MRT0` again, Klei/Liquid (one full-screen draw) | 0.01 | 1.32 | CommandBuffer.BeforeForwardOpaque: 1.35 fragment |
+| LightBufferCompositor into `TempBuffer 2` | 0.01 | 0.63 | (in Graphics.Blit) |
+| about 13 one-draw full-screen passes (BlitCopy, FullScreen, bloom, FogOfWar, ClusterCover, color correction) | 0.08 | 1.9 (0.07 to 0.17 each) | Graphics.Blit, 21 a frame: 0.19 vertex, 2.34 fragment |
+| `LightBuffer` (50 draws) | 0.01 | 0.13 | |
+| the back buffer's UI (status items, text) | 0.02 | 0.30 | Drawing: 0.13 |
+| the 12 simulation textures (722x304) and FlowOffsetTexture | 0.04 | 0.10 | |
+| three clear-only passes | 0.05 | 0 | Drawing (Clear), Graphics.Blit (Clear): 0.05 |
+| the drawable (the picture drawn over it) | 0.01 | 0.08 | |
+| texture uploads (blits) | | 0.06 (compute) | 1.4 (compute, about 20 upload encoders a frame) |
+| **all** | **2.0** | **7.4 + 0.06** | **2.0 vertex, 7.1 fragment, 1.6 compute** |
+
+The world pass is the GPU's largest cost in both players, with the same vertex load (the batched
+animation's 1.56 million indices) and less time in ours. Unity's labels do not name the
+other passes one by one; where its stages can be matched (the full-screen blits, the clears),
+ours costs the same or less.
+Unity spends 1.4 ms a frame of GPU compute on its texture uploads, where ours' blits from shared
+staging take 0.06 ms.
+
+**Texture uploads, 2.17 ms a frame of the Metal thread.** About 245 uploads a frame, 240 of them
+of changed rows (`UploadChanged`, as every device: rows compared with the copy kept, the changed
+ones copied to staging and to the copy, one blit). The game writes them each frame: the batched
+animation's data textures (`KAnimBatch.UpdateDirty`, 1.9 s of the main thread's 45 s in the
+trace) and `PropertyTextures.LateUpdate` (2.0 s). In `sample`, uploads were 1,040 of the Metal
+thread's 2,475 busy samples; about three quarters of those are managed compares and copies, a
+quarter (249) AGX encoding `copyFromBuffer:…toTexture:`. Not a cost that holds the frame: the
+Metal thread is busy 5.2 ms of 13 ms on its own core, and the main thread does not wait for it.
+Shared-storage textures written with `replaceRegion` would save the blit encoding (about 0.5 ms
+of the Metal thread) but need a texture per frame in flight to stay safe, so the copies stay.
+
+**Drawable waits.** `nextDrawable` took 0.03 ms a frame. The trace's `ca-client-buffer-wait`
+table has three intervals in 15 s, all at its start. None in the steady state.
+
+**Load, store and memoryless.** The pass traffic counts, parsed now: 264 MB loaded and 384 MB
+stored a frame, 62 MB of depth stores never read, 2.8 passes a frame with depth attached and
+unused (29 MB). The bytes overstate the cost: the clear-only passes store 8 to 18 MB each in
+0.01 to 0.03 ms (Apple's GPUs compress a cleared surface), and the one-draw full-screen passes
+take 0.07 to 0.17 ms each with their loads. Leaving out the loads of the full-screen blits that
+overwrite every pixel would save part of those 1.9 ms, at most about half. It needs proof that
+the draw covers the target (viewport, scissor, no blending, a full color mask and no
+`discard_fragment` in its program), and the GPU is not the limit at 1080p, so it was not done.
+No memoryless candidate: `MRT0`'s depth is loaded again by `MRT0_Copy` and the Liquid pass,
+`TempBuffer 1`'s by the passes after its clear, and the game makes no multisampled texture.
+
+**Redundant encoders.** One render pass a target change and one uploads blit encoder a frame;
+the three clear-only passes (an unnamed 1920x1080 target and `TempBuffer 1` twice) cost 0.05 ms
+in all and keep the game's clears.
+
+**Changed** (1202d29e8, 2925fdda4, ce075798c):
+- The Metal, Vulkan and Direct3D 11 frame counters are formatted in the invariant culture. The
+  Metal thread is ours and took the Mac's locale (French on the rented Mac), so the counts read
+  "passes with depth unused 2,8", and `results.py`'s pass traffic found 0 lines. `results.py`
+  also reads the comma form.
+- `ONI_METAL_PASS_LOG=1`: encoders labeled by pass, a frame's passes logged every 600 frames.
+- `real-mac.sh profile --xctrace-original` traces Klei's player too; `--no-sampled`; dates with
+  a letter for reruns; frame-split's GPU row renamed.
+
+**Before and after on the Mac** (6-minute frame stats launches, ms a frame, medians of the
+60-frame windows; the after launch is the same build with the changes above, the pass log off):
+
+| | first run | rerun (2026-12-02b) |
+|---|---|---|
+| frames in 360 s | 27,474 | 25,019 |
+| frame (sum of the main thread's phases) | 12.83 | 14.14 |
+| main: update + late | 9.86 | 10.90 |
+| main: render | 2.71 | 2.95 |
+| gpu: command buffers | 9.49 | 9.99 |
+| Metal thread busy | 5.21 | 5.46 |
+| texture uploads | 2.17 | 2.21 |
+| pass traffic lines parsed | 0 | 407 |
+
+Nothing in the changes touches the game's code or a pass, and every main-thread phase moved by
+the same 10%: the two launches' spread on the Mac. During the rerun's trace, WindowServer drew
+3 ms of GPU work a frame against 0.6 ms in the first, so something else was on screen. No
+frame-time change was made, so no perf comparison was run.
+
+**What is left.** At a backing scale of 2 a frame has four times the pixels, and the fragment
+time (7.4 ms here) would make the GPU the limit. Then the full-screen blits' loads are the first
+thing to try, with the coverage proof above, measured on a Retina display.
 
 ## 21. arm64 fast paths (2026-12-02)
 
