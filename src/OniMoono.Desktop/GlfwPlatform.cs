@@ -257,6 +257,10 @@ namespace OniMoono.Desktop
             }
             // Before the window is shown, so that the focus it takes as it shows applies the mode.
             if (OperatingSystem.IsWindows()) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
+            // An input method's composition as Input.compositionString, its candidate window at
+            // the field's caret (GLFW's Cocoa view keeps the marked text to itself).
+            if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput && Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1")
+                MacContentView.Install(CocoaView, new MacTextInput(this));
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
             window.Visible = true;
@@ -1012,6 +1016,21 @@ namespace OniMoono.Desktop
                 uint codepoint = (uint)rune.Value;
                 Report(() => feed.Text(codepoint, held));
             }
+        }
+
+        /// What GLFW's content view reports of an input method (MacContentView).
+        sealed class MacTextInput(GlfwPlatform platform) : MacContentView.ISink
+        {
+            public void Composed(string text) => OniMoono.Engine.Platform.ImeInput.Composition = text;
+
+            public (double x, double y, double height) Caret()
+            {
+                var size = platform.window.Size;
+                var (x, y) = MacContentView.CaretInView(OniMoono.Engine.Platform.ImeInput.CursorPixels, platform.RenderingSize, size);
+                return (x, y, 0);
+            }
+
+            public void Failed(Exception e) => platform.callbackFailure ??= e;
         }
 
         void ThrowCallbackFailure()
