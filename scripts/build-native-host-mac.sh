@@ -2,10 +2,10 @@
 # Builds the macOS player's executable, src/OniMoono.NativeHost (ARCHITECTURE §2, "The macOS
 # executable"), with clang on a Mac (Xcode's command line tools): arm64, built for macOS 11.0 and
 # refusing to start below the player's minimum, 15.0 (build-mac.sh). Checks the Mach-O file (the
-# architecture, its five exports, the deployment target, the embedded Info.plist, no library
-# outside the system) and copies it to DEST, over the SDK's apphost, with SDL 3 and SDL3_ttf
-# (BRUTAL's osx-arm64 builds, which only the crash window loads) beside it when they are not there
-# yet.
+# architecture, its five exports, the deployment target, the SDK it records, the embedded
+# Info.plist, no library outside the system) and copies it to DEST, over the SDK's apphost, with
+# SDL 3 and SDL3_ttf (BRUTAL's osx-arm64 builds, which only the crash window loads) beside it when
+# they are not there yet.
 #   scripts/build-native-host-mac.sh DEST/OniMoono
 # ARCH=x86_64 builds the Intel executable (verification only, docs/research/macos-metal.md §14);
 # BRUTAL has no x86_64 SDL, so MAC_SDL_DIR then names a folder holding x86_64 builds of
@@ -24,6 +24,9 @@ exe="$stage/OniMoono"
 file "$exe" | grep -q "Mach-O 64-bit executable $arch" || { echo "build-native-host-mac: not an $arch executable: $(file "$exe")" >&2; exit 1; }
 minos=$(otool -l "$exe" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; exit }')
 [ "$minos" = 11.0 ] || { echo "build-native-host-mac: built for macOS ${minos:-?}, not 11.0" >&2; exit 1; }
+# The SDK recorded as Klei's player's, for the original's window style (build-mac.sh).
+sdk=$(otool -l "$exe" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "sdk" { print $2; exit }')
+[ "$sdk" = 13.1 ] || { echo "build-native-host-mac: SDK ${sdk:-?} recorded, not 13.1" >&2; exit 1; }
 exports=$(nm -gU "$exe" | awk '{print $3}' | grep -c '^_moono_crash_') || true
 [ "$exports" = 5 ] || { echo "build-native-host-mac: $exports moono_crash_ exports, not 5" >&2; exit 1; }
 plist=$(otool -X -s __TEXT __info_plist "$exe" | wc -l | tr -d ' ')

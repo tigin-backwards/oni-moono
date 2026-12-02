@@ -4,7 +4,8 @@
 # linked in), with clang, in the current folder, which holds the sources, the crash window's fonts
 # (fonts/*.ttf, copied flat), its picture (crash-moo.png) and Moo.ico
 # (scripts/build-native-host-mac.sh stages them).
-# arm64 (or x86_64), C only. Ad-hoc signed, as the linker signs arm64 code.
+# arm64 (or x86_64), C only. Ad-hoc signed, as the linker signs arm64 code, with the SDK
+# version recorded as 13.1 (below).
 # The player's minimum is macOS 15.0 (MOONO_MACOS_MIN: BRUTAL's dylibs are built for it, and .NET
 # 10 supports 15 and later; docs/research/macos-metal.md §14). This executable is built for macOS
 # 11.0, the first with arm64, and checks the running version itself (host_linux.c,
@@ -25,3 +26,11 @@ flags="-std=gnu11 -O2 -g0 -arch $arch -mmacosx-version-min=11.0 -DMOONO_MACOS_MI
 if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -I"${SDL_INCLUDE:?}" -fsyntax-only sdl_min_check.c; fi
 $cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_core_mac.c crash_window.c crash_upload.c crash_window_linux.c fonts_mac.c \
     -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -framework Security -lm
+# The SDK version recorded in the executable is Klei's player's (UnityPlayer.dylib: 13.1), not
+# the one it was built with: AppKit gives a program linked against an older SDK the window style
+# from before macOS 26, as it gives the original (a 28-point title bar, not 32; macos-metal.md
+# §19.9). UIDesignRequiresCompatibility in the Info.plist did not change it, bundled or not.
+# Re-signed ad hoc, as the linker signed it.
+vtool -set-build-version macos 11.0 13.1 -replace -output OniMoono.sdk OniMoono
+mv OniMoono.sdk OniMoono
+codesign -f -s - OniMoono
