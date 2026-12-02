@@ -443,28 +443,54 @@ jobs:
           python3 -I scripts/metal-validation.py "$RUNNER_TEMP/scenes.txt" || status=${status:-1}
           exit "${status:-0}"
       # The scenes again with Metal refusing objects, as the paravirtual device did short of memory
-      # (macos-metal.md §18): every few textures, buffers, depth-stencil states, samplers,
-      # pipelines, libraries, command buffers, render passes and drawables are nil
-      # (ONI_METAL_FAIL, MetalRefusals). The pictures and checks fail by design; the run must
-      # end with its summary (no crash), log each kind's first refusal and pass API validation.
+      # (macos-metal.md §18): each kind alone, then all at once, every few creations nil
+      # (ONI_METAL_FAIL, MetalRefusals). The pictures and checks fail by design; each run must end
+      # with its summary (no crash) and pass API validation, and the last log each kind's first
+      # refusal. A run that crashes shows its output's end and the crashed thread's frames.
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         name: Device scenes on Metal, objects refused
         env:
           ONI_NO_CONTENT: "1"
-          ONI_METAL_FAIL: texture-every:3,buffer-every:4,depth-every:2,sampler-every:2,pipeline-every:3,library-every:3,commandbuffer-every:4,renderpass-every:3,drawable-every:2
           MTL_DEBUG_LAYER: "1"
           MTL_DEBUG_LAYER_ERROR_MODE: nslog
           MTL_DEBUG_LAYER_WARNING_MODE: nslog
         run: |
-          "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal \
-            --device-scenes "$RUNNER_TEMP/scenes-refused" --log "$RUNNER_TEMP/refused.log" > "$RUNNER_TEMP/refused.txt" 2>&1 || status=$?
-          grep -E '^device scenes|^\[engine\] metal: the device gave no' "$RUNNER_TEMP/refused.txt" | cut -c1-400 || true
           failed=
-          grep -q '^device scenes: .* failed device commands' "$RUNNER_TEMP/refused.txt" || { echo "the run ended without its summary (exit ${status:-0})"; failed=1; }
-          for kind in texture buffer 'depth-stencil state' 'render pipeline' 'command buffer' 'render pass'; do
-            grep -q "metal: the device gave no $kind " "$RUNNER_TEMP/refused.txt" || { echo "no refusal of a $kind logged"; failed=1; }
+          all=texture-every:3,buffer-every:4,depth-every:2,sampler-every:2,pipeline-every:3,library-every:3,commandbuffer-every:4,renderpass-every:3,drawable-every:2
+          for faults in ${all//,/ } "$all"; do
+            out="$RUNNER_TEMP/refused-${faults%%-*}.txt"
+            [ "$faults" = "$all" ] && out="$RUNNER_TEMP/refused-all.txt"
+            since=$(date +%s)
+            status=0
+            ONI_METAL_FAIL="$faults" "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --run-home "$RUNNER_TEMP/home" --renderer metal \
+              --device-scenes "$RUNNER_TEMP/scenes-refused" --log "$RUNNER_TEMP/refused.log" > "$out" 2>&1 || status=$?
+            summary=$(grep -E '^device scenes: .* failed device commands' "$out" || true)
+            echo "$faults: exit $status, ${summary:-no summary}"
+            python3 -I scripts/metal-validation.py "$out" || failed=1
+            if [ -z "$summary" ]; then
+              failed=1
+              tail -40 "$out" | cut -c1-300
+              python3 -I - "$since" <<'PY'
+          import glob, json, os, sys
+          names = sorted((p for p in glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/*.ips')) if os.path.getmtime(p) >= float(sys.argv[1]) - 1), key=os.path.getmtime)
+          if names:
+              header, _, body = open(names[-1], encoding='utf-8', errors='replace').read().partition('\n')
+              report = json.loads(body)
+              images = report.get('usedImages', [])
+              print('crash:', report.get('exception'), report.get('termination', {}).get('indicator'))
+              for thread in report.get('threads', []):
+                  if thread.get('triggered'):
+                      for fr in thread.get('frames', [])[:30]:
+                          i = fr.get('imageIndex')
+                          image = images[i].get('name', '?') if isinstance(i, int) and i < len(images) else '?'
+                          print(' ', image, fr.get('symbol') or hex(fr.get('imageOffset', 0)))
+          PY
+            fi
           done
-          python3 -I scripts/metal-validation.py "$RUNNER_TEMP/refused.txt" || failed=1
+          grep -E '^\[engine\] metal: the device gave no' "$RUNNER_TEMP/refused-all.txt" | cut -c1-300 || true
+          for kind in texture buffer 'depth-stencil state' 'render pipeline' 'command buffer' 'render pass'; do
+            grep -q "metal: the device gave no $kind " "$RUNNER_TEMP/refused-all.txt" || { echo "no refusal of a $kind logged"; failed=1; }
+          done
           [ -z "$failed" ]
       # Whether the paravirtual device honors load and store action validation: a measurement
       # (tools/MetalProbe), never a failure.

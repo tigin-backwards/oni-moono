@@ -228,6 +228,9 @@ namespace OniMoono.Desktop.Metal
         {
             if (made != 0 && refusals.Inject(kind))
             {
+                // An encoder dropped open would leave its command buffer encoding (Metal aborts
+                // at the next encoder or the commit): ended first.
+                if (kind == MetalRefusals.RenderPass) Call(made, S.endEncoding);
                 if (owned) ObjC.Release(ref made);
                 made = 0;
             }
