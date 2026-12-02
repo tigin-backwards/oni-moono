@@ -13,10 +13,13 @@ namespace OniMoono.Desktop.Metal
     /// fifth of its speed. As wgpu's Metal surface does (wgpu-hal/src/metal/surface.rs, issue
     /// gfx-rs/wgpu#8309), the device asks for no drawable while the window's `occlusionState`
     /// lacks NSWindowOcclusionStateVisible, once the window has been visible: the frame is still
-    /// drawn and committed, and nothing is shown. A skipped frame is paced as GLFW paces an
-    /// occluded NSGL window's swap (src/nsgl_context.m, swapBuffersNSGL): with vsync, a sleep to the
-    /// next 60 Hz tick of the clock in place of the display's; without, none. FramePacing gets an
-    /// unpaced present, as DXGI's occluded presents give it (DxgiSwapChain.Present).
+    /// drawn and committed, and nothing is shown. With vsync a skipped frame is paced at 60 Hz in
+    /// place of the display, as GLFW paces an occluded NSGL window's swap (src/nsgl_context.m,
+    /// swapBuffersNSGL); without, not at all. GLFW sleeps to the clock's next 60 Hz tick, which on
+    /// the runner gave 34 fps against 59 visible (likely a frame's work and the sleep crossing two
+    /// ticks), so ours sleeps to
+    /// a period after the last skipped frame's present (Pace). FramePacing gets an unpaced
+    /// present, as DXGI's occluded presents give it (DxgiSwapChain.Present).
     ///
     /// The counters are for the runner's check (scripts/macos-input.py, the occlusion stage),
     /// read through E2eDriver.
@@ -24,7 +27,7 @@ namespace OniMoono.Desktop.Metal
     {
         /// NSWindowOcclusionStateVisible (NSWindow.h).
         public const ulong Visible = 1 << 1;
-        /// The pace of a skipped frame with vsync: GLFW's for an occluded window.
+        /// The pace of skipped frames with vsync: GLFW's for an occluded window.
         public const double SkippedFramePeriod = 1.0 / 60;
 
         /// Frames whose drawable was skipped, `nextDrawable` calls, and the longest of them in
@@ -52,14 +55,15 @@ namespace OniMoono.Desktop.Metal
             return seenVisible;
         }
 
-        /// Seconds from `now` (seconds on a steady clock) to the next whole multiple of `period`,
-        /// GLFW's `period - fmod(elapsed, period)`: never more than a period.
-        public static double Delay(double now, double period)
+        /// The sleep before a skipped frame's present at `now`, `last` the previous one's present
+        /// (0: none) and `period` the pace, all in one clock's ticks, and the present's time to
+        /// pace the next from. A frame later than a period after the last goes at once and the
+        /// pace starts again from it; never more than a period's sleep.
+        public static (long Sleep, long Presented) Pace(long now, long last, long period)
         {
-            if (period <= 0) return 0;
-            double into = now % period;
-            if (into < 0) into += period;
-            return period - into;
+            long due = last + period;
+            if (period <= 0 || last <= 0 || due <= now || due - now > period) return (0, now);
+            return (due - now, due);
         }
     }
 
@@ -70,7 +74,8 @@ namespace OniMoono.Desktop.Metal
         {
             public static readonly nint
                 window = Sel("window"), occlusionState = Sel("occlusionState"), setOpaque = Sel("setOpaque:"), setColorspace = Sel("setColorspace:"),
-                processInfo = Sel("processInfo"), beginActivityWithOptions = Sel("beginActivityWithOptions:reason:"), endActivity = Sel("endActivity:");
+                processInfo = Sel("processInfo"), beginActivityWithOptions = Sel("beginActivityWithOptions:reason:"), endActivity = Sel("endActivity:"),
+                mainBundle = Sel("mainBundle"), bundleIdentifier = Sel("bundleIdentifier");
         }
 
         /// NSActivityUserInitiatedAllowingIdleSystemSleep (NSProcessInfo.h): App Nap off, timers
@@ -104,7 +109,9 @@ namespace OniMoono.Desktop.Metal
             var info = Send(Class("NSProcessInfo"), W.processInfo);
             activity = Retain(((delegate* unmanaged<nint, nint, ulong, nint, nint>)MsgSend)(info, W.beginActivityWithOptions, ActivityUserInitiatedAllowingIdleSystemSleep, NSString("Oxygen Not Included is running")));
             MetalOcclusion.ActivityHeld = activity != 0;
-            EngineLog.Engine($"metal: layer opaque, color space {(srgb != 0 ? "sRGB" : "none (kCGColorSpaceSRGB not found)")}, contents scale {layerScale}, App Nap activity {(activity != 0 ? "held" : "refused")}");
+            // What CFBundle reads of the executable's embedded Info.plist (src/OniMoono.NativeHost).
+            var bundleId = ObjC.String(Send(Send(Class("NSBundle"), W.mainBundle), W.bundleIdentifier)) ?? "none";
+            EngineLog.Engine($"metal: layer opaque, color space {(srgb != 0 ? "sRGB" : "none (kCGColorSpaceSRGB not found)")}, contents scale {layerScale}, App Nap activity {(activity != 0 ? "held" : "refused")}, main bundle identifier {bundleId}");
         }
 
         /// The activity ended and the window let go (main thread, at shutdown).
@@ -155,15 +162,23 @@ namespace OniMoono.Desktop.Metal
             return skip;
         }
 
-        /// A skipped frame's pace (device thread): with vsync, to the next 60 Hz tick.
-        static void PaceSkipped(bool sync)
+        /// When the last skipped frame was presented (Stopwatch ticks; device thread).
+        long skippedPresented;
+
+        /// A skipped frame's pace (device thread): with vsync, 60 Hz.
+        void PaceSkipped(bool sync)
         {
             Interlocked.Increment(ref MetalOcclusion.Skipped);
             FramePacing.UnpacedPresent();
-            if (!sync) return;
-            double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
-            double delay = MetalOcclusion.Delay(now, MetalOcclusion.SkippedFramePeriod);
-            if (delay > 0.0005) Thread.Sleep(TimeSpan.FromSeconds(delay));
+            if (!sync)
+            {
+                skippedPresented = 0;
+                return;
+            }
+            long frequency = System.Diagnostics.Stopwatch.Frequency;
+            var (sleep, presented) = MetalOcclusion.Pace(System.Diagnostics.Stopwatch.GetTimestamp(), skippedPresented, (long)(frequency * MetalOcclusion.SkippedFramePeriod));
+            skippedPresented = presented;
+            if (sleep * 2000 > frequency) Thread.Sleep(TimeSpan.FromSeconds(sleep / (double)frequency));
         }
 
         /// `nextDrawable`, counted and timed for the occlusion check.

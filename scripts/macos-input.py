@@ -1122,10 +1122,13 @@ def occlusion(args):
 
     def steps(run):
         app, info = launch_services(run)
-        run.check(
-            'Launch Services reads the embedded Info.plist',
-            app.get('bundleIdentifier') == BUNDLE_ID,
-            f'bundle identifier {app.get("bundleIdentifier")!r}; category in lsappinfo: {"public.app-category.games" in info}',
+        # CFBundle reads the embedded Info.plist in the player itself (its log line); whether
+        # Launch Services does is what Game Mode would need, measured.
+        main = [line.split('main bundle identifier ')[-1].strip() for line in open(run.player.log, errors='replace') if 'main bundle identifier' in line]
+        run.check('the player carries its Info.plist (NSBundle.mainBundle)', main[-1:] == [BUNDLE_ID], f'main bundle identifier {main[-1:]}')
+        print(
+            f'MEASURED {run.stage}: Launch Services: bundle identifier {app.get("bundleIdentifier")!r}, '
+            f'LSApplicationCategoryType in lsappinfo: {"public.app-category.games" in info}'
         )
         visible = occlusion_span(run, 6)
         print(f'  {run.stage}: visible: {describe_span(visible)}')

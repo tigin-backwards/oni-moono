@@ -266,15 +266,17 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void SkippedFramesWaitForTheNextSixtyHertzTick()
+        public void SkippedFramesArePacedAPeriodApart()
         {
-            // GLFW's period - fmod(now, period), with a period exact in binary.
-            Assert.Equal(0.25, MetalOcclusion.Delay(2.5, 0.25));
-            Assert.Equal(0.1875, MetalOcclusion.Delay(2.5625, 0.25));
-            Assert.Equal(0.0625, MetalOcclusion.Delay(2.6875, 0.25));
-            const double p = MetalOcclusion.SkippedFramePeriod;
-            for (double now = 12345.678; now < 12346; now += 0.0037) Assert.InRange(MetalOcclusion.Delay(now, p), 0, p);
-            Assert.Equal(0, MetalOcclusion.Delay(1, 0));
+            // The first goes at once; the next a period after it, whatever its work took.
+            Assert.Equal((0L, 1000L), MetalOcclusion.Pace(1000, 0, 100));
+            Assert.Equal((70L, 1100L), MetalOcclusion.Pace(1030, 1000, 100));
+            Assert.Equal((1L, 1200L), MetalOcclusion.Pace(1199, 1100, 100));
+            // Late: at once, and the pace starts again from it.
+            Assert.Equal((0L, 1350L), MetalOcclusion.Pace(1350, 1200, 100));
+            // A clock behind the last present (never more than a period's sleep), and no pace.
+            Assert.Equal((0L, 500L), MetalOcclusion.Pace(500, 1350, 100));
+            Assert.Equal((0L, 1400L), MetalOcclusion.Pace(1400, 1350, 0));
         }
 
         [Fact]
