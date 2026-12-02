@@ -884,6 +884,7 @@ def graphics(run, fullscreen, in_game=False):
         run.click('**/GraphicsOptionsScreen/**/FullscreenToggle')
     run.click('**/GraphicsOptionsScreen/**/Buttons/Apply')
     run.keys.frames(30)
+    settle_space(run, fullscreen)
     # The window changed: aimed again before the next click.
     run.aim()
     run.click('**/ConfirmDialog/**/OKButton')
@@ -902,13 +903,43 @@ def graphics(run, fullscreen, in_game=False):
     return run.aim()
 
 
+def appkit_window(run):
+    """The game's main NSWindow as AppKit has it (E2eDriver mac.window): the largest visible one."""
+    try:
+        windows = [w for w in run.driver.request('mac.window')['windows'] if w['visible']]
+    except Failure:
+        return None
+    return max(windows, key=lambda w: w['frame']['w'] * w['frame']['h'], default=None)
+
+
+def settle_space(run, fullscreen, seconds=8):
+    """Until the window is in a full-screen Space when FULLSCREEN, out of one when not, as in
+    Klei's Mac player (macos-metal.md §19.9): AppKit animates the change over the next frames.
+    The window's AppKit state, or None."""
+    end = time.monotonic() + seconds
+    while True:
+        win = appkit_window(run)
+        if win is None or win['fullScreen'] == fullscreen or time.monotonic() > end:
+            run.keys.frames(10)
+            return win
+        time.sleep(0.25)
+
+
 def check_mode(run, name, fullscreen):
+    space = settle_space(run, fullscreen)
     w, h, fs, mode, prefs, unity = window_state(run)
     frame, scale = screen_frame(run)
     win = run.keys.window(run.pid)
     covers = abs(win['w'] - frame['w']) < 1 and abs(win['h'] - frame['h']) < 1 and abs(win['x'] - frame['x']) < 1 and abs(win['y'] - frame['y']) < 1
-    detail = f'Screen {w}x{h} fullScreen {fs} ({mode}), window {win["w"]:.0f}x{win["h"]:.0f} at {win["x"]:.0f},{win["y"]:.0f}, display {frame["w"]:.0f}x{frame["h"]:.0f} @{scale}x; prefs {prefs}, Screenmanager {unity}'
+    in_space = space is not None and space['fullScreen']
+    level = space['level'] if space else None
+    detail = (
+        f'Screen {w}x{h} fullScreen {fs} ({mode}), window {win["w"]:.0f}x{win["h"]:.0f} at {win["x"]:.0f},{win["y"]:.0f} layer {win["layer"]}, '
+        f'full-screen Space {in_space} (level {level}), display {frame["w"]:.0f}x{frame["h"]:.0f} @{scale}x; prefs {prefs}, Screenmanager {unity}'
+    )
+    # A fullscreen window is a full-screen Space at the normal window level, as the original's.
     ok = bool(fs) == fullscreen and covers == fullscreen and prefs['FullScreen'] == (1 if fullscreen else 0)
+    ok &= in_space == fullscreen and win['layer'] == 0
     run.check(f'{name}: {"fullscreen" if fullscreen else "windowed"}', ok, detail)
     return w, h
 
