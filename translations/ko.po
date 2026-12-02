@@ -98,6 +98,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_HEADLINE"
 msgid "Moo! Moono was updated"
 msgstr "음메! Moono가 업데이트되었습니다"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TIP"
+msgid "Click to see what changed."
+msgstr "클릭하면 바뀐 점을 볼 수 있습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TITLE"
+msgid "MOONO WAS UPDATED"
+msgstr "MOONO가 업데이트됨"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_NO_NOTES"
+msgid "Moono was updated to {0}. Its release notes aren't available."
+msgstr "Moono가 {0}(으)로 업데이트되었습니다. 릴리스 노트를 볼 수 없습니다."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0}도 {1}을(를) 패치합니다(게임의 코드를 다시 씁니다)."

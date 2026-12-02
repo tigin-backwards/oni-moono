@@ -17,8 +17,9 @@ namespace OniMoono.Host
     internal sealed record UpdatedState(string? LastRun, UpdatedNotice? Pending);
 
     /// What the main menu's badge shows: an update available (UpdateCheck) or Moono updated;
-    /// the tag on its second line, the page a click opens, its tooltip (TMP rich text, "" for
-    /// none) and whether those notes were cut.
+    /// the tag on its second line, the page a click opens ("" for the "Updated" badge, whose
+    /// click opens a dialog with its notes), the notes (TMP rich text, "" for none: the update
+    /// badge's tooltip, cut when `Truncated`; the "Updated" dialog's, whole).
     internal sealed record MenuBadge(bool Updated, string Tag, string Url, string Notes, bool Truncated);
 
     /// The main menu's "Updated" badge (OniMoono.GameTweaks.UpdateBadge, the update badge's slot):
@@ -27,14 +28,16 @@ namespace OniMoono.Host
     /// is kept in `oni-moono/last-version.json` beside settings.json. A fresh install records its
     /// version and shows nothing; a lower version (a downgrade, or `--use-version` pinning an
     /// older one) shows nothing and leaves the record as it is, so the way back up shows nothing
-    /// either. The badge goes once hovered or clicked, or after Launches launches; an update
-    /// available (UpdateCheck) takes its place.
+    /// either. A click opens a dialog with the notes, and the badge goes from the next launch
+    /// on; unclicked, it goes after Launches launches. An update available (UpdateCheck) takes
+    /// its place.
     ///
-    /// Its tooltip lists the notes of every release since the version last run, newest first,
-    /// from a releases list in GitHub's form: the Workshop item's release-notes.json (written by
-    /// scripts/workshop-item.py once the release is published), else the list the update check
-    /// read (GitHub installs with the check on). With neither, a line points to the release page.
-    /// Plain .NET with no game types (the tests compile it in).
+    /// The dialog lists the notes of every release since the version last run, newest first and
+    /// uncut, from a releases list in GitHub's form: the Workshop item's release-notes.json
+    /// (written by scripts/workshop-item.py once the release is published), else the list the
+    /// update check read (GitHub installs with the check on). With neither, it says the version
+    /// Moono updated to and that its notes aren't available. Nothing in it links to GitHub: the
+    /// update is done. Plain .NET with no game types (the tests compile it in).
     ///
     /// ONI_UPDATE_NOTES: a notes file to read instead of the item's (tests). ONI_UPDATE_PREVIOUS:
     /// the version recorded as last run, in place of the file's (tests).
@@ -45,7 +48,6 @@ namespace OniMoono.Host
         /// The notes file at the Workshop item's root.
         public const string NotesFile = "release-notes.json";
         const long MaxNotes = 4_000_000;
-        public const string ReleasePages = "https://github.com/tigin-backwards/oni-moono/releases";
 
         public static string StatePath(string persistentDataPath) => Path.Combine(persistentDataPath, "oni-moono", "last-version.json");
 
@@ -73,7 +75,7 @@ namespace OniMoono.Host
             return (saved with { Pending = null }, null);
         }
 
-        /// Hovered or clicked: no badge from the next launch on.
+        /// Clicked (its dialog opened): no badge from the next launch on.
         public static UpdatedState Dismiss(UpdatedState state) => state with { Pending = null };
 
         /// The releases after `From` up to `To`, newest first: this build's channel (normal
@@ -87,16 +89,14 @@ namespace OniMoono.Host
                 .OrderByDescending(r => UpdateCheck.Version(r.Tag), StringComparer.Ordinal)
                 .ToList();
 
-        /// The badge: an update available wins; else the "Updated" one, with the notes since
-        /// the version last run from `releases` (null: none to read, a click opens the page).
+        /// The badge: an update available wins; else the "Updated" one, with every note since
+        /// the version last run from `releases`, uncut ("" with none to read), and no page.
         public static MenuBadge? Badge(UpdateFound? available, UpdatedNotice? notice, string currentTag, IReadOnlyList<MoonoRelease>? releases, bool beta)
         {
             if (available != null) return new MenuBadge(false, available.Tag, available.Url, available.Notes, available.Truncated);
             if (notice == null) return null;
             var since = releases == null ? [] : Since(releases, notice, beta);
-            var url = since.FirstOrDefault(r => UpdateCheck.Version(r.Tag) == notice.To)?.Url ?? $"{ReleasePages}/tag/{currentTag.Trim()}";
-            if (since.Count == 0) return new MenuBadge(true, currentTag, url, "", false);
-            return new MenuBadge(true, currentTag, url, UpdateCheck.Notes(since, out bool truncated), truncated);
+            return new MenuBadge(true, currentTag, "", since.Count == 0 ? "" : UpdateCheck.Notes(since, out _, int.MaxValue), false);
         }
 
         public static UpdatedState? Read(string path)
@@ -169,7 +169,7 @@ namespace OniMoono.Host
             return show;
         }
 
-        /// The badge was hovered or clicked: it shows no more from the next launch on.
+        /// The badge was clicked (its dialog opened): it shows no more from the next launch on.
         public static void Dismissed(Action<string> log)
         {
             if (state?.Pending == null || statePath == null) return;

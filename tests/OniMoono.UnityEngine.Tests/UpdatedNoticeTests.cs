@@ -59,7 +59,8 @@ namespace OniMoono.Tests
             var badge = Updated.Badge(null, shown, "v2026.11.26.01", Notes(), beta: false)!;
             Assert.True(badge.Updated);
             Assert.Equal("v2026.11.26.01", badge.Tag);
-            Assert.Equal("https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.26.01", badge.Url);
+            // No page: a click opens the notes in the game.
+            Assert.Equal("", badge.Url);
             // Newest first; the one run before (11.20.01) and older ones left out.
             Assert.Equal(["v2026.11.26.01", "v2026.11.24.01", "v2026.11.22.02"], Updated.Since(Notes(), shown, beta: false).Select(r => r.Tag));
             Assert.True(badge.Notes.IndexOf("2026.11.26.01") < badge.Notes.IndexOf("2026.11.24.01"));
@@ -91,12 +92,55 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void HoverOrClickDismisses()
+        public void OpeningTheNotesDismisses()
         {
             UpdatedState? state = new("2026.11.20.01", null);
             Assert.NotNull(Assert.Single(Run(ref state, "2026.11.24.01")));
             state = Updated.Dismiss(state!);
             Assert.Equal([null, null], Run(ref state, "2026.11.24.01", "2026.11.24.01"));
+        }
+
+        /// What the badge's click does on disk (Updated.Dismissed, which the dialog's opening
+        /// calls): the state file loses the badge, so the next launch shows none, and a second
+        /// click (the badge stays until the menu goes) changes nothing.
+        [Fact]
+        public void TheDialogsDismissalIsWritten()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "moono-updated-" + System.Guid.NewGuid().ToString("N"));
+            var log = new List<string>();
+            try
+            {
+                var path = Updated.StatePath(dir);
+                Updated.Write(path, new UpdatedState("2026.11.20.01", null));
+                Assert.Equal(new UpdatedNotice("2026.11.20.01", "2026.11.24.01", 1), Updated.Begin(dir, "v2026.11.24.01", log.Add));
+                Updated.Dismissed(log.Add);
+                Assert.Equal(new UpdatedState("2026.11.24.01", null), Updated.Read(path));
+                Updated.Dismissed(log.Add);
+                Assert.Single(log, l => l.Contains("seen; not shown again"));
+                Assert.Null(Updated.Begin(dir, "v2026.11.24.01", log.Add));
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        /// The dialog's notes are whole: every release since the version last run, past the
+        /// tooltip's MaxLines that cuts the update badge's, with no "more on the release page".
+        [Fact]
+        public void TheUpdatedNotesAreWhole()
+        {
+            var notice = new UpdatedNotice("2026.11.20.01", "2026.11.26.01", 1);
+            var badge = Updated.Badge(null, notice, "v2026.11.26.01", Notes(), beta: false)!;
+            Assert.False(badge.Truncated);
+            var since = Updated.Since(Notes(), notice, beta: false);
+            UpdateCheck.Notes(since, out bool cut);
+            Assert.True(cut, "the fixture's notes are longer than the tooltip's budget");
+            Assert.Equal(UpdateCheck.Notes(since, out _, int.MaxValue), badge.Notes);
+            Assert.Contains("Opening the codex is faster on large colonies.", badge.Notes);
+            Assert.Contains("Pipes built over a liquid vent show their contents again.", badge.Notes);
+            Assert.Equal(3, badge.Notes.Split('\n').Count(l => l.StartsWith("<size=125%><b>2026.11.", System.StringComparison.Ordinal)));
+            Assert.DoesNotContain("github", badge.Notes, System.StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -111,14 +155,15 @@ namespace OniMoono.Tests
             Assert.Null(Updated.Badge(null, null, "v2026.11.24.01", Notes(), beta: false));
         }
 
-        /// No notes to read (a GitHub install with the check off): the label, no notes, and a
-        /// click opens the release page.
+        /// No notes to read (a GitHub install with the check off): the label, no notes (the
+        /// dialog then says so) and no page.
         [Fact]
-        public void WithoutNotesTheBadgeLinksTheReleasePage()
+        public void WithoutNotesTheBadgeLinksNowhere()
         {
             var notice = new UpdatedNotice("2026.11.20.01", "2026.11.24.01", 1);
             var badge = Updated.Badge(null, notice, "v2026.11.24.01", null, beta: false)!;
-            Assert.Equal(("", "https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.24.01"), (badge.Notes, badge.Url));
+            Assert.Equal(("v2026.11.24.01", "", ""), (badge.Tag, badge.Notes, badge.Url));
+            Assert.Equal("", Updated.Badge(null, notice, "v2026.11.24.01", [], beta: false)!.Url);
         }
 
         [Fact]

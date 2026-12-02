@@ -9,20 +9,19 @@ namespace OniMoono.GameTweaks
     /// button, or beside a button higher up when the news tiles take that place. Clicking it opens
     /// the release's page; hovering it shows the notes of every newer release in the game's
     /// tooltip. In the same slot, the "Updated" badge (OniMoono.Host.Updated), the first
-    /// launches after Moono updated:
-    /// "Moo! Moono was updated" and this build's tag, the notes since the version last run in its
-    /// tooltip, its release page on a click; hovered or clicked, it shows no more from the next
-    /// launch on. Our own
-    /// element on the menu, made as MainMenu makes its buttons (a copy of its button prefab in
+    /// launches after Moono updated: "Moo! Moono was updated" and this build's tag; a click opens
+    /// a dialog with the notes since the version last run (UpdatedDialog), and once clicked it
+    /// shows no more from the next launch on. Its tooltip only says to click it: the notes are
+    /// the dialog's, whole. Our own element on the menu, made as MainMenu makes its buttons (a copy of its button prefab in
     /// the normal button style), so it hovers, presses and sounds as they do: nothing of Klei's
     /// is changed.
     public sealed class UpdateBadge : MonoBehaviour
     {
         /// The host's result: null while the check runs, empty when there is no badge, else
-        /// [kind ("available" or "updated"), tag, release page, notes (TMP rich text; "" for
-        /// none), "1" when the notes were cut].
+        /// [kind ("available" or "updated"), tag, release page ("" for "updated"), notes (TMP
+        /// rich text; "" for none; whole for "updated"), "1" when the notes were cut].
         static Func<string[]> poll;
-        /// Told when an "Updated" badge is hovered or clicked.
+        /// Told when an "Updated" badge is clicked.
         static System.Action dismissed;
         const float Gap = 8f, IconSize = 40f;
 
@@ -37,8 +36,9 @@ namespace OniMoono.GameTweaks
         internal RectTransform after;
         Transform motd;
         ToolTip tip;
-        string url;
-        bool built, updated;
+        string url, release, notes;
+        /// Whether this is the "Updated" badge, and whether its click was told to the host.
+        bool built, updated, seen;
 
         /// From MoonoTweaksMenu.AddButton: the badge for this menu, hidden until there is an
         /// update; `prefab` and `style` are the menu's button prefab and normal button style.
@@ -53,7 +53,6 @@ namespace OniMoono.GameTweaks
             image.ApplyColorStyleSetting();
             var badge = go.AddComponent<UpdateBadge>();
             button.onClick += badge.Open;
-            button.onPointerEnter += badge.Seen;
             badge.anchor = tweaksButton.GetComponent<RectTransform>();
             badge.after = overlaps;
             badge.motd = Find(menu.transform, "MOTD");
@@ -180,13 +179,16 @@ namespace OniMoono.GameTweaks
             if (found.Length < 5 || !built) return true;
             updated = found[0] == "updated";
             url = found[2];
+            release = found[1];
+            notes = found[3];
             transform.Find("Text/Headline").GetComponent<LocText>().text = MoonoTweaksMenu.Ui(updated ? "UPDATED_HEADLINE" : "UPDATE_HEADLINE");
-            transform.Find("Text/Version").GetComponent<LocText>().text = found[1];
-            var notes = found[3];
-            if (notes.Length == 0) notes = MoonoTweaksMenu.Ui("UPDATE_NO_NOTES");
-            else if (found[4] == "1") notes += "\n\n<i>" + MoonoTweaksMenu.Ui("UPDATE_MORE") + "</i>";
+            transform.Find("Text/Version").GetComponent<LocText>().text = release;
+            string tooltip;
+            if (updated) tooltip = MoonoTweaksMenu.Ui("UPDATED_TIP");
+            else if (notes.Length == 0) tooltip = MoonoTweaksMenu.Ui("UPDATE_NO_NOTES");
+            else tooltip = found[4] == "1" ? notes + "\n\n<i>" + MoonoTweaksMenu.Ui("UPDATE_MORE") + "</i>" : notes;
             tip.ClearMultiStringTooltip();
-            tip.AddMultiStringTooltip(notes, PluginAssets.Instance.defaultTextStyleSetting);
+            tip.AddMultiStringTooltip(tooltip, PluginAssets.Instance.defaultTextStyleSetting);
             gameObject.SetActive(true);
             Place();
             return true;
@@ -235,18 +237,19 @@ namespace OniMoono.GameTweaks
         }
 
         /// The button's click (its KButton plays the menu buttons' sounds and shows their hover
-        /// and pressed colors): the release's page in the browser.
+        /// and pressed colors): for an update available, the release's page in the browser,
+        /// where the download is; for "Updated", the notes in the game's dialog, and the host
+        /// forgets the badge (it stays until the menu goes, and opens the dialog again).
         void Open()
         {
-            Seen();
-            if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
-        }
-
-        /// An "Updated" badge hovered or clicked: the host forgets it (it stays until the menu goes).
-        void Seen()
-        {
-            if (!updated) return;
-            updated = false;
+            if (!updated)
+            {
+                if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
+                return;
+            }
+            UpdatedDialog.Show(transform.parent.gameObject, release, notes);
+            if (seen) return;
+            seen = true;
             dismissed?.Invoke();
         }
     }

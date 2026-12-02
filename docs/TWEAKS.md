@@ -157,9 +157,12 @@ setup, a source checkout) makes one network request of its own:
 On the first launch after the running Moono version changed, the same slot shows "Moo! Moono
 was updated" and the new release's tag, for any install mode:
 
-- **Hovering** lists the notes of every release since the version you ran before, newest first,
-  so several skipped updates all show. **Clicking** opens the new release's page.
-- **It goes away** once hovered or clicked, or after 3 launches, whichever comes first.
+- **Clicking** opens a dialog with the notes of every release since the version you ran before,
+  newest first and in full, so several skipped updates all show. Long notes scroll. OK or
+  Escape closes it. Nothing in it links to GitHub, as the update is already installed.
+  Hovering the badge says to click it.
+- **It goes away** from the next launch on once clicked, or after 3 launches, whichever comes
+  first.
 - **An update available wins:** when a newer release is out, the slot shows that instead.
 - **The last version run** is kept in `oni-moono/last-version.json` beside the settings file.
   A fresh install records its version and shows nothing. A lower version (a downgrade, or
@@ -170,7 +173,8 @@ was updated" and the new release's tag, for any install mode:
   - A Workshop install reads `release-notes.json` at the item's root, which the Workshop item
     gets from the published releases (`scripts/workshop-item.py`). No network request.
   - A GitHub install with **Update check** on uses the releases list the check reads.
-  - With the check off, the tooltip says the notes are on the release page.
+  - With neither (a GitHub install with the check off), the dialog says which version Moono
+    updated to and that its notes aren't available.
 - **Not tied to the setting.** The badge shows whatever **Update check** is set to, as it makes
   no network request of its own. A developer build shows none.
 

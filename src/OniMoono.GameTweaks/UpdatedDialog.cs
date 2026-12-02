@@ -1,0 +1,151 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace OniMoono.GameTweaks
+{
+    /// The dialog the main menu's "Updated" badge opens (UpdateBadge): the game's own info dialog
+    /// (InfoDialogScreen, as the Workshop loader's), titled MOONO WAS UPDATED, with the notes of
+    /// every release since the version last run, newest first and whole, and OK (or Escape),
+    /// which closes it. Notes taller than MaxHeight scroll, with the Mods screen's scrollbar
+    /// beside them. With no notes to read, one line says the version Moono updated to and that
+    /// its notes aren't available. Nothing in it links anywhere: the update is done.
+    internal static class UpdatedDialog
+    {
+        /// The notes' most height before they scroll, in the dialog's units.
+        internal const float MaxHeight = 440f;
+        /// The room the scrollbar takes beside the notes when they scroll.
+        const float BarSpace = 14f;
+        /// The notes' width where the dialog leaves them room.
+        const float PreferredWidth = 560f;
+
+        /// The dialog on `parent` (the main menu); `tag`: the release Moono updated to; `notes`:
+        /// TMP rich text, "" for none.
+        public static void Show(GameObject parent, string tag, string notes)
+        {
+            var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
+            dialog.name = "MoonoUpdatedDialog";
+            dialog.SetHeader(MoonoTweaksMenu.Ui("UPDATED_TITLE"));
+            if (notes.Length == 0)
+            {
+                // The release's name as GitHub titles it: the tag without its `v`.
+                var version = tag.Trim().TrimStart('v');
+                dialog.AddUI(dialog.GetPlainTextPrefab(), out var line);
+                line.name = "NoNotes";
+                line.SetText(string.Format(MoonoTweaksMenu.Ui("UPDATED_NO_NOTES"), "<noparse>" + version + "</noparse>"));
+            }
+            else AddNotes(dialog, notes);
+            dialog.AddDefaultOK(escapeCloses: true);
+            Debug.Log($"[Moono] updated badge: release notes shown ({tag})");
+        }
+
+        /// The notes in a scroll view in the dialog's content: a copy of the dialog's plain text
+        /// (its font and color) in a masked viewport, the Mods screen's scrollbar beside it while
+        /// they are taller than MaxHeight (NotesFit sizes both once the dialog has its width).
+        static void AddNotes(InfoDialogScreen dialog, string notes)
+        {
+            dialog.AddUI(dialog.GetPlainTextPrefab(), out var item);
+            var source = item.GetComponentInChildren<LocText>(true);
+            var content = item.transform.parent;
+
+            var area = new GameObject("NotesScroll", typeof(RectTransform));
+            area.transform.SetParent(content, worldPositionStays: false);
+            area.transform.SetSiblingIndex(item.transform.GetSiblingIndex());
+            // Transparent, so the wheel scrolls anywhere over the notes.
+            area.AddComponent<Image>().color = Color.clear;
+            var size = area.AddComponent<LayoutElement>();
+            size.preferredWidth = PreferredWidth;
+            size.flexibleWidth = 1f;
+            size.minHeight = size.preferredHeight = 0f;
+
+            var viewport = new GameObject("Viewport", typeof(RectTransform)).GetComponent<RectTransform>();
+            viewport.SetParent(area.transform, worldPositionStays: false);
+            viewport.anchorMin = Vector2.zero;
+            viewport.anchorMax = Vector2.one;
+            viewport.pivot = new Vector2(0f, 1f);
+            viewport.offsetMin = viewport.offsetMax = Vector2.zero;
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var text = Object.Instantiate(source.gameObject, viewport, worldPositionStays: false).GetComponent<LocText>();
+            text.name = "Notes";
+            foreach (var fitter in text.GetComponents<ContentSizeFitter>()) Object.DestroyImmediate(fitter);
+            foreach (var element in text.GetComponents<LayoutElement>()) Object.DestroyImmediate(element);
+            text.richText = true;
+            text.alignment = TMPro.TextAlignmentOptions.TopLeft;
+            text.text = notes;
+            var rect = text.rectTransform;
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = Vector2.zero;
+            item.gameObject.SetActive(false);
+            Object.Destroy(item.gameObject);
+
+            var scroll = area.AddComponent<KScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.viewport = viewport;
+            scroll.content = rect;
+            Scrollbar bar = null;
+            var mods = ScreenPrefabs.Instance.modsMenu != null ? ScreenPrefabs.Instance.modsMenu.GetComponentInChildren<KScrollRect>(true) : null;
+            if (mods != null)
+            {
+                scroll.verticalScrollInertiaScale = mods.verticalScrollInertiaScale;
+                if (mods.verticalScrollbar != null)
+                {
+                    bar = Object.Instantiate(mods.verticalScrollbar.gameObject, area.transform, worldPositionStays: false).GetComponent<Scrollbar>();
+                    bar.name = "Scrollbar";
+                    var barRect = (RectTransform)bar.transform;
+                    barRect.anchorMin = new Vector2(1f, 0f);
+                    barRect.anchorMax = Vector2.one;
+                    barRect.pivot = new Vector2(1f, 1f);
+                    barRect.anchoredPosition = Vector2.zero;
+                    barRect.sizeDelta = new Vector2(Mathf.Min(barRect.rect.width > 0f ? barRect.rect.width : 8f, BarSpace - 4f), 0f);
+                    bar.direction = Scrollbar.Direction.BottomToTop;
+                    scroll.verticalScrollbar = bar;
+                    scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+                }
+            }
+            var fit = area.AddComponent<NotesFit>();
+            fit.Init(size, viewport, text, bar);
+        }
+    }
+
+    /// Sizes the "Updated" dialog's notes once the dialog has its width (and again if it
+    /// changes): the scroll view as tall as the notes, up to UpdatedDialog.MaxHeight, the
+    /// notes' rect their full height, and the scrollbar shown only when they scroll.
+    sealed class NotesFit : MonoBehaviour
+    {
+        LayoutElement size;
+        RectTransform viewport;
+        LocText text;
+        Scrollbar bar;
+        float width = -1f;
+        const float BarSpace = 14f;
+
+        internal void Init(LayoutElement size, RectTransform viewport, LocText text, Scrollbar bar)
+        {
+            this.size = size;
+            this.viewport = viewport;
+            this.text = text;
+            this.bar = bar;
+        }
+
+        void LateUpdate()
+        {
+            float full = ((RectTransform)transform).rect.width;
+            if (full <= 0f || Mathf.Approximately(full, width)) return;
+            width = full;
+            float room = bar != null ? full - BarSpace : full;
+            float height = Mathf.Ceil(text.GetPreferredValues(text.text, room, 0f).y);
+            bool scrolls = bar != null && height > UpdatedDialog.MaxHeight;
+            if (!scrolls) height = Mathf.Ceil(text.GetPreferredValues(text.text, full, 0f).y);
+            viewport.offsetMax = new Vector2(scrolls ? -BarSpace : 0f, 0f);
+            text.rectTransform.sizeDelta = new Vector2(0f, height);
+            size.minHeight = size.preferredHeight = Mathf.Min(height, UpdatedDialog.MaxHeight);
+            if (bar != null) bar.gameObject.SetActive(scrolls);
+            LayoutRebuilder.MarkLayoutForRebuild((RectTransform)transform.parent);
+        }
+    }
+}

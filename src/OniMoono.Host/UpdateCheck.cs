@@ -110,8 +110,9 @@ namespace OniMoono.Host
         /// The releases' notes as TMP rich text: each release's title in bold, then its sections
         /// (a line that is all bold, or a Markdown heading) and their bullets, nested bullets
         /// indented. Every other paragraph (who the build is for, how to install) is left out.
-        /// Bold stays bold, links become their text, code its text. Cut after MaxLines.
-        public static string Notes(IReadOnlyList<MoonoRelease> releases, out bool truncated)
+        /// Bold stays bold, links become their text, code its text. Cut after `maxLines` (the
+        /// tooltip's MaxLines; int.MaxValue for the "Updated" dialog's, which shows them whole).
+        public static string Notes(IReadOnlyList<MoonoRelease> releases, out bool truncated, int maxLines = MaxLines)
         {
             // Each line with its visible length (a release's title, a section, a bullet).
             var all = new List<(string Text, int Length)>();
@@ -139,7 +140,7 @@ namespace OniMoono.Host
             for (; kept < all.Count; kept++)
             {
                 int cost = Math.Max(1, (all[kept].Length + WrapAt - 1) / WrapAt);
-                if (lines + cost > MaxLines) break;
+                if (lines + cost > maxLines) break;
                 lines += cost;
             }
             truncated = kept < all.Count;

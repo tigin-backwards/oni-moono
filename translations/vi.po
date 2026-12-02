@@ -97,6 +97,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_HEADLINE"
 msgid "Moo! Moono was updated"
 msgstr "Moo! Moono vừa được cập nhật"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TIP"
+msgid "Click to see what changed."
+msgstr "Nhấn để xem chi tiết thay đổi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TITLE"
+msgid "MOONO WAS UPDATED"
+msgstr "MOONO VỪA ĐƯỢC CẬP NHẬT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_NO_NOTES"
+msgid "Moono was updated to {0}. Its release notes aren't available."
+msgstr "Moono đã được cập nhật lên {0}. Hiện không có ghi chú phát hành."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} cũng can thiệp vào {1} (mod này viết lại code của game)."
