@@ -329,6 +329,58 @@
       "size": 1570220,
       "tag": "saves/32702ef8927cb6a6",
       "asset": "xplat-mac-ours.sav"
+    },
+    "xplat-name-ko-original.sav": {
+      "description": "early-base renamed to a Korean name (Hangul), played for 60 game seconds and saved by the original player on Linux (NFC), for the Mac players' name checks",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        ".github/workflows/macos-names.yml"
+      ],
+      "sha256": "7ec9e666738d30fd0217990a325ce1e166dc899953dcaea17ac3133808613912",
+      "size": 1359517,
+      "tag": "saves/7ec9e666738d30fd",
+      "asset": "xplat-name-ko-original.sav"
+    },
+    "xplat-name-ko-ours.sav": {
+      "description": "early-base renamed to a Korean name (Hangul), played for 60 game seconds and saved by our player on Linux (NFC), for the Mac players' name checks",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        ".github/workflows/macos-names.yml"
+      ],
+      "sha256": "c3fb9b2c084ebd103eab5a0a9bbe2d63e79dc4cd4c76a2e492f1c24fd2c0aeb0",
+      "size": 1566342,
+      "tag": "saves/c3fb9b2c084ebd10",
+      "asset": "xplat-name-ko-ours.sav"
+    },
+    "xplat-name-vi-original.sav": {
+      "description": "early-base renamed to a Vietnamese name (Latin letters with stacked diacritics), played for 60 game seconds and saved by the original player on Linux (NFC), for the Mac players' name checks",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        ".github/workflows/macos-names.yml"
+      ],
+      "sha256": "16a6d55122e6ad005a8ee347225f519c07f87f8b2108d879c32bf40ed96ef72c",
+      "size": 1359640,
+      "tag": "saves/16a6d55122e6ad00",
+      "asset": "xplat-name-vi-original.sav"
+    },
+    "xplat-name-vi-ours.sav": {
+      "description": "early-base renamed to a Vietnamese name (Latin letters with stacked diacritics), played for 60 game seconds and saved by our player on Linux (NFC), for the Mac players' name checks",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "none",
+      "used_by": [
+        ".github/workflows/macos-names.yml"
+      ],
+      "sha256": "2fa446e8a504bac18fb12b7679c41d7204ced86379d664222fe1879b43d7f4b9",
+      "size": 1566250,
+      "tag": "saves/2fa446e8a504bac1",
+      "asset": "xplat-name-vi-ours.sav"
     }
   }
 }
