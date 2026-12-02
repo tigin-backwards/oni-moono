@@ -274,6 +274,7 @@ DRIVER_COMMANDS = {
     'reports.watch',
     'imgui.scrollview',
     'templates.load',
+    'game.load',
     'buildmenu.settled',
     'input.move',
     'input.button',
