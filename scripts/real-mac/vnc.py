@@ -144,9 +144,10 @@ class Screen:
         time.sleep(0.2)
         self.client.mousePress(1)
 
-    def type(self, text):
+    def type(self, text, delay=0.05):
         for ch in text:
             self.client.keyPress(ch)
+            time.sleep(delay)
 
     def key(self, name):
         self.client.keyPress(name)
@@ -324,8 +325,11 @@ class Grant:
             found, hit = self.wait_for(f'{service}-after-password', 'cancel', 'open')
         if hit not in ('cancel', 'open'):
             self.stop(f'no file panel after + in the {service} pane')
-        # In an open panel, "/" opens Go to Folder with the slash typed.
-        self.screen.type(program)
+        # In an open panel, "/" opens Go to Folder with the slash typed; the sheet takes a moment
+        # to open, and keys typed before it has focus are lost (macOS 27 dropped "Us" of /Users).
+        self.screen.type(program[0])
+        time.sleep(1.5)
+        self.screen.type(program[1:])
         time.sleep(1)
         self.snap(f'{service}-path')
         self.screen.key('enter')
