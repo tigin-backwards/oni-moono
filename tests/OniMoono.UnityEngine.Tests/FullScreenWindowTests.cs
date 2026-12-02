@@ -43,13 +43,13 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void CurrentResolutionIsTheRenderingSizeOnWindowsOnly()
+        public void CurrentResolutionIsTheRenderingSizeOnWindowsAndMac()
         {
             var desktop = new DisplayMode(2560, 1440, 60, 1);
             Assert.Equal(new DisplayMode(1280, 720, 60, 1),
-                GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.FullScreenWindow, windows: true));
-            Assert.Equal(desktop, GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.FullScreenWindow, windows: false));
-            Assert.Equal(desktop, GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.Windowed, windows: true));
+                GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.FullScreenWindow, reportsRendering: true));
+            Assert.Equal(desktop, GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.FullScreenWindow, reportsRendering: false));
+            Assert.Equal(desktop, GlfwPlatform.CurrentResolutionOf(desktop, new int2(1280, 720), FullScreenMode.Windowed, reportsRendering: true));
         }
 
         [Fact]

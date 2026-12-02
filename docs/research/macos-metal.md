@@ -908,9 +908,7 @@ OK), in the menu and from the colony's pause menu:
 First run with both jobs green: [46670007801](https://github.com/tigin-backwards/oni-moono/actions/runs/46670007801)
 (the menu's input run 14 of 14 checks, its three window-mode runs 23, 8 and 5, and the colony).
 
-Open: a content scale above 1 (the runner has no HiDPI mode; on a Retina Mac ours sizes the window
-in points, so a windowed 960x540 request gives a 1920x1080 framebuffer and Screen.width 1920, where
-Unity's Mac player with Retina support keeps the request in pixels, unmeasured), MaximizedWindow
+Open: MaximizedWindow
 as a macOS full-screen Space (ours zooms the window; the game never asks for it), and the
 original player's own answers.
 
@@ -1516,12 +1514,10 @@ Unity has a "Mac Retina Support" player setting [S46]; which way Klei's build ha
 `Screen.width` then reports, is not readable from the build (the player settings carry no type
 tree).
 
-**Our code.** §13's open item stands: on a Retina Mac ours sizes the window in points, so a
-960x540 window renders 1920x1080 and `Screen.width` reads 1920. That is four times the pixels of
-a scale-1 screen; this game's frame is cheap on the GPU, so the cost is mostly the fill of
-overlays and post effects. The answer needs Klei's player on a HiDPI display. The runner's
-display has no HiDPI mode; a virtual HiDPI display (`CGVirtualDisplay`, what display utilities
-use) might give it one, unverified.
+**Our code.** Measured on a rented Mac with a 2x virtual display (§19.7): Klei's player keeps the
+game's sizes in pixels (a 960x540 window is 480x270 points and renders 960x540) and reports the
+display in pixels. Ours did the opposite (a 960x540 request rendered 1920x1080) and now does as
+the original.
 
 ### 16.6 Shaders
 
@@ -1696,7 +1692,7 @@ the other agent's work.
 | 7 | Untracked hazard tracking for staging chunks, mesh buffers and the constants buffer | CPU cost per bound resource; our serials already order their reuse [S13][S32] | Low to medium | Low — **(coordinate with draw encoding)** |
 | 8 | **Done (§16.14).** Nearest samplers for 32-bit float formats where `supports32BitFloatFiltering` is false | Invalid use otherwise; validation (#3) tells whether the game hits it [S28b] | Low to medium | Low |
 | 9 | **Done by the draw encoding work (§16.14).** `setBytes` guard: constant blocks over 4 KB through a staging chunk | Correct for mod shaders; the game's largest block is 1,088 bytes [S7] | Low | Low |
-| 10 | Retina: decide window sizing in points or pixels against Klei's player on a HiDPI display | Up to 4x the pixels, and `Screen.width` as the original reports it (§13) | Medium | Medium (needs HiDPI) |
+| 10 | **Done (§19.7): pixels, as the original.** Retina: decide window sizing in points or pixels against Klei's player on a HiDPI display | Up to 4x the pixels, and `Screen.width` as the original reports it (§13) | Medium | Medium (needs HiDPI) |
 | 11 | Present by setting the drawable to the rendering size and letting the display scale it; skip the copy pass when sizes match | One full-screen pass a frame, larger on 5K and XDR displays [S6] | Low | Medium |
 | 12 | Frame pacing: a 60 Hz cap via `presentDrawable:afterMinimumDuration:` on ProMotion; lower caps in Low Power Mode | Battery on laptops [S23][S24] | Low | Low |
 | 13 | Fast math: find Unity's setting, match it | Last-bit parity with the original [S14] | Low | Low to medium |
@@ -2437,6 +2433,65 @@ part's log.
   reads the folder it is given; the pack is fetched on the Mac with SteamCMD and the gate, as the
   macos-real-art workflow does (`on-mac.sh jpack`, from prepare, and from real-art when it is
   missing); without it Japanese is skipped with the reason, and the other languages run.
+
+### 19.7 Retina: ours sized as the original (M13 item 8, 2026-12-02)
+
+`real-mac.sh retina` on a BetterDisplay 2x virtual display, "OniRetina" (1920x1080 points,
+3840x2160 pixels, 60 Hz, the main display), then `retina --display 1x` on the Mac's own 1x
+display (1920x1080 at 120 Hz). The part now also reads Screen.resolutions, Input.mousePosition
+with the pointer put 40 and 120 points above the window's bottom, and a capture of the window with
+Metal's HUD on (`MTL_HUD_ENABLED=1`), whose second line is the layer's drawable size.
+
+**What differed (2x, ours at 5f8bb6285).** Klei's player takes the size the game asks for in
+pixels and reports the display in pixels; ours took it in points and reported points.
+
+| Run | Screen | currentResolution | dpi | Display system | Window points |
+|---|---|---|---|---|---|
+| ours windowed 960x540 | 1920x1080 | 1920x1080 | 92.0 | 1920x1080 | 960x572 |
+| ours windowed 1600x900 | 3200x1800 | 1920x1080 | 92.0 | 1920x1080 | 1600x932 |
+| ours fullscreen 1920x1080 | 1920x1080 | 1920x1080 | 92.0 | 1920x1080 | 1920x1080 |
+| original windowed 960x540 | 960x540 | 3840x2160 | 184.0 | 3840x2160 | 480x298 |
+| original windowed 1600x900 | 1600x900 | 3840x2160 | 184.0 | 3840x2160 | 800x478 |
+| original fullscreen 1920x1080 | 1920x1080 | 1920x1080 | 184.0 | 3840x2160 | 1920x1080 |
+
+- **Fullscreen.** The original renders 1920x1080 and its HUD shows a 3840x2160 drawable: the
+  frame is scaled to the screen's pixels before it is presented, as ours does (the presenter's
+  copy into a drawable of the window's framebuffer). Nothing to change there.
+- **Resolutions.** The original lists the display's modes in pixels, up to the desktop's, each
+  size once at the desktop's refresh rate: 48 sizes from 640x480 to 3840x2160 at 60 on the 2x
+  display; at 1x 16 sizes from 640x480 to 1920x1080, all at 120, with 640x480, 720x480 and
+  720x576, which GLFW leaves out (not usable for the desktop). Ours listed GLFW's modes, in points
+  and at every rate: up to 5120x2880 at 2x, 95 entries up to 3840x2160 at 1x.
+- **Pointer.** The original counts from the bottom edge in whole pixels: 40 points above the
+  bottom read y 40 at 1x and 80 at 2x, and 33 in a 1600x900 fullscreen window on the 1x
+  1920x1080 display (33.3 unrounded). Ours gave 39, 79 and 32.33, the Windows and Linux players'
+  row convention. x matched.
+- **dpi.** Whole numbers in the original: 184 at 2x, 79 at 1x, where ours read 92.02 and 79.04.
+
+**Changed (the host, macOS only).** The size asked for (start-up arguments, SetResolution) is
+pixels, the window `size / backing scale` points; the desktop mode (Display.systemWidth/Height,
+currentResolution) is the monitor's mode times its backing scale; currentResolution in a
+fullscreen window is the rendering size, as on Windows; dpi is the physical DPI per pixel,
+rounded; Screen.resolutions come from CoreGraphics (`MacDisplayModes`: every mode's pixel size,
+low-resolution duplicates included); Input.mousePosition is `height - y`, floored. The layer's
+contents scale and drawable size were already the window's backing scale and framebuffer. At 1x
+the scale is 1 and only the resolutions, dpi and pointer change, each to the original's.
+Unit tests: `RetinaSizeTests` (the point and pixel math, the list, the pointer).
+
+**After (this change, run as its WIP commit c21557c08; `2026-12-02b/retina` and `retina-1x`).**
+Every value read matches the original's in all five runs: Screen, currentResolution, dpi, Display
+system and rendering sizes, the capture's pixels, the window's content in points, the resolution
+list (the same 48 and 16 entries) and the pointer at both points. The HUD shows the same drawables
+(960x540, 1600x900, 3840x2160).
+
+**Left, not Retina.**
+- **The title bar** is 32 points high in ours and 28 in the original (window frames 480x302 and
+  480x298). The captures show why: ours has macOS 26's new window style (white, title on the
+  left), Klei's the old one (gray, centered), which macOS keeps for apps built against an older
+  SDK. `UIDesignRequiresCompatibility` in our Info.plist would give ours the old style; untried.
+- **Fullscreen is a full-screen Space in the original** (window layer 0, a capture of 3840x2248
+  with the hidden title bar above the screen) and a borderless window at layer 25 in ours. The
+  HUD shows Game Mode on for the original's and off for ours (§16.10).
 
 ## 21. arm64 fast paths (2026-12-02)
 
