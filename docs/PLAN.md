@@ -413,6 +413,24 @@ same build within the dogfood tolerances (the original Mac player can't run on t
 the reference is our own GL device on the same data, plus Linux original captures where the
 frames are platform-independent); unit tests and check.sh green on Linux and the Mac job green.
 
+### M13 — macOS on a real Mac (started 2026-12-02)
+
+Follows M12. A day on a rented Scaleway Mac mini (M2, macOS 27), driven over SSH from this machine
+with `scripts/real-mac/` (runbook: `docs/research/macos-metal.md` §19), for what the runners
+cannot answer:
+1. Frame rate on the late colony at 1080p and speed 3, ours against Klei's Mac player; start-up
+   and load times.
+2. Real art at full textures and zh/ja/ko/ru text, against the original.
+3. A real-GPU profile (frame stats, pass traffic, Metal System Trace), and fixes it calls for.
+4. Thread QoS on performance and efficiency cores.
+5. Occlusion, App Nap and real input, after granting the privacy permissions over VNC.
+6. Memory over 20 minutes; the size of createdump's core; Retina on a 2x virtual display.
+7. Real screenshots of ours in game.
+8. With the user: Steam sign-in, the launch option, overlay, Steam Cloud, the Workshop item and
+   its quarantine, Game Mode, a crash report with its dump.
+
+The Mac is wiped before it is deleted: no game files, Steam data or credentials left on it.
+
 ### M12 — macOS: deeper verification on the runners (started 2026-12-01)
 
 Follows M11. Closes what the free macOS runners can still answer, each item a green macOS CI job
