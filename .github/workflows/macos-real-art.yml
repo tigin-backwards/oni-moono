@@ -200,13 +200,13 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      # text: a step per language, both players in it.
+      # text: a step per language and player (ours first), the report uploaded after each.
       - if: ${{ !cancelled() && matrix.part == 'text' }}
-        name: Chinese
-        timeout-minutes: 40
+        name: Chinese, ours
+        timeout-minutes: 30
         run: |
           # shellcheck disable=SC2086
-          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language zh
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-ours --language zh
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -220,11 +220,11 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && matrix.part == 'text' }}
-        name: Japanese
-        timeout-minutes: 40
+        name: Chinese, the original
+        timeout-minutes: 30
         run: |
           # shellcheck disable=SC2086
-          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ja
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language zh
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -238,11 +238,11 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && matrix.part == 'text' }}
-        name: Korean
-        timeout-minutes: 40
+        name: Japanese, ours
+        timeout-minutes: 30
         run: |
           # shellcheck disable=SC2086
-          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ko
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-ours --language ja
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -256,11 +256,83 @@ jobs:
           overwrite: true
           retention-days: 14
       - if: ${{ !cancelled() && matrix.part == 'text' }}
-        name: Russian
-        timeout-minutes: 40
+        name: Japanese, the original
+        timeout-minutes: 30
         run: |
           # shellcheck disable=SC2086
-          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text --language ru
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language ja
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}-k${{ inputs.keep }}${{ inputs.keep_names }}${{ inputs.no_bc && '-nobc' || '' }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Korean, ours
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-ours --language ko
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}-k${{ inputs.keep }}${{ inputs.keep_names }}${{ inputs.no_bc && '-nobc' || '' }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Korean, the original
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language ko
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}-k${{ inputs.keep }}${{ inputs.keep_names }}${{ inputs.no_bc && '-nobc' || '' }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Russian, ours
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-ours --language ru
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-text-q${{ inputs.quality }}-m${{ inputs.mipmap_limit }}-k${{ inputs.keep }}${{ inputs.keep_names }}${{ inputs.no_bc && '-nobc' || '' }}
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+            ${{ runner.temp }}/art/ours/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'text' }}
+        name: Russian, the original
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language ru
       - if: ${{ !cancelled() && matrix.part == 'text' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
