@@ -1126,15 +1126,65 @@ the run before (`update` and `late`, code the fix does not touch, and the runs' 
 differ as much). That is the runner's spread between two jobs, which is why the frame rates of
 the two runs say nothing. The device rows are this change. No new log signature in either run.
 
+**Second pass: uploads ahead of the passes, unchanged constants kept** (eeca0aa8d, "metal:
+uploads ahead of the frame's passes, unchanged constants kept"):
+- **Uploads.** Each texture upload used to end the open render pass: 254 render passes and 219
+  blit passes a frame. Now an upload of a texture that the command buffer being encoded has not
+  used yet goes into an uploads command buffer committed just before it, as
+  `VkDevice.ForUpdate` does. "Used" means sampled, drawn into or read back. An upload of a texture
+  already used keeps its point of the frame (OpenGL's order). Only the frame's own command buffer
+  frees staging chunks and mesh spares when it finishes, never its uploads' buffer.
+- **Constants and state.** A draw sets a constant block only when its bytes differ from what the
+  encoder holds at that slot (`MetalBoundBytes`). The viewport and scissor are set only when they
+  change.
+- **Present.** Frame stats now split the Metal thread's present into the `commit`, the
+  autorelease pool, the next command buffer and the picture drawn over the drawable.
+
+Before and after on the runner (one pair: run 46752393124, the first fix's "after", against
+[46761162076](https://github.com/tigin-backwards/oni-moono/actions/runs/46761162076); ms a
+frame):
+
+| | before | after |
+|---|---|---|
+| frame (sum of the main thread's phases) | 271 | 97.2 |
+| frames in the 6 minutes | 1,147 | 3,380 |
+| Metal thread busy | 123 | 15.5 |
+| draws (about 1,480 a frame) | 26.0 | 7.5 |
+| texture uploads | 27.1 | 5.5 |
+| mesh uploads | 32.2 | 0.7 |
+| targets (pass set-up) | 8.1 | 0.8 |
+| present (less its waits) | 35.5 | 1.3 |
+| render passes a frame | 250 | 41 |
+| blit passes a frame | 214 | 1 |
+| passes broken by uploads a frame | (all) | 0 |
+| constant blocks set a frame | every one (about 8,400) | about 2,560 (5,830 unchanged) |
+| GPU a frame | 56.3 | 31.5 |
+| main thread waits for the device frame | 22.0 | 0.3 |
+| main: update + late | 228 | 84.6 |
+
+- **The present gap.** After the first fix, 25–45 ms a frame of the Metal thread's present was
+  not covered by its measured waits. After this change, present is 1.3 ms. Its parts: `commit`
+  0.0–0.06, the autorelease pool 0.1, the next command buffer 0.03, the picture 0.07, the
+  drawable's wait 0.15. The gap went away with the 400-odd encoders a frame. It was most likely
+  the driver's work for them at `commit` and the pool's release, but it was never measured
+  directly: the split came with the change.
+- **The main thread.** The game code ran faster in this run too (`update` and `late`, 228 →
+  85 ms). The fix does not touch that code. On 3 CPUs, a Metal thread busy 123 ms a frame, most
+  of it kernel calls into the hypervisor's GPU, competed with the main thread, the sim and the
+  workers. The size of that effect is the runner's.
+- **Where the frame goes now.** Game code is 87% of the frame, render recording 11%. The Metal
+  thread is busy 16%, and the main thread does not wait for it. The split now matches the other
+  renderers, with the runner's slower CPU.
+- **Signatures.** No new signature in either run.
+
 **Runner-specific and likely real.**
 
 | Finding | On the runner | On a real Mac |
 |---|---|---|
-| Buffer creation per upload (fixed) | 42% of the Metal thread | Likely a few ms a frame: still a kernel call each |
-| Render passes broken by uploads: 254 render and 219 blit passes a frame, against Vulkan's 45 passes with 4 broken by uploads. Each texture upload ends the open render pass, which then loads its attachments again | Small (paravirtual GPU) | **Top suspect.** On Apple's tile-based GPUs every pass break stores and reloads the attachments in memory. Vulkan records uploads ahead of the pass; Metal could blit them before the frame's passes in the same order rules |
-| Draw encoding: 18 µs a draw (26 ms for 1,450 draws) against Vulkan's 2 µs on WSL. One `objc_msgSend` per state change, `setVertexBytes`/`setFragmentBytes` per constant buffer per draw | Inflated by the paravirtual driver | Likely 3–5 µs a draw, 5–7 ms a frame on the device thread: worth a pass (skipping unchanged constant blocks) once the passes are fixed |
-| Present: 25–45 ms a frame on the Metal thread after the fix that the waits measured do not cover; the profile puts 11% of the thread in `waitUntilCompleted` | The GPU's 57 ms a frame | Not assessed: the runner's GPU time is not a Mac's |
-| GPU time 57 ms a frame | Paravirtual GPU | Meaningless here |
+| Buffer creation per upload (fixed, dd882b345) | 42% of the Metal thread | Likely a few ms a frame: still a kernel call each |
+| Render passes broken by uploads (fixed, eeca0aa8d): 254 render and 219 blit passes a frame against Vulkan's 45, now 41 and 1 | The Metal thread's targets and present, 40 ms a frame | The largest likely gain on a real Mac. On Apple's tile-based GPUs every pass break stored and reloaded the attachments; the runner's GPU time a frame fell from 56 to 32 ms with it |
+| Draw encoding: 18 µs a draw before, 5 µs after (7.5 ms for 1,480 draws), against Vulkan's 2 µs on WSL. 69% of constant blocks were the bytes already bound | Inflated by the paravirtual driver | Likely about 1–2 µs a draw now. Next step if needed: argument buffers, or one shared constants buffer with offsets |
+| GPU time a frame (32 ms) | Paravirtual GPU | Meaningless here |
 | MSL compiled at run time | 0 ms a frame in steady state (every program built by the time the colony plays) | A first-launch cost only. Whether macOS's own shader cache keeps the compiled libraries between launches was not measured |
 | `GlDrawRecorder.Record` clearing each draw's constant blocks (`Array.Clear`: 6.5% of the main thread's samples) | Shared code | Shared by every renderer; to compare with a Vulkan trace before calling it Metal's |
 
