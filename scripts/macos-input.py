@@ -572,9 +572,10 @@ class Run:
                 self.driver.close()
                 self.driver = None
             self.keys.driver = None
+            held = keyboard(self)
             self.keys.key('cmd+q')
             code = self.player.wait(120)
-            self.check('Cmd+Q quits the game', code is not None, f'exit code {code}')
+            self.check('Cmd+Q quits the game', code is not None, f'exit code {code}' + ('' if code is not None else f'; before the keys, {held}'))
         if self.driver:
             self.driver.close()
         code = self.player.stop()
@@ -671,11 +672,23 @@ def focus(run):
         run.keys.click(2, 2)
     front = run.keys.call('front')['pid']
     focused = run.state('KInputManager.isFocused')
+    holder = run.keys.call('focus', run.pid, check=False).get('axFocusedPid')
     run.check(
         'the window has the focus',
-        front == run.pid and focused is not False,
-        f'frontmost pid {front} (player {run.pid}), KInputManager.isFocused {focused}',
+        # holder None: a helper built before its focus command, which leaves it unchecked.
+        front == run.pid and holder in (run.pid, None) and focused is not False,
+        f'frontmost pid {front} (player {run.pid}), KInputManager.isFocused {focused}; {keyboard(run)}',
     )
+
+
+def keyboard(run):
+    """Who has the keyboard: Accessibility's focused application, which a system dialog left on
+    screen (a crash alert, an authorization prompt) holds while the menu bar shows the game as
+    frontmost (docs/research/macos-metal.md §19.7)."""
+    f = run.keys.call('focus', run.pid, check=False)
+    if not f.get('ok'):
+        return f'keyboard unknown ({f.get("error")})'
+    return f'keyboard at {f["axFocusedName"]!r} (pid {f["axFocusedPid"]}), focused window {f["focusedWindow"]!r}'
 
 
 def diagnose(run, label):
@@ -685,6 +698,7 @@ def diagnose(run, label):
         front = run.keys.call('front')
         held = run.keys.call('held')
         print(f'    {label}: frontmost {front["name"]!r} (pid {front["pid"]}), flags {held["flags"]:#x}, modifier keys down {held["down"]}')
+        print(f'    {label}: {keyboard(run)}')
         stack = run.driver.request('state.each', expr='KScreenManager.Instance.screenStack', members=['.name', '.isActiveAndEnabled'])
         print(f'    {label}: screen stack {stack["items"]}')
         subprocess.run(['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-diagnose-{label}.png')], capture_output=True)

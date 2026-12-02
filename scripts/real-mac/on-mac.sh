@@ -22,7 +22,8 @@
 #   on-mac.sh retina-display create|remove   a 2x virtual display (BetterDisplay), made the main one
 #   on-mac.sh devtools on|off       DevToolsSecurity, which lets createdump read the game
 #   on-mac.sh quiet                 before a part (each job does it): the banners on screen
-#                                   cleared (NotificationCenter restarted) and the pointer parked
+#                                   cleared (NotificationCenter restarted), crash alerts off and
+#                                   system dialogs left on screen closed, and the pointer parked
 #                                   in the main display's bottom right corner (macinput, once
 #                                   Accessibility is granted), where e2e.py parks it before a shot
 #   on-mac.sh jpack                 the Japanese Language Pack downloaded with SteamCMD
@@ -163,6 +164,27 @@ quiet() {
 s = json.loads(sys.stdin.readline())["screens"][0]["frame"]
 print(int(s["x"] + s["w"] - 1), int(s["y"] + s["h"] - 1))' 2> /dev/null) || corner=""
     if [ -z "$corner" ]; then say "quiet: macinput gave no screen; the pointer stays where it is"; return 0; fi
+    # A system dialog left on screen holds the key window over any app made frontmost: the
+    # "quit unexpectedly" alerts of the dumps part's deliberate crashes (UserNotificationCenter)
+    # and createdump's "Developer Tools Access" prompt (SecurityAgent) took the keyboard from the
+    # occlusion checks (macos-metal.md §19.7). Crash alerts are off for the lease; any left are
+    # closed (launchd starts the process again when it is needed).
+    defaults write com.apple.CrashReporter DialogType none
+    local proc pid shown
+    for proc in UserNotificationCenter SecurityAgent; do
+        for pid in $(pgrep -x "$proc"); do
+            shown=$("$helper" <<< "windows $pid" 2> /dev/null | /opt/homebrew/bin/python3 -I -c 'import json, sys
+print(len(json.loads(sys.stdin.readline()).get("windows", [])))' 2> /dev/null) || shown=0
+            if [ "${shown:-0}" -gt 0 ]; then
+                # SecurityAgent ignores SIGTERM with a prompt up (measured); SIGKILL cancels it.
+                kill "$pid" 2> /dev/null
+                sleep 1
+                kill -0 "$pid" 2> /dev/null && { kill -9 "$pid" 2> /dev/null || sudo -n kill -9 "$pid" 2> /dev/null; sleep 2; }
+                if kill -0 "$pid" 2> /dev/null; then say "quiet: $proc's $shown window(s) left on screen stay (pid $pid)"
+                else say "quiet: closed $proc's $shown window(s) left on screen"; fi
+            fi
+        done
+    done
     # Posting needs the helper's Accessibility grant; without it the event goes nowhere, so the
     # pointer's place afterwards says whether it moved.
     local at
@@ -320,6 +342,7 @@ wipe() {
     sudo -n rm -rf /Applications/Steam.app /Applications/BetterDisplay.app
     find "$HOME/Library/Logs/DiagnosticReports" \( -iname '*OniMoono*' -o -iname '*Oxygen*' -o -iname '*steam*' \) -delete 2> /dev/null
     defaults delete "unity.Klei.Oxygen Not Included" > /dev/null 2>&1
+    defaults delete com.apple.CrashReporter DialogType > /dev/null 2>&1
     say "undoing the machine's settings"
     launchctl remove oni-real-mac.caffeinate 2> /dev/null
     sudo -n sed -i '' "/$marker\$/d" /etc/hosts && sudo -n dscacheutil -flushcache

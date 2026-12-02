@@ -44,6 +44,9 @@
 //   cover                           an opaque window of this helper's over every screen, above normal
 //                                   windows (a covered window's occlusion state), without the focus
 //   uncover                         that window gone
+//   focus PID                       who has the keyboard: Accessibility's focused application, PID's
+//                                   frontmost flag and focused/main window, the frontmost application,
+//                                   and whether this helper is itself active
 //   app PID                         NSRunningApplication for PID: bundle identifier, URLs, activation policy
 //   minimize PID / unminimize PID   PID's windows minimized to the Dock or back (Accessibility's
 //                                   AXMinimized), with how many there were
@@ -415,6 +418,31 @@ func handle(_ words: [String]) -> [String: Any] {
             "ok": true, "bundleIdentifier": app.bundleIdentifier ?? NSNull(), "bundleURL": app.bundleURL?.path ?? NSNull(),
             "executableURL": app.executableURL?.path ?? NSNull(), "name": app.localizedName ?? NSNull(),
             "activationPolicy": policy[min(app.activationPolicy.rawValue, 2)],
+        ]
+    case "focus":
+        guard let pid = int(0) else { return ["ok": false, "error": "focus PID"] }
+        spin()
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        func title(_ value: CFTypeRef?) -> Any {
+            guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return NSNull() }
+            return (attribute(value as! AXUIElement, kAXTitleAttribute) as? String) ?? ""
+        }
+        var focusedPid: pid_t = -1
+        if let focused = attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() {
+            AXUIElementGetPid(focused as! AXUIElement, &focusedPid)
+        }
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        let front = NSWorkspace.shared.frontmostApplication
+        return [
+            "ok": true, "axFocusedPid": Int(focusedPid),
+            "axFocusedName": NSRunningApplication(processIdentifier: focusedPid)?.localizedName ?? NSNull(), "frontmost": (attribute(app, kAXFrontmostAttribute) as? Bool) ?? NSNull(),
+            "focusedWindow": title(attribute(app, kAXFocusedWindowAttribute)), "mainWindow": title(attribute(app, kAXMainWindowAttribute)),
+            "frontPid": Int(front?.processIdentifier ?? -1), "frontName": front?.localizedName ?? "",
+            "running": NSRunningApplication(processIdentifier: pid_t(pid))?.isActive ?? NSNull(),
+            "helperActive": NSApp.isActive, "helperPolicy": NSApp.activationPolicy().rawValue,
         ]
     case "minimize", "unminimize":
         guard let pid = int(0) else { return ["ok": false, "error": "\(command) PID"] }
