@@ -4112,7 +4112,13 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
   scales both; a particle stops where its radius (size × radius scale / 2) meets a plane, its
   total velocity then losing the normal part times (1 - bounce) and scaled by (1 - dampen).
   Noise is a smooth field of Unity's strength and scale (damping divides the strength by the
-  frequency), not Unity's own field; its size amount is not applied. Other features no game
+  frequency), not Unity's own field; its size amount is not applied. The original on Linux
+  (GL under WSL) draws these flakes, whose "UI/Default" shader writes only the first of the
+  world camera's two targets, with a bloom halo, larger and brighter; the original on Windows
+  (Direct3D 11) and the reporter's screenshot draw them crisp, as ours does (run
+  20261202-131031-0723dbff: median flake 49.5 pixels against ours' 51, the Linux original's
+  69.5). `BloomEffect` masks the frame by the second target (`_MRT1`), so a halo there is
+  likely that GL stack's value for a target the shader leaves unwritten (not measured). Other features no game
   data uses (in mods' bundles: clamp velocity, rotation, world collision, orbital velocity,
   lights, sub emitters, other shapes and texture-sheet or trail variants…) are not simulated.
   The system loads without each and logs it once (`[engine] particles: … is not simulated`).
