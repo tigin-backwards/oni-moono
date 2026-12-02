@@ -134,7 +134,9 @@ namespace OniMoono.Host
                     }
                 }
                 EngineLog.Engine($"plugins: {string.Join(", ", paths.Select(p => p.Name))} loaded ahead in {clock.ElapsedMilliseconds} ms (macOS assesses a bundle's code at its first load)");
-            }) { IsBackground = true, Name = "Plugin preload" };
+            });
+            thread.IsBackground = true;
+            thread.Name = "Plugin preload";
             thread.Start();
         }
 
