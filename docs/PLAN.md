@@ -431,6 +431,37 @@ cannot answer:
 
 The Mac is wiped before it is deleted: no game files, Steam data or credentials left on it.
 
+**Status (2026-12-02)** (research note §19 and the sections it points to; M2, macOS 27.2.1, a
+1920x1080 120 Hz display):
+- **Item 1, frame rate.** Speed 3, ours on Metal against Klei's Mac player: a mid Spaced Out
+  colony 60.1 against 20.4 fps (p99 22.3 against 72.9 ms, 1% low 44.9 against 13.7), loads 6.0
+  against 21.4 s; a 200-Duplicant base-game colony 53.1 against 9.3 fps (1% low 33.1 against
+  6.1), loads 13.7 against 85.1 s. Start-up, second launch: 8.2–8.4 against 9.4 s. Fixed on the
+  way: Gatekeeper's first-launch scan stalled the first frame (native plugins now load on a
+  worker), and a dialog left open had made the first comparison invalid.
+- **Item 2, real art.** All 19 screens match the original (menu, early and late colony, the
+  priorities and research screens in zh/ja/ko/ru).
+- **Item 3, GPU profile.** At 1080p the GPU is not the limit and ours uses less GPU a frame than
+  the original (9.4 against 10.7 ms). At 4K on a 2x display ours was GPU-bound; merging render
+  passes as Unity does brought its GPU time to the original's (23.6 ms fragment each), 38.0 fps
+  against the original's 19.3 (§20, §20.1). Pass traffic fixed (counters were written in the
+  Mac's locale). A full-screen load skip was tried and measured no gain.
+- **Item 4, thread QoS.** .NET's runtime opts every thread it starts out of QoS; the native host
+  now redirects that call, and every class applies (§22). One pair: +4.8% frames. Main and Metal
+  threads still count as user-initiated, not user-interactive, even bundled; cause open.
+- **Item 5, occlusion and input.** 11 of 11 checks after granting the permissions over VNC. The
+  focus and Cmd+Q failures were leftover system dialogs; the covering frame's one-second drawable
+  wait is now capped at 100 ms (§19.8).
+- **Item 6, memory and Retina.** 20 minutes on the mid colony: ours 8.9 → 11.3 GB, the original
+  10.5 → 11.9 GB. createdump is killed by the system every time, with Developer Tools on; our own
+  Mach-O core is about 21 MB. On a 2x display ours now sizes windows in pixels and reports the
+  display as the original does (§19.7).
+- **Item 7, screenshots.** Captured from the real-art, Retina and perf parts.
+- **Also matched to the original:** full screen as a macOS full-screen Space, title bar, window
+  placement (§19.9); trackpad scrolling and input methods; non-ASCII colony names (§24); idle CPU
+  (§23); the player runs from an app bundle so Game Mode turns on (§19.9).
+- **Item 8, with the user:** not done yet.
+
 ### M12 — macOS: deeper verification on the runners (started 2026-12-01)
 
 Follows M11. Closes what the free macOS runners can still answer, each item a green macOS CI job
