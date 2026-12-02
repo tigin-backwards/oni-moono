@@ -10,6 +10,7 @@ state.get, keys.log, screen.capture).
   macos-input.py --helper BIN original --original APP --driver DIR --out DIR
   macos-input.py --helper BIN occlusion --player EXE --game DIR --steam LIB --driver DIR --out DIR
   macos-input.py --helper BIN scroll|ime --player EXE --game DIR --steam LIB --driver DIR --save SAVE [--original APP] --out DIR
+      [--players ours-glfw,ours,original] [--windowed WxH] [--target hid|session] [--scratch-mac]
 
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
@@ -44,10 +45,12 @@ state.get, keys.log, screen.capture).
   gesture, each frame's Input.mouseScrollDelta and scroll axis, IMGUI's ScrollWheel deltas and
   the camera's zoom steps. Fails where ours differs from the original.
 - ime: SAVE's colony, a building's rename field typed into with Korean 2-Set, Pinyin and
-  Japanese Romaji (TISSelectInputSource): after each key the field's text, what it shows and
-  Input.compositionString, the keys the game saw, the IME's windows over the game's; first with
-  ours on GLFW's own text input (ONI_MAC_GLFW_TEXT_INPUT=1), for the record. Fails where ours
-  differs from the original.
+  Japanese Romaji, each selected (TISSelectInputSource) and the game activated again so the
+  switch reaches it: after each key the field's text, what it shows and
+  Input.compositionString, the keys the game saw, the candidate window (the game's own window
+  above its main one), and Korean and a dead key outside the field; for the record also ours
+  on GLFW's own text input (ONI_MAC_GLFW_TEXT_INPUT=1). Fails where ours differs from the
+  original. On a rented Mac: --windowed 1440x900, --scratch-mac, --players.
 - probe also posts the scroll stage's events into a window of the helper's and prints what
   AppKit's NSEvent makes of them.
 
@@ -1496,8 +1499,12 @@ def colony_run(args, stage, original):
     """A run of the early-base colony, fullscreen at 1024x768 (the details screen's rename button
     is above the window's top at 960x540), loaded, focused, any load dialog confirmed."""
     name = os.path.splitext(os.path.basename(args.save))[0]
-    window = 'ints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 1\n'
-    size = ['-screen-width', '1024', '-screen-height', '768', '-screen-fullscreen', '1']
+    # --windowed WxH (a rented Mac's 1920x1080 display, where a 4:3 fullscreen game is drawn
+    # pillarboxed and the notification banners cover the screen's top right): a window of that
+    # size at the screen's top left instead.
+    w, h, full = (*args.windowed, 0) if args.windowed else (1024, 768, 1)
+    window = f'ints:\n  ResolutionWidth: {w}\n  ResolutionHeight: {h}\n  FullScreen: {full}\n'
+    size = ['-screen-width', str(w), '-screen-height', str(h), '-screen-fullscreen', str(full)]
     if original:
         mo.reset()
         root = mo.NEW
@@ -1525,6 +1532,9 @@ def colony_run(args, stage, original):
             raise Failure('the colony did not load in time')
         time.sleep(1)
     run.keys.frames(30)
+    if args.windowed:
+        run.keys.call('place', run.pid, 0, 40, check=False)
+        run.keys.frames(30)
     print(f'  {stage}: {run.aim()}')
     focus(run)
     dialog = [e for e in run.driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('onscreen')]
@@ -1573,11 +1583,15 @@ def scroll_body(run):
     return result
 
 
-# Input sources and what is typed in each: (input source, keys, keys that commit, what lands).
+# Input sources and what is typed in each: (input source, label, keys, the key after which the
+# composition and its candidate window are captured, what the field holds after). Each also
+# measures what the editing keys do while the input method composes: Backspace (Pinyin),
+# Return (Japanese: it commits the conversion) and Escape (Japanese: it drops the composition);
+# Korean types its word twice, the second time without switching first.
 IMES = [
-    ('com.apple.inputmethod.Korean.2SetKorean', 'Korean 2-Set', list('gksrmf'), ['space'], '한글 '),
-    ('com.apple.inputmethod.SCIM.ITABC', 'Pinyin - Simplified', list('nihao'), ['space'], '你好'),
-    ('com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese', 'Japanese Romaji', list('nihongo'), ['space', 'return'], '日本語'),
+    ('com.apple.inputmethod.Korean.2SetKorean', 'Korean 2-Set', list('gksrmf') + ['space'] + list('gksrmf') + ['space'], 5, '한글 한글 '),
+    ('com.apple.inputmethod.SCIM.ITABC', 'Pinyin - Simplified', list('nihao') + ['backspace', 'o', 'space'], 4, '你好'),
+    ('com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese', 'Japanese Romaji', list('nihongo') + ['space', 'return'] + list('ka') + ['escape'], 7, '日本語'),
 ]
 US = 'com.apple.keylayout.US'
 
@@ -1596,6 +1610,51 @@ def ime_sources(keys):
     return found
 
 
+def switch(run, source):
+    """SOURCE selected as a person's switch reaches the game: TISSelectInputSource, then the game
+    deactivated and activated again (Finder in front for a moment). A selection made from
+    another process while the game is active often never reaches the game's text input context
+    (measured in TextEdit on the M2: Pinyin and Japanese Romaji typed their letters after one
+    selection, and composed after the application was activated again or the source selected a
+    second time). The input source the system then has, read back."""
+    picked = run.keys.call('select', source, check=False)
+    time.sleep(1.5)
+    # macOS's Tips application opens on a first input source switch and takes the keyboard.
+    subprocess.run(['pkill', '-x', 'Tips'], capture_output=True)
+    finder = subprocess.run(['pgrep', '-x', 'Finder'], capture_output=True, text=True).stdout.split()
+    if finder:
+        run.keys.call('activate', finder[0], check=False)
+        time.sleep(1)
+    run.keys.call('activate', run.pid, check=False)
+    time.sleep(1)
+    # The banners the activation brings (Game Mode's, for a fullscreen game) cover the details
+    # screen's title bar, and a click on one opens its application.
+    subprocess.run(['killall', 'NotificationCenter'], capture_output=True)
+    time.sleep(1)
+    run.keys.frames(10)
+    current = run.keys.call('source')['keyboard']['id']
+    return bool(picked.get('ok')) and current == source, current
+
+
+def over_game(run):
+    """The windows over the game's: another process's (not the system's own), or the game's own
+    above its main window's layer (an input method's candidate window belongs to the
+    application it types into: IMKCandidates draws in the client's process)."""
+    game = run.keys.window(run.pid)
+    got = []
+    for w in run.keys.call('allwindows', 0)['windows']:
+        if w['owner'] in ('Window Server', 'Dock', 'Control Center', 'SystemUIServer', 'Notification Centre', 'Notification Center', 'Wallpaper'):
+            continue
+        if w['pid'] == run.keys.process.pid:
+            continue
+        if w['pid'] == run.pid and (w['layer'] <= game['layer'] or w['w'] * w['h'] >= game['w'] * game['h']):
+            continue
+        if w['pid'] != run.pid and w['layer'] < 1:
+            continue
+        got.append({k: w[k] for k in ('owner', 'pid', 'name', 'layer', 'x', 'y', 'w', 'h')})
+    return got
+
+
 def field_state(run, field):
     """The field's text, what its label shows and Input.compositionString; the texts None once
     the field has closed (Return ends the rename)."""
@@ -1612,21 +1671,26 @@ def field_state(run, field):
 def ime_body(run):
     """The Ration Box's rename field, typed into with each input source of IMES: after each key,
     the field's text, what its label shows and Input.compositionString; the key codes and
-    characters the game saw; the windows over the game's (the IME's candidate list)."""
+    characters the game saw; the windows over the game's (the IME's candidate list) and where
+    they are against Input.compositionCursorPos."""
     run.driver.request('camera.set', pos=[118.5, 209.5], ortho=10)
     run.keys.frames(10)
+    # Where the helper posts its events: the HID event tap (as the hardware's), or with
+    # --target session the session's (after the window server's own handling).
+    run.keys.call('target', run.args.target)
     result = {}
     # Outside a text field (Input.imeCompositionMode Auto), Korean selected: what the game's keys
     # give (G and K are Hangul jamo there, Space would commit).
     korean = IMES[0][0]
-    run.keys.call('select', korean, check=False)
-    time.sleep(0.5)
+    ok, current = switch(run, korean)
+    print(f'  {run.stage}: Korean selected outside a field: {ok} (input source {current})')
     key_log(run)
     for k in ('g', 'k'):
         run.keys.key(k, 2)
         run.keys.frames(4)
     got = key_read(run)
     result['outside a field'] = {
+        'source': current,
         'mode': run.state('UnityEngine.Input.imeCompositionMode'),
         'down': got['down'],
         'events': got['events'],
@@ -1636,7 +1700,7 @@ def ime_body(run):
     }
     print(f'  {run.stage}: Korean outside a field: {result["outside a field"]}')
     run.keys.call('select', US, check=False)
-    time.sleep(0.3)
+    time.sleep(0.5)
     # G and K are the dig and sweep tools: Escape puts the tool away (and closes a pause menu
     # a second Escape would have opened).
     run.keys.key('escape')
@@ -1658,81 +1722,94 @@ def ime_body(run):
     field = found[0]['path']
     print(f'  {run.stage}: the rename field {field}, mode {run.state("UnityEngine.Input.imeCompositionMode")}')
     result.update(field=field, ime={})
-    game = run.keys.window(run.pid)
 
     def editing():
         return [e for e in run.driver.find(path=field) if e.get('onscreen')]
 
-    for source, label, typed, commit, wanted in IMES:
+    def open_field(why):
+        if editing():
+            return
+        print(f'  {run.stage}: the rename field closed {why}; opened again')
+        run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
+        run.driver.wait(field, 'stable')
+
+    for source, label, typed, shot, wanted in IMES:
         run.keys.call('select', US, check=False)
         run.keys.frames(5)
-        if not editing():
-            # The field ended its edit (an input source's first selection can take the key
-            # window for a moment): the rename button again.
-            print(f'  {run.stage}: the rename field closed before {label}; opened again')
-            run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
-            run.driver.wait(field, 'stable')
+        open_field(f'before {label}')
         run.keys.key('cmd+a')
         run.keys.key('backspace')
         run.keys.frames(3)
-        picked = run.keys.call('select', source, check=False)
-        # The input method's process starts on its first selection.
-        time.sleep(2)
+        picked, current = switch(run, source)
+        open_field(f'as {label} was selected')
+        # The field clicked, as a person goes back to typing after switching.
+        run.click(field)
         run.keys.frames(5)
-        shown = [
-            w
-            for w in run.keys.call('allwindows', 1)['windows']
-            if w['pid'] not in (run.pid, run.keys.process.pid) and w['owner'] not in ('Window Server', 'Dock', 'Control Center', 'SystemUIServer')
-        ]
-        if shown:
-            print(f'  {run.stage}: windows over the game after selecting {label}: {[(w["owner"], w["name"], w["layer"]) for w in shown]}')
-        if not editing():
-            print(f'  {run.stage}: the rename field closed as {label} was selected; opened again')
-            run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
-            run.driver.wait(field, 'stable')
-        current = run.keys.call('source')['keyboard']['id']
-        steps, candidates = [], []
+        run.keys.key('end')
+        run.keys.frames(3)
+        game = run.keys.window(run.pid)
+        steps, candidates, caret = [], [], None
         key_log(run)
-        for i, k in enumerate(typed + commit):
+        for i, k in enumerate(typed):
             run.keys.key(k, 2)
             run.keys.frames(4)
             state = field_state(run, field)
             steps.append([k, state['composition'], state['text'], state['shown']])
-            if i == len(typed) - 1:
+            if i == shot:
                 # Mid-composition: what the display shows, and the windows over the game's.
-                subprocess.run(
-                    ['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-{label.split()[0].lower()}-composing-display.png')], capture_output=True
-                )
-                run.capture(f'{label.split()[0].lower()}-composing')
-                others = [
-                    w
-                    for w in run.keys.call('allwindows', 1)['windows']
-                    if w['pid'] not in (run.pid, run.keys.process.pid) and w['owner'] not in ('Window Server', 'Dock', 'Control Center', 'SystemUIServer')
-                ]
-                candidates = [{k2: w[k2] for k2 in ('owner', 'name', 'layer', 'x', 'y', 'w', 'h')} for w in others]
+                time.sleep(0.5)
+                run.keys.frames(3)
+                tag = label.split()[0].lower()
+                subprocess.run(['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-{tag}-composing-display.png')], capture_output=True)
+                run.capture(f'{tag}-composing')
+                candidates = over_game(run)
+                caret = run.state('UnityEngine.Input.compositionCursorPos')
+        # What the field holds once the input method's last answers are in.
+        run.keys.frames(30)
+        state = field_state(run, field)
+        steps.append(['(30 frames)', state['composition'], state['text'], state['shown']])
         got = key_read(run)
         log = {'down': got['down'], 'events': got['events'], 'chars': got['chars'], 'compositions': run.state('type:E2eDriver.KeyLog::Compositions') or ''}
         final = field_state(run, field)
+        tag = label.split()[0].lower()
+        subprocess.run(['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-{tag}-committed-display.png')], capture_output=True)
         result['ime'][label] = {
             'source': current,
-            'selected': picked.get('ok'),
+            'selected': picked,
             'steps': steps,
             'keys': log,
             'text': final['text'],
             'windows': candidates,
+            'compositionCursorPos': caret,
             'game window': {k2: game[k2] for k2 in ('x', 'y', 'w', 'h')},
+            'screen': list(run.screen()[:2]),
         }
-        print(f'  {run.stage}: {label} (input source {current}, selected {picked.get("ok")}): field {final["text"]!r}, wanted {wanted!r}')
+        print(f'  {run.stage}: {label} (input source {current}, switched {picked}): field {final["text"]!r}, wanted {wanted!r}')
         for k, comp, text, shown in steps:
             print(f'    {k:>6}: compositionString {comp!r}, text {text!r}, shown {shown!r}')
         print(f'    keys: GetKeyDown {log["down"]!r}; KeyDown events {log["events"]!r}; characters {log["chars"]!r}; compositions {log["compositions"]!r}')
-        print(f'    windows over the game: {candidates}')
+        print(f'    windows over the game while composing: {candidates}; compositionCursorPos {caret}; game window {result["ime"][label]["game window"]}')
     run.keys.call('select', US, check=False)
     run.keys.frames(5)
+    open_field('at the end')
     run.keys.key('return')
     run.keys.frames(15)
     result['saved'] = run.state('all:RationBox::[0].GetComponent<UserNameable>.savedName')
     print(f'  {run.stage}: saved name {result["saved"]!r}')
+    # A dead key outside a field (U.S.: Option+U, then U), the rename over.
+    key_log(run)
+    run.keys.key('alt+u', 2)
+    run.keys.frames(4)
+    run.keys.key('u', 2)
+    run.keys.frames(4)
+    got = key_read(run)
+    result['dead key outside a field'] = {
+        'down': got['down'],
+        'events': got['events'],
+        'chars': got['chars'],
+        'compositions': run.state('type:E2eDriver.KeyLog::Compositions') or '',
+    }
+    print(f'  {run.stage}: Option+U, U outside a field: {result["dead key outside a field"]}')
     return result
 
 
@@ -1788,6 +1865,20 @@ def totals(report):
     return ','.join(f'{v:.6f}' for v in sums or [])
 
 
+# Points the candidate window may sit apart in the two players (the caret's place in the field
+# can differ by a fraction of a glyph).
+CANDIDATE_SLACK = 12
+
+
+def candidate(measured):
+    """The candidate window's top left from the game window's, in points; None without one."""
+    windows, game = measured.get('windows') or [], measured.get('game window')
+    if not windows or not game:
+        return None
+    w = windows[0]
+    return (round(w['x'] - game['x']), round(w['y'] - game['y']))
+
+
 def parity(args, stage):
     """STAGE (scroll or ime) in ours and, with --original, in the original; differences listed
     as DIFFERS lines. Passes when ours ran and equals the original where both measured."""
@@ -1797,16 +1888,22 @@ def parity(args, stage):
         ime_sources(keys)
         keys.close()
     results = {}
-    if stage == 'ime':
-        # Ours with GLFW's own text input as well (MacContentView's hooks off): what it did before.
-        os.environ['ONI_MAC_GLFW_TEXT_INPUT'] = '1'
-        try:
-            results['ours-glfw'] = parity_one(args, stage + '-glfw', body, False)
-        finally:
-            del os.environ['ONI_MAC_GLFW_TEXT_INPUT']
-    results['ours'] = parity_one(args, stage, body, False)
-    if args.original:
-        results['original'] = parity_one(args, stage, body, True)
+    players = args.players.split(',') if args.players else (['ours-glfw'] if stage == 'ime' else []) + ['ours'] + (['original'] if args.original else [])
+    for player in players:
+        if player == 'ours-glfw':
+            # Ours with GLFW's own text input (MacContentView's key hooks off), for the record.
+            os.environ['ONI_MAC_GLFW_TEXT_INPUT'] = '1'
+            try:
+                results['ours-glfw'] = parity_one(args, stage + '-glfw', body, False)
+            finally:
+                del os.environ['ONI_MAC_GLFW_TEXT_INPUT']
+        elif player == 'ours':
+            results['ours'] = parity_one(args, stage, body, False)
+        elif player == 'original' and args.original:
+            results['original'] = parity_one(args, stage, body, True)
+    if 'ours' not in results:
+        print(f'PASS {stage}: measured {", ".join(results)}; ours not run, nothing compared')
+        return True
     ours, theirs = results['ours'], results.get('original')
     if 'failed' in ours:
         print(f'FAIL {stage}: ours: {ours["failed"]}')
@@ -1839,8 +1936,21 @@ def parity(args, stage):
             for key in ('down', 'events', 'chars', 'compositions'):
                 if a['keys'].get(key) != b.get('keys', {}).get(key):
                     differs.append(f'{label}: keys {key}: ours {a["keys"].get(key)!r}, the original {b.get("keys", {}).get(key)!r}')
+            # The candidate window: there in both or in neither, at the same place in the game's
+            # window (its size is the input method's).
+            wa, wb = candidate(a), candidate(b)
+            if (wa is None) != (wb is None) or (wa and (abs(wa[0] - wb[0]) > CANDIDATE_SLACK or abs(wa[1] - wb[1]) > CANDIDATE_SLACK)):
+                differs.append(f'{label}: candidate window (from the game window\'s top left): ours {wa}, the original {wb}')
         if ours.get('outside a field') != theirs.get('outside a field'):
             differs.append(f'Korean outside a field: ours {ours.get("outside a field")}, the original {theirs.get("outside a field")}')
+        # The dead key's characters and key downs; not its IMGUI events: the original sends none
+        # for Option (a modifier key's, apart from the input method).
+        a, b = ours.get('dead key outside a field') or {}, theirs.get('dead key outside a field') or {}
+        for key in ('down', 'chars', 'compositions'):
+            if a.get(key) != b.get(key):
+                differs.append(f'dead key outside a field: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
+        if a.get('events') != b.get('events'):
+            print(f'  not compared: the dead key\'s IMGUI events: ours {a.get("events")!r}, the original {b.get("events")!r}')
         if ours.get('saved') != theirs.get('saved'):
             differs.append(f'saved name: ours {ours.get("saved")!r}, the original {theirs.get("saved")!r}')
     for line in differs:
@@ -1863,6 +1973,14 @@ def main():
     parser.add_argument('--part', choices=['all', 'input', 'modes'], default='all', help='the menu stages: input, window modes, or both')
     parser.add_argument('--original', help="the original's bundle, prepared by scripts/mac-original.py (the original stage)")
     parser.add_argument('--timeout', type=int, default=1500, help='seconds per run')
+    parser.add_argument(
+        '--windowed', type=lambda v: tuple(int(x) for x in v.split('x')), help='scroll and ime: a WxH window at the top left, not fullscreen at 1024x768'
+    )
+    parser.add_argument('--target', choices=['hid', 'session'], default='hid', help="ime: where the helper posts the keys (CGEventPost's tap)")
+    parser.add_argument('--players', help='scroll and ime: the players to run, in order (ours-glfw, ours, original)')
+    parser.add_argument(
+        '--scratch-mac', action='store_true', help="scroll and ime with --original outside CI (a rented Mac): the game's folders in this home are deleted"
+    )
     parser.add_argument('--build', default='764961')
     args = parser.parse_args()
     for name in ('out', 'game', 'player', 'steam', 'save', 'driver', 'helper', 'original'):
@@ -1879,8 +1997,10 @@ def main():
         if args.stage in ('scroll', 'ime'):
             if not args.save:
                 sys.exit(f'macos-input: {args.stage} needs --save')
-            if args.original and not os.environ.get('GITHUB_ACTIONS'):
-                sys.exit("macos-input: the original runs in the runner's own home (scripts/mac-original.py), on CI only")
+            if args.original and not os.environ.get('GITHUB_ACTIONS') and not args.scratch_mac:
+                sys.exit(
+                    "macos-input: the original runs in this home (scripts/mac-original.py), deleting the game's folders there: on CI, or pass --scratch-mac"
+                )
             ok = parity(args, args.stage)
         elif args.stage == 'original':
             if not os.environ.get('GITHUB_ACTIONS'):

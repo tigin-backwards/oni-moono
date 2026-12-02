@@ -297,12 +297,12 @@ namespace OniMoono.Desktop
             }
             // Before the window is shown, so that the focus it takes as it shows applies the mode.
             if (OperatingSystem.IsWindows()) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
-            // An input method's composition as Input.compositionString, its candidate window at
-            // the field's caret (GLFW's Cocoa view keeps the marked text to itself).
-            // Precise scroll deltas at Unity's scale, and keys past the input method typing the
-            // keyboard layout's characters, as Unity's Mac player (MacContentView).
+            // Precise scroll deltas at Unity's scale; the input method only while a text field
+            // asks for it, its composition as Input.compositionString and its candidate window
+            // at the field's caret, as Unity's Mac player (MacContentView).
+            // ONI_MAC_GLFW_TEXT_INPUT=1 leaves GLFW's own text input, for comparisons.
             if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput)
-                MacContentView.Install(CocoaView, keys: Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1", e => callbackFailure ??= e);
+                MacContentView.Install(CocoaView, Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") == "1" ? null : new MacTextInput(this), e => callbackFailure ??= e);
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
             window.Visible = true;
@@ -334,7 +334,10 @@ namespace OniMoono.Desktop
                     if (step == AltGrStep.PressControlFirst) ReportAltGrControl(GlfwKeyAction.Press, mods, Modifiers(rightAlt: false));
                     if (step == AltGrStep.ReleaseControlFirst) ReportAltGrControl(GlfwKeyAction.Release, mods, Modifiers(rightAlt: true));
                     var held = Modifiers();
-                    Report(() => OnKey(key, scancode, action, mods, held));
+                    // macOS: a key the input method took (MacContentView) is a key down without
+                    // IMGUI events, read as GLFW reports it.
+                    bool taken = OperatingSystem.IsMacOS() && MacContentView.KeyTakenByInputMethod;
+                    Report(() => OnKey(key, scancode, action, mods, held, taken));
                 };
                 // BRUTAL's own character thunk cuts the code point to 16 bits ((ushort)point), so
                 // characters above U+FFFF (emoji) arrived as others, or as a lone surrogate:
@@ -1261,6 +1264,22 @@ namespace OniMoono.Desktop
             }
         }
 
+        /// What MacContentView reads and reports of a text field and an input method.
+        sealed class MacTextInput(GlfwPlatform platform) : MacContentView.ISink
+        {
+            public bool Wanted => OniMoono.Engine.Platform.ImeInput.WantedNow;
+
+            public void Composed(string text) => OniMoono.Engine.Platform.ImeInput.Composition = text;
+
+            public (double x, double y) Caret(nint view)
+            {
+                var rendering = platform.RenderingSize;
+                return MacContentView.CaretInView(OniMoono.Engine.Platform.ImeInput.CursorPixels, (rendering.X, rendering.Y), MacContentView.BoundsSize(view));
+            }
+
+            public void Failed(Exception e) => platform.callbackFailure ??= e;
+        }
+
         void ThrowCallbackFailure()
         {
             if (callbackFailure is not { } failure) return;
@@ -1288,6 +1307,7 @@ namespace OniMoono.Desktop
             // The IME mode the last frame left goes on before the messages since are read, so
             // their keys go through the input context it asks for.
             ime?.Apply();
+            if (OperatingSystem.IsMacOS()) MacContentView.Apply();
             // What came in while the last frame pumped messages, in the order it came, then the
             // messages since.
             inGlfw++;
@@ -1518,7 +1538,7 @@ namespace OniMoono.Desktop
         /// when the layout changed in between.
         readonly Dictionary<int, KeyCode> pressed = new();
 
-        void OnKey(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods, EventModifiers held)
+        void OnKey(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods, EventModifiers held, bool takenByInputMethod = false)
         {
             KeyCode code;
             if (action == GlfwKeyAction.Release && pressed.Remove(scancode, out var down)) code = down;
@@ -1540,10 +1560,10 @@ namespace OniMoono.Desktop
             switch (action)
             {
                 case GlfwKeyAction.Press:
-                    feed.KeyDown(code, modifiers, repeat: false, MouseGuiPosition());
+                    feed.KeyDown(code, modifiers, repeat: false, MouseGuiPosition(), events: !takenByInputMethod);
                     break;
                 case GlfwKeyAction.Repeat:
-                    feed.KeyDown(code, modifiers, repeat: true, MouseGuiPosition());
+                    feed.KeyDown(code, modifiers, repeat: true, MouseGuiPosition(), events: !takenByInputMethod);
                     break;
                 case GlfwKeyAction.Release:
                     feed.KeyUp(code, modifiers, MouseGuiPosition());
@@ -1579,9 +1599,12 @@ namespace OniMoono.Desktop
             Event.Enqueue(e);
         }
 
-        public void KeyDown(KeyCode code, EventModifiers modifiers, bool repeat, Vector2 guiPosition)
+        /// A key press: Input's key state, and unless EVENTS is false (a key an input method took
+        /// on macOS) its IMGUI events.
+        public void KeyDown(KeyCode code, EventModifiers modifiers, bool repeat, Vector2 guiPosition, bool events = true)
         {
             if (!repeat) State.KeyPressed(code);
+            if (!events) return;
             Queue(EventType.KeyDown, modifiers, guiPosition, e => e.keyCode = code);
             char typed = code switch
             {

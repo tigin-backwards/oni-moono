@@ -6,7 +6,8 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// What ours does on macOS where GLFW's Cocoa backend differs from Klei's Mac player:
-    /// precise scrolls at Unity's scale, and keys typed from the keyboard layout.
+    /// precise scrolls at Unity's scale, key codes from the ASCII-capable layout, and the input
+    /// method's editing keys and candidate window.
     public class MacContentViewTests
     {
         [Fact]
@@ -30,18 +31,29 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void ModifiersAsUCKeyTranslateTakesThem()
+        public void EditingKeysWaitForTheInputMethod()
         {
-            // Carbon's cmdKey, shiftKey, alphaLock, optionKey and controlKey, shifted right by 8.
-            Assert.Equal(0u, MacKeyboardLayout.ModifierState(0));
-            Assert.Equal(0x02u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift));
-            Assert.Equal(0x08u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Option));
-            Assert.Equal(0x0Au, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift | MacKeyboardLayout.Option));
-            Assert.Equal(0x04u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.CapsLock));
-            Assert.Equal(0x01u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Command));
-            Assert.Equal(0x10u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Control));
-            // Device-dependent bits (left or right) and the function key's flag are not modifiers.
-            Assert.Equal(0x02u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift | 0x2 | 0x800000));
+            // Return, Tab, Backspace, Escape, Forward Delete, Home, End, Page Up and Down, the
+            // arrows and the keypad's Enter: what a composing input method takes for itself.
+            foreach (ushort key in new ushort[] { 0x24, 0x30, 0x33, 0x35, 0x75, 0x73, 0x77, 0x74, 0x79, 0x7B, 0x7C, 0x7D, 0x7E, 0x4C })
+                Assert.True(MacContentView.EditingKey(key), $"key 0x{key:X2}");
+            // Letters, digits, Space and the function keys always report their key events.
+            foreach (ushort key in new ushort[] { 0x00, 0x05, 0x12, 0x31, 0x7A })
+                Assert.False(MacContentView.EditingKey(key), $"key 0x{key:X2}");
+        }
+
+        [Fact]
+        public void TheCandidateWindowGoesToTheCaret()
+        {
+            // Input.compositionCursorPos is the caret's bottom left in rendered pixels from the
+            // top; the view's points are from its bottom. A 1440x900 game in a 1440x900 view:
+            // the caret 281 pixels down is 619 points up.
+            Assert.Equal((1149.0, 619.0), MacContentView.CaretInView((1149, 281), (1440, 900), (1440.0, 900.0)));
+            // Rendered at 2880x1800 on a Retina display's 1440x900 points.
+            Assert.Equal((574.5, 759.5), MacContentView.CaretInView((1149, 281), (2880, 1800), (1440.0, 900.0)));
+            // Unity's unset 1.2e29 (clamped to a pixel) stays inside the view.
+            Assert.Equal((1440.0, 0.0), MacContentView.CaretInView((32767, 32767), (1440, 900), (1440.0, 900.0)));
+            Assert.Equal((0.0, 900.0), MacContentView.CaretInView((5, 5), (0, 0), (1440.0, 900.0)));
         }
     }
 }

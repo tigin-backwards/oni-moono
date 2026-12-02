@@ -203,7 +203,7 @@ for Metal. Consequences:
 | Native host (Linux) | `host_linux.c`, `crash_linux.c`, `crash_window_linux.c`, `crash_linux.h`, `sdl_min.h` | 445 + 1484 + 1902 + 23 + 197 | **Done (M11, §4.5):** `host_linux.c` with macOS branches, `crash_mac.c` (signal handlers, createdump run by the watcher, hangs), the SDL crash window through Cocoa. |
 | Shared crash code | `crash_common.c/.h`, `crash_dialog.h`, `crash_window.h` | 98 + 56 + 66 + 275 | reused |
 | Managed crash side | `NativeCrashes.cs` | 323 | a macOS branch |
-| Win32 windowing | `Win32Cursor.cs`, `Win32Ime.cs`, `Gl/Win32GlWindow.cs`, `Gl/Dxgi.cs`, `Gl/DxgiWindowReport.cs`, `Vulkan/VkDxgiSupport.cs`, `VkDxgiTarget.cs`, `WindowsConsole.cs`, `MainApartment.cs` | 194 + 298 + 253 + 461 + 226 + 106 + 362 + 72 + 48 | — (GLFW's Cocoa cursors; IME through GLFW's Cocoa text input, to verify) |
+| Win32 windowing | `Win32Cursor.cs`, `Win32Ime.cs`, `Gl/Win32GlWindow.cs`, `Gl/Dxgi.cs`, `Gl/DxgiWindowReport.cs`, `Vulkan/VkDxgiSupport.cs`, `VkDxgiTarget.cs`, `WindowsConsole.cs`, `MainApartment.cs` | 194 + 298 + 253 + 461 + 226 + 106 + 362 + 72 + 48 | — (GLFW's Cocoa cursors; the input method through `MacContentView`, §25.3) |
 | X11 | `X11Errors.cs`, the Xrandr parts of `GlfwPlatform.cs`, `KeyboardLayout.cs` (201, X11 and Win32 layouts) | 103 + parts | a Cocoa keyboard-layout query (TIS) if the game's key names need it |
 | D3D11 | `Desktop/D3d11/` | 7217 | — |
 | Platform values | `SystemInfo.cs`, `Application.cs`, `MachineStats.cs` (555), `PlayerPrefsStores.cs` (320, registry and file), `SystemFonts.cs` (197), `FontNative.cs` | | `OSXPlayer`/`MacOSX`; machine stats from sysctl; Unity's Mac PlayerPrefs are a plist in `~/Library/Preferences` (to verify which keys the game reads); system font paths |
@@ -3575,69 +3575,80 @@ the fix), against the first run
 first and notes `hasPreciseScrollingDeltas`; GLFW's scroll callback then reports half its offset
 for a precise event. Every gesture equals the original's since (`PASS scroll: 0 differences`).
 
-### 25.3 Input methods: Klei's player takes none
+### 25.3 Input methods: in text fields, as on Windows
 
-Korean 2-Set (`com.apple.inputmethod.Korean.2SetKorean`), Pinyin
-(`com.apple.inputmethod.SCIM.ITABC`) and Japanese Romaji
-(`com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese`) are installed on the runner but not
-enabled; MacInput's `enable` turns each on (TISEnableInputSource, with its input method) and
-`select` switches to it (TISSelectInputSource). Typed into the Ration Box's rename field
-(a TextMeshPro field, `Input.imeCompositionMode` On while it edits), key by key:
+Klei's Mac player takes Chinese, Japanese and Korean through the input method while a text field
+edits, and only then. The first measurement, on the runner, said it took none; that was the
+runner's input method never reaching the game, not the original.
 
-| | Original | Ours on GLFW's text input, before the fixes |
-|---|---|---|
-| Korean outside a field: G, K | key downs G K, "gk" typed | no key down, "ㅎ" typed (ㅏ left composing) |
-| Korean in the field: gksrmf, Space | "gksrmf ", every key down | "ㅎㅏㄴ글 ": jamo committed one by one, a key down only for Space |
-| Pinyin in the field: nihao, Space | "nihao " | "nihao " |
-| Japanese Romaji in the field: nihongo, Space, Return | "nihongo ", Return ends the rename | the same |
-| Input.compositionString | always empty | always empty |
-| a candidate window over the game | none | none |
+**How the input source is switched.** MacInput's `enable` turns a source on
+(TISEnableInputSource, with its input method) and `select` picks it (TISSelectInputSource).
+Selected from the helper's process while another application is active, the switch often never
+reaches that application's text input context: in TextEdit on the M2 (macOS 27.2.1), Pinyin and
+Japanese Romaji typed their plain letters after one selection, and composed once TextEdit was
+activated again or the source selected a second time; Korean 2-Set composed either way, except
+once. The runner's results were this: Pinyin composed in one run of several, Japanese never, and
+Korean reached the original as its keyboard layout's letters. The `ime` stage now selects, brings
+Finder to the front and the game back (`switch`), reads TISCopyCurrentKeyboardInputSource back,
+and clicks the field again before typing. The candidate window belongs to the application it
+types into (IMKCandidates draws in the client's process, at window layer 20), so the stage looks
+for it among the game's own windows too: the first stage left the game's windows out, so it
+could not have seen one.
 
-So Klei's Mac player passes no key to the input method: whatever source is selected, a key
-types its keyboard layout's character (an input method's layout is the ASCII one it types its
-letters with) and nothing is composed, in a text field or not. Chinese, Japanese and Korean
-cannot be typed into the original's fields on a Mac. GLFW's Cocoa view does pass keys to the
-input method (`interpretKeyEvents:`) but keeps its marked text to itself, so Korean reached a
-field as loose jamo and the composition was never shown.
+The original then, on the M2 (`real-mac.sh` session 2026-12-03i, ime5, ime8 and ime10, keys
+posted at the HID event tap, the same at the session's tap in ime9), in the Ration Box's rename
+field, Input.imeCompositionMode On:
 
-In the first runs Pinyin and Japanese Romaji composed nothing even in ours on GLFW's text input:
-their keys typed their letters, with no candidate window. Pinyin composed in the last run (below),
-Japanese Romaji never did; its input method may need more than selecting the source on a fresh
-account (not looked into: the original takes no input method either way).
+| Typed | Input.compositionString, key by key | The field after | Candidate window |
+|---|---|---|---|
+| Korean 2-Set: gksrmf Space, twice | ㅎ 하 한 ㄱ 그 글, empty after Space | "한글 한글 " | none (Korean composes in place) |
+| Pinyin: nihao, Backspace, o, Space | n, ni, ni h, ni ha, ni hao, ni ha, ni hao, empty | "你好" | under the field, at the composition's start |
+| Japanese Romaji: nihongo, Space, Return, ka, Escape | n, に … 日本語, 日本語 (Space and Return change nothing), 日本語k, 日本語か, empty | "" (Escape dropped it all) | under the field |
 
-**Fix, for parity** (`MacContentView`, commits 47201c0a0 and a1157d068): the content view's
-`interpretKeyEvents:` types each key event's characters from the ASCII-capable keyboard layout
-(`UCKeyTranslate` on `TISCopyCurrentASCIICapableKeyboardLayoutInputSource`: the selected layout,
-or the one an input method types its letters with; a dead key's state kept for the next key, so
-Option+U, U still types "ü") through GLFW's `insertText:`, which drops control and function-key
-characters and everything typed with Command held, as before. The input method never sees the
-keys. Key codes come from the same layout (`KeyboardLayout`): GLFW's key names come from the
-input source itself, which under Korean 2-Set names the G key "ㅎ", no key code, so the first
-fix still lost the key downs and typed jamo (run
-[46929687537](https://github.com/tigin-backwards/oni-moono/actions/runs/46929687537)). A first
-version (6fb4fb64a) had made the marked text `Input.compositionString` and put the candidate
-window at the field's caret, before the original had been measured; it matched nothing the
-original does and is gone.
-`ONI_MAC_GLFW_TEXT_INPUT=1` leaves GLFW's own text input, which the `ime` stage runs first, for
-the record.
+- **The composition** is Input.compositionString; the TextMeshPro field shows it underlined at
+  the caret, committed text is typed into it (Input.inputString).
+- **Keys.** Every key is a key down (Input.GetKeyDown). Letters and Space keep their IMGUI
+  KeyDown events while the input method takes them; Backspace, Return and Escape pressed while it
+  composes have none, so the field does not delete, submit or cancel as well. Backspace with
+  nothing composed deletes a character as usual.
+- **Escape** drops the composition; Return does not commit Kotoeri's conversion here (in TextEdit
+  it does). Switching the input source commits it: the stage's first run saved "日本語版".
+- **The candidate window** sits under the field, its left edge 16 points left of the caret where
+  the composition began (Input.compositionCursorPos). Reading compositionCursorPos back gives
+  its y from the bottom (618.7 in a 900-pixel window for a caret 281.3 pixels from the top,
+  which TextMeshPro set): the player keeps it flipped.
+- **Outside a field** (the mode Auto) the input method sees no key: with Korean 2-Set selected,
+  G and K are key downs G and K (the ASCII-capable layout's names, as a1157d068 had it) typing
+  "ㅎㅏ", the event's own characters, nothing composed. Under U.S., Option+U types nothing and
+  the U after it "u": no dead key composes. Option has no IMGUI KeyDown event there (only its key
+  down); ours has one, left as it is (a modifier key's events, not the input method's).
 
-After the fixes (run
-[46942261708](https://github.com/tigin-backwards/oni-moono/actions/runs/46942261708)): `PASS
-ime: 0 differences from the original`. Outside the field Korean's G and K are key downs G K
-typing "gk"; in the field each input source types what the original's does, key for key, with
-the same key downs, an empty `Input.compositionString` throughout, and the same saved name.
+**Ours** (MacContentView, replacing 47201c0a0's and a1157d068's typed characters; 6fb4fb64a had
+the composition and the candidate window but sent every key to the input method): while
+ImeInput.WantedNow (the mode On, as on Windows) keys go through `interpretKeyEvents:` to the
+input method; its marked text is Input.compositionString, its committed text typed, and
+`firstRectForCharacterRange:` gives the caret from Input.compositionCursorPos. An editing key
+(Return, Tab, Backspace, Escape, Forward Delete, Home, End, Page Up and Down, the arrows, the
+keypad's Enter) pressed while something is composed reports its key down without IMGUI events,
+and Escape drops the composition itself. Outside a field each key types its event's characters
+through GLFW's `insertText:` and the input method never sees it; a composition left when the
+field lets go is dropped, as in the original (a click on the world mid-composition: in both,
+compositionString empties, nothing is typed, the field closes with its old name and the
+candidate window stays on screen; letgo, same session). Key codes still come from the
+ASCII-capable layout. The overrides go on GLFW's view class alone: `interpretKeyEvents:`, which
+it inherits, was replaced on NSResponder before.
 
-In that run Pinyin did compose in ours on GLFW's text input: nothing showed while "nihao" was
-typed (the field empty, `compositionString` empty: GLFW keeps the marked text), and Space
-committed "你好" into the field. So GLFW's path let a Chinese player type Chinese, blind; the
-original does not, and for parity neither does ours now. Should typing CJK names be wanted
-later, it is a feature beyond the original: the marked text as `Input.compositionString` (the
-TextMeshPro fields already show it underlined, as on Windows) and the candidate window at
-`Input.compositionCursorPos` (6fb4fb64a had both).
+After the fix (ime10): `PASS ime: 0 differences from the original`, every key's composition,
+the field's text, the key downs, IMGUI events and characters, the candidate window's place
+(Pinyin at 1135,355 in ours, 1133,355 in the original; Japanese 1143,353 and 1141,353) and the
+keys outside a field. GLFW's own text input (`ONI_MAC_GLFW_TEXT_INPUT=1`, for the record) typed
+the same CJK text with an empty compositionString, the candidate window at the window's bottom
+left, Backspace sent to the field as well, and Return ending the rename mid-composition.
 
-The scroll check of that run had one difference that was timing, not scale: two wheel lines
-posted a frame apart reached one frame in ours (-2 once, the original -1 twice). The check now
-takes equal totals over a gesture as the same report and says so (`coalesced:`).
+The runner's `ime` stage keeps its fullscreen 1024x768 (the runner's display). On the M2's
+1920x1080 display a 4:3 fullscreen game is drawn pillarboxed in the original and the
+notification banners cover the screen's top right, so the rented Mac runs it with `--windowed
+1440x900` (the window put at the top left), `--players` and `--scratch-mac`.
 
 ### 25.4 What was not measured
 
