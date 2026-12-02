@@ -1940,6 +1940,181 @@ Fixed on the way, all in the CI scripts:
 - `headless-smoke.py` reads only a stdout's last 4 MB, as reading one of gigabytes whole hung the
   runner.
 
+## 19. A rented Mac for a day: the runbook (2026-12-02)
+
+**Why.** What the runners cannot answer needs a real Mac (§11–§17, PLAN.md M11 and M12): frame
+rate, the full texture set drawn (it loses the runner), Retina, a covered window on a real window
+server, P- and E-cores, createdump with DevToolsSecurity, and anything with a signed-in Steam. A
+Scaleway Mac mini M4 (`M4-S`: 10 cores, 16 GB, 256 GB, in `fr-par-1`; 24 hours is the shortest
+lease) answers them in one session. `scripts/real-mac/` prepares and drives it from this machine
+so the lease is spent on tests. Nothing in the player changed; `scripts/soak.py` gained
+`--content`, `--size` and `--fullscreen` for these runs.
+
+**The machine.** On 2026-12-02 `scw apple-silicon server-type list zone=fr-par-1` showed `M4-S`
+at "low stock". Take the `macos-tahoe-26` image: it matches the runners' macOS 26, and Scaleway
+lists Xcode 26 with it, which would give `xctrace` (check with `real-mac.sh check`). The admin
+user is `m1`; its password is on the server's page in Scaleway's console, and it is also the VNC
+password. Scaleway puts the project's SSH keys on the server when it is made, so add yours to
+the project first. These scripts never create or delete a server.
+
+### 19.1 The scripts
+
+| File | Runs on | What it does |
+|---|---|---|
+| `scripts/real-mac/real-mac.sh` | this machine | Every part below, over SSH (one shared connection), `--dry-run` to print the commands instead |
+| `scripts/real-mac/on-mac.sh` | the Mac | Set-up, unpacking, the build, jobs in the GUI session, `status`, the virtual display, DevToolsSecurity, `wipe` |
+| `scripts/real-mac/mac-runs.py` | the Mac | The measurements: `perf`, `memory`, `retina`, `appnap`, `dumps`, `qos`, `profile`, `machine` |
+| `scripts/real-mac/results.py` | both | The parsers (PerfProbe windows and frame times, start-up, powermetrics plists, pass traffic, dump lines) and `summary DIR` |
+| `scripts/real-mac/content.py` | this machine | The private game content, fetched with your `gh` login into `~/.cache/oni-real-mac` |
+
+- **Config.** `REAL_MAC_HOST` and `REAL_MAC_USER` (and optionally `REAL_MAC_PORT`,
+  `REAL_MAC_KEY`, `REAL_MAC_CACHE`) come from the environment or `out/real-mac.env` (KEY=VALUE
+  lines, read, never sourced). Nothing about the server is in the repository.
+- **Results.** Each part writes `out/real-mac-results/DATE/PART/`: the Mac's `report.json`,
+  `summary.md`, the job's log, captures and frame stats. Saves, dumps and run homes stay on the
+  Mac. DATE is fixed by `prepare` for the whole session.
+- **Jobs.** A part runs on the Mac as a job in the logged-in user's GUI session (`launchctl
+  asuser`, where windows and Metal layers reach the window server), detached from SSH. A dropped
+  connection loses nothing: `real-mac.sh attach PART` follows it again.
+- **The players.** Ours is the osx-arm64 publish with our native host over its apphost, as
+  `macos-native.yml` builds it. Klei's is the `player` bundle of `ci/game-content.json` (every
+  texture), with the full FMOD banks laid over it and the Steam double put in by
+  `mac-original.py prepare`. Both draw that bundle's textures (ours without `ONI_NO_CONTENT`).
+  The runs that drive both players use the Mac user's home, as `mac-original.py` does. They
+  delete the game's folders there, so they refuse to run once Steam has signed in (Steam Cloud
+  syncs those folders). This is why the hands-on Steam part comes last.
+
+### 19.2 Order and time plan
+
+Before the lease (no cost): `python3 -I scripts/real-mac/content.py fetch ~/.cache/oni-real-mac`
+downloads the 1.8 GB of archives, the reference assemblies and the fixtures (early-base, 2minnow,
+U57). Run `real-mac.sh --dry-run prepare` to read what will happen. Send the onimaxxing fix
+(branch `moono-macho-core`, §14.3) to its staging deployment if the crash-report check is wanted.
+
+| # | Part | Who | Time | What runs |
+|---|---|---|---|---|
+| 1 | `prepare` | you type the Mac's password once | 1–1.5 h | sudo without a password for the lease, HEAD copied, `on-mac.sh setup`, content copied (1.8 GB: 5 min at 50 Mbit/s up, 25 at 10), unpacked, built (10–15 min), machine facts |
+| 2 | hands-on A | VNC | 10 min | below |
+| 3 | `perf` | automated | 2–3 h | 2minnow and U57, both players back to back |
+| 4 | `real-art` | automated | 1–1.5 h | captures at full textures, then zh, ko, ru, ja text |
+| 5 | `profile` (`--xctrace` with Xcode) | automated | 45 min | frame stats, sample, dotnet-trace, Metal System Trace |
+| 6 | `qos` | automated | 30–45 min | one or two 12-minute soaks with powermetrics |
+| 7 | `occlusion` | automated | 25 min | `macos-input.py occlusion`, then App Nap in both players |
+| 8 | `memory` | automated | 1 h | 2minnow for 20 minutes in each player |
+| 9 | `dumps` | automated | 30 min | three crashes, DevToolsSecurity off, then on |
+| 10 | `retina` | automated; VNC if BetterDisplay asks | 45 min | a 2x virtual display, three window modes in both players |
+| 11 | hands-on B | VNC | 2–3 h | Steam, below (the game's download is about 4.3 GB) |
+| 12 | `wipe` | automated | 15 min | below |
+
+Steps 3–10 are `real-mac.sh auto`, about 8 hours unattended. With prepare and the hands-on parts
+the plan takes 12–14 hours. That leaves about 10 hours for reruns: a fix made here goes over with
+`real-mac.sh sync --build`, then the part runs again. A second perf pass, or `memory --save U57`,
+fits as well.
+
+```
+cat > out/real-mac.env << EOF
+REAL_MAC_HOST=<the server's IP, from Scaleway's console>
+REAL_MAC_USER=m1
+EOF
+scripts/real-mac/real-mac.sh prepare          # --autologin: a GUI session after any reboot
+scripts/real-mac/real-mac.sh check            # console_user=m1, sudo_nopasswd=yes, dotnet, built
+scripts/real-mac/real-mac.sh auto             # or one part: perf, real-art, profile, ...
+scripts/real-mac/real-mac.sh attach perf      # after a dropped connection
+scripts/real-mac/real-mac.sh shell            # for the hands-on checks' commands
+scripts/real-mac/real-mac.sh wipe
+```
+
+`--fetch token` in place of the default copy fetches the content on the Mac itself. You paste a
+read-only token, which goes to the fetch on SSH's standard input and is never written there. Use
+it when your uplink is slow.
+
+### 19.3 Hands-on checklist (VNC)
+
+**A, right after prepare (10 min):**
+- [ ] `check` says `console_user=m1`. If not, log in at the login window over VNC. (Or use
+  `prepare --autologin` and reboot: macOS then keeps the password in `/etc/kcpassword` until
+  wipe.)
+- [ ] Approve what macOS asks: Accessibility and Screen Recording for `sshd-keygen-wrapper` (the
+  jobs come through SSH) and for `oni-real-mac/tools/macinput`. `prepare` wrote the helper's
+  `access` answer to `prepare/tcc.txt`. Unverified: which process macOS names for jobs started
+  with `launchctl asuser`.
+- [ ] The display: `prepare/machine.json` lists it. Perf runs fullscreen at 1920x1080, so the
+  display should be at least that. If it is smaller, set it in System Settings > Displays.
+
+**B, after `auto` (2–3 h), in this order:**
+- [ ] **Steam sign-in.** Install Steam (`brew install --cask steam` from `real-mac.sh shell`, or
+  the installer), sign in, pass Steam Guard. Install Oxygen Not Included.
+- [ ] **Klei's game** once from Play to the main menu, then quit (the reference).
+- [ ] **Subscribe to the Moono Workshop item** in Klei's Mac game. Start the game: the loader's
+  install dialog shows (OK). Note what it says and the launch-option line it copies.
+- [ ] **Quarantine.** Check Steam's download and the install for the quarantine attribute (§6):
+  `xattr -lr ~/Library/Application\ Support/Steam/steamapps/workshop/content/457140 | grep -c quarantine`,
+  then the same on the installed `player/` folder (expected: 0), and `spctl -a -vv` on its
+  `OniMoono`.
+- [ ] **The launch option via Play.** Paste the line into the game's Properties > Launch Options
+  and press Play. Moono starts, and its log says "playing version …" (§4.3).
+- [ ] **The overlay.** Shift+Tab in ours opens Steam's overlay. Note how it draws over the Metal
+  layer.
+- [ ] **Steam Cloud.** Start a new colony, save, quit. Steam's cloud status for the game shows a
+  sync, and `cloud_save_files/<steam id>/` holds the save (§17.1).
+- [ ] **Game Mode.** Go fullscreen in ours (Graphics options) and in Klei's game. In Console.app,
+  filter on `GameMode` or `gamepolicyd` and note whether it turns on (§16.10). The launch option
+  `MTL_HUD_ENABLED=1 %command% …` shows the Metal HUD with the Game Mode and composited or
+  direct indicators.
+- [ ] **A deliberate crash with Report.** Add `--test-native-crash main` to the launch option,
+  and `ONI_MOONO_CRASH_UPLOAD_URL=https://staging.onimaxxing.pages.dev/api/moono` in front of
+  `%command%` to send to staging. Press "Send without a GitHub account": the upload with the
+  Mach-O core must finish with a crash ID, which needs `moono-macho-core` deployed there (§14.3).
+  Then remove both from the launch option.
+- [ ] **Sign out of Steam** (Steam > Sign Out…, which also revokes its login token), then quit
+  Steam. `wipe` refuses while Steam runs and asks for this.
+
+**Wipe.** `real-mac.sh wipe` removes `~/oni-real-mac` (the game, the content, the builds, the
+results there), the game's folders, preferences, caches and logs, Steam and its data (the game's
+install too), BetterDisplay, the NuGet and .NET caches, and our crash reports. It undoes the
+caffeinate job, the hosts entries, DevToolsSecurity, Spotlight's switch and auto-login
+(`/etc/kcpassword`). Last, it removes the sudoers entry. It then lists what is left, into
+`wipe/left.txt`. Homebrew and Xcode stay, with no game or private data. Delete the server in
+Scaleway's console afterward.
+
+### 19.4 What each part settles, and where it is written up
+
+| Part | Settles | Written up in |
+|---|---|---|
+| `perf` | The frame rate, p50 and p99 frame and 1% low of ours against Klei's Mac player at 1920x1080 and speed 3 (PerfProbe, 12 windows of 600 frames, first 3 left out, vsync off, no autosaves); start-up to the main menu (second and later launches, the median of three); the load. Both U60 764961, the default tweaks | PERFORMANCE.md (a Mac section; release notes give no fps tables), PLAN.md M12 |
+| `real-art` | M12 item 2 at full textures (quality 0, no mipmap limit): menu, early-base and the cycle-2,000 colony against the original at the e2e shot level; item 6: zh, ko, ru, ja menus and colony, and each player's missing glyphs | §11 (e), PLAN.md M12 items 2 and 6 |
+| `profile` | §15's split on a real GPU at 1080p with textures: the Metal thread, GPU time, pass traffic (§15's load and store counts, now at real bandwidth), a Metal System Trace when Xcode is there (else "skipped", with its cost: about 10 GB, an hour to install) | §15, §16.13's ranking |
+| `qos` | With a build that has `ONI_THREAD_QOS` (on 2026-12-02 only the local `mac-qos` branch, whose note is §18): its classes against all-default, per-cluster activity and the game's CPU time from powermetrics, `ps -M`; without one, the default recorded | §18 |
+| `occlusion` | §16.4's covered window on a real window server: no `nextDrawable` stall, drawables again when uncovered, and App Nap in both players (frames a second over 2 minutes covered, `pmset -g assertions`) | §16.4 |
+| `retina` | Window sizing at a backing scale of 2: Screen.width/height, currentResolution, dpi and mode, the window's points and the capture's pixels, ours against the original, windowed and fullscreen. Decides §16.13 #10 | §13, §16.5 |
+| `memory` | 20 minutes of the cycle-2,000 colony: the footprint of ours against the original's on a real Mac | §17.2 |
+| `dumps` | createdump `--normal` on a 16 GB Mac: size and time with DevToolsSecurity on, and the game's own core with it off | §4.5, §14.3 |
+| hands-on | Steam's launch option and Play, the overlay, Cloud, the Workshop loader in Klei's Mac game, quarantine on Steam's files, Game Mode, the crash report with its dump | §4.3, §6, §14.2, §14.3, §16.10, PLAN.md M12 item 7 |
+
+**Unverified until the lease.** These were written without a Mac to try them on: `launchctl
+asuser` reaching the window server from SSH, and which process macOS asks about for TCC;
+BetterDisplay's `-main=on` (if it fails, make the virtual display the main one in System
+Settings); the field names of powermetrics' plist beyond the clusters' `idle_ratio` and
+`freq_hz` (`results.py` keeps any `qos*` field it finds); and `setup.call` reaching
+`NativeCrashes.Test` (`dumps` falls back to a SIGSEGV from outside). Each one fails visibly in its
+part's log.
+
+### 19.5 Secrets
+
+- No token, password or key is stored on the Mac or in the repository.
+- The content is fetched on this machine with your `gh` login and copied over. In token
+  mode, the token you paste goes to the fetch's standard input over SSH, lives in that process's
+  environment only, and is never written to disk or printed (`--dry-run` shows `<token>`).
+- The Mac's password is typed at the Mac's prompts alone: `sudo`, once, and `sysadminctl`,
+  with `--autologin`. The scripts never see it. What the lease keeps is a sudoers entry
+  (`/etc/sudoers.d/oni-real-mac`) and, with auto-login, macOS's `/etc/kcpassword`. Wipe removes
+  both.
+- Steam's login is yours, typed over VNC. Signing out before wipe revokes its token. Wipe then
+  deletes Steam's folder.
+- Game files stay on the Mac and in the private refs repository. `fetch` leaves saves, dumps and
+  run homes on the Mac. Captures and logs come back to `out/` here, which git ignores, as CI's
+  artifacts do.
+
 ## Appendix: commands
 
 ```
