@@ -16,8 +16,9 @@
 #   OpenGL device's on Linux from the same Mac data, and the player's main menu and a colony on
 #   Metal compared with OpenGL's captures of the Linux build. Each runs with Metal's API validation
 #   (MTL_DEBUG_LAYER=1), and an error it reports fails the step (scripts/metal-validation.py); the
-#   render smoke also with load and store action validation, so an attachment wrongly loaded or
-#   stored as DontCare shows as fuchsia or a checkerboard and fails the comparison.
+#   render smoke also with load action validation, so an attachment wrongly loaded as DontCare
+#   shows as fuchsia and fails the comparison (store action validation does nothing on the
+#   runner's paravirtual device: tools/MetalProbe).
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded,
 # and only verdicts and counts are printed; a run without the app's key (a fork's) skips those
 # jobs.
@@ -523,9 +524,10 @@ jobs:
       # The player on Metal: the main menu and a colony (scripts/render-smoke.py), no exception or
       # error signature outside the budget, and the captures compared with OpenGL's at the e2e
       # `shot` level (a pixel differs past 40 in a channel) within the dogfood tolerance (6%).
-      # With API validation, and load and store action validation: a DontCare load clears to
-      # fuchsia and a DontCare store leaves a checkerboard, so a pass that needed what it dropped
-      # fails the comparison.
+      # With API validation, and load action validation: a DontCare load clears to fuchsia, so a
+      # pass that needed what it dropped fails the comparison. Store action validation (a
+      # checkerboard where a store was DontCare) is left out: the paravirtual device ignores it
+      # (the probe below, docs/research/macos-metal.md §16.14).
       - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
         name: Player on Metal, main menu and colony captures
         env:
@@ -533,7 +535,6 @@ jobs:
           MTL_DEBUG_LAYER_ERROR_MODE: nslog
           MTL_DEBUG_LAYER_WARNING_MODE: nslog
           MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS: "1"
-          MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS: "1"
         run: |
           python3 -I scripts/render-smoke.py --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
