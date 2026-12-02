@@ -454,8 +454,10 @@ Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac
   [46755939368](https://github.com/tigin-backwards/oni-moono/actions/runs/46755939368); the
   `xplat-*` fixtures and specs). A new colony's files and `SaveLoader`'s folders on the Mac are
   the same in both players: `cloud_save_files/USER/COLONY/…` and its `auto_save`, under
-  `unity.Klei.Oxygen Not Included`. Open: ours on Metal runs one 1/60 s simulation step while
-  loading, which the original and ours on Linux do not.
+  `unity.Klei.Oxygen Not Included`. Fixed on the way: ours on Metal stepped the simulation once
+  while loading. Ours now gives `deltaTime` 0.02 s for the two frames after a level load, as
+  Unity does (run
+  [46816776722](https://github.com/tigin-backwards/oni-moono/actions/runs/46816776722)).
 - **Item 8, soak.** `macos-soak.yml`: the cycle-2,000 colony for 2 h 8 min at speed 3 on Metal,
   saved and loaded six times (run
   [46770498056](https://github.com/tigin-backwards/oni-moono/actions/runs/46770498056)).

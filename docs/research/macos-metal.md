@@ -1789,7 +1789,7 @@ read before the save:
 - the colony's name and id;
 - save version 7.39 once loaded.
 
-The one exception is described under "Open" below. The Linux loads check the same facts against
+The one exception, fixed since, is described at the end of this section. The Linux loads check the same facts against
 the Mac values with `== original` between the two Linux players; all four passed (e2e run
 `xload1`).
 
@@ -1835,14 +1835,36 @@ The Proceed click on the Duplicant selection missed in both players on the runne
 input on the drawn Mac player), so the stage embarks through `MinionSelectScreen.OnProceed` when
 the screen is still up a minute later.
 
-**Open: ours ticks the simulation once while loading on Metal.** On the runner, ours resumed each
-save (AutoResumeSaveFile, the main menu's resume) with its clock one frame later than saved, 1/60
-s. The first answer after the load already shows it, paused at frame 10 as the original is. The
-re-save then holds that one 1/60 s simulation step: the clock, 2,051 cells' gases and temperatures,
-and the buildings' active times. Klei's Mac player and ours on Linux (through the same resume, and
-through e2e's loads) keep the saved clock exactly. The game resumes with `Time.timeScale` still 1
-until `Game.OnSpawn` sets 0, so on Metal one `Sim33ms` must run before it. This is not fixed here:
-it is one 1/60 s step once per load, and finding which update runs early needs Mac runs.
+**Fixed: ours stepped the simulation once while loading on Metal.** In the first runs, ours on
+the runner resumed each save one 1/60 s simulation step after its saved state. The clock was
+1/60 s ahead at the first answer after the load, and the re-save held 2,051 cells' gases and
+temperatures one step on. Klei's Mac player and ours on Linux kept the saved state exactly.
+
+E2eDriver's load watch (`E2E_LOAD_WATCH=1`) recorded the frames around the colony's spawn in both
+players. The frame that loads the colony runs the colony's `OnSpawn` (which pauses and sets
+`Time.timeScale` 0) and then its first `Game.Update`:
+
+| First `Game.Update` after the load | Klei's player (Linux and Mac) | Ours on Linux before | Ours on Metal before |
+|---|---|---|---|
+| frame 5 (the load's) deltaTime | 0.02 | 0.09–0.11 | 0.32–0.33 |
+| frame 6 | 0.02 | 0 | 0 |
+| frame 7 on (paused) | 0 | 0 | 0 |
+
+`Game.SimEveryTick` turns deltaTime (at most 0.2 s) into 1/60 s sub-ticks, and the clock moves on
+the twelfth. On Metal the long load frame gave 12 sub-ticks; on Linux it gave fewer, so no step
+showed there. Unity gives `deltaTime` 0.02 s times the timeScale of the load for the frame that
+completes a load over a level and for the next, whatever real time they took:
+
+- 0.02 and 0.02 resuming from the main menu at timeScale 1;
+- 0 and 0 loading from a paused colony;
+- the real, capped times for the main menu over the launch scene.
+
+Ours now does the same (`Time.ResetAfterLevelLoad`, called by the scene loader; commit 5e67dbefa,
+with a unit test). Time itself runs on, so the load's frame keeps its FixedUpdate step, in which
+both players spawn the colony. With the fix, all eight loads on the runner give back the saved
+clock to the bit, and the load watch shows 0.02, 0.02, then 0 in ours as in the original (run
+[46816776722](https://github.com/tigin-backwards/oni-moono/actions/runs/46816776722), no `DIFFERS`
+line).
 
 ### 17.2 Two hours with saves and loads (item 8)
 
