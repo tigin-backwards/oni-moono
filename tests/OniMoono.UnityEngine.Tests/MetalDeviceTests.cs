@@ -88,20 +88,24 @@ namespace OniMoono.Tests
         [Fact]
         public void TimingsNameTheWaitsApartFromTheWork()
         {
-            // Frame stats' Metal thread line: the drawable and in-flight waits are left out of busy
-            // and of present, and the GPU's time is per frame presented.
+            // Frame stats' Metal thread line: the drawable, in-flight and covered waits are left out
+            // of busy and of present, and the GPU's time is per frame presented.
             long ms = System.Diagnostics.Stopwatch.Frequency / 1000;
             OniMoono.Desktop.Gl.GlTimings.Busy = 10 * ms;
             MetalTimings.Present = 6 * ms;
             MetalTimings.DrawableWait = 3 * ms;
             MetalTimings.InFlightWait = 1 * ms;
+            MetalTimings.Covered = 2 * ms;
+            MetalTimings.CoveredFrames = 3;
+            OniMoono.Desktop.Gl.GlTimings.Busy += 2 * ms;
+            MetalTimings.Present += 2 * ms;
             MetalTimings.Draws = 2 * ms;
             MetalTimings.Buffers = 6;
             MetalTimings.BufferBytes = 4000;
             string text = MetalTimings.Take(2);
             Assert.StartsWith("metal thread busy 3.00: draws 1.00 ", text);
             Assert.Contains(", present 1.00, ", text);
-            Assert.Contains("waits: drawable 1.50, frames in flight 0.50; buffers made 3.0 (2 KB)", text);
+            Assert.Contains("waits: drawable 1.50, frames in flight 0.50, covered 1.00 (3 frames); buffers made 3.0 (2 KB)", text);
             Assert.Equal((0L, 0L, 0L), (MetalTimings.Present, MetalTimings.Buffers, OniMoono.Desktop.Gl.GlTimings.Busy));
             MetalTimings.GpuSeconds = 0.012;
             MetalTimings.GpuBuffers = 3;
@@ -245,6 +249,32 @@ namespace OniMoono.Tests
             bound.Forget();
             Assert.Equal(BufferBind.Buffer, bound.Bind(0, 1, 8, 256));
             Assert.Equal(BufferBind.Buffer, bound.Bind(1, 1, 7, 256));
+        }
+
+        [Fact]
+        public void ACoveredWindowSkipsItsDrawableOnceItWasVisible()
+        {
+            bool seen = false;
+            // Not yet on screen: reported occluded, but the first frames still ask for drawables.
+            Assert.False(MetalOcclusion.Skip(0, ref seen));
+            Assert.False(MetalOcclusion.Skip(MetalOcclusion.Visible, ref seen));
+            Assert.True(seen);
+            // Covered or minimized: skipped; other bits of the state change nothing.
+            Assert.True(MetalOcclusion.Skip(0, ref seen));
+            Assert.True(MetalOcclusion.Skip(~MetalOcclusion.Visible, ref seen));
+            Assert.False(MetalOcclusion.Skip(MetalOcclusion.Visible | 1, ref seen));
+        }
+
+        [Fact]
+        public void SkippedFramesWaitForTheNextSixtyHertzTick()
+        {
+            // GLFW's period - fmod(now, period), with a period exact in binary.
+            Assert.Equal(0.25, MetalOcclusion.Delay(2.5, 0.25));
+            Assert.Equal(0.1875, MetalOcclusion.Delay(2.5625, 0.25));
+            Assert.Equal(0.0625, MetalOcclusion.Delay(2.6875, 0.25));
+            const double p = MetalOcclusion.SkippedFramePeriod;
+            for (double now = 12345.678; now < 12346; now += 0.0037) Assert.InRange(MetalOcclusion.Delay(now, p), 0, p);
+            Assert.Equal(0, MetalOcclusion.Delay(1, 0));
         }
     }
 }

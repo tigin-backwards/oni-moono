@@ -120,10 +120,12 @@ namespace OniMoono.Desktop.Metal
             Mtl.SetDrawableSize(layer, drawableWidth, drawableHeight);
             Call(view, S.setLayer, layer);
             CallBool(view, S.setWantsLayer, true);
+            SetUpLayer(view);
         }
 
         void ReleasePresenter()
         {
+            EndActivity();
             ObjC.Release(ref presentPipeline);
             ObjC.Release(ref layer);
         }
@@ -131,14 +133,14 @@ namespace OniMoono.Desktop.Metal
         /// Presents the frame (`frame`, the main thread's frame number), then makes the drawable
         /// the window's framebuffer size and the next screen texture the rendering size when they
         /// changed, and sets the target again.
-        void PresentNow(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight)
+        void PresentNow(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight, ulong occlusion)
         {
             if (lost != null) return;
             long started = MetalTimings.Start();
             presenting = true;
             try
             {
-                PresentFrame(frame, interval, windowWidth, windowHeight, renderWidth, renderHeight);
+                PresentFrame(frame, interval, windowWidth, windowHeight, renderWidth, renderHeight, occlusion);
             }
             finally
             {
@@ -151,7 +153,9 @@ namespace OniMoono.Desktop.Metal
         /// Frame stats: Commit's wait for a frame in flight is the present's (MetalTimings).
         bool presenting;
 
-        void PresentFrame(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight)
+        /// `occlusion`: the window's occlusionState when the main thread handed the frame over
+        /// (MetalOcclusion: no drawable while it is covered).
+        void PresentFrame(int frame, int interval, int windowWidth, int windowHeight, int renderWidth, int renderHeight, ulong occlusion)
         {
             var b = CurrentScreen;
             var choice = GlPresenter.Choose(b.Texture != 0, b.DrawnSinceAllocation, b.DrawnThisFrame, shownScreen != null);
@@ -164,6 +168,7 @@ namespace OniMoono.Desktop.Metal
                 b.DrawnFrame = frame;
                 shownScreen = b;
             }
+            bool skipped = false;
             if (choice != GlPresenter.PresentChoice.Nothing && layer != 0)
             {
                 bool sync = interval > 0;
@@ -172,11 +177,22 @@ namespace OniMoono.Desktop.Metal
                     CallBool(layer, S.setDisplaySyncEnabled, sync);
                     displaySync = sync;
                 }
-                long shown = MetalTimings.Start();
-                Show(shownScreen);
-                MetalTimings.Add(ref MetalTimings.Show, shown);
+                skipped = SkipDrawable(occlusion);
+                if (!skipped)
+                {
+                    long shown = MetalTimings.Start();
+                    Show(shownScreen);
+                    MetalTimings.Add(ref MetalTimings.Show, shown);
+                }
             }
             Commit(wait: false, next: false);
+            if (skipped)
+            {
+                long paced = MetalTimings.Start();
+                PaceSkipped(interval > 0);
+                MetalTimings.Add(ref MetalTimings.Covered, paced);
+                if (paced != 0) MetalTimings.CoveredFrames++;
+            }
             presents++;
             // The frame's autoreleased objects go with it; the next frame's pool and command
             // buffer.
@@ -203,7 +219,7 @@ namespace OniMoono.Desktop.Metal
         void Show(ScreenTexture picture)
         {
             long waited = MetalTimings.Start();
-            var drawable = Send(layer, S.nextDrawable);
+            var drawable = NextDrawable();
             MetalTimings.Add(ref MetalTimings.DrawableWait, waited);
             if (drawable == 0) return;
             var target = Send(drawable, S.texture);

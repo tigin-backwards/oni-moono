@@ -24,6 +24,10 @@
 //   key VK DOWN FLAGS               a key down (1) or up (0), virtual key VK, CGEventFlags FLAGS
 //   flags VK FLAGS                  a modifier key's flagsChanged event with the flags after it
 //   text STRING                     one key down and up typing STRING (CGEventKeyboardSetUnicodeString)
+//   cover                           an opaque window of this helper's over every screen, above normal
+//                                   windows (a covered window's occlusion state), without the focus
+//   uncover                         that window gone
+//   app PID                         NSRunningApplication for PID: bundle identifier, URLs, activation policy
 // Not part of the product.
 
 import AppKit
@@ -39,6 +43,7 @@ var targetPid: pid_t = 0
 let source = CGEventSource(stateID: .hidSystemState)
 var cursor = CGEvent(source: nil)?.location ?? .zero
 var buttonsDown = Set<Int>()
+var coverWindow: NSWindow?
 
 func reply(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
@@ -206,6 +211,37 @@ func handle(_ words: [String]) -> [String: Any] {
             post(event)
         }
         return ["ok": true]
+    case "cover":
+        if coverWindow == nil {
+            // An accessory application shows windows without a Dock icon or the focus.
+            NSApp.setActivationPolicy(.accessory)
+            let frame = NSScreen.screens.reduce(NSRect.zero) { $0.union($1.frame) }
+            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isOpaque = true
+            window.backgroundColor = .black
+            window.level = .floating
+            window.ignoresMouseEvents = true
+            window.isReleasedWhenClosed = false
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary]
+            window.orderFrontRegardless()
+            coverWindow = window
+        }
+        for _ in 0..<10 { spin() }
+        return ["ok": true, "window": coverWindow?.windowNumber ?? 0, "frame": rect(coverWindow?.frame ?? .zero)]
+    case "uncover":
+        coverWindow?.orderOut(nil)
+        coverWindow?.close()
+        coverWindow = nil
+        for _ in 0..<10 { spin() }
+        return ["ok": true]
+    case "app":
+        guard let pid = int(0), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { return ["ok": false, "error": "app PID: no such application"] }
+        let policy = ["regular", "accessory", "prohibited"]
+        return [
+            "ok": true, "bundleIdentifier": app.bundleIdentifier ?? NSNull(), "bundleURL": app.bundleURL?.path ?? NSNull(),
+            "executableURL": app.executableURL?.path ?? NSNull(), "name": app.localizedName ?? NSNull(),
+            "activationPolicy": policy[min(app.activationPolicy.rawValue, 2)],
+        ]
     default:
         return ["ok": false, "error": "unknown command \(command)"]
     }

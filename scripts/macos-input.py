@@ -8,6 +8,7 @@ state.get, keys.log, screen.capture).
   macos-input.py --helper BIN probe --out DIR
   macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] --out DIR
   macos-input.py --helper BIN original --original APP --driver DIR --out DIR
+  macos-input.py --helper BIN occlusion --player EXE --game DIR --steam LIB --driver DIR --out DIR
 
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
@@ -29,6 +30,13 @@ state.get, keys.log, screen.capture).
   click and renamed by typing (an Option dead key included) and Return, a right click
   deselects; then windowed and fullscreen again through the pause menu's Graphics options, the
   colony captured in each mode.
+- occlusion: the main menu windowed at 960x540, then covered by an opaque window of the helper's
+  (tools/MacInput `cover`) and uncovered (docs/research/macos-metal.md §16.4). While covered the
+  Metal device must skip its drawables (MetalOcclusion), frames going on at a sane rate with no
+  `nextDrawable` call; uncovered, drawables again. Also what Launch Services reports for the
+  player's process (its embedded Info.plist: bundle identifier, application category). A second
+  run with the skipping off (ONI_METAL_NO_OCCLUSION=1) measures what a covered window cost
+  before, never a failure.
 
 Each stage passes when every check holds and the log has no exception or error signature outside
 the build's budget (scripts/headless-smoke.py's). Captures and logs stay in --out; only verdicts
@@ -1063,6 +1071,119 @@ def menu(args, original=False):
     return ok
 
 
+OCCLUSION = 'type:OniMoono.Desktop.Metal.MetalOcclusion::'
+
+
+def occlusion_counters(run):
+    c = {k: run.state(OCCLUSION + k) for k in ('Skipped', 'Drawables', 'LongestDrawableWaitMs', 'Covered', 'ActivityHeld')}
+    c['frame'] = run.state('UnityEngine.Time.frameCount')
+    c['time'] = time.monotonic()
+    return c
+
+
+def occlusion_span(run, seconds):
+    """Counters over SECONDS of wall time: frames a second, drawables skipped and asked for."""
+    a = occlusion_counters(run)
+    time.sleep(seconds)
+    b = occlusion_counters(run)
+    wall = b['time'] - a['time']
+    frames = b['frame'] - a['frame']
+    return {
+        'fps': frames / wall,
+        'frames': frames,
+        'skipped': b['Skipped'] - a['Skipped'],
+        'drawables': b['Drawables'] - a['Drawables'],
+        'longest': b['LongestDrawableWaitMs'],
+        'covered': b['Covered'],
+        'activity': b['ActivityHeld'],
+    }
+
+
+def describe_span(s):
+    return f'{s["fps"]:.1f} fps ({s["frames"]} frames), {s["drawables"]} drawables asked for, {s["skipped"]} skipped, longest nextDrawable so far {s["longest"]:.0f} ms'
+
+
+def launch_services(run):
+    """What Launch Services and AppKit say of the player's process: the embedded Info.plist's keys."""
+    pid = run.player.process.pid
+    app = run.keys.call('app', pid, check=False)
+    print(f'  {run.stage}: NSRunningApplication: {app}')
+    asn = subprocess.run(['lsappinfo', 'find', f'pid={pid}'], capture_output=True, text=True).stdout.strip()
+    info = subprocess.run(['lsappinfo', 'info', '-long', asn], capture_output=True, text=True).stdout if asn else ''
+    for line in info.splitlines():
+        print(f'  {run.stage}: lsappinfo: {line.strip()}')
+    return app, info
+
+
+def occlusion(args):
+    """The window covered and uncovered at the main menu; then, measured, the same with the
+    skipping off."""
+    args.window = (960, 540)
+
+    def steps(run):
+        app, info = launch_services(run)
+        run.check(
+            'Launch Services reads the embedded Info.plist',
+            app.get('bundleIdentifier') == BUNDLE_ID,
+            f'bundle identifier {app.get("bundleIdentifier")!r}; category in lsappinfo: {"public.app-category.games" in info}',
+        )
+        visible = occlusion_span(run, 6)
+        print(f'  {run.stage}: visible: {describe_span(visible)}')
+        sync = run.state('UnityEngine.QualitySettings.vSyncCount')
+        run.check('an App Nap activity is held', visible['activity'] is True)
+        run.keys.call('cover')
+        time.sleep(3)
+        covered = occlusion_span(run, 10)
+        print(f'  {run.stage}: covered: {describe_span(covered)} (vSyncCount {sync})')
+        subprocess.run(['screencapture', '-x', os.path.join(args.out, f'{run.stage}-covered-display.png')], capture_output=True)
+        run.check('covered: the device skips its drawables', covered['covered'] is True and covered['skipped'] >= covered['frames'] - 2, describe_span(covered))
+        run.check('covered: no nextDrawable call', covered['drawables'] <= 2, describe_span(covered))
+        # A sane rate: at least half the visible one (or 20 fps), and paced to 60 Hz with vsync.
+        floor = min(visible['fps'] * 0.5, 20)
+        ceiling = 66 if sync else 1e9
+        run.check('covered: frames go on at a sane rate', floor <= covered['fps'] <= ceiling, f'{covered["fps"]:.1f} fps, visible {visible["fps"]:.1f}')
+        run.keys.call('uncover')
+        time.sleep(3)
+        again = occlusion_span(run, 6)
+        print(f'  {run.stage}: uncovered: {describe_span(again)}')
+        run.check(
+            'uncovered: drawables again',
+            again['covered'] is False and again['skipped'] == 0 and again['drawables'] >= again['frames'] - 2,
+            describe_span(again),
+        )
+        subprocess.run(['screencapture', '-x', os.path.join(args.out, f'{run.stage}-uncovered-display.png')], capture_output=True)
+        rendered(run, 'uncovered')
+        logged = [line.strip() for line in open(run.player.log, errors='replace') if 'metal: the window is' in line or 'metal: layer' in line]
+        for line in logged:
+            print(f'  {run.stage}: log: {line}')
+
+    home = fresh_home(args, False, 'occlusion')
+    ok = menu_run(args, home, 'occlusion', True, None, steps)
+
+    # Before the fix, measured: nextDrawable asked for while covered.
+    def measure(run):
+        run.keys.call('cover')
+        time.sleep(3)
+        covered = occlusion_span(run, 15)
+        print(f'MEASURED {run.stage}: covered without skipping: {describe_span(covered)}')
+        run.keys.call('uncover')
+        time.sleep(2)
+        again = occlusion_span(run, 5)
+        print(f'MEASURED {run.stage}: uncovered: {describe_span(again)}')
+        run.check('measured', True)
+
+    os.environ['ONI_METAL_NO_OCCLUSION'] = '1'
+    try:
+        menu_run(args, fresh_home(args, False, 'occlusion-off'), 'occlusion-off', True, None, measure)
+    finally:
+        del os.environ['ONI_METAL_NO_OCCLUSION']
+    return ok
+
+
+# The player's CFBundleIdentifier, from the Info.plist linked into it (src/OniMoono.NativeHost/Info-mac.plist).
+BUNDLE_ID = 'io.github.tigin-backwards.OniMoono'
+
+
 def colony(args):
     if not args.save:
         sys.exit('macos-input: the colony stage needs --save')
@@ -1198,7 +1319,7 @@ def colony(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('stage', choices=['probe', 'original', 'menu', 'colony'])
+    parser.add_argument('stage', choices=['probe', 'original', 'menu', 'colony', 'occlusion'])
     parser.add_argument('--helper', required=True, help="tools/MacInput's executable")
     parser.add_argument('--out', required=True)
     parser.add_argument('--player')
@@ -1228,7 +1349,7 @@ def main():
                 sys.exit("macos-input: the original runs in the runner's own home (scripts/mac-original.py), on CI only")
             ok = menu(args, original=True)
         else:
-            ok = menu(args) if args.stage == 'menu' else colony(args)
+            ok = menu(args) if args.stage == 'menu' else occlusion(args) if args.stage == 'occlusion' else colony(args)
     sys.exit(0 if ok else 1)
 
 

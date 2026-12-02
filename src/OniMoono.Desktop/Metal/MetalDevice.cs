@@ -459,7 +459,10 @@ namespace OniMoono.Desktop.Metal
             int width = platform?.WindowFramebufferWidth ?? 64, height = platform?.WindowFramebufferHeight ?? 64;
             int renderWidth = platform?.FramebufferWidth ?? 64, renderHeight = platform?.FramebufferHeight ?? 64;
             int frame = Time.frameCount;
-            worker.Post(() => PresentNow(frame, interval, width, height, renderWidth, renderHeight));
+            // The window's state, read on the main thread (AppKit's).
+            ulong occlusion = WindowOcclusion();
+            FollowContentScale();
+            worker.Post(() => PresentNow(frame, interval, width, height, renderWidth, renderHeight, occlusion));
             worker.Submit();
         }
 

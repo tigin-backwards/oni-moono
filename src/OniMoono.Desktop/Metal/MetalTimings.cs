@@ -13,6 +13,8 @@ namespace OniMoono.Desktop.Metal
     /// - frames in flight: `waitUntilCompleted` on the oldest command buffer past MaxInFlight,
     ///   the GPU's pace.
     /// - read-backs: a command buffer committed early and waited for (ReadNow).
+    /// - covered: frames presented without a drawable while the window was covered, and their
+    ///   pace (MetalOcclusion).
     /// The parts overlap where one calls another (targets inside present, pipelines and program
     /// compiles inside draws, waits inside present and read-backs). The GPU's time is each
     /// finished command buffer's GPUEndTime − GPUStartTime (seconds, Metal's own clock), read
@@ -24,6 +26,8 @@ namespace OniMoono.Desktop.Metal
         /// the next command buffer (with the screen texture and target set again), and the
         /// picture drawn over the drawable (Show, less the drawable's wait).
         public static long CommitCalls, PoolPop, NextBuffer, Show;
+        /// Frames without a drawable (the window covered), and their pace's sleep.
+        public static long CoveredFrames, Covered;
         /// New MTLBuffers made, and their bytes (mesh, staging, GL.Begin, read-back buffers).
         public static long Buffers, BufferBytes;
         /// GPU seconds of finished command buffers, how many, and the frames presented.
@@ -72,14 +76,15 @@ namespace OniMoono.Desktop.Metal
             long compile = System.Threading.Interlocked.Read(ref MetalPrograms.CompileTicks);
             long compiled = compile - compileTaken;
             compileTaken = compile;
-            long waits = DrawableWait + InFlightWait;
+            long waits = DrawableWait + InFlightWait + Covered;
             var text = $"metal thread busy {Ms(GlTimings.Busy - waits, frames)}: draws {Ms(Draws, frames)} (pipelines made {Ms(Pipelines, frames)}, GL.Begin {Ms(Immediate, frames)}), "
                        + $"texture uploads {Ms(TextureUploads, frames)}, mesh uploads {Ms(MeshUploads, frames)}, targets {Ms(Targets, frames)}, present {Ms(Present - waits, frames)}, "
                        + $"read-backs {Ms(Readbacks, frames)}, program compiles {Ms(compiled, frames)}; present's parts: commit {Ms(CommitCalls, frames)}, autorelease pool {Ms(PoolPop, frames)}, "
-                       + $"next command buffer {Ms(NextBuffer, frames)}, picture {Ms(Show - DrawableWait, frames)}; waits: drawable {Ms(DrawableWait, frames)}, frames in flight {Ms(InFlightWait, frames)}; "
+                       + $"next command buffer {Ms(NextBuffer, frames)}, picture {Ms(Show - DrawableWait, frames)}; waits: drawable {Ms(DrawableWait, frames)}, frames in flight {Ms(InFlightWait, frames)}, covered {Ms(Covered, frames)} ({CoveredFrames} frames); "
                        + $"buffers made {Buffers / (double)frames:F1} ({BufferBytes / frames / 1000} KB)";
             Draws = Pipelines = TextureUploads = MeshUploads = Immediate = Targets = Present = DrawableWait = InFlightWait = Readbacks = 0;
             CommitCalls = PoolPop = NextBuffer = Show = 0;
+            CoveredFrames = Covered = 0;
             Buffers = BufferBytes = 0;
             GlTimings.Busy = 0;
             return text;
