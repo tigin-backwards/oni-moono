@@ -3410,13 +3410,25 @@ Covered, speed 1, focused:
   each at speed 1. Our code's parallel loops use them (27 to 35% of a core at speed 3 on Linux),
   so their spin limit stays as it is.
 
-**Assertions, a difference left as is.** Klei's player holds `PreventUserIdleDisplaySleep`
-("disable screen saver") from its start in every state: Unity's player keeps the display awake
-while it runs. Ours holds no power assertion. Its App Nap activity
-(`NSActivityUserInitiatedAllowingIdleSystemSleep`, §16.4) prevents neither display nor system
-sleep, so `pmset` does not list it. So a colony left running untouched lets the display sleep in
-ours and not in the original. That is better for energy, but it is a difference; matching it
-would be one `IOPMAssertionCreateWithName` while the game runs.
+**Assertions: the display kept awake, as the original** (27061d166, "metal: keep the display
+awake while the game runs, as Klei's player").
+- **The difference.** Klei's player holds `PreventUserIdleDisplaySleep` named "disable screen
+  saver" in every state, from its start: Unity's player keeps the display awake while it runs.
+  Ours held no power assertion. Its App Nap activity (`NSActivityUserInitiatedAllowingIdleSystemSleep`,
+  §16.4) prevents neither display nor system sleep, and `pmset` does not list it. So a colony
+  left running untouched let the display sleep in ours and not in the original.
+- **The fix.** Ours now holds the same assertion type and name (`IOPMAssertionCreateWithName`)
+  from the layer's set-up to shutdown. It logs it with the App Nap activity ("display sleep
+  prevented"). A macOS unit test finds it in `pmset -g assertions` while held and not after.
+- **The check.** `mac-idle.py` fails when a player measures a state without it. Run
+  [46960016536](https://github.com/tigin-backwards/oni-moono/actions/runs/46960016536) (both
+  players, 30 s a state) passed: "every state held the display assertion, as Klei's player does".
+- **The real Mac** (the M2, results `2026-12-02a/occlusion`, covered 2 minutes):
+  - ours: `pid 4256(OniMoono): … PreventUserIdleDisplaySleep named: "disable screen saver"`;
+  - Klei's: `pid 4961(Oxygen Not Included): … PreventUserIdleDisplaySleep named: "disable screen
+    saver"`;
+  - ours ran 60.1 to 61.1 fps covered against Klei's 112.0 to 113.4, and 119.5 visible against
+    119.7.
 
 ## 24. Non-ASCII colony names on macOS (2026-12-02)
 
