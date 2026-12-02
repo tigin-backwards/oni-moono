@@ -47,6 +47,9 @@ ONIMCP_WORKSHOP = '3807166922'
 MAX_LANES = 6  # the memory budget's hard maximum (§6.2)
 SHOT_THRESHOLD = 0.02  # fraction of pixels differing (§5.3), set per step after calibration
 WORLD_THRESHOLD = 0.05
+# world_shot `same_as`: two shots of the paused game a frame or more apart (at most 0.25 % of
+# the pixels differed in #162's colony, zoomed in or out).
+SAME_THRESHOLD = 0.01
 UI_TOLERANCE = 2  # pixels, for ui-diff.py --tolerance
 # ui_dump members every diff leaves out: a Graphic's depth (the order of graphics on its canvas)
 # is numbered differently in our player, whatever is drawn (tests/e2e/README.md, Verdicts).
@@ -381,6 +384,8 @@ def check_step(where, kind, value, in_setup):
                 need(
                     _rect(m) or (isinstance(m, str) and re.search(r'[/*]', m)), f'mask {m!r}: world shots mask [x, y, w, h] or UI paths (no symbolic masks yet)'
                 )
+            if 'same_as' in value:
+                need(isinstance(value['same_as'], str) and value['same_as'] != value.get('name'), '`same_as` names an earlier world_shot of the spec')
     elif kind == 'open':
         need(
             isinstance(value, dict)
@@ -4476,6 +4481,7 @@ class Run:
         self.mcp = Mcp(lane.mcp_port)
         self.driver = self.input = None
         self.saves, self.values, self.saved, self.evidence = [], [], {}, {'ui_dump': [], 'shot': [], 'world_shot': []}
+        self.same_shots = {}
         self.save_paths = {}  # a save step's name: its file, for `load`
         self.original_values = original_values or {}
         self.player = None
@@ -5169,6 +5175,28 @@ class Run:
         self.evidence['world_shot'].append(meta)
         if value.get('varied') and (problem := varied_problem(path)):
             raise SpecFailure(f'world_shot {name} looks blank: {problem}')
+        if value.get('same_as'):
+            self.same_as(name, path, value)
+
+    def same_as(self, name, path, value):
+        """A world_shot against an earlier one of this run (`same_as`), as `shot` compares with
+        the original's: more than `threshold` (default 1 %) of the pixels differing fails the step
+        at once. Two shots of a paused game a frame or two apart are the same picture; a layer
+        drawn every other frame only (#162) is not."""
+        earlier = os.path.join(self.out, value['same_as'] + '.shot.json')
+        if not os.path.exists(earlier):
+            raise SpecFailure(f'world_shot {name}: same_as {value["same_as"]!r} names no earlier world_shot')
+        with open(earlier) as f:
+            meta = json.load(f)
+        compared = load_script('qa-tools.py').compare_images(
+            os.path.join(self.out, meta['file']), path, os.path.join(self.out, name + '.same.png'), masks=meta.get('masks', []), specks=value.get('specks') or 0
+        )
+        threshold = value.get('threshold') or SAME_THRESHOLD
+        self.same_shots[name] = dict(compared, same_as=value['same_as'], threshold=threshold)
+        with open(os.path.join(self.out, 'same-shots.json'), 'w') as f:
+            json.dump(self.same_shots, f, indent=1)
+        if compared['fraction'] > threshold:
+            raise SpecFailure(f'world_shot {name}: {compared["fraction"]:.2%} of its pixels differ from {value["same_as"]} (> {threshold:.0%})')
 
     def expect_exit(self, value):
         """The player quits by itself (Quit to Desktop): waits for its process to end, with

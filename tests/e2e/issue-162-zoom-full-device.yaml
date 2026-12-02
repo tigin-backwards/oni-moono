@@ -1,0 +1,117 @@
+# #162: zooming out and in on a 4 GB card's colony flickered (liquids, gases and solids black
+# every other frame). The colony needs more texture memory than the card's budget, and when
+# even VMA's spill to system memory failed, the property-texture pages TexturePagePool makes
+# per zoom size (used on alternate frames) were never made and sampled black. Ours alone, on
+# Vulkan, with a full device simulated: texture images beyond 3,000 MB fail whatever memory type
+# VMA picks (ONI_VULKAN_FAIL=device-full), about 300 MB less than the colony's textures. Idle
+# textures are then evicted to CPU memory (VkDevice.Eviction) and the pages made. At each zoom
+# level the paused world is shot three times, a frame or more apart: each later shot must match
+# the first (`same_as`), which a layer drawn on one frame parity only does not.
+#
+# The fixture is the reporter's save (cycle 501, 12 Duplicants, saved with mods: the load's mod
+# dialog is dismissed). Ours only, on Vulkan: scripts/e2e.py --player ours (the Windows runner,
+# scripts/e2e-windows/run.py, defaults to Vulkan; Linux needs E2E_PLAYER_ARGS='--renderer vulkan').
+from: issue-162
+memory_gb: 12
+expect_log: ['renderer: Vulkan \(vulkan, ', 'vulkan: .*evicted \d+ textures']
+env: {ONI_VULKAN_FAIL: "device-full:3000"}
+allowed_signatures: []
+steps:
+  - run: {seconds: 3, speed: 1}
+  - driver: {camera.set: {cell: [127, 214], ortho: 8, max: 80}}
+  - driver: {stopwatch: {hold: 20}}
+  - driver: {camera.set: {cell: [127, 214], ortho: 10}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z10a}
+  - world_shot: {name: z10b, same_as: z10a}
+  - world_shot: {name: z10c, same_as: z10a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 13}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z13a}
+  - world_shot: {name: z13b, same_as: z13a}
+  - world_shot: {name: z13c, same_as: z13a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 16}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z16a}
+  - world_shot: {name: z16b, same_as: z16a}
+  - world_shot: {name: z16c, same_as: z16a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 20}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z20a}
+  - world_shot: {name: z20b, same_as: z20a}
+  - world_shot: {name: z20c, same_as: z20a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 25}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z25a}
+  - world_shot: {name: z25b, same_as: z25a}
+  - world_shot: {name: z25c, same_as: z25a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 31}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z31a}
+  - world_shot: {name: z31b, same_as: z31a}
+  - world_shot: {name: z31c, same_as: z31a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 39}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z39a}
+  - world_shot: {name: z39b, same_as: z39a}
+  - world_shot: {name: z39c, same_as: z39a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 49}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z49a}
+  - world_shot: {name: z49b, same_as: z49a}
+  - world_shot: {name: z49c, same_as: z49a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 61}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z61a}
+  - world_shot: {name: z61b, same_as: z61a}
+  - world_shot: {name: z61c, same_as: z61a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 76}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z76a}
+  - world_shot: {name: z76b, same_as: z76a}
+  - world_shot: {name: z76c, same_as: z76a}
+  - driver: {camera.set: {cell: [127, 214], ortho: 61}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z61-ina}
+  - world_shot: {name: z61-inb, same_as: z61-ina}
+  - world_shot: {name: z61-inc, same_as: z61-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 49}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z49-ina}
+  - world_shot: {name: z49-inb, same_as: z49-ina}
+  - world_shot: {name: z49-inc, same_as: z49-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 39}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z39-ina}
+  - world_shot: {name: z39-inb, same_as: z39-ina}
+  - world_shot: {name: z39-inc, same_as: z39-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 31}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z31-ina}
+  - world_shot: {name: z31-inb, same_as: z31-ina}
+  - world_shot: {name: z31-inc, same_as: z31-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 25}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z25-ina}
+  - world_shot: {name: z25-inb, same_as: z25-ina}
+  - world_shot: {name: z25-inc, same_as: z25-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 20}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z20-ina}
+  - world_shot: {name: z20-inb, same_as: z20-ina}
+  - world_shot: {name: z20-inc, same_as: z20-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 16}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z16-ina}
+  - world_shot: {name: z16-inb, same_as: z16-ina}
+  - world_shot: {name: z16-inc, same_as: z16-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 13}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z13-ina}
+  - world_shot: {name: z13-inb, same_as: z13-ina}
+  - world_shot: {name: z13-inc, same_as: z13-ina}
+  - driver: {camera.set: {cell: [127, 214], ortho: 10}}
+  - driver: {stopwatch: {hold: 10}}
+  - world_shot: {name: z10-ina}
+  - world_shot: {name: z10-inb, same_as: z10-ina}
+  - world_shot: {name: z10-inc, same_as: z10-ina}

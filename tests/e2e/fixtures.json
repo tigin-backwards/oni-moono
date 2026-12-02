@@ -94,6 +94,19 @@
       ],
       "not_stored": "scripts/e2e.py --player original --bless issue-130-modded-save"
     },
+    "issue-162.sav": {
+      "description": "a mid-game Spaced Out colony on the Vanilla Sandstone cluster, cycle 501, 12 Duplicants, about 3.3 GB of textures on Vulkan (6 MB)",
+      "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
+      "build": "764961 (U60)",
+      "mods": "saved with UI and information mods; loads without them (the mod dialog is dismissed)",
+      "used_by": [
+        "issue-162-zoom-full-device"
+      ],
+      "sha256": "801565e7c26a75f53386882d49a4ddabc42015fa62415c5654726be1ba129237",
+      "size": 6190066,
+      "tag": "saves/801565e7c26a75f5",
+      "asset": "issue-162.sav"
+    },
     "issue-45-old.sav": {
       "description": "a mid-game colony with a Bonbon Tree branch in a cell its trunk occupies, cycle 150 (2.5 MB)",
       "game": "Spaced Out",

@@ -476,12 +476,18 @@ step. The original run itself records it and passes.
 - shot: overview                                               # the whole frame
 - world_shot: {name: zoomed, ortho: 45, at: [128, 210], hide_ui: true, mask: [[600, 300, 80, 80]]}
 - world_shot: {name: plain, varied: true}                     # also fails at once if it looks blank
+- world_shot: {name: again, same_as: plain}                   # fails at once unless it matches an earlier shot
 - file_shot: {name: preview, path: "save_files/e2e/e2e.png"}   # an image the game wrote in the profile
 ```
 
 - `varied: true` on a `shot` or `world_shot` fails the step when the image looks blank: one color
   over 90 % of it, or fewer than 32 colors at 4 bits a channel. It is the image check of an
   ours-only spec (u60/vk-gate.yaml), which has no original's shot to compare with.
+- `same_as: NAME` on a `world_shot` compares it with an earlier world shot of the same run, at
+  once: more than `threshold` (default 1 %) of the pixels differing fails the step. Shots of the
+  paused game a frame or more apart are the same picture; a layer drawn on every other frame only
+  is not ([`issue-162-zoom-full-device.yaml`](issue-162-zoom-full-device.yaml)). Each comparison
+  is in the run's `same-shots.json`, its diff in `NAME.same.png`.
 - `specks: N` (odd, 3 or more; any shot kind) leaves out the differing pixels that no N x N
   square of differing pixels covers: particles, outlines and edges a few pixels apart, as two
   players' simulations drift. A missing panel or a wrongly colored sprite is wider and still
@@ -659,6 +665,9 @@ issue, and say how.
   control, and qa.sh's verify, perf and memory stages.
 - `2minnow`: a mid-game Spaced Out colony with every DLC (cycle
   about 2,000, 50 Duplicants; 30 MB), the load sweeps' colony.
+- `issue-162`: the reporter's mid-game Spaced Out colony from #162 (cycle 501, 12 Duplicants;
+  6 MB), whose textures take about 3.3 GB on Vulkan, for
+  [`issue-162-zoom-full-device.yaml`](issue-162-zoom-full-device.yaml).
 - `rockets-so`: a Spaced Out sandbox colony with two rockets on launch pads, from a Klei
   bug-tracker report (not blessed), for [`rocket-launch.yaml`](rocket-launch.yaml).
 - `vanilla-base` (`vanilla-base.yaml`): a base-game colony, no Spaced Out, for mods that support
