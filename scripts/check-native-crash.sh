@@ -192,6 +192,24 @@ if [ "$which" = linux ] || [ "$which" = both ]; then
         [ -z "$dump" ] && pass "linux exit: no dump" || fail "linux exit: a dump"
         lrun kill9; lexit kill9 137
         expect "linux kill9: end" "$log" 'native crash: the process ended with SIGKILL \(killed\); from outside'
+        # A test run's crash with the window asked for (--crash-dialog on) and no display named,
+        # as runq's jobs run (WSLg's wayland-0 still in XDG_RUNTIME_DIR): ONI_HOST_NO_DIALOG=1
+        # keeps the window out, and without it the window gives up for want of a display; the
+        # watcher ends with the game's code at once either way, not after 60 s.
+        lquiet() { # lquiet NAME ENV...: an abort, ended after 60 s; its time in ms
+            local n=$1 home start; shift
+            home="$tmp/$n"; mkdir -p "$home/log"; lstatus=0; start=$(now_ms)
+            env -u DISPLAY -u WAYLAND_DISPLAY -u ONI_MOONO_CRASH_DIALOG -u ONI_HOST_NO_DIALOG "$@" perl -e 'alarm shift; exec @ARGV or exit 127' 60 \
+                "$player" --game "$game" --run-home "$home" --log "$home/log/Player.log" --headless --frames 300 --game-tweak none --splash none \
+                --crash-dialog on --test-native-crash abort > "$home.out" 2> "$home.err" < /dev/null || lstatus=$?
+            took=$(( $(now_ms) - start )); log="$home/log/Player.log"; err="$home.err"
+        }
+        lquiet no-dialog ONI_HOST_NO_DIALOG=1; lexit "abort with ONI_HOST_NO_DIALOG=1 (${took} ms)" 134
+        expect "linux ONI_HOST_NO_DIALOG=1: the crash recorded" "$log" 'native crash: the process ended with SIGABRT'
+        refuse "linux ONI_HOST_NO_DIALOG=1: no crash window" "$err" 'crash window'
+        lquiet no-display; lexit "abort with --crash-dialog on and no display (${took} ms)" 134
+        expect "linux no display: the crash recorded" "$log" 'native crash: the process ended with SIGABRT'
+        expect "linux no display: the window gave up" "$err" 'the crash window could not open: no display'
         # --crash-dumps off: the crash report alone; full: a Heap dump, many times the Mini's size.
         small=$(du -k "$(ls "$tmp"/main/log/crash-*.dmp | head -1)" | cut -f1)
         name=off lrun main --crash-dumps off; lexit "main --crash-dumps off" 139

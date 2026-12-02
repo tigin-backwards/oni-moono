@@ -1927,6 +1927,17 @@ int crash_window_main(int argc, char **argv)
     close(fd);
     if (got != (ssize_t)sizeof r) return 1;
     int exit_code = (int)(r.exit_code & 255);
+#ifndef __APPLE__
+    /* No display named: none to open. SDL's Wayland backend would otherwise connect to
+     * $XDG_RUNTIME_DIR/wayland-0 when it is there (WSLg's is, for every process of the
+     * distribution), where the window, without the software presentation set up below for
+     * WAYLAND_DISPLAY, is never shown and waits for a click that cannot come. */
+    if (!(getenv("DISPLAY") && getenv("DISPLAY")[0]) && !(getenv("WAYLAND_DISPLAY") && getenv("WAYLAND_DISPLAY")[0]))
+    {
+        fprintf(stderr, "[OniMoono] the crash window could not open: no display (neither DISPLAY nor WAYLAND_DISPLAY is set)\n");
+        return exit_code;
+    }
+#endif
     gaming = (getenv("XDG_CURRENT_DESKTOP") && strcmp(getenv("XDG_CURRENT_DESKTOP"), "gamescope") == 0) || getenv("GAMESCOPE_WAYLAND_DISPLAY") != NULL;
     cw_prepare(&r);
     cw.links = !gaming;
@@ -1987,8 +1998,18 @@ int crash_window_main(int argc, char **argv)
     set_focus(cw.blocked ? C_REPORT : C_NOTE);
     present();
 
+    /* A test run's window closes by itself: after ONI_MOONO_CRASH_WINDOW_SECONDS, in the test
+     * slice (ONI_CONTAINED) after 2 minutes, so no window left open holds a test up. */
+    const char *seconds = getenv("ONI_MOONO_CRASH_WINDOW_SECONDS");
+    uint64_t give_up = seconds && seconds[0] ? (uint64_t)(atof(seconds) * 1000) : getenv("ONI_CONTAINED") ? 120000 : 0;
+    uint64_t opened = SDL_GetTicks();
     while (!closing)
     {
+        if (give_up && SDL_GetTicks() - opened >= give_up)
+        {
+            fprintf(stderr, "[OniMoono] the crash window closed by itself after %.0f s (a test run)\n", give_up / 1000.0);
+            break;
+        }
         MS_Event e;
         int any = SDL_WaitEventTimeout(&e, 265);
         int redraw = !any && focus == C_NOTE;   /* the caret's blink */

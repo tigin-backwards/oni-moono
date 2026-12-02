@@ -1652,9 +1652,11 @@ static void error_line(int sig, int used_fault, char *out, size_t most)
 }
 
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
- * --run-home, an end from outside: SIGTERM, SIGINT, SIGHUP, SIGQUIT, a SIGKILL unless it came
- * during a hang with a dump: Force Quit of a game that did not answer), 1 shown and activated, 0
- * shown without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive). */
+ * --run-home, a test run's ONI_HOST_NO_DIALOG=1, an end from outside: SIGTERM, SIGINT, SIGHUP,
+ * SIGQUIT, a SIGKILL unless it came during a hang with a dump: Force Quit of a game that did not
+ * answer), 1 shown and activated, 0 shown without taking the focus
+ * (ONI_MOONO_CRASH_DIALOG=inactive). ONI_MOONO_CRASH_DIALOG wins over ONI_HOST_NO_DIALOG and the
+ * option. */
 static int dialog_wanted(int sig, int hang_dumped)
 {
     if (sig == SIGTERM || sig == SIGINT || sig == SIGHUP || sig == SIGQUIT || sig == SIGPIPE || (sig == SIGKILL && !hang_dumped)) return -1;
@@ -1662,6 +1664,8 @@ static int dialog_wanted(int sig, int hang_dumped)
     if (value && strcmp(value, "off") == 0) return -1;
     if (value && strcmp(value, "inactive") == 0) return 0;
     if (value && strcmp(value, "on") == 0) return 1;
+    const char *quiet = getenv("ONI_HOST_NO_DIALOG");
+    if (quiet && strcmp(quiet, "1") == 0) return -1;
     return shared->dialog_off ? -1 : 1;
 }
 

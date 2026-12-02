@@ -134,6 +134,11 @@ else
     [ -z "$dump" ] && pass "mac exit: no dump" || fail "mac exit: a dump"
     mrun kill9; mexit kill9 137
     expect "mac kill9: end" "$log" 'native crash: the process ended with SIGKILL \(killed\); from outside'
+    # A test run's ONI_HOST_NO_DIALOG=1 keeps the window out even with --crash-dialog on: the
+    # watcher records the crash and ends with the game's code (an open window would hold it).
+    ONI_HOST_NO_DIALOG=1 name=no-dialog mrun abort --crash-dialog on; mexit "abort with ONI_HOST_NO_DIALOG=1" 134
+    expect "mac ONI_HOST_NO_DIALOG=1: the crash recorded" "$log" 'native crash: the process ended with SIGABRT'
+    refuse "mac ONI_HOST_NO_DIALOG=1: no crash window" "$mtmp/no-dialog.err" 'crash window'
     # --crash-dumps off: the crash report alone; full: with the heap, many times the normal size.
     small=$(du -k "$(ls "$mtmp"/main/log/crash-*.dmp | head -1)" | cut -f1)
     name=off mrun main --crash-dumps off; mexit "main --crash-dumps off" 139

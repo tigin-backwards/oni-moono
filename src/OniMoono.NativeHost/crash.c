@@ -1783,10 +1783,10 @@ static ULONG64 session_hang_size(int i)
 }
 
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
- * --run-home, an end by Ctrl+C, by Windows or from outside with -1, unless that came during a
- * hang with a dump: `hang_dumped`, something to report), 1 shown and activated, 0
- * shown without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive, for test runs). The
- * environment wins over the option. */
+ * --run-home, a test run's ONI_HOST_NO_DIALOG=1, an end by Ctrl+C, by Windows or from outside
+ * with -1, unless that came during a hang with a dump: `hang_dumped`, something to report), 1
+ * shown and activated, 0 shown without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive, for
+ * test runs). ONI_MOONO_CRASH_DIALOG wins over ONI_HOST_NO_DIALOG and the option. */
 static int dialog_wanted(DWORD code, int hang_dumped)
 {
     if (code == 0xC000013A || code == 0x40010004 || (code == 0xFFFFFFFF && !hang_dumped)) return -1;
@@ -1797,6 +1797,7 @@ static int dialog_wanted(DWORD code, int hang_dumped)
         if (wcscmp(value, L"inactive") == 0) return 0;
         if (wcscmp(value, L"on") == 0) return 1;
     }
+    if (GetEnvironmentVariableW(L"ONI_HOST_NO_DIALOG", value, 16) && wcscmp(value, L"1") == 0) return -1;
     return shared->dialog_off ? -1 : 1;
 }
 

@@ -5197,6 +5197,12 @@ When it shows:
   the dump stay), and so does `ONI_MOONO_CRASH_WATCH=off`, which leaves out the watcher.
 - A run with `--run-home` (every test run) shows none unless `--crash-dialog on`, so a crash in
   a test never leaves a window waiting.
+- `ONI_HOST_NO_DIALOG=1` (test runs: runq's jobs, e2e) shows none either, on every platform: the
+  watcher records the crash and ends with the game's code. `ONI_MOONO_CRASH_DIALOG` wins over it.
+- On Linux the window gives up at once when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set
+  (SDL would otherwise reach WSLg's `wayland-0`, where it never shows), and in the test slice
+  (`ONI_CONTAINED`) it closes itself after 2 minutes (`ONI_MOONO_CRASH_WINDOW_SECONDS` sets
+  the time, on macOS too).
 - `ONI_MOONO_CRASH_DIALOG=inactive` shows it without taking the focus (to look at it in a test
   run).
 - An end by Ctrl+C, by Windows shutting down or from outside with exit code -1 shows none.

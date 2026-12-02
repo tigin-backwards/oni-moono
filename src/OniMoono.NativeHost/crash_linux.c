@@ -1029,9 +1029,10 @@ static void error_line(int sig, int used_fault, int oom, char *out, size_t most)
 }
 
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
- * --run-home, an end from outside: SIGTERM, SIGINT, SIGHUP, SIGQUIT, a SIGKILL that was not the
- * out-of-memory killer's), 1 shown and activated, 0 shown without taking the focus
- * (ONI_MOONO_CRASH_DIALOG=inactive, for test runs). The environment wins over the option. */
+ * --run-home, a test run's ONI_HOST_NO_DIALOG=1, an end from outside: SIGTERM, SIGINT, SIGHUP,
+ * SIGQUIT, a SIGKILL that was not the out-of-memory killer's), 1 shown and activated, 0 shown
+ * without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive, for test runs).
+ * ONI_MOONO_CRASH_DIALOG wins over ONI_HOST_NO_DIALOG and the option. */
 static int dialog_wanted(int sig, int oom)
 {
     if (sig == SIGTERM || sig == SIGINT || sig == SIGHUP || sig == SIGQUIT || sig == SIGPIPE || (sig == SIGKILL && !oom)) return -1;
@@ -1039,6 +1040,8 @@ static int dialog_wanted(int sig, int oom)
     if (value && strcmp(value, "off") == 0) return -1;
     if (value && strcmp(value, "inactive") == 0) return 0;
     if (value && strcmp(value, "on") == 0) return 1;
+    const char *quiet = getenv("ONI_HOST_NO_DIALOG");
+    if (quiet && strcmp(quiet, "1") == 0) return -1;
     return shared->dialog_off ? -1 : 1;
 }
 
