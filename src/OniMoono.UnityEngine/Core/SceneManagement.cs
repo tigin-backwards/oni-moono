@@ -11,6 +11,10 @@ namespace UnityEngine.SceneManagement
 
         internal Scene(SceneRecord record) => m_Handle = new SceneHandle(record?.Handle ?? 0);
 
+        /// Unity's internal name lookup by handle; Unity Explorer calls it by reflection with the
+        /// DontDestroyOnLoad scene's handle (-12).
+        internal static string GetNameInternal(SceneHandle sceneHandle) => new Scene { m_Handle = sceneHandle }.name;
+
         internal SceneRecord Record
         {
             get
@@ -22,7 +26,7 @@ namespace UnityEngine.SceneManagement
             }
         }
 
-        public int handle => m_Handle.m_Value;
+        public SceneHandle handle => m_Handle;
         public bool IsValid() => Record != null;
         public string name => Record?.Name;
         public string path => Record?.Path;
@@ -49,7 +53,7 @@ namespace UnityEngine.SceneManagement
         public static bool operator ==(Scene lhs, Scene rhs) => lhs.handle == rhs.handle;
         public static bool operator !=(Scene lhs, Scene rhs) => lhs.handle != rhs.handle;
         public override bool Equals(object other) => other is Scene s && s.handle == handle;
-        public override int GetHashCode() => handle;
+        public override int GetHashCode() => m_Handle.GetHashCode();
     }
 
     public partial class SceneManager

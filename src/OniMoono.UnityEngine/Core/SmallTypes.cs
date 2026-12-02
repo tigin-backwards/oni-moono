@@ -53,6 +53,12 @@ namespace UnityEngine.SceneManagement
 
         internal SceneHandle(int value) => m_Value = value;
 
+        public static SceneHandle None => default;
+        public static implicit operator int(SceneHandle handle) => handle.m_Value;
+        public static implicit operator SceneHandle(int value) => new SceneHandle(value);
+        public static implicit operator uint(SceneHandle handle) => (uint)(int)handle.m_Value;
+        public static implicit operator SceneHandle(uint value) => new SceneHandle((int)value);
+
         public bool Equals(SceneHandle other) => m_Value == other.m_Value;
         public override bool Equals(object obj) => obj is SceneHandle other && Equals(other);
         public override int GetHashCode() => m_Value.GetHashCode();
