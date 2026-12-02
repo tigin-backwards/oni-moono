@@ -1431,7 +1431,7 @@ namespace OniMoono.Engine.Rendering
                     if (q.Camera && !ReferenceEquals(q.Camera, camera)) continue;
                     if ((cam.CullingMask & (1 << q.Layer)) == 0 || !q.Mesh || !q.Material) continue;
                     var mesh = (MeshNative)q.Mesh.NativeOrThrow;
-                    var bounds = RendererNative.Transform(mesh.Bounds, q.Matrix);
+                    var bounds = mesh.QueuedWorldBounds(q.Matrix);
                     if (!frustum.Intersects(bounds)) continue;
                     var item = NewDrawItem();
                     item.Mesh = mesh;

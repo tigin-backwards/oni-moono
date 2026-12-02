@@ -235,10 +235,31 @@ namespace OniMoono.Engine.Rendering
         /// The bounds changed, or the mesh was destroyed (a destroyed mesh counts as none).
         public void BoundsReadersChanged()
         {
+            queuedBoundsKept = false;
             var list = boundsReaders;
             if (list == null) return;
             for (int i = 0; i < list.Count; i++) FrameRenderer.BoundsChanged(list[i]);
         }
+        // The world bounds of the last Graphics.DrawMesh of this mesh, for the matrix they were
+        // made with (QueuedWorldBounds).
+        Matrix4x4 queuedMatrix;
+        Bounds queuedWorldBounds;
+        bool queuedBoundsKept;
+
+        /// The bounds transformed by a queued draw's matrix (RendererNative.Transform), kept
+        /// while the matrix stays the same to the bit and the bounds do (BoundsReadersChanged
+        /// forgets them): a mesh drawn every frame where it was gives the same bounds. Dynamic
+        /// meshes, rebuilt every frame, are transformed every time. Main thread (culling).
+        public Bounds QueuedWorldBounds(in Matrix4x4 matrix)
+        {
+            if (Dynamic) return RendererNative.Transform(bounds, matrix);
+            if (queuedBoundsKept && CameraNative.SameBits(queuedMatrix, matrix)) return queuedWorldBounds;
+            queuedWorldBounds = RendererNative.Transform(bounds, matrix);
+            queuedMatrix = matrix;
+            queuedBoundsKept = true;
+            return queuedWorldBounds;
+        }
+
         public bool IsReadable = true;
         public bool Dynamic;
         /// 0 = 16-bit, 1 = 32-bit (IndexFormat).
