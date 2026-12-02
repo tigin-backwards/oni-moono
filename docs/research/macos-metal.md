@@ -1177,16 +1177,118 @@ frame):
   renderers, with the runner's slower CPU.
 - **Signatures.** No new signature in either run.
 
+**Third pass: draw encoding** (e0ca26a6f, "metal: draws bind constants by offset into the
+frame's staging"). The second pass's profile had 60% of the Metal thread's busy samples in
+managed code, and the managed trace put 45% of `DrawNow` in `SetBytes`
+(setVertexBytes/setFragmentBytes, about 1.4 µs each on the runner). `objc_msgSend` itself was
+6.5% of the busy samples. Two strings a draw were made for the "fewer targets" message's text
+(`AllocateString` under `Bind`, 20% of the draw method's samples), and the target's textures
+were a HashSet asked once per sampler and walked once per draw.
+- **Constants.** A changed constant block is copied into the frame's staging chunk (256-byte
+  aligned, Metal's rule for `constant` buffers) and bound with `setVertexBuffer:offset:atIndex:`,
+  or only `set…BufferOffset:atIndex:` when the chunk is already bound at that slot
+  (`MetalBoundBuffers`). Unchanged blocks still bind nothing.
+- **Messages.** The render encoder's per-draw messages go through the implementations of the
+  encoder's class (`class_getMethodImplementation`, looked up again only when the class
+  changes), typed, without the GC transition (`MetalEncoderCalls`).
+- **The rest.** The message's text is made once per target, the target's textures are an
+  array, the pipeline and depth-stencil state are kept from the last draw when its key repeats
+  (as `VkPipelines.Get`), and staging chunks, mesh buffers and the constant inputs are
+  untracked (§16.2: the CPU alone writes them, and they are reused only after their command
+  buffers finish).
+
+Before and after on the runner (one pair: run 46761162076, the second pass's "after", against
+[46787296272](https://github.com/tigin-backwards/oni-moono/actions/runs/46787296272); ms a
+frame, medians of the 60-frame windows):
+
+| | before | after |
+|---|---|---|
+| draws (about 1,465 a frame) | 7.49 | 4.44 |
+| a draw | 5.1 µs | 3.0 µs |
+| Metal thread busy | 15.5 | 11.2 |
+| texture uploads | 5.46 | 4.78 |
+| main: render (draw recording) | 10.6 | 9.5 |
+| main: update + late | 84.6 | 68.3 |
+| GPU a frame | 31.5 | 22.1 |
+| frame (sum of the main thread's phases) | 97.2 | 79.4 |
+| constant blocks set a frame | 2,524 | 2,540 |
+
+The draws row is this change; the main thread's game code and the GPU's time moved as much
+between runs before (the runner's spread, §15's first pass). The after run's frame stats
+launch came after two `--check-shaders` launches (below), so its libraries were in macOS's
+cache: its load took 60 s against 79 s. No new log signature.
+
+**Load and store actions** (counts in b5da36c53). The frame counts now give what a frame's
+passes load into and store from tile memory, by bytes, and what could be left out. On the
+runner's colony frame (medians):
+
+| | a frame |
+|---|---|
+| render passes | 41 |
+| attachments loaded | 73 MB |
+| attachments stored | 104 MB |
+| depth stores nothing read before the next clear | 15.6 MB |
+| passes with a depth attachment no draw touched | 2.4 (7.3 MB loaded or cleared, and stored) |
+| passes ended by a clear after draws | 0 |
+| multisampled passes, multisampled textures | 0, 0 |
+
+- **What the counts rule out.** The game makes no multisampled render texture, so §16.1's
+  resolve-only store with memoryless samples has nothing to act on. No clear ends a pass after
+  draws, so no pass's stores are overwritten by the next one's clear within a target.
+- **What is left needs lookahead.** The 15.6 MB of depth stores never read and the 7.3 MB of
+  untouched depth attachments could go (DontCare stores, memoryless depth, or no depth
+  attachment), but which store is never read is known only when the texture's next pass
+  starts. The device thread runs a frame's commands as closures, one after another, with no
+  view of what comes; acting on what earlier frames did would not be exact. The back buffer's
+  depth is one 2.6 MB of it a frame.
+- **Loads.** A pass that does not clear loads, as Unity's Metal player does. Loads that a
+  full-screen opaque draw then covers cannot be told from the rest without the same lookahead.
+- **On the runner.** The paravirtual GPU's time a frame does not follow tile traffic, so a
+  change here could not be measured there.
+- **On a real Mac.** At 960x540, 23 MB of the frame's 177 MB of attachment traffic could be
+  saved: a few tenths of a ms a frame at the bandwidth of an M1 (about 60 GB/s), four times
+  that at 1920x1080. Not worth a command lookahead for now. §16's validate-load/store-actions
+  check stays useful for any later change.
+
+**Shader cache across launches.** `macos-profile.yml` with `shader-cache` runs two
+`--check-shaders` launches before the colony (each compiles all 522 distinct MSL sources and
+builds 577 pipelines):
+
+| | first launch | second launch |
+|---|---|---|
+| the 522 libraries | 18.8 s | 0.1 s |
+| the whole launch | 34 s | 3 s |
+
+macOS's own shader cache keeps the compiled libraries, and evidently the pipelines, between
+launches: the second launch compiles nothing. A colony launch compiles 77 libraries (34 ms
+with the cache warm) and makes 70 pipelines (759 ms) by its first minute. A binary archive
+(`MTLBinaryArchive`) or a disk cache of our own would save only the first launch after an
+install or update, which the system cache misses too, and an archive is per device, so it
+cannot ship. Not worth it. The colony's own first launch on a cold cache was 79 s to load in
+run 46761162076 and its second 69 s.
+
+**Recording: the arena's clearing** (21ba364c7, "gl: frame arena bytes are not cleared before
+recording writes them"). In the second pass's managed trace, 73.5% of `GlDrawRecorder.Record`
+on the main thread was `ZeroMemory` (about 7% of the main thread's samples): `FrameArena.Bytes`
+cleared each draw's block bytes, and `GlUniforms.Record` then copied the material's whole block
+bytes over them (or cleared them itself without a material). The arena no longer clears; a test
+records over bytes the arena held and compares with a fresh recording. The code is every
+renderer's, and the bytes recorded are the same. The Vulkan share was not measured: the Linux
+trace (runq j0012855) stopped at once on a missing fixture in its worktree. The runner pair is
+[46796827909](https://github.com/tigin-backwards/oni-moono/actions/runs/46796827909) against
+46787296272.
+
 **Runner-specific and likely real.**
 
 | Finding | On the runner | On a real Mac |
 |---|---|---|
 | Buffer creation per upload (fixed, dd882b345) | 42% of the Metal thread | Likely a few ms a frame: still a kernel call each |
 | Render passes broken by uploads (fixed, eeca0aa8d): 254 render and 219 blit passes a frame against Vulkan's 45, now 41 and 1 | The Metal thread's targets and present, 40 ms a frame | The largest likely gain on a real Mac. On Apple's tile-based GPUs every pass break stored and reloaded the attachments; the runner's GPU time a frame fell from 56 to 32 ms with it |
-| Draw encoding: 18 µs a draw before, 5 µs after (7.5 ms for 1,480 draws), against Vulkan's 2 µs on WSL. 69% of constant blocks were the bytes already bound | Inflated by the paravirtual driver | Likely about 1–2 µs a draw now. Next step if needed: argument buffers, or one shared constants buffer with offsets |
+| Draw encoding: 18 µs a draw, then 5 µs (eeca0aa8d), now 3 µs (e0ca26a6f: constants by offset in a shared buffer, typed IMPs, no strings a draw), against Vulkan's 2 µs on WSL | `setVertexBytes` was inflated by the paravirtual driver | Likely about 1 µs a draw. Argument buffers for textures and samplers were not tried: 2,500 changed blocks a frame are the larger part, and textures and samplers are already bound only when they change |
+| Load and store actions (counted, b5da36c53): 177 MB of attachment traffic a frame, 23 MB of it depth never read or untouched; no MSAA, no clears after draws | Not measurable: the paravirtual GPU's time does not follow tile traffic | A few tenths of a ms a frame at 960x540; exploiting it needs a lookahead over the frame's commands |
 | GPU time a frame (32 ms) | Paravirtual GPU | Meaningless here |
-| MSL compiled at run time | 0 ms a frame in steady state (every program built by the time the colony plays) | A first-launch cost only. Whether macOS's own shader cache keeps the compiled libraries between launches was not measured |
-| `GlDrawRecorder.Record` clearing each draw's constant blocks (`Array.Clear`: 6.5% of the main thread's samples) | Shared code | Shared by every renderer; to compare with a Vulkan trace before calling it Metal's |
+| MSL compiled at run time | 0 ms a frame in steady state; all 522 sources 18.8 s on a cold cache, 0.1 s on the second launch | macOS's shader cache keeps libraries and pipelines between launches: a first-launch cost only, which a binary archive would not remove |
+| `GlDrawRecorder.Record` clearing each draw's constant blocks (73.5% of `Record`, about 7% of the main thread; removed, 21ba364c7) | Shared code | Shared by every renderer, larger where the blocks are larger (Metal's); the Vulkan share was not measured |
 
 ## 16. What Metal and macOS change for the renderer (survey, 2026-12-01)
 
