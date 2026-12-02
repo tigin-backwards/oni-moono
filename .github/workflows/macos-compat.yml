@@ -258,9 +258,13 @@ jobs:
         name: Player on Metal, main menu and colony captures
         timeout-minutes: 30
         run: |
-          set -o pipefail
-          python3 -I scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
-            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal 2>&1 | tee "$RUNNER_TEMP/findings/render.txt"
+          # Into a file, under an alarm short of the step's timeout, so the findings upload runs
+          # whatever the players do (a pipe would wait on a hung player's descendants).
+          perl -e 'alarm shift; exec @ARGV or exit 127' 1500 python3 -I scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
+            > "$RUNNER_TEMP/findings/render.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/findings/render.txt"
+          exit "${status:-0}"
       - if: ${{ !cancelled() }}
         name: The render run's verdicts and our player's errors
         run: |
@@ -293,7 +297,8 @@ jobs:
           MAC_CRASH_KEEP: ${{ runner.temp }}/renders
         run: |
           command -v brew > /dev/null && [ -x "$(brew --prefix)/bin/bash" ] || brew install bash
-          "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac 2>&1 | tee "$RUNNER_TEMP/findings/crash-check.txt"
+          perl -e 'alarm shift; exec @ARGV or exit 127' 4800 "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac > "$RUNNER_TEMP/findings/crash-check.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/findings/crash-check.txt"
           { echo '```'; grep -E '^(FAIL|fail|check-native-crash:)|: (FAIL|failed)' "$RUNNER_TEMP/findings/crash-check.txt" | cut -c1-300 | head -60; echo '```'; } >> "$FINDINGS"
           grep -q '^check-native-crash: [0-9]* ok, 0 failed$' "$RUNNER_TEMP/findings/crash-check.txt"
       - if: always()
