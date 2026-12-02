@@ -44,18 +44,20 @@ namespace OniMoono.Host
             // VideoScreen.Instance: the intros and cutscenes play over the menu.
             var video = Type.GetType("VideoScreen, Assembly-CSharp")?.GetField("Instance", BindingFlags.Public | BindingFlags.Static);
             videoScreen = video == null ? () => null : () => video.GetValue(null);
-            // A modal screen open over the menu (the new game's steps, Load Game, Options, Mods)
-            // dims and covers the news tiles: KScreenManager.Instance's screen stack.
+            // A modal screen open over the menu (the new game's steps, Load Game, Options, Mods,
+            // the game's dialogs, mods' windows) covers the news tiles: one on
+            // KScreenManager.Instance's screen stack whose KScreen.IsModal() is true, the test
+            // KScreenManager itself makes, whatever the screen's class.
             var manager = Type.GetType("KScreenManager, Assembly-CSharp-firstpass");
             var managerInstance = manager?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
             var stack = manager?.GetField("screenStack", BindingFlags.NonPublic | BindingFlags.Instance);
-            var modals = new[] { Type.GetType("KModalScreen, Assembly-CSharp"), Type.GetType("KModalButtonMenu, Assembly-CSharp") };
-            if (managerInstance != null && stack != null)
+            var isModal = Type.GetType("KScreen, Assembly-CSharp-firstpass")?.GetMethod("IsModal", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes);
+            if (managerInstance != null && stack != null && isModal != null)
                 modalOpen = () =>
                 {
                     if (stack.GetValue(managerInstance.GetValue(null)) is not System.Collections.IEnumerable screens) return false;
                     foreach (var screen in screens)
-                        if (screen is MonoBehaviour { isActiveAndEnabled: true } open && Array.Exists(modals, m => m != null && m.IsInstanceOfType(open)))
+                        if (screen is MonoBehaviour { isActiveAndEnabled: true } open && isModal.Invoke(open, null) is true)
                             return true;
                     return false;
                 };
