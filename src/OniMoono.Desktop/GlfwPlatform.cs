@@ -98,6 +98,7 @@ namespace OniMoono.Desktop
         readonly bool scripted;
 
         const int GLFW_ANY_PLATFORM = 0x00060000;
+        const int GLFW_COCOA_CHDIR_RESOURCES = 0x00051001;
         // GLFW 3.4's string hint, which the binding's GlfwWindowHint does not name.
         const GlfwWindowHint GLFW_WAYLAND_APP_ID = (GlfwWindowHint)0x00026001;
         // GLFW_POSITION_X/Y's "no position" (the system picks one).
@@ -120,6 +121,7 @@ namespace OniMoono.Desktop
             // Once a process: a platform made again (OpenGL after Vulkan could not start) keeps it.
             if (!errorCallbackSet) Glfw.ErrorCallback += (code, description) => Debug.LogWarning($"GLFW {code}: {description}");
             errorCallbackSet = true;
+            if (OperatingSystem.IsMacOS()) MacBundleLaunch();
             // Unity's Linux player is an X11 client (XWayland under Wayland compositors), where
             // window positions exist; prefer GLFW's X11 backend, else whatever GLFW finds. The
             // retry for when X11 is supported and DISPLAY set but its init fails is a guard only:
@@ -135,6 +137,32 @@ namespace OniMoono.Desktop
             // Xlib's default handler ends the process on any failed request: a RandR one fails
             // when a monitor goes before GLFW sees it go (#129).
             if (Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11) X11Errors.Install(Brutal.GlfwApi.X11.X11Extensions.GetX11Display());
+        }
+
+        /// macOS: the player runs from an app bundle (OniMoono.app, for Game Mode: ARCHITECTURE §2,
+        /// "The macOS app bundle"), and AppKit launches a bundled application as one:
+        /// - After a run that did not quit (a crash, a kill), NSApplication's launch in glfwInit
+        ///   asks whether to reopen its windows, in a modal alert, and the game waited there for
+        ///   good before its first frame (measured on the real Mac, docs/research/macos-metal.md
+        ///   §19.9). The game has no windows to restore: ApplePersistenceIgnoreState YES.
+        /// - NSApplication would take a command-line argument it does not know (a path such as
+        ///   `--game …/OxygenNotIncluded.app`) for a document to open: NSTreatUnknownArgumentsAsOpen
+        ///   NO, as SDL sets it.
+        /// Both in the registration domain, so a user's own setting still wins.
+        /// - GLFW's init would make the bundle's Contents/Resources the working folder
+        ///   (GLFW_COCOA_CHDIR_RESOURCES, on by default): the player keeps the one it was started
+        ///   in, where a relative --game or --log resolves.
+        static void MacBundleLaunch()
+        {
+            using (Metal.ObjC.Pool())
+            {
+                var defaults = Metal.ObjC.Send(Metal.ObjC.Class("NSUserDefaults"), Metal.ObjC.Sel("standardUserDefaults"));
+                var registered = Metal.ObjC.Send(Metal.ObjC.Class("NSMutableDictionary"), Metal.ObjC.Sel("dictionary"));
+                foreach (var (key, value) in new[] { ("ApplePersistenceIgnoreState", "YES"), ("NSTreatUnknownArgumentsAsOpen", "NO") })
+                    Metal.ObjC.Call(registered, Metal.ObjC.Sel("setObject:forKey:"), Metal.ObjC.NSString(value), Metal.ObjC.NSString(key));
+                Metal.ObjC.Call(defaults, Metal.ObjC.Sel("registerDefaults:"), registered);
+            }
+            Glfw.SetInitHint((GlfwInitHint)GLFW_COCOA_CHDIR_RESOURCES, 0);
         }
 
         public GlfwPlatform(WindowSettings settings)
