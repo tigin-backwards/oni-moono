@@ -3230,6 +3230,83 @@ sleep, so `pmset` does not list it. So a colony left running untouched lets the 
 ours and not in the original. That is better for energy, but it is a difference; matching it
 would be one `IOPMAssertionCreateWithName` while the game runs.
 
+## 24. Non-ASCII colony names on macOS (2026-12-02)
+
+**Question.** macOS file systems can hold a name in decomposed Unicode (NFD), while Linux and
+Windows keep the string as written, which typed text makes composed (NFC). Steam Cloud or a
+manual copy can bring a save to the Mac under either form. Do Klei's Mac player and ours list,
+show, load and save again such colonies alike, and does either make a second folder in the other
+form?
+
+**How.** `.github/workflows/macos-names.yml` (by hand) drives both players on Metal through
+`scripts/mac-original.py`'s names stages, on the original's bundle with the stripped data, as §17:
+
+- **New colonies.** One per name, typed into the Duplicant selection's name field (E2eDriver's
+  `input.text`, then Enter): `Café Niño Glück`, `Thành phố Ước Mơ`, `한국 기지`, `家园`, `ニュー拠点`.
+  Each was embarked from exact-worldgen's coordinate, saved by the game's initial save and
+  autosaved, all in one profile. A last launch then read SaveLoader's list and the Load screen,
+  and loaded each colony from that list as the Load button does. Each was saved again under its
+  own path, then autosaved.
+- **Saves made on Linux.** `tests/e2e/macos/xplat-name-vi.yaml` and `xplat-name-ko.yaml` rename
+  early-base to the Vietnamese and the Korean name (`SaveGame.SetBaseName`, as the name field
+  does) and save it, in both Linux players: the fixtures `xplat-name-{vi,ko}-{original,ours}`. On
+  the Mac each pair was copied in as Steam Cloud lays it out
+  (`cloud_save_files/USER/NAME/NAME.sav`), with the folder and file named in NFC and, in another
+  profile, in NFD. Each player then listed, loaded and saved them again. It also saved them under
+  the name typed in NFC, as the Save screen does when the player types the colony's name over an
+  NFD file. Last came an autosave.
+
+After each step the stage recorded every name under the save folders as bytes, with its form.
+Ours ran with the users' default tweaks, so with `background-save`, which writes beside the save
+and renames over it.
+
+Runs: [46914428626](https://github.com/tigin-backwards/oni-moono/actions/runs/46914428626) (the
+Linux saves; the typing failed there in both players, see below) and
+[46936632764](https://github.com/tigin-backwards/oni-moono/actions/runs/46936632764) (the new
+colonies).
+
+**Ours matches the original in every step.** Same names on disk, same bytes, same forms, same
+lists, same texts on the Load screen. Neither player made a duplicate folder or file.
+
+| | Both players |
+|---|---|
+| a name typed on the Duplicant selection | kept as typed (NFC): `SaveGame.BaseName`, the active save path, the folder, `NAME.sav`, `NAME.png`, `auto_save/NAME Cycle 1.sav`, `RetiredColonies/NAME/NAME.json` |
+| `家园`, `ニュー拠点` | no decomposition, so the same bytes in either form |
+| SaveLoader's list of an NFD copy | the paths as stored (NFD); neither runtime composes them |
+| `Directory.Exists`, `File.Exists` with the other form | true: APFS looks names up without regard to form |
+| loading an NFD save | loads; facts (clock to the bit, Duplicants, buildings, name) as in the NFC copy |
+| saving again under the active (NFD) path | the file keeps its NFD name |
+| saving under the name typed in NFC over the NFD file | the file keeps its NFD name (ours' rename onto it as well); the active save path becomes the NFC string |
+| the autosave after that | `auto_save/NAME Cycle 1.sav` in NFC inside the NFD colony folder |
+| `RetiredColonies/NAME` | NFC in every case: it is made from the save's colony name, not from the folder |
+
+The Load screen shows the colony's title from the save's header, so in NFC whatever the folder.
+The file name lines (`File: 'NAME.sav'` and the save list) show the name as stored. An NFD Korean
+name is then eight conjoining jamo (U+1100–U+11AB), which the game's fonts lack: both players
+draw them as missing glyphs. TextMeshPro's warnings name `NotoSansCJKsc-Regular` and `GRAYSTROKE
+REGULAR SDF` in the original's log and only the former in ours. That is a difference in the
+log, not in the characters; it was left as is. An NFD Vietnamese or Latin name draws, as the
+base letters and combining marks are in the fonts.
+
+**Runtime differences, none reached by the game here.**
+
+- `Directory.GetDirectories` called through reflection gives readdir's order in ours and Mono's
+  byte order in the original. The game's and mods' own calls are rewritten to Mono's order
+  (ARCHITECTURE D30, `MonoDirectoryListing`), and SaveLoader's lists came out alike.
+- Culture-sensitive `String.Compare` of the NFC and the NFD form gives 0 in ours (ICU treats them
+  as canonically equivalent) and 1 in the original (Mono's managed collator does not).
+  `String.Equals` is false in both. None of the save code paths above depends on it: SaveLoader
+  and the Load screen group saves by the colony's GUID and compare paths only as the file system
+  does. A mod that compares an NFD path with an NFC name through a culture-sensitive comparison
+  would see them equal in ours only.
+
+**Fixed on the way, in the CI script.** The first run's click on the name field left no field
+selected in either player (synthetic input on the drawn Mac player), so `input.text` refused.
+The stage now selects and activates the field through the event system when the click misses.
+The probes compare the folder list as a set and record `String.Compare` without comparing it.
+
+No change to the player was needed.
+
 ## Appendix: commands
 
 ```
