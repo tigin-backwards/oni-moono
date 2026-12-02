@@ -295,6 +295,15 @@ The Mac player's `OniMoono` is our own executable (ARCHITECTURE §2, "The macOS 
   would on most players' Macs. So
   the game writes its own Mach-O core, with lldb's "all image infos" note: native frames, no
   runtime data, about 6 MB. The same two ways make the hang dumps.
+- **No password prompt (M13).** On the rented Mac (macOS 27.2.1, DevToolsSecurity off, the user
+  in `_developer`) a hang dump's createdump raised "Developer Tools Access is trying to take
+  control of another process" (SecurityAgent) with a password field, in the middle of the perf
+  run. The watcher now asks first: `AuthorizationCopyRights` for `system.privilege.taskport` and
+  `.debug`, the rights taskgated checks for `task_for_pid`, with no interaction allowed, which
+  shows nothing. createdump runs only when they are granted (DevToolsSecurity on with the user in
+  `_developer`, or a password typed in the rights' 10 hours); otherwise the game's own core is
+  written at once, for crashes and hangs alike. `check-native-crash-mac.sh` checks that a refusal
+  starts no createdump.
 - **Hangs.** A run loop observer on the main run loop; 5 s without a pass, as Windows' rule.
 - **The crash window** is Linux's SDL one, with the system's fonts in place of fontconfig's.
 
@@ -2277,6 +2286,34 @@ part's log.
 - Game files stay on the Mac and in the private refs repository. `fetch` leaves saves, dumps and
   run homes on the Mac. Captures and logs come back to `out/` here, which git ignores, as CI's
   artifacts do.
+
+### 19.6 First hour of the session (M13, 2026-12-02)
+
+- **A password prompt from a hang dump.** The hang below got a dump whose createdump raised
+  macOS's "Developer Tools Access" password dialog (authd: "Validating session owner m1 for
+  system.privilege.taskport", then SecurityAgent), with DevToolsSecurity off and the user in
+  `_developer`. Fixed: the watcher asks for those rights with no interaction first and runs
+  createdump only when they are granted (§4.5). The same check from a small program over SSH
+  answers -60007 (`errAuthorizationInteractionNotAllowed`) and shows nothing.
+- **The hang: Gatekeeper's scan of Klei's bundle, not the load.** It came on ours' first launch
+  (the warm-up of the start-up timings), after frame 0, at `LaunchInitializer`'s first plugin
+  load: dlopen of `fmodstudio` from the bundle's PlugIns. syspolicyd scanned the whole
+  `OxygenNotIncluded.app` (`GK performScan` 09:24:45.504 to `evaluateScanResult` 09:24:56.320,
+  10.8 s), the bundle being changed since Klei signed it (`mac-original.py prepare`), and dlopen
+  waited for it. The FMOD start-up that follows took its usual 2.8 s (13.7 s from the DLC lines
+  to `Loading Expansion1 assets`, against 2.8 s on the next launches). Klei's player meets the
+  scan when its executable starts, before any window. Ours now loads Steam's, FMOD's and the
+  simulation's plugins on a worker as it starts (`GamePlugins.Preload`), and a DllImport that
+  needs one before it is done waits for it while pumping the window's events.
+- **Ours at 60.08 fps on 2minnow is not a vsync cap.** Its frames (frametimes.csv) spread from
+  about 12 to 24 ms with no step at 16.7 ms, three windows average over 60 fps (63.74 the most),
+  and PerfProbe logs vSyncCount 0, which sets `displaySyncEnabled` NO on the layer. The log now
+  says so (`metal: display sync off`). Klei's player ran the same colony at about 21 fps.
+- **Klei's player measured behind MOD DIFFERENCES.** PerfProbe closed the load's dialogs only when
+  the game was paused or at another speed; the dialog changes neither (paused False, game time
+  at three times real time in every window), so it stayed over the colony. PerfProbe now closes
+  the load's dialogs 60 and 300 frames into the colony at any speed (inside the 1,800 frames the
+  windows leave out) and logs what it closed. Klei's numbers from this run need a rerun.
 
 ## Appendix: commands
 
