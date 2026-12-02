@@ -2313,9 +2313,12 @@ part's log.
   scan when its executable starts, before any window. Ours now loads Steam's, FMOD's and the
   simulation's plugins on a worker as it starts (`GamePlugins.Preload`), and a DllImport that
   needs one before it is done waits for it while pumping the window's events.
-- **Ours at 60.08 fps on 2minnow is not a vsync cap.** Its frames (frametimes.csv) spread from
-  about 12 to 24 ms with no step at 16.7 ms, three windows average over 60 fps (63.74 the most),
-  and PerfProbe logs vSyncCount 0, which sets `displaySyncEnabled` NO on the layer. The log now
+- **Ours at 60.08 fps on 2minnow is not a cap.** The display runs at 120 Hz (an AOC, 1920x1080),
+  so no vsync gives 60. The colony's frames (frametimes.csv) spread from 12 to 29 ms with no step
+  at 8.3 or 16.7 ms and a positive lag-1 correlation (0.11), where a pacer that keeps 60 on
+  average would give a negative one; the same launch's first window, right after the load and
+  before PerfProbe unpaused the game, drew about 50 frames in a row at 9.4 to 11 ms (about
+  100 fps). PerfProbe logs vSyncCount 0, which sets `displaySyncEnabled` NO on the layer. The log now
   says so (`metal: display sync off`). Klei's player ran the same colony at about 21 fps.
 - **Klei's player measured behind MOD DIFFERENCES.** PerfProbe closed the load's dialogs only when
   the game was paused or at another speed; the dialog changes neither (paused False, game time
