@@ -684,7 +684,7 @@ def focus(run):
 def keyboard(run):
     """Who has the keyboard: Accessibility's focused application, which a system dialog left on
     screen (a crash alert, an authorization prompt) holds while the menu bar shows the game as
-    frontmost (docs/research/macos-metal.md §19.7)."""
+    frontmost (docs/research/macos-metal.md §19.8)."""
     f = run.keys.call('focus', run.pid, check=False)
     if not f.get('ok'):
         return f'keyboard unknown ({f.get("error")})'

@@ -2493,6 +2493,57 @@ list (the same 48 and 16 entries) and the pointer at both points. The HUD shows 
   with the hidden title bar above the screen) and a borderless window at layer 25 in ours. The
   HUD shows Game Mode on for the original's and off for ours (§16.10).
 
+### 19.8 Occlusion and focus on the real Mac (M13 item 5)
+
+**The first run failed two checks, and neither was the player.** `occlusion` (results
+`2026-12-02/occlusion`) found ours frontmost (lsappinfo Foreground, the menu bar showing
+OniMoono) with `KInputManager.isFocused` False, the intro video left open in the run with the
+skipping off, and Cmd+Q not quitting (no exit in 120 s). The covered and uncovered drawables and
+the App Nap activity passed. The diagnosis captures showed why: two "OniMoono quit unexpectedly"
+alerts (UserNotificationCenter) from the `dumps` part's deliberate crashes at 10:14 to 10:16,
+and the "Developer Tools Access" password prompt (SecurityAgent) from createdump's hang (§19.6),
+still on screen at 12:53, centered on the display.
+
+A probe with MacInput's new `focus` command (Accessibility's focused application, besides the
+frontmost one) settled it, ours and Klei's player launched the same way, dialogs still up:
+
+| Step | Ours | Klei's |
+|---|---|---|
+| Launched from the job | keyboard at ours, isFocused True | keyboard at Finder (not activated), isFocused True |
+| `activate` | keyboard at ours | keyboard at Klei's |
+| Click on the title bar's middle | **keyboard at UserNotificationCenter**, isFocused False | keyboard at Klei's |
+| Covered, then uncovered | unchanged | unchanged |
+| Cmd+Q | quits in 0.4 s (exit 0) after `activate` alone; nothing with the alert holding the keyboard | quits in 0.3 s (exit 0) |
+
+The focus step clicks the middle of the window's title bar. Ours' 960x540 window is centered on
+the display (title bar at y 238 to 270 points), so that point, 960,254, was on the alert (830 to
+1090 by 183 to 535), and the click gave the alert the keyboard. Klei's player puts the same window
+at y 50, above the alerts. The menu bar keeps showing the app made frontmost while the alert has
+the keyboard, which is why `front` agreed with the player. Cmd+Q then went to the alert. Neither
+player shows a confirmation on Cmd+Q: both quit at once (U60 has no `Application.wantsToQuit`
+handler), and so does ours. Nothing changed in the player.
+
+**Fixes (runner).** `on-mac.sh quiet`, which every job runs first, turns the crash alerts off for
+the lease (`com.apple.CrashReporter DialogType none`, undone by `wipe`) and closes
+UserNotificationCenter's and SecurityAgent's windows left on screen. SecurityAgent ignores
+SIGTERM while its prompt is up, so it gets SIGKILL, which cancels the request. `macos-input.py`'s
+focus check now also requires the keyboard (the Accessibility focused application) at the
+player, and it and the Cmd+Q check print who has the keyboard when they fail. The macOS input
+workflow builds the helper from the tree, so the runners check the keyboard too.
+
+**After** (`2026-12-02b/occlusion`, the same build plus these scripts): the occlusion stage passes
+10 of 10 checks, the run with the skipping off 4 of 4. The focus check finds the keyboard at
+ours with isFocused True, a click closes the video, and Cmd+Q quits with exit code 0 both times.
+Visible 120.0 fps, covered 60.3 fps with 0 drawables asked for (609 skipped), uncovered 120.0 fps.
+With the skipping off, covered stays at 120.0 fps. App Nap: ours 119.6 fps visible, 60.3 to 60.9
+covered (vsync's 60 Hz pace) and 120.0 uncovered. Klei's player runs 112.3 to 115.3 fps covered.
+
+**Open.** In both reruns that covered the window, the longest `nextDrawable` went from 13 to
+18 ms visible to 1,028 ms at the moment the helper covered the window, before `occlusionState`
+lost its visible flag (in the first run it stayed at 17 ms). The skipping then holds, but the
+frame that covers the window waits out the layer's one-second timeout. Window placement differs
+too: ours centers a 960x540 window on the display, and Klei's player puts it near the top (y 50).
+
 ## 21. arm64 fast paths (2026-12-02)
 
 **Question.** Which of our hand-vectorized paths are x86-only, so scalar on Apple Silicon, and

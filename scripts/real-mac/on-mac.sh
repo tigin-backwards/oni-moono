@@ -167,7 +167,7 @@ print(int(s["x"] + s["w"] - 1), int(s["y"] + s["h"] - 1))' 2> /dev/null) || corn
     # A system dialog left on screen holds the key window over any app made frontmost: the
     # "quit unexpectedly" alerts of the dumps part's deliberate crashes (UserNotificationCenter)
     # and createdump's "Developer Tools Access" prompt (SecurityAgent) took the keyboard from the
-    # occlusion checks (macos-metal.md §19.7). Crash alerts are off for the lease; any left are
+    # occlusion checks (macos-metal.md §19.8). Crash alerts are off for the lease; any left are
     # closed (launchd starts the process again when it is needed).
     defaults write com.apple.CrashReporter DialogType none
     local proc pid shown
