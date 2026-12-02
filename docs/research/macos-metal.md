@@ -2369,7 +2369,7 @@ Scaleway's console afterward.
 | `perf` | The frame rate, p50 and p99 frame and 1% low of ours against Klei's Mac player at 1920x1080 and speed 3 (PerfProbe, 12 windows of 600 frames, first 3 left out, vsync off, no autosaves); start-up to the main menu (second and later launches, the median of three); the load. Both U60 764961, the default tweaks | PERFORMANCE.md (a Mac section; release notes give no fps tables), PLAN.md M12 |
 | `real-art` | M12 item 2 at full textures (quality 0, no mipmap limit): menu, early-base and the cycle-2,000 colony against the original at the e2e shot level; item 6: zh, ko, ru, ja menus and colony, and each player's missing glyphs | §11 (e), PLAN.md M12 items 2 and 6 |
 | `profile` | §15's split on a real GPU at 1080p with textures: the Metal thread, GPU time, pass traffic (§15's load and store counts, now at real bandwidth), a Metal System Trace when Xcode is there (else "skipped", with its cost: about 10 GB, an hour to install) | §15, §16.13's ranking |
-| `qos` | With a build that has `ONI_THREAD_QOS` (on 2026-12-02 only the local `mac-qos` branch, whose note is §18): its classes against all-default, per-cluster activity and the game's CPU time from powermetrics, `ps -M`; without one, the default recorded | §18 |
+| `qos` | With a build that has `ONI_THREAD_QOS` (since 32d20be65, and `sched_mac.c` for .NET's threads): its classes against all-default, per-cluster activity and the game's CPU time from powermetrics, `ps -M`; without one, the default recorded | §22 |
 | `occlusion` | §16.4's covered window on a real window server: no `nextDrawable` stall, drawables again when uncovered, and App Nap in both players (frames a second over 2 minutes covered, `pmset -g assertions`) | §16.4 |
 | `retina` | Window sizing at a backing scale of 2: Screen.width/height, currentResolution, dpi and mode, the window's points and the capture's pixels, ours against the original, windowed and fullscreen. Decides §16.13 #10 | §13, §16.5 |
 | `memory` | 20 minutes of the cycle-2,000 colony: the footprint of ours against the original's on a real Mac | §17.2 |
@@ -2955,6 +2955,118 @@ transform hierarchy's products and mods that multiply matrices.
 
 **Commits.** 586a1b537 (the pair product, the MonoConvert compare, the tests and the benchmark
 input), 4786f9fbd (points and vectors back to scalar on arm64).
+
+## 22. Thread scheduling classes on macOS (2026-12-02)
+
+**Question.** Every thread of ours ran without a QoS class: .NET's runtime gives each thread it
+starts a legacy priority (below), and the main thread had the default. On Apple Silicon the quality-of-service (QoS) class decides which
+threads get the performance cores first and which go to the efficiency cores. What should each
+of our threads get, and what does Klei's player do?
+
+**What we do now.** Each thread sets its own class when it starts
+(`pthread_set_qos_class_self_np`, `OniMoono.Engine.ThreadQos`, 32d20be65), on macOS only, and
+the native host keeps the runtime from opting them out first (`sched_mac.c`).
+`ONI_THREAD_QOS=0` turns both off for an A/B run. The log names each kind of thread once:
+`[engine] thread QoS: Metal user-interactive`, and says whether the host's hook is in place.
+
+| Thread | How it is made | Role | Class (base priority) |
+|---|---|---|---|
+| main (player loop) | the process's main thread | Frame | user-interactive (47) |
+| Metal (device thread, `GlWorker`) | `Thread` | Frame | user-interactive (47) |
+| KFastWorker0..n (`fast-jobs`) | `Thread`, AboveNormal | FrameHelper | user-initiated (37) |
+| Draw recording 1..3 (`ForkJoin`) | `Thread` | FrameHelper | user-initiated (37) |
+| the game's path-probe thread (`path-probe-repair`'s prefix, first probe) | the game's `Thread` | FrameHelper | user-initiated (37) |
+| pool threads running frame work (`WorkerLoop` helpers, texel copies) | .NET thread pool | FrameHelper, set once a thread (a TLS check an item) | user-initiated (37) |
+| Host patches (start-up), fast-load-screen reads, Video decode | `Thread` | Loading | user-initiated (37) |
+| Texel reader (background uploads) | `Thread`, BelowNormal | Background | utility (20) |
+| Bundle prefetch | `Thread`, BelowNormal | Background | utility (20) |
+| background save writer, colony summary | pool continuations | Background, for the write only, then back | utility (20) |
+| crash watcher's hang and dump threads, the game's Crash record thread | native `pthread_create` | Background | utility (20) |
+| the watcher's main thread (waits, then shows the crash window), its stderr pass-through | native | unchanged | default |
+| the game's KWorker threads (idle under `fast-jobs`), worldgen, the runtime's own (GC, finalizer, tiering) | the game's or the runtime's | unchanged | default |
+
+- **Background QoS is not used.** It throttles disk I/O hard, and the save writer and the
+  watcher's dumps write hundreds of MB. Utility still prefers the efficiency cores.
+- **Pool threads.** A per-item system call was not needed: a pool thread is raised the first
+  time it runs frame work and stays raised, so later work on it (a save's continuation) runs
+  at user-initiated unless it lowers itself, as the save writer does for its write.
+- **Not covered: priority inversion.** A quit or load waits for a save being written at utility
+  (`BackgroundSave.WaitAll`); macOS does not raise a thread a `Monitor` or `Task` wait is
+  blocked on. `pthread_override_qos_class_start_np` could raise the writer while someone waits.
+
+**Klei's player.** `UnityPlayer.dylib` (arm64 slice of build 764961, read with capstone) calls
+no QoS function. Its thread class creates each thread with `SCHED_RR` (2) and a fixed
+priority from a table by Unity's thread priority: 15, 20, 38, 38, 39, 47 (low to real-time
+audio); a thread whose priority changes later gets `pthread_setschedparam` with the same
+table, clamped to `sched_get_priority_min`..`max`. Its `thread_policy_set` calls are
+`THREAD_AFFINITY_POLICY` (flavor 4) tags from an affinity mask, which Apple Silicon ignores. A
+second creator, Unity's built-in FMOD, uses `SCHED_FIFO` at 90, 94 or 99 for its mixer
+threads. Klei's Mono (`libmonobdwgc-2.0.dylib`) maps a managed `Thread.Priority` linearly over
+`sched_get_priority_min`..`max` of the thread's policy (15..47 for `SCHED_OTHER`), so the game's
+AboveNormal JobManager workers ran at 39 there. On macOS a thread given a priority this way
+leaves the QoS system (its QoS reads unspecified); the scheduler places it by priority alone.
+Our classes keep the same order (frame threads above their helpers above background work), so
+nothing of Unity's needed copying; its fixed `SCHED_RR` priorities were not, as they opt the
+threads out of QoS.
+
+**The runtime's priorities.** .NET's runtime (its PAL's `SetThreadPriority`, the one call of
+`pthread_setschedparam` in libcoreclr 10.0) sets every thread it starts to its
+`Thread.Priority` scaled over `SCHED_OTHER`'s range: 31 for Normal, 32 for AboveNormal, 29 for
+BelowNormal. On macOS that opts the thread out of QoS for good. A test program on the real Mac
+(M2, macOS 27.2.1): after `pthread_setschedparam(SCHED_OTHER, 31)` the thread's QoS reads
+unspecified, `pthread_set_qos_class_self_np` returns EPERM, and neither the Mach
+`THREAD_QOS_POLICY` (KERN_INVALID_ARGUMENT) nor `THREAD_STANDARD_POLICY` first brings it back.
+So with 32d20be65 alone every class but the main thread's was refused, which the runner's VM did
+not show. The native host now points libcoreclr's import of `pthread_setschedparam` (its
+`__got` entry, found through the indirect symbol table) at a function that ignores
+`SCHED_OTHER` requests and passes other policies on, set from dyld's add-image callback when
+libcoreclr loads, before the runtime starts a thread. `Thread.Priority` then changes nothing on
+macOS, and each thread's class decides instead: the game's AboveNormal KWorkers (idle under
+`fast-jobs`) run at the default class rather than at 32 outside QoS, and a game or mod
+setting `Thread.Priority` on a running thread changes nothing either (the same call). The
+redirect covers only libcoreclr's import: a `SCHED_RR` or `SCHED_FIFO` request through it
+still applies, and libraries that set their own threads' policies (FMOD's and Core Audio's
+real-time threads, 63R and 97R below) call `pthread_setschedparam` through their own imports,
+which are left alone.
+
+**On the real Mac** (M2, 4 P and 4 E cores, macOS 27.2.1; `real-mac.sh qos` with the hook: 12
+minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside; one pair):
+
+| | classes (default) | `ONI_THREAD_QOS=0` |
+|---|---|---|
+| game CPU time, ms a second | 3,482 | 3,580 |
+| at user-initiated | 3,068 | 105 |
+| at default | 230 | 1,176 |
+| outside QoS ("disabled") | 182 | 2,299 |
+| at utility | 2 | 0 |
+| at user-interactive | 0 | 0 |
+| threads by priority (`ps -M`) | 27 at 37, 3 at 20, 38 at 31 | 14 at 32, 6 at 37, 2 at 29, 44 at 31 |
+| frames in 720 s | 57,183 | 54,448 (−4.8%) |
+| frame (sum of the main thread's phases), ms | 12.34 | 13.05 |
+| main: update + late, ms | 9.38 | 9.96 |
+| main: render, ms | 2.68 | 2.80 |
+| Metal thread busy, ms | 4.66 | 5.29 |
+| P-cluster, E-cluster active | 100%, 65% | 100%, 66% |
+
+- **User-interactive shows as user-initiated.** The main and Metal threads set user-interactive
+  and the log says so, but powermetrics counts no time there and `ps -M` shows none at 47,
+  most likely because macOS caps a process that is not a foreground app's at user-initiated.
+  Ours is an unbundled executable started by the test's driver (§16.10's bundle would also be
+  needed for Game Mode).
+- **What stays outside QoS** (182 ms a second): threads that set a real-time or fixed policy
+  themselves, FMOD's and Core Audio's among them (`ps -M` shows 8 at 63R and 97R in both runs).
+- **The P cores were full in both runs**, so the classes decide who waits; the frame rate gain
+  (4.8%, one pair; the earlier pair with the classes refused showed 3.5%, both within a
+  measurement's spread) needs more pairs before it is a number for release notes.
+- **The runner** (runs 46808993649 and 46892496047, before and after 32d20be65): the VM's 3
+  virtual CPUs are alike and its game code varies by tens of percent between jobs (§15), so the
+  pair says nothing either way; `ps -M` there reads its own priorities (44 threads at 20).
+
+**Still to measure on a real Mac.**
+- More pairs, and one with a build or a browser busy beside the game.
+- Whether the draw-recording and `fast-jobs` helpers, which the main thread waits for every
+  frame, do better at user-interactive once the process is a foreground app (a bundle).
+- The save writer at utility: the save-then-quit time of a large colony.
 
 ## Appendix: commands
 
