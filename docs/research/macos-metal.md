@@ -1597,7 +1597,7 @@ with the main thread and is no longer waited for.
 - GPU capture: `MTL_CAPTURE_ENABLED=1` and `MTLCaptureManager` with a `.gputrace` destination
   write a replayable trace of chosen command buffers [S18]. Replaying needs Xcode on a Mac.
 
-None of these is used by our workflows today.
+None of these was used by our workflows at the survey; §16.14 says what runs now.
 
 **Proposed CI additions** (`.github/workflows/macos.yml`, the `metal-device` job; each a step or
 an environment line):
@@ -1687,15 +1687,15 @@ the other agent's work.
 
 | # | Recommendation | Why | Value | Effort |
 |---|---|---|---|---|
-| 1 | Skip `nextDrawable` while the window is occluded (after it was visible once), pace those frames as DXGI's occluded ones; hold an App Nap activity | A covered window waits up to 1 s a frame in `nextDrawable` [S2][S40]: the colony would run at about a fifth of its speed. A runner step can test it | High | Low |
-| 2 | Layer: `opaque = YES`, `colorspace` sRGB, contents scale on scale changes | Colors unmatched on every P3 Mac display [S1]; a translucent layer cannot go direct-to-display [S6]. Unity sets the first two | High | Low |
-| 3 | API validation on the runner: `MTL_DEBUG_LAYER=1` on the shader check and device scenes; load and store validation on the render smoke | Catches invalid use on every push; makes wrong load and store actions visible in the comparison the load and store work relies on [S16] | High | Low |
+| 1 | **Done (§16.14).** Skip `nextDrawable` while the window is occluded (after it was visible once), pace those frames as DXGI's occluded ones; hold an App Nap activity | A covered window waits up to 1 s a frame in `nextDrawable` [S2][S40]: the colony would run at about a fifth of its speed. A runner step can test it | High | Low |
+| 2 | **Done (§16.14).** Layer: `opaque = YES`, `colorspace` sRGB, contents scale on scale changes | Colors unmatched on every P3 Mac display [S1]; a translucent layer cannot go direct-to-display [S6]. Unity sets the first two | High | Low |
+| 3 | **Done (§16.14); store validation left out, the runner ignores it.** API validation on the runner: `MTL_DEBUG_LAYER=1` on the shader check and device scenes; load and store validation on the render smoke | Catches invalid use on every push; makes wrong load and store actions visible in the comparison the load and store work relies on [S16] | High | Low |
 | 4 | Load and store actions, memoryless depth and MSAA (`MultisampleResolve` with memoryless samples) | Bandwidth on TBDR [S30][S31]. Gate memoryless on an Apple-family GPU | High | Medium — **(in progress)** |
-| 5 | Game Mode: an app bundle or embedded Info.plist with `LSApplicationCategoryType` games and `LSSupportsGameMode`; full screen as a macOS full-screen Space | No bundle today, so no Game Mode; GLFW's monitor window is not full-screen mode, which direct-to-display and Game Mode expect [S6][S19] | Medium | Medium |
+| 5 | **Embedded plist tried (§16.14): Launch Services ignores it; a bundle needed.** Game Mode: an app bundle or embedded Info.plist with `LSApplicationCategoryType` games and `LSSupportsGameMode`; full screen as a macOS full-screen Space | No bundle today, so no Game Mode; GLFW's monitor window is not full-screen mode, which direct-to-display and Game Mode expect [S6][S19] | Medium | Medium |
 | 6 | Measure the second launch's MSL compile time on the runner; a binary archive if the system cache does not cover it | First-launch and every-launch stalls; unmeasured (§15) [S34][S15] | Medium | Low to measure — **(in progress: caching)** |
 | 7 | Untracked hazard tracking for staging chunks, mesh buffers and the constants buffer | CPU cost per bound resource; our serials already order their reuse [S13][S32] | Low to medium | Low — **(coordinate with draw encoding)** |
-| 8 | Nearest samplers for 32-bit float formats where `supports32BitFloatFiltering` is false | Invalid use otherwise; validation (#3) tells whether the game hits it [S28b] | Low to medium | Low |
-| 9 | `setBytes` guard: constant blocks over 4 KB through a staging chunk | Correct for mod shaders; the game's largest block is 1,088 bytes [S7] | Low | Low |
+| 8 | **Done (§16.14).** Nearest samplers for 32-bit float formats where `supports32BitFloatFiltering` is false | Invalid use otherwise; validation (#3) tells whether the game hits it [S28b] | Low to medium | Low |
+| 9 | **Done by the draw encoding work (§16.14).** `setBytes` guard: constant blocks over 4 KB through a staging chunk | Correct for mod shaders; the game's largest block is 1,088 bytes [S7] | Low | Low |
 | 10 | Retina: decide window sizing in points or pixels against Klei's player on a HiDPI display | Up to 4x the pixels, and `Screen.width` as the original reports it (§13) | Medium | Medium (needs HiDPI) |
 | 11 | Present by setting the drawable to the rendering size and letting the display scale it; skip the copy pass when sizes match | One full-screen pass a frame, larger on 5K and XDR displays [S6] | Low | Medium |
 | 12 | Frame pacing: a 60 Hz cap via `presentDrawable:afterMinimumDuration:` on ProMotion; lower caps in Low Power Mode | Battery on laptops [S23][S24] | Low | Low |
@@ -1704,21 +1704,120 @@ the other agent's work.
 | 15 | Argument buffers | Draw encoding if it ever matters again (§15) [S36] | Low now | High — **(in progress area)** |
 | — | Not recommended: MetalFX, EDR or P3 output, ICBs, parallel render encoders, programmable blending or tile shaders, half precision | §16.1, §16.3, §16.6, §16.7, §16.9 | — | — |
 
-**Possible bugs in our code, for the owners to confirm:**
+**Possible bugs in our code, for the owners to confirm** (each settled in §16.14):
 - No occlusion handling in present (`MetalPresent.cs:203–208`): a covered window likely stalls
-  each frame for up to a second on a real Mac. Not seen on the runner, never tested.
+  each frame for up to a second on a real Mac. Not seen on the runner, never tested. *Fixed.*
 - The `CAMetalLayer` keeps a nil color space and is not opaque (`MetalPresent.cs:113–122`):
-  colors differ from Klei's player on P3 displays.
+  colors differ from Klei's player on P3 displays. *Fixed.*
 - Constant blocks go through `setVertexBytes`/`setFragmentBytes` with no 4 KB check
-  (`MetalExecute.cs:731–733`); safe for the game, not for any shader a mod brings.
+  (`MetalExecute.cs:731–733`); safe for the game, not for any shader a mod brings. *Gone: blocks
+  are bound from staging by offset now.*
 - Linear samplers on 32-bit float textures are not checked against
-  `supports32BitFloatFiltering` (`MetalResources.cs:459–474`).
+  `supports32BitFloatFiltering` (`MetalResources.cs:459–474`). *Fixed.*
 - Points draw at an undefined size (`MetalExecute.cs:639`); no game program writes
-  `point_size`.
+  `point_size`. *Not reached: the game draws no points.*
 - The layer's contents scale is not updated when the window changes screens
-  (`MetalPresent.cs:117`).
+  (`MetalPresent.cs:117`). *Fixed.*
 
-### 16.14 Sources
+### 16.14 The presentation fixes on the runner (2026-12-01 and 02)
+
+What §16.13's presentation and correctness items became, and what the runner showed. Commits:
+988512a9e (the Info.plist), 85d13bfcd and 73bf551db (occlusion, the layer), 367e452e0 (float
+filtering), 478e8a8df and e69fac9f6 (validation in CI), 16859b259 (the occlusion stage aimed at
+the game's process).
+
+**Covered windows** (`MetalWindow.cs`, `MetalOcclusion`):
+- The main thread reads the window's `occlusionState` at each present (AppKit's thread) and hands
+  it to the device thread with the frame. Once the window has been visible, a frame whose state
+  lacks `NSWindowOcclusionStateVisible` asks for no drawable: it is drawn and committed, and
+  nothing is shown. With vsync it sleeps to a 60 Hz period after the last such frame; without,
+  not at all. FramePacing gets an unpaced present, as DXGI's occluded presents give it.
+- An `NSProcessInfo` activity (`NSActivityUserInitiatedAllowingIdleSystemSleep`) is held from the
+  layer's creation to shutdown, against App Nap.
+- Frame stats name the covered frames and their sleep apart (`covered … (N frames)` in the
+  waits). `ONI_METAL_NO_OCCLUSION=1` turns the skipping off, to measure the old way.
+- **Runner check**: `scripts/macos-input.py occlusion` in `macos-input.yml`. The main menu at
+  960x540; `tools/MacInput cover` puts an opaque borderless window of its own over every screen
+  (above normal windows, without the focus); `uncover` takes it away. E2eDriver reads the
+  device's counters. Run
+  [46818797840](https://github.com/tigin-backwards/oni-moono/actions/runs/46818797840):
+
+  | | visible | covered | uncovered |
+  |---|---|---|---|
+  | frames a second | 60.0 | 37.7 | 59.2 |
+  | `nextDrawable` calls | 369 | 0 | 363 |
+  | frames without a drawable | 0 | 384 | 0 |
+
+  The log says "the window is covered or minimized" and "visible again". The capture after
+  uncovering is drawn. The first run (46794993811, GLFW's sleep to the clock's next tick) gave
+  34 fps covered against 59 visible, so the pacing's form was not the cause. What holds covered
+  frames under 60 was not found; a sleep longer than asked (timer coalescing for a covered
+  window's process) is the likely suspect, unmeasured. Game time follows the wall clock, so the
+  colony's speed does not change.
+- **The stall itself does not happen on the runner.** With the skipping off, the covered window
+  ran 108 fps, its drawables handed out at once: the virtual display does not hold them back as
+  a real display does for a covered window (§16.4's reports, [S40]–[S42]). The fix is checked to
+  skip `nextDrawable` and keep frames going; that it removes a stall needs a real Mac.
+
+**The layer**: opaque, color space sRGB (`kCGColorSpaceSRGB` from CoreGraphics), contents scale
+set again when GLFW's content scale changes (read on the main thread at each present). The device
+scenes still match OpenGL's (14 of 14 at 0 differing pixels) and the render smoke's captures are
+within tolerance (menu 0.41%, colony 0.01%, late 0%). The runner's virtual display cannot show
+the color space's effect (§16.3).
+
+**Correctness guards:**
+- 32-bit float filtering: `supports32BitFloatFiltering` is read at start-up (in the start-up
+  line). Without it a sampler on R32Float, RG32Float or RGBA32Float gets the nearest filter, the
+  default sampler of such a texture too (`MetalFormats.Filter`). Unity samples RGBAFloat
+  textures nearest where the GPU cannot filter them (Unity issue 755344, closed "By Design").
+  The runner's paravirtual device filters them, and validation found no invalid sampler.
+- Constant blocks over 4 KB: the draw encoding work (e0ca26a6f, "draws bind constants by offset
+  into the frame's staging") binds every block from staging with `setVertexBuffer`/
+  `setFragmentBuffer`, so no block goes through `setVertexBytes` any more. A guard of ours
+  routing larger blocks to a buffer was dropped in the rebase as no longer needed.
+- Points: the game draws none. Its one points mesh is `Klei.MeshCreator.MakePlane`, which nothing
+  calls (U60-764961); no `DrawProcedural` anywhere. No point size is set.
+
+**Validation in CI** (`macos.yml`, the `metal-device` job):
+- `MTL_DEBUG_LAYER=1` with `MTL_DEBUG_LAYER_ERROR_MODE=nslog` (errors logged, so one run lists
+  them all) on the shader check, the device scenes and the render smoke.
+  `scripts/metal-validation.py` fails the step on any `-[MTLDebug…] failed assertion`, and when
+  no output says "Metal API Validation Enabled". Result: on in every launch, **0 errors and 0
+  warnings** across the 1,379-blob shader check, the device scenes and the three render-smoke
+  launches (menu, colony, late colony).
+- Load and store action validation, measured with `tools/MetalProbe` (a 16x16 texture cleared
+  to dark green, then loaded as `DontCare`, then cleared and stored as `DontCare`), run
+  46808929085:
+  - Load validation works: the `DontCare` load came back fuchsia (255, 0, 255) on all 256 texels.
+    `MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1` is on the render smoke.
+  - Store validation does nothing on the paravirtual device: the `DontCare` store left the
+    texture as it was (fuchsia), no checkerboard. `MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS` is left
+    out of the render smoke; the probe step keeps measuring it.
+
+**Game Mode and the Info.plist:**
+- `src/OniMoono.NativeHost/Info-mac.plist` is linked into the player's executable
+  (`-sectcreate __TEXT __info_plist`; `build-native-host-mac.sh` checks the section): a bundle
+  identifier (`io.github.tigin-backwards.OniMoono`, a placeholder until packaging decides),
+  `LSApplicationCategoryType` `public.app-category.games` and `LSSupportsGameMode`.
+- CFBundle reads it: `NSBundle.mainBundle`'s identifier in the player is the plist's (logged at
+  the layer's creation, checked by the occlusion stage).
+- **Launch Services does not.** `NSRunningApplication` gives the process no bundle identifier,
+  and `lsappinfo info -long` lists no `CFBundleIdentifier` and no application category: the
+  process is registered as a bare executable (`CFBundlePackageType` "????"). Game Mode decides
+  from Launch Services' record, so an embedded plist will very likely not turn it on. Whether it
+  does needs a real Mac in full screen (the HUD shows it, §16.8); unverified.
+- **What an app bundle would add** (not built; packaging is the user's decision):
+  `OniMoono.app/Contents/{Info.plist, MacOS/OniMoono, Frameworks or MacOS/ for the .NET files}`.
+  Launch Services registers a bundle's Info.plist, so the category and `LSSupportsGameMode`
+  would count, as would `NSHighResolutionCapable`, `LSMinimumSystemVersion` (dyld's refusal
+  replaced by the Finder's message), a Dock icon and name of our own, and a stable identity
+  for TCC prompts and the user defaults domain. It needs the setup script and Steam's launch
+  option to start the bundle (or its executable inside it: a child process does not inherit its
+  launcher's keys, [S19d]), the native host's crash watcher and update paths to find their
+  files inside it, and a signature over the whole bundle. Game Mode also wants the full-screen
+  Space of §16.4, which GLFW's monitor window is not.
+
+### 16.15 Sources
 
 Apple documentation:
 - [S1] [CAMetalLayer.colorspace](https://developer.apple.com/documentation/quartzcore/cametallayer/colorspace)
