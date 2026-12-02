@@ -38,15 +38,16 @@ state.get, keys.log, screen.capture).
   player's process (its embedded Info.plist: bundle identifier, application category). A second
   run with the skipping off (ONI_METAL_NO_OCCLUSION=1) measures what a covered window cost
   before, never a failure.
-- scroll (docs/research/macos-metal.md §20): SAVE's colony, the same scroll events in ours and,
+- scroll (docs/research/macos-metal.md §22): SAVE's colony, the same scroll events in ours and,
   with --original, in the original: line wheels, trackpad swipes (pixel deltas with scroll phases)
   and a fling (momentum phases), precise deltas without phases, one event a game frame; per
   gesture, each frame's Input.mouseScrollDelta and scroll axis, IMGUI's ScrollWheel deltas and
   the camera's zoom steps. Fails where ours differs from the original.
 - ime: SAVE's colony, a building's rename field typed into with Korean 2-Set, Pinyin and
   Japanese Romaji (TISSelectInputSource): after each key the field's text, what it shows and
-  Input.compositionString, the keys the game saw, the IME's windows over the game's. Fails where
-  ours differs from the original.
+  Input.compositionString, the keys the game saw, the IME's windows over the game's; first with
+  ours on GLFW's own text input (ONI_MAC_GLFW_TEXT_INPUT=1), for the record. Fails where ours
+  differs from the original.
 - probe also posts the scroll stage's events into a window of the helper's and prints what
   AppKit's NSEvent makes of them.
 
@@ -433,7 +434,7 @@ def textedit(keys, out, target):
 def scroll_probe(keys, out):
     """GESTURES' events into a window of the helper's: what AppKit's NSEvent makes of them
     (deltaY, scrollingDeltaY, hasPreciseScrollingDeltas, the phases), the ground truth for what
-    each player reads (docs/research/macos-metal.md §20)."""
+    each player reads (docs/research/macos-metal.md §22)."""
     keys.call('listen', 200, 200, 400, 300)
     keys.move(400, 350, game=False)
     time.sleep(0.3)
@@ -1431,7 +1432,7 @@ def colony(args):
 # The `scroll` and `ime` stages run the early-base colony fullscreen at the display's 1024x768 in
 # ours and, with --original, in Klei's own player (the bundle with the stripped data, as
 # macos-original.yml draws it), send both the same events, and compare what each reports
-# (docs/research/macos-metal.md §20).
+# (docs/research/macos-metal.md §22).
 
 # kCGScrollWheelEventScrollPhase and kCGScrollWheelEventMomentumPhase values.
 BEGAN, CHANGED, ENDED = 1, 2, 4
@@ -1579,7 +1580,11 @@ def ime_sources(keys):
 
 
 def field_state(run, field):
+    """The field's text, what its label shows and Input.compositionString; the texts None once
+    the field has closed (Return ends the rename)."""
     expr = f'ui:{field}::GetComponent<TMPro.TMP_InputField>'
+    if not [e for e in run.driver.find(path=field) if e.get('onscreen')]:
+        return {'text': None, 'shown': None, 'composition': run.state('UnityEngine.Input.compositionString')}
     return {
         'text': run.state(expr + '.text'),
         'shown': run.state(expr + '.textComponent.text'),
@@ -1637,15 +1642,37 @@ def ime_body(run):
     print(f'  {run.stage}: the rename field {field}, mode {run.state("UnityEngine.Input.imeCompositionMode")}')
     result.update(field=field, ime={})
     game = run.keys.window(run.pid)
+
+    def editing():
+        return [e for e in run.driver.find(path=field) if e.get('onscreen')]
+
     for source, label, typed, commit, wanted in IMES:
         run.keys.call('select', US, check=False)
         run.keys.frames(5)
+        if not editing():
+            # The field ended its edit (an input source's first selection can take the key
+            # window for a moment): the rename button again.
+            print(f'  {run.stage}: the rename field closed before {label}; opened again')
+            run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
+            run.driver.wait(field, 'stable')
         run.keys.key('cmd+a')
         run.keys.key('backspace')
         run.keys.frames(3)
         picked = run.keys.call('select', source, check=False)
-        time.sleep(0.5)
+        # The input method's process starts on its first selection.
+        time.sleep(2)
         run.keys.frames(5)
+        shown = [
+            w
+            for w in run.keys.call('allwindows', 1)['windows']
+            if w['pid'] not in (run.pid, run.keys.process.pid) and w['owner'] not in ('Window Server', 'Dock', 'Control Center', 'SystemUIServer')
+        ]
+        if shown:
+            print(f'  {run.stage}: windows over the game after selecting {label}: {[(w["owner"], w["name"], w["layer"]) for w in shown]}')
+        if not editing():
+            print(f'  {run.stage}: the rename field closed as {label} was selected; opened again')
+            run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
+            run.driver.wait(field, 'stable')
         current = run.keys.call('source')['keyboard']['id']
         steps, candidates = [], []
         key_log(run)
