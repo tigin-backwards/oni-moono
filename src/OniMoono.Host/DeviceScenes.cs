@@ -86,6 +86,7 @@ namespace OniMoono.Host
             Scene("mesh-depth", MeshDepth);
             Scene("cull-texture", r => Cull(r, toScreen: false));
             Scene("stencil", Stencil);
+            Scene("depth-clear-between", DepthClearBetween);
             Scene("write-mask", WriteMask);
             Scene("texture-chain", TextureChain);
             Scene("screen", Screen);
@@ -367,6 +368,44 @@ namespace OniMoono.Host
             run.Check(image, 32, 32, C(255, 128, 0), 2, "inside the mask");
             run.Check(image, 4, 4, C(0, 0, 0), 2, "outside the mask");
             run.Check(image, 60, 32, C(0, 0, 0), 2, "outside the mask");
+        }
+
+        /// A depth clear between draws into one target (as a camera clearing depth alone after
+        /// another drew, macos-metal.md §20): a near blue rectangle and a stencil mask (1 in the
+        /// left half, no color), the target set again and its depth cleared, then a far green
+        /// rectangle over the whole target with ZTest LEqual (over the blue: the depth was
+        /// cleared) and a red one where the stencil equals 1 (nowhere: the clear cleared it).
+        static void DepthClearBetween(SceneRun run)
+        {
+            var rt = Target();
+            Graphics.SetRenderTarget(rt);
+            GL.Clear(true, true, Color.black);
+            UnitCamera(rt);
+            DrawMesh(Rect(0.25f, 0.25f, 0.75f, 0.75f, 0.5f, C(0, 0, 255)), Colored(zTest: 4, zWrite: 1));
+            var mask = new Material(Shader.Find("UI/Default"));
+            mask.SetInt("_Stencil", 1);
+            mask.SetInt("_StencilComp", 8);
+            mask.SetInt("_StencilOp", 2);
+            mask.SetInt("_StencilWriteMask", 255);
+            mask.SetInt("_StencilReadMask", 255);
+            mask.SetInt("_ColorMask", 0);
+            DrawMesh(Rect(0f, 0f, 0.5f, 1f, 0f, C(255, 255, 255)), mask);
+            Graphics.SetRenderTarget(rt);
+            GL.Clear(true, false, Color.white);
+            UnitCamera(rt);
+            DrawMesh(Rect(0f, 0f, 1f, 1f, -0.5f, C(0, 255, 0)), Colored(zTest: 4, zWrite: 1));
+            var fill = new Material(Shader.Find("UI/Default"));
+            fill.SetInt("_Stencil", 1);
+            fill.SetInt("_StencilComp", 3);
+            fill.SetInt("_StencilOp", 0);
+            fill.SetInt("_StencilWriteMask", 255);
+            fill.SetInt("_StencilReadMask", 255);
+            fill.SetInt("_ColorMask", 15);
+            DrawMesh(Rect(0f, 0f, 1f, 1f, 0f, C(255, 0, 0)), fill);
+            var image = Read(run, rt);
+            run.Check(image, 32, 32, C(0, 255, 0), 2, "far rectangle over the near one (depth cleared)");
+            run.Check(image, 8, 32, C(0, 255, 0), 2, "no red where the mask was (stencil cleared)");
+            run.Check(image, 56, 8, C(0, 255, 0), 2, "far rectangle");
         }
 
         /// UI/Default's ColorMask: green and alpha only (ColorWriteMask Green 4 | Alpha 1).

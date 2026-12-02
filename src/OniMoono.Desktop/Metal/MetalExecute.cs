@@ -169,11 +169,26 @@ namespace OniMoono.Desktop.Metal
         /// Ends the open render pass (its depth counted as stored: PassTraffic).
         void EndRenderPass()
         {
+            if (backDepthPass)
+            {
+                // Not kept past the frame, as Unity's player leaves its back buffer's depth
+                // (DontCare at the frame's last pass): the next frame's first pass clears it or
+                // loads what is undefined there too.
+                nint store = endingFrame ? Mtl.StoreDontCare : Mtl.StoreStore;
+                Call(renderEncoder, S.setDepthStoreAction, store);
+                if (hasStencilPass) Call(renderEncoder, S.setStencilStoreAction, store);
+                backDepthPass = false;
+            }
             Call(renderEncoder, S.endEncoding);
             renderEncoder = 0;
+            staleEncoder = false;
             traffic.Ended();
             if (MetalPassLog.On) passLog.Ended();
         }
+
+        /// The open pass draws into the back buffer's depth, its store action left to its end;
+        /// endingFrame: the frame's present ends it.
+        bool backDepthPass, hasStencilPass, endingFrame;
 
         readonly MetalPassTraffic traffic = new();
         readonly MetalPassLog passLog = new();
@@ -330,7 +345,12 @@ namespace OniMoono.Desktop.Metal
         /// waiting clear as its load actions).
         nint RenderEncoder()
         {
-            if (renderEncoder != 0) return renderEncoder;
+            if (renderEncoder != 0)
+            {
+                if (!staleEncoder) return renderEncoder;
+                // Left open for another target (SetTargetNow): it ends here.
+                EndRenderPass();
+            }
             if (blitEncoder != 0)
             {
                 Call(blitEncoder, S.endEncoding);
@@ -363,6 +383,14 @@ namespace OniMoono.Desktop.Metal
                 else Call(a, S.setStoreAction, Mtl.StoreStore);
             }
             if (depthTexture != 0) DepthAttachments(rpd, depthTexture, hasStencil, clearDepth, 1f - clearDepthValue);
+            // The back buffer's depth: stored unless the frame ends with the pass (EndRenderPass).
+            backDepthPass = MetalPassMerge.On && depthTexture != 0 && depthTexture == backDepth;
+            hasStencilPass = hasStencil;
+            if (backDepthPass)
+            {
+                Call(Send(rpd, S.depthAttachment), S.setStoreAction, Mtl.StoreUnknown);
+                if (hasStencil) Call(Send(rpd, S.stencilAttachment), S.setStoreAction, Mtl.StoreUnknown);
+            }
             long pixels = (long)renderWidth * renderHeight * Math.Max(1, samples);
             long colorBytes = 0, resolveBytes = 0;
             for (int i = 0; i < colorCount; i++)
@@ -414,6 +442,8 @@ namespace OniMoono.Desktop.Metal
         void BackDepth(int w, int h)
         {
             if (backDepth != 0 && backDepthWidth == w && backDepthHeight == h) return;
+            // A pass open on the old one (SetTargetNow keeps passes) ends first.
+            EndEncoder();
             ObjC.Release(ref backDepth);
             // None (MetalRefusals): the back buffer is drawn without depth, and the next target
             // change asks again.
@@ -436,11 +466,56 @@ namespace OniMoono.Desktop.Metal
             MetalTimings.Add(ref MetalTimings.Targets, started);
         }
 
+        // The attachments of the open pass while the target is another (MetalPassMerge).
+        readonly nint[] colorsBefore = new nint[8], resolvesBefore = new nint[8];
+        readonly int[] levelsBefore = new int[8];
+        int countBefore, samplesBefore, widthBefore, heightBefore;
+        nint depthBefore;
+        bool topFirstBefore;
+        /// The open render encoder is not the current target's: a target was set after its draws
+        /// and nothing has been drawn, cleared or encoded since. The next encoding ends it, unless
+        /// the target set is its own again, which takes it back.
+        bool staleEncoder;
+
         void SetTargetNow(BoundTarget t)
         {
             // The old target's waiting clear is made before it goes.
             FlushClear();
-            EndEncoder();
+            if (!MetalPassMerge.On || renderEncoder == 0)
+            {
+                EndEncoder();
+                SetAttachments(t);
+                return;
+            }
+            // A pass stays open until something else is encoded (MetalPassMerge): a target set
+            // and set back with nothing drawn between keeps one pass.
+            if (!staleEncoder)
+            {
+                Array.Copy(colorTextures, colorsBefore, 8);
+                Array.Copy(resolveTextures, resolvesBefore, 8);
+                Array.Copy(colorLevels, levelsBefore, 8);
+                (countBefore, samplesBefore, widthBefore, heightBefore, depthBefore, topFirstBefore) = (colorCount, samples, renderWidth, renderHeight, depthTexture, topFirst);
+            }
+            SetAttachments(t);
+            if (renderEncoder == 0) return;
+            bool same = MetalPassMerge.SameAttachments(countBefore, colorsBefore, resolvesBefore, levelsBefore, depthBefore, samplesBefore, widthBefore, heightBefore, topFirstBefore,
+                colorCount, colorTextures, resolveTextures, colorLevels, depthTexture, samples, renderWidth, renderHeight, topFirst);
+            if (same)
+            {
+                passesKept++;
+                staleEncoder = false;
+                ApplyViewport();
+                ApplyScissor();
+            }
+            else staleEncoder = true;
+        }
+
+        long passesKept;
+
+        /// The target's attachments, size and row order (the pass, if one is open, still the old
+        /// target's until SetTargetNow ends it).
+        void SetAttachments(BoundTarget t)
+        {
             lastTarget = t;
             ClearTargets();
             Array.Clear(colorTextures);
@@ -519,6 +594,8 @@ namespace OniMoono.Desktop.Metal
         /// A texture whose storage goes is no longer the target's; true when it was.
         bool Unbind(MetalTexture t)
         {
+            // The open pass, if any, may be of it (staleEncoder).
+            if (staleEncoder) EndEncoder();
             if (!IsTarget(t)) return false;
             FlushClear();
             EndEncoder();
@@ -533,7 +610,7 @@ namespace OniMoono.Desktop.Metal
         void SetViewportNow(Rect pixels)
         {
             viewport = pixels;
-            if (renderEncoder != 0) ApplyViewport();
+            if (renderEncoder != 0 && !staleEncoder) ApplyViewport();
         }
 
         /// The viewport (from the bottom left): the same rectangle in a render texture, turned over
@@ -557,7 +634,7 @@ namespace OniMoono.Desktop.Metal
         void SetScissorNow(Rect? pixels)
         {
             scissor = pixels;
-            if (renderEncoder != 0) ApplyScissor();
+            if (renderEncoder != 0 && !staleEncoder) ApplyScissor();
         }
 
         /// The scissor (the whole target when there is none: Metal's test cannot be turned off).
@@ -586,8 +663,15 @@ namespace OniMoono.Desktop.Metal
         void ClearNow(bool color, bool depth, Color background, float depthValue)
         {
             if (lost != null) return;
+            if (staleEncoder) EndEncoder();
             if (renderEncoder != 0)
             {
+                // Depth alone, into the open pass (MetalPassMerge).
+                if (MetalPassMerge.On && MetalPassMerge.ClearByDraw(color, depth, colorCount, depthTexture, depthFormat) && DrawDepthClear(depthValue))
+                {
+                    MarkDrawn();
+                    return;
+                }
                 traffic.EndedByClear();
                 EndRenderPass();
             }

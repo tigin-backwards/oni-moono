@@ -89,7 +89,7 @@ namespace OniMoono.Desktop.Metal
 
         // MTLLoadAction, MTLStoreAction
         public const nint LoadDontCare = 0, LoadLoad = 1, LoadClear = 2;
-        public const nint StoreDontCare = 0, StoreStore = 1, StoreMultisampleResolve = 2, StoreStoreAndMultisampleResolve = 3;
+        public const nint StoreDontCare = 0, StoreStore = 1, StoreMultisampleResolve = 2, StoreStoreAndMultisampleResolve = 3, StoreUnknown = 4;
 
         // MTLPrimitiveType, MTLIndexType, MTLCullMode, MTLWinding, MTLPrimitiveTopologyClass
         public const nint PrimitivePoint = 0, PrimitiveLine = 1, PrimitiveLineStrip = 2, PrimitiveTriangle = 3, PrimitiveTriangleStrip = 4;

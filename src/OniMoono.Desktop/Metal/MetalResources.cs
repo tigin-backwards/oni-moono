@@ -679,6 +679,7 @@ namespace OniMoono.Desktop.Metal
             }
             depthStates.Clear();
             lastDepthState = 0;
+            ReleaseClears();
             ReleaseScreens();
         }
     }

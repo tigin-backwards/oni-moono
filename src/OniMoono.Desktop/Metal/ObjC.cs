@@ -195,6 +195,7 @@ namespace OniMoono.Desktop.Metal
                 // MTLRenderPassDescriptor and its attachments
                 renderPassDescriptor = Sel("renderPassDescriptor"), depthAttachment = Sel("depthAttachment"), stencilAttachment = Sel("stencilAttachment"),
                 setTexture = Sel("setTexture:"), setLevel = Sel("setLevel:"), setLoadAction = Sel("setLoadAction:"), setStoreAction = Sel("setStoreAction:"),
+                setDepthStoreAction = Sel("setDepthStoreAction:"), setStencilStoreAction = Sel("setStencilStoreAction:"),
                 setResolveTexture = Sel("setResolveTexture:"), setResolveLevel = Sel("setResolveLevel:"), setClearColor = Sel("setClearColor:"),
                 setClearDepth = Sel("setClearDepth:"), setClearStencil = Sel("setClearStencil:"),
                 setRenderTargetWidth = Sel("setRenderTargetWidth:"), setRenderTargetHeight = Sel("setRenderTargetHeight:"),

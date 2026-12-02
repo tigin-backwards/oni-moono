@@ -412,5 +412,41 @@ namespace OniMoono.Tests
             Assert.Equal(FilterMode.Bilinear, MetalFormats.Filter(FilterMode.Bilinear, Mtl.RGBA16Float, float32Filtering: false));
             Assert.Equal(FilterMode.Trilinear, MetalFormats.Filter(FilterMode.Trilinear, Mtl.RGBA8Unorm, float32Filtering: false));
         }
+
+        [Fact]
+        public void APassIsKeptOnlyForTheSameAttachments()
+        {
+            nint[] colors = [11, 12, 0, 0, 0, 0, 0, 0], resolves = new nint[8];
+            int[] levels = new int[8];
+            bool Same(int count, nint[] c, nint[] r, int[] l, nint depth, int samples = 1, int w = 3840, int h = 2160, bool topFirst = false)
+                => MetalPassMerge.SameAttachments(2, colors, resolves, levels, 20, 1, 3840, 2160, false, count, c, r, l, depth, samples, w, h, topFirst);
+            Assert.True(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 20));
+            // Another texture, level, resolve target, depth, sample count, size or row order: a new pass.
+            Assert.False(Same(2, [11, 13, 0, 0, 0, 0, 0, 0], new nint[8], new int[8], 20));
+            Assert.False(Same(1, [11, 0, 0, 0, 0, 0, 0, 0], new nint[8], new int[8], 20));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], [0, 1, 0, 0, 0, 0, 0, 0], 20));
+            Assert.False(Same(2, (nint[])colors.Clone(), [0, 30, 0, 0, 0, 0, 0, 0], new int[8], 20));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 21));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 0));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 20, samples: 4));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 20, w: 1920, h: 1080));
+            Assert.False(Same(2, (nint[])colors.Clone(), new nint[8], new int[8], 20, topFirst: true));
+            // A target whose storage Metal refused has no pass to keep.
+            Assert.False(MetalPassMerge.SameAttachments(1, new nint[8], new nint[8], new int[8], 0, 1, 64, 64, true, 1, new nint[8], new nint[8], new int[8], 0, 1, 64, 64, true));
+        }
+
+        [Fact]
+        public void OnlyAFloatDepthClearIsDrawnIntoAnOpenPass()
+        {
+            Assert.True(MetalPassMerge.ClearByDraw(color: false, depth: true, colorCount: 1, depthTexture: 5, Mtl.Depth32FloatStencil8));
+            Assert.True(MetalPassMerge.ClearByDraw(color: false, depth: true, colorCount: 0, depthTexture: 5, Mtl.Depth32Float));
+            // A color clear (of a target with colors) ends the pass: its load action clears exactly.
+            Assert.False(MetalPassMerge.ClearByDraw(color: true, depth: true, colorCount: 1, depthTexture: 5, Mtl.Depth32FloatStencil8));
+            Assert.True(MetalPassMerge.ClearByDraw(color: true, depth: true, colorCount: 0, depthTexture: 5, Mtl.Depth32FloatStencil8));
+            // No depth asked for or attached, or a 16-bit unorm depth the rasterizer would round.
+            Assert.False(MetalPassMerge.ClearByDraw(color: false, depth: false, colorCount: 1, depthTexture: 5, Mtl.Depth32FloatStencil8));
+            Assert.False(MetalPassMerge.ClearByDraw(color: false, depth: true, colorCount: 1, depthTexture: 0, 0));
+            Assert.False(MetalPassMerge.ClearByDraw(color: false, depth: true, colorCount: 1, depthTexture: 5, Mtl.Depth16Unorm));
+        }
     }
 }

@@ -167,7 +167,9 @@ namespace OniMoono.Desktop.Metal
             var choice = GlPresenter.Choose(b.Texture != 0, b.DrawnSinceAllocation, b.DrawnThisFrame, shownScreen != null);
             b.DrawnThisFrame = false;
             FlushClear();
+            endingFrame = true;
             EndEncoder();
+            endingFrame = false;
             bool gameFrame = choice == GlPresenter.PresentChoice.Frame;
             if (gameFrame)
             {
