@@ -864,12 +864,39 @@ def missing_glyphs(path):
 def install_translation(root, ws):
     """The Japanese Language Pack, from the unpacked Workshop folder WS after the mod gate passed
     it (scripts/e2e-macos/run.py --download-mods fetched it), as a Local mod of the profile."""
-    verdict = load('ws-mods').gate([JAPANESE_PACK])[JAPANESE_PACK]
+    wsm = load('ws-mods')
+    verdict = wsm.gate([JAPANESE_PACK])[JAPANESE_PACK]
     if verdict.get('verdict') != 'pass':
         raise Failure(f'the mod gate did not pass {JAPANESE_PACK}: {verdict}')
     dest = os.path.join(root, 'mods', 'Local', JAPANESE_PACK)
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(os.path.join(ws, JAPANESE_PACK), dest)
+    # In mods.json and disabled, as e2e.py's install_mods leaves a translation (KMod loads no
+    # content of an enabled one and would mark it failed); the language comes from the prefs.
+    yaml = os.path.join(dest, 'mod.yaml')
+    text = open(yaml, encoding='utf-8-sig', errors='replace').read() if os.path.exists(yaml) else ''
+    listing = os.path.join(root, 'mods', 'mods.json')
+    with open(listing, encoding='utf-8') as f:
+        mods = json.load(f)
+    mods['mods'].insert(
+        0,
+        {
+            'label': {
+                'distribution_platform': 0,
+                'id': JAPANESE_PACK,
+                'title': wsm.yaml_value(text, 'title') or JAPANESE_PACK,
+                'version': wsm.mono_hash(JAPANESE_PACK),
+            },
+            'status': 1,
+            'enabled': False,
+            'enabledForDlc': [],
+            'crash_count': 0,
+            'reinstall_path': None,
+            'staticID': wsm.yaml_value(text, 'staticID') or JAPANESE_PACK,
+        },
+    )
+    with open(listing, 'w', encoding='utf-8') as f:
+        json.dump(mods, f)
 
 
 TEXT_SCREENS = (
