@@ -11,7 +11,8 @@ protocol and signature checks.
 
 SAVE is the profile's only colony, resumed by the main menu (KPlayerPrefs' AutoResumeSaveFile).
 Once it has loaded, the game runs at speed 3 (unpaused again if anything pauses it) with the
-users' default game tweaks, at 960x540 (the macOS runner's display is 1024x768). Every
+users' default game tweaks, at 960x540 (the macOS runner's display is 1024x768; --size and
+--fullscreen for another window, --content to draw the game's textures, as a real Mac can). Every
 --every seconds of real time a sample: the process's resident memory (ps) and, on macOS, its
 footprint (resident plus compressed: macOS compresses a large idle heap), the managed heap
 (GC.GetTotalMemory, GC.GetGCMemoryInfo's heap size and committed bytes), the collections of each
@@ -63,7 +64,6 @@ import time
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WINDOW = 'ints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\n'
 SAVE = 'SaveLoader:Save(System.String,System.Boolean,System.Boolean)'
 # Ours with background-save writes this line, then the save's path, once the file is whole.
 BACKGROUND_SAVE_WRITTEN = '[engine] background save written: '
@@ -122,17 +122,17 @@ class Player(hs.Player):
             '--no-tweaks-menu',
             '--no-focus',
             '-screen-width',
-            '960',
+            str(args.size[0]),
             '-screen-height',
-            '540',
+            str(args.size[1]),
             '-screen-fullscreen',
-            '0',
+            '1' if args.fullscreen else '0',
         ]
         if args.frame_stats:
             command.append('--frame-stats')
         env = dict(
             os.environ,
-            ONI_NO_CONTENT='1',
+            ONI_NO_CONTENT='0' if args.content else '1',
             ONI_HOST_NO_DIALOG='1',
             ONI_MOONO_CRASH_DIALOG='off',
             ONI_UPDATE_RELEASES_URL='none',
@@ -520,7 +520,8 @@ def soak(args, budget):
     name = os.path.splitext(os.path.basename(args.save))[0]
     folder = os.path.join(hs.profile(home), 'cloud_save_files', hs.STEAM_USER, name)
     target = os.path.join(folder, name + '.sav')
-    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + WINDOW, driver=args.driver)
+    window = f'ints:\n  ResolutionWidth: {args.size[0]}\n  ResolutionHeight: {args.size[1]}\n  FullScreen: {1 if args.fullscreen else 0}\n'
+    hs.prepare(home, f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + window, driver=args.driver)
     os.makedirs(folder)
     shutil.copy(args.save, target)
     player = Player(args, home)
@@ -691,6 +692,9 @@ def main():
     parser.add_argument('--save', required=True)
     parser.add_argument('--out', required=True)
     parser.add_argument('--renderer', default='auto')
+    parser.add_argument('--content', action='store_true', help="the game's textures drawn (no ONI_NO_CONTENT), as on a real Mac")
+    parser.add_argument('--size', default='960x540', help='the window, WxH (the macOS runner\'s display is 1024x768)')
+    parser.add_argument('--fullscreen', action='store_true', help='fullscreen at --size')
     parser.add_argument('--minutes', type=float, default=20, help='minutes of play per segment')
     parser.add_argument('--segments', type=int, default=1)
     parser.add_argument('--save-load', action='store_true', help='save and load again after each segment')
@@ -708,6 +712,7 @@ def main():
     parser.add_argument('--trace-seconds', type=float, default=45, help='dotnet-trace, OUT/trace.nettrace (0: none)')
     parser.add_argument('--trace-tool', help='the dotnet-trace executable')
     args = parser.parse_args()
+    args.size = tuple(int(x) for x in args.size.split('x'))
     for name in ('out', 'game', 'player', 'steam', 'save', 'driver'):
         setattr(args, name, os.path.abspath(getattr(args, name)))
     os.makedirs(args.out, exist_ok=True)
