@@ -44,7 +44,11 @@ namespace OniMoono.Engine
         /// inactive GameObjects are included only when asked. A disabled Behaviour on an active
         /// GameObject is always included, as measured in the original (UnityProbe CanvasProbe:
         /// FindObjectsByType and FindObjectsOfType with Exclude or without the flag, and
-        /// FindFirstObjectByType, return a disabled Canvas and a disabled MonoBehaviour).
+        /// FindFirstObjectByType, return a disabled Canvas and a disabled MonoBehaviour). An object
+        /// whose hideFlags hold DontSaveInEditor is left out, and so are the components of a
+        /// GameObject that holds it, as measured in the original (each HideFlags bit on a Canvas
+        /// and on its GameObject; UniverseLib marks its canvases HideAndDontSave). Its children
+        /// are found.
         public static IEnumerable<UnityEngine.Object> SceneObjects(Type type, bool includeInactive, FindObjectsSortMode sortMode)
         {
             var results = new List<UnityEngine.Object>();
@@ -54,12 +58,14 @@ namespace OniMoono.Engine
             var matches = new Dictionary<Type, bool>();
             foreach (var go in Collect(activeOnly: !includeInactive))
             {
+                if ((go.Managed.EngineHideFlags & HideFlags.DontSaveInEditor) != 0) continue;
                 if (gameObjects) results.Add(go.Managed);
                 if (!components) continue;
                 foreach (var c in go.Components)
                 {
                     // A missing script has no object to find.
                     if (c is null or MissingScript) continue;
+                    if ((c.EngineHideFlags & HideFlags.DontSaveInEditor) != 0) continue;
                     var ct = c.GetType();
                     if (!matches.TryGetValue(ct, out bool match)) matches[ct] = match = type.IsAssignableFrom(ct);
                     if (!match) continue;
