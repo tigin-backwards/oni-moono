@@ -837,7 +837,9 @@ def colony_profile(report, save, strings, driver):
 
 
 def colony_loaded(driver, timeout):
-    """Waits for the resumed colony, then unpauses it and lets COLONY_FRAMES frames run."""
+    """Waits for the resumed colony, closes the dialogs its load opened (MOD DIFFERENCES: the
+    save's mods are not the run's, as a player closes it with OK), then pauses it, so the
+    captures are a still colony, and lets COLONY_FRAMES frames run."""
     deadline = time.monotonic() + timeout
     while True:
         state = driver.request('ping')
@@ -846,8 +848,11 @@ def colony_loaded(driver, timeout):
         if time.monotonic() > deadline:
             raise Failure('the colony did not load in time')
         time.sleep(1)
+    soak.close_load_dialogs(driver)
     driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[False, False])
     driver.frames(COLONY_FRAMES)
+    # A dialog raised later than the load (a mod's notice) would cover the captures as well.
+    soak.close_load_dialogs(driver)
 
 
 def missing_glyphs(path):
@@ -862,13 +867,26 @@ def missing_glyphs(path):
     return found
 
 
+def translation_missing(ws):
+    """Why the Japanese Language Pack cannot be installed from WS (None when it can): not
+    downloaded there (scripts/e2e-macos/run.py --download-mods fetches and unpacks it), or the mod
+    gate did not pass it. The gate reads WS itself, not its default folder."""
+    folder = os.path.join(ws, JAPANESE_PACK)
+    if not os.path.isdir(folder) or not os.listdir(folder):
+        return f'{JAPANESE_PACK} is not in {ws} (scripts/e2e-macos/run.py --download-mods fetches it)'
+    verdict = load('ws-mods').gate([JAPANESE_PACK], ws)[JAPANESE_PACK]
+    if verdict.get('verdict') != 'pass':
+        return f'the mod gate did not pass {JAPANESE_PACK}: {verdict.get("reason") or verdict}'
+    return None
+
+
 def install_translation(root, ws):
     """The Japanese Language Pack, from the unpacked Workshop folder WS after the mod gate passed
-    it (scripts/e2e-macos/run.py --download-mods fetched it), as a Local mod of the profile."""
+    it (translation_missing), as a Local mod of the profile."""
     wsm = load('ws-mods')
-    verdict = wsm.gate([JAPANESE_PACK])[JAPANESE_PACK]
-    if verdict.get('verdict') != 'pass':
-        raise Failure(f'the mod gate did not pass {JAPANESE_PACK}: {verdict}')
+    missing = translation_missing(ws)
+    if missing:
+        raise Failure(missing)
     dest = os.path.join(root, 'mods', 'Local', JAPANESE_PACK)
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(os.path.join(ws, JAPANESE_PACK), dest)
@@ -911,6 +929,13 @@ def stage_text(args, report, kinds=('original', 'ours')):
     result = report.setdefault('text', {})
     for lang in args.language or []:
         strings, locale = LANGUAGES[lang]
+        # Japanese needs the Workshop pack: without it (or without the gate's pass) the language
+        # is skipped with the reason, and the others still run.
+        skipped = translation_missing(args.ws) if lang == 'ja' else None
+        if skipped:
+            result[lang] = {'skipped': skipped}
+            print(f'  {lang}: skipped: {skipped}', flush=True)
+            continue
         for kind in kinds:
             out = os.path.join(args.out, kind)
             env = ours_env(args) if kind == 'ours' else {}
@@ -937,14 +962,7 @@ def stage_text(args, report, kinds=('original', 'ours')):
             def colony(driver, player, kind=kind, out=out, lang=lang):
                 fixed_clock(driver, kind)
                 colony_loaded(driver, args.timeout)
-                # The load's dialog (MOD DIFFERENCES: the save's mods are not the run's) is
-                # captured over the colony, then closed by its OK, as a player closes it.
                 got = {'locale': value(driver, 'Localization.GetLocale().Code'), 'colony': capture(driver, f'{lang}-colony', out)}
-                for _ in range(3):
-                    if not driver.find(path='**/ConfirmDialog/**'):
-                        break
-                    driver.request('setup.call', target='all:ConfirmDialogScreen::[0]', method='OnSelect_OK', args=[])
-                    driver.frames(10)
                 for name, action, path in TEXT_SCREENS:
                     driver.request('ui.action', action=action)
                     driver.wait(path, 'stable', 3000)

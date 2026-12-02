@@ -116,16 +116,16 @@ class GateSkipped(Exception):
         super().__init__('skipped by the mod gate: ' + '; '.join(f'{i}: {v["reason"]}' for i, v in skipped.items()))
 
 
-def gate(ids):
+def gate(ids, ws=None):
     """{id: verdict} from the mod gate (scripts/mod-gate.py, run isolated, as it reads downloaded
-    files) for the unpacked mods IDS."""
+    files) for the mods IDS unpacked in WS (default ONI_WS, else out/ws)."""
     if not ids:
         return {}
     done = subprocess.run(
         [sys.executable, '-I', os.path.join(ROOT, 'scripts', 'mod-gate.py'), '--json', *ids],
         capture_output=True,
         text=True,
-        env=dict(os.environ, ONI_WS=WS, ONI_STEAMCMD=STEAMCMD),
+        env=dict(os.environ, ONI_WS=ws or WS, ONI_STEAMCMD=STEAMCMD),
     )
     try:
         verdicts = json.loads(done.stdout.strip().splitlines()[-1])

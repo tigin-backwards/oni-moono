@@ -21,6 +21,13 @@
 #   on-mac.sh access                the privacy grants of commands started over SSH (vnc.py grant)
 #   on-mac.sh retina-display create|remove   a 2x virtual display (BetterDisplay), made the main one
 #   on-mac.sh devtools on|off       DevToolsSecurity, which lets createdump read the game
+#   on-mac.sh quiet                 before a part (each job does it): the banners on screen
+#                                   cleared (NotificationCenter restarted) and the pointer parked
+#                                   in the main display's bottom right corner (macinput, once
+#                                   Accessibility is granted), where e2e.py parks it before a shot
+#   on-mac.sh jpack                 the Japanese Language Pack downloaded with SteamCMD
+#                                   (anonymous) and unpacked to src/out/ws through the mod gate,
+#                                   as the macos-real-art workflow fetches it
 #   on-mac.sh wipe                  everything above undone and the game's, Steam's and our files
 #                                   removed; then what is left, listed
 # Needs passwordless sudo, which real-mac.sh's prepare grants for the lease and wipe takes back.
@@ -144,6 +151,50 @@ build() {
     say "built: $base/host/OniMoono, E2eDriver, PerfProbe, $(cat "$base/steam-double.txt"), $base/tools/macinput"
 }
 
+# The screen as captures should find it: no notification banner left over (Xcode's "Multiple
+# Extensions Added" showed in the first captures; Do Not Disturb has no command, so it is turned
+# on over VNC in Control Center for the lease) and no tooltip from a pointer resting on the game.
+quiet() {
+    killall NotificationCenter 2> /dev/null || true
+    local helper="$base/tools/macinput" corner
+    [ -x "$helper" ] || { say "quiet: no macinput yet, the pointer stays where it is"; return 0; }
+    # The main display's frame in points (the first screen), its bottom right corner one point in.
+    corner=$("$helper" <<< screens 2> /dev/null | /opt/homebrew/bin/python3 -I -c 'import json, sys
+s = json.loads(sys.stdin.readline())["screens"][0]["frame"]
+print(int(s["x"] + s["w"] - 1), int(s["y"] + s["h"] - 1))' 2> /dev/null) || corner=""
+    if [ -z "$corner" ]; then say "quiet: macinput gave no screen; the pointer stays where it is"; return 0; fi
+    # Posting needs the helper's Accessibility grant; without it the event goes nowhere, so the
+    # pointer's place afterwards says whether it moved.
+    local at
+    at=$(printf 'move %s\ncursor\n' "$corner" | "$helper" 2> /dev/null | tail -1 | /opt/homebrew/bin/python3 -I -c 'import json, sys
+c = json.loads(sys.stdin.readline())
+print(int(c["x"]), int(c["y"]))' 2> /dev/null) || at=""
+    if [ "$at" = "$corner" ]; then
+        say "quiet: banners cleared, pointer parked at $corner"
+    else
+        say "quiet: macinput could not move the pointer (Accessibility not granted to it?)"
+    fi
+}
+
+jpack() {
+    # shellcheck disable=SC1091
+    source "$base/env.sh"
+    cd "$src" || die "no $src"
+    local steamcmd="$src/out/local-tools/steamcmd" venv="$base/venv"
+    if [ ! -x "$steamcmd/steamcmd.sh" ]; then
+        mkdir -p "$steamcmd"
+        curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar -xz -C "$steamcmd" || die "SteamCMD did not download"
+    fi
+    # The workflow's Python packages for run.py, in a venv of the lease's own.
+    [ -x "$venv/bin/python3" ] || { "$PY" -m venv "$venv" && "$venv/bin/pip" install -q pyyaml==6.0.3 pillow==12.0.0; } || die "the venv did not install"
+    # SteamCMD's own folders under ~/oni-real-mac (wipe removes them), not in the Steam folder
+    # whose signed-in users mac-runs.py's guard looks for.
+    mkdir -p "$base/steamcmd-home"
+    HOME="$base/steamcmd-home" ONI_STEAMCMD_SNAP="" "$venv/bin/python3" -I scripts/e2e-macos/run.py --download-mods mods/928606476-japanese-language-pack \
+        || die "the Japanese Language Pack did not download, or the mod gate did not pass it"
+    say "jpack: $(ls "$src/out/ws/928606476" | wc -l | tr -d ' ') files in $src/out/ws/928606476"
+}
+
 # job NAME DIR -- CMD...: CMD in the GUI session (launchctl asuser: the user's Aqua session, where
 # windows and Metal layers reach the window server), detached from this SSH session.
 job() {
@@ -160,6 +211,7 @@ job() {
         echo "#!/bin/bash"
         echo "source $(printf %q "$base/env.sh")"
         echo "cd $(printf %q "$src")"
+        echo "bash $(printf %q "$src/scripts/real-mac/on-mac.sh") quiet"
         printf '%q ' "$@"
         echo
         echo "echo \$? > $(printf %q "$dir/$name.exit")"
@@ -306,7 +358,9 @@ case "${1:-}" in
     access) access ;;
     retina-display) retina_display "${2:-}" ;;
     devtools) devtools "${2:-}" ;;
+    quiet) quiet ;;
+    jpack) jpack ;;
     wipe) wipe ;;
     write-env) write_env ;;
-    *) sed -n '2,25p' "$0"; exit 2 ;;
+    *) sed -n '2,32p' "$0"; exit 2 ;;
 esac

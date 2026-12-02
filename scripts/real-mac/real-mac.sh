@@ -22,6 +22,8 @@
 #                      your gh login and copied; token: a read-only token you paste, piped to the
 #                      Mac's fetch and never written there); unpacked; ours built there
 #   sync [--build]     HEAD copied over again (and rebuilt): a fix made during the lease
+#   jpack              the Japanese Language Pack fetched on the Mac (SteamCMD, the mod gate), as
+#                      prepare does; real-art also fetches it when it is missing
 #   perf [--saves 2minnow,U57] [--windows 12] [--startup-launches 3] [--windowed]
 #                      ours against Klei's Mac player, back to back, 1920x1080 at speed 3
 #   real-art           M12 items 2 and 6: menu, early and late colony at full textures, and
@@ -53,13 +55,13 @@ while [ $# -gt 0 ]; do
         --config) config=$2; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --date) date_arg=$2; shift 2 ;;
-        -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 [ "${REAL_MAC_DRY_RUN:-}" = 1 ] && dry=1
 part="${1:-}"
-[ -n "$part" ] || { sed -n '2,48p' "$0"; exit 2; }
+[ -n "$part" ] || { sed -n '2,45p' "$0"; exit 2; }
 shift
 
 # KEY=VALUE lines, read (never sourced); the environment wins.
@@ -176,14 +178,6 @@ content() {
     if [ "$mode" = rsync ]; then
         run python3 -I "$here/content.py" fetch "$cache"
         run rsync -a --partial --info=progress2 -e "ssh $(q "${ssh_opts[@]}")" "$cache/" "$target:$base/content/"
-        local ws="$root/out/ws/928606476"
-        # Else the main checkout's (this may be a worktree of it).
-        [ -d "$ws" ] || ws="$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")/out/ws/928606476"
-        if [ -d "$ws" ]; then
-            run rsync -a -e "ssh $(q "${ssh_opts[@]}")" "$ws" "$target:$base/ws/"
-        else
-            say "no unpacked Japanese Language Pack here (out/ws/928606476): real-art's Japanese run is skipped"
-        fi
         return
     fi
     say "token mode: paste a GitHub token that can read tigin-backwards/oni-moono-refs (a fine-grained one, Contents read-only, that repository only, expiring tomorrow); it goes to the Mac's fetch on standard input and is never stored"
@@ -238,6 +232,9 @@ prepare() {
     if [ $build = 1 ]; then
         mac "bash $on_mac build" | run tee "$results/prepare/build.txt"
     fi
+    # The Japanese Language Pack for real-art, with SteamCMD and the mod gate on the Mac, as the
+    # macos-real-art workflow fetches it (real-art skips Japanese without it).
+    mac "bash $on_mac jpack" | run tee "$results/prepare/jpack.txt" || say "no Japanese Language Pack: real-art tries again, else skips Japanese"
     mac "source $base/env.sh && cd $base/src && \$PY -I scripts/real-mac/mac-runs.py machine --out \$HOME/$mac_results/prepare" | run tee "$results/prepare/machine.json"
     mac "bash $on_mac status" | run tee "$results/prepare/status.txt"
     mac "$base/tools/macinput <<< access" | run tee "$results/prepare/tcc.txt" || true
@@ -269,12 +266,12 @@ part_perf() {
 
 part_real_art() {
     local out="../results/$session/real-art" args=(--app "$APP" --steam "$STEAM" --driver "$DRIVER" --player "$PLAYER" --scratch-mac
-        --quality 0 --content --save "$FIXTURES/early-base.sav" --ws ../ws)
+        --quality 0 --content --save "$FIXTURES/early-base.sav" --ws out/ws)
     job real-art bash -c "set -u; s=0
 \$PY -I -u scripts/mac-original.py run $(q "${args[@]}") --out $out --late-save $FIXTURES/2minnow.sav --stage captures || s=1
 \$PY -I scripts/device-scenes-compare.py $out/original $out/ours --rgb --level 40 --fraction 0.06 | tee $out/captures-compare.txt || s=1
+[ -d out/ws/928606476 ] || bash scripts/real-mac/on-mac.sh jpack || echo 'no Japanese Language Pack: mac-original.py skips Japanese'
 for lang in zh ko ru ja; do
-  [ \$lang != ja ] || [ -d ../ws/928606476 ] || { echo 'ja: no Japanese Language Pack copied'; continue; }
   \$PY -I -u scripts/mac-original.py run $(q "${args[@]}") --out $out --stage text --language \$lang --text-screens menu,colony || s=1
 done
 exit \$s"
@@ -355,6 +352,7 @@ case "$part" in
     sync)
         push_source
         [ "${1:-}" = --build ] && mac "bash $on_mac build" ;;
+    jpack) mac "bash $on_mac jpack" ;;
     perf) part_perf "$@" ;;
     real-art) part_real_art ;;
     profile) part_profile "$@" ;;
