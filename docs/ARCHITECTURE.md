@@ -1920,6 +1920,24 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   first macOS headless run). **Resolved in** `MonoModSpanPointers`, in `MonoConversions`' pass
   over the game's 0Harmony and mods' copies of MonoMod: the test answers false for a pointer
   type first. Linux and Windows never make such a span in MonoMod; `--check-types` makes one.
+- **D70 Assembly.LoadFile of Managed/'s class libraries.** UniverseLib (Unity Explorer,
+  3849273030) builds its type cache by `Assembly.LoadFile` of every DLL in
+  `Application.dataPath/Managed` and then `GetTypes` of every assembly the domain lists.
+  Measured in the original player (the assemblies listed after it ran): Mono's `LoadFile` gives
+  the assembly already loaded for the class libraries Mono itself loaded from that folder
+  (mscorlib, System, System.Core, System.Xml…, read in Mono's `assembly.c`: an image opened
+  from the same file returns its assembly), and a second copy of everything the Unity player
+  loaded (the game's assemblies, Unity's modules and packages, their libraries). CoreCLR's
+  `LoadFile` loads every file again, in a context of its own: Mono's System.dll there fails to
+  type-load (a TypeLoadException in `Mono.Net.Security.ChainValidationHelper`), so the type
+  cache threw and Unity Explorer never started. **Resolved in** `ModAccess` and
+  `AssemblyPolicy.RunsInsteadOf`: `LoadFile` of a file in Managed/ whose name the host answers
+  elsewhere (the framework, our engine facades, the UI packages, the host's Steamworks.NET port
+  and engine bridge) gives that assembly. One the host never loads and has nothing for (Unity's
+  modules ours has no facade for, Unity's support packages, Mono's class libraries the framework
+  lacks) throws FileLoadException, where Mono loads a copy: Unity's HierarchyModule bound to our
+  facades fails to type-load (it names a UIElements type ours lacks). The game's own assemblies
+  and libraries load as copies, as in Mono.
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.

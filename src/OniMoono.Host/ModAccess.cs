@@ -59,6 +59,9 @@ namespace OniMoono.Host
             // A mod's own Assembly.LoadFrom of a file whose name is loaded gets what Mono gives (D45).
             harmony.Patch(typeof(Assembly).GetMethod(nameof(Assembly.LoadFrom), [typeof(string)])!,
                 prefix: new HarmonyMethod(typeof(ModAccess), nameof(LoadFromPrefix)));
+            // A mod's Assembly.LoadFile of a class library or engine module in Managed/ (D70).
+            harmony.Patch(typeof(Assembly).GetMethod(nameof(Assembly.LoadFile), [typeof(string)])!,
+                prefix: new HarmonyMethod(typeof(ModAccess), nameof(LoadFilePrefix)));
             AssemblyLoadContext.Default.Resolving += Resolve;
         }
 
@@ -84,6 +87,31 @@ namespace OniMoono.Host
             else if (beside) __result = Beside(path).LoadFromAssemblyPath(path);
             else return true;
             return false;
+        }
+
+        /// Assembly.LoadFile(path) of a file in Managed/ that the host never loads from there: the
+        /// assembly the host runs under its name, or a FileLoadException when it has none
+        /// (AssemblyPolicy.RunsInsteadOf). UniverseLib's type cache LoadFiles every DLL in
+        /// Managed/; Mono's System.dll or Unity's HierarchyModule in CoreCLR fails to type-load.
+        static bool LoadFilePrefix(string path, ref Assembly __result)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+            string full;
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return true;
+            }
+            if (AssemblyPolicy.RunsInsteadOf(full, out bool refused) is { } assembly)
+            {
+                __result = assembly;
+                return false;
+            }
+            if (refused) throw new FileLoadException($"Could not load file or assembly '{Path.GetFileName(full)}': this player does not load Unity's or Mono's copy (it has no implementation of it)", full);
+            return true;
         }
 
         /// `Assembly.LoadFrom(path)` in LoadDLLs becomes `ModAccess.LoadFrom(path)`.

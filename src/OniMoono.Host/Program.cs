@@ -1659,6 +1659,43 @@ namespace OniMoono.Host
                     try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             });
+            Check("A mod's Assembly.LoadFile of Managed/'s class libraries and engine modules (ModAccess, D70)", () =>
+            {
+                ModAccess.Install();
+                var managed = AssemblyPolicy.ReferenceDirectories[0];
+                foreach (var name in new[] { "mscorlib", "System", "System.Core", "System.Xml", "UnityEngine.CoreModule", "UnityEngine.UI", "com.rlabrecque.steamworks.net" })
+                {
+                    var file = Assembly.LoadFile(Path.Combine(managed, name + ".dll"));
+                    if (!ReferenceEquals(file, Assembly.Load(new AssemblyName(name)))) throw new InvalidOperationException($"{name}.dll loaded beside the host's {name}");
+                    file.GetTypes();
+                }
+                // Nothing in their place: Unity's modules ours has no facade for, Mono's own libraries.
+                foreach (var name in new[] { "UnityEngine.HierarchyModule", "I18N" })
+                {
+                    try
+                    {
+                        Assembly.LoadFile(Path.Combine(managed, name + ".dll"));
+                        throw new InvalidOperationException($"{name}.dll loaded");
+                    }
+                    catch (FileLoadException)
+                    {
+                    }
+                }
+                // Not the policy's to answer: a file outside Managed/ loads as CoreCLR loads it.
+                var dir = Directory.CreateTempSubdirectory("oni-moono-check-").FullName;
+                try
+                {
+                    var copy = Path.Combine(dir, "System.dll");
+                    File.Copy(Path.Combine(managed, "System.dll"), copy);
+                    if (ReferenceEquals(Assembly.LoadFile(copy), Assembly.Load("System"))) throw new InvalidOperationException("a System.dll outside Managed/ gave the framework's");
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+                return "the host's assemblies, as Mono gives the class libraries it loaded; Unity's and Mono's others refused";
+            });
+
             Check("A mod's copy of a library, and references to it, when another version is loaded (ModAccess)", () =>
             {
                 ModAccess.Install();

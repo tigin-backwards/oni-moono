@@ -210,6 +210,45 @@ namespace OniMoono.Host
 
         internal static bool IsFrameworkAssembly(string simple) => framework.Contains(simple);
 
+        /// The host's own assemblies among the trusted platform assemblies (its folder's, the
+        /// framework's aside): the engine bridge, the Steamworks.NET port…
+        static readonly HashSet<string> hostAssemblies = new(
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+                .Select(p => Path.GetFileNameWithoutExtension(p)!).Where(n => !framework.Contains(n)),
+            StringComparer.OrdinalIgnoreCase);
+
+        /// For `Assembly.LoadFile(path)` of a file in Managed/ that this policy never loads from
+        /// there (D70):
+        /// - one the host has another assembly for (Mono's class libraries the framework carries,
+        ///   Unity's engine modules ours implements, the packages ours replaces, the libraries the
+        ///   host ships): that assembly, as Mono's LoadFile gives the class library it already
+        ///   loaded from that file;
+        /// - one it has nothing for (Unity's other modules and support packages, Mono's class
+        ///   libraries the framework lacks): `refused`, as a copy would bind to ours and fail to
+        ///   type-load.
+        /// Null and not refused for any other file (the game's own and its libraries), which loads
+        /// as a copy, as in Mono.
+        internal static Assembly? RunsInsteadOf(string path, out bool refused)
+        {
+            refused = false;
+            if (managedDir.Length == 0) return null;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(Path.GetFullPath(managedDir)), comparison)) return null;
+            var simple = Path.GetFileNameWithoutExtension(path);
+            if (IsFrameworkAssembly(simple) || IsEngineAssembly(simple) || replacedPackages.Contains(simple) || hostAssemblies.Contains(simple))
+            {
+                try
+                {
+                    return Assembly.Load(new AssemblyName(simple));
+                }
+                catch (FileNotFoundException)
+                {
+                }
+            }
+            refused = IsUnityEngineModule(simple) || unitySupportPackages.Contains(simple) || monoClassLibraries.Contains(simple);
+            return null;
+        }
+
         /// Mono's class libraries in Managed/ that the framework does not carry (never loaded).
         internal static bool IsMonoClassLibrary(string simple) => monoClassLibraries.Contains(simple);
 
