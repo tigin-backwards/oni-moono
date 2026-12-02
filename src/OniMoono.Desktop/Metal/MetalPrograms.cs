@@ -55,6 +55,10 @@ namespace OniMoono.Desktop.Metal
         /// program entry (its blob index) with the keywords selected.
         public string Coverage;
         public bool Drawn;
+        /// The target (and its color count) it last drew into with fewer colors than it writes:
+        /// the device's message for that is made once per target, not with each draw.
+        public object FewerTargetsAt;
+        public int FewerTargetsCount;
         /// Why its draws are left out (null: drawn).
         public string Refused;
 

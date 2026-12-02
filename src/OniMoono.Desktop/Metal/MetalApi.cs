@@ -62,6 +62,11 @@ namespace OniMoono.Desktop.Metal
 
         // MTLResourceOptions (storage mode << 4) and MTLStorageMode
         public const nint StorageShared = 0, StoragePrivate = 2, ResourceStorageModePrivate = 2 << 4, ResourceStorageModeShared = 0;
+        /// MTLResourceHazardTrackingModeUntracked (1 << MTLResourceHazardTrackingModeShift, 8): a
+        /// shared buffer the CPU alone writes, reused only once the command buffers that read it
+        /// have finished (staging chunks, mesh buffers, the constant inputs), needs none of
+        /// Metal's tracking of what reads it (macos-metal.md §16.2).
+        public const nint ResourceSharedUntracked = ResourceStorageModeShared | 1 << 8;
 
         // MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerAddressMode
         public const nint FilterNearest = 0, FilterLinear = 1, MipNotMipmapped = 0, MipNearest = 1, MipLinear = 2;
@@ -117,20 +122,11 @@ namespace OniMoono.Desktop.Metal
 
         // ----- Calls with struct arguments -----
 
-        public static unsafe void SetViewport(nint encoder, in MTLViewport v)
-            => ((delegate* unmanaged<nint, nint, MTLViewport, void>)MsgSend)(encoder, S.setViewport, v);
-
-        public static unsafe void SetScissor(nint encoder, in MTLScissorRect r)
-            => ((delegate* unmanaged<nint, nint, MTLScissorRect, void>)MsgSend)(encoder, S.setScissorRect, r);
-
         public static unsafe void SetClearColor(nint attachment, in MTLClearColor c)
             => ((delegate* unmanaged<nint, nint, MTLClearColor, void>)MsgSend)(attachment, S.setClearColor, c);
 
         public static unsafe void SetDrawableSize(nint layer, double width, double height)
             => ((delegate* unmanaged<nint, nint, CGSize, void>)MsgSend)(layer, S.setDrawableSize, new CGSize(width, height));
-
-        public static unsafe void SetDepthBias(nint encoder, float bias, float slope, float clamp)
-            => ((delegate* unmanaged<nint, nint, float, float, float, void>)MsgSend)(encoder, S.setDepthBias, bias, slope, clamp);
 
         public static unsafe void SetSwizzle(nint descriptor, byte r, byte g, byte b, byte a)
             => ((delegate* unmanaged<nint, nint, uint, void>)MsgSend)(descriptor, S.setSwizzle, (uint)(r | g << 8 | b << 16 | a << 24));
@@ -147,17 +143,7 @@ namespace OniMoono.Desktop.Metal
             => ((delegate* unmanaged<nint, nint, nint, nuint, nuint, MTLOrigin, MTLSize, nint, nuint, nuint, MTLOrigin, void>)MsgSend)(
                 blit, S.copyFromTextureToTexture, source, sourceSlice, sourceLevel, sourceOrigin, size, target, slice, level, origin);
 
-        public static unsafe void DrawIndexed(nint encoder, nint primitive, nuint count, nint indexBuffer, nuint indexOffset, nint baseVertex)
-            => ((delegate* unmanaged<nint, nint, nint, nuint, nint, nint, nuint, nuint, nint, nuint, void>)MsgSend)(
-                encoder, S.drawIndexedPrimitives, primitive, count, IndexUInt32, indexBuffer, indexOffset, 1, baseVertex, 0);
-
         public static unsafe void Draw(nint encoder, nint primitive, nuint start, nuint count)
             => ((delegate* unmanaged<nint, nint, nint, nuint, nuint, void>)MsgSend)(encoder, S.drawPrimitives, primitive, start, count);
-
-        public static unsafe void SetBytes(nint encoder, bool fragment, void* bytes, nuint length, nuint index)
-            => ((delegate* unmanaged<nint, nint, void*, nuint, nuint, void>)MsgSend)(encoder, fragment ? S.setFragmentBytes : S.setVertexBytes, bytes, length, index);
-
-        public static unsafe void SetVertexBuffer(nint encoder, nint buffer, nuint offset, nuint index)
-            => ((delegate* unmanaged<nint, nint, nint, nuint, nuint, void>)MsgSend)(encoder, S.setVertexBuffer, buffer, offset, index);
     }
 }

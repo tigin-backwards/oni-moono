@@ -126,7 +126,7 @@ namespace OniMoono.Desktop.Metal
             f[4] = f[5] = f[6] = f[7] = 1f;
             f[11] = 1f;
             values[15] = 1;
-            constants = Send(Device, S.newBufferWithBytes, (nint)values, 64, Mtl.ResourceStorageModeShared);
+            constants = Send(Device, S.newBufferWithBytes, (nint)values, 64, Mtl.ResourceSharedUntracked);
             defaultSampler = Sampler(new GlTextures.SamplerSettings(FilterMode.Bilinear, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false);
             foreach (var (name, r, g, bl, a) in DefaultTextures.Colors) MakeDefault(name, r, g, bl, a);
         }
@@ -515,7 +515,7 @@ namespace OniMoono.Desktop.Metal
             if (buffer == 0)
             {
                 capacity = m.Buffer != 0 ? MetalMesh.Capacity(size) : size;
-                buffer = Send(Device, S.newBufferWithLength, (nint)capacity, Mtl.ResourceStorageModeShared);
+                buffer = Send(Device, S.newBufferWithLength, (nint)capacity, Mtl.ResourceSharedUntracked);
                 if (buffer == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({capacity} bytes)");
                 MetalTimings.Buffer(capacity);
             }
@@ -585,6 +585,7 @@ namespace OniMoono.Desktop.Metal
                 if (p.Mtl != null)
                 {
                     livePrograms.Remove(p.Mtl);
+                    if (lastPipelineProgram == p.Mtl) lastPipelineProgram = null;
                     p.Mtl.Release();
                     p.Mtl = null;
                 }
@@ -605,6 +606,7 @@ namespace OniMoono.Desktop.Metal
             }
             foreach (var p in livePrograms) p.Release();
             livePrograms.Clear();
+            lastPipelineProgram = null;
             foreach (var t in defaults.Values) t.Mtl?.Release();
             defaults.Clear();
             foreach (var key in new List<(GlTextures.SamplerSettings, bool, bool)>(samplers.Keys))
@@ -621,6 +623,7 @@ namespace OniMoono.Desktop.Metal
                 ObjC.Release(ref s);
             }
             depthStates.Clear();
+            lastDepthState = 0;
             ReleaseScreens();
         }
     }

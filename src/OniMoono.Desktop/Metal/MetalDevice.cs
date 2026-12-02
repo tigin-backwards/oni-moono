@@ -83,8 +83,8 @@ namespace OniMoono.Desktop.Metal
     /// Present; a readback commits it early and waits. Uploads are blits in the command buffer's
     /// order, so a draw recorded before an upload reads the texture as it was (OpenGL's
     /// semantics, which Metal does not give a CPU write); a mesh upload is a new buffer (the
-    /// command buffer keeps the old one while it runs). Constant buffers go with each draw
-    /// (setVertexBytes, setFragmentBytes: every Unity buffer is under 4 KB).
+    /// command buffer keeps the old one while it runs). A draw's constant blocks that changed are
+    /// copied into the frame's staging and bound by offset.
     ///
     /// Presentation: the window's CAMetalLayer (GLFW's Cocoa view takes it), the frame drawn into
     /// one of two screen textures of the device's own and stretched into the drawable.
@@ -173,7 +173,7 @@ namespace OniMoono.Desktop.Metal
         nint NewSharedBuffer(long length)
         {
             MetalTimings.Buffer(length);
-            return Send(Device, S.newBufferWithLength, (nint)length, Mtl.ResourceStorageModeShared);
+            return Send(Device, S.newBufferWithLength, (nint)length, Mtl.ResourceSharedUntracked);
         }
 
         /// The device thread's autorelease pool: one per frame (popped and pushed again at each

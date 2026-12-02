@@ -86,7 +86,27 @@ namespace OniMoono.Desktop.Metal
         int colorCount, samples = 1;
         nint depthTexture, depthFormat;
         bool hasStencil;
-        readonly HashSet<MetalTexture> targetTextures = new();
+        /// The target's textures (colors and depth, at most nine; a list, as each draw asks).
+        readonly MetalTexture[] targetTextures = new MetalTexture[9];
+        int targetCount;
+
+        bool IsTarget(MetalTexture t)
+        {
+            for (int i = 0; i < targetCount; i++)
+                if (targetTextures[i] == t) return true;
+            return false;
+        }
+
+        void AddTarget(MetalTexture t)
+        {
+            if (!IsTarget(t)) targetTextures[targetCount++] = t;
+        }
+
+        void ClearTargets()
+        {
+            Array.Clear(targetTextures, 0, targetCount);
+            targetCount = 0;
+        }
         bool topFirst = true, flipped;
         int renderWidth = 1, renderHeight = 1;
         Rect viewport = new(0, 0, 1, 1);
@@ -104,13 +124,13 @@ namespace OniMoono.Desktop.Metal
         int boundStencilRef = -1;
         nint boundCull = -1, boundWinding = -1;
         readonly MetalBoundBytes boundBytes = new();
+        readonly MetalEncoderCalls enc = new();
         // The open render encoder's viewport and scissor (each set again only when it changes).
         MTLViewport appliedViewport;
         MTLScissorRect appliedScissor;
         bool viewportSet, scissorSet;
         (float, float) boundBias = (float.NaN, float.NaN);
-        readonly nint[] boundVertexBuffers = new nint[31];
-        readonly long[] boundVertexOffsets = new long[31];
+        readonly MetalBoundBuffers boundBuffers = new();
         readonly nint[][] boundTextures = [new nint[32], new nint[32]], boundSamplers = [new nint[32], new nint[32]];
 
         long draws, passes, blits, pipelinesMade;
@@ -303,6 +323,7 @@ namespace OniMoono.Desktop.Metal
             renderEncoder = Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd);
             if (renderEncoder == 0) throw new InvalidOperationException($"renderCommandEncoderWithDescriptor gave no encoder ({lastTarget.Label})");
             passes++;
+            enc.For(renderEncoder);
             ForgetEncoderState();
             ApplyViewport();
             ApplyScissor();
@@ -316,8 +337,7 @@ namespace OniMoono.Desktop.Metal
             boundStencilRef = -1;
             boundCull = boundWinding = -1;
             boundBias = (float.NaN, float.NaN);
-            Array.Clear(boundVertexBuffers);
-            Array.Clear(boundVertexOffsets);
+            boundBuffers.Forget();
             foreach (var a in boundTextures) Array.Clear(a);
             foreach (var a in boundSamplers) Array.Clear(a);
             boundBytes.Forget();
@@ -359,7 +379,7 @@ namespace OniMoono.Desktop.Metal
             FlushClear();
             EndEncoder();
             lastTarget = t;
-            targetTextures.Clear();
+            ClearTargets();
             Array.Clear(colorTextures);
             Array.Clear(resolveTextures);
             Array.Clear(colorLevels);
@@ -399,7 +419,7 @@ namespace OniMoono.Desktop.Metal
                         colorLevels[i] = level;
                         colorFormats[i] = c.Format;
                         samples = c.Samples;
-                        targetTextures.Add(c);
+                        AddTarget(c);
                         c.UsedIn = encodingSerial;
                         width = Math.Min(width, Math.Max(1, c.Width >> level));
                         height = Math.Min(height, Math.Max(1, c.Height >> level));
@@ -415,7 +435,7 @@ namespace OniMoono.Desktop.Metal
                         depthTexture = dt;
                         depthFormat = depthOf.DepthFormat;
                         hasStencil = depthOf.HasStencil;
-                        targetTextures.Add(depthOf);
+                        AddTarget(depthOf);
                         depthOf.UsedIn = encodingSerial;
                         if (colorCount == 0 || colorTextures[0] == 0) samples = depthSamples;
                         width = Math.Min(width, depthOf.Width);
@@ -435,14 +455,14 @@ namespace OniMoono.Desktop.Metal
         /// A texture whose storage goes is no longer the target's; true when it was.
         bool Unbind(MetalTexture t)
         {
-            if (!targetTextures.Contains(t)) return false;
+            if (!IsTarget(t)) return false;
             FlushClear();
             EndEncoder();
             Array.Clear(colorTextures);
             Array.Clear(resolveTextures);
             colorCount = 0;
             depthTexture = 0;
-            targetTextures.Clear();
+            ClearTargets();
             return true;
         }
 
@@ -463,7 +483,7 @@ namespace OniMoono.Desktop.Metal
                 Width = Math.Max(1, (int)viewport.width), Height = h, ZNear = 0, ZFar = 1,
             };
             if (viewportSet && v.OriginX == appliedViewport.OriginX && v.OriginY == appliedViewport.OriginY && v.Width == appliedViewport.Width && v.Height == appliedViewport.Height) return;
-            Mtl.SetViewport(renderEncoder, v);
+            enc.SetViewport(renderEncoder, v);
             appliedViewport = v;
             viewportSet = true;
         }
@@ -490,7 +510,7 @@ namespace OniMoono.Desktop.Metal
             }
             var rect = new MTLScissorRect { X = (nuint)x0, Y = (nuint)y0, Width = (nuint)Math.Max(0, x1 - x0), Height = (nuint)Math.Max(0, y1 - y0) };
             if (scissorSet && rect.X == appliedScissor.X && rect.Y == appliedScissor.Y && rect.Width == appliedScissor.Width && rect.Height == appliedScissor.Height) return;
-            Mtl.SetScissor(renderEncoder, rect);
+            enc.SetScissor(renderEncoder, rect);
             appliedScissor = rect;
             scissorSet = true;
         }
@@ -522,7 +542,7 @@ namespace OniMoono.Desktop.Metal
 
         void MarkDrawn()
         {
-            foreach (var t in targetTextures) t.Dirty = true;
+            for (int i = 0; i < targetCount; i++) targetTextures[i].Dirty = true;
             if (lastTarget.Colors == null) CurrentScreen.Drew();
         }
 
@@ -559,7 +579,7 @@ namespace OniMoono.Desktop.Metal
                 }
                 else VertexBuffer(encoder, constants, 0, ConstantSlot);
             }
-            Mtl.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Buffer, (nuint)(mesh.IndexOffset + (long)r.SubMesh.Offset * 4), r.SubMesh.BaseVertex);
+            enc.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Buffer, (nuint)(mesh.IndexOffset + (long)r.SubMesh.Offset * 4), r.SubMesh.BaseVertex);
             draws++;
             Drew(program);
         }
@@ -590,7 +610,7 @@ namespace OniMoono.Desktop.Metal
                 var ib = MemoryMarshal.AsBytes(indices.AsSpan());
                 var (indexBuffer, indexOffset, indexBytes, ownIndices) = staging.Take(ib.Length, encodingSerial);
                 ib.CopyTo(new Span<byte>((byte*)indexBytes, ib.Length));
-                Mtl.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, (nuint)indexOffset, 0);
+                enc.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, (nuint)indexOffset, 0);
                 if (ownIndices) ObjC.Release(ref indexBuffer);
             }
             else
@@ -602,10 +622,10 @@ namespace OniMoono.Desktop.Metal
                     ImmediatePrimitive.TriangleStrip => Mtl.PrimitiveTriangleStrip,
                     _ => Mtl.PrimitiveTriangle,
                 };
-                Mtl.Draw(encoder, type, 0, (nuint)count);
+                enc.Draw(encoder, type, 0, (nuint)count);
             }
             // The encoder keeps the buffer while its command buffer runs.
-            boundVertexBuffers[ImmediateSlot] = 0;
+            boundBuffers.Forget(0, ImmediateSlot);
             if (ownVertices) ObjC.Release(ref vertices);
             draws++;
             Drew(program);
@@ -624,12 +644,20 @@ namespace OniMoono.Desktop.Metal
         /// Each program's first draw logged (ONI_METAL_COVERAGE=1).
         static readonly bool LogCoverage = Environment.GetEnvironmentVariable("ONI_METAL_COVERAGE") == "1";
 
-        void VertexBuffer(nint encoder, nint buffer, long offset, int slot)
+        void VertexBuffer(nint encoder, nint buffer, long offset, int slot) => StageBuffer(encoder, 0, buffer, offset, slot);
+
+        /// A buffer at a stage's slot (MetalBoundBuffers: nothing, its offset, or the buffer).
+        void StageBuffer(nint encoder, int stage, nint buffer, long offset, int slot)
         {
-            if (boundVertexBuffers[slot] == buffer && boundVertexOffsets[slot] == offset) return;
-            Mtl.SetVertexBuffer(encoder, buffer, (nuint)offset, (nuint)slot);
-            boundVertexBuffers[slot] = buffer;
-            boundVertexOffsets[slot] = offset;
+            switch (boundBuffers.Bind(stage, slot, buffer, offset))
+            {
+                case BufferBind.Offset:
+                    enc.SetBufferOffset(encoder, stage == 1, (nuint)offset, (nuint)slot);
+                    break;
+                case BufferBind.Buffer:
+                    enc.SetBuffer(encoder, stage == 1, buffer, (nuint)offset, (nuint)slot);
+                    break;
+            }
         }
 
         static nint Primitive(uint mode) => mode switch
@@ -641,7 +669,7 @@ namespace OniMoono.Desktop.Metal
             _ => Mtl.PrimitiveTriangle,
         };
 
-        [ThreadStatic] static MetalTexture[] textureScratch;
+        MetalTexture[] textureScratch;
 
         /// The textures the draw samples, render textures made ready first (before the pass is
         /// open: a mip rebuild is a blit).
@@ -659,7 +687,7 @@ namespace OniMoono.Desktop.Metal
         {
             var sampled = r.Textures[index];
             var t = sampled.Texture?.Mtl;
-            if (t != null && t.Texture != 0 && targetTextures.Contains(t))
+            if (t != null && t.Texture != 0 && IsTarget(t))
             {
                 if (!feedbackReported)
                 {
@@ -675,31 +703,42 @@ namespace OniMoono.Desktop.Metal
         }
 
         /// The pipeline, the fixed-function state, constant buffers, textures and samplers of a draw.
+        /// A constant block whose bytes differ from its slot's goes into the frame's staging (each
+        /// at its own offset, which the command buffer keeps until it has run) and is bound by
+        /// offset: one shared buffer for the frame's blocks in place of setVertexBytes and
+        /// setFragmentBytes, whose copies cost most of a draw's encoding (macos-metal.md §15).
         void Bind(nint encoder, ProgramInputs r, MetalShaders program, nint pipeline, MetalTexture[] textures)
         {
-            if (program.Targets > colorCount && fewerTargets.Add($"{program.Name} {colorCount} {lastTarget.Label}"))
-                EngineLog.Engine($"metal: shader '{program.Name}' writes {program.Targets} render targets into {colorCount} ({lastTarget.Label})");
+            if (program.Targets > colorCount && (!ReferenceEquals(program.FewerTargetsAt, lastTarget) || program.FewerTargetsCount != colorCount))
+            {
+                // Once per target the program draws into with fewer: the message's text is made
+                // only then, not with each draw.
+                program.FewerTargetsAt = lastTarget;
+                program.FewerTargetsCount = colorCount;
+                if (fewerTargets.Add($"{program.Name} {colorCount} {lastTarget.Label}"))
+                    EngineLog.Engine($"metal: shader '{program.Name}' writes {program.Targets} render targets into {colorCount} ({lastTarget.Label})");
+            }
             if (boundPipeline != pipeline)
             {
-                Call(encoder, S.setRenderPipelineState, pipeline);
+                enc.SetPipeline(encoder, pipeline);
                 boundPipeline = pipeline;
             }
             var s = r.State;
             var depth = DepthState(s, depthTexture != 0, hasStencil);
             if (boundDepthState != depth)
             {
-                Call(encoder, S.setDepthStencilState, depth);
+                enc.SetDepthStencil(encoder, depth);
                 boundDepthState = depth;
             }
             if (boundStencilRef != s.StencilRef)
             {
-                Call(encoder, S.setStencilReferenceValue, (nint)(uint)s.StencilRef);
+                enc.SetStencilRef(encoder, (uint)s.StencilRef);
                 boundStencilRef = s.StencilRef;
             }
             nint cull = s.Cull == 1 ? Mtl.CullFront : s.Cull == 2 ? Mtl.CullBack : Mtl.CullNone;
             if (boundCull != cull)
             {
-                Call(encoder, S.setCullMode, cull);
+                enc.SetCull(encoder, cull);
                 boundCull = cull;
             }
             // Counter-clockwise is front into a render texture (rendered upside down, which turns
@@ -707,21 +746,22 @@ namespace OniMoono.Desktop.Metal
             nint winding = flipped ? Mtl.WindingCounterClockwise : Mtl.WindingClockwise;
             if (boundWinding != winding)
             {
-                Call(encoder, S.setFrontFacingWinding, winding);
+                enc.SetWinding(encoder, winding);
                 boundWinding = winding;
             }
             var bias = (-MathF.Truncate(s.OffsetUnits), -s.OffsetFactor);
             if (boundBias != bias)
             {
-                Mtl.SetDepthBias(encoder, bias.Item1, bias.Item2, 0f);
+                enc.SetDepthBias(encoder, bias.Item1, bias.Item2, 0f);
                 boundBias = bias;
             }
-            int blocks = r.Program.BlockSizes.Length;
+            var sizes = r.Program.BlockSizes;
+            int blocks = sizes.Length;
             var starts = stackalloc int[Math.Max(1, blocks)];
             for (int b = 0, at = r.BlocksOffset; b < blocks; b++)
             {
                 starts[b] = at;
-                at += Math.Max(r.Program.BlockSizes[b], 16);
+                at += Math.Max(sizes[b], 16);
             }
             fixed (byte* bytes = r.Blocks)
                 for (int st = 0; st < 2; st++)
@@ -729,20 +769,31 @@ namespace OniMoono.Desktop.Metal
                     var stage = program.Stages[st];
                     bool fragment = st == 1;
                     foreach (var (slot, block, size) in stage.Buffers)
-                        if (boundBytes.Changed(st, slot, new ReadOnlySpan<byte>(bytes + starts[block], size)))
-                            Mtl.SetBytes(encoder, fragment, bytes + starts[block], (nuint)size, (nuint)slot);
+                    {
+                        var from = bytes + starts[block];
+                        if (!boundBytes.Changed(st, slot, new ReadOnlySpan<byte>(from, size))) continue;
+                        var (buffer, offset, into, own) = staging.Take(size, encodingSerial);
+                        Buffer.MemoryCopy(from, (void*)into, size, size);
+                        StageBuffer(encoder, st, buffer, offset, slot);
+                        if (own)
+                        {
+                            // Only past a quarter of a chunk (no Unity block is): the encoder keeps it.
+                            boundBuffers.Forget(st, slot);
+                            ObjC.Release(ref buffer);
+                        }
+                    }
                     foreach (var (slot, index) in stage.Textures)
                     {
                         var tex = textures[index].Texture;
                         if (slot < 32 && boundTextures[st][slot] == tex) continue;
-                        Call(encoder, fragment ? S.setFragmentTexture : S.setVertexTexture, tex, slot);
+                        enc.SetTexture(encoder, fragment, tex, (nuint)slot);
                         if (slot < 32) boundTextures[st][slot] = tex;
                     }
                     foreach (var (slot, index) in stage.Samplers)
                     {
                         var sampler = textures[index].Sampler != 0 ? textures[index].Sampler : defaultSampler;
                         if (slot < 32 && boundSamplers[st][slot] == sampler) continue;
-                        Call(encoder, fragment ? S.setFragmentSamplerState : S.setVertexSamplerState, sampler, slot);
+                        enc.SetSampler(encoder, fragment, sampler, (nuint)slot);
                         if (slot < 32) boundSamplers[st][slot] = sampler;
                     }
                 }
@@ -757,7 +808,19 @@ namespace OniMoono.Desktop.Metal
             ulong colors = 0;
             for (int i = 0; i < colorCount; i++) colors |= (ulong)(colorFormats[i] & 0xFF) << (8 * i);
             var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
-            if (program.Pipelines.TryGetValue(key, out var known)) return known;
+            // Most draws repeat the pipeline of the draw before (as VkPipelines.Get).
+            if (lastPipelineProgram == program && lastPipelineKey.Equals(key)) return lastPipelineMade;
+            if (!program.Pipelines.TryGetValue(key, out var known)) known = NewPipeline(program, key, layout);
+            (lastPipelineProgram, lastPipelineKey, lastPipelineMade) = (program, key, known);
+            return known;
+        }
+
+        MetalShaders lastPipelineProgram;
+        MetalPipelineKey lastPipelineKey;
+        nint lastPipelineMade;
+
+        nint NewPipeline(MetalShaders program, in MetalPipelineKey key, MeshLayout layout)
+        {
             long started = MetalTimings.Start();
             var made = MakePipeline(program, key, layout, colorFormats, colorCount, out string error);
             MetalTimings.Add(ref MetalTimings.Pipelines, started);
@@ -925,7 +988,17 @@ namespace OniMoono.Desktop.Metal
         nint DepthState(in ResolvedState s, bool depth, bool stencil)
         {
             var key = new DepthKey(s.ZTest, s.ZWrite, s.ReadMask, s.WriteMask, s.FComp, s.FPass, s.FFail, s.FZFail, s.BComp, s.BPass, s.BFail, s.BZFail, depth, stencil);
-            if (depthStates.TryGetValue(key, out var known)) return known;
+            if (lastDepthState != 0 && lastDepthKey.Equals(key)) return lastDepthState;
+            if (!depthStates.TryGetValue(key, out var known)) known = NewDepthState(key, s, depth, stencil);
+            (lastDepthKey, lastDepthState) = (key, known);
+            return known;
+        }
+
+        DepthKey lastDepthKey;
+        nint lastDepthState;
+
+        nint NewDepthState(in DepthKey key, in ResolvedState s, bool depth, bool stencil)
+        {
             var d = New("MTLDepthStencilDescriptor");
             nint front = 0, back = 0;
             try
@@ -1002,7 +1075,7 @@ namespace OniMoono.Desktop.Metal
             {
                 var t = device.Mtl;
                 if (t == null || t.Texture == 0 || t.DepthOnly) return read;
-                if (targetTextures.Contains(t)) FlushClear();
+                if (IsTarget(t)) FlushClear();
                 PrepareForSampling(t, autoMips);
                 t.UsedIn = encodingSerial;
                 (source, format, width, height, turned) = (t.Texture, t.Format, t.Width, t.Height, screenRows);

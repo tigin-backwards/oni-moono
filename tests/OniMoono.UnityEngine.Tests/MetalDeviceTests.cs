@@ -197,5 +197,26 @@ namespace OniMoono.Tests
             Assert.True(bound.Changed(0, MetalBoundBytes.Slots, a));
             Assert.Equal((8L, 2L), (bound.Set, bound.Unchanged));
         }
+
+        [Fact]
+        public void BuffersAreBoundByOffsetWhenTheBufferIsBound()
+        {
+            var bound = new MetalBoundBuffers();
+            Assert.Equal(BufferBind.Buffer, bound.Bind(0, 1, 7, 0));
+            Assert.Equal(BufferBind.None, bound.Bind(0, 1, 7, 0));
+            // The same buffer at another offset: the offset alone.
+            Assert.Equal(BufferBind.Offset, bound.Bind(0, 1, 7, 256));
+            Assert.Equal(BufferBind.None, bound.Bind(0, 1, 7, 256));
+            // Another stage or slot holds nothing yet; another buffer is set.
+            Assert.Equal(BufferBind.Buffer, bound.Bind(1, 1, 7, 256));
+            Assert.Equal(BufferBind.Buffer, bound.Bind(0, 2, 7, 256));
+            Assert.Equal(BufferBind.Buffer, bound.Bind(0, 1, 8, 256));
+            // A slot let go of, and a new encoder: the buffer is set again.
+            bound.Forget(0, 1);
+            Assert.Equal(BufferBind.Buffer, bound.Bind(0, 1, 8, 256));
+            bound.Forget();
+            Assert.Equal(BufferBind.Buffer, bound.Bind(0, 1, 8, 256));
+            Assert.Equal(BufferBind.Buffer, bound.Bind(1, 1, 7, 256));
+        }
     }
 }

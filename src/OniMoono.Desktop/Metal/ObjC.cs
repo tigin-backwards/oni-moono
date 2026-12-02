@@ -41,6 +41,18 @@ namespace OniMoono.Desktop.Metal
         [OniMoono.Desktop.D3d11.NotNative("the Objective-C runtime and Metal (macOS), outside the Windows SDK headers the check compiles against")]
         static readonly delegate* unmanaged<nint, void> release = OperatingSystem.IsMacOS() ? (delegate* unmanaged<nint, void>)NativeLibrary.GetExport(Lib, "objc_release") : null;
 
+        [OniMoono.Desktop.D3d11.NotNative("the Objective-C runtime and Metal (macOS), outside the Windows SDK headers the check compiles against")]
+        static readonly delegate* unmanaged<nint, nint> objectGetClass = OperatingSystem.IsMacOS() ? (delegate* unmanaged<nint, nint>)NativeLibrary.GetExport(Lib, "object_getClass") : null;
+        [OniMoono.Desktop.D3d11.NotNative("the Objective-C runtime and Metal (macOS), outside the Windows SDK headers the check compiles against")]
+        static readonly delegate* unmanaged<nint, nint, nint> classGetMethodImplementation = OperatingSystem.IsMacOS() ? (delegate* unmanaged<nint, nint, nint>)NativeLibrary.GetExport(Lib, "class_getMethodImplementation") : null;
+
+        /// An object's class (`object_getClass`).
+        public static nint ClassOf(nint o) => objectGetClass(o);
+
+        /// The method a class runs for a selector (`class_getMethodImplementation`: the runtime's
+        /// forwarder when it has none), called as objc_msgSend would call it, without its lookup.
+        public static nint Imp(nint cls, nint sel) => classGetMethodImplementation(cls, sel);
+
         static readonly ConcurrentDictionary<string, nint> selectors = new(), classes = new();
 
         /// A selector by name (registered once, then cached).
@@ -194,7 +206,8 @@ namespace OniMoono.Desktop.Metal
                 endEncoding = Sel("endEncoding"), setRenderPipelineState = Sel("setRenderPipelineState:"), setDepthStencilState = Sel("setDepthStencilState:"),
                 setStencilReferenceValue = Sel("setStencilReferenceValue:"), setCullMode = Sel("setCullMode:"), setFrontFacingWinding = Sel("setFrontFacingWinding:"),
                 setDepthBias = Sel("setDepthBias:slopeScale:clamp:"), setViewport = Sel("setViewport:"), setScissorRect = Sel("setScissorRect:"),
-                setVertexBuffer = Sel("setVertexBuffer:offset:atIndex:"), setVertexBytes = Sel("setVertexBytes:length:atIndex:"),
+                setVertexBuffer = Sel("setVertexBuffer:offset:atIndex:"), setFragmentBuffer = Sel("setFragmentBuffer:offset:atIndex:"),
+                setVertexBufferOffset = Sel("setVertexBufferOffset:atIndex:"), setFragmentBufferOffset = Sel("setFragmentBufferOffset:atIndex:"), setVertexBytes = Sel("setVertexBytes:length:atIndex:"),
                 setFragmentBytes = Sel("setFragmentBytes:length:atIndex:"), setVertexTexture = Sel("setVertexTexture:atIndex:"),
                 setFragmentTexture = Sel("setFragmentTexture:atIndex:"), setVertexSamplerState = Sel("setVertexSamplerState:atIndex:"),
                 setFragmentSamplerState = Sel("setFragmentSamplerState:atIndex:"),
