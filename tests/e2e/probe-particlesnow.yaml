@@ -1,0 +1,9 @@
+# UnityProbe's snow probe (tools/UnityProbe/ParticleSnow.cs): the modules Decor Pack S's snow
+# machine enables (single-sided edge shape, velocity over lifetime and its speed modifier,
+# single-row texture sheets with random rows, plane collision, noise, rotation by speed, 3D
+# start rotation on billboards), measured on systems built by script. Run with E2E_ONIMCP at a
+# copy of OniMcp's mod folder with SemanticsProbe.dll added and PROBE_SCENARIO=particlesnow in
+# the original's environment (tools/UnityProbe/README.md, "particlesnow").
+from: main-menu
+steps:
+  - ui_wait: {path: "**/ParticleSnowProbeDone", cond: exists, frames: 20000}

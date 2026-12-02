@@ -513,9 +513,23 @@ namespace OniMoono.Engine.Particles
                         break;
                 }
                 // Positive rotation turns the particle clockwise as seen by the viewer.
-                float cos = MathF.Cos(p.Rotation), sin = MathF.Sin(p.Rotation);
-                right = (baseRight * cos - baseUp * sin) * (size.x * 0.5f);
-                up = (baseRight * sin + baseUp * cos) * (size.y * 0.5f);
+                if (ps.Config.Rotation3D && (p.Rotation3.x != 0f || p.Rotation3.y != 0f))
+                {
+                    // A 3D rotation turns the quad in the billboard's frame (right, up, away
+                    // from the viewer) by Euler(x, y, -z) (measured: UnityProbe particlesnow,
+                    // quads baked turned 60 degrees about x, about y, and 30 about x with 45
+                    // about z).
+                    var q = Quaternion.Euler(p.Rotation3.x * Mathf.Rad2Deg, p.Rotation3.y * Mathf.Rad2Deg, -p.Rotation3.z * Mathf.Rad2Deg);
+                    Vector3 Frame(Vector3 v) => baseRight * v.x + baseUp * v.y - normal * v.z;
+                    right = Frame(q * Vector3.right) * (size.x * 0.5f);
+                    up = Frame(q * Vector3.up) * (size.y * 0.5f);
+                }
+                else
+                {
+                    float cos = MathF.Cos(p.Rotation), sin = MathF.Sin(p.Rotation);
+                    right = (baseRight * cos - baseUp * sin) * (size.x * 0.5f);
+                    up = (baseRight * sin + baseUp * cos) * (size.y * 0.5f);
+                }
                 // The pivot offsets the quad in units of the particle's size.
                 center = p.Position + right * (2f * Pivot.x) + up * (2f * Pivot.y) + normal * (Pivot.z * size.x);
             }

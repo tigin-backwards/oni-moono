@@ -11,9 +11,9 @@ namespace OniMoono.Engine.Particles
     /// ParticleSystemShapeType values the simulation implements.
     internal static class ShapeKind
     {
-        public const int Sphere = 0, Cone = 4, Box = 5, Circle = 10, MeshRenderer = 13;
+        public const int Sphere = 0, Cone = 4, Box = 5, Circle = 10, SingleSidedEdge = 12, MeshRenderer = 13;
 
-        public static bool Simulated(int type) => type is Sphere or Cone or Box or Circle or MeshRenderer;
+        public static bool Simulated(int type) => type is Sphere or Cone or Box or Circle or SingleSidedEdge or MeshRenderer;
     }
 
     /// A burst of the emission module: count particles at time (seconds into each loop),
@@ -121,11 +121,46 @@ namespace OniMoono.Engine.Particles
         public MinMaxCurveData RateOverTime = MinMaxCurveData.Const(10f);
         public MinMaxCurveData RateOverDistance = MinMaxCurveData.Const(0f);
 
-        // Noise module: not simulated (no game data enables it); its settings are kept for
-        // scripts that read them back.
+        public BurstData[] Bursts = Array.Empty<BurstData>();
+
+        // Velocity over lifetime (linear velocity and the speed modifier; bundles only). The
+        // velocity is the particle's animated velocity: it moves the particle without changing
+        // its own velocity, and the speed modifier scales both (measured: UnityProbe
+        // particlesnow).
+        public bool VelocityEnabled;
+        public MinMaxCurveData VelocityX = MinMaxCurveData.Const(0f), VelocityY = MinMaxCurveData.Const(0f), VelocityZ = MinMaxCurveData.Const(0f);
+        public MinMaxCurveData SpeedModifier = MinMaxCurveData.Const(1f);
+        public bool VelocityInWorldSpace;
+
+        // Noise: a smooth field of the engine's own, of the strength and scale Unity's gives
+        // (Unity's field is not reproduced). Its velocity is animated velocity, as the velocity
+        // module's.
         public bool NoiseEnabled;
         public MinMaxCurveData NoiseStrength = MinMaxCurveData.Const(1f);
-        public BurstData[] Bursts = Array.Empty<BurstData>();
+        public MinMaxCurveData NoiseStrengthY = MinMaxCurveData.Const(1f), NoiseStrengthZ = MinMaxCurveData.Const(1f);
+        public bool NoiseSeparateAxes;
+        public float NoiseFrequency = 0.5f;
+        public bool NoiseDamping = true;
+        public MinMaxCurveData NoiseScrollSpeed = MinMaxCurveData.Const(0f);
+        public MinMaxCurveData NoisePositionAmount = MinMaxCurveData.Const(1f);
+        public MinMaxCurveData NoiseRotationAmount = MinMaxCurveData.Const(0f);
+
+        // Rotation by speed (z): radians a second at the speed's place in Range.
+        public bool RotationBySpeedEnabled;
+        public MinMaxCurveData RotationBySpeedZ = MinMaxCurveData.Const(0.7853982f);
+        public Vector2 RotationBySpeedRange = new(0f, 1f);
+
+        // Collision with planes (the planes' transforms: position and up axis). Measured
+        // (UnityProbe particlesnow): a particle stops where its radius (size × radius scale / 2)
+        // meets the plane; with dampen 1 its total velocity is 0 from then on.
+        public bool CollisionEnabled;
+        public Transform[] CollisionPlanes = Array.Empty<Transform>();
+        public MinMaxCurveData CollisionDampen = MinMaxCurveData.Const(0f);
+        public MinMaxCurveData CollisionBounce = MinMaxCurveData.Const(1f);
+        public MinMaxCurveData CollisionLifetimeLoss = MinMaxCurveData.Const(0f);
+        public float CollisionMinKillSpeed;
+        public float CollisionMaxKillSpeed = 10000f;
+        public float CollisionRadiusScale = 1f;
 
         // Size over lifetime.
         public bool SizeEnabled;
@@ -165,8 +200,12 @@ namespace OniMoono.Engine.Particles
         // time rising from 0 to 0.9999 over the lifetime.
         public bool UvEnabled;
         /// ParticleSystemAnimationMode (0 Grid, 1 Sprites) and ParticleSystemAnimationType
-        /// (0 WholeSheet, 1 SingleRow), as a script set them; only Grid and WholeSheet are drawn.
+        /// (0 WholeSheet, 1 SingleRow), as a script set them; only Grid mode is drawn.
         public int UvMode, UvAnimation;
+        /// ParticleSystemAnimationRowMode (0 Custom: RowIndex, 1 Random: a row per particle,
+        /// 2 MeshIndex: not simulated) for single-row animation. A script's module starts at
+        /// Random, as the older randomRow did (not measured).
+        public int UvRowMode = 1, UvRowIndex;
         /// ParticleSystemAnimationTimeMode: 0 Lifetime, 1 Speed (not simulated), 2 FPS.
         public int UvTimeMode;
         public float UvFps = 30f;
@@ -180,9 +219,9 @@ namespace OniMoono.Engine.Particles
         public int TilesX = 1, TilesY = 1;
         public float Cycles = 1f;
 
-        /// The texture sheet settings the simulation implements (Grid mode, whole sheet, by
-        /// lifetime or FPS); scripts may set others, which leave the module off.
-        public bool UvSupported => UvMode == 0 && UvAnimation == 0 && UvTimeMode is 0 or 2;
+        /// The texture sheet settings the simulation implements (Grid mode, the whole sheet or a
+        /// row of it, by lifetime or FPS); scripts may set others, which leave the module off.
+        public bool UvSupported => UvMode == 0 && (UvAnimation == 0 || (UvAnimation == 1 && UvRowMode is 0 or 1)) && UvTimeMode is 0 or 2;
 
         // Trails (per-particle mode, stretched texture).
         // A new component's values are measured ones.
@@ -218,6 +257,7 @@ namespace OniMoono.Engine.Particles
             c.Shape = Shape.Clone();
             c.Bursts = (BurstData[])Bursts.Clone();
             c.CustomData = (CustomDataStream[])CustomData.Clone();
+            c.CollisionPlanes = (Transform[])CollisionPlanes.Clone();
             c.SubEmitters = SubEmitters.Select(s => new SubEmitterData { Emitter = s.Emitter, Type = s.Type, Properties = s.Properties, EmitProbability = s.EmitProbability }).ToArray();
             return c;
         }
@@ -302,6 +342,9 @@ namespace OniMoono.Engine.Particles
                 {
                     case ShapeKind.Box:
                         break;
+                    case ShapeKind.SingleSidedEdge:
+                        if (I(shape.Struct("radius"), "mode") != 0) Unsupported("shape radius modes other than Random (Random used)");
+                        break;
                     case ShapeKind.Sphere:
                     case ShapeKind.Cone:
                     case ShapeKind.Circle:
@@ -376,10 +419,14 @@ namespace OniMoono.Engine.Particles
             c.Cycles = F(uv, "cycles");
             c.UvMode = I(uv, "mode");
             c.UvAnimation = I(uv, "animationType");
+            // Bundles from before Unity 2019 store the row mode as randomRow.
+            c.UvRowMode = uv.Contains("rowMode") ? I(uv, "rowMode") : B(uv, "randomRow") ? 1 : 0;
+            c.UvRowIndex = I(uv, "rowIndex");
             if (c.UvEnabled)
             {
                 string unsupported = I(uv, "mode") != 0 ? "sprite-mode texture sheet animation"
-                    : I(uv, "animationType") != 0 ? "single-row texture sheet animation"
+                    : c.UvAnimation != 0 && c.UvAnimation != 1 ? $"texture sheet animation type {c.UvAnimation}"
+                    : c.UvAnimation == 1 && c.UvRowMode is not (0 or 1) ? "texture sheet rows by mesh index"
                     : c.UvTimeMode is not (0 or 2) ? "speed-driven texture sheet animation"
                     : F(uv, "flipU") != 0f || F(uv, "flipV") != 0f ? "texture sheet UV flipping" : null;
                 if (unsupported != null)
@@ -447,14 +494,69 @@ namespace OniMoono.Engine.Particles
                 c.SubEmitters = Array.Empty<SubEmitterData>();
             }
 
+            var velocity = f.Struct("VelocityModule");
+            c.VelocityEnabled = B(velocity, "enabled");
+            c.VelocityX = MinMaxCurveData.Read(velocity.Struct("x"));
+            c.VelocityY = MinMaxCurveData.Read(velocity.Struct("y"));
+            c.VelocityZ = MinMaxCurveData.Read(velocity.Struct("z"));
+            c.VelocityInWorldSpace = B(velocity, "inWorldSpace");
+            // Bundles from before Unity 2018.1 have no speed modifier (1).
+            c.SpeedModifier = velocity.Contains("speedModifier") ? MinMaxCurveData.Read(velocity.Struct("speedModifier")) : MinMaxCurveData.Const(1f);
+            if (c.VelocityEnabled)
+                foreach (var name in new[] { "orbitalX", "orbitalY", "orbitalZ", "radial" })
+                    if (velocity.Contains(name) && !MinMaxCurveData.Read(velocity.Struct(name)).IsZero)
+                    {
+                        Unsupported("orbital and radial velocity over lifetime (linear velocity kept)");
+                        break;
+                    }
+
+            var noise = f.Struct("NoiseModule");
+            c.NoiseEnabled = B(noise, "enabled");
+            c.NoiseStrength = MinMaxCurveData.Read(noise.Struct("strength"));
+            c.NoiseStrengthY = MinMaxCurveData.Read(noise.Struct("strengthY"));
+            c.NoiseStrengthZ = MinMaxCurveData.Read(noise.Struct("strengthZ"));
+            c.NoiseSeparateAxes = B(noise, "separateAxes");
+            c.NoiseFrequency = F(noise, "frequency");
+            c.NoiseDamping = B(noise, "damping");
+            c.NoiseScrollSpeed = MinMaxCurveData.Read(noise.Struct("scrollSpeed"));
+            if (noise.Contains("positionAmount"))
+            {
+                c.NoisePositionAmount = MinMaxCurveData.Read(noise.Struct("positionAmount"));
+                c.NoiseRotationAmount = MinMaxCurveData.Read(noise.Struct("rotationAmount"));
+            }
+
+            var rotationBySpeed = f.Struct("RotationBySpeedModule");
+            c.RotationBySpeedEnabled = B(rotationBySpeed, "enabled");
+            c.RotationBySpeedZ = MinMaxCurveData.Read(rotationBySpeed.Struct("curve"));
+            c.RotationBySpeedRange = V2(rotationBySpeed, "range");
+            if (c.RotationBySpeedEnabled && B(rotationBySpeed, "separateAxes")) Unsupported("rotation by speed on separate axes (z only)");
+
+            var collision = f.Struct("CollisionModule");
+            c.CollisionEnabled = B(collision, "enabled");
+            // Bundles from before Unity 2020.2 store six planes, m_Plane0 to m_Plane5.
+            var planes = collision.Contains("m_Planes")
+                ? collision.Array("m_Planes").Cast<PPtr>()
+                : Enumerable.Range(0, 6).Where(i => collision.Contains($"m_Plane{i}")).Select(i => collision.PPtr($"m_Plane{i}"));
+            c.CollisionPlanes = planes.Where(p => !p.IsNull).Select(p => resolver.Resolve(p) as Transform).Where(t => t is not null).ToArray();
+            c.CollisionDampen = MinMaxCurveData.Read(collision.Struct("m_Dampen"));
+            c.CollisionBounce = MinMaxCurveData.Read(collision.Struct("m_Bounce"));
+            c.CollisionLifetimeLoss = MinMaxCurveData.Read(collision.Struct("m_EnergyLossOnCollision"));
+            c.CollisionMinKillSpeed = F(collision, "minKillSpeed");
+            c.CollisionMaxKillSpeed = F(collision, "maxKillSpeed");
+            c.CollisionRadiusScale = F(collision, "radiusScale");
+            if (c.CollisionEnabled && I(collision, "type") != 0)
+            {
+                Unsupported("world collision (no collisions)");
+                c.CollisionEnabled = false;
+            }
+
             foreach (var module in new[]
             {
-                "RotationModule", "VelocityModule", "InheritVelocityModule", "LifetimeByEmitterSpeedModule",
-                "ExternalForcesModule", "ClampVelocityModule", "NoiseModule", "SizeBySpeedModule",
-                "RotationBySpeedModule", "CollisionModule", "TriggerModule", "LightsModule",
+                "RotationModule", "InheritVelocityModule", "LifetimeByEmitterSpeedModule",
+                "ExternalForcesModule", "ClampVelocityModule", "SizeBySpeedModule",
+                "TriggerModule", "LightsModule",
             })
                 if (B(f.Struct(module), "enabled")) Unsupported(module);
-            c.NoiseEnabled = B(f.Struct("NoiseModule"), "enabled");
 
             return c;
         }

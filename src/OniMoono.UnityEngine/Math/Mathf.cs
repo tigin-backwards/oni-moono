@@ -170,7 +170,7 @@ namespace UnityEngine
         }
 
         /// Ken Perlin's reference permutation, twice over.
-        static readonly int[] Permutation = BuildPermutation();
+        internal static readonly int[] Permutation = BuildPermutation();
 
         static int[] BuildPermutation()
         {

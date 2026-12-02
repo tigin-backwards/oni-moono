@@ -1,0 +1,54 @@
+# Decor Pack S - Winters Delight (3390581599): the Snow Machine's snowfall (issue #164).
+#
+# The snow is a particle system from the mod's asset bundle: a single-sided edge emitter one
+# cell wide turned to face down, velocity over lifetime, noise, a collision plane at the floor,
+# rotation by speed and a texture sheet of eight flakes, one row picked at random per particle.
+# Ours drew it as one blob under the machine (the edge shape, the velocity module and the
+# random-row sheet were not simulated).
+#
+# setup builds the machine on the ceiling of the corridor west of the printing pod, at its
+# ceiling-mounted spot ([114, 210], 4 cells above the floor), with a charged battery wired to it
+# through the ceiling: it runs and snows at its defaults (density 6, speed 0.5, lifetime 4,
+# turbulence 0.04). After 20 seconds the snow reaches the floor. The flakes fall at random, so
+# the shot is evidence for the eye; the particles' extent is the check.
+from: early-base
+mods: [3390581599]
+setup:
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"SnowSculptures_SnowMachine\")", method: Build, args: [133674, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Battery\")", method: Build, args: [131125, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "last:GetComponent<Battery>", method: AddEnergy, args: [10000.0]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134310, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134309, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134308, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134307, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134306, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [134305, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [133669, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [133033, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [132397, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [131761, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Wire\")", method: Build, args: [131125, Neutral, null, [Cuprite], 300.0, DEFAULT_FACADE]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Left", 134310, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Left, Right", 134309, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Left, Right", 134308, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Left, Right", 134307, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Left, Right", 134306, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Right, Down", 134305, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Up, Down", 133669, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Up, Down", 133033, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Up, Down", 132397, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Up, Down", 131761, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: SetConnections, args: ["Up", 131125, true]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: ForceRebuildNetworks}}
+steps:
+  - run: {seconds: 20, speed: 1}
+  - expect_state:
+      "Grid.Objects.get_Item(133674, 1).GetComponent<Operational>.IsOperational": true
+      "Grid.Objects.get_Item(133674, 1).GetComponentInChildren<ParticleSystem>.particleCount": ">= 10"
+      # The snow spans the cell under the machine and falls toward the floor (y 206; the lowest
+      # flake was at 206.2 to 207.7 in the original): ours drew
+      # it as a blob at the machine (y 210.7).
+      "Grid.Objects.get_Item(133674, 1).GetComponentInChildren<ParticleSystemRenderer>.bounds.size.x": ">= 0.8"
+      "Grid.Objects.get_Item(133674, 1).GetComponentInChildren<ParticleSystemRenderer>.bounds.min.y": "<= 208.5"
+  # Duplicants walk by on the right; flakes are specks that fall differently in each player.
+  - world_shot: {name: snowfall, ortho: 3, at: [114, 208], mask: [[920, 280, 360, 300]], specks: 5}

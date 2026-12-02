@@ -90,8 +90,9 @@ namespace UnityEngine
         /// The sheet as a grid of tiles played over each particle's life. Frames are fractions of
         /// the sheet (0 the first tile, 0.25 the second of four) and are kept at 0.9999 at most:
         /// a script's startFrame of 3 is the last tile, not the fourth (measured, UnityProbe
-        /// particlesheet). Sprite mode, single-row animation and speed-driven time are kept for
-        /// scripts that read them back, but leave the module off (logged).
+        /// particlesheet). Single-row animation plays a random row per particle. Sprite mode and
+        /// speed-driven time are kept for scripts that read them back, but leave the module off
+        /// (logged).
         public partial struct TextureSheetAnimationModule
         {
             internal ParticleSystem m_ParticleSystem;
@@ -109,7 +110,8 @@ namespace UnityEngine
                 if (c.UvEnabled && !c.UvSupported && !was)
                 {
                     string what = c.UvMode != 0 ? "sprite-mode texture sheet animation"
-                        : c.UvAnimation != 0 ? "single-row texture sheet animation"
+                        : c.UvAnimation is not (0 or 1) ? $"texture sheet animation type {c.UvAnimation}"
+                        : c.UvAnimation == 1 && c.UvRowMode is not (0 or 1) ? "texture sheet rows by mesh index"
                         : "speed-driven texture sheet animation";
                     EngineLog.Engine($"particles: ParticleSystem on {m_ParticleSystem.name}: {what} is not simulated (the module is off)");
                 }

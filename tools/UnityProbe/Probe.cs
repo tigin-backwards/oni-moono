@@ -487,6 +487,11 @@ namespace SemanticsProbe
                 go.AddComponent<ParticleSheet>();
                 return;
             }
+            if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "particlesnow")
+            {
+                go.AddComponent<ParticleSnow>();
+                return;
+            }
             if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "haschanged")
             {
                 go.AddComponent<HasChanged>();

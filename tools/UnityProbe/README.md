@@ -609,6 +609,18 @@ random settings. It runs with `tests/e2e/probe-particlesheet.yaml`. `ParticleTes
 (`SheetShapeAndSizeHaveUnityDefaults`, `SheetShapeAndSizeSettersKeepWhatUnityKeeps`) and
 `ParticleGeometryTests` (`ScriptedSheetFramesAreFractionsOfTheSheet`) encode the results.
 
+With `PROBE_SCENARIO=particlesnow` only the snow probe runs (`ParticleSnow.cs`, lines `PSN …`, 10 s
+into the main menu, under a second): systems built by script with the modules Decor Pack S's snow
+machine (3390581599) enables in its bundle. It logs where a single-sided edge emits and which way
+its particles leave; velocity, animated and total velocity and position under velocity over
+lifetime and its speed modifier; the rows `BakeMesh` gives a single-row sheet with random rows;
+particles falling onto a collision plane (dampen 1, with a velocity module pushing, with bounce,
+with lifetime loss); how far noise moves resting particles at several strengths, frequencies and
+dampings; rotation by speed; and billboard quads under a 3D start rotation. The original's
+`PROBE_SCENARIO` reaches it only through `runq run --env PROBE_SCENARIO` around
+`scripts/e2e.py --player original tests/e2e/probe-particlesnow.yaml` (runq filters the
+environment). `ParticleSnowTests` encodes the results (j0013390).
+
 With `PROBE_SCENARIO=destroyflags` only the destroy-flags probe runs (`DestroyFlags.cs`, lines
 `DF …`, at the main menu): the active flags each component sees in its OnDisable and OnDestroy
 when a GameObject is destroyed (with Destroy and DestroyImmediate; active, inactive, under an

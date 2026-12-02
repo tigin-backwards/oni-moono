@@ -45,7 +45,9 @@ namespace OniMoono.Engine.Particles
             Gravity = 17, ForceX = 18, ForceY = 19, ForceZ = 20, SizeOverLifetime = 21, ColorOverLifetime = 22,
             ColorBySpeed = 23, FrameOverTime = 24, StartFrame = 25, Trail = 26, TrailLifetime = 27, TrailColor = 28,
             TrailWidth = 29, Limit = 30, RotationOverLifetime = 31, Custom = 32 /* to 39: stream × 4 + component */,
-            CustomColor = 40 /* and 41 */, StableRandom = 42 /* to 45 */, FlipX = 46, FlipY = 47;
+            CustomColor = 40 /* and 41 */, StableRandom = 42 /* to 45 */, FlipX = 46, FlipY = 47,
+            VelocityX = 48, VelocityY = 49, VelocityZ = 50, SpeedModifier = 51, Noise = 52, NoiseOffset = 53,
+            CollisionDampen = 54, CollisionBounce = 55, CollisionLifetimeLoss = 56, RotationBySpeed = 57, Row = 58;
     }
 
     /// What ParticleSystem.Emit(EmitParams, count) sets of its particles; null takes the modules'.
@@ -97,10 +99,13 @@ namespace OniMoono.Engine.Particles
         }
 
         /// Instantiate copies the modules; the clone starts stopped (Unity copies serialized
-        /// state, not the simulation). Sub-emitter references are not remapped into the clone.
+        /// state, not the simulation). Sub-emitters and collision planes in the copied hierarchy
+        /// are the clone's.
         public override void RemapReferences(Func<UnityEngine.Object, UnityEngine.Object> map)
         {
             foreach (var sub in Config.SubEmitters) sub.Emitter = (ParticleSystem)map(sub.Emitter);
+            var planes = Config.CollisionPlanes;
+            for (int i = 0; i < planes.Length; i++) planes[i] = (Transform)map(planes[i]);
         }
 
         public override void CopyStateFrom(NativeObject source) => Config = ((ParticleSystemNative)source).Config.Clone();
@@ -565,6 +570,12 @@ namespace OniMoono.Engine.Particles
                     position = new Vector3(R(Salt.ShapeA) - 0.5f, R(Salt.ShapeB) - 0.5f, R(Salt.ShapeC) - 0.5f);
                     direction = Vector3.forward;
                     break;
+                case ShapeKind.SingleSidedEdge:
+                    // Along x within the radius, leaving along +y (measured: UnityProbe
+                    // particlesnow).
+                    position = new Vector3((2f * R(Salt.ShapeA) - 1f) * s.Radius, 0f, 0f);
+                    direction = Vector3.up;
+                    break;
                 case ShapeKind.Sphere:
                 {
                     // Outward from the center, uniform over the shell's volume (thickness 1 fills the
@@ -664,11 +675,14 @@ namespace OniMoono.Engine.Particles
             particles[--count] = default;
         }
 
-        /// Gravity and force over lifetime change the velocity, which moves the particle.
+        /// Gravity and force over lifetime change the velocity. The particle moves by its
+        /// velocity plus its animated velocity (velocity over lifetime and noise), times the
+        /// speed modifier, and stops on a collision plane.
         void Integrate(ref Particle p, float h, EmitterPose emitter)
         {
             if (h <= 0f) return;
             var c = Config;
+            float t = p.Age / p.Lifetime;
             Vector3 accel = Vector3.zero;
             if (!c.GravityModifier.IsZero)
             {
@@ -678,7 +692,6 @@ namespace OniMoono.Engine.Particles
             }
             if (c.ForceEnabled)
             {
-                float t = p.Age / p.Lifetime;
                 uint rs = c.ForceRandomizePerFrame ? random.NextUInt() : p.Seed;
                 var force = new Vector3(
                     c.ForceX.Evaluate(t, ParticleRandom.Hash01(rs, Salt.ForceX)),
@@ -693,7 +706,7 @@ namespace OniMoono.Engine.Particles
             {
                 // The speed over the limit shrinks by (1 - dampen) every 1/30 s, before the
                 // particle moves; a dampen of 1 holds it at the limit (measured).
-                float limit = c.Limit.Evaluate(p.Age / p.Lifetime, ParticleRandom.Hash01(p.Seed, Salt.Limit));
+                float limit = c.Limit.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.Limit));
                 float speed = p.Velocity.magnitude;
                 if (speed > limit && speed > 0f)
                 {
@@ -701,9 +714,114 @@ namespace OniMoono.Engine.Particles
                     p.Velocity *= (limit + (speed - limit) * kept) / speed;
                 }
             }
-            p.Position += p.Velocity * h;
-            if (c.RotationEnabled)
-                p.Rotation.z += c.RotationZ.Evaluate(p.Age / p.Lifetime, ParticleRandom.Hash01(p.Seed, Salt.RotationOverLifetime)) * h;
+
+            var animated = Vector3.zero;
+            float modifier = 1f;
+            if (c.VelocityEnabled)
+            {
+                var v = new Vector3(
+                    c.VelocityX.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.VelocityX)),
+                    c.VelocityY.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.VelocityY)),
+                    c.VelocityZ.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.VelocityZ)));
+                if (c.VelocityInWorldSpace && c.SimulationSpace == 0) v = emitter.WorldToLocalVector(v);
+                else if (!c.VelocityInWorldSpace && c.SimulationSpace == 1) v = emitter.Rotation * Vector3.Scale(v, emitter.Scale);
+                animated += v;
+                modifier = c.SpeedModifier.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.SpeedModifier));
+            }
+            float noiseRotation = 0f;
+            if (c.NoiseEnabled)
+            {
+                var n = NoiseAt(p, t, out float rotationSample);
+                animated += n;
+                noiseRotation = rotationSample;
+            }
+
+            var start = p.Position;
+            var total = p.Velocity + animated;
+            p.Position += total * (modifier * h);
+            if (c.CollisionEnabled && c.CollisionPlanes.Length > 0) Collide(ref p, start, animated, emitter);
+            if (p.Age >= p.Lifetime) return;
+
+            float z = 0f;
+            if (c.RotationEnabled) z += c.RotationZ.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.RotationOverLifetime));
+            if (c.RotationBySpeedEnabled)
+            {
+                // Measured: a linear curve over a range of 0 to 0.4 turns a particle at 0.2 by
+                // half the curve's multiplier a second, and one at 0.6 by all of it.
+                var range = c.RotationBySpeedRange;
+                float u = range.y > range.x ? Mathf.Clamp01((total.magnitude - range.x) / (range.y - range.x)) : 0f;
+                z += c.RotationBySpeedZ.Evaluate(u, ParticleRandom.Hash01(p.Seed, Salt.RotationBySpeed));
+            }
+            z += noiseRotation;
+            p.Rotation.z += z * h;
+        }
+
+        /// The noise module's velocity for a particle, and its turn rate (radians a second).
+        /// Unity's noise field is not reproduced: this is a smooth field of the same reach. A
+        /// strength of 1 moves particles about 1 unit a second at frequency 1, and damping divides
+        /// the strength by the frequency (measured: UnityProbe particlesnow, which moved resting
+        /// particles 1.2 units in a second at strength 1, frequency 0.7, damped, and 0.7 undamped).
+        Vector3 NoiseAt(in Particle p, float t, out float rotation)
+        {
+            var c = Config;
+            float r = ParticleRandom.Hash01(p.Seed, Salt.Noise);
+            float frequency = c.NoiseFrequency;
+            float scale = c.NoiseDamping && frequency > 0f ? 1f / frequency : 1f;
+            float sx = c.NoiseStrength.Evaluate(t, r) * scale;
+            float sy = c.NoiseSeparateAxes ? c.NoiseStrengthY.Evaluate(t, r) * scale : sx;
+            float sz = c.NoiseSeparateAxes ? c.NoiseStrengthZ.Evaluate(t, r) * scale : sx;
+            float scroll = c.NoiseScrollSpeed.Evaluate(t, r) * SimTime;
+            var q = p.Position * frequency;
+            float nx = SmoothNoise.Sample(q.x + scroll, q.y, q.z);
+            float ny = SmoothNoise.Sample(q.x + 31.4f, q.y + scroll + 47.2f, q.z + 12.9f);
+            float nz = SmoothNoise.Sample(q.x + 73.1f, q.y + 19.7f, q.z + scroll + 58.3f);
+            float amount = c.NoisePositionAmount.Evaluate(t, r);
+            rotation = c.NoiseRotationAmount.IsZero ? 0f : c.NoiseRotationAmount.Evaluate(t, r) * Mathf.Deg2Rad * nx * sx;
+            return new Vector3(nx * sx, ny * sy, nz * sz) * amount;
+        }
+
+        /// Plane collisions over a move from start to p.Position (simulation space). A particle
+        /// whose radius crosses a plane stops at the crossing (measured: it rests where its
+        /// radius meets the plane, 0.044 above it for size 0.2 and radius scale 0.44); its total
+        /// velocity loses the normal part times (1 - bounce) and is then scaled by (1 - dampen),
+        /// so dampen 1 keeps it there, the animated velocity cancelled by its own (measured);
+        /// lifetime loss ages it by that fraction of its lifetime (measured). Kill speeds remove
+        /// it.
+        void Collide(ref Particle p, Vector3 start, Vector3 animated, EmitterPose emitter)
+        {
+            var c = Config;
+            float radius = 0.5f * c.CollisionRadiusScale * Math.Abs(p.StartSize.x);
+            foreach (var plane in c.CollisionPlanes)
+            {
+                if (plane is null) continue;
+                var point = Hierarchy.Position(plane);
+                var normal = plane.WorldRotation * Vector3.up;
+                if (c.SimulationSpace == 0)
+                {
+                    var toLocal = emitter.LocalToWorld.inverse;
+                    point = toLocal.MultiplyPoint3x4(point);
+                    // Normals take the inverse transpose; the scaled local space bends them.
+                    normal = emitter.LocalToWorld.transpose.MultiplyVector(normal);
+                }
+                if (normal.sqrMagnitude == 0f) continue;
+                normal.Normalize();
+                float d0 = Vector3.Dot(start - point, normal), d1 = Vector3.Dot(p.Position - point, normal);
+                if (d1 >= radius || d1 >= d0) continue;
+                float f = d0 > radius ? (d0 - radius) / (d0 - d1) : 0f;
+                p.Position = Vector3.LerpUnclamped(start, p.Position, f);
+                float t = p.Age / p.Lifetime;
+                var total = p.Velocity + animated;
+                var normalPart = normal * Vector3.Dot(total, normal);
+                float bounce = c.CollisionBounce.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.CollisionBounce));
+                float dampen = c.CollisionDampen.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.CollisionDampen));
+                total = (total - normalPart * (1f + bounce)) * (1f - Mathf.Clamp01(dampen));
+                p.Velocity = total - animated;
+                float loss = c.CollisionLifetimeLoss.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.CollisionLifetimeLoss));
+                if (loss > 0f) p.Age += loss * p.Lifetime;
+                float speed = total.magnitude;
+                if (speed < c.CollisionMinKillSpeed || speed > c.CollisionMaxKillSpeed) p.Age = p.Lifetime;
+                break;
+            }
         }
 
         /// Records trail points as particles move and drops expired points.
@@ -830,7 +948,14 @@ namespace OniMoono.Engine.Particles
             look.Uv2 = look.Uv;
             if (c.UvEnabled && c.UvSupported)
             {
-                int tiles = c.TilesX * c.TilesY;
+                // A single row plays its tiles as the whole sheet plays all of them: a row
+                // picked at random per particle, or the set row (measured: UnityProbe
+                // particlesnow, 400 particles over the eight rows of a 1x8 sheet).
+                bool row = c.UvAnimation == 1;
+                int tiles = row ? c.TilesX : c.TilesX * c.TilesY;
+                int first = !row ? 0
+                    : c.UvRowMode == 1 ? Math.Min(c.TilesY - 1, (int)(ParticleRandom.Hash01(p.Seed, Salt.Row) * c.TilesY)) * c.TilesX
+                    : Math.Clamp(c.UvRowIndex, 0, c.TilesY - 1) * c.TilesX;
                 // Frame curves are stored normalized to the sheet (0..1 covers every tile).
                 float frame = c.StartFrame.Evaluate(t, ParticleRandom.Hash01(p.Seed, Salt.StartFrame)) * tiles;
                 if (c.UvTimeMode == 2) frame += p.Age * c.UvFps;
@@ -841,9 +966,9 @@ namespace OniMoono.Engine.Particles
                 }
                 int index = (int)MathF.Floor(frame) % tiles;
                 if (index < 0) index += tiles;
-                look.Uv = Tile(index);
-                look.Uv2 = Tile((index + 1) % tiles);
-                look.Frame = index + (frame - MathF.Floor(frame));
+                look.Uv = Tile(first + index);
+                look.Uv2 = Tile(first + (index + 1) % tiles);
+                look.Frame = first + index + (frame - MathF.Floor(frame));
             }
             return look;
         }

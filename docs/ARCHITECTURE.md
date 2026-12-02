@@ -4104,10 +4104,18 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
   properties the game animates (UI).
 - `ParticleSystem`: the modules the prefabs actually enable, and for systems mods build by
   script `Emit(EmitParams, count)`, the velocity limit and z rotation over lifetime, as
-  measured (`tools/UnityProbe`, `particleemit`). Features no game data uses (in mods' bundles:
-  clamp velocity, rotation, collision, lights, sub emitters, other shapes and texture-sheet or
-  trail variants…) are not simulated. The system loads without each and logs it once
-  (`[engine] particles: … is not simulated`).
+  measured (`tools/UnityProbe`, `particleemit`). Decor Pack S's snow machine (issue #164)
+  brought the single-sided edge shape, linear velocity over lifetime and its speed modifier,
+  plane collision, rotation by speed, single-row texture sheets (a random or set row) and 3D
+  start rotation on billboards, as measured (`particlesnow`, j0013390; `ParticleSnowTests`):
+  the module's velocity moves a particle without becoming its velocity, and the speed modifier
+  scales both; a particle stops where its radius (size × radius scale / 2) meets a plane, its
+  total velocity then losing the normal part times (1 - bounce) and scaled by (1 - dampen).
+  Noise is a smooth field of Unity's strength and scale (damping divides the strength by the
+  frequency), not Unity's own field; its size amount is not applied. Other features no game
+  data uses (in mods' bundles: clamp velocity, rotation, world collision, orbital velocity,
+  lights, sub emitters, other shapes and texture-sheet or trail variants…) are not simulated.
+  The system loads without each and logs it once (`[engine] particles: … is not simulated`).
   Play on a playing system, looping or not, emitting, stopping or past its duration, starts it
   over: time 0 and the start delay again, its live particles kept (`particleplay`, j0010510,
   j0010533; Portal Network's fire thrower replays its smoke so at each boom, and without the

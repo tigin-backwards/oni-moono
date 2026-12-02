@@ -145,8 +145,8 @@ namespace UnityEngine
 
         public NoiseModule noise => new(this);
 
-        /// Turbulence on the particles' movement. The engine does not simulate it (no game data
-        /// enables it): its settings are kept, and enabling it is logged.
+        /// Turbulence on the particles' movement: a smooth field of Unity's strength and scale,
+        /// not Unity's own field (ParticleSystemNative.NoiseAt).
         public partial struct NoiseModule
         {
             internal ParticleSystem m_ParticleSystem;
@@ -156,12 +156,7 @@ namespace UnityEngine
             public bool enabled
             {
                 get => m_ParticleSystem.Data.Config.NoiseEnabled;
-                set
-                {
-                    var c = m_ParticleSystem.Data.Config;
-                    if (value && !c.NoiseEnabled) EngineLog.Engine($"particles: ParticleSystem on {m_ParticleSystem.name}: NoiseModule is not simulated");
-                    c.NoiseEnabled = value;
-                }
+                set => m_ParticleSystem.Data.Config.NoiseEnabled = value;
             }
 
             public MinMaxCurve strength

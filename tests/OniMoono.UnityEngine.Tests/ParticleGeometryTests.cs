@@ -575,18 +575,16 @@ namespace OniMoono.Tests
             Object.DestroyImmediate(ps.gameObject);
         }
 
-        /// Sprite mode, single-row animation and speed-driven time are not simulated: the module
-        /// is off and particles draw the whole texture, as for a bundle's.
+        /// Sprite mode and speed-driven time are not simulated: the module is off and particles
+        /// draw the whole texture, as for a bundle's.
         [Theory]
         [InlineData("mode")]
-        [InlineData("animation")]
         [InlineData("timeMode")]
         public void UnsimulatedSheetSettingsTurnTheSheetOff(string setting)
         {
             var ps = Sheet(new ParticleSystem.MinMaxCurve(0.5f), new ParticleSystem.MinMaxCurve(0f));
             var sheet = ps.textureSheetAnimation;
             if (setting == "mode") sheet.mode = ParticleSystemAnimationMode.Sprites;
-            else if (setting == "animation") sheet.animation = ParticleSystemAnimationType.SingleRow;
             else sheet.timeMode = ParticleSystemAnimationTimeMode.Speed;
             Assert.True(ps.textureSheetAnimation.enabled);
             var e = One(new Vector3(1f, 2f, 0f));
