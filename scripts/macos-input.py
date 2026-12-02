@@ -429,6 +429,18 @@ class Run:
         self.driver = None
         self.checks = []
         self.diagnosed = False
+        self.game_pid = None
+
+    @property
+    def pid(self):
+        """The game's process: the player's, or with our own executable over the apphost (the
+        occlusion stage) its child, the crash watcher being the process started."""
+        if self.game_pid is None and self.driver:
+            try:
+                self.game_pid = self.state('type:System.Diagnostics.Process::GetCurrentProcess().Id')
+            except Failure:
+                self.game_pid = 0
+        return self.game_pid or self.player.process.pid
 
     def connect(self):
         self.driver = hs.Driver(self.player, self.deadline)
@@ -453,7 +465,7 @@ class Run:
     def aim(self):
         """The helper's geometry from the window's frame and Screen.width/height."""
         width, height, fullscreen = self.screen()
-        g = self.keys.geometry(self.player.process.pid, width, height, fullscreen)
+        g = self.keys.geometry(self.pid, width, height, fullscreen)
         f = g['frame']
         return (
             f'{width}x{height} {"fullscreen" if fullscreen else "windowed"}, window {f["w"]:.0f}x{f["h"]:.0f} at {f["x"]:.0f},{f["y"]:.0f} '
@@ -594,10 +606,10 @@ class Player(rs.Player):
 def focus(run):
     """The player's application active and its window key: activated, then clicked on the
     window's title bar (or, without one, the content's top left corner), as a person does."""
-    run.keys.call('activate', run.player.process.pid, check=False)
+    run.keys.call('activate', run.pid, check=False)
     run.keys.frames(10)
     width, height, fullscreen = run.screen()
-    g = run.keys.geometry(run.player.process.pid, width, height, fullscreen)
+    g = run.keys.geometry(run.pid, width, height, fullscreen)
     if g['titlebar'] > 4:
         f = g['frame']
         run.keys.move(f['x'] + f['w'] / 2, f['y'] + g['titlebar'] / 2, game=False)
@@ -612,8 +624,8 @@ def focus(run):
     focused = run.state('KInputManager.isFocused')
     run.check(
         'the window has the focus',
-        front == run.player.process.pid and focused is not False,
-        f'frontmost pid {front} (player {run.player.process.pid}), KInputManager.isFocused {focused}',
+        front == run.pid and focused is not False,
+        f'frontmost pid {front} (player {run.pid}), KInputManager.isFocused {focused}',
     )
 
 
@@ -830,7 +842,7 @@ def graphics(run, fullscreen, in_game=False):
 def check_mode(run, name, fullscreen):
     w, h, fs, mode, prefs, unity = window_state(run)
     frame, scale = screen_frame(run)
-    win = run.keys.window(run.player.process.pid)
+    win = run.keys.window(run.pid)
     covers = abs(win['w'] - frame['w']) < 1 and abs(win['h'] - frame['h']) < 1 and abs(win['x'] - frame['x']) < 1 and abs(win['y'] - frame['y']) < 1
     detail = f'Screen {w}x{h} fullScreen {fs} ({mode}), window {win["w"]:.0f}x{win["h"]:.0f} at {win["x"]:.0f},{win["y"]:.0f}, display {frame["w"]:.0f}x{frame["h"]:.0f} @{scale}x; prefs {prefs}, Screenmanager {unity}'
     ok = bool(fs) == fullscreen and covers == fullscreen and prefs['FullScreen'] == (1 if fullscreen else 0)
@@ -1001,7 +1013,7 @@ def menu(args, original=False):
         # The focus is taken back after a miss.
         def edge_drag(grab, delta, axis):
             for offset in (3, 1, -1, -3):
-                win = run.keys.window(run.player.process.pid)
+                win = run.keys.window(run.pid)
                 start = grab(win, offset)
                 # By the clock: while macOS tracks a window's live resize the player's main thread
                 # is in AppKit's tracking loop and draws no frame until the button is up.
@@ -1011,7 +1023,7 @@ def menu(args, original=False):
                 finally:
                     run.keys.driver = driver
                 run.keys.frames(10)
-                after = run.keys.window(run.player.process.pid)
+                after = run.keys.window(run.pid)
                 if abs(after[axis] - win[axis]) >= 1:
                     return offset
                 focus(run)
@@ -1028,7 +1040,7 @@ def menu(args, original=False):
         run.check('no mouse button left down by the resizes', held is False, f'Input.GetMouseButton(0) {held}; {len(released)} missed release(s) logged')
         run.keys.frames(30)
         front = run.keys.call('front')
-        run.check('the player keeps the focus through the drags', front['pid'] == run.player.process.pid, f'frontmost {front["name"]!r}')
+        run.check('the player keeps the focus through the drags', front['pid'] == run.pid, f'frontmost {front["name"]!r}')
         w2, h2, fs, *_ = window_state(run)
         print(f'  {run.stage}: after the drag: {run.aim()}')
         run.check('the window resized by its edges', (w2, h2) == (w - 64, h - 60) and not fs, f'{w}x{h} -> {w2}x{h2}')
@@ -1105,7 +1117,7 @@ def describe_span(s):
 
 def launch_services(run):
     """What Launch Services and AppKit say of the player's process: the embedded Info.plist's keys."""
-    pid = run.player.process.pid
+    pid = run.pid
     app = run.keys.call('app', pid, check=False)
     print(f'  {run.stage}: NSRunningApplication: {app}')
     asn = subprocess.run(['lsappinfo', 'find', f'pid={pid}'], capture_output=True, text=True).stdout.strip()
