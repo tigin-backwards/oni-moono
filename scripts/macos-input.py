@@ -1182,7 +1182,7 @@ OCCLUSION = 'type:OniMoono.Desktop.Metal.MetalOcclusion::'
 
 
 def occlusion_counters(run):
-    c = {k: run.state(OCCLUSION + k) for k in ('Skipped', 'Drawables', 'LongestDrawableWaitMs', 'Covered', 'ActivityHeld')}
+    c = {k: run.state(OCCLUSION + k) for k in ('Skipped', 'Drawables', 'LateDrawables', 'LongestDrawableWaitMs', 'LongestFetchMs', 'Covered', 'ActivityHeld')}
     c['frame'] = run.state('UnityEngine.Time.frameCount')
     c['time'] = time.monotonic()
     return c
@@ -1201,13 +1201,15 @@ def occlusion_span(run, seconds):
         'skipped': b['Skipped'] - a['Skipped'],
         'drawables': b['Drawables'] - a['Drawables'],
         'longest': b['LongestDrawableWaitMs'],
+        'late': b['LateDrawables'] - a['LateDrawables'],
+        'fetch': b['LongestFetchMs'],
         'covered': b['Covered'],
         'activity': b['ActivityHeld'],
     }
 
 
 def describe_span(s):
-    return f'{s["fps"]:.1f} fps ({s["frames"]} frames), {s["drawables"]} drawables asked for, {s["skipped"]} skipped, longest nextDrawable so far {s["longest"]:.0f} ms'
+    return f'{s["fps"]:.1f} fps ({s["frames"]} frames), {s["drawables"]} drawables asked for, {s["skipped"]} skipped, longest nextDrawable so far {s["longest"]:.0f} ms (the fetch {s["fetch"]:.0f} ms, {s["late"]} late)'
 
 
 def launch_services(run):
@@ -1263,7 +1265,14 @@ def occlusion(args):
         )
         subprocess.run(['screencapture', '-x', os.path.join(args.out, f'{run.stage}-uncovered-display.png')], capture_output=True)
         rendered(run, 'uncovered')
-        logged = [line.strip() for line in open(run.player.log, errors='replace') if 'metal: the window is' in line or 'metal: layer' in line]
+        # The device thread waits for a drawable at most 100 ms (MetalDrawableFetch), however long
+        # the layer takes (a real Mac's covering frame: a second, docs/research/macos-metal.md §19.8).
+        run.check('the device never waits long for a drawable', again['longest'] <= 150, describe_span(again))
+        logged = [
+            line.strip()
+            for line in open(run.player.log, errors='replace')
+            if 'metal: the window is' in line or 'metal: layer' in line or 'metal: no drawable within' in line
+        ]
         for line in logged:
             print(f'  {run.stage}: log: {line}')
 

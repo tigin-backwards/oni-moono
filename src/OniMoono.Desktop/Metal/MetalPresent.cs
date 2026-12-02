@@ -124,10 +124,12 @@ namespace OniMoono.Desktop.Metal
             Call(view, S.setLayer, layer);
             CallBool(view, S.setWantsLayer, true);
             SetUpLayer(view);
+            StartDrawableFetch();
         }
 
         void ReleasePresenter()
         {
+            StopDrawableFetch();
             EndActivity();
             ObjC.Release(ref presentPipeline);
             ObjC.Release(ref layer);
@@ -225,8 +227,24 @@ namespace OniMoono.Desktop.Metal
         void Show(ScreenTexture picture)
         {
             long waited = MetalTimings.Start();
-            var drawable = Created(NextDrawable(), MetalRefusals.Drawable, false, () => "nextDrawable");
+            var (done, fetched) = TakeDrawable();
             MetalTimings.Add(ref MetalTimings.DrawableWait, waited);
+            // Not in time: no picture this frame (MetalDrawableFetch).
+            if (!done) return;
+            var drawable = Created(fetched, MetalRefusals.Drawable, true, () => "nextDrawable");
+            try
+            {
+                ShowOn(drawable, picture);
+            }
+            finally
+            {
+                // The command buffer keeps the drawable it presents.
+                ObjC.Release(ref drawable);
+            }
+        }
+
+        void ShowOn(nint drawable, ScreenTexture picture)
+        {
             var buffer = CommandBuffer();
             if (drawable == 0 || buffer == 0) return;
             var target = Send(drawable, S.texture);

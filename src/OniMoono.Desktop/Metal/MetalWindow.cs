@@ -31,10 +31,12 @@ namespace OniMoono.Desktop.Metal
         /// The pace of skipped frames with vsync: GLFW's for an occluded window.
         public const double SkippedFramePeriod = 1.0 / 60;
 
-        /// Frames whose drawable was skipped, `nextDrawable` calls, and the longest of them in
-        /// ms, since the start (device thread writes; any thread reads).
-        public static long Skipped, Drawables;
-        public static double LongestDrawableWaitMs;
+        /// Frames whose drawable was skipped, drawables taken, frames whose drawable did not
+        /// come in time (MetalDrawableFetch), the longest the device thread waited for one and
+        /// the longest `nextDrawable` itself took, in ms, since the start (device thread writes;
+        /// any thread reads).
+        public static long Skipped, Drawables, LateDrawables;
+        public static double LongestDrawableWaitMs, LongestFetchMs;
         /// Whether the last frame skipped its drawable.
         public static volatile bool Covered;
         /// Whether the App Nap activity is held.
@@ -182,15 +184,43 @@ namespace OniMoono.Desktop.Metal
             if (sleep * 2000 > frequency) Thread.Sleep(TimeSpan.FromSeconds(sleep / (double)frequency));
         }
 
-        /// `nextDrawable`, counted and timed for the occlusion check.
-        nint NextDrawable()
+        /// The layer's drawables, fetched off the device thread (MetalDrawableFetch).
+        MetalDrawableFetch drawables;
+
+        /// The longest the device thread waits for a drawable before the frame goes without a
+        /// picture: a few refreshes at 60 Hz, so that waiting for a free drawable stays the pace
+        /// it is (13 to 18 ms at most on the M2 at 120 Hz, §19.8), and a covered window costs a
+        /// frame this long, not a second.
+        static readonly TimeSpan DrawableWaitLimit = TimeSpan.FromMilliseconds(100);
+
+        void StartDrawableFetch()
+        {
+            drawables = new MetalDrawableFetch(() =>
+            {
+                using var pool = Pool();
+                return Retain(Send(layer, S.nextDrawable));
+            }, d => ObjC.Release(ref d), "Metal drawables");
+        }
+
+        void StopDrawableFetch()
+        {
+            drawables?.Dispose();
+            drawables = null;
+        }
+
+        /// The next drawable (+1) within DrawableWaitLimit, counted and timed for the occlusion
+        /// check: Done false when the layer has not given one by then.
+        (bool Done, nint Drawable) TakeDrawable()
         {
             long t = System.Diagnostics.Stopwatch.GetTimestamp();
-            var drawable = Send(layer, S.nextDrawable);
+            var taken = drawables.Take(DrawableWaitLimit);
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            Interlocked.Increment(ref MetalOcclusion.Drawables);
             if (ms > MetalOcclusion.LongestDrawableWaitMs) MetalOcclusion.LongestDrawableWaitMs = ms;
-            return drawable;
+            MetalOcclusion.LongestFetchMs = drawables.LongestFetchMs;
+            if (taken.Done) Interlocked.Increment(ref MetalOcclusion.Drawables);
+            else if (Interlocked.Increment(ref MetalOcclusion.LateDrawables) == 1)
+                EngineLog.Engine($"metal: no drawable within {DrawableWaitLimit.TotalMilliseconds:0} ms: the frame goes without a picture, and the drawable is the next frame's");
+            return taken;
         }
 
         /// CoreGraphics' color space calls (macOS).

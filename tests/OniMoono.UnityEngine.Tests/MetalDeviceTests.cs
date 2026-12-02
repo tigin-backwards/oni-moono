@@ -359,6 +359,47 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void ADrawableLateByTheLimitLeavesTheFrameWithoutAPicture()
+        {
+            // The layer's nextDrawable stands in: held until the test lets it answer.
+            using var answer = new System.Threading.SemaphoreSlim(0);
+            var released = new List<nint>();
+            nint next = 41;
+            var fetch = new MetalDrawableFetch(() =>
+            {
+                answer.Wait();
+                return next++;
+            }, d => released.Add(d), "test drawables");
+            try
+            {
+                // Not in time: not done, the request stays open.
+                Assert.Equal((false, (nint)0), fetch.Take(TimeSpan.FromMilliseconds(30)));
+                Assert.Equal((false, (nint)0), fetch.Take(TimeSpan.FromMilliseconds(10)));
+                // The answer comes: the next frame takes it at once, the only fetch so far.
+                answer.Release();
+                Assert.Equal((true, (nint)41), fetch.Take(TimeSpan.FromSeconds(5)));
+                Assert.Equal(1L, fetch.Fetches);
+                // In time: asked and taken in one call.
+                answer.Release();
+                Assert.Equal((true, (nint)42), fetch.Take(TimeSpan.FromSeconds(5)));
+                // The layer gives none: done, with no drawable.
+                next = 0;
+                answer.Release();
+                Assert.Equal((true, (nint)0), fetch.Take(TimeSpan.FromSeconds(5)));
+                // One answered while nobody waits is let go of at the end.
+                next = 43;
+                Assert.False(fetch.Take(TimeSpan.Zero).Done);
+                answer.Release();
+                System.Threading.SpinWait.SpinUntil(() => fetch.Fetches == 4, 5000);
+            }
+            finally
+            {
+                fetch.Dispose();
+            }
+            Assert.Equal([(nint)43], released);
+        }
+
+        [Fact]
         public void FloatTexturesAreSampledNearestWhereTheGpuCannotFilterThem()
         {
             foreach (var f in new[] { Mtl.R32Float, Mtl.RG32Float, Mtl.RGBA32Float })
