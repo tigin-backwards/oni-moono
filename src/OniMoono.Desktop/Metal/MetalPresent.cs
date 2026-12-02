@@ -179,6 +179,8 @@ namespace OniMoono.Desktop.Metal
                 {
                     CallBool(layer, S.setDisplaySyncEnabled, sync);
                     displaySync = sync;
+                    // The log shows whether a run was uncapped (perf runs set vSyncCount 0).
+                    EngineLog.Engine($"metal: display sync {(sync ? "on" : "off")} (swap interval {interval})");
                 }
                 skipped = SkipDrawable(occlusion);
                 if (!skipped)
