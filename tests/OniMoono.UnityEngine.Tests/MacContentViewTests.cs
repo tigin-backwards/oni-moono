@@ -1,4 +1,6 @@
+using Brutal.GlfwApi;
 using OniMoono.Desktop;
+using UnityEngine;
 using Xunit;
 
 namespace OniMoono.Tests
@@ -15,6 +17,16 @@ namespace OniMoono.Tests
             Assert.Equal((0.0, 0.15), MacContentView.UnityScroll(0, 0.3, precise: true));
             Assert.Equal((-0.25, 0.0), MacContentView.UnityScroll(-0.5, 0, precise: true));
             Assert.Equal((0.0, -1.0), MacContentView.UnityScroll(0, -1, precise: false));
+        }
+
+        [Fact]
+        public void KeysAreNamedByTheAsciiLayout()
+        {
+            // Korean 2-Set's own layout names the G key ㅎ, which is no key code; the original
+            // reports G, the ASCII-capable layout's name, which ours now reads.
+            Assert.Equal(KeyCode.None, KeyboardLayout.FromName(GlfwKey.G, "ㅎ"));
+            Assert.Equal(KeyCode.G, KeyboardLayout.FromName(GlfwKey.G, "g"));
+            Assert.Equal(KeyCode.Alpha1, KeyboardLayout.FromName(GlfwKey.Number1, "&"));
         }
 
         [Fact]

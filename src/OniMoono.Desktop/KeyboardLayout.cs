@@ -122,8 +122,11 @@ namespace OniMoono.Desktop
             {
                 if (OperatingSystem.IsWindows()) return Windows(scancode);
                 if (OperatingSystem.IsLinux()) return Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? X11(scancode) : Named(key, scancode);
-                // GLFW's Cocoa key names come from the active input source (UCKeyTranslate).
-                if (OperatingSystem.IsMacOS()) return Named(key, scancode);
+                // The ASCII-capable layout's character (UCKeyTranslate): with an input method
+                // selected, the layout it types its letters with, as Unity's Mac player reads keys
+                // (Korean 2-Set's G key is G, docs/research/macos-metal.md §22). GLFW's own key
+                // names come from the input source itself (the Korean jamo, no key code).
+                if (OperatingSystem.IsMacOS()) return FromName(key, MacKeyboardLayout.Name((ushort)scancode));
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -164,11 +167,13 @@ namespace OniMoono.Desktop
         [DllImport("libX11.so.6")]
         static extern nuint XkbKeycodeToKeysym(nint display, byte keycode, int group, int level);
 
-        // ---- Other Linux backends (Wayland), and macOS: GLFW's name for the key, its first level only.
+        // ---- Other Linux backends (Wayland): GLFW's name for the key, its first level only; macOS:
+        // the ASCII-capable layout's.
 
-        static KeyCode? Named(GlfwKey key, int scancode)
+        static KeyCode? Named(GlfwKey key, int scancode) => FromName(key, Glfw.GetKeyName(key, scancode));
+
+        internal static KeyCode FromName(GlfwKey key, string name)
         {
-            var name = Glfw.GetKeyName(key, scancode);
             if (string.IsNullOrEmpty(name) || name.Length != 1) return KeyCode.None;
             int c = name[0];
             if (c is >= 'a' and <= 'z') c -= 32;

@@ -12,9 +12,9 @@ namespace OniMoono.Desktop
     ///   reports half GLFW's offset.
     /// - interpretKeyEvents: skips the input method. Unity's Mac player takes no input method
     ///   input: with Korean 2-Set or Pinyin selected, in a text field or not, keys type the
-    ///   characters of the input source's keyboard layout ("gksrmf", "nihao") and nothing is
-    ///   composed. Ours types the same characters (UCKeyTranslate on the current keyboard layout,
-    ///   dead keys included) through GLFW's insertText:.
+    ///   characters of the ASCII-capable keyboard layout ("gksrmf", "nihao") and nothing is
+    ///   composed. Ours types the same characters (UCKeyTranslate on that layout, dead keys
+    ///   included) through GLFW's insertText:, and KeyboardLayout names keys by it.
     ///
     /// The class's methods are replaced once, for the process (the player has one window).
     internal static unsafe class MacContentView
@@ -91,9 +91,10 @@ namespace OniMoono.Desktop
         }
     }
 
-    /// What a key types in the current keyboard layout (UCKeyTranslate on
-    /// TISCopyCurrentKeyboardLayoutInputSource's layout: with an input method selected, the
-    /// layout it types its letters with), a dead key's state kept for the next key.
+    /// What a key types in the current ASCII-capable keyboard layout (UCKeyTranslate on
+    /// TISCopyCurrentASCIICapableKeyboardLayoutInputSource's: the selected layout, or with an
+    /// input method selected the layout it types its letters with; Korean 2-Set's own layout
+    /// gives jamo), a dead key's state kept for the next key.
     internal static unsafe class MacKeyboardLayout
     {
         const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
@@ -104,6 +105,7 @@ namespace OniMoono.Desktop
         // Carbon's modifier bits (Events.h), shifted right by 8 as UCKeyTranslate takes them.
         const uint CmdKey = 1 << 8, ShiftKey = 1 << 9, AlphaLock = 1 << 10, OptionKey = 1 << 11, ControlKey = 1 << 12;
         const ushort KeyActionDown = 0;
+        const uint NoDeadKeys = 1; // kUCKeyTranslateNoDeadKeysMask
 
         const string NotInSdk = "Carbon and CoreFoundation (macOS), outside the Windows SDK headers the check compiles against";
 
@@ -124,25 +126,31 @@ namespace OniMoono.Desktop
 
         /// The characters KEYCODE types with FLAGS held; "" for a dead key (its accent waits for
         /// the next key) or none.
-        public static string Type(ushort keyCode, ulong flags)
+        public static string Type(ushort keyCode, ulong flags) => Translate(keyCode, ModifierState(flags), name: false);
+
+        /// What KEYCODE types alone, a dead key's accent itself, without touching the dead-key state
+        /// of the keys typed: the key's name.
+        public static string Name(ushort keyCode) => Translate(keyCode, 0, name: true);
+
+        static string Translate(ushort keyCode, uint modifiers, bool name)
         {
-            nint source = TISCopyCurrentKeyboardLayoutInputSource();
+            nint source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
             if (source == 0) return "";
             try
             {
                 nint data = TISGetInputSourceProperty(source, UnicodeKeyLayoutData);
                 if (data == 0) return "";
                 nint layout = CFDataGetBytePtr(data);
-                if (layout != lastLayout)
+                if (!name && layout != lastLayout)
                 {
                     deadKeyState = 0;
                     lastLayout = layout;
                 }
                 char* chars = stackalloc char[8];
                 nuint length = 0;
-                uint state = deadKeyState;
-                int status = UCKeyTranslate(layout, keyCode, KeyActionDown, ModifierState(flags), LMGetKbdType(), 0, &state, 8, &length, chars);
-                deadKeyState = state;
+                uint state = name ? 0 : deadKeyState;
+                int status = UCKeyTranslate(layout, keyCode, KeyActionDown, modifiers, LMGetKbdType(), name ? NoDeadKeys : 0, &state, 8, &length, chars);
+                if (!name) deadKeyState = state;
                 return status == 0 ? new string(chars, 0, (int)length) : "";
             }
             finally { CFRelease(source); }
@@ -162,7 +170,7 @@ namespace OniMoono.Desktop
 
         [D3d11.NotNative(NotInSdk)]
         [DllImport(Carbon)]
-        static extern nint TISCopyCurrentKeyboardLayoutInputSource();
+        static extern nint TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
 
         [D3d11.NotNative(NotInSdk)]
         [DllImport(Carbon)]
