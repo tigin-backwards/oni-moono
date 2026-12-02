@@ -20,6 +20,16 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void PreciseScrollsAtUnitysScale()
+        {
+            // GLFW gives a precise event's pixels times 0.1; Unity's Mac player reports 0.05 (3
+            // pixels: 0.15). Wheel lines stay one each.
+            Assert.Equal((0.0, 0.15), MacContentView.UnityScroll(0, 0.3, precise: true));
+            Assert.Equal((-0.25, 0.0), MacContentView.UnityScroll(-0.5, 0, precise: true));
+            Assert.Equal((0.0, -1.0), MacContentView.UnityScroll(0, -1, precise: false));
+        }
+
+        [Fact]
         public void AnUnsetCaretStaysInTheView()
         {
             // Unity leaves compositionCursorPos at 1.2e29 until a field sets it (ImeInput clamps it to 32767).

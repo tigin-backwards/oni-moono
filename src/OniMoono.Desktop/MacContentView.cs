@@ -16,6 +16,9 @@ namespace OniMoono.Desktop
         /// Where the hooks report: the window that installed them.
         internal interface ISink
         {
+            /// Whether keys go through the input method now (ImeInput.WantedNow): a focused text
+            /// field. Otherwise they type their own characters, as with Unity's player.
+            bool Wanted();
             /// The text an input method is composing (NSTextInputClient's marked text), "" when
             /// the composition ended.
             void Composed(string text);
@@ -26,7 +29,11 @@ namespace OniMoono.Desktop
         }
 
         static ISink sink;
-        static nint setMarked, unmark, insert, firstRect;
+        static nint setMarked, unmark, insert, firstRect, interpret, scrollWheel;
+
+        /// Whether the scroll event GLFW reports now has precise (pixel) deltas: a trackpad's or a
+        /// Magic Mouse's. Set by the view's scrollWheel: before GLFW's runs.
+        public static bool ScrollPrecise { get; private set; }
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct NSRange
@@ -40,11 +47,12 @@ namespace OniMoono.Desktop
             public double X, Y, Width, Height;
         }
 
-        /// The hooks installed on VIEW's class, reporting to SINK. Once for the process.
-        public static void Install(nint view, ISink to)
+        /// The hooks installed on VIEW's class, reporting to SINK: scrollWheel: always, the text
+        /// input methods when TEXT. Once for the process.
+        public static void Install(nint view, ISink to, bool text)
         {
             sink = to;
-            if (setMarked != 0 || view == 0) return;
+            if (scrollWheel != 0 || view == 0) return;
             var lib = NativeLibrary.Load(LibObjc);
             var getMethod = (delegate* unmanaged<nint, nint, nint>)NativeLibrary.GetExport(lib, "class_getInstanceMethod");
             var setImp = (delegate* unmanaged<nint, nint, nint>)NativeLibrary.GetExport(lib, "method_setImplementation");
@@ -54,10 +62,61 @@ namespace OniMoono.Desktop
                 nint method = getMethod(cls, ObjC.Sel(selector));
                 return method == 0 ? 0 : setImp(method, ours);
             }
+            scrollWheel = Swap("scrollWheel:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollWheel);
+            if (!text) return;
             setMarked = Swap("setMarkedText:selectedRange:replacementRange:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)&SetMarkedText);
             unmark = Swap("unmarkText", (nint)(delegate* unmanaged<nint, nint, void>)&UnmarkText);
             insert = Swap("insertText:replacementRange:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange, void>)&InsertText);
             firstRect = Swap("firstRectForCharacterRange:actualRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, NSRect>)&FirstRect);
+            interpret = Swap("interpretKeyEvents:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&InterpretKeyEvents);
+        }
+
+        /// The scroll offset Unity's Mac player reports for GLFW's: GLFW scales a precise event's
+        /// pixels by 0.1, Unity's player by 0.05 (measured: 3 pixels give 0.15, a wheel line 1).
+        internal static (double x, double y) UnityScroll(double x, double y, bool precise) => precise ? (x * 0.5, y * 0.5) : (x, y);
+
+        [UnmanagedCallersOnly]
+        static void ScrollWheel(nint self, nint cmd, nint evt)
+        {
+            try { ScrollPrecise = evt != 0 && ObjC.SendBool(evt, ObjC.Sel("hasPreciseScrollingDeltas")); }
+            catch (Exception e) { sink?.Failed(e); }
+            ((delegate* unmanaged<nint, nint, nint, void>)scrollWheel)(self, cmd, evt);
+            ScrollPrecise = false;
+        }
+
+        /// Keys through the input method only while a text field wants it: otherwise, as Unity's
+        /// player does (measured with Korean 2-Set outside a field: G and K type "gk", no
+        /// composition), each key types its own characters, and a composition left is dropped.
+        [UnmanagedCallersOnly]
+        static void InterpretKeyEvents(nint self, nint cmd, nint events)
+        {
+            bool wanted = true;
+            try { wanted = sink?.Wanted() ?? true; }
+            catch (Exception e) { sink?.Failed(e); }
+            if (wanted)
+            {
+                ((delegate* unmanaged<nint, nint, nint, void>)interpret)(self, cmd, events);
+                return;
+            }
+            try
+            {
+                if (ObjC.SendBool(self, ObjC.Sel("hasMarkedText")))
+                {
+                    nint context = ObjC.Send(self, ObjC.Sel("inputContext"));
+                    if (context != 0) ObjC.Call(context, ObjC.Sel("discardMarkedText"));
+                    ObjC.Call(self, ObjC.Sel("unmarkText"));
+                }
+                var none = new NSRange { Location = (nuint)nint.MaxValue, Length = 0 };
+                nuint count = ObjC.SendU(events, ObjC.Sel("count"));
+                for (nuint i = 0; i < count; i++)
+                {
+                    nint evt = ObjC.Index(events, (int)i);
+                    nint characters = ObjC.Send(evt, ObjC.Sel("characters"));
+                    if (characters == 0 || ObjC.SendU(characters, ObjC.Sel("length")) == 0) continue;
+                    ((delegate* unmanaged<nint, nint, nint, NSRange, void>)ObjC.MsgSend)(self, ObjC.Sel("insertText:replacementRange:"), characters, none);
+                }
+            }
+            catch (Exception e) { sink?.Failed(e); }
         }
 
         /// Input.compositionCursorPos (rendered pixels, y down from the top) in the content view's

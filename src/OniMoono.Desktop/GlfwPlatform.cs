@@ -265,8 +265,10 @@ namespace OniMoono.Desktop
             if (OperatingSystem.IsWindows()) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
             // An input method's composition as Input.compositionString, its candidate window at
             // the field's caret (GLFW's Cocoa view keeps the marked text to itself).
-            if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput && Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1")
-                MacContentView.Install(CocoaView, new MacTextInput(this));
+            // Precise scroll deltas at Unity's scale, and keys outside a text field past the
+            // input method, as Unity's player (MacContentView).
+            if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput)
+                MacContentView.Install(CocoaView, new MacTextInput(this), text: Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1");
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
             window.Visible = true;
@@ -303,7 +305,11 @@ namespace OniMoono.Desktop
                     Report(() => OnMouseButton(button, action, held));
                 };
                 window.OnCursorPos += (_, pos) => Report(() => feed.MouseMoved(ToPixels(pos)));
-                window.OnScroll += (_, offset) => Report(() => feed.Scrolled(new Vector2((float)offset.X, (float)offset.Y), MouseGuiPosition()));
+                window.OnScroll += (_, offset) =>
+                {
+                    var (x, y) = OperatingSystem.IsMacOS() ? MacContentView.UnityScroll(offset.X, offset.Y, MacContentView.ScrollPrecise) : (offset.X, offset.Y);
+                    Report(() => feed.Scrolled(new Vector2((float)x, (float)y), MouseGuiPosition()));
+                };
                 window.OnCursorEnter += (_, entered) => Report(() => InputState.Instance.MousePresent = entered);
             }
             window.OnClose += _ => Report(() => closeRequested = true);
@@ -1063,6 +1069,8 @@ namespace OniMoono.Desktop
         /// What GLFW's content view reports of an input method (MacContentView).
         sealed class MacTextInput(GlfwPlatform platform) : MacContentView.ISink
         {
+            public bool Wanted() => OniMoono.Engine.Platform.ImeInput.WantedNow;
+
             public void Composed(string text) => OniMoono.Engine.Platform.ImeInput.Composition = text;
 
             public (double x, double y, double height) Caret()
