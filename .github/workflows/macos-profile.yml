@@ -10,6 +10,8 @@
 #   speedscope.
 # With shader-cache, two --check-shaders launches first, timed: every Metal library compiled
 # cold, then again with whatever macOS's shader cache kept from the first.
+# With matrix-bench, the unit tests' Matrix4x4 and MonoConvert micro benchmark first, in a
+# Release build (MatrixProductTests.Bench: the scalar and the arm64 paths, ns a call).
 # The game data is fetched with the refs-reader app's short-lived token, never cached; only the
 # frame stats lines, the profiles and the runs' summaries are uploaded (no game files, saves,
 # logs or shots). A run without the app's key (a fork's) skips everything.
@@ -32,6 +34,10 @@ on:
         default: "6"
       shader-cache:
         description: First, two --check-shaders launches timed (every Metal library compiled; the second shows macOS's shader cache).
+        type: boolean
+        default: false
+      matrix-bench:
+        description: First, the Matrix4x4 and MonoConvert micro benchmark (a Release unit-test build).
         type: boolean
         default: false
 
@@ -74,6 +80,13 @@ jobs:
           dotnet tool install dotnet-trace --version '9.*' --tool-path "$RUNNER_TEMP/tools"
           echo "TRACE_TOOL=$RUNNER_TEMP/tools/dotnet-trace" >> "$GITHUB_ENV"
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - if: steps.key.outputs.have == 'true' && inputs.matrix-bench
+        name: Matrix micro benchmark
+        run: |
+          dotnet build tests/OniMoono.UnityEngine.Tests -c Release -p:OniGameDir="$ONI_GAME_DIR" -v q -nologo "-clp:ErrorsOnly;NoSummary"
+          ONI_TESTS_NO_GAME=1 ONI_MATRIX_BENCH="$RUNNER_TEMP/matrix-bench.txt" out/bin/OniMoono.UnityEngine.Tests/release/OniMoono.UnityEngine.Tests \
+            -noColor -method OniMoono.Tests.MatrixProductTests.Bench
+          { echo '```'; cat "$RUNNER_TEMP/matrix-bench.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.key.outputs.have == 'true' && inputs.shader-cache
         name: Shader cache (two --check-shaders launches)
         env:

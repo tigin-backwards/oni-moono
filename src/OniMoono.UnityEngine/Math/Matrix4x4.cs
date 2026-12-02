@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace UnityEngine
@@ -92,6 +94,12 @@ namespace UnityEngine
 
         public static Matrix4x4 operator *(Matrix4x4 lhs, Matrix4x4 rhs)
         {
+            if (Vector128.IsHardwareAccelerated) return MultiplyPair(in lhs, in rhs);
+            return MultiplyScalar(in lhs, in rhs);
+        }
+
+        internal static Matrix4x4 MultiplyScalar(in Matrix4x4 lhs, in Matrix4x4 rhs)
+        {
             Matrix4x4 r;
             r.m00 = Dot(lhs.m00, rhs.m00, lhs.m01, rhs.m10, lhs.m02, rhs.m20, lhs.m03, rhs.m30);
             r.m01 = Dot(lhs.m00, rhs.m01, lhs.m01, rhs.m11, lhs.m02, rhs.m21, lhs.m03, rhs.m31);
@@ -120,6 +128,12 @@ namespace UnityEngine
                 var f = Avx.ConvertToVector128Single(Combine(in c, Avx.ConvertToVector256Double(Unsafe.As<Vector4, Vector128<float>>(ref v))));
                 return Unsafe.As<Vector128<float>, Vector4>(ref f);
             }
+            if (AdvSimd.Arm64.IsSupported) return MultiplyPair(in lhs, v);
+            return MultiplyScalar(in lhs, v);
+        }
+
+        internal static Vector4 MultiplyScalar(in Matrix4x4 lhs, Vector4 v)
+        {
             return new Vector4(
                 Dot(lhs.m00, v.x, lhs.m01, v.y, lhs.m02, v.z, lhs.m03, v.w),
                 Dot(lhs.m10, v.x, lhs.m11, v.y, lhs.m12, v.z, lhs.m13, v.w),
@@ -137,8 +151,9 @@ namespace UnityEngine
         // JIT puts them in, which changes with optimization: the two agreed on every payload in a
         // debug build and not in a release one.
         // MultiplyPoint3x4 is about three times as fast, and six times over a mesh's vertices
-        // (MultiplyPoints3x4). Matrix times matrix stays scalar: four columns this way measured
-        // no faster, the time going to moving the 64-byte operands.
+        // (MultiplyPoints3x4). Matrix times matrix does not use AVX2: four columns this way
+        // measured no faster, the time going to moving the 64-byte operands. It takes the pair
+        // path below instead, on x64 too (44 ns a product scalar, 13.5 through the operator).
 
         /// A matrix's columns widened to double.
         internal readonly struct WideColumns(Vector256<double> c0, Vector256<double> c1, Vector256<double> c2, Vector256<double> c3)
@@ -181,6 +196,11 @@ namespace UnityEngine
         {
             if (!Avx2.IsSupported)
             {
+                if (AdvSimd.Arm64.IsSupported)
+                {
+                    MultiplyPoints3x4Pair(points, result);
+                    return;
+                }
                 for (int i = 0; i < points.Length; i++) result[i] = MultiplyPoint3x4(points[i]);
                 return;
             }
@@ -188,6 +208,133 @@ namespace UnityEngine
             for (int i = 0; i < points.Length; i++)
             {
                 var f = AffineAvx(in c, points[i]);
+                result[i] = new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
+            }
+        }
+
+        // On arm64 (AdvSimd) the same arithmetic runs two rows at a time: each column widened to
+        // two Vector128<double> (fcvtl, fcvtl2), times an element of the vector picked by lane
+        // (fmul by element), the next products fused into the sum (fmla by element), the two
+        // halves narrowed back together (fcvtn, fcvtn2). Fusing is exact here, unlike in general:
+        // a product of two floats has at most 48 significant bits and never overflows or
+        // underflows in double, so it is the same value rounded or not, and fmla rounds the sum
+        // once, as the add after mulsd does. The adds keep Dot's order. Matrix times matrix runs
+        // this way on every processor with Vector128: each column of the product is a column of
+        // rhs through CombinePair. Without AdvSimd (x64) the same code multiplies by a broadcast
+        // element and adds; both have the scalar arithmetic's bits (MatrixProductTests).
+
+        /// A matrix's columns widened to double, each as rows 0 and 1 (L) and rows 2 and 3 (H).
+        internal readonly struct PairColumns(
+            Vector128<double> c0l, Vector128<double> c0h, Vector128<double> c1l, Vector128<double> c1h,
+            Vector128<double> c2l, Vector128<double> c2h, Vector128<double> c3l, Vector128<double> c3h)
+        {
+            public readonly Vector128<double> C0L = c0l, C0H = c0h, C1L = c1l, C1H = c1h, C2L = c2l, C2H = c2h, C3L = c3l, C3H = c3h;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static PairColumns PairColumnsOf(in Matrix4x4 m)
+        {
+            ref float f = ref Unsafe.As<Matrix4x4, float>(ref Unsafe.AsRef(in m));
+            var c0 = Vector128.LoadUnsafe(ref f, 0);
+            var c1 = Vector128.LoadUnsafe(ref f, 4);
+            var c2 = Vector128.LoadUnsafe(ref f, 8);
+            var c3 = Vector128.LoadUnsafe(ref f, 12);
+            return new PairColumns(
+                Vector128.WidenLower(c0), Vector128.WidenUpper(c0), Vector128.WidenLower(c1), Vector128.WidenUpper(c1),
+                Vector128.WidenLower(c2), Vector128.WidenUpper(c2), Vector128.WidenLower(c3), Vector128.WidenUpper(c3));
+        }
+
+        /// c times lane i of v.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<double> MulLane(Vector128<double> c, Vector128<double> v, [ConstantExpected(Max = (byte)1)] byte i)
+            => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.MultiplyBySelectedScalar(c, v, i) : c * Vector128.Create(v.GetElement(i));
+
+        /// sum + c times lane i of v, rounded once.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<double> MulAddLane(Vector128<double> sum, Vector128<double> c, Vector128<double> v, [ConstantExpected(Max = (byte)1)] byte i)
+            => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.FusedMultiplyAddBySelectedScalar(sum, c, v, i) : sum + c * Vector128.Create(v.GetElement(i));
+
+        /// c0 v0 + c1 v1 + c2 v2 + c3 v3 in that order, v widened as (v0, v1) and (v2, v3).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<float> CombinePair(in PairColumns c, Vector128<double> v01, Vector128<double> v23)
+            => Vector128.Narrow(
+                MulAddLane(MulAddLane(MulAddLane(MulLane(c.C0L, v01, 0), c.C1L, v01, 1), c.C2L, v23, 0), c.C3L, v23, 1),
+                MulAddLane(MulAddLane(MulAddLane(MulLane(c.C0H, v01, 0), c.C1H, v01, 1), c.C2H, v23, 0), c.C3H, v23, 1));
+
+        /// MultiplyPoint3x4's arithmetic, all four rows (the last for MultiplyPoint).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Vector128<float> AffinePair(in PairColumns c, Vector3 p)
+        {
+            var xy = Vector128.Create((double)p.x, (double)p.y);
+            var z = Vector128.CreateScalarUnsafe((double)p.z);
+            return Vector128.Narrow(
+                MulAddLane(MulAddLane(MulLane(c.C0L, xy, 0), c.C1L, xy, 1), c.C2L, z, 0) + c.C3L,
+                MulAddLane(MulAddLane(MulLane(c.C0H, xy, 0), c.C1H, xy, 1), c.C2H, z, 0) + c.C3H);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Matrix4x4 MultiplyPair(in Matrix4x4 lhs, in Matrix4x4 rhs)
+        {
+            var c = PairColumnsOf(in lhs);
+            ref float b = ref Unsafe.As<Matrix4x4, float>(ref Unsafe.AsRef(in rhs));
+            Unsafe.SkipInit(out Matrix4x4 r);
+            ref float o = ref Unsafe.As<Matrix4x4, float>(ref r);
+            var b0 = Vector128.LoadUnsafe(ref b, 0);
+            var b1 = Vector128.LoadUnsafe(ref b, 4);
+            var b2 = Vector128.LoadUnsafe(ref b, 8);
+            var b3 = Vector128.LoadUnsafe(ref b, 12);
+            CombinePair(in c, Vector128.WidenLower(b0), Vector128.WidenUpper(b0)).StoreUnsafe(ref o, 0);
+            CombinePair(in c, Vector128.WidenLower(b1), Vector128.WidenUpper(b1)).StoreUnsafe(ref o, 4);
+            CombinePair(in c, Vector128.WidenLower(b2), Vector128.WidenUpper(b2)).StoreUnsafe(ref o, 8);
+            CombinePair(in c, Vector128.WidenLower(b3), Vector128.WidenUpper(b3)).StoreUnsafe(ref o, 12);
+            return r;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Vector4 MultiplyPair(in Matrix4x4 lhs, Vector4 v)
+        {
+            var c = PairColumnsOf(in lhs);
+            var w = Unsafe.As<Vector4, Vector128<float>>(ref v);
+            var f = CombinePair(in c, Vector128.WidenLower(w), Vector128.WidenUpper(w));
+            return Unsafe.As<Vector128<float>, Vector4>(ref f);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly Vector3 MultiplyPointPair(Vector3 point)
+        {
+            var c = PairColumnsOf(in this);
+            var f = AffinePair(in c, point);
+            float w = 1f / f.GetElement(3);
+            return new Vector3(f.GetElement(0) * w, f.GetElement(1) * w, f.GetElement(2) * w);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly Vector3 MultiplyPoint3x4Pair(Vector3 point)
+        {
+            var c = PairColumnsOf(in this);
+            var f = AffinePair(in c, point);
+            return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly Vector3 MultiplyVectorPair(Vector3 vector)
+        {
+            var c = PairColumnsOf(in this);
+            var xy = Vector128.Create((double)vector.x, (double)vector.y);
+            var z = Vector128.CreateScalarUnsafe((double)vector.z);
+            var f = Vector128.Narrow(
+                MulAddLane(MulAddLane(MulLane(c.C0L, xy, 0), c.C1L, xy, 1), c.C2L, z, 0),
+                MulAddLane(MulAddLane(MulLane(c.C0H, xy, 0), c.C1H, xy, 1), c.C2H, z, 0));
+            return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
+        }
+
+        internal readonly void MultiplyPoints3x4Pair(ReadOnlySpan<Vector3> points, Span<Vector3> result)
+        {
+            var c = PairColumnsOf(in this);
+            result = result[..points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                var f = AffinePair(in c, points[i]);
                 result[i] = new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
             }
         }
@@ -226,13 +373,17 @@ namespace UnityEngine
                 x = f.GetElement(0); y = f.GetElement(1); z = f.GetElement(2);
                 w = 1f / f.GetElement(3);
             }
-            else
-            {
-                x = Affine(m00, point.x, m01, point.y, m02, point.z, m03);
-                y = Affine(m10, point.x, m11, point.y, m12, point.z, m13);
-                z = Affine(m20, point.x, m21, point.y, m22, point.z, m23);
-                w = 1f / Affine(m30, point.x, m31, point.y, m32, point.z, m33);
-            }
+            else if (AdvSimd.Arm64.IsSupported) return MultiplyPointPair(point);
+            else return MultiplyPointScalar(point);
+            return new Vector3(x * w, y * w, z * w);
+        }
+
+        internal readonly Vector3 MultiplyPointScalar(Vector3 point)
+        {
+            float x = Affine(m00, point.x, m01, point.y, m02, point.z, m03);
+            float y = Affine(m10, point.x, m11, point.y, m12, point.z, m13);
+            float z = Affine(m20, point.x, m21, point.y, m22, point.z, m23);
+            float w = 1f / Affine(m30, point.x, m31, point.y, m32, point.z, m33);
             return new Vector3(x * w, y * w, z * w);
         }
 
@@ -244,6 +395,12 @@ namespace UnityEngine
                 var f = AffineAvx(in c, point);
                 return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
             }
+            if (AdvSimd.Arm64.IsSupported) return MultiplyPoint3x4Pair(point);
+            return MultiplyPoint3x4Scalar(point);
+        }
+
+        internal readonly Vector3 MultiplyPoint3x4Scalar(Vector3 point)
+        {
             return new Vector3(
                 Affine(m00, point.x, m01, point.y, m02, point.z, m03),
                 Affine(m10, point.x, m11, point.y, m12, point.z, m13),
@@ -261,6 +418,12 @@ namespace UnityEngine
                     Avx.Multiply(c.C2, Vector256.Create((double)vector.z))));
                 return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
             }
+            if (AdvSimd.Arm64.IsSupported) return MultiplyVectorPair(vector);
+            return MultiplyVectorScalar(vector);
+        }
+
+        internal readonly Vector3 MultiplyVectorScalar(Vector3 vector)
+        {
             return new Vector3(
                 Dot(m00, vector.x, m01, vector.y, m02, vector.z),
                 Dot(m10, vector.x, m11, vector.y, m12, vector.z),

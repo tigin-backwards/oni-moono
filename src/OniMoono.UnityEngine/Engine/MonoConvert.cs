@@ -32,8 +32,10 @@ namespace OniMoono.Engine
             return ToInt32Portable(x);
         }
 
-        /// The same without x86 instructions (an arm64 process).
-        internal static int ToInt32Portable(double x) => x > -Two31 - 1.0 && x < Two31 ? (int)x : int.MinValue;
+        /// The same without x86 instructions (an arm64 process). CoreCLR's conversion saturates
+        /// (fcvtzs on arm64), so whatever truncates below the range already gives the minimum: only
+        /// the top of the range and NaN need the compare.
+        internal static int ToInt32Portable(double x) => x < Two31 ? (int)x : int.MinValue;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static long ToInt64(double x)
@@ -42,9 +44,8 @@ namespace OniMoono.Engine
             return ToInt64Portable(x);
         }
 
-        /// The same without x86 instructions. The doubles next to -2^63 are 2048 apart: the one
-        /// below it truncates out of range.
-        internal static long ToInt64Portable(double x) => x >= -Two63 && x < Two63 ? (long)x : long.MinValue;
+        /// The same without x86 instructions, as ToInt32Portable.
+        internal static long ToInt64Portable(double x) => x < Two63 ? (long)x : long.MinValue;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static sbyte ToSByte(double x) => (sbyte)ToInt32(x);

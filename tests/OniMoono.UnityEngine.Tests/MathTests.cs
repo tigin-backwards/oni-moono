@@ -118,10 +118,18 @@ namespace OniMoono.Tests
                     values.AddRange(new[] { e, System.Math.BitDecrement(e), System.Math.BitIncrement(e), e - 1, e + 1, e - 0.5, e + 0.5, e - 1.5, e + 1.5 });
                 }
             for (int k = -70; k <= 70; k++) values.Add(System.Math.ScaleB(1.2345, k) * (k % 2 == 0 ? 1 : -1));
+            var rng = new System.Random(29);
+            for (int k = 0; k < 100_000; k++) values.Add(System.BitConverter.Int64BitsToDouble(rng.NextInt64() ^ ((long)rng.Next(2) << 63)));
+            for (int k = 0; k < 100_000; k++) values.Add((rng.NextDouble() * 2 - 1) * System.Math.ScaleB(1.0, rng.Next(0, 66)));
+            // On arm64, where the conversions are the portable ones, against the processor's rule
+            // written out: truncate, and the minimum when the truncation is out of range or NaN.
+            static long Rule(double x, double lo, double above, long min) => double.IsNaN(x) || System.Math.Truncate(x) < lo || System.Math.Truncate(x) >= above ? min : (long)System.Math.Truncate(x);
             foreach (double x in values)
             {
                 Assert.Equal(OniMoono.Engine.MonoConvert.ToInt32(x), OniMoono.Engine.MonoConvert.ToInt32Portable(x));
                 Assert.Equal(OniMoono.Engine.MonoConvert.ToInt64(x), OniMoono.Engine.MonoConvert.ToInt64Portable(x));
+                Assert.Equal(Rule(x, -2147483648.0, 2147483648.0, int.MinValue), OniMoono.Engine.MonoConvert.ToInt32Portable(x));
+                Assert.Equal(Rule(x, -9223372036854775808.0, 9223372036854775808.0, long.MinValue), OniMoono.Engine.MonoConvert.ToInt64Portable(x));
             }
         }
 

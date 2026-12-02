@@ -1,4 +1,10 @@
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 using UnityEngine;
 using Xunit;
 using Random = System.Random;
@@ -12,7 +18,10 @@ namespace OniMoono.Tests
     /// A NaN's payload, when two NaN operands meet, is the one of the operand the JIT puts first,
     /// which changes with optimization (the two agreed on every payload in a debug build and not
     /// in a release one), so NaNs compare as NaN.
-    public class MatrixProductTests
+    /// The arm64 path (two rows at a time in Vector128<double>, the products fused into the sums
+    /// with fmla) runs on the macOS runner's unit tests; on x64 the same code multiplies and adds
+    /// unfused, and is called directly (the Pair methods) beside the AVX2 path and the scalar one.
+    public class MatrixProductTests(ITestOutputHelper output)
     {
         // ----- The scalar arithmetic, as it was -----
 
@@ -154,6 +163,155 @@ namespace OniMoono.Tests
             }
             Assert.True(wrong == 0, $"{wrong} of {5 * Cases} differ; first {first}");
         }
+
+        /// Every path the process can run (scalar, two rows at a time, and the public methods,
+        /// which take AVX2 on x64 and the pair on arm64), each against the scalar arithmetic, on
+        /// random matrices and points, then on every pairing of the special values: each special
+        /// across a whole matrix, and in one element against each special in the point.
+        [Fact]
+        public void EveryPathHasTheScalarArithmeticsBits()
+        {
+            Assert.True(Vector128.IsHardwareAccelerated);
+            int wrong = 0, checks = 0;
+            string first = null;
+            void Check(string what, string expected, string actual, Matrix4x4 m, string input)
+            {
+                checks++;
+                if (expected == actual) return;
+                wrong++;
+                first ??= $"{what}: {Bits(m)} by {input}: expected {expected}, got {actual}";
+            }
+            void All(Matrix4x4 a, Matrix4x4 b, Vector3 p, Vector4 q)
+            {
+                string mm = Bits(Mul(a, b)), mv = Bits(Mul(a, q)), mp = Bits(MultiplyPoint(a, p)), m34 = Bits(MultiplyPoint3x4(a, p)), mvec = Bits(MultiplyVector(a, p));
+                string ps = Bits(p), qs = Bits(q);
+                Check("matrix scalar", mm, Bits(Matrix4x4.MultiplyScalar(a, b)), a, Bits(b));
+                Check("matrix pair", mm, Bits(Matrix4x4.MultiplyPair(a, b)), a, Bits(b));
+                Check("matrix", mm, Bits(a * b), a, Bits(b));
+                Check("vector4 scalar", mv, Bits(Matrix4x4.MultiplyScalar(a, q)), a, qs);
+                Check("vector4 pair", mv, Bits(Matrix4x4.MultiplyPair(a, q)), a, qs);
+                Check("vector4", mv, Bits(a * q), a, qs);
+                Check("MultiplyPoint scalar", mp, Bits(a.MultiplyPointScalar(p)), a, ps);
+                Check("MultiplyPoint pair", mp, Bits(a.MultiplyPointPair(p)), a, ps);
+                Check("MultiplyPoint", mp, Bits(a.MultiplyPoint(p)), a, ps);
+                Check("MultiplyPoint3x4 scalar", m34, Bits(a.MultiplyPoint3x4Scalar(p)), a, ps);
+                Check("MultiplyPoint3x4 pair", m34, Bits(a.MultiplyPoint3x4Pair(p)), a, ps);
+                Check("MultiplyPoint3x4", m34, Bits(a.MultiplyPoint3x4(p)), a, ps);
+                Check("MultiplyVector scalar", mvec, Bits(a.MultiplyVectorScalar(p)), a, ps);
+                Check("MultiplyVector pair", mvec, Bits(a.MultiplyVectorPair(p)), a, ps);
+                Check("MultiplyVector", mvec, Bits(a.MultiplyVector(p)), a, ps);
+                var points = new[] { p, new Vector3(q.x, q.y, q.z) };
+                var mapped = new Vector3[2];
+                a.MultiplyPoints3x4Pair(points, mapped);
+                Check("MultiplyPoints3x4 pair", m34 + "|" + Bits(MultiplyPoint3x4(a, points[1])), Bits(mapped[0]) + "|" + Bits(mapped[1]), a, ps);
+            }
+            var rng = new Random(20261201);
+            for (int i = 0; i < Cases / 2; i++)
+                All(DrawMatrix(rng), DrawMatrix(rng), new Vector3(Draw(rng), Draw(rng), Draw(rng)), new Vector4(Draw(rng), Draw(rng), Draw(rng), Draw(rng)));
+            foreach (float s in Specials)
+            {
+                var whole = new Matrix4x4();
+                for (int k = 0; k < 16; k++) whole[k] = s;
+                foreach (float t in Specials)
+                {
+                    All(whole, whole, new Vector3(t, s, t), new Vector4(t, t, s, t));
+                    for (int k = 0; k < 16; k++)
+                    {
+                        var m = DrawMatrix(rng);
+                        m[k] = s;
+                        var other = DrawMatrix(rng);
+                        other[15 - k] = t;
+                        All(m, other, new Vector3(t, Draw(rng), t), new Vector4(Draw(rng), t, Draw(rng), t));
+                    }
+                }
+            }
+            output.WriteLine($"{checks} checks; AVX2 {Avx2.IsSupported}, AdvSimd.Arm64 {AdvSimd.Arm64.IsSupported}");
+            Assert.True(wrong == 0, $"{wrong} of {checks} differ; first {first}");
+        }
+
+        /// ONI_MATRIX_BENCH=FILE: each path's time per call, appended to FILE. Meaningful only in a
+        /// Release build (the Debug build's JIT does not optimize); it says which.
+        [Fact]
+        public void Bench()
+        {
+            var file = Environment.GetEnvironmentVariable("ONI_MATRIX_BENCH");
+            if (string.IsNullOrEmpty(file)) Assert.Skip("ONI_MATRIX_BENCH=FILE runs it");
+            var rng = new Random(7);
+            const int N = 1024;
+            var ms = new Matrix4x4[N];
+            var ps = new Vector3[N];
+            var qs = new Vector4[N];
+            for (int i = 0; i < N; i++)
+            {
+                // UI- and sprite-like: finite, mostly affine.
+                var m = new Matrix4x4();
+                for (int k = 0; k < 16; k++) m[k] = (float)((rng.NextDouble() * 2 - 1) * 100);
+                if (i % 3 != 0) { m.m30 = m.m31 = m.m32 = 0f; m.m33 = 1f; }
+                ms[i] = m;
+                ps[i] = new Vector3((float)rng.NextDouble() * 50, (float)rng.NextDouble() * 50, (float)rng.NextDouble());
+                qs[i] = new Vector4(ps[i].x, ps[i].y, ps[i].z, 1f);
+            }
+            var mesh = new Vector3[64];
+            var mapped = new Vector3[64];
+            Array.Copy(ps, mesh, 64);
+            var ds = new double[N];
+            for (int i = 0; i < N; i++) ds[i] = (rng.NextDouble() * 2 - 1) * 1e5;
+            bool optimized = typeof(Matrix4x4).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled != true;
+            var lines = new System.Collections.Generic.List<string>
+            {
+                $"matrix bench: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, {Environment.ProcessorCount} CPUs, " +
+                $"AVX2 {Avx2.IsSupported}, AdvSimd.Arm64 {AdvSimd.Arm64.IsSupported}, {(optimized ? "optimized" : "DEBUG BUILD, NOT OPTIMIZED")}; ns a call, best of 7",
+            };
+            float sink = 0;
+            void Time(string name, Func<int, float> body, int perIteration = 1)
+            {
+                const int Reps = 200_000;
+                body(Reps / 10);
+                double best = double.MaxValue;
+                for (int r = 0; r < 7; r++)
+                {
+                    long t0 = Stopwatch.GetTimestamp();
+                    sink += body(Reps);
+                    best = Math.Min(best, (Stopwatch.GetTimestamp() - t0) * 1e9 / Stopwatch.Frequency / Reps / perIteration);
+                }
+                lines.Add($"  {name,-34} {best,7:F2}");
+            }
+            Time("MultiplyPoint3x4 scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4Scalar(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyPoint3x4 pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4Pair(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyPoint3x4 public", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyPoint scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPointScalar(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyPoint pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPointPair(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyVector scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyVectorScalar(ps[i & (N - 1)]).x; return s; });
+            Time("MultiplyVector pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyVectorPair(ps[i & (N - 1)]).x; return s; });
+            Time("matrix * vector4 scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyScalar(ms[i & (N - 1)], qs[i & (N - 1)]).x; return s; });
+            Time("matrix * vector4 pair", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyPair(ms[i & (N - 1)], qs[i & (N - 1)]).x; return s; });
+            Time("matrix * vector4 public", n => { float s = 0; for (int i = 0; i < n; i++) s += (ms[i & (N - 1)] * qs[i & (N - 1)]).x; return s; });
+            Time("matrix * matrix scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyScalar(ms[i & (N - 1)], ms[(i + 1) & (N - 1)]).m03; return s; });
+            Time("matrix * matrix pair", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyPair(ms[i & (N - 1)], ms[(i + 1) & (N - 1)]).m03; return s; });
+            Time("matrix * matrix public", n => { float s = 0; for (int i = 0; i < n; i++) s += (ms[i & (N - 1)] * ms[(i + 1) & (N - 1)]).m03; return s; });
+            Time("64 points scalar (per point)", n =>
+            {
+                float s = 0;
+                for (int i = 0; i < n / 64; i++)
+                {
+                    var m = ms[i & (N - 1)];
+                    for (int j = 0; j < 64; j++) mapped[j] = m.MultiplyPoint3x4Scalar(mesh[j]);
+                    s += mapped[63].x;
+                }
+                return s;
+            }, 1);
+            Time("64 points pair (per point)", n => { float s = 0; for (int i = 0; i < n / 64; i++) { ms[i & (N - 1)].MultiplyPoints3x4Pair(mesh, mapped); s += mapped[63].x; } return s; }, 1);
+            Time("64 points public (per point)", n => { float s = 0; for (int i = 0; i < n / 64; i++) { ms[i & (N - 1)].MultiplyPoints3x4(mesh, mapped); s += mapped[63].x; } return s; }, 1);
+            Time("MonoConvert.ToInt32 two compares", n => { int s = 0; for (int i = 0; i < n; i++) s += ToInt32TwoCompares(ds[i & (N - 1)]); return s; });
+            Time("MonoConvert.ToInt32Portable", n => { int s = 0; for (int i = 0; i < n; i++) s += OniMoono.Engine.MonoConvert.ToInt32Portable(ds[i & (N - 1)]); return s; });
+            Time("MonoConvert.ToInt32", n => { int s = 0; for (int i = 0; i < n; i++) s += OniMoono.Engine.MonoConvert.ToInt32(ds[i & (N - 1)]); return s; });
+            lines.Add($"  (sink {sink})");
+            foreach (var l in lines) output.WriteLine(l);
+            File.AppendAllLines(file, lines);
+        }
+
+        /// MonoConvert.ToInt32Portable as it was, for the bench.
+        static int ToInt32TwoCompares(double x) => x > -2147483648.0 - 1.0 && x < 2147483648.0 ? (int)x : int.MinValue;
 
         /// The canvas's vertex loop: each point as MultiplyPoint3x4 maps it.
         [Fact]
