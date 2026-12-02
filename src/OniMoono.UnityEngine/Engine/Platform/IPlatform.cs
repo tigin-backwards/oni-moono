@@ -23,6 +23,10 @@ namespace OniMoono.Engine.Platform
 
         /// Screen.currentResolution: the desktop's mode, except where the player reports another.
         DisplayMode CurrentResolution => DesktopMode;
+        /// macOS: the window's frame position (its top left, global points from the main
+        /// display's top left) when the user has moved the window since it opened, for
+        /// ScreenManagerPrefs' Window Position; else null.
+        (int X, int Y)? MovedWindowPosition => null;
 
         void SetResolution(int width, int height, FullScreenMode mode, uint refreshNumerator, uint refreshDenominator);
 

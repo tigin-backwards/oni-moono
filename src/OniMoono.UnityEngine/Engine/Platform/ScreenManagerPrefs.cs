@@ -10,13 +10,21 @@ namespace OniMoono.Engine.Platform
     /// size was the monitor's), and the PlayerSettings defaults they were saved under
     /// (`… Default`). Unity's player opens its window from them; ours does too, through PlayerPrefs,
     /// which keeps them where the original does. The window position Unity also saves
-    /// (`Screenmanager Window Position X/Y`) is neither saved nor used: ours centers the window.
+    /// (`Screenmanager Window Position X/Y`) is kept on macOS, as Klei's Mac player keeps it
+    /// (measured, macos-metal.md §19.9): the frame's top left in global points, written once the
+    /// window has been moved, and the window opens there; elsewhere ours centers the window.
     internal static class ScreenManagerPrefs
     {
         public const string ModeKey = "Screenmanager Fullscreen mode";
         public const string WidthKey = "Screenmanager Resolution Width";
         public const string HeightKey = "Screenmanager Resolution Height";
         public const string NativeKey = "Screenmanager Resolution Use Native";
+        public const string PositionXKey = "Screenmanager Window Position X";
+        public const string PositionYKey = "Screenmanager Window Position Y";
+
+        /// The window position saved (macOS), or null.
+        public static (int X, int Y)? SavedPosition()
+            => PlayerPrefs.HasKey(PositionXKey) && PlayerPrefs.HasKey(PositionYKey) ? (PlayerPrefs.GetInt(PositionXKey), PlayerPrefs.GetInt(PositionYKey)) : null;
         const string DefaultSuffix = " Default";
 
         /// A start window: Width/Height -1 for the monitor's size.
@@ -101,6 +109,11 @@ namespace OniMoono.Engine.Platform
             var platform = PlatformServices.Current;
             if (platform == null || !platform.HasDisplay || ProjectDefaults() is not { } defaults) return;
             Record(defaults, platform.FullScreenMode, width > 0 ? width : platform.FramebufferWidth, height > 0 ? height : platform.FramebufferHeight, platform.DesktopMode);
+            if (platform.MovedWindowPosition is var (x, y))
+            {
+                Set(PositionXKey, x);
+                Set(PositionYKey, y);
+            }
         }
     }
 }

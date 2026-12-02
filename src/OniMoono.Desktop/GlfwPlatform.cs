@@ -40,6 +40,8 @@ namespace OniMoono.Desktop
         /// --no-focus: the window opens without taking the desktop's focus, and still takes
         /// input once someone focuses it (test runs on a desktop someone is using).
         public bool NoFocus { get; init; }
+        /// macOS: the window frame's saved top left (global points), where a window opens.
+        public (int X, int Y)? Position { get; init; }
         /// Windows, DXGI on, OpenGL: the visible window gets no OpenGL context or pixel format,
         /// so that only our DXGI swap chain presents to it (GlfwPlatform.PresentWindow).
         public bool ContextFreeWindow { get; init; }
@@ -184,7 +186,10 @@ namespace OniMoono.Desktop
             int width = settings.Width > 0 ? settings.Width : desktopPixels.X;
             int height = settings.Height > 0 ? settings.Height : desktopPixels.Y;
             var windowPoints = PixelsToPoints(new int2(width, height), scale);
-            if (mode is FullScreenMode.FullScreenWindow) Glfw.WindowHint(GlfwWindowHint.Decorated, GLFW_FALSE);
+            // macOS: a fullscreen window is a window with its frame taken to a full-screen Space
+            // once shown (MacFullScreen), created as the windowed window it comes back to.
+            bool macSpace = MacSpaces && IsMacSpaceMode(mode);
+            if (mode is FullScreenMode.FullScreenWindow && !macSpace) Glfw.WindowHint(GlfwWindowHint.Decorated, GLFW_FALSE);
             // GLFW minimizes a monitor's window when it loses the focus (X11's FocusOut); off
             // Windows that is every fullscreen window (WindowManagerFullscreen), and SDL, which
             // Unity's Linux player runs on, keeps a fullscreen-desktop window up.
@@ -199,9 +204,9 @@ namespace OniMoono.Desktop
             // the default position, came back on the first monitor when restored (06e61962).
             // Created at its position it is fine: GLFW's createNativeWindow itself reads and
             // sets the new window's placement (Get/SetWindowPlacement) after creating it.
-            if (mode != FullScreenMode.ExclusiveFullScreen)
+            if (mode != FullScreenMode.ExclusiveFullScreen || macSpace)
             {
-                var position = mode == FullScreenMode.FullScreenWindow
+                var position = mode == FullScreenMode.FullScreenWindow && !macSpace
                     ? monitor.Position
                     : monitor.Position + (new int2(desktop.Width, desktop.Height) - windowPoints) / 2;
                 Glfw.WindowHint(GlfwWindowHint.PositionX, position.X);
@@ -210,23 +215,24 @@ namespace OniMoono.Desktop
             window = Glfw.CreateWindow(new GlfwWindow.CreateInfo
             {
                 Title = settings.Title,
-                Size = mode == FullScreenMode.FullScreenWindow ? new int2(desktop.Width, desktop.Height) : windowPoints,
-                Monitor = mode == FullScreenMode.ExclusiveFullScreen ? monitor : GlfwMonitor.Null,
+                Size = mode == FullScreenMode.FullScreenWindow && !macSpace ? new int2(desktop.Width, desktop.Height) : windowPoints,
+                Monitor = mode == FullScreenMode.ExclusiveFullScreen && !macSpace ? monitor : GlfwMonitor.Null,
             });
             Glfw.WindowHint(GlfwWindowHint.PositionX, GLFW_ANY_POSITION);
             Glfw.WindowHint(GlfwWindowHint.PositionY, GLFW_ANY_POSITION);
             windowedSize = windowPoints;
-            if (mode == FullScreenMode.FullScreenWindow) window.Position = monitor.Position;
-            else if (mode != FullScreenMode.ExclusiveFullScreen) window.CenterToMonitor(monitor);
+            if (mode == FullScreenMode.FullScreenWindow && !macSpace) window.Position = monitor.Position;
+            else if (mode != FullScreenMode.ExclusiveFullScreen || macSpace) window.CenterToMonitor(monitor);
+            if (MacSpaces) window.Position = macPlacedAt = MacWindowPlace(monitor, settings.Position);
             windowedPosition = window.Position;
-            windowedPositionKnown = mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow;
-            if (mode == FullScreenMode.ExclusiveFullScreen) desktopBeforeExclusive = desktop;
+            windowedPositionKnown = mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow || macSpace;
+            if (mode == FullScreenMode.ExclusiveFullScreen && !macSpace) desktopBeforeExclusive = desktop;
             if (scale != 1f)
                 OniMoono.Engine.EngineLog.Engine($"window: {width}x{height} pixels at {scale} pixels a point: {windowPoints.X}x{windowPoints.Y} points");
             if (settings.Monitor > 0)
                 OniMoono.Engine.EngineLog.Engine($"window: monitor {settings.Monitor} of {monitors.Length} at {monitor.Position.X},{monitor.Position.Y}; window at {window.Position.X},{window.Position.Y}");
             SetIcon(window);
-            if (mode == FullScreenMode.MaximizedWindow
+            if (mode == FullScreenMode.MaximizedWindow && !macSpace
                 || mode == FullScreenMode.Windowed && TooLargeForWorkArea(monitor, windowPoints))
                 window.Maximize();
             // OpenGL: rendering happens on this thread in a hidden window's context shared with
@@ -275,6 +281,14 @@ namespace OniMoono.Desktop
             // Shown first: GLFW maps a hidden window as it gives it a monitor (X11's
             // glfwSetWindowMonitor), before the context above existed.
             if (WindowManagerFullscreen && mode == FullScreenMode.FullScreenWindow) TakeMonitor(monitor);
+            if (MacSpaces)
+            {
+                macWindow = MacFullScreen.Window(CocoaView);
+                MacFullScreen.SetUp(macWindow);
+                MacFullScreen.SetUpWindowMenu(macWindow);
+                macWindowsMenu = MacFullScreen.WindowsMenu();
+                if (macSpace) AskMacSpace(true, mode != FullScreenMode.MaximizedWindow);
+            }
 
             // Scripted runs (host --input) take input only from the script.
             scripted = settings.IgnoreUserInput;
@@ -820,7 +834,9 @@ namespace OniMoono.Desktop
         /// to FullScreenWindow" (Unity's FullScreenMode.MaximizedWindow reference, 6000.3).
         static FullScreenMode Supported(FullScreenMode mode) => mode switch
         {
-            FullScreenMode.ExclusiveFullScreen when !OperatingSystem.IsWindows() => FullScreenMode.FullScreenWindow,
+            // Klei's Mac player reports ExclusiveFullScreen as asked; it is a full-screen Space
+            // as FullScreenWindow is (MacFullScreen).
+            FullScreenMode.ExclusiveFullScreen when !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() => FullScreenMode.FullScreenWindow,
             FullScreenMode.MaximizedWindow when !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() => FullScreenMode.FullScreenWindow,
             _ => mode,
         };
@@ -832,7 +848,139 @@ namespace OniMoono.Desktop
         /// Wayland only with -force-wayland). An undecorated window of the monitor's size alone
         /// was kept out of the panels by KDE Plasma (XWayland: 1920x1004 on a 1920x1080 monitor,
         /// issue #108). Windows keeps its monitor-sized popup, which covers the taskbar.
-        static bool WindowManagerFullscreen => !OperatingSystem.IsWindows();
+        static bool WindowManagerFullscreen => !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS();
+
+        /// macOS: a fullscreen window is a full-screen Space, as in Klei's Mac player (MacFullScreen).
+        static bool MacSpaces => OperatingSystem.IsMacOS();
+
+        /// macOS: the window's NSWindow; whether it is in (or entering) a full-screen Space as last
+        /// asked or seen; and the windowed size and mode to apply once it has left one (AppKit
+        /// gives the window its pre-full-screen frame as it leaves, after the animation).
+        nint macWindow, macWindowsMenu;
+        bool macInSpace;
+        (int Width, int Height, FullScreenMode Mode)? macLeaving;
+        /// macOS: the Space change asked of AppKit and when (Stopwatch ticks), until the window
+        /// has made it: the style mask changes as the animation starts, frames after the call.
+        (bool InSpace, long At)? macAsked;
+
+        void AskMacSpace(bool inSpace, bool hide = false)
+        {
+            macAsked = (inSpace, System.Diagnostics.Stopwatch.GetTimestamp());
+            MacFullScreen.Set(macWindow, inSpace, hide);
+        }
+
+        /// macOS: where the window's content was put as it opened, and whether a saved position
+        /// put it there.
+        int2 macPlacedAt;
+        bool macPositionSaved;
+
+        /// macOS: where a window opens, as Klei's Mac player puts it (macos-metal.md §19.9): the
+        /// frame at its saved top left, moved up as far as it must to end above the work area's
+        /// bottom (the Dock's top: a 1280x748-point frame saved at y 300 opened at 242 above a
+        /// Dock at 990), else centered across the monitor with its top 20 points below the work
+        /// area's (the menu bar's) top: 960x540, 1280x720 and 1600x900 windows at y 50 on a
+        /// 1920x1080 display with a 30-point menu bar. The content's position (GLFW's).
+        int2 MacWindowPlace(GlfwMonitor monitor, (int X, int Y)? saved)
+        {
+            window.GetWindowFrameSize(out int left, out int top, out int right, out int bottom);
+            monitor.GetMonitorWorkArea(out var workPosition, out var workSize);
+            macPositionSaved = saved != null;
+            if (saved is var (x, y))
+                return MacSavedPlace(new int2(x, y), window.Size.Y + top + bottom, workPosition.Y, workSize.Y) + new int2(left, top);
+            var desktop = monitor.VideoMode;
+            return MacFirstPlace(monitor.Position, desktop.Width, workPosition.Y, window.Size.X + left + right) + new int2(left, top);
+        }
+
+        /// A saved frame top left, moved up to end above the work area's bottom (not above its top).
+        internal static int2 MacSavedPlace(int2 saved, int frameHeight, int workAreaTop, int workAreaHeight)
+            => new(saved.X, Math.Max(workAreaTop, Math.Min(saved.Y, workAreaTop + workAreaHeight - frameHeight)));
+
+        /// The frame's top left for a window opened with no saved position: centered across the
+        /// monitor, 20 points below the work area's top.
+        internal static int2 MacFirstPlace(int2 monitorPosition, int monitorWidth, int workAreaTop, int frameWidth)
+            => new(monitorPosition.X + (monitorWidth - frameWidth) / 2, workAreaTop + 20);
+
+        /// macOS: the frame's top left while it is a window, once the user has moved it or a
+        /// saved position placed it (the original writes it from its first move on).
+        public (int X, int Y)? MovedWindowPosition
+        {
+            get
+            {
+                if (!MacSpaces || macInSpace || mode != FullScreenMode.Windowed) return null;
+                var at = window.Position;
+                if (at == macPlacedAt && !macPositionSaved) return null;
+                window.GetWindowFrameSize(out int left, out int top, out _, out _);
+                return (at.X - left, at.Y - top);
+            }
+        }
+
+        /// The modes that are a full-screen Space on macOS: all but Windowed.
+        static bool IsMacSpaceMode(FullScreenMode mode) => mode != FullScreenMode.Windowed;
+
+        /// macOS, each poll: Window > Fullscreen (Cmd+F) as the game's fullscreen toggle; a
+        /// full-screen Space entered or left from outside the game (the green button) as a mode
+        /// change, as the original reports it; a size asked for while leaving one applied once
+        /// it has left.
+        void FollowMacSpace()
+        {
+            if (macWindow == 0) return;
+            MacFullScreen.RemoveItems(macWindowsMenu);
+            if (MacFullScreen.TakeToggle())
+            {
+                // Window > Fullscreen (Cmd+F): the game's fullscreen toggle, as Screen.fullScreen
+                // set: a fullscreen window at the size rendered, or the window it was before.
+                OniMoono.Engine.EngineLog.Engine($"window: Window > Fullscreen from {mode}");
+                if (mode == FullScreenMode.Windowed) SetResolution(RenderingSize.X, RenderingSize.Y, FullScreenMode.FullScreenWindow, 0, 0);
+                else
+                {
+                    var pixels = PointsToPixels(windowedSize, PixelsPerPoint(CurrentMonitor));
+                    SetResolution(pixels.X, pixels.Y, FullScreenMode.Windowed, 0, 0);
+                }
+                return;
+            }
+            bool inSpace = MacFullScreen.IsFullScreen(macWindow);
+            if (macAsked is var (asked, at))
+            {
+                // Not there yet: AppKit may still be starting the animation (it refuses none
+                // known, but a change it never makes is taken as the user's after 5 s).
+                if (inSpace != asked && System.Diagnostics.Stopwatch.GetElapsedTime(at).TotalSeconds < 5) return;
+                macAsked = null;
+                if (inSpace == asked)
+                {
+                    macInSpace = inSpace;
+                    if (!inSpace && macLeaving is var (lw, lh, lm))
+                    {
+                        macLeaving = null;
+                        mode = FullScreenMode.Windowed;
+                        SetResolution(lw, lh, lm, 0, 0);
+                    }
+                    RefreshWindowState();
+                    return;
+                }
+                macLeaving = null;
+            }
+            if (inSpace == macInSpace) return;
+            macInSpace = inSpace;
+            if (inSpace)
+            {
+                // The green button: the original then reports MaximizedWindow.
+                if (!IsMacSpaceMode(mode))
+                {
+                    mode = FullScreenMode.MaximizedWindow;
+                    fullScreenWindowRequest = null;
+                    OniMoono.Engine.EngineLog.Engine("window: entered a full-screen Space from the system (MaximizedWindow)");
+                }
+            }
+            else if (IsMacSpaceMode(mode))
+            {
+                // Its green button again, or the Space closed: Windowed.
+                mode = FullScreenMode.Windowed;
+                fullScreenWindowRequest = null;
+                MacFullScreen.SystemOptions();
+                OniMoono.Engine.EngineLog.Engine("window: left the full-screen Space from the system (Windowed)");
+            }
+            RefreshWindowState();
+        }
 
         void TakeMonitor(GlfwMonitor monitor)
         {
@@ -886,7 +1034,7 @@ namespace OniMoono.Desktop
             }
             // The monitor's desktop mode: in exclusive fullscreen, the one from before it.
             var desktop = mode == FullScreenMode.ExclusiveFullScreen && desktopBeforeExclusive is { } before ? before : monitor.VideoMode;
-            if (mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow)
+            if (mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow && !macInSpace)
             {
                 windowedPosition = window.Position;
                 windowedSize = window.Size;
@@ -895,6 +1043,17 @@ namespace OniMoono.Desktop
             int2? request = null;
             switch (newMode)
             {
+                case FullScreenMode.FullScreenWindow or FullScreenMode.ExclusiveFullScreen or FullScreenMode.MaximizedWindow when MacSpaces:
+                {
+                    // Every fullscreen mode is a full-screen Space; FullScreenWindow and
+                    // ExclusiveFullScreen render at the size asked for, as a fullscreen window
+                    // does elsewhere, and hide the menu bar and Dock for good.
+                    if (newMode != FullScreenMode.MaximizedWindow) request = new int2(width, height);
+                    if (window.IsMaximised && !macInSpace) window.Restore();
+                    macLeaving = null;
+                    AskMacSpace(true, newMode != FullScreenMode.MaximizedWindow);
+                    break;
+                }
                 case FullScreenMode.ExclusiveFullScreen when OperatingSystem.IsWindows() && DeviceExclusive != null:
                 {
                     // The device's DXGI exclusive full screen (the original's: j0009185): a
@@ -928,6 +1087,14 @@ namespace OniMoono.Desktop
                 }
                 default:
                 {
+                    // Out of a full-screen Space: AppKit animates the window back to its frame
+                    // from before, then FollowMacSpace applies the size asked for.
+                    if (MacSpaces && MacFullScreen.IsFullScreen(macWindow))
+                    {
+                        macLeaving = (width, height, newMode);
+                        AskMacSpace(false);
+                        break;
+                    }
                     var size = PixelsToPoints(new int2(width, height), PixelsPerPoint(monitor));
                     // Out of a fullscreen window, the window takes its windowed client rect while
                     // still undecorated, and only then its frame. GLFW keeps the client rect when
@@ -1141,6 +1308,7 @@ namespace OniMoono.Desktop
                     SetResolution(framebufferSize.X, framebufferSize.Y, FullScreenMode.Windowed, 0, 0);
                 }
             }
+            FollowMacSpace();
             ReadFramebufferSize();
             if (!scripted) FollowCursorOutside();
             // Each close of the window is one quit request: Application.wantsToQuit may refuse it.
@@ -1261,7 +1429,7 @@ namespace OniMoono.Desktop
             {
                 window.SetInputMode(GlfwInputMode.Cursor, (int)GlfwCursorMode.Normal);
                 if (DeviceExclusive is { Active: true } exclusive) exclusive.Leave();
-                else if (mode == FullScreenMode.ExclusiveFullScreen && CurrentMonitor is var monitor && !monitor.IsNull()) window.SetWindowed(monitor.Position, window.Size);
+                else if (mode == FullScreenMode.ExclusiveFullScreen && !macInSpace && CurrentMonitor is var monitor && !monitor.IsNull()) window.SetWindowed(monitor.Position, window.Size);
                 window.Visible = false;
             }
             catch (Exception e)

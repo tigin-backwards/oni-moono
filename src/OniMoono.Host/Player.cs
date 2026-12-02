@@ -282,7 +282,8 @@ namespace OniMoono.Host
             return new OniMoono.Desktop.WindowSettings(EngineConfig.ProductName, width, height, mode)
             {
                 IgnoreUserInput = options.Input.Any || options.Background, DebugContext = options.GlDebug, Monitor = options.Monitor, NoFocus = options.NoFocus,
-                ContextFreeWindow = OperatingSystem.IsWindows() && options.Dxgi != false
+                ContextFreeWindow = OperatingSystem.IsWindows() && options.Dxgi != false,
+                Position = OperatingSystem.IsMacOS() ? OniMoono.Engine.Platform.ScreenManagerPrefs.SavedPosition() : null,
             };
         }
 
