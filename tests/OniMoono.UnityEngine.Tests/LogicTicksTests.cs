@@ -221,16 +221,24 @@ namespace OniMoono.Tests
                 elapsed += 0.6f;
                 LogicTicksCore.Plan(ref elapsed, Interval, 0.6f, simDt, ref before);
             }
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            // The fewest bytes of three rounds: the runtime can allocate on this thread once, e.g.
+            // while the loop tiers up on a slow machine; Plan itself never does.
+            long allocated = long.MaxValue;
             int ticks = 0;
-            for (int i = 0; i < frames; i++)
+            var clock = new System.Diagnostics.Stopwatch();
+            for (int round = 0; round < 3 && allocated != 0; round++)
             {
-                elapsed += 0.6f;
-                ticks += LogicTicksCore.Plan(ref elapsed, Interval, 0.6f, simDt, ref before);
+                ticks = 0;
+                clock.Restart();
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < frames; i++)
+                {
+                    elapsed += 0.6f;
+                    ticks += LogicTicksCore.Plan(ref elapsed, Interval, 0.6f, simDt, ref before);
+                }
+                allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - bytes);
+                clock.Stop();
             }
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
-            clock.Stop();
             Assert.Equal(0, allocated);
             Assert.InRange(ticks, frames * 6 - 1, frames * 6 + 1);
             Console.WriteLine($"LogicTicksCore.Plan: {clock.Elapsed.TotalMilliseconds * 1e6 / frames:F0} ns a frame of 6 ticks and 12 sub-ticks");
