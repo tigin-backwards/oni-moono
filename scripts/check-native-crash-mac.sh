@@ -95,8 +95,9 @@ else
     # createdump is not used unless ONI_MOONO_CRASH_CREATEDUMP=1 asks for it (crash_mac.c): on a
     # real Mac it never finished, and it may raise a password prompt. By default no createdump
     # starts and the dump is the game's own core. Asked for, the watcher first evaluates its access
-    # with no interaction allowed (createdump_may_read): refused (the runner: its user is not in
-    # _developer), still no createdump; granted, createdump writes the dump.
+    # with no interaction allowed (createdump_may_read): refused, still no createdump; granted
+    # (the runner), createdump starts (it then waits until the watcher ends it, there as on a
+    # real Mac, and the game's own core is written).
     name=default ONI_MOONO_CRASH_DEBUG=1 mrun main; mexit "main (createdump not asked for)" 139
     spawned=$(grep -cE '^\[crash-watch\] createdump [0-9]+ ' "$mtmp/default.err") || true
     grep -q "^\[crash-watch\] createdump is not used on macOS" "$mtmp/default.err" && [ "$spawned" = 0 ] \

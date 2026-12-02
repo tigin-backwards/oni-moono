@@ -4906,8 +4906,9 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   memory, dyld's record of the images and each image's header, and an `all image infos`
   `LC_NOTE` (each image's path, UUID and load address), the way lldb finds the binaries on disk.
   No runtime data: native frames only. About 6 MB at start-up, written in under 0.1 s. On the
-  macos-latest runner those rights are refused although `DevToolsSecurity -status` says
-  developer mode is on (the user is not in `_developer`), so its dumps are these. Named
+  macos-latest runner those rights are granted unasked, and createdump still waits before
+  reading the game until it is ended (macos-native run 46856522376), as on the rented Mac: the
+  rights do not predict that createdump works, so the game's own core is the default. Named
   `crash-YYYYMMDD-hhmmss.dmp` beside `Player.log` (createdump's report beside it as
   `crash-YYYYMMDD-hhmmss.dmp.crashreport.json`); the two newest are kept. `--crash-dumps full`:
   createdump's `--withheap`, or all the game's writable memory in its own (250 MB at start-up);

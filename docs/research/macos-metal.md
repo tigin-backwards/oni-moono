@@ -307,7 +307,8 @@ The Mac player's `OniMoono` is our own executable (ARCHITECTURE §2, "The macOS 
   macOS: only `ONI_MOONO_CRASH_CREATEDUMP=1` asks for it, and even then it runs only when those
   rights are granted unasked. The game's own core is written at once, for crashes and hangs
   alike. `check-native-crash-mac.sh` checks that no createdump starts by default, nor on a
-  refusal.
+  refusal. On the runner the rights are granted unasked, and createdump asked for still waited
+  until the watcher ended it (macos-native run 46856522376).
 - **Hangs.** A run loop observer on the main run loop; 5 s without a pass, as Windows' rule.
 - **The crash window** is Linux's SDL one, with the system's fonts in place of fontconfig's.
 
