@@ -1239,6 +1239,14 @@ def occlusion(args):
             f'MEASURED {run.stage}: Launch Services: bundle identifier {app.get("bundleIdentifier")!r}, '
             f'LSApplicationCategoryType in lsappinfo: {"public.app-category.games" in info}'
         )
+        # Our executable hands over to its app bundle (ARCHITECTURE §2, "The macOS app bundle"),
+        # which Launch Services records as an application of the games category (Game Mode).
+        if os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(args.player)), 'OniMoono.app')):
+            run.check(
+                'Launch Services: a foreground application of the games category (the app bundle)',
+                '"ApplicationType"="Foreground"' in info and 'public.app-category.games' in info,
+                ' '.join(info.split())[:300],
+            )
         visible = occlusion_span(run, 6)
         print(f'  {run.stage}: visible: {describe_span(visible)}')
         sync = run.state('UnityEngine.QualitySettings.vSyncCount')

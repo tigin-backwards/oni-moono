@@ -15,6 +15,13 @@
 #   scripts/check-restart.sh linux     the Linux build (out/bin/OniMoono.Host/debug), headless
 #   scripts/check-restart.sh windows   out/win/host (scripts/build-windows.sh) on the frozen
 #                                      build in E:\oni-builds (ONI_WIN_GAME_DIR names another)
+#   scripts/check-restart.sh mac       on a Mac (Homebrew's bash): MAC_PLAYER, a player folder
+#                                      with Moono's OniMoono and its app bundle OniMoono.app
+#                                      (default out/bin/OniMoono.Host/debug), on MAC_GAME, the
+#                                      folder holding OxygenNotIncluded.app, headless; MAC_STEAM
+#                                      the Steam double, when given. The game's App.Restart starts
+#                                      the Restarter beside the process's executable, the
+#                                      bundle's (ARCHITECTURE §2, "The macOS app bundle")
 # Run it through runq: scripts/runq run --kind linux-player|windows -- scripts/check-restart.sh ...
 # Nothing of the user's install (%LOCALAPPDATA%\oni-moono), game data or Steam is read or
 # written. The Windows player is muted, windowed on monitor 2 without the focus.
@@ -22,8 +29,8 @@
 # shellcheck disable=SC2015
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-[ -n "${ONI_CONTAINED:-}" ] || exec "$root/scripts/contain.sh" "$0" "$@"
-which="${1:?usage: check-restart.sh linux|windows}"
+which="${1:?usage: check-restart.sh linux|windows|mac}"
+[ -n "${ONI_CONTAINED:-}" ] || [ "$which" = mac ] || exec "$root/scripts/contain.sh" "$0" "$@"
 ok=0; bad=0
 pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
@@ -198,6 +205,44 @@ print(" ".join(q(a) for a in sys.argv[1:]).replace("'"'"'", "'"''"'"))' "${args[
     cp -r "$host" "$tmp/player"
     run player "$wtmp\\player\\OniMoono.exe"
     checks "windows player" "$logs/Player-prev.log" "$logs/Player.log" "this executable" "$wtmp\\player\\OniMoono.exe" "$wtmp\\player" "${args[@]}"
+fi
+
+if [ "$which" = mac ]; then
+    player_src="${MAC_PLAYER:-$root/out/bin/OniMoono.Host/debug}"
+    bundle_src="$player_src/OniMoono.app/Contents/MacOS"
+    [ -x "$bundle_src/OniMoono" ] || { echo "mac: no app bundle in $player_src (scripts/build-native-host-mac.sh)"; exit 1; }
+    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    tmp="$(cd "$tmp" && pwd -P)"
+    common="$tmp/Program Files (x86)/Steam/steamapps/common"
+    mkdir -p "$common" "$tmp/steam"
+    ln -s "$(cd "${MAC_GAME:?MAC_GAME: the folder holding OxygenNotIncluded.app}" && pwd)" "$common/OxygenNotIncluded"
+    exe="$common/OxygenNotIncluded/OxygenNotIncluded.app/Contents/MacOS/Oxygen Not Included"
+    steam=(); [ -n "${MAC_STEAM:-}" ] && steam=(--native-override "steam_api=$MAC_STEAM")
+    run() { # run LAYOUT START: from a run home of its own; its logs' folder in $logs
+        local home="$tmp/home-$1"
+        mkdir -p "$home"
+        logs="$home/Library/Logs/Klei/Oxygen Not Included"
+        args=(--run-home "$home" ${steam[@]+"${steam[@]}"} --game-tweak none --splash none --log-paths full --headless --frames "$frames" -- "$exe" "${game_args[@]}")
+        local status=0
+        (cd "$tmp" && ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off ONI_HOST_NO_DIALOG=1 ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_TEST_APP_RESTART=1 \
+            perl -e 'alarm 600; exec @ARGV' "$2" "${args[@]}" > "$home/first.out" 2>&1) || status=$?
+        [ $status -eq 0 ] && pass "mac $1: first run exit 0" || fail "mac $1: first run exit $status ($(tail -3 "$home/first.out" | tr '\n' ' '))"
+        wait_runs "$logs"
+    }
+    vroot="$tmp/versioned"
+    mkdir -p "$vroot/player" "$vroot/state"
+    cp -R "$player_src" "$vroot/player/$version"
+    mod_info "$version" > "$vroot/player/$version/mod_info.yaml"
+    echo "$version" > "$vroot/state/current"
+    cp "$vroot/player/$version/OniMoono" "$vroot/OniMoono"
+    vbundle="$vroot/player/$version/OniMoono.app/Contents/MacOS"
+    run versioned "$vroot/OniMoono"
+    checks "mac versioned" "$logs/Player-prev.log" "$logs/Player.log" "the entry point $vroot/OniMoono" "$vbundle/OniMoono" "$vbundle" "${args[@]}"
+    expect "mac versioned second: chose its version" "$logs/Player.log" "playing version $version"
+    cp -R "$player_src" "$tmp/player"
+    run player "$tmp/player/OniMoono"
+    pbundle="$tmp/player/OniMoono.app/Contents/MacOS"
+    checks "mac player" "$logs/Player-prev.log" "$logs/Player.log" "this executable" "$pbundle/OniMoono" "$pbundle" "${args[@]}"
 fi
 
 echo "check-restart $which: $ok ok, $bad failed"

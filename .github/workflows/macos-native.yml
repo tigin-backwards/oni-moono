@@ -89,6 +89,8 @@ jobs:
           dotnet build src/OniMoono.Host -c Debug -v q -nologo -clp:ErrorsOnly
           scripts/build-native-host-mac.sh out/native/mac/OniMoono
           cp out/native/mac/OniMoono out/bin/OniMoono.Host/debug/OniMoono
+          # The app bundle it hands over to (Game Mode): the crash watcher and window run from it.
+          rm -rf out/bin/OniMoono.Host/debug/OniMoono.app && cp -R out/native/mac/OniMoono.app out/bin/OniMoono.Host/debug/
           ls out/bin/OniMoono.Host/debug/libSDL3*.dylib
       - if: steps.key.outputs.have == 'true'
         name: Native crashes, hangs and the crash window

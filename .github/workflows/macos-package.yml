@@ -11,7 +11,8 @@
 #   option starts it (headless, loading the early-base fixture); then a Workshop item laid out
 #   from the archive (scripts/workshop-item.py) installed by the loader mod's code
 #   (LoaderTests.InstallsARealItem) and by the item's OniMoono.sh, each entry point started
-#   the same way.
+#   the same way; each start's game runs from the app bundle OniMoono.app (Game Mode), checked
+#   with scripts/mac-bundle-check.py with a window too, Launch Services' record of it included.
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded;
 # a run without the app's key (a fork's) skips the install job.
 name: macOS package
@@ -210,13 +211,30 @@ jobs:
           printf '"UserLocalConfigStore"\n{\n\t"friends"\n\t{\n\t\t"PersonaName"\t\t"Runner"\n\t}\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"457140"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"%s"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' "$line" > "$config"
           HOME="$home" bash "$home/Downloads/oni-moono/setup.sh" < /dev/null | tee "$RUNNER_TEMP/setup2.txt"
           grep -q "already starts Oxygen Not Included on Moono for Runner" "$RUNNER_TEMP/setup2.txt" || { echo "::error::setup.sh didn't read the launch options"; exit 1; }
-      # Steam's form: OniMoono -- %command%, %command% the bundle's executable.
+      # Steam's form: OniMoono -- %command%, %command% the bundle's executable. The game runs from
+      # the app bundle player/OniMoono hands over to (its log's exe=).
       - if: steps.key.outputs.have == 'true'
         name: The player setup.sh set up, as Steam's launch option starts it
         run: |
           python3 -I scripts/headless-smoke.py --player "$RUNNER_TEMP/home/Downloads/oni-moono/player/OniMoono" --launch-option \
             --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
             --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-setup" --stage load
+          grep -q 'exe=.*/player/OniMoono.app/Contents/MacOS/OniMoono ' "$RUNNER_TEMP/smoke-setup/load.log" || { echo "::error::the game did not run from the app bundle"; exit 1; }
+      # Game Mode's bundle (ARCHITECTURE §2, "The macOS app bundle"): its files, Launch Services'
+      # record of it; then the player with a window, as Steam's launch option starts it, in a
+      # full-screen Space, and the bundle's executable started directly: a foreground application
+      # with Moono's bundle identifier (lsappinfo), and what gamepolicyd says (recorded: the
+      # runner's virtual machine need not run Game Mode).
+      - if: steps.key.outputs.have == 'true'
+        name: The app bundle, Launch Services and Game Mode
+        run: |
+          player="$RUNNER_TEMP/home/Downloads/oni-moono/player"
+          game="$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded"
+          python3 -I scripts/mac-bundle-check.py structure "$player"
+          python3 -I scripts/mac-bundle-check.py launch --player "$player/OniMoono" --launch-option --fullscreen \
+            --game "$game" --steam "$STEAM_DOUBLE" --out "$RUNNER_TEMP/bundle" --name launch-option
+          python3 -I scripts/mac-bundle-check.py launch --player "$player/OniMoono.app/Contents/MacOS/OniMoono" \
+            --game "$game" --steam "$STEAM_DOUBLE" --out "$RUNNER_TEMP/bundle" --name bundle-executable
       # The Workshop item with the Mac player alone (no release has one yet).
       - if: steps.key.outputs.have == 'true'
         name: Lay out a Workshop item from the archive
@@ -246,6 +264,10 @@ jobs:
           python3 -I scripts/headless-smoke.py --player "$root/OniMoono" --launch-option \
             --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
             --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-loader" --stage load
+          grep -q "exe=.*/versioned/player/[^/]*/OniMoono.app/Contents/MacOS/OniMoono " "$RUNNER_TEMP/smoke-loader/load.log" || { echo "::error::the entry point's game did not run from the version's app bundle"; exit 1; }
+          python3 -I scripts/mac-bundle-check.py structure "$root/player/$(cat "$root/state/current")"
+          python3 -I scripts/mac-bundle-check.py launch --player "$root/OniMoono" --launch-option \
+            --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" --out "$RUNNER_TEMP/bundle" --name entry-point
       # The item's first start (sh OniMoono.sh): its player copied out and started, which installs
       # the version and the entry point and hands over to it.
       - if: steps.key.outputs.have == 'true'
@@ -257,4 +279,5 @@ jobs:
             --game "$RUNNER_TEMP/home/SteamLibrary/steamapps/common/OxygenNotIncluded" --steam "$STEAM_DOUBLE" \
             --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-item" --stage load
           ls "$ONI_MOONO_INSTALL_ROOT" "$ONI_MOONO_INSTALL_ROOT/player" "$ONI_MOONO_INSTALL_ROOT/state"
+          grep -q 'exe=.*/OniMoono.app/Contents/MacOS/OniMoono ' "$RUNNER_TEMP/smoke-item/load.log" || { echo "::error::the item's player did not run from its app bundle"; exit 1; }
           [ -f "$ONI_MOONO_INSTALL_ROOT/OniMoono" ] || { echo "::error::the item's first start installed no entry point"; exit 1; }
