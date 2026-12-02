@@ -1641,7 +1641,8 @@ setup script and Steam's launch option would start it), or an `__info_plist` sec
 the native host (`-sectcreate __TEXT __info_plist`), which macOS reads for unbundled tools;
 whether Game Mode honors an embedded plist is unverified. Either way Game Mode also wants the
 full-screen Space of §16.4. Worth doing together with that item; medium effort, and the HUD
-(§16.8) can tell whether it took. **Measured (§19.9):** the embedded plist does not do it
+(§16.8) can tell whether it took. **Done (§19.9):** the embedded plist is not enough; the player
+hands over to `player/OniMoono.app`, and Game Mode turns on as for Klei's player. **Measured (§19.9):** the embedded plist does not do it
 (gamepolicyd never takes the bare executable for a game); the bundle does, launched directly or
 through a symbolic link to its executable, and ours' fullscreen is now a Space.
 
@@ -1689,7 +1690,7 @@ the other agent's work.
 | 2 | **Done (§16.14).** Layer: `opaque = YES`, `colorspace` sRGB, contents scale on scale changes | Colors unmatched on every P3 Mac display [S1]; a translucent layer cannot go direct-to-display [S6]. Unity sets the first two | High | Low |
 | 3 | **Done (§16.14); store validation left out, the runner ignores it.** API validation on the runner: `MTL_DEBUG_LAYER=1` on the shader check and device scenes; load and store validation on the render smoke | Catches invalid use on every push; makes wrong load and store actions visible in the comparison the load and store work relies on [S16] | High | Low |
 | 4 | Load and store actions, memoryless depth and MSAA (`MultisampleResolve` with memoryless samples) | Bandwidth on TBDR [S30][S31]. Gate memoryless on an Apple-family GPU | High | Medium — **(in progress)** |
-| 5 | **Embedded plist tried (§16.14): Launch Services ignores it; a bundle needed.** Game Mode: an app bundle or embedded Info.plist with `LSApplicationCategoryType` games and `LSSupportsGameMode`; full screen as a macOS full-screen Space | No bundle today, so no Game Mode; GLFW's monitor window is not full-screen mode, which direct-to-display and Game Mode expect [S6][S19] | Medium | Medium |
+| 5 | **Done (§19.9): `player/OniMoono.app`, Game Mode on in a full-screen Space.** Game Mode: an app bundle or embedded Info.plist with `LSApplicationCategoryType` games and `LSSupportsGameMode`; full screen as a macOS full-screen Space | No bundle today, so no Game Mode; GLFW's monitor window is not full-screen mode, which direct-to-display and Game Mode expect [S6][S19] | Medium | Medium |
 | 6 | Measure the second launch's MSL compile time on the runner; a binary archive if the system cache does not cover it | First-launch and every-launch stalls; unmeasured (§15) [S34][S15] | Medium | Low to measure — **(in progress: caching)** |
 | 7 | Untracked hazard tracking for staging chunks, mesh buffers and the constants buffer | CPU cost per bound resource; our serials already order their reuse [S13][S32] | Low to medium | Low — **(coordinate with draw encoding)** |
 | 8 | **Done (§16.14).** Nearest samplers for 32-bit float formats where `supports32BitFloatFiltering` is false | Invalid use otherwise; validation (#3) tells whether the game hits it [S28b] | Low to medium | Low |
@@ -2688,7 +2689,85 @@ link to the bundle's executable too (`2026-12-02g`): the kernel's path is the bu
 `player/OniMoono.app` with `player/OniMoono` a link to its executable would keep every path that
 starts ours (Steam's launch option, the setup scripts, the loader) and give Game Mode; the
 release archive, the Workshop item and the loader's copy would have to keep the link (or the
-launch option name the bundle's executable). Not done here: a packaging change.
+launch option name the bundle's executable). Done since without the link (below).
+
+**The bundle, shipped (M13 follow-up).** `scripts/build-native-host-mac.sh` writes
+`player/OniMoono.app` beside `player/OniMoono` (ARCHITECTURE §2, "The macOS app bundle"):
+`Contents/Info.plist` (the embedded one with `CFBundlePackageType APPL`), `Contents/MacOS/OniMoono`
+and `Contents/MacOS/Restarter` (both our executable) and the ad-hoc seal. `player/OniMoono`, which
+every way of starting ours still names, replaces itself (`execv`) with the bundle's executable at
+its start; that one takes the folder holding the bundle as the player's. Why this layout:
+
+- No symbolic link anywhere, so nothing depends on what the release archive (Python's tarfile),
+  SteamPipe or the installs' copies (`PlayerFiles.Copy`, plain files by the manifest) do with
+  links. The four files are plain files with their signatures inside them; the copies' lost
+  executable bits come back as the player's own do (the loader and installer mark every Mach-O
+  file, `OniMoono.sh` the bundle's two).
+- The player stays where it was: launch options already pasted, the entry point's
+  `player/VERSION/OniMoono`, `AppContext.BaseDirectory`, the libraries beside `libhostfxr.dylib`
+  and the crash window's SDL are unchanged. The whole player inside `Contents/MacOS` would have
+  moved all of them, and would have given macOS's first-launch scan a 230 MB bundle to read.
+- `execv`, not a child: the process id, arguments and environment stay, so Steam, the entry
+  point's wait and the crash watcher see the process they started; the kernel's path is the
+  bundle's, which is all gamepolicyd reads, as through the link in `2026-12-02g`.
+- The game's `App.Restart` starts the Restarter beside the process's executable, now
+  `Contents/MacOS`. A script there cannot be sealed (its signature would live in extended
+  attributes, which archives drop), and unsealed the bundle failed `codesign --verify` ("invalid
+  Info.plist": the copy's signature binds the embedded plist), though it ran. So the Restarter in
+  the bundle is our executable too, which named Restarter runs `player/Restarter` in its place,
+  and the bundle is sealed: `codesign --verify --strict --deep` holds for it and each file.
+
+**Checked on the Mac** (`real-mac.sh bundle`, scripts/real-mac/bundle.sh with
+scripts/mac-bundle-check.py; `2026-12-02l`, `o`, `p` and, with the launch fix below, `v`). The bundle: the four files, no
+extended attributes, the seal valid; Launch Services' record (`lsregister -dump`) an application
+(`kLSBundleClassApplication`, item flags `application`, not BackgroundOnly) of category
+`public.app-category.games`, more flags `supports-game-mode`. Each start below, 1920x1080 in a
+full-screen Space but the last: the game's process runs from `OniMoono.app/Contents/MacOS`
+(`proc_pidpath`; `Environment.ProcessPath` the same), lsappinfo has it as a Foreground application
+with our bundle identifier, gamepolicyd "Found game ... labelReason=LSSupportsGameMode
+(Info.plist)" for its pid, then "Game mode status is now on":
+
+| Start | Game Mode |
+|---|---|
+| `player/OniMoono` directly | on |
+| Steam's form, `/bin/sh -c '"…/player/OniMoono" … -- "…/Oxygen Not Included"'` | on |
+| a release's layout after `setup.sh`, by the launch option it printed | on |
+| a versioned install's entry point (`ROOT/OniMoono`, `player/VERSION`, `state/current`) | on |
+| the bundle's executable itself, windowed | found a game; off (windowed, as the original) |
+
+App.Restart (`scripts/check-restart.sh mac`, new: a player folder and a versioned install,
+started as Steam starts them, the game under a "Program Files (x86)" path, game arguments with a
+space, a quote and a backslash): 25 of 25, the Restarter found in `Contents/MacOS`, the second run
+from the bundle (the version's, chosen again, for the entry point) with the same arguments. The
+crash watcher from the bundle (`2026-12-02p`): a native crash in the game recorded in Player.log,
+the watcher (the bundle's executable) became the crash window with SDL from the player's folder,
+SIGTERM closed it and the watcher ended with the game's 139. `check-native-crash.sh mac` on the
+debug player with its bundle (`real-mac.sh bundle --crash`, `2026-12-02o`): 135 checks passed
+(crashes, fast fails, hangs, dumps, the offscreen windows); its upload stub, a local Python HTTP
+server, did not start on this Mac, which ended the script before its live window step, the one
+covered above. Steam itself is not tried (the hands-on test with the user is later).
+
+**AppKit's launch of a bundled application.** The first perf runs from the bundle never reached
+their first frame (`2026-12-02s`, `t`, `w`), where the same build without the bundle loaded the
+colony (`x`). `sample` of the stuck main thread: glfwInit, `-[NSApplication run]`, the launch's
+open-application Apple Event, `_reopenWindowsAsNecessaryIncludingRestorableState`,
+`runModalForWindow:`: after runs that ended killed, AppKit asked whether to reopen the windows of
+the application that "quit unexpectedly", in a modal alert, and waited there. An executable
+outside a bundle never gets that. The player now registers `ApplePersistenceIgnoreState` YES
+before glfwInit (and `NSTreatUnknownArgumentsAsOpen` NO, as SDL does, so a path on the command
+line is never a document to open), and the runs after it start as before (`2026-12-02v` with the
+state of the killed runs still there; `real-mac.sh bundle` now also starts the game once right
+after its crash test).
+
+**Frame rate**, the same `perf` as above from the bundle (the rebased build with the fixes,
+`2026-12-02w`; Game Mode on): 63.51 fps, p50 15.49 ms, p99 21.23 ms, 1% low 47.1 fps, load 5.8 s,
+start-up 8.29 s. No worse than the rows above (61.03 fps from the morning's bundle; this build
+also has §22's thread classes).
+
+**Thread classes (§22) from the bundle** (`real-mac.sh qos`, `2026-12-02u`): the game a foreground
+application with our bundle identifier, full screen; powermetrics still counts no time at
+user-interactive (main and Metal threads ask for it): 3,139 ms a second at user-initiated, 0 at
+user-interactive (with the classes off, 99 and 0). So the bundle is not what caps it.
 
 **Frame rate.** `perf --saves 2minnow --windows 8 --startup-launches 1 --players ours`, fullscreen
 1920x1080 at speed 3, five windows of 600 frames after three left out, the 120 Hz display:
@@ -3052,7 +3131,9 @@ minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside;
   and the log says so, but powermetrics counts no time there and `ps -M` shows none at 47,
   most likely because macOS caps a process that is not a foreground app's at user-initiated.
   Ours is an unbundled executable started by the test's driver (§16.10's bundle would also be
-  needed for Game Mode).
+  needed for Game Mode). **Not the cause** (§19.9): from the bundle, a foreground application in
+  full screen with Game Mode on, the same run counts 0 ms a second at user-interactive and 3,139
+  at user-initiated.
 - **What stays outside QoS** (182 ms a second): threads that set a real-time or fixed policy
   themselves, FMOD's and Core Audio's among them (`ps -M` shows 8 at 63R and 97R in both runs).
 - **The P cores were full in both runs**, so the classes decide who waits; the frame rate gain
@@ -3065,7 +3146,8 @@ minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside;
 **Still to measure on a real Mac.**
 - More pairs, and one with a build or a browser busy beside the game.
 - Whether the draw-recording and `fast-jobs` helpers, which the main thread waits for every
-  frame, do better at user-interactive once the process is a foreground app (a bundle).
+  frame, would do better at user-interactive: the bundle did not make that class show up
+  (§19.9), so what caps it is still open.
 - The save writer at utility: the save-then-quit time of a large colony.
 
 ## 23. CPU and energy at rest, against Klei's player (2026-12-02)

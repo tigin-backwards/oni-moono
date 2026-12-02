@@ -191,6 +191,60 @@ branches and `crash_mac.c` (§7, "On macOS"), built with clang.
   The fonts, icon and picture are in it through `fonts_mac.c` (`.incbin`, as `fonts_linux.S`).
   CI: `.github/workflows/macos-native.yml`.
 
+**The macOS app bundle.** Game Mode turns on only for a process whose bundle Launch Services
+records as an application of the games category; an executable outside a bundle is recorded as
+BackgroundOnly with no category, whatever its embedded `__info_plist` says (research/macos-metal.md
+§19.9). So `scripts/build-native-host-mac.sh` also writes `OniMoono.app` beside `OniMoono`:
+
+```
+player/OniMoono                                 what every way of starting Moono names
+player/OniMoono.app/Contents/Info.plist         Info-mac.plist with CFBundlePackageType APPL
+player/OniMoono.app/Contents/MacOS/OniMoono     the same executable, signed in the bundle
+player/OniMoono.app/Contents/MacOS/Restarter    the same executable again, signed on its own
+player/OniMoono.app/Contents/_CodeSignature/CodeResources   the bundle's ad-hoc seal
+```
+
+- **The hand-over.** `player/OniMoono`, outside a bundle with `OniMoono.dll` beside it, replaces
+  itself with the bundle's executable (`enter_bundle`, `execv`: the same process id, arguments
+  and environment, so Steam, the versioned install's entry point and the Restarter see no
+  difference). That executable maps its folder, `NAME.app/Contents/MacOS` without an
+  `OniMoono.dll` in it, to the folder holding the bundle (`moono_player_folder`), and from there
+  is the player as before: `libhostfxr.dylib`, `OniMoono.dll` and `AppContext.BaseDirectory` in
+  the player's folder, the crash window's SDL beside them. The crash watcher starts the game
+  (`posix_spawn`) and the crash window (`execv`) from its own path, the bundle's. The entry
+  point (`ROOT/OniMoono`, no `OniMoono.dll` beside it) never hands over; the version's
+  `OniMoono` it starts does. Without a bundle (a player from before it, an apphost), or with
+  `ONI_MOONO_MAC_BUNDLE=off`, the process stays as it is.
+- **Paths from the executable.** `Environment.ProcessPath` and `Process.MainModule` name the
+  bundle's executable. The game's `App.Restart` starts the Restarter from that folder, so
+  `Contents/MacOS/Restarter` is there: the executable again, which named Restarter runs the
+  player's Restarter script with its arguments in its place (`bundle_restarter`). A restart then
+  starts the bundle's executable (or the entry point, `RestartEntry`), which needs no hand-over
+  (`scripts/check-restart.sh mac`). GLFW's init would change the working folder to the
+  bundle's `Contents/Resources`; `GLFW_COCOA_CHDIR_RESOURCES` is off, and the bundle has no
+  `Resources`.
+- **AppKit's launch.** A bundled application's launch (in glfwInit) offers, after a run that did
+  not quit, to reopen its windows in a modal alert, which held the game before its first frame
+  until it was killed; and it would take an unknown command-line path for a document to open.
+  `GlfwPlatform.MacBundleLaunch` registers `ApplePersistenceIgnoreState` YES and
+  `NSTreatUnknownArgumentsAsOpen` NO first (the registration domain, so a user's own setting
+  wins).
+- **Why a copy, not a link or the whole player in the bundle.** A symbolic link (measured: Game
+  Mode follows the link's target) would have to survive the release archive, SteamPipe and the
+  installs' copies (`PlayerFiles.Copy` copies plain files); a copy needs nothing of them, and
+  costs two more copies of the executable (565 KB each). The whole player inside `Contents/MacOS` would move
+  every path relative to it (the installs' manifests, the entry point's `player/VERSION/OniMoono`,
+  launch options already pasted), and a bundle is what macOS's first-launch scan reads whole,
+  where this one is four small files.
+- **Signing.** The bundle is sealed ad hoc (`codesign -s -`, after the Restarter is signed on its
+  own), so `codesign --verify --strict --deep` holds for it as for every other Mach-O file of the
+  player. Unsealed, the copy of the executable failed it ("invalid Info.plist": its signature
+  binds the embedded plist, not the bundle's), though it ran. A seal takes only signed code in
+  `Contents/MacOS`, and a script's signature lives in extended attributes that no archive keeps:
+  hence the Restarter as a Mach-O file. Seal and signatures are plain file contents, kept by
+  every copy. Gatekeeper refuses ad-hoc code from a quarantined download either way; the setup
+  script, the item's `OniMoono.sh` and the loader clear a quarantine as before.
+
 **The GPU option** (`GpuChoice`; Moono Tweaks' "Graphics card", settings.json `"gpu"`, `--gpu
 default|discrete|integrated`) is applied in `Program.Main` before the window opens, so before
 anything loads the OpenGL driver.

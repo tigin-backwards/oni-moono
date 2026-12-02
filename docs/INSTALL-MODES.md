@@ -242,7 +242,22 @@ oni-moono/
   setup.sh  README.md  NOTICE.txt
   player/   OniMoono (Moono's own executable, arm64), Restarter (a script),
             OniMoono.dll and the rest of the self-contained player, BRUTAL's dylibs
+            OniMoono.app/Contents/  Info.plist, MacOS/OniMoono, MacOS/Restarter,
+                                    _CodeSignature/CodeResources
 ```
+
+**The app bundle.** `player/OniMoono.app` holds copies of `player/OniMoono` (as its executable,
+and as its Restarter, which runs `player/Restarter`), its ad-hoc seal, and an Info.plist of an
+application of the games category (`LSApplicationCategoryType`
+`public.app-category.games`, `LSSupportsGameMode`). Every way of starting Moono names
+`player/OniMoono` (or the versioned install's entry point, which starts it); at its start it
+replaces itself (`execv`, the same process) with the bundle's copy, which finds the player in the
+folder holding the bundle. macOS takes a process for a game only from its bundle's Launch
+Services record, so this is what turns Game Mode on in a full-screen Space, as for Klei's player
+([research/macos-metal.md](research/macos-metal.md) §19.9). The bundle has no symbolic link and
+nothing but those four plain files, so the archive, the Workshop and the installs' copies keep it as
+it is; a copy that loses the executable bits gets them back as the player's own do.
+`ONI_MOONO_MAC_BUNDLE=off` runs without it (no Game Mode).
 
 Every Mach-O file in it is arm64 and signed: OniMoono (`scripts/build-native-host-mac.sh`,
 clang's linker signature) and BRUTAL's dylibs ad-hoc, the .NET runtime's by Microsoft. OniMoono
