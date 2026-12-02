@@ -10,11 +10,11 @@ namespace UnityEngine.UI
     {
         public enum Axis { Horizontal = 0, Vertical = 1 }
 
-        [NonSerialized] Image fillImage;
-        [NonSerialized] RectTransform fillContainer;
-        [NonSerialized] RectTransform handleContainer;
+        [NonSerialized] Image m_FillImage;
+        [NonSerialized] RectTransform m_FillContainerRect;
+        [NonSerialized] RectTransform m_HandleContainerRect;
         [NonSerialized] Vector2 grab;
-        DrivenRectTransformTracker tracker;
+        DrivenRectTransformTracker m_Tracker;
 
         protected Slider()
         {
@@ -98,7 +98,7 @@ namespace UnityEngine.UI
 
         protected override void OnDisable()
         {
-            tracker.Clear();
+            m_Tracker.Clear();
             base.OnDisable();
         }
 
@@ -108,12 +108,12 @@ namespace UnityEngine.UI
             m_Value = Clamped(m_Value);
             float before = normalizedValue;
             int a = (int)axis;
-            if (fillContainer != null)
+            if (m_FillContainerRect != null)
             {
-                if (fillImage != null && fillImage.type == Image.Type.Filled) before = fillImage.fillAmount;
+                if (m_FillImage != null && m_FillImage.type == Image.Type.Filled) before = m_FillImage.fillAmount;
                 else before = reverseValue ? 1f - m_FillRect.anchorMin[a] : m_FillRect.anchorMax[a];
             }
-            else if (handleContainer != null) before = reverseValue ? 1f - m_HandleRect.anchorMin[a] : m_HandleRect.anchorMin[a];
+            else if (m_HandleContainerRect != null) before = reverseValue ? 1f - m_HandleRect.anchorMin[a] : m_HandleRect.anchorMin[a];
             UpdateVisuals();
             if (before != normalizedValue)
             {
@@ -129,21 +129,21 @@ namespace UnityEngine.UI
         {
             if (m_FillRect != null && m_FillRect != (RectTransform)transform)
             {
-                fillImage = m_FillRect.GetComponent<Image>();
-                fillContainer = m_FillRect.parent != null ? m_FillRect.parent.GetComponent<RectTransform>() : null;
+                m_FillImage = m_FillRect.GetComponent<Image>();
+                m_FillContainerRect = m_FillRect.parent != null ? m_FillRect.parent.GetComponent<RectTransform>() : null;
             }
             else
             {
                 m_FillRect = null;
-                fillContainer = null;
-                fillImage = null;
+                m_FillContainerRect = null;
+                m_FillImage = null;
             }
             if (m_HandleRect != null && m_HandleRect != (RectTransform)transform)
-                handleContainer = m_HandleRect.parent != null ? m_HandleRect.parent.GetComponent<RectTransform>() : null;
+                m_HandleContainerRect = m_HandleRect.parent != null ? m_HandleRect.parent.GetComponent<RectTransform>() : null;
             else
             {
                 m_HandleRect = null;
-                handleContainer = null;
+                m_HandleContainerRect = null;
             }
         }
 
@@ -180,22 +180,22 @@ namespace UnityEngine.UI
         /// instead); the handle sits at the value.
         void UpdateVisuals()
         {
-            tracker.Clear();
+            m_Tracker.Clear();
             int a = (int)axis;
-            if (fillContainer != null)
+            if (m_FillContainerRect != null)
             {
-                tracker.Add(this, m_FillRect, DrivenTransformProperties.Anchors);
+                m_Tracker.Add(this, m_FillRect, DrivenTransformProperties.Anchors);
                 var min = Vector2.zero;
                 var max = Vector2.one;
-                if (fillImage != null && fillImage.type == Image.Type.Filled) fillImage.fillAmount = normalizedValue;
+                if (m_FillImage != null && m_FillImage.type == Image.Type.Filled) m_FillImage.fillAmount = normalizedValue;
                 else if (reverseValue) min[a] = 1f - normalizedValue;
                 else max[a] = normalizedValue;
                 m_FillRect.anchorMin = min;
                 m_FillRect.anchorMax = max;
             }
-            if (handleContainer != null)
+            if (m_HandleContainerRect != null)
             {
-                tracker.Add(this, m_HandleRect, DrivenTransformProperties.Anchors);
+                m_Tracker.Add(this, m_HandleRect, DrivenTransformProperties.Anchors);
                 var min = Vector2.zero;
                 var max = Vector2.one;
                 min[a] = max[a] = reverseValue ? 1f - normalizedValue : normalizedValue;
@@ -207,7 +207,7 @@ namespace UnityEngine.UI
         /// The value under the pointer, less the offset at which the handle was grabbed.
         void UpdateDrag(PointerEventData eventData, Camera cam)
         {
-            var track = handleContainer != null ? handleContainer : fillContainer;
+            var track = m_HandleContainerRect != null ? m_HandleContainerRect : m_FillContainerRect;
             int a = (int)axis;
             if (track == null || track.rect.size[a] <= 0f) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(track, eventData.position, cam, out var local)) return;
@@ -225,7 +225,7 @@ namespace UnityEngine.UI
             base.OnPointerDown(eventData);
             grab = Vector2.zero;
             var at = eventData.pointerPressRaycast.screenPosition;
-            if (handleContainer != null && RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, at, eventData.enterEventCamera))
+            if (m_HandleContainerRect != null && RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, at, eventData.enterEventCamera))
             {
                 if (RectTransformUtility.ScreenPointToLocalPointInRectangle(m_HandleRect, at, eventData.pressEventCamera, out var local)) grab = local;
             }
@@ -301,14 +301,14 @@ namespace UnityEngine.UI
     {
         public enum Axis { Horizontal = 0, Vertical = 1 }
 
-        [NonSerialized] RectTransform container;
+        [NonSerialized] RectTransform m_ContainerRect;
         [NonSerialized] Vector2 grab;
         [NonSerialized] bool pressedOnTrack;
         /// A left press is down on the scrollbar and has not become a drag.
         [NonSerialized] bool pressHeld;
         [NonSerialized] bool everPressed;
         [NonSerialized] Coroutine pressRepeat;
-        DrivenRectTransformTracker tracker;
+        DrivenRectTransformTracker m_Tracker;
 
         protected Scrollbar()
         {
@@ -384,14 +384,14 @@ namespace UnityEngine.UI
 
         protected override void OnDisable()
         {
-            tracker.Clear();
+            m_Tracker.Clear();
             pressHeld = false;
             base.OnDisable();
         }
 
         void UpdateCachedReferences()
         {
-            container = m_HandleRect != null && m_HandleRect.parent != null ? m_HandleRect.parent.GetComponent<RectTransform>() : null;
+            m_ContainerRect = m_HandleRect != null && m_HandleRect.parent != null ? m_HandleRect.parent.GetComponent<RectTransform>() : null;
         }
 
         void Set(float input, bool sendCallback = true)
@@ -419,9 +419,9 @@ namespace UnityEngine.UI
         /// The handle spans `size` of the track, at `value` of the rest.
         void UpdateVisuals()
         {
-            tracker.Clear();
-            if (container == null) return;
-            tracker.Add(this, m_HandleRect, DrivenTransformProperties.Anchors);
+            m_Tracker.Clear();
+            if (m_ContainerRect == null) return;
+            m_Tracker.Add(this, m_HandleRect, DrivenTransformProperties.Anchors);
             var min = Vector2.zero;
             var max = Vector2.one;
             int a = (int)axis;
@@ -450,9 +450,9 @@ namespace UnityEngine.UI
         bool ValueAt(Vector2 screen, Camera camera, Vector2 offset, out float result)
         {
             result = 0f;
-            if (container == null || size >= 1f) return false;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(container, screen, camera, out var local)) return false;
-            var rect = container.rect;
+            if (m_ContainerRect == null || size >= 1f) return false;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(m_ContainerRect, screen, camera, out var local)) return false;
+            var rect = m_ContainerRect.rect;
             int a = (int)axis;
             float length = rect.size[a];
             if (length <= 0f) return false;
@@ -477,7 +477,7 @@ namespace UnityEngine.UI
         public virtual void OnBeginDrag(PointerEventData eventData)
         {
             if (eventData.button == PointerEventData.InputButton.Left) pressHeld = false;
-            if (!MayDrag(eventData) || container == null) return;
+            if (!MayDrag(eventData) || m_ContainerRect == null) return;
             grab = Vector2.zero;
             if (pressedOnTrack) return;
             var at = eventData.pointerPressRaycast.screenPosition;
@@ -489,7 +489,7 @@ namespace UnityEngine.UI
         public virtual void OnDrag(PointerEventData eventData)
         {
             if (!MayDrag(eventData)) return;
-            if (container != null) UpdateDrag(eventData);
+            if (m_ContainerRect != null) UpdateDrag(eventData);
         }
 
         /// A press holds its point until the release or a drag: at once, and again at the end of
@@ -501,7 +501,7 @@ namespace UnityEngine.UI
             if (!MayDrag(eventData)) return;
             base.OnPointerDown(eventData);
             var at = eventData.pointerPressRaycast.screenPosition;
-            pressedOnTrack = container != null && !RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, at, eventData.enterEventCamera);
+            pressedOnTrack = m_ContainerRect != null && !RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, at, eventData.enterEventCamera);
             grab = Vector2.zero;
             pressHeld = true;
             everPressed = true;
@@ -521,7 +521,7 @@ namespace UnityEngine.UI
         {
             while (pressHeld)
             {
-                if (container != null && !RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, screenPosition, camera)
+                if (m_ContainerRect != null && !RectTransformUtility.RectangleContainsScreenPoint(m_HandleRect, screenPosition, camera)
                     && ValueAt(screenPosition, camera, Vector2.zero, out var v))
                     Set(v);
                 yield return new WaitForEndOfFrame();

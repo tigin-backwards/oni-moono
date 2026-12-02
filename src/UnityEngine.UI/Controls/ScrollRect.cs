@@ -21,7 +21,7 @@ namespace UnityEngine.UI
         Vector2 velocityNow;
         bool dragging;
         bool scrolling;
-        Vector2 previousPosition = Vector2.zero;
+        Vector2 m_PrevPosition = Vector2.zero;
         Bounds previousContentBounds, previousViewBounds;
         [NonSerialized] bool layoutRebuilt;
         bool expandForHorizontalBar, expandForVerticalBar;
@@ -280,11 +280,11 @@ namespace UnityEngine.UI
                 }
                 if (dragging && m_Inertia)
                 {
-                    Vector2 moved = (m_Content.anchoredPosition - previousPosition) / dt;
+                    Vector2 moved = (m_Content.anchoredPosition - m_PrevPosition) / dt;
                     velocityNow = Vector2.Lerp(velocityNow, moved, dt * 10f);
                 }
             }
-            if (m_ViewBounds != previousViewBounds || m_ContentBounds != previousContentBounds || m_Content.anchoredPosition != previousPosition)
+            if (m_ViewBounds != previousViewBounds || m_ContentBounds != previousContentBounds || m_Content.anchoredPosition != m_PrevPosition)
             {
                 UpdateScrollbars(offset);
                 UISystemProfilerApi.AddMarker("ScrollRect.value", this);
@@ -297,7 +297,7 @@ namespace UnityEngine.UI
 
         protected void UpdatePrevData()
         {
-            previousPosition = m_Content == null ? Vector2.zero : m_Content.anchoredPosition;
+            m_PrevPosition = m_Content == null ? Vector2.zero : m_Content.anchoredPosition;
             previousViewBounds = m_ViewBounds;
             previousContentBounds = m_ContentBounds;
         }

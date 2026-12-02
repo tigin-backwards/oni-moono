@@ -8,12 +8,12 @@ namespace UnityEngine.EventSystems
     public partial class EventSystem
     {
         /// Enabled systems, the most recently enabled (current) first.
-        static readonly List<EventSystem> enabledSystems = new();
+        static List<EventSystem> m_EventSystems = new();
 
         readonly List<BaseInputModule> modules = new();
-        BaseInputModule activeModule;
-        GameObject selection;
-        bool selecting;
+        BaseInputModule m_CurrentInputModule;
+        GameObject m_CurrentSelected;
+        bool m_SelectionGuard;
         bool hasFocus = true;
         BaseEventData selectionEventData;
 
@@ -25,13 +25,13 @@ namespace UnityEngine.EventSystems
 
         public static EventSystem current
         {
-            get => enabledSystems.Count > 0 ? enabledSystems[0] : null;
+            get => m_EventSystems.Count > 0 ? m_EventSystems[0] : null;
             set
             {
-                int i = enabledSystems.IndexOf(value);
+                int i = m_EventSystems.IndexOf(value);
                 if (i <= 0) return;
-                enabledSystems.RemoveAt(i);
-                enabledSystems.Insert(0, value);
+                m_EventSystems.RemoveAt(i);
+                m_EventSystems.Insert(0, value);
             }
         }
 
@@ -47,7 +47,7 @@ namespace UnityEngine.EventSystems
             set => m_DragThreshold = value;
         }
 
-        public BaseInputModule currentInputModule => activeModule;
+        public BaseInputModule currentInputModule => m_CurrentInputModule;
 
         public GameObject firstSelectedGameObject
         {
@@ -55,7 +55,7 @@ namespace UnityEngine.EventSystems
             set => m_FirstSelected = value;
         }
 
-        public GameObject currentSelectedGameObject => selection;
+        public GameObject currentSelectedGameObject => m_CurrentSelected;
 
         [System.Obsolete("lastSelectedGameObject is no longer supported")]
         public GameObject lastSelectedGameObject => null;
@@ -63,7 +63,7 @@ namespace UnityEngine.EventSystems
         public bool isFocused => hasFocus;
 
         /// True while SetSelectedGameObject is sending its deselect and select events.
-        public bool alreadySelecting => selecting;
+        public bool alreadySelecting => m_SelectionGuard;
 
         /// Re-reads the input modules on the GameObject, in component order, keeping the active ones.
         public void UpdateModules()
@@ -87,20 +87,20 @@ namespace UnityEngine.EventSystems
         /// does nothing.
         public void SetSelectedGameObject(GameObject selected, BaseEventData pointer)
         {
-            if (selecting)
+            if (m_SelectionGuard)
             {
                 Debug.LogError("Attempting to select " + selected + "while already selecting an object.");
                 return;
             }
-            selecting = true;
+            m_SelectionGuard = true;
             try
             {
-                if (selected == selection) return;
-                ExecuteEvents.Execute(selection, pointer, ExecuteEvents.deselectHandler);
-                selection = selected;
-                ExecuteEvents.Execute(selection, pointer, ExecuteEvents.selectHandler);
+                if (selected == m_CurrentSelected) return;
+                ExecuteEvents.Execute(m_CurrentSelected, pointer, ExecuteEvents.deselectHandler);
+                m_CurrentSelected = selected;
+                ExecuteEvents.Execute(m_CurrentSelected, pointer, ExecuteEvents.selectHandler);
             }
-            finally { selecting = false; }
+            finally { m_SelectionGuard = false; }
         }
 
         public void SetSelectedGameObject(GameObject selected) => SetSelectedGameObject(selected, SelectionEventData);
@@ -143,23 +143,23 @@ namespace UnityEngine.EventSystems
 
         public bool IsPointerOverGameObject() => IsPointerOverGameObject(PointerInputModule.kMouseLeftId);
 
-        public bool IsPointerOverGameObject(int pointerId) => activeModule != null && activeModule.IsPointerOverGameObject(pointerId);
+        public bool IsPointerOverGameObject(int pointerId) => m_CurrentInputModule != null && m_CurrentInputModule.IsPointerOverGameObject(pointerId);
 
         protected override void OnEnable()
         {
             base.OnEnable();
-            enabledSystems.Remove(this);
-            enabledSystems.Insert(0, this);
+            m_EventSystems.Remove(this);
+            m_EventSystems.Insert(0, this);
         }
 
         protected override void OnDisable()
         {
-            if (activeModule != null)
+            if (m_CurrentInputModule != null)
             {
-                activeModule.DeactivateModule();
-                activeModule = null;
+                m_CurrentInputModule.DeactivateModule();
+                m_CurrentInputModule = null;
             }
-            enabledSystems.Remove(this);
+            m_EventSystems.Remove(this);
             base.OnDisable();
         }
 
@@ -184,12 +184,12 @@ namespace UnityEngine.EventSystems
             {
                 var m = modules[i];
                 if (m == null || !m.IsModuleSupported() || !m.ShouldActivateModule()) continue;
-                if (activeModule != m) ChangeActiveModule(m);
+                if (m_CurrentInputModule != m) ChangeActiveModule(m);
                 changed = true;
                 break;
             }
             // With no module asking to run, the first supported one is taken.
-            if (!changed && activeModule == null)
+            if (!changed && m_CurrentInputModule == null)
                 for (int i = 0; i < modules.Count; i++)
                 {
                     var m = modules[i];
@@ -198,15 +198,15 @@ namespace UnityEngine.EventSystems
                     break;
                 }
 
-            if (activeModule != null) activeModule.Process();
+            if (m_CurrentInputModule != null) m_CurrentInputModule.Process();
         }
 
         void ChangeActiveModule(BaseInputModule module)
         {
-            if (activeModule == module) return;
-            if (activeModule != null) activeModule.DeactivateModule();
+            if (m_CurrentInputModule == module) return;
+            if (m_CurrentInputModule != null) m_CurrentInputModule.DeactivateModule();
             if (module != null) module.ActivateModule();
-            activeModule = module;
+            m_CurrentInputModule = module;
         }
 
         public override string ToString()
@@ -215,7 +215,7 @@ namespace UnityEngine.EventSystems
             s.AppendLine("<b>Selected:</b>" + currentSelectedGameObject);
             s.AppendLine();
             s.AppendLine();
-            s.AppendLine(activeModule != null ? activeModule.ToString() : "No module");
+            s.AppendLine(m_CurrentInputModule != null ? m_CurrentInputModule.ToString() : "No module");
             return s.ToString();
         }
     }

@@ -10,11 +10,11 @@ namespace UnityEngine.EventSystems
         [NonSerialized]
         protected List<RaycastResult> m_RaycastResultCache = new List<RaycastResult>();
 
-        AxisEventData axisData;
-        BaseEventData baseData;
-        EventSystem system;
-        BaseInput defaultInput;
-        BaseInput overrideInput;
+        AxisEventData m_AxisEventData;
+        BaseEventData m_BaseEventData;
+        EventSystem m_EventSystem;
+        BaseInput m_DefaultInput;
+        BaseInput m_InputOverride;
 
         protected BaseInputModule()
         {
@@ -27,25 +27,25 @@ namespace UnityEngine.EventSystems
         {
             get
             {
-                if (overrideInput != null) return overrideInput;
-                if (defaultInput == null)
+                if (m_InputOverride != null) return m_InputOverride;
+                if (m_DefaultInput == null)
                 {
                     foreach (var candidate in GetComponents<BaseInput>())
                         if (candidate != null && candidate.GetType() == typeof(BaseInput))
                         {
-                            defaultInput = candidate;
+                            m_DefaultInput = candidate;
                             break;
                         }
-                    if (defaultInput == null) defaultInput = gameObject.AddComponent<BaseInput>();
+                    if (m_DefaultInput == null) m_DefaultInput = gameObject.AddComponent<BaseInput>();
                 }
-                return defaultInput;
+                return m_DefaultInput;
             }
         }
 
         public BaseInput inputOverride
         {
-            get => overrideInput;
-            set => overrideInput = value;
+            get => m_InputOverride;
+            set => m_InputOverride = value;
         }
 
         public bool sendPointerHoverToParent
@@ -54,18 +54,18 @@ namespace UnityEngine.EventSystems
             set => m_SendPointerHoverToParent = value;
         }
 
-        protected EventSystem eventSystem => system;
+        protected EventSystem eventSystem => m_EventSystem;
 
         protected override void OnEnable()
         {
             base.OnEnable();
-            system = GetComponent<EventSystem>();
-            system.UpdateModules();
+            m_EventSystem = GetComponent<EventSystem>();
+            m_EventSystem.UpdateModules();
         }
 
         protected override void OnDisable()
         {
-            system.UpdateModules();
+            m_EventSystem.UpdateModules();
             base.OnDisable();
         }
 
@@ -154,18 +154,18 @@ namespace UnityEngine.EventSystems
 
         protected virtual AxisEventData GetAxisEventData(float x, float y, float moveDeadZone)
         {
-            axisData ??= new AxisEventData(eventSystem);
-            axisData.Reset();
-            axisData.moveVector = new Vector2(x, y);
-            axisData.moveDir = DetermineMoveDirection(x, y, moveDeadZone);
-            return axisData;
+            m_AxisEventData ??= new AxisEventData(eventSystem);
+            m_AxisEventData.Reset();
+            m_AxisEventData.moveVector = new Vector2(x, y);
+            m_AxisEventData.moveDir = DetermineMoveDirection(x, y, moveDeadZone);
+            return m_AxisEventData;
         }
 
         protected virtual BaseEventData GetBaseEventData()
         {
-            baseData ??= new BaseEventData(eventSystem);
-            baseData.Reset();
-            return baseData;
+            m_BaseEventData ??= new BaseEventData(eventSystem);
+            m_BaseEventData.Reset();
+            return m_BaseEventData;
         }
 
         public virtual bool IsPointerOverGameObject(int pointerId) => false;
