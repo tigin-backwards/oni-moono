@@ -21,11 +21,12 @@ namespace OniMoono.Engine
         Background,
     }
 
-    /// Scheduling classes for our threads on macOS. .NET ignores Thread.Priority there, so every
-    /// thread runs at the default; on Apple Silicon the quality-of-service class is what decides
-    /// which threads get the performance cores first and which go to the efficiency cores. Each
-    /// thread sets its own class (pthread_set_qos_class_self_np) when it starts. Nothing happens
-    /// on other systems, nor with ONI_THREAD_QOS=0. docs/research/macos-metal.md §22.
+    /// Scheduling classes for our threads on macOS. On Apple Silicon the quality-of-service class
+    /// is what decides which threads get the performance cores first and which go to the
+    /// efficiency cores. Each thread sets its own class (pthread_set_qos_class_self_np) when it
+    /// starts. A thread .NET starts accepts one only in the player, whose native host keeps the
+    /// runtime's thread priorities from opting it out first (sched_mac.c). Nothing happens on
+    /// other systems, nor with ONI_THREAD_QOS=0. docs/research/macos-metal.md §22.
     internal static class ThreadQos
     {
         // qos_class_t (sys/qos.h).

@@ -66,24 +66,25 @@ namespace OniMoono.Tests
             Assert.Equal(ThreadQos.Unspecified, ThreadQos.Self());
         }
 
+        /// Without the native host's redirect (sched_mac.c; the test host has none), .NET's runtime
+        /// opts every thread it starts out of QoS (pthread_setschedparam), and macOS then refuses
+        /// any class: the thread stays unspecified. This is why the player needs the redirect.
         [Fact]
-        public void OnMacOsEachThreadGetsItsRolesClass()
+        public void OnMacOsADotNetThreadRefusesClassesWithoutTheHostsRedirect()
         {
             if (!ThreadQos.Enabled) return;
-            int entered = 0, lowered = 0, restored = 0;
+            int entered = -1, lowered = -1;
             var thread = new Thread(() =>
             {
                 ThreadQos.Enter(ThreadRole.FrameHelper);
                 entered = ThreadQos.Self();
                 using (ThreadQos.Lower(ThreadRole.Background)) lowered = ThreadQos.Self();
-                restored = ThreadQos.Self();
             })
             { Name = "QoS test" };
             thread.Start();
             thread.Join();
-            Assert.Equal(ThreadQos.UserInitiated, entered);
-            Assert.Equal(ThreadQos.Utility, lowered);
-            Assert.Equal(ThreadQos.UserInitiated, restored);
+            Assert.Equal(ThreadQos.Unspecified, entered);
+            Assert.Equal(ThreadQos.Unspecified, lowered);
         }
     }
 }
