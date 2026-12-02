@@ -57,6 +57,7 @@ namespace E2eDriver
                 case "input.focus":
                     return SyntheticInput.Run(request.Command, a);
                 case "screen.capture": ScreenShot.Capture(request); return null;
+                case "mac.window": return MacWindow.Read();
                 case null: throw new DriverError("the request has no cmd");
                 default: throw new DriverError("unknown command " + request.Command);
             }

@@ -50,6 +50,15 @@
 //   app PID                         NSRunningApplication for PID: bundle identifier, URLs, activation policy
 //   minimize PID / unminimize PID   PID's windows minimized to the Dock or back (Accessibility's
 //                                   AXMinimized), with how many there were
+//   ax PID                          PID's windows through Accessibility: role, subrole, title,
+//                                   AXFullScreen, position and size, and which title-bar buttons
+//                                   it has, enabled or not
+//   press PID BUTTON                AXPress on the first window's title-bar BUTTON: fullscreen
+//                                   (the green button, AXFullScreenButton), zoom, minimize or close
+//   place PID X Y                   PID's first window moved to X, Y (its frame's top left, global points)
+//                                   through Accessibility's AXPosition
+//   chrome                          the system's own on-screen windows: the menu bar's and the
+//                                   Dock's (what a full-screen Space or presentation options hide)
 // Not part of the product.
 
 import AppKit
@@ -108,6 +117,31 @@ func mouse(_ type: CGEventType, _ button: Int, clicks: Int = 0) -> CGEvent? {
     if button > 2 { event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button)) }
     return event
 }
+
+func axWindows(_ pid: Int) -> [AXUIElement]? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid_t(pid)), kAXWindowsAttribute as CFString, &value) == .success
+    else { return nil }
+    return value as? [AXUIElement]
+}
+
+func axValue(_ element: AXUIElement, _ name: String) -> Any? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success, let value else { return nil }
+    if CFGetTypeID(value) == AXValueGetTypeID() {
+        let ax = value as! AXValue
+        var point = CGPoint.zero, size = CGSize.zero
+        if AXValueGetValue(ax, .cgPoint, &point) { return ["x": Double(point.x), "y": Double(point.y)] }
+        if AXValueGetValue(ax, .cgSize, &size) { return ["w": Double(size.width), "h": Double(size.height)] }
+        return nil
+    }
+    if let flag = value as? Bool { return flag }
+    if let text = value as? String { return text }
+    return nil
+}
+
+let axButtons = ["fullscreen": kAXFullScreenButtonAttribute, "zoom": kAXZoomButtonAttribute,
+    "minimize": kAXMinimizeButtonAttribute, "close": kAXCloseButtonAttribute]
 
 func spin() { CFRunLoopRunInMode(.defaultMode, 0.02, false) }
 
@@ -456,6 +490,59 @@ func handle(_ words: [String]) -> [String: Any] {
         for window in windows where AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, flag) == .success { done += 1 }
         for _ in 0..<25 { spin() }
         return ["ok": done > 0, "windows": windows.count, "changed": done]
+    case "ax":
+        guard let pid = int(0) else { return ["ok": false, "error": "ax PID"] }
+        guard let windows = axWindows(pid) else { return ["ok": false, "error": "no windows through Accessibility"] }
+        let list: [[String: Any]] = windows.map { w in
+            var out: [String: Any] = [:]
+            for name in ["AXRole", "AXSubrole", "AXTitle", "AXFullScreen", "AXMinimized", "AXMain", "AXFocused", "AXPosition", "AXSize"] {
+                out[name] = axValue(w, name) ?? NSNull()
+            }
+            var buttons: [String: Any] = [:]
+            for (label, attribute) in axButtons {
+                var value: CFTypeRef?
+                if AXUIElementCopyAttributeValue(w, attribute as CFString, &value) == .success, let value {
+                    buttons[label] = axValue(value as! AXUIElement, "AXEnabled") ?? true
+                }
+            }
+            out["buttons"] = buttons
+            return out
+        }
+        return ["ok": true, "windows": list]
+    case "press":
+        guard let pid = int(0), args.count > 1, let attribute = axButtons[args[1]] else { return ["ok": false, "error": "press PID fullscreen|zoom|minimize|close"] }
+        guard let window = axWindows(pid)?.first else { return ["ok": false, "error": "no windows through Accessibility"] }
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, attribute as CFString, &value) == .success, let value
+        else { return ["ok": false, "error": "the window has no \(args[1]) button"] }
+        let result = AXUIElementPerformAction(value as! AXUIElement, kAXPressAction as CFString)
+        for _ in 0..<25 { spin() }
+        return ["ok": result == .success, "result": Int(result.rawValue)]
+    case "place":
+        guard let pid = int(0), let x = double(1), let y = double(2) else { return ["ok": false, "error": "place PID X Y"] }
+        guard let window = axWindows(pid)?.first else { return ["ok": false, "error": "no windows through Accessibility"] }
+        var point = CGPoint(x: x, y: y)
+        guard let value = AXValueCreate(.cgPoint, &point) else { return ["ok": false, "error": "no AXValue"] }
+        let result = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+        for _ in 0..<25 { spin() }
+        return ["ok": result == .success, "result": Int(result.rawValue)]
+    case "chrome":
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        var shown: [[String: Any]] = []
+        for info in list {
+            let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+            let name = info[kCGWindowName as String] as? String ?? ""
+            guard owner == "Dock" || (owner == "Window Server" && name == "Menubar") || owner == "Control Center" || owner == "SystemUIServer",
+                let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { continue }
+            var window: [String: Any] = rect(frame)
+            window["owner"] = owner
+            window["name"] = name
+            window["layer"] = info[kCGWindowLayer as String] as? Int ?? 0
+            shown.append(window)
+        }
+        return ["ok": true, "windows": shown]
     default:
         return ["ok": false, "error": "unknown command \(command)"]
     }

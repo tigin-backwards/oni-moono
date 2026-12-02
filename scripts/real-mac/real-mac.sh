@@ -24,7 +24,7 @@
 #   sync [--build]     HEAD copied over again (and rebuilt): a fix made during the lease
 #   jpack              the Japanese Language Pack fetched on the Mac (SteamCMD, the mod gate), as
 #                      prepare does; real-art also fetches it when it is missing
-#   perf [--saves 2minnow,U57] [--windows 12] [--startup-launches 3] [--windowed]
+#   perf [--saves 2minnow,U57] [--windows 12] [--startup-launches 3] [--windowed] [--players P] [--player EXE]
 #                      ours against Klei's Mac player, back to back, 1920x1080 at speed 3
 #   real-art           M12 items 2 and 6: menu, early and late colony at full textures, and
 #                      zh/ja/ko/ru text, ours against the original (mac-original.py)
@@ -36,6 +36,11 @@
 #   retina [--display 2x|1x] [--players ours,original] [--modes windowed:960x540,...]
 #                      a 2x virtual display (BetterDisplay), window sizes in both players; with
 #                      --display 1x, the Mac's own display (results in retina-1x)
+#   fullscreen [--players ours,original] [--player EXE]
+#                      each window mode, the green button, Cmd+Ctrl+F and another app in front:
+#                      AppKit's, the window server's and Accessibility's view, Game Mode's log
+#   placement [--players ours,original] [--player EXE]
+#                      where a window opens: first launch at three sizes, then moved and reopened
 #   memory [--save 2minnow] [--minutes 20]   the late colony's footprint, both players
 #   dumps              createdump --normal through our watcher, DevToolsSecurity off and on
 #   auto               perf, real-art, profile, qos, occlusion, memory, dumps, retina in order
@@ -59,13 +64,13 @@ while [ $# -gt 0 ]; do
         --config) config=$2; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --date) date_arg=$2; shift 2 ;;
-        -h|--help) sed -n '2,47p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 [ "${REAL_MAC_DRY_RUN:-}" = 1 ] && dry=1
 part="${1:-}"
-[ -n "$part" ] || { sed -n '2,47p' "$0"; exit 2; }
+[ -n "$part" ] || { sed -n '2,52p' "$0"; exit 2; }
 shift
 
 # KEY=VALUE lines, read (never sourced); the environment wins.
@@ -259,6 +264,7 @@ part_perf() {
             --saves) saves=$2; shift ;;
             --windows|--startup-launches) extra+=("$1" "$2"); shift ;;
             --windowed) extra+=(--windowed) ;;
+            --players|--player) extra+=("$1" "$2"); shift ;;
             *) echo "real-mac: perf: unknown option $1" >&2; exit 2 ;;
         esac
         shift
@@ -330,6 +336,30 @@ part_retina() {
     return $status
 }
 
+part_fullscreen() {
+    local extra=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --players|--player) extra+=("$1" "$2"); shift ;;
+            *) echo "real-mac: fullscreen: unknown option $1" >&2; exit 2 ;;
+        esac
+        shift
+    done
+    job fullscreen "\$PY" -I -u scripts/real-mac/mac-runs.py fullscreen "${COMMON[@]}" --out "../results/$session/fullscreen" "${extra[@]}"
+}
+
+part_placement() {
+    local extra=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --players|--player) extra+=("$1" "$2"); shift ;;
+            *) echo "real-mac: placement: unknown option $1" >&2; exit 2 ;;
+        esac
+        shift
+    done
+    job placement "\$PY" -I -u scripts/real-mac/mac-runs.py placement "${COMMON[@]}" --out "../results/$session/placement" "${extra[@]}"
+}
+
 part_memory() {
     local save=2minnow minutes=20
     while [ $# -gt 0 ]; do
@@ -385,6 +415,8 @@ case "$part" in
     qos) part_qos ;;
     occlusion) part_occlusion ;;
     retina) part_retina "$@" ;;
+    fullscreen) part_fullscreen "$@" ;;
+    placement) part_placement "$@" ;;
     memory) part_memory "$@" ;;
     dumps) part_dumps ;;
     auto)

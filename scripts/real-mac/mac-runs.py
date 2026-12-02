@@ -9,6 +9,8 @@ bundle's textures, each driven through E2eDriver and measured with PerfProbe, as
                                [--windows 12] [--skip 3] [--startup-launches 3]
   mac-runs.py memory    COMMON --save SAVE [--minutes 20] [--size 1920x1080]
   mac-runs.py retina    COMMON [--modes windowed:960x540,windowed:1600x900,fullscreen:1920x1080]
+  mac-runs.py fullscreen COMMON [--size 1920x1080]
+  mac-runs.py placement COMMON
   mac-runs.py appnap    COMMON [--covered 120]
   mac-runs.py dumps     COMMON --save SAVE --label LABEL
   mac-runs.py qos       COMMON --save SAVE [--minutes 10] [--variants default,off]
@@ -37,6 +39,22 @@ publish), --driver DIR (E2eDriver's build), --probe DIR (PerfProbe's build), --h
   capture's pixel size, Input.mousePosition with the pointer at two points of the window, and a
   capture of the window with Metal's HUD (its drawable size); the screens and their backing scale
   first. Run with a 2x display as the main one (real-mac.sh retina --display 1x for the 1x one).
+- fullscreen: per player, launched windowed at 1280x720, then each window mode the game can ask
+  for (Screen.SetResolution: FullScreenWindow, MaximizedWindow, ExclusiveFullScreen, each at
+  --size, back to Windowed between them), another application brought to the front and the
+  game back while full screen, the green button (Accessibility's AXFullScreenButton),
+  Cmd+Ctrl+F and Cmd+F twice each from windowed; then a launch that starts full screen. At each step: the
+  game's Screen values, its NSWindows from inside (E2eDriver `mac.window`: style mask, collection
+  behavior, level, title bar height), the window server's view (layer, frame), Accessibility's
+  (AXFullScreen, the title-bar buttons), whether the menu bar and Dock are on screen, the front
+  application, frames a second over 5 s and a capture of the screen with Metal's HUD (its Game
+  Mode line). gamepolicyd's and GamePolicyAgent's log is streamed through the part
+  (gamepolicy.log), each step's start time in the report to line it up.
+- placement: per player, where a window opens: a fresh profile windowed at 960x540, 1280x720 and
+  1600x900, each quit through Application.Quit; then the 960x540 window moved (Accessibility's
+  AXPosition) to 200,300, quit, and opened again, and opened once more at 1280x720. The window's
+  frame (points, from the top left of the main display) and the Screenmanager Window Position
+  prefs the player saved.
 - appnap: per player at the main menu, windowed: frames a second visible, covered by an opaque
   window (tools/MacInput `cover`) for --covered seconds, sampled every 10 s, and uncovered; `pmset
   -g assertions` while covered (an activity held against App Nap shows there).
@@ -586,6 +604,193 @@ def retina(args):
     args.mo.reset()
 
 
+KEY_F, KEY_TAB = 3, 48
+FLAG_CTRL, FLAG_CMD = 0x40000, 0x100000
+
+
+def window_state(args, helper, driver, launch, label, out):
+    """What one fullscreen step leaves: the game's view, AppKit's from inside, the window server's,
+    Accessibility's, the system's menu bar and Dock, the front application, the frame rate and a
+    capture of the screen (Metal's HUD shows Game Mode)."""
+    pid = launch.game_pid()
+    got = {'at': time.strftime('%H:%M:%S'), 'label': label}
+    got['values'] = {e.removeprefix('UnityEngine.'): args.mo.value(driver, e) for e in SCREEN_VALUES[:6]}
+    try:
+        got['appkit'] = driver.request('mac.window')
+    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+        got['appkit'] = {'error': str(e)[:200]}
+    got['windows'] = helper.call('windows', pid).get('windows')
+    got['ax'] = helper.call('ax', pid).get('windows')
+    got['chrome'] = helper.call('chrome').get('windows')
+    got['front'] = helper.call('front')
+    if got['values'].get('Screen.fullScreen') is True and got['front'].get('pid') == pid:
+        # The pointer at the top of the screen: the menu bar comes down unless it is hidden for
+        # good (presentation option HideMenuBar). Then back in the corner.
+        frame = (helper.call('screens').get('screens') or [{}])[0].get('frame') or {'x': 0, 'y': 0, 'w': 1920, 'h': 1080}
+        helper.call('move', round(frame['x'] + frame['w'] / 2), round(frame['y']))
+        time.sleep(2)
+        got['chrome_pointer_at_top'] = helper.call('chrome').get('windows')
+        helper.call('move', round(frame['x'] + frame['w'] - 1), round(frame['y'] + frame['h'] - 1))
+        time.sleep(1)
+    a = (time.monotonic(), args.mo.value(driver, 'UnityEngine.Time.frameCount'))
+    time.sleep(5)
+    b = (time.monotonic(), args.mo.value(driver, 'UnityEngine.Time.frameCount'))
+    if all(isinstance(x[1], int) for x in (a, b)):
+        got['fps'] = round((b[1] - a[1]) / (b[0] - a[0]), 1)
+    shot = os.path.join(out, f'fullscreen-{label}.png')
+    # Banners left on screen would cover the HUD's corner (on-mac.sh quiet does the same).
+    run_text(['killall', 'NotificationCenter'])
+    time.sleep(1)
+    result = subprocess.run(['screencapture', '-x', '-D', '1', shot], capture_output=True, text=True, timeout=60)
+    got['capture'] = os.path.basename(shot) if result.returncode == 0 else (result.stderr or '').strip()[:200]
+    print(f'  {label}: {json.dumps({k: got.get(k) for k in ("values", "windows", "fps")})}', flush=True)
+    return got
+
+
+def fullscreen(args):
+    report = read_report(args, 'fullscreen')
+    helper = Helper(args.helper)
+    log = open(os.path.join(args.out, 'gamepolicy.log'), 'w')
+    stream = subprocess.Popen(
+        ['log', 'stream', '--style', 'compact', '--level', 'debug', '--predicate', 'process == "gamepolicyd" OR process == "GamePolicyAgent"'],
+        stdout=log, stderr=subprocess.STDOUT,
+    )  # fmt: skip
+    w, h = args.size
+    try:
+        report['screens'] = helper.call('screens')
+        for kind in args.players:
+            got = report.setdefault('players', {})[kind] = {}
+            for start in ('windowed', 'fullscreen'):
+                print(f'== fullscreen {kind}, started {start}', flush=True)
+                steps = got[f'started-{start}'] = []
+                size = (w, h) if start == 'fullscreen' else (1280, 720)
+                fresh_profile(args, window_prefs(size, start == 'fullscreen'))
+                launch = Launch(args, kind, f'fullscreen-{start}', size, start == 'fullscreen', env={'MTL_HUD_ENABLED': '1'})
+                try:
+                    _, driver = menu_seconds(args, launch)
+                    helper.call('activate', launch.game_pid())
+                    time.sleep(3)
+
+                    def step(label, settle=4.0, launch=launch, driver=driver, steps=steps, kind=kind):
+                        time.sleep(settle)
+                        steps.append(window_state(args, helper, driver, launch, f'{kind}-{label}', launch.out))
+                        write_report(args, report)
+
+                    def mode(name, size=(w, h), driver=driver):
+                        driver.request('setup.call', type='UnityEngine.Screen', method='SetResolution', args=[size[0], size[1], name])
+
+                    def keys(vk, flags):
+                        helper.call('key', vk, 1, flags)
+                        helper.call('key', vk, 0, flags)
+
+                    step(f'{start}-start', settle=0)
+                    if start == 'fullscreen':
+                        # Away and back while full screen, then the green button out of it.
+                        run_text(['osascript', '-e', 'tell application "Finder" to activate'])
+                        step('fullscreen-away')
+                        helper.call('activate', launch.game_pid())
+                        step('fullscreen-back')
+                        driver.close()
+                        continue
+                    for name in ('FullScreenWindow', 'MaximizedWindow', 'ExclusiveFullScreen'):
+                        mode(name)
+                        step(name)
+                        if name == 'FullScreenWindow':
+                            run_text(['osascript', '-e', 'tell application "Finder" to activate'])
+                            step('FullScreenWindow-away')
+                            helper.call('activate', launch.game_pid())
+                            step('FullScreenWindow-back')
+                        mode('Windowed', (1280, 720))
+                        step(f'{name}-then-Windowed')
+                    helper.call('activate', launch.game_pid())
+                    got.setdefault('press', []).append(helper.call('press', launch.game_pid(), 'fullscreen'))
+                    step('green-button')
+                    got['press'].append(helper.call('press', launch.game_pid(), 'fullscreen'))
+                    step('green-button-again')
+                    keys(KEY_F, FLAG_CMD | FLAG_CTRL)
+                    step('cmd-ctrl-f')
+                    keys(KEY_F, FLAG_CMD | FLAG_CTRL)
+                    step('cmd-ctrl-f-again')
+                    # The original's Window > Fullscreen item.
+                    keys(KEY_F, FLAG_CMD)
+                    step('cmd-f')
+                    keys(KEY_F, FLAG_CMD)
+                    step('cmd-f-again')
+                    driver.close()
+                except (args.hs.StageFailure, OSError, ValueError, KeyError) as e:
+                    got[f'failed-{start}'] = f'{type(e).__name__}: {e}'
+                    print(f'  failed: {got[f"failed-{start}"]}', flush=True)
+                finally:
+                    launch.stop()
+                write_report(args, report)
+    finally:
+        stream.terminate()
+        log.close()
+        helper.close()
+    args.mo.reset()
+
+
+def saved_position():
+    """The Screenmanager prefs the players save in the user defaults (Unity's Mac PlayerPrefs)."""
+    text = run_text(['defaults', 'read', 'unity.Klei.Oxygen Not Included'])
+    return {
+        line.split('=')[0].strip().strip('"'): line.split('=', 1)[1].strip().rstrip(';')
+        for line in text.splitlines()
+        if 'Screenmanager' in line and '=' in line
+    }
+
+
+def placement(args):
+    report = read_report(args, 'placement')
+    helper = Helper(args.helper)
+    try:
+        for kind in args.players:
+            got = report.setdefault('players', {})[kind] = []
+
+            def opened(label, size, fresh, move=None, kind=kind, got=got):
+                print(f'== placement {kind} {label}', flush=True)
+                if fresh:
+                    fresh_profile(args, window_prefs(size, False))
+                launch = Launch(args, kind, f'placement-{label}', size, False)
+                step = {'label': label, 'size': size}
+                try:
+                    _, driver = menu_seconds(args, launch)
+                    driver.frames(30)
+                    windows = helper.call('windows', launch.game_pid()).get('windows') or []
+                    step['window'] = max(windows, key=lambda w: w['w'] * w['h']) if windows else None
+                    step['screens'] = helper.call('screens').get('screens')
+                    if move:
+                        step['moved'] = helper.call('place', launch.game_pid(), *move)
+                        time.sleep(1)
+                        windows = helper.call('windows', launch.game_pid()).get('windows') or []
+                        step['window_moved'] = max(windows, key=lambda w: w['w'] * w['h']) if windows else None
+                    try:
+                        driver.request('setup.call', type='UnityEngine.Application', method='Quit', args=[])
+                    except Exception as e:  # noqa: BLE001 - the game may close the connection as it quits
+                        step['quit'] = str(e)[:100]
+                    driver.close()
+                    launch.process.wait(60)
+                except (args.hs.StageFailure, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
+                    step['failed'] = f'{type(e).__name__}: {e}'
+                finally:
+                    launch.stop()
+                time.sleep(2)
+                step['saved'] = saved_position()
+                print(f'  {json.dumps(step)}', flush=True)
+                got.append(step)
+                write_report(args, report)
+
+            opened('960x540', (960, 540), fresh=True)
+            opened('1600x900', (1600, 900), fresh=True)
+            opened('1280x720', (1280, 720), fresh=True)
+            opened('960x540-moved', (960, 540), fresh=True, move=(200, 300))
+            opened('960x540-again', (960, 540), fresh=False)
+            opened('1280x720-after-move', (1280, 720), fresh=False)
+    finally:
+        helper.close()
+    args.mo.reset()
+
+
 def appnap(args):
     report = read_report(args, 'appnap')
     helper = Helper(args.helper)
@@ -878,7 +1083,7 @@ def size(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('part', choices=['machine', 'perf', 'memory', 'retina', 'appnap', 'dumps', 'qos', 'profile'])
+    parser.add_argument('part', choices=['machine', 'perf', 'memory', 'retina', 'fullscreen', 'placement', 'appnap', 'dumps', 'qos', 'profile'])
     parser.add_argument('--out', required=True)
     parser.add_argument('--app')
     parser.add_argument('--steam')
@@ -925,7 +1130,17 @@ def main():
         steam_guard(args)
     args.mo, args.soak, args.hs = mac_modules()
     Launch.args_memory = staticmethod(args.soak.memory_mb)
-    {'perf': perf, 'memory': memory, 'retina': retina, 'appnap': appnap, 'dumps': dumps, 'qos': qos, 'profile': profile}[args.part](args)
+    {
+        'perf': perf,
+        'memory': memory,
+        'retina': retina,
+        'fullscreen': fullscreen,
+        'placement': placement,
+        'appnap': appnap,
+        'dumps': dumps,
+        'qos': qos,
+        'profile': profile,
+    }[args.part](args)
 
 
 if __name__ == '__main__':

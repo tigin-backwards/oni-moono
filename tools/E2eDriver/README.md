@@ -491,6 +491,16 @@ The frame as a PNG through `ScreenCapture.CaptureScreenshot`, at
 `Path.GetTempPath()/e2e-shots/PORT-NAME.png`, in any scene (OniMcp shoots in a colony only).
 Answers once the file is complete. Result: `{path, w, h}`.
 
+### mac.window
+
+macOS only: the player's NSWindows as AppKit has them, read through the Objective-C runtime,
+so it answers the same in Klei's Mac player and in ours. Result: `{windows, presentationOptions,
+currentSystemPresentationOptions, active, menu, screen}` (`menu`: each menu's items with
+their key equivalent, modifier mask and action), each window with its `styleMask`
+(`fullScreen`: in a full-screen Space), `collectionBehavior`, `level`, `frame`,
+`contentLayout` and `titlebarHeight` (points), `visible`, `key`, `zoomed`, `miniaturized` and
+`tabbingMode`.
+
 ### count `{methods}`
 
 Counts the calls of game methods from now on, through a Harmony prefix on each, added the
