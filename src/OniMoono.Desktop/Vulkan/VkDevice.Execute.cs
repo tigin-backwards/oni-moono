@@ -274,9 +274,9 @@ namespace OniMoono.Desktop.Vulkan
         {
             long t = System.Diagnostics.Stopwatch.GetTimestamp();
             var mesh = r.Mesh?.Vk;
-            if (!deviceLost && r.Program.Vk is { } program && mesh?.Buffer != null && r.SubMesh.Count > 0 && !ViewportEmpty)
+            // A texture that could not be made again skips the draw (VkDevice.Eviction).
+            if (!deviceLost && r.Program.Vk is { } program && mesh?.Buffer != null && r.SubMesh.Count > 0 && !ViewportEmpty && (PrepareTextures(r) || SkipDraw()))
             {
-                PrepareTextures(r);
                 if (!rendering) BeginRendering();
                 if (Bind(r, program, VkPipelines.LayoutKey(r.Layout), r.Layout, Topology(r.SubMesh.Mode)))
                 {
@@ -341,18 +341,40 @@ namespace OniMoono.Desktop.Vulkan
         /// Render textures a draw samples are made ready first (resolve, mips) and every
         /// sampled image is moved to its sampling layout; work that must not run inside a pass
         /// ends the current one. A texture an earlier draw of the pass found ready needs nothing
-        /// (VkReadyStamps).
-        void PrepareTextures(ProgramInputs r)
+        /// (VkReadyStamps). An evicted texture is made again first (VkDevice.Eviction); false
+        /// when one could not be, and the draw is skipped.
+        bool PrepareTextures(ProgramInputs r)
         {
             if (VkDrawVerify.On) VerifyReady(r);
-            bool outside = false;
+            bool outside = false, missing = false;
             for (int i = 0; i < r.TextureCount; i++)
             {
                 var vt = r.Textures[i].Texture.Vk;
-                if (vt?.Image == null || Ready(vt) || IsAttached(vt)) continue;
+                if (vt == null) continue;
+                if (vt.Image == null)
+                {
+                    if (vt.Evicted == null) continue;
+                    bool restored;
+                    restoringFor = r;
+                    try
+                    {
+                        restored = Restore(vt);
+                    }
+                    finally
+                    {
+                        restoringFor = null;
+                    }
+                    if (!restored)
+                    {
+                        missing = true;
+                        continue;
+                    }
+                }
+                if (Ready(vt) || IsAttached(vt)) continue;
                 if (vt.RenderTarget && vt.Dirty && (vt.Multisampled != null || vt.Image.Levels > 1 && r.Textures[i].AutoGenerateMips)) outside = true;
                 else if (vt.Image.Layout != VkImageLayout.ShaderReadOnlyOptimal) outside = true;
             }
+            if (missing) return false;
             var cb = outside ? OutsideRendering() : frames.Main;
             for (int i = 0; i < r.TextureCount; i++)
             {
@@ -367,6 +389,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (vt.RenderTarget) PrepareForSampling(cb, vt, r.Textures[i].AutoGenerateMips);
                 vt.Image.ForSampling(cb);
             }
+            return true;
         }
 
         /// An earlier draw of this pass found the texture ready to sample: it is no attachment
@@ -618,7 +641,11 @@ namespace OniMoono.Desktop.Vulkan
         void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
         {
             if (deviceLost || recorded.Program.Vk is not { } program || ViewportEmpty) return;
-            PrepareTextures(recorded);
+            if (!PrepareTextures(recorded))
+            {
+                SkipDraw();
+                return;
+            }
             if (!rendering) BeginRendering();
             var topology = indices != null ? VkPrimitiveTopology.TriangleList : primitive switch
             {
@@ -812,6 +839,7 @@ namespace OniMoono.Desktop.Vulkan
             descriptorCache.TopUp();
             frames.TopUpPools();
             BackgroundAtPresent();
+            PressureAtPresent();
             VkTimings.Present += System.Diagnostics.Stopwatch.GetTimestamp() - t;
         }
 

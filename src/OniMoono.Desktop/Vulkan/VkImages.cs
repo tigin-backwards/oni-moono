@@ -33,6 +33,15 @@ namespace OniMoono.Desktop.Vulkan
         /// Its allocation's size, and its kind in VideoMemoryLedger.
         public long Bytes;
         string kind;
+        /// Not rendered into: counted in TextureBytes.
+        bool texture;
+        static long textureBytes;
+
+        /// The allocations of every live image not rendered into (textures), in bytes.
+        public static long TextureBytes => System.Threading.Interlocked.Read(ref textureBytes);
+
+        /// ONI_VULKAN_FAIL=device-full:MB in bytes (0: off): texture images past it fail.
+        public static readonly long DeviceFullBytes = Math.Max(0, (long)VkFault.Number("device-full") * 1_000_000);
 
         const VkAccessFlags2 Writes = VkAccessFlags2.ShaderWriteBit | VkAccessFlags2.ColorAttachmentWriteBit | VkAccessFlags2.DepthStencilAttachmentWriteBit
                                       | VkAccessFlags2.TransferWriteBit | VkAccessFlags2.HostWriteBit | VkAccessFlags2.MemoryWriteBit;
@@ -138,6 +147,17 @@ namespace OniMoono.Desktop.Vulkan
             var alloc = MemoryFor(usage, vk.OwnTargetMemory);
             VkCheck.Ok(vk.Allocator.CreateImage(info, alloc, out r.Image, out r.Allocation, out var allocation), $"vmaCreateImage {width}x{height} {format}{(name != null ? " (" + name + ")" : "")}");
             r.Bytes = (long)allocation.Size.Value;
+            r.texture = (usage & (VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.DepthStencilAttachmentBit)) == 0;
+            if (r.texture)
+            {
+                long all = System.Threading.Interlocked.Add(ref textureBytes, r.Bytes);
+                if (DeviceFullBytes > 0 && all > DeviceFullBytes)
+                {
+                    System.Threading.Interlocked.Add(ref textureBytes, -r.Bytes);
+                    vk.Allocator.DestroyImage(r.Image, r.Allocation);
+                    throw new VkResultError(VkResult.ErrorOutOfDeviceMemory, $"vmaCreateImage {width}x{height} {format}: ONI_VULKAN_FAIL=device-full (a test of a full device)");
+                }
+            }
             r.kind = VkMemoryPlacement.Note(vk, $"images for {usage}", $"{name ?? "an image"} {width}x{height} {format}", kind, allocation.MemoryType, r.Bytes, expectHost: false);
             OniMoono.Desktop.Gl.VideoMemoryLedger.Add(r.kind, r.Bytes, 1);
             try
@@ -178,6 +198,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 vk.Allocator.DestroyImage(Image, Allocation);
                 OniMoono.Desktop.Gl.VideoMemoryLedger.Add(kind, -Bytes, -1);
+                if (texture) System.Threading.Interlocked.Add(ref textureBytes, -Bytes);
             }
             View = AttachmentView = default;
             Image = default;
@@ -275,6 +296,15 @@ namespace OniMoono.Desktop.Vulkan
         public UnityEngine.TextureFormat StorageFormat = (UnityEngine.TextureFormat)(-1);
         /// The texels last uploaded (partial updates, as GlTextures.UploadChanged).
         public byte[] UploadedTexels;
+        /// An uploaded texture's device format (BlockBytes 0: none, never evicted).
+        public VkTextureFormat Texel;
+        /// The batch its current storage was made in (VkDevice.Eviction).
+        public long MadeBatch = -1;
+        /// Its texels in CPU memory while it has no image: evicted under memory pressure, or
+        /// kept when its image could not be made (VkDevice.Eviction). Null while resident.
+        public VkEvictedTexels Evicted;
+        /// The presented frame before which a failed restore is not tried again.
+        public int RestoreAfter;
 
         /// The image draws render into (the multisampled one when there is one).
         public VkImageResource RenderImage => Multisampled ?? Image;

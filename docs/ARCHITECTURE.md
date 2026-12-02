@@ -2362,8 +2362,9 @@ DriverDenyList).
 - **A clean fallback** (Vulkan unavailable) leaves no line.
 - **Out of video memory.** A run whose device ran out of video memory, at any time, leaves
   `out of memory KEY`, kept when the start is cleared, and auto starts that key on the next
-  renderer as for a crash. VMA has tried every memory type the resource allows by then. The failed allocations
-  stay engine faults, and the run goes on. (#114: AMD's 25.8.1 driver for Vega iGPUs offered a
+  renderer as for a crash. VMA has tried every memory type the resource allows by then, and on
+  Vulkan eviction found no room (*Over budget* below). The failed allocations stay engine faults,
+  and the run goes on. (#114: AMD's 25.8.1 driver for Vega iGPUs offered a
   1.9 GB device-local heap, and textures and the back buffer could not be made before the menu.)
 - **Later failures.** Otherwise the guard is not consulted for anything that happens later. A device lost
   in play, or presenting that fails for good, quits the game with an error naming Vulkan, Moono
@@ -3446,6 +3447,48 @@ Only the work posted for resources differs (`IResourceWork`).
     GPU reads that ends up outside device-local memory is logged (the first eight, then each
     power of two) and counted in the `video memory:` line as its kind "in system memory". The
     memory line at start says whether resizable BAR is on (#115).
+  - **Over budget** (#162, `VkDevice.Eviction`). A colony can need more texture memory than a small
+    GPU's budget: a 4 GB GTX 1650 Ti had 3.18 GB of budget for 3.5 to 3.7 GB of textures, and the
+    original was over it too (its counter said 3.25 GB). D3D11 pages the surplus out to system
+    memory. On Vulkan VMA spills to system memory instead, and on that card's driver (551.86,
+    Optimus, 97 % of system memory in use) the spill failed too: 55 images were never made.
+    TexturePagePool's property-texture pages, made per zoom size and used on alternate frames,
+    then sampled black on every other frame, and liquids, gases and solids flickered while zoomed
+    out. So textures that do not fit make room by eviction:
+    - **When.** Every 30 frames the largest device-local heap's use is checked against its budget
+      (the driver's with `VK_EXT_memory_budget`), and an image that runs out of device memory
+      tries again after an eviction. A GPU within its budget pays one budget query every 30
+      frames. An integrated GPU's memory is system memory already: only failed allocations
+      evict there.
+    - **What.** The least recently used textures that no draw, upload or binding used for 120
+      frames (over budget, down to 5 % under it, at most 256 MB at a time), or for 3 frames (a
+      failed allocation, at least 64 MB). Use is the batch stamps textures already carry
+      (`LastUsedBatch`, set where a draw binds the texture; the upload's; the storage's) against
+      the batch each of the last 256 frames began with, so nothing is counted per draw. The
+      pages of zoom sizes not in use, and off-screen animation batch textures, are such textures.
+    - **How.** Their levels are copied into a host buffer by a command buffer of eviction's own,
+      submitted ahead of the batch being recorded (which does not use them), and the queue
+      waited for. The texels go into native memory the system may page out (never host-visible
+      video memory), and the images and views are destroyed.
+    - **Back.** A draw that samples an evicted texture makes its image again and copies the
+      texels back ahead of the batch's rendering, as an upload, and frees the CPU copy. An upload
+      into an evicted texture makes new storage and drops the copy, so a page that comes back
+      into use is never copied back.
+    - **Render textures** are never evicted: their contents are the GPU's own (each eviction
+      would need a readback), they are few and drawn into every frame, and they have memory of
+      their own at the highest priority.
+    - **Last resort.** An image that still does not fit: a texture that had one keeps it (as
+      before). A new one keeps its uploaded texels as an evicted texture would, a restore is
+      tried every 30 frames, and draws that sample it meanwhile are skipped, so their target
+      keeps what the previous frame drew there. That is the old data Unity's D3D11 player shows
+      in practice, as it pages rather than fails. Black on every other frame is what a missing
+      texture gave. This also notes the run as out of video memory for the start-up guard;
+      an allocation that eviction made room for does not.
+    - The log names each eviction (the first eight, then each power of two) with what it freed,
+      and `--frame-stats` counts evictions, restores and skipped draws. The `video memory:`
+      line gives the uploaded textures' allocations against their texels, the evicted textures'
+      CPU memory, and the texels kept for partial uploads.
+    - `ONI_VULKAN_EVICT=off` turns it off.
   - **Barriers.** Each image tracks its layout and last access, and each use makes the barrier it
     needs (a render target's color writes before it is sampled; transfers before and after copies).
   - **Failures.**
@@ -3548,6 +3591,9 @@ Only the work posted for resources differs (`IResourceWork`).
     - `alloc-every:N`, `pipeline-every:N` and `program-every:N` make every Nth texture or mesh
       allocation, pipeline or program build run out of memory;
     - `heap-limit:MB` caps VMA's device-local heaps at MB (a small iGPU heap, #114: 1,879 MB);
+    - `device-full:MB` fails any texture image past MB of texture images in all, whatever memory
+      type VMA picked, so the spill to system memory fails as well (#162), and makes 95 % of MB
+      the textures' budget for the over-budget check;
     - `crash-at:N` ends the process at presented frame N as a crash would;
     - `crash-in-instance` ends it before the instance is made, its guard's line written;
     - `guard-build:X` keys the start-up guard to build X.

@@ -260,9 +260,15 @@ namespace OniMoono.Desktop.Vulkan
                 return false;
             }
             if (failuresLogged.Add($"{e.GetType().FullName}: {e.Message}")) Debug.LogException(e);
-            // VMA has tried every memory type the resource allows: the game cannot keep its
-            // textures in this device's memory (#114: a 1.9 GB heap). The next start under auto
-            // uses OpenGL, whose driver places and moves allocations itself.
+            NoteOutOfMemory(e);
+            return true;
+        }
+
+        /// VMA has tried every memory type the resource allows (and eviction found no room):
+        /// the game cannot keep its textures in this device's memory (#114: a 1.9 GB heap). The
+        /// next start under auto uses OpenGL, whose driver places and moves allocations itself.
+        void NoteOutOfMemory(Exception e)
+        {
             if (!outOfMemoryNoted && (e is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory } || e.InnerException is VkResultError { Result: VkResult.ErrorOutOfDeviceMemory }))
             {
                 outOfMemoryNoted = true;
@@ -270,7 +276,6 @@ namespace OniMoono.Desktop.Vulkan
                 EngineLog.Engine($"vulkan: out of video memory ({caps.Name}, {vk.DriverInfo}): {e.Message}; {HeapUsage()}; "
                                  + (guard != null ? "the next start under the auto renderer goes without Vulkan" : "start with --renderer opengl if it keeps happening"));
             }
-            return true;
         }
 
         /// Set on the device thread when the device is lost: no more work is recorded, and the
@@ -711,7 +716,7 @@ namespace OniMoono.Desktop.Vulkan
                 + $"background {GlBackgroundUploads.TakeCounters()}, "
                 + $"descriptor sets made {descriptorCache.Made / (double)n:F1}, found {descriptorCache.Found / n}, kept {descriptorCache.Count}, "
                 + $"image barriers {System.Threading.Interlocked.Exchange(ref VkImageResource.Barriers, 0) / n} ({System.Threading.Interlocked.Exchange(ref VkImageResource.FromUndefined, 0) / (double)n:F1} from UNDEFINED); "
-                + OniMoono.Desktop.Gl.PresenterTimings.Take() + VkDrawAlternation.EndWindow();
+                + OniMoono.Desktop.Gl.PresenterTimings.Take() + VkDrawAlternation.EndWindow() + TakeEvictionCounters(n);
             draws = pipelineBinds = renderPasses = uploadBreaks = 0;
             frames.Submits = 0;
             textureUploads = textureUploadBytes = unchangedUploads = stagingWaits = 0;
@@ -769,7 +774,7 @@ namespace OniMoono.Desktop.Vulkan
             // DXGI's swap chain and shared texture too), as Windows counts it.
             if (OperatingSystem.IsWindows() && vk.DxgiInterop && vk.Luid != 0 && OniMoono.Desktop.Gl.Dxgi.ProcessVideoMemory(vk.Luid) is var (local, nonLocal, budget))
                 text.Append(text.Length == 0 ? "" : "; ").Append($"process {local >> 20} MiB local (budget {budget >> 20} MiB), {nonLocal >> 20} MiB non-local");
-            text.Append(text.Length == 0 ? "" : "; ").Append($"textures {liveTextures.Count}, meshes {liveMeshes.Count}");
+            text.Append(text.Length == 0 ? "" : "; ").Append($"textures {liveTextures.Count}, meshes {liveMeshes.Count}; ").Append(TextureMemory());
             // The allocations by kind (staging and stream chunks are in host-visible memory), and
             // the CPU memory uploads go through: readable textures' copies and all texel memory.
             text.Append("; by kind: ").Append(OniMoono.Desktop.Gl.VideoMemoryLedger.Take());
@@ -838,6 +843,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             UploadBuffers.ReturnAll(returnedUploads);
             DestroyBackground();
+            DestroyEviction();
             foreach (var t in defaults.Values) DestroyTexture(t.Vk);
             defaults.Clear();
             DestroyShared();

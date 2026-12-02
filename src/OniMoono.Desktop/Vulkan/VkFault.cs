@@ -14,6 +14,10 @@ namespace OniMoono.Desktop.Vulkan
     /// - `alloc-every:N`, `pipeline-every:N`, `program-every:N`: every Nth texture or mesh
     ///   allocation, pipeline, or program build runs out of device memory.
     /// - `heap-limit:MB`: VMA treats each device-local heap as at most MB (a small iGPU's);
+    /// - `device-full:MB`: a full device (#162): a texture image that would take the textures'
+    ///   images past MB in all fails as out of device memory, whatever memory type VMA chose,
+    ///   so the spill to system memory fails too; the over-budget check counts MB as the
+    ///   textures' budget (VkDevice.Eviction);
     /// - `crash-at:N`: the process ends at presented frame N without shutting down, as a
     ///   crash would (the start-up guard's test);
     /// - `crash-in-instance`: the process ends before the instance is made, its guard's line

@@ -435,7 +435,11 @@ namespace OniMoono.Desktop.Vulkan
             memoryTypeFlags = new VkMemoryPropertyFlags[memory.MemoryTypeCount];
             for (int i = 0; i < memoryTypeFlags.Length; i++) memoryTypeFlags[i] = memory.MemoryTypes[i].PropertyFlags;
             deviceLocalHeaps = new bool[memory.MemoryHeapCount];
-            for (int i = 0; i < deviceLocalHeaps.Length; i++) deviceLocalHeaps[i] = (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0;
+            for (int i = 0; i < deviceLocalHeaps.Length; i++)
+            {
+                deviceLocalHeaps[i] = (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0;
+                if (deviceLocalHeaps[i] && (textureHeap < 0 || memory.MemoryHeaps[i].Size.Value > memory.MemoryHeaps[textureHeap].Size.Value)) textureHeap = i;
+            }
             var limits = stackalloc Brutal.ByteSize[Math.Max(1, (int)memory.MemoryHeapCount)];
             long heapLimit = (long)VkFault.Number("heap-limit") * 1_000_000;
             for (int i = 0; i < memory.MemoryHeapCount; i++)
@@ -478,6 +482,19 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < budgets.Length; i++)
                 if (deviceLocalHeaps[i] && (long)budgets[i].Usage.Value + RoomMargin > (long)budgets[i].Budget.Value) return false;
             return true;
+        }
+
+        /// The largest device-local heap: where VMA puts textures while it has room.
+        int textureHeap = -1;
+
+        /// The largest device-local heap's use and budget (VMA's figures, as DeviceLocalRoom's),
+        /// or (0, 0) without one. Device thread.
+        public (long Usage, long Budget) TextureHeapUse()
+        {
+            if (Allocator == null || textureHeap < 0) return (0, 0);
+            Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = stackalloc Brutal.VulkanApi.Vma.VmaBudget[deviceLocalHeaps.Length];
+            Allocator.GetHeapBudgets(budgets);
+            return ((long)budgets[textureHeap].Usage.Value, (long)budgets[textureHeap].Budget.Value);
         }
 
         /// A memory type's property flags (none for a type the device does not have).

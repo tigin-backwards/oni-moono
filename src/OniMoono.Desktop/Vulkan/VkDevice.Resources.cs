@@ -127,6 +127,8 @@ namespace OniMoono.Desktop.Vulkan
             vt.DepthStencil?.Destroy(vk);
             vt.Multisampled?.Destroy(vk);
             vt.Image = vt.DepthStencil = vt.Multisampled = null;
+            vt.Evicted?.Free();
+            vt.Evicted = null;
         }
 
         /// The command buffer an update of `vt` goes into: ahead of the batch's rendering when the
@@ -166,6 +168,9 @@ namespace OniMoono.Desktop.Vulkan
             var (image, depth, multi) = (vt.Image, vt.DepthStencil, vt.Multisampled);
             if (image != null) frames.Retire(() => { image.Destroy(vk); depth?.Destroy(vk); multi?.Destroy(vk); });
             vt.Image = vt.DepthStencil = vt.Multisampled = null;
+            vt.Evicted?.Free();
+            vt.Evicted = null;
+            vt.Texel = default;
             vt.Sampler = default;
             vt.RenderTarget = true;
             vt.DepthOnly = shape.ColorFormat == GraphicsFormat.None;
@@ -175,7 +180,7 @@ namespace OniMoono.Desktop.Vulkan
             var cb = frames.Uploads;
             if (vt.DepthOnly)
             {
-                vt.Image = VkImageResource.Create(vk, VkFormat.D32SFloat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                vt.Image = CreateImage(vt, VkFormat.D32SFloat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
                     VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, name: name,
                     kind: GlTextures.RenderTargetKind(GraphicsFormat.None));
                 ClearDepth(cb, vt.Image);
@@ -183,13 +188,13 @@ namespace OniMoono.Desktop.Vulkan
             else
             {
                 var format = VkFormats.Color(shape.ColorFormat);
-                vt.Image = VkImageResource.Create(vk, format, VkImageViewType._2D, shape.Width, shape.Height, 1, shape.Levels, 1,
+                vt.Image = CreateImage(vt, format, VkImageViewType._2D, shape.Width, shape.Height, 1, shape.Levels, 1,
                     VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: name,
                     kind: GlTextures.RenderTargetKind(shape.ColorFormat));
                 ClearColor(cb, vt.Image);
                 if (samples > 1)
                 {
-                    vt.Multisampled = VkImageResource.Create(vk, format, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                    vt.Multisampled = CreateImage(vt, format, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
                         VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, samples, name: name + " (multisampled)",
                         kind: DeviceTexture.MultisampledKind);
                     ClearColor(cb, vt.Multisampled);
@@ -198,7 +203,7 @@ namespace OniMoono.Desktop.Vulkan
                 {
                     // As OpenGL's depth renderbuffers (a multisampled one is 24-bit with stencil).
                     var depthFormat = samples > 1 ? this.depthFormat : shape.DepthBits > 24 ? VkFormat.D32SFloatS8UInt : shape.DepthBits > 16 ? this.depthFormat : VkFormat.D16UNorm;
-                    vt.DepthStencil = VkImageResource.Create(vk, depthFormat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                    vt.DepthStencil = CreateImage(vt, depthFormat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
                         VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.TransferDstBit, samples, name: name + " (depth)",
                         kind: DeviceTexture.DepthKind);
                     ClearDepth(cb, vt.DepthStencil);
@@ -261,9 +266,15 @@ namespace OniMoono.Desktop.Vulkan
         /// until the GPU has run the frame.
         void BoundStaging(TexelUpload u)
         {
-            if (StagingBudget <= 0 || deviceLost || u.Memory == null || frames.Staged == 0) return;
             // Conversions to wider formats stage up to twice the texels (RGB24 as RGBA8).
-            if (frames.Staged + 2 * u.Memory.Size <= StagingBudget) return;
+            if (u.Memory != null) BoundStaging(2 * u.Memory.Size);
+        }
+
+        /// BoundStaging for `bytes` more of staging.
+        void BoundStaging(long bytes)
+        {
+            if (StagingBudget <= 0 || deviceLost || frames.Staged == 0) return;
+            if (frames.Staged + bytes <= StagingBudget) return;
             OutsideRendering();
             FlushStreams();
             frames.Submit(endFrame: false);
@@ -321,8 +332,24 @@ namespace OniMoono.Desktop.Vulkan
                 // Made before the old storage is retired: a failure (out of memory) leaves the
                 // texture as it was, its images still live.
                 VkFault.OutOfMemoryEvery("alloc-every");
-                var made = VkImageResource.Create(vk, f.Format, type, u.Width, u.Height, depth, levels, layers,
-                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, swizzle: f.Swizzle, kind: TextureKind(u.Format, f, type));
+                VkImageResource made;
+                try
+                {
+                    made = CreateImage(vt, f.Format, type, u.Width, u.Height, depth, levels, layers,
+                        VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, swizzle: f.Swizzle, kind: TextureKind(u.Format, f, type));
+                }
+                catch (Exception e) when (VkFault.IsOutOfMemory(e) && image == null && u.Memory != null && !deviceLost && !EvictionOff)
+                {
+                    // No room even after eviction, and no image to keep (VkDevice.Eviction): its
+                    // texels wait in CPU memory; draws that sample it are skipped until it fits.
+                    KeepTexels(vt, u, f, type, levels, layers, depth);
+                    NoteNoRoom(e);
+                    return;
+                }
+                vt.Evicted?.Free();
+                vt.Evicted = null;
+                vt.Texel = f;
+                vt.MadeBatch = frames.Batch;
                 if (image != null)
                 {
                     var (old, oldDepth, oldMulti) = (image, vt.DepthStencil, vt.Multisampled);
@@ -477,8 +504,10 @@ namespace OniMoono.Desktop.Vulkan
         public void ApplySampler(DeviceTexture g, GlTextures.SamplerSettings s)
         {
             var vt = g.Vk;
-            if (vt?.Image == null) return;
-            bool mips = vt.Image.Levels > 1, volume = vt.Image.ViewType == VkImageViewType._3D;
+            // An evicted texture keeps its sampler for its restore.
+            int levels = vt?.Image?.Levels ?? vt?.Evicted?.Levels ?? 0;
+            if (levels == 0) return;
+            bool mips = levels > 1, volume = (vt.Image?.ViewType ?? vt.Evicted.ViewType) == VkImageViewType._3D;
             var key = (s, mips, volume);
             if (!samplers.TryGetValue(key, out var sampler))
             {
