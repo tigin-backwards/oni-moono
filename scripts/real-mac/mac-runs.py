@@ -387,7 +387,12 @@ def perf(args):
                     'speed.txt': '2\n',
                 }
                 probe = set_mods(args, root, driver=False, probe_files=files)
-                launch = Launch(args, kind, f'{name}-perf', args.size, fullscreen)
+                stats = args.frame_stats and kind == 'ours'
+                env = dict(e.split('=', 1) for e in args.ours_env) if kind == 'ours' else {}
+                if stats:
+                    env['ONI_RENDER_TIMING'] = '1'
+                launch = Launch(args, kind, f'{name}-perf', args.size, fullscreen, env=env,
+                                extra=('--frame-stats',) if stats else ())  # fmt: skip
                 try:
                     deadline = time.monotonic() + args.timeout
                     while launch.windows() < args.windows and launch.process.poll() is None and time.monotonic() < deadline:
@@ -403,6 +408,12 @@ def perf(args):
                 got['dialogs_closed'] = [text.split('PERF dialogs closed ', 1)[1] for _, text in launch.lines if 'PERF dialogs closed ' in text]
                 got['exit_code'] = code
                 got['peak_footprint_mb'] = launch.peak_footprint()
+                if stats:
+                    # The frame split of the measured launch: the GPU's time a frame among it.
+                    split = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'scripts', 'frame-split.py'), '--label', f'{kind} {name}', '--json',
+                                            os.path.join(args.out, kind, f'{name}-frame-split.json'), launch.log], capture_output=True, text=True)  # fmt: skip
+                    got['frame_split'] = split.stdout
+                    print(split.stdout, flush=True)
                 print(f'  {kind} {name}: {json.dumps(got["perf"])}', flush=True)
             except (args.hs.StageFailure, OSError, ValueError, KeyError) as e:
                 got['failed'] = f'{type(e).__name__}: {e}'
@@ -1105,6 +1116,8 @@ def main():
     parser.add_argument('--variants', default='default,off')
     parser.add_argument('--trace-tool')
     parser.add_argument('--xctrace', action='store_true')
+    parser.add_argument('--ours-env', action='append', default=[], metavar='NAME=VALUE', help='perf: an environment variable for ours\' launches')
+    parser.add_argument('--frame-stats', action='store_true', help='perf: ours with frame stats (ONI_RENDER_TIMING), its frame split in the report')
     parser.add_argument('--xctrace-original', action='store_true', help='profile: also a Metal System Trace of Klei\'s player on the colony')
     parser.add_argument('--no-sampled', action='store_true', help='profile: no sample and dotnet-trace launch')
     parser.add_argument('--timeout', type=int, default=1800, help='seconds a launch may take to its menu or colony, or its windows')

@@ -25,10 +25,14 @@
 #   jpack              the Japanese Language Pack fetched on the Mac (SteamCMD, the mod gate), as
 #                      prepare does; real-art also fetches it when it is missing
 #   perf [--saves 2minnow,U57] [--windows 12] [--startup-launches 3] [--windowed] [--players P] [--player EXE]
-#                      ours against Klei's Mac player, back to back, 1920x1080 at speed 3
+#        [--size 1920x1080] [--frame-stats] [--display 2x] [--name perf] [--ours-env NAME=VALUE]
+#                      ours against Klei's Mac player, back to back, 1920x1080 at speed 3;
+#                      --display 2x on the BetterDisplay 2x display (retina's), --frame-stats
+#                      ours' frame stats (and the GPU's time) in its log, --name the results folder
 #   real-art           M12 items 2 and 6: menu, early and late colony at full textures, and
 #                      zh/ja/ko/ru text, ours against the original (mac-original.py)
-#   profile [--xctrace] [--xctrace-original] [--no-sampled]
+#   profile [--xctrace] [--xctrace-original] [--no-sampled] [--size WxH] [--minutes 6]
+#           [--display 2x] [--name profile]
 #                      frame stats, frame-split, pass traffic, sample and dotnet-trace; Metal
 #                      System Traces of ours (passes labeled) and of Klei's player
 #   qos                thread QoS A/B (when the build has ONI_THREAD_QOS) with powermetrics
@@ -258,20 +262,29 @@ saves_args() {
 }
 
 part_perf() {
-    local saves=2minnow,U57 extra=()
+    local saves=2minnow,U57 extra=() display=1x name=perf
     while [ $# -gt 0 ]; do
         case "$1" in
             --saves) saves=$2; shift ;;
-            --windows|--startup-launches) extra+=("$1" "$2"); shift ;;
-            --windowed) extra+=(--windowed) ;;
+            --windows|--startup-launches|--size|--ours-env) extra+=("$1" "$2"); shift ;;
+            --windowed|--frame-stats) extra+=("$1") ;;
             --players|--player) extra+=("$1" "$2"); shift ;;
+            --display) display=$2; shift ;;
+            --name) name=$2; shift ;;
             *) echo "real-mac: perf: unknown option $1" >&2; exit 2 ;;
         esac
         shift
     done
-    local s=()
+    case "$display" in 1x|2x) ;; *) echo "real-mac: perf: --display 2x|1x" >&2; exit 2 ;; esac
+    local s=() status=0
     mapfile -t s < <(saves_args "$saves")
-    job perf "\$PY" -I -u scripts/real-mac/mac-runs.py perf "${COMMON[@]}" "${s[@]}" --out "../results/$session/perf" "${extra[@]}"
+    if [ "$display" = 2x ]; then
+        run mkdir -p "$results"
+        mac "bash $on_mac retina-display create" | run tee "$results/$name-display.txt" || true
+    fi
+    job "$name" "\$PY" -I -u scripts/real-mac/mac-runs.py perf "${COMMON[@]}" "${s[@]}" --out "../results/$session/$name" "${extra[@]}" || status=$?
+    [ "$display" = 2x ] && { mac "bash $on_mac retina-display remove" > /dev/null || true; }
+    return $status
 }
 
 part_real_art() {
@@ -289,16 +302,27 @@ exit \$s"
 }
 
 part_profile() {
-    local extra=()
+    local extra=() minutes=6 display=1x name=profile status=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --xctrace|--xctrace-original|--no-sampled) extra+=("$1") ;;
+            --size) extra+=("$1" "$2"); shift ;;
+            --minutes) minutes=$2; shift ;;
+            --display) display=$2; shift ;;
+            --name) name=$2; shift ;;
             *) echo "real-mac: profile: unknown option $1" >&2; exit 2 ;;
         esac
         shift
     done
-    job profile "\$PY" -I -u scripts/real-mac/mac-runs.py profile "${COMMON[@]}" --save "$FIXTURES/2minnow.sav" --minutes 6 \
-        --trace-tool ../tools/dotnet-trace --out "../results/$session/profile" "${extra[@]}"
+    case "$display" in 1x|2x) ;; *) echo "real-mac: profile: --display 2x|1x" >&2; exit 2 ;; esac
+    if [ "$display" = 2x ]; then
+        run mkdir -p "$results"
+        mac "bash $on_mac retina-display create" | run tee "$results/$name-display.txt" || true
+    fi
+    job "$name" "\$PY" -I -u scripts/real-mac/mac-runs.py profile "${COMMON[@]}" --save "$FIXTURES/2minnow.sav" --minutes "$minutes" \
+        --trace-tool ../tools/dotnet-trace --out "../results/$session/$name" "${extra[@]}" || status=$?
+    [ "$display" = 2x ] && { mac "bash $on_mac retina-display remove" > /dev/null || true; }
+    return $status
 }
 
 part_qos() {
