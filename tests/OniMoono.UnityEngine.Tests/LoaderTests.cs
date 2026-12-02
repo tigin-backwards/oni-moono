@@ -56,7 +56,18 @@ namespace OniMoono.Tests
 
                 """);
             if (name.StartsWith("osx-", StringComparison.Ordinal))
-                File.WriteAllBytes(Path.Combine(platform, "player", "OniMoono"), [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, .. System.Text.Encoding.ASCII.GetBytes(version)]);
+            {
+                byte[] host = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, .. System.Text.Encoding.ASCII.GetBytes(version)];
+                File.WriteAllBytes(Path.Combine(platform, "player", "OniMoono"), host);
+                // The app bundle the player hands over to, for Game Mode (build-native-host-mac.sh).
+                var bundle = Path.Combine(platform, "player", "OniMoono.app", "Contents");
+                Directory.CreateDirectory(Path.Combine(bundle, "MacOS"));
+                File.WriteAllBytes(Path.Combine(bundle, "MacOS", "OniMoono"), host);
+                File.WriteAllBytes(Path.Combine(bundle, "MacOS", "Restarter"), host);
+                File.WriteAllText(Path.Combine(bundle, "Info.plist"), "<?xml version=\"1.0\"?>\n<plist/>\n");
+                Directory.CreateDirectory(Path.Combine(bundle, "_CodeSignature"));
+                File.WriteAllText(Path.Combine(bundle, "_CodeSignature", "CodeResources"), "<?xml version=\"1.0\"?>\n<plist/>\n");
+            }
             else File.WriteAllText(Path.Combine(platform, "player", "OniMoono"), "#!/bin/sh\necho " + version + "\n");
             File.WriteAllText(Path.Combine(platform, "player", "OniMoono.dll"), "dll");
             File.WriteAllText(Path.Combine(platform, "player", "packages", "UnityEngine.UI.dll"), "ui");
@@ -109,8 +120,8 @@ namespace OniMoono.Tests
             Assert.Equal("/set", ItemInstall.DefaultRoot("/any", false, Env(("ONI_MOONO_INSTALL_ROOT", "/set"), ("HOME", "/Users/a")), "", mac: true));
         }
 
-        /// On a Mac the loader takes the item's osx-arm64 player: its Mach-O OniMoono made
-        /// executable, the entry point the shell script (the SDK's apphost picks no version), and
+        /// On a Mac the loader takes the item's osx-arm64 player: its Mach-O OniMoono and its app
+        /// bundle's executable and Restarter made executable, the entry point the shell script (the SDK's apphost picks no version), and
         /// an item without a Mac player says so.
         [Fact]
         public void MacInstallTakesTheOsxArm64Player()
@@ -122,6 +133,17 @@ namespace OniMoono.Tests
             Assert.Contains(Path.Combine(Root, "player", ".incoming-2026.11.10.01-u60-1", "OniMoono"), executable);
             Assert.Equal(PlayerFiles.EntryScript, File.ReadAllText(Path.Combine(Root, "OniMoono")));
             Assert.True(PlayerFiles.IsExecutable(Path.Combine(Root, "player", "2026.11.10.01-u60", "OniMoono")));
+            // The app bundle comes along, its executable and Restarter made executable (a Workshop
+            // download need not keep their mode), its Info.plist and seal not.
+            var incomingBundle = Path.Combine(Root, "player", ".incoming-2026.11.10.01-u60-1", "OniMoono.app", "Contents");
+            Assert.Contains(Path.Combine(incomingBundle, "MacOS", "OniMoono"), executable);
+            Assert.Contains(Path.Combine(incomingBundle, "MacOS", "Restarter"), executable);
+            Assert.DoesNotContain(Path.Combine(incomingBundle, "Info.plist"), executable);
+            Assert.DoesNotContain(Path.Combine(incomingBundle, "_CodeSignature", "CodeResources"), executable);
+            var bundle = Path.Combine(Root, "player", "2026.11.10.01-u60", "OniMoono.app", "Contents");
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Root, "player", "2026.11.10.01-u60", "OniMoono")), File.ReadAllBytes(Path.Combine(bundle, "MacOS", "OniMoono")));
+            Assert.True(File.Exists(Path.Combine(bundle, "Info.plist")));
+            Assert.Empty(PlayerFiles.MissingFiles(Path.Combine(Root, "player", "2026.11.10.01-u60"))!);
             var linux = Assert.Throws<ItemInstall.Failure>(() => new ItemInstall(Item, Path.Combine(dir, "other"), windows: false).Install(2, null));
             Assert.Equal(ItemInstall.FailureKind.NoPlayer, linux.Kind);
         }

@@ -5,19 +5,27 @@ player/OniMoono and player/Restarter executable; player/OniMoono an arm64 Mach-O
 moono_crash_install), with SDL 3 and SDL3_ttf beside it for its crash window; and
 every Mach-O file arm64 (thin, or a universal file with an arm64 slice) with a code signature,
 which Apple Silicon requires of arm64 code (an ad-hoc one is enough; docs/research/macos-metal.md
-§6). Runs on any OS.
+§6). And the app bundle player/OniMoono.app, which player/OniMoono hands over to so that Game Mode
+turns on (ARCHITECTURE §2, "The macOS app bundle"): Contents/MacOS/OniMoono and
+Contents/MacOS/Restarter both Moono's own executable, executable; Contents/Info.plist an
+application's (CFBundlePackageType APPL, CFBundleExecutable OniMoono, the bundle identifier) of the
+games category with LSSupportsGameMode; the seal Contents/_CodeSignature/CodeResources; nothing
+else in the bundle (no Contents/Resources, which GLFW would make the working folder). Whether the
+seal verifies takes codesign, on a Mac (scripts/mac-bundle-check.py). Runs on any OS.
 
     scripts/check-macos-archive.py out/release/oni-moono-VERSION-osx-arm64.tar.gz
 
 Exits 1 on a failed check.
 """
 
+import plistlib
 import struct
 import sys
 import tarfile
 
 TOP = 'oni-moono'
-EXECUTABLE = ('setup.sh', 'player/OniMoono', 'player/Restarter')
+BUNDLE = 'player/OniMoono.app/Contents/'
+EXECUTABLE = ('setup.sh', 'player/OniMoono', 'player/Restarter', BUNDLE + 'MacOS/OniMoono', BUNDLE + 'MacOS/Restarter')
 PRESENT = (
     'README.md',
     'NOTICE.txt',
@@ -26,7 +34,20 @@ PRESENT = (
     'player/libglfw.dylib',
     'player/libSDL3.0.dylib',
     'player/libSDL3_ttf.0.dylib',
+    BUNDLE + 'Info.plist',
+    BUNDLE + '_CodeSignature/CodeResources',
 )
+# Moono's own executable (its export): the player's, and in the bundle its executable and Restarter.
+OWN = ('player/OniMoono', BUNDLE + 'MacOS/OniMoono', BUNDLE + 'MacOS/Restarter')
+# What the bundle's Info.plist must say: Launch Services' record of an application of the games
+# category, which Game Mode reads (docs/research/macos-metal.md §19.9).
+INFO = {
+    'CFBundlePackageType': 'APPL',
+    'CFBundleExecutable': 'OniMoono',
+    'CFBundleIdentifier': 'io.github.tigin-backwards.OniMoono',
+    'LSApplicationCategoryType': 'public.app-category.games',
+    'LSSupportsGameMode': True,
+}
 MH_MAGIC_64, FAT_MAGIC = 0xFEEDFACF, 0xCAFEBABE
 CPU_ARM64 = 0x0100000C
 MH_EXECUTE = 2
@@ -63,9 +84,18 @@ def arm64_slice(data):
     return (info[1], info[2]) if info[0] == CPU_ARM64 else 'no arm64'
 
 
-def main():
-    path = sys.argv[1]
-    errors, machos, files = [], 0, {}
+def info_problems(data):
+    """What the bundle's Info.plist lacks of INFO, as messages; [] when it says all of it."""
+    try:
+        info = plistlib.loads(data)
+    except Exception as e:  # plistlib raises several kinds on a malformed file
+        return [f'{BUNDLE}Info.plist: not a property list ({e})']
+    return [f'{BUNDLE}Info.plist: {key} is {info.get(key)!r}, not {want!r}' for key, want in INFO.items() if info.get(key) != want]
+
+
+def check(path):
+    """The archive's problems, as messages; [] when it passes. Also the counts, for the summary."""
+    errors, machos, files, info_data = [], 0, {}, None
     with tarfile.open(path, 'r:gz') as t:
         for info in t:
             name = info.name
@@ -82,8 +112,10 @@ def main():
                 errors.append(f'{name}: an AppleDouble file')
             files[rel] = info.mode
             data = t.extractfile(info).read()
-            if rel == 'player/OniMoono' and b'_moono_crash_install\0' not in data:
-                errors.append(f"{rel}: the SDK's apphost, not Moono's own executable")
+            if rel == BUNDLE + 'Info.plist':
+                info_data = data
+            if rel in OWN and b'_moono_crash_install\0' not in data:
+                errors.append(f"{rel}: not Moono's own executable" + (" (the SDK's apphost?)" if rel == 'player/OniMoono' else ''))
             kind = arm64_slice(data)
             if kind is None:
                 continue
@@ -92,7 +124,7 @@ def main():
                 errors.append(f'{rel}: a Mach-O file without arm64 code')
             elif not kind[1]:
                 errors.append(f'{rel}: arm64 code without a signature (Apple Silicon refuses to run it)')
-            elif rel == 'player/OniMoono' and kind[0] != MH_EXECUTE:
+            elif rel in OWN and kind[0] != MH_EXECUTE:
                 errors.append(f'{rel}: not an executable')
     for rel in EXECUTABLE:
         if rel not in files:
@@ -100,14 +132,28 @@ def main():
         elif not files[rel] & 0o111:
             errors.append(f'{rel}: not executable')
     errors += [f'{rel}: missing' for rel in PRESENT if rel not in files]
+    if info_data is not None:
+        errors += info_problems(info_data)
+    allowed = {BUNDLE + 'Info.plist', BUNDLE + '_CodeSignature/CodeResources', BUNDLE + 'MacOS/OniMoono', BUNDLE + 'MacOS/Restarter'}
+    errors += [
+        f'{rel}: in the app bundle, which holds only its executable, Restarter, Info.plist and seal'
+        for rel in sorted(files)
+        if rel.startswith('player/OniMoono.app/') and rel not in allowed
+    ]
     if 'player/OniMoono' in files and not machos:
         errors.append('player/OniMoono: not a Mach-O file')
+    return errors, len(files), machos
+
+
+def main():
+    path = sys.argv[1]
+    errors, files, machos = check(path)
     if errors:
         print(f'{path}: {len(errors)} problems')
         for e in errors[:40]:
             print('  ' + e)
         sys.exit(1)
-    print(f'{path}: {len(files)} files, {machos} Mach-O files, all arm64 and signed')
+    print(f'{path}: {files} files, {machos} Mach-O files, all arm64 and signed; the app bundle an application of the games category')
 
 
 if __name__ == '__main__':

@@ -69,7 +69,7 @@ MS_TTF_FUNCTIONS(DECLARE)
 static char exe_dir[PATH_MAX];
 
 /* libSDL3.so.0 and libSDL3_ttf.so.0 (macOS: libSDL3.0.dylib, libSDL3_ttf.0.dylib) from beside the
- * executable, SDL first, so SDL3_ttf's dependency on it resolves to the one loaded. 0, with the
+ * executable (macOS: the player's folder, which holds the app bundle the executable runs from), SDL first, so SDL3_ttf's dependency on it resolves to the one loaded. 0, with the
  * reason on stderr, when either is missing. */
 static int load_sdl(void)
 {
@@ -85,6 +85,9 @@ static int load_sdl(void)
 #endif
     char *slash = strrchr(exe_dir, '/');
     if (slash) *slash = 0;
+#ifdef __APPLE__
+    moono_player_folder(exe_dir); /* from the app bundle: the player's folder, where SDL is */
+#endif
     snprintf(path, sizeof path, "%s/" SDL_FILE, exe_dir);
     void *sdl = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
     snprintf(path, sizeof path, "%s/" TTF_FILE, exe_dir);

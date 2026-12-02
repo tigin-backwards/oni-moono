@@ -112,16 +112,25 @@
   <!-- macOS (osx-arm64): the same for the Mac player, in the build's output and in a publish:
        SDL 3 and SDL3_ttf for the crash window (crash_window_linux.c), and our executable
        (scripts/build-native-host-mac.sh, clang on a Mac) over the apphost once it is in
-       out/native/mac. -->
+       out/native/mac, with the app bundle OniMoono.app built beside it (Game Mode, ARCHITECTURE
+       §2, "The macOS app bundle"). -->
   <Target Name="MacNativeHost" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))">
+    <ItemGroup>
+      <MacAppBundle Include="$(ArtifactsPath)/native/mac/OniMoono.app/**" />
+    </ItemGroup>
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/osx-arm64/native/libSDL3.0.dylib;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/osx-arm64/native/libSDL3_ttf.0.dylib"
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/mac/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/mac/OniMoono')" />
+    <Copy SourceFiles="@(MacAppBundle)" DestinationFiles="@(MacAppBundle->'$(OutDir)OniMoono.app/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
   <Target Name="MacNativeHostPublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">
+    <ItemGroup>
+      <MacAppBundle Include="$(ArtifactsPath)/native/mac/OniMoono.app/**" />
+    </ItemGroup>
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/osx-arm64/native/libSDL3.0.dylib;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/osx-arm64/native/libSDL3_ttf.0.dylib"
           DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/mac/OniMoono" DestinationFolder="$(PublishDir)" Condition="Exists('$(ArtifactsPath)/native/mac/OniMoono')" />
+    <Copy SourceFiles="@(MacAppBundle)" DestinationFiles="@(MacAppBundle->'$(PublishDir)OniMoono.app/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
   <Target Name="CopyUiPackages" AfterTargets="Build">
     <Copy SourceFiles="@(UiPackage);@(UiPackage->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)packages" SkipUnchangedFiles="true" />

@@ -25,6 +25,8 @@ mkdir -p "$root/player" || exit 1
 rm -rf "$staging"
 cp -R "$src/$platform/player" "$staging" || { echo "Moono: the player could not be copied to $staging" >&2; exit 1; }
 chmod +x "$staging/OniMoono" "$staging/Restarter" 2>/dev/null
+# macOS: the app bundle's executable and Restarter too (Game Mode, docs/INSTALL-MODES.md).
+[ -d "$staging/OniMoono.app/Contents/MacOS" ] && chmod +x "$staging/OniMoono.app/Contents/MacOS/"* 2>/dev/null
 # macOS: cp keeps a quarantine Steam's copy might carry (docs/research/macos-metal.md §6), which
 # would stop the copy's ad-hoc-signed programs; running this script is the approval.
 [ "$platform" = osx-arm64 ] && xattr -dr com.apple.quarantine "$staging" 2>/dev/null

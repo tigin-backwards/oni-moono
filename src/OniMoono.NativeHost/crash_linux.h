@@ -20,4 +20,30 @@ int crash_window_main(int argc, char **argv);
 /* `OniMoono --crash-dialog-render OUT.png ...` (crash_window_linux.c). */
 int crash_dialog_render(int argc, char **argv);
 
+#ifdef __APPLE__
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+/* macOS: FOLDER (an executable's folder) changed in place to the player's folder. The player's
+ * executable runs from OniMoono.app/Contents/MacOS/, the app bundle Game Mode needs (ARCHITECTURE
+ * §2, "The macOS app bundle"), while OniMoono.dll, the runtime and the libraries stay in the
+ * folder holding OniMoono.app. 1 when FOLDER was such a bundle's (NAME.app/Contents/MacOS, with no
+ * OniMoono.dll in it); 0, FOLDER unchanged, otherwise. */
+static inline int moono_player_folder(char *folder)
+{
+    static const char suffix[] = ".app/Contents/MacOS";
+    size_t n = strlen(folder), k = sizeof suffix - 1;
+    if (n <= k || strcmp(folder + n - k, suffix) != 0) return 0;
+    char probe[4096];
+    if (snprintf(probe, sizeof probe, "%s/OniMoono.dll", folder) < (int)sizeof probe && access(probe, F_OK) == 0) return 0;
+    char *name = folder + n - k;
+    while (name > folder && name[-1] != '/') name--;
+    if (name == folder + n - k || name == folder) return 0;
+    if (name - 1 == folder) name[0] = 0; /* a bundle at the root: "/" */
+    else name[-1] = 0;
+    return 1;
+}
+#endif
+
 #endif

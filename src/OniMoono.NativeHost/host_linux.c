@@ -394,6 +394,59 @@ static int entry_main(const char *root, int argc, char **argv)
     }
 }
 
+#ifdef __APPLE__
+/* macOS decides at a process's start whether it is a game, from the Launch Services record of
+ * its executable's bundle: LSApplicationCategoryType games and LSSupportsGameMode in
+ * Contents/Info.plist turn Game Mode on in a full-screen Space. An executable outside a bundle is
+ * registered as BackgroundOnly with no category whatever its embedded __info_plist says
+ * (docs/research/macos-metal.md §19.9). So the player's OniMoono, which every way of starting
+ * it names (Steam's launch option, setup, the versioned install's entry point, the Restarter),
+ * replaces itself (execv: the same process, its arguments and environment) with the copy of
+ * itself in DIR/OniMoono.app/Contents/MacOS, which macOS then sees as the game. That copy finds
+ * the player in DIR (moono_player_folder). ONI_MOONO_MAC_BUNDLE=off, or no bundle there (a player
+ * from before it, or built with the SDK's apphost), keeps this process as it is. */
+static void enter_bundle(const char *dir, char **argv)
+{
+    const char *off = getenv("ONI_MOONO_MAC_BUNDLE");
+    if ((off && strcmp(off, "off") == 0) || argv[0] == NULL) return;
+    char bundled[PATH_MAX + 48];
+    if (snprintf(bundled, sizeof bundled, "%s/OniMoono.app/Contents/MacOS/OniMoono", dir) >= (int)sizeof bundled) return;
+    if (access(bundled, X_OK) != 0) return;
+    char *given = argv[0];
+    argv[0] = bundled;
+    execv(bundled, argv);
+    argv[0] = given;
+    fprintf(stderr, "[OniMoono] %s could not be started (%s): running without the app bundle, so without Game Mode\n", bundled, strerror(errno));
+}
+
+/* The app bundle's Restarter, Contents/MacOS/Restarter: a copy of this executable. The game's
+ * App.Restart starts the Restarter beside the process's executable, the bundle's; there a sealed
+ * bundle (build-native-host-mac.sh signs it) takes only signed programs, which a script is not
+ * once a copy has lost its extended attributes. So this executable, named Restarter, runs the
+ * player's own Restarter script (in the folder holding the bundle) with its arguments, in its
+ * place (the same process, whose parent the script waits for). 0 when this is not the bundle's
+ * Restarter; otherwise it returns only when the script could not be started. */
+static int bundle_restarter(int argc, char **argv)
+{
+    char given[PATH_MAX], self[PATH_MAX];
+    uint32_t given_size = sizeof given;
+    if (argc < 1 || _NSGetExecutablePath(given, &given_size) != 0 || !realpath(given, self)) return 0;
+    char *slash = strrchr(self, '/');
+    if (slash == NULL || strcmp(slash + 1, "Restarter") != 0) return 0;
+    *slash = 0;
+    if (!moono_player_folder(self)) return 0;
+    char script[PATH_MAX + 16];
+    snprintf(script, sizeof script, "%s/Restarter", self);
+    char **args = calloc((size_t)argc + 2, sizeof *args);
+    if (args == NULL) return 1;
+    args[0] = (char *)"/bin/sh";
+    args[1] = script;
+    for (int i = 1; i < argc; i++) args[i + 1] = argv[i];
+    execv("/bin/sh", args);
+    return 1;
+}
+#endif
+
 /* ---- hostfxr --------------------------------------------------------------------------------- */
 
 /* Compares two version folder names as versions (1.10.0 after 1.9.0; a pre-release before its
@@ -481,6 +534,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "--crash-window") == 0) return crash_window_main(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "--crash-dialog-render") == 0) return crash_dialog_render(argc, argv);
 #ifdef __APPLE__
+    if (bundle_restarter(argc, argv)) return fail(errno ? errno : 1, "the player's Restarter could not be started", NULL);
     if (macos_too_old()) return 1;
     moono_sched_install();
 #else
@@ -511,6 +565,10 @@ int main(int argc, char **argv)
     char *slash = strrchr(dir, '/');
     if (slash == NULL) return fail(1, "the executable's own path is unknown", exe);
     *slash = 0;
+#ifdef __APPLE__
+    /* In the app bundle (OniMoono.app/Contents/MacOS): the player is the folder holding it. */
+    int in_bundle = moono_player_folder(dir);
+#endif
     snprintf(app, sizeof app, "%s/%s", dir, APP_DLL);
     /* The versioned install's entry point (see entry_main). */
     if (!is_file(app))
@@ -520,6 +578,10 @@ int main(int argc, char **argv)
         if (is_dir(player)) return entry_main(dir, argc, argv);
         return fail(1, "the player is incomplete; reinstall it (run setup again)", app);
     }
+#ifdef __APPLE__
+    /* The player's OniMoono outside the bundle: the bundle's executable in its place. */
+    if (!in_bundle) enter_bundle(dir, argv);
+#endif
 
     /* From here on this is the game, a child of the watcher (or the process itself, with
      * ONI_MOONO_CRASH_WATCH=off). */

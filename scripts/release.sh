@@ -119,7 +119,7 @@ stage "$mac" setup.sh
 cp -r "$root/out/bin/OniMoono.Host/release_osx-arm64/." "$mac/player/"
 rm -f "$mac/player/"FacadeGen*
 "$root/scripts/build-native-host-mac.sh" "$mac/player/OniMoono"
-chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter"
+chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter" "$mac/player/OniMoono.app/Contents/MacOS/"*
 for po in zh ko ru de pt ja fr es; do [ -f "$mac/player/translations/$po.po" ] || { echo "$mac/player/translations/$po.po missing"; exit 1; }; done
 manifest "$mac" "$out/oni-moono-$version-osx-arm64.SHA256SUMS"
 (cd "$out/macos" && $py -I -c "
