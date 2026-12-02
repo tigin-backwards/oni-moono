@@ -1757,6 +1757,13 @@ the game's process).
   a real display does for a covered window (§16.4's reports, [S40]–[S42]). The fix is checked to
   skip `nextDrawable` and keep frames going; that it removes a stall needs a real Mac.
 
+**The covering frame on a real Mac** (§19.8): the frame that covers the window can still be
+handed over with the window visible, and its `nextDrawable` then took the layer's full second on
+an M2. Since a64dcea2f drawables are fetched on a thread of their own and the device thread waits
+at most 100 ms for one (`MetalDrawableFetch`); a frame whose drawable is late goes without a
+picture and the drawable is the next frame's. On the M2: the fetch took 1,028 ms, the device
+waited 100 ms. The occlusion stage checks the device thread never waits more than 150 ms.
+
 **The layer**: opaque, color space sRGB (`kCGColorSpaceSRGB` from CoreGraphics), contents scale
 set again when GLFW's content scale changes (read on the main thread at each present). The device
 scenes still match OpenGL's (14 of 14 at 0 differing pixels) and the render smoke's captures are
@@ -2551,6 +2558,16 @@ covered (vsync's 60 Hz pace) and 120.0 uncovered. Klei's player runs 112.3 to 11
 lost its visible flag (in the first run it stayed at 17 ms). The skipping then holds, but the
 frame that covers the window waits out the layer's one-second timeout. Window placement differs
 too: ours centers a 960x540 window on the display, and Klei's player puts it near the top (y 50).
+
+**The covering frame, fixed** (a64dcea2f, results `2026-12-02m/occlusion`). The device thread now
+asks for drawables through a thread of their own (`MetalDrawableFetch`) and waits at most 100 ms;
+when none has come by then, the frame is committed without a picture and the drawable is the next
+frame's. On the M2 the covering frame's `nextDrawable` still took 1,028 ms, on the fetch thread,
+and the device thread's longest wait over the whole run was 100 ms (the log's "no drawable within
+100 ms", once). The occlusion stage passed 11 of 11 checks, the new one being that the device never
+waits more than 150 ms: visible 120.0 fps with a 12 ms longest wait, covered 60.3 fps with no
+drawable asked for (611 skipped), uncovered 120.0 fps. With the skipping off, covered stays at
+120.0 fps. App Nap: ours 60.2 to 61.0 fps covered, Klei's player 112.1 to 114.4.
 
 ### 19.9 Fullscreen and the window's style, ours as the original (M13, 2026-12-02)
 
