@@ -20,15 +20,22 @@ namespace PerfProbe
         /// screens: ResearchScreen is a KModalScreen, activated with the HUD and hidden while
         /// closed, and Deactivate destroys it, after which its button throws a
         /// NullReferenceException in KScreen.Activate (in both players).
-        public static void DismissDialogs()
+        /// The names of the dialogs it closed, comma-separated (empty for none).
+        public static string DismissDialogs()
         {
             var kept = new System.Collections.Generic.HashSet<KScreen>();
             if (ManagementMenu.Instance != null
                 && Traverse.Create(ManagementMenu.Instance).Field("ScreenInfoMatch").GetValue() is IDictionary match)
                 foreach (var data in match.Values)
                     if (data is ManagementMenu.ScreenData screen && screen.screen != null) kept.Add(screen.screen);
+            var closed = new System.Collections.Generic.List<string>();
             foreach (var d in Object.FindObjectsByType<KModalScreen>(FindObjectsSortMode.None))
-                if (!kept.Contains(d)) d.Deactivate();
+                if (!kept.Contains(d))
+                {
+                    if (d.gameObject.activeInHierarchy) closed.Add(d.name);
+                    d.Deactivate();
+                }
+            return string.Join(", ", closed);
         }
 
         public static IEnumerator Run(string path)

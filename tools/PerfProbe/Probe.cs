@@ -1943,8 +1943,15 @@ namespace PerfProbe
                     Debug.Log($"PERF camera moved by the game; put back at {v.At}");
                 }
                 colonyFrames++;
-                // The load's dialogs (MOD DIFFERENCES) close while held paused, as they do running.
-                if (pauseFirst > 0 && (colonyFrames == 60 || colonyFrames == 300)) Screens.DismissDialogs();
+                // The load's dialogs (MOD DIFFERENCES) close in the frames the windows leave out,
+                // held paused or running: the speed's check above closes them only when the game
+                // is paused or at another speed, and the dialog changes neither, so it stayed over
+                // the colony in Klei's Mac player (M13).
+                if (colonyFrames == 60 || colonyFrames == 300)
+                {
+                    string closed = Screens.DismissDialogs();
+                    if (closed.Length > 0) Debug.Log($"PERF dialogs closed f{Time.frameCount}: {closed}");
+                }
                 if (pauseFirst > 0 && colonyFrames == pauseFirst)
                 {
                     speed = keptSpeed;

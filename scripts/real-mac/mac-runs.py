@@ -24,11 +24,12 @@ publish), --driver DIR (E2eDriver's build), --probe DIR (PerfProbe's build), --h
   warm-up launch to the main menu, then --startup-launches launches timed from the process start
   to E2eDriver finding the main menu's buttons (second launches, as PERFORMANCE.md's start-up);
   then a launch with PerfProbe alone (no E2eDriver) that loads the save from the main menu as the
-  load screen does and holds speed 3 with vsync off and no autosaves, --windows windows of 600
-  frames, at --size fullscreen (FullScreenWindow; --windowed for a window). Each log line PerfProbe
-  writes is stamped with the time since the launch (log-times.txt): the load is `PERF loading` to
-  `PERF colony`, the frame rate the mean of the windows after the first --skip, p50/p99 and the 1%
-  low over their frames (frametimes.csv). The footprint is sampled every second.
+  load screen does, closes the load's dialogs (MOD DIFFERENCES) and holds speed 3 with vsync off
+  and no autosaves, --windows windows of 600 frames, at --size fullscreen (FullScreenWindow;
+  --windowed for a window). Each log line PerfProbe writes is stamped with the time since the
+  launch (log-times.txt): the load is `PERF loading` to `PERF colony`, the frame rate the mean of
+  the windows after the first --skip, p50/p99 and the 1% low over their frames (frametimes.csv).
+  The footprint is sampled every second.
 - memory: the save resumed in each player at --size fullscreen, at speed 3 for --minutes, the
   footprint (phys_footprint), resident size and managed heap every 15 s (memory.csv per player).
 - retina: per player and mode, the main menu's Screen.width/height, currentResolution, dpi and
@@ -378,6 +379,8 @@ def perf(args):
                 if os.path.exists(csv_path):
                     shutil.copy(csv_path, os.path.join(args.out, kind, f'{name}-frametimes.csv'))
                 got['perf'] = results.perf_launch(launch.lines, results.frame_times(csv_path), args.skip)
+                # What PerfProbe closed over the colony before the windows it measures.
+                got['dialogs_closed'] = [text.split('PERF dialogs closed ', 1)[1] for _, text in launch.lines if 'PERF dialogs closed ' in text]
                 got['exit_code'] = code
                 got['peak_footprint_mb'] = launch.peak_footprint()
                 print(f'  {kind} {name}: {json.dumps(got["perf"])}', flush=True)
