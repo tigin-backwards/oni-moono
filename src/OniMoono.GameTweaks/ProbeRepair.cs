@@ -1099,8 +1099,17 @@ namespace OniMoono.GameTweaks
             }
         }
 
+        [ThreadStatic] static bool qosEntered;
+
         static bool ExecutePre(ref WorkOrder __instance, ref WorkResult result)
         {
+            // The game's path-probe thread (it has no name): the probes feed the next frames'
+            // Duplicant moves.
+            if (!qosEntered)
+            {
+                qosEntered = true;
+                HostThreadQos.Enter(HostThreadQos.FrameHelper, "Path probes");
+            }
             var w = worker;
             if (state != State.On || w == null || switchedOff) return true;
             try

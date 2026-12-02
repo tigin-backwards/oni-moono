@@ -207,6 +207,7 @@ namespace OniMoono.Host
             Exception? patchFailure = null;
             var gamePatches = new Thread(() =>
             {
+                ThreadQos.Enter(ThreadRole.Loading);
                 try
                 {
                     PatchedFilters.Install();

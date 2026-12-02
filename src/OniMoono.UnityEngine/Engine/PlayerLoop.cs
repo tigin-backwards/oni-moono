@@ -68,6 +68,7 @@ namespace OniMoono.Engine
         public static void Initialize()
         {
             Threads.SetMainThread();
+            ThreadQos.Enter(ThreadRole.Frame, "main");
             started = true;
             ObjectCensus.Install();
             MemoryLine.Install();

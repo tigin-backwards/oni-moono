@@ -512,12 +512,37 @@ def game_pid(pid):
         pid = int(out[-1])
 
 
+def thread_priorities(pid, path):
+    """macOS's `ps -M` of the game's threads into PATH, and how many threads run at each
+    scheduling priority: the QoS classes' base priorities are 47 (user-interactive), 37
+    (user-initiated), 31 (default), 20 (utility) and 4 (background), macos-metal.md §20."""
+    if not shutil.which('ps') or sys.platform != 'darwin':
+        return None
+    try:
+        out = subprocess.run(['ps', '-M', '-p', str(pid)], capture_output=True, text=True, timeout=30).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    with open(path, 'w') as f:
+        f.write(out)
+    counts = {}
+    # A row's PRI (a number, with a letter for some policies) comes before its system and user
+    # times; the threads' rows leave the user, pid and terminal columns blank.
+    for line in out.splitlines()[1:]:
+        m = re.search(r'\s(\d+)[A-Za-z]?\s+\d+:\d\d\.\d\d\s+\d+:\d\d\.\d\d', line)
+        if m:
+            counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: -int(kv[0])))
+
+
 def profile(args, pid):
     """macOS's `sample` of every thread, then a dotnet-trace CPU sample trace: what ran. `sample`
     needs the game's task port, which the runner's user is not given without a prompt: as root
     (sudo without a password, as on GitHub's runners) when it can."""
     pid = game_pid(pid)
     done = {'pid': pid}
+    threads = thread_priorities(pid, os.path.join(args.out, 'threads.txt'))
+    if threads:
+        done['thread_priorities'] = threads
     if args.sample_seconds > 0 and shutil.which('sample'):
         path = os.path.join(args.out, 'sample.txt')
         seconds = int(args.sample_seconds)

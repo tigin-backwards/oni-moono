@@ -43,6 +43,7 @@ namespace OniMoono.GameTweaks
 
             void IThreadPoolWorkItem.Execute()
             {
+                OniMoono.Engine.ThreadQos.PoolFrameWork();
                 Work(this);
                 // Last: the run is not touched after this.
                 Interlocked.Decrement(ref Queued);

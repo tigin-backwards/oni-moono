@@ -141,6 +141,7 @@ jobs:
             ${{ runner.temp }}/stats/frame-split.json
             ${{ runner.temp }}/profile/soak.json
             ${{ runner.temp }}/profile/sample.txt
+            ${{ runner.temp }}/profile/threads.txt
             ${{ runner.temp }}/profile/trace.nettrace
             ${{ runner.temp }}/profile/trace.speedscope.json
           if-no-files-found: ignore

@@ -147,6 +147,7 @@ namespace OniMoono.GameTweaks
 
             void Work()
             {
+                HostThreadQos.Enter(HostThreadQos.Loading);
                 while (!stopped)
                 {
                     int i = Interlocked.Increment(ref next) - 1;

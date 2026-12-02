@@ -98,6 +98,7 @@ namespace OniMoono.Desktop.Gl
 
         void Help()
         {
+            OniMoono.Engine.ThreadQos.Enter(OniMoono.Engine.ThreadRole.FrameHelper);
             int seen = 0;
             while (true)
             {

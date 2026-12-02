@@ -140,7 +140,12 @@ namespace OniMoono.Engine.Rendering
                 Texture = null;
             }
 
-            void IThreadPoolWorkItem.Execute() => TryMake();
+            void IThreadPoolWorkItem.Execute()
+            {
+                // The main thread waits for the copies at the next frame's start (Fence).
+                ThreadQos.PoolFrameWork();
+                TryMake();
+            }
 
             /// Makes the copy on this thread unless another has taken it.
             public void TryMake()

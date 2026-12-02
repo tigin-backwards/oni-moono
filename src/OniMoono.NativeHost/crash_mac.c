@@ -47,6 +47,7 @@
 #include <mach/mach_vm.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pthread/qos.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
@@ -511,6 +512,8 @@ static void *formatter(void *unused)
     (void)unused;
     formatter_tid = thread_id();
     pthread_setname_np("Crash record");
+    /* Asleep until a crash: utility, as the watcher's threads (ThreadQos in the player). */
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
     char v;
     for (;;)
     {
@@ -1385,6 +1388,7 @@ static int have_log_folder(void)
 static void *serve_dumps(void *pipes_p)
 {
     dump_pipes *pipes = (dump_pipes *)pipes_p;
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
     char v;
     while (read(pipes->ask, &v, 1) == 1)
     {
@@ -1562,6 +1566,8 @@ static void hang_tick(void)
 static void *hang_watch(void *unused)
 {
     (void)unused;
+    /* Utility, not background: background QoS throttles the disk the hang dumps go to. */
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
     while (!game_over)
     {
         sleep(1);

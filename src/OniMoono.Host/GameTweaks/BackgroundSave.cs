@@ -99,6 +99,7 @@ namespace OniMoono.Host.GameTweaks
         {
             lock (gate) pending = pending.ContinueWith(_ =>
             {
+                using var qos = ThreadQos.Lower(ThreadRole.Background);
                 try { work(); }
                 catch (Exception e) { EngineLog.Engine($"background save's queued work: {e}"); }
             }, TaskScheduler.Default);
@@ -121,6 +122,8 @@ namespace OniMoono.Host.GameTweaks
             // (a fault would make every later save and load throw).
             lock (gate) pending = pending.ContinueWith(_ =>
             {
+                // A pool thread: utility while it writes (macOS), as no frame waits for it.
+                using var qos = ThreadQos.Lower(ThreadRole.Background);
                 try { Write(path, header, uncompressed, length); }
                 catch (Exception e) { EngineLog.Engine($"background save of {path}: {e}"); }
             }, TaskScheduler.Default);

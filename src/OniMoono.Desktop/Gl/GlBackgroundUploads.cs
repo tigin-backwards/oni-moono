@@ -171,6 +171,8 @@ namespace OniMoono.Desktop.Gl
 
         static void ReadLoop()
         {
+            // Utility: a draw waits on a reader only for a texture still being read, while loading.
+            ThreadQos.Enter(ThreadRole.Background);
             while (true)
             {
                 readable.Wait();

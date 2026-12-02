@@ -206,6 +206,7 @@ namespace OniMoono.Engine.Video
 
         unsafe void Run()
         {
+            ThreadQos.Enter(ThreadRole.Loading, "Video decode");
             Vp8.Vp8Decoder decoder = null;
             try
             {

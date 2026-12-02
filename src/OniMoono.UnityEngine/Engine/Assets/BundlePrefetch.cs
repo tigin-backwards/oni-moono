@@ -53,6 +53,7 @@ namespace OniMoono.Engine.Assets
 
         static void Decode(Entry entry)
         {
+            ThreadQos.Enter(ThreadRole.Background, "Bundle prefetch");
             try
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();

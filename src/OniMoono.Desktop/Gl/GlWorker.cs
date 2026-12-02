@@ -288,6 +288,8 @@ namespace OniMoono.Desktop.Gl
         {
             try
             {
+                // The device thread (Metal's, on macOS): the main thread waits on its frames.
+                OniMoono.Engine.ThreadQos.Enter(OniMoono.Engine.ThreadRole.Frame);
                 enter();
                 while (true)
                 {

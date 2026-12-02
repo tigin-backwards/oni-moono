@@ -69,6 +69,7 @@ namespace OniMoono.GameTweaks
 
             void Worker(int index)
             {
+                HostThreadQos.Enter(HostThreadQos.FrameHelper);
                 while (true)
                 {
                     wakes.Wait(index - 1);
