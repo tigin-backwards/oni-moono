@@ -15,6 +15,24 @@ class CpuSecondsTests(unittest.TestCase):
         self.assertAlmostEqual(idle.cpu_seconds('2-00:00:01.00'), 2 * 86400 + 1)
 
 
+class ThreadsTests(unittest.TestCase):
+    def test_ps_threads(self):
+        text = (
+            'USER     PID   TT  %CPU STAT PRI     STIME     UTIME COMMAND\n'
+            'runner  4242   ??  35.2 S    31T   0:01.00   0:09.00 /x/OniMoono --game y\n'
+            '        4242        0.0 S    31T   0:00.00   0:00.00\n'
+            '        4242        8.6 R    47T   0:00.50   0:02.00\n'
+            '        4242        1.2 S    31T   0:00.10   0:00.20\n'
+        )
+        saved = idle.run_text
+        idle.run_text = lambda command, timeout=60: text
+        try:
+            got = idle.busiest_threads(4242, top=2)
+        finally:
+            idle.run_text = saved
+        self.assertEqual(got, {'threads': 4, 'busiest_pct': [35.2, 8.6], 'above_1pct': 3})
+
+
 class PacingTests(unittest.TestCase):
     def test_percentiles(self):
         got = idle.pacing(','.join(['16.667'] * 98 + ['33.333', '100']))

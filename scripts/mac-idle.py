@@ -11,6 +11,10 @@ through these states, --seconds each:
 - covered: running, the window in front and focused but covered by an opaque window of
   tools/MacInput's (`cover`).
 
+--states picks them in the order given (menu first, in a launch of its own); a state given
+again is measured again (`paused-2`). The colony's first state starts --warmup seconds after its
+load, past the load's own work.
+
 Per state: the player's CPU (its processes' CPU time over the wall time, `ps`), frames a second
 and their pacing (E2eDriver's frame watch: each frame's interval, p50/p95/p99, the largest),
 `powermetrics`' task sampler for the game's process (CPU ms a second, interrupt and package idle
@@ -30,6 +34,7 @@ mac-original.py, it uses this home's game folders and refuses to run outside CI 
 --scratch-mac. Writes OUT/report.json and prints a table per state. Not part of the product."""
 
 import argparse
+import collections
 import importlib.util
 import json
 import os
@@ -97,10 +102,10 @@ def busiest_threads(pid, top=8):
     rows = []
     for line in run_text(['ps', '-M', '-p', str(pid)]).splitlines()[1:]:
         parts = line.split()
-        # USER PID TT %CPU STAT PRI STIME UTIME COMMAND (the first row of a process names its
-        # PID; later rows leave PID out).
+        # USER PID TT %CPU STAT PRI STIME UTIME COMMAND on the process's first row; its other
+        # threads' rows start at PID's column (no user), %CPU after it.
         try:
-            cpu = float(parts[3] if parts[1].isdigit() else parts[2])
+            cpu = float(parts[1] if parts[0].isdigit() else parts[3])
         except (IndexError, ValueError):
             continue
         rows.append(cpu)
@@ -323,16 +328,22 @@ def run_kind(args, mo, soak, kind, report, helper):
             driver.close()
             player.stop()
         write(args, report)
-    colony_states = [s for s in STATES[1:] if s in args.states]
+    colony_states = [s for s in args.states if s != 'menu']
     if not colony_states:
         return
     player, driver = start('idle-colony', True)
     try:
         mo.colony_loaded(driver, args.timeout)
         ctx = context(player, driver)
+        # The load's own aftermath (uploads, compiles) out of the first state.
+        time.sleep(args.warmup)
         result.setdefault('settings_colony', {k: value(mo, driver, e) for k, e in SETTINGS.items()})
         speed = 'type:SpeedControlScreen::Instance'
+        seen = collections.Counter()
         for state in colony_states:
+            # A state given again is measured again, as STATE-2 and so on.
+            seen[state] += 1
+            key = state if seen[state] == 1 else f'{state}-{seen[state]}'
             try:
                 front(ctx)
                 paused = value(mo, driver, 'SpeedControlScreen.Instance.IsPaused')
@@ -359,12 +370,12 @@ def run_kind(args, mo, soak, kind, report, helper):
                         raise mo.Failure(f'not minimized: {r}')
                 elif state == 'covered':
                     helper.call('cover')
-                got = measure(ctx, state)
+                got = measure(ctx, key)
                 got['paused'] = value(mo, driver, 'SpeedControlScreen.Instance.IsPaused')
-                result[state] = got
+                result[key] = got
             except (mo.hs.StageFailure, mo.Failure, OSError, ValueError, KeyError) as e:
-                result[state] = {'failed': f'{type(e).__name__}: {e}'}
-                print(f'  {kind} {state}: failed: {result[state]["failed"]}', flush=True)
+                result[key] = {'failed': f'{type(e).__name__}: {e}'}
+                print(f'  {kind} {key}: failed: {result[key]["failed"]}', flush=True)
             finally:
                 helper.call('uncover')
             write(args, report)
@@ -393,7 +404,10 @@ def write(args, report):
 def table(report):
     players = report.get('players', {})
     lines = []
-    for state in STATES:
+    keys = []
+    for got in players.values():
+        keys += [k for k, v in got.items() if isinstance(v, dict) and ('cpu_pct' in v or 'failed' in v) and k not in keys]
+    for state in keys:
         lines.append(f'\n{state}:')
         lines.append(f'  {"":10} {"CPU %":>7} {"fps":>6} {"p50":>6} {"p99":>7} {"max":>7} {"intr/s":>7} {"idle/s":>7} {"energy":>7}  focused')
         for kind in ('original', 'ours'):
@@ -424,7 +438,8 @@ def main():
     parser.add_argument('--players', default='original,ours')
     parser.add_argument('--states', default=','.join(STATES))
     parser.add_argument('--seconds', type=float, default=120)
-    parser.add_argument('--settle', type=float, default=10)
+    parser.add_argument('--settle', type=float, default=10, help='seconds in a state before it is measured')
+    parser.add_argument('--warmup', type=float, default=60, help='seconds after the colony loads before its first state')
     parser.add_argument('--sample-seconds', type=int, default=3)
     parser.add_argument('--timeout', type=int, default=900)
     parser.add_argument('--scratch-mac', action='store_true')
@@ -437,6 +452,8 @@ def main():
         setattr(args, name, os.path.abspath(getattr(args, name)))
     args.states = args.states.split(',')
     unknown = set(args.states) - set(STATES)
+    if 'menu' in args.states[1:]:
+        sys.exit('mac-idle: menu comes first (its own launch)')
     if unknown:
         sys.exit(f'mac-idle: unknown states {sorted(unknown)}')
     os.makedirs(args.out, exist_ok=True)
