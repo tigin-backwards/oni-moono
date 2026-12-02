@@ -2210,6 +2210,10 @@ it when your uplink is slow.
   jobs come through SSH) and for `oni-real-mac/tools/macinput`. `prepare` wrote the helper's
   `access` answer to `prepare/tcc.txt`. Unverified: which process macOS names for jobs started
   with `launchctl asuser`.
+- [ ] **Do Not Disturb** on for the lease (Control Center > Focus > Do Not Disturb): macOS has no
+  command for it, and a banner (Xcode's "Multiple Extensions Added" on the first day) shows in
+  screen captures. Each job also clears the banners on screen and parks the pointer in the
+  bottom right corner (`on-mac.sh quiet`, with macinput's Accessibility grant).
 - [ ] The display: `prepare/machine.json` lists it. Perf runs fullscreen at 1920x1080, so the
   display should be at least that. If it is smaller, set it in System Settings > Displays.
 
@@ -2314,6 +2318,18 @@ part's log.
   at three times real time in every window), so it stayed over the colony. PerfProbe now closes
   the load's dialogs 60 and 300 frames into the colony at any speed (inside the 1,800 frames the
   windows leave out) and logs what it closed. Klei's numbers from this run need a rerun.
+- **The same dialog over real-art's colony captures and profile's run, in both players.** Every
+  colony these parts load opens it: E2eDriver is enabled where the save had none, OniMcp is
+  missing, and the late save lists 15 mods. The mods cannot match the save, so the dialog is
+  closed with its OK right after the load (`soak.close_load_dialogs`, as e2e.py's
+  `dismiss_load_dialogs`): mac-original.py's colony captures (then paused, as captures are),
+  soak.py (profile, qos) and memory, which then fail unless the colony runs unpaused at speed 3
+  with no dialog left (`soak.start_playing`).
+- **real-art's Japanese run.** The pack was copied to `~/oni-real-mac/ws`, but the mod gate looked
+  in `src/out/ws` and answered "not downloaded", and `install_translation` raised. The gate now
+  reads the folder it is given; the pack is fetched on the Mac with SteamCMD and the gate, as the
+  macos-real-art workflow does (`on-mac.sh jpack`, from prepare, and from real-art when it is
+  missing); without it Japanese is skipped with the reason, and the other languages run.
 
 ## Appendix: commands
 
