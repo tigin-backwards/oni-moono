@@ -411,7 +411,7 @@ def memory(args):
             driver = hs.Driver(launch, time.monotonic() + args.timeout)
             soak.wait_colony(driver, time.monotonic() + args.timeout)
             got['load_s'] = round(launch.seconds())
-            soak.play(driver)
+            soak.start_playing(driver)
             started = time.monotonic()
             first_cycle = soak.state(driver, 'GameClock.Instance.GetTimeInCycles()')
             while time.monotonic() - started < args.minutes * 60:

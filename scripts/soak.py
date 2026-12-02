@@ -260,14 +260,48 @@ def mb(value):
     return round(value / 1e6, 1) if isinstance(value, (int, float)) else None
 
 
+def close_load_dialogs(driver):
+    """Closes the dialogs a load opened over the colony (MOD DIFFERENCES: the save's mods are not
+    the run's, as E2eDriver itself or a missing mod makes them) with their OK, as a player and
+    e2e.py's dismiss_load_dialogs do: ConfirmDialogScreen.OnSelect_OK only deactivates the dialog,
+    which gives back the pause it took (KModalScreen.OnShow). Their header texts."""
+    closed = []
+    for _ in range(5):
+        if not [e for e in driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('active') is not False]:
+            break
+        headers = [e.get('text') for e in driver.find(path='**/ConfirmDialog/**/Header/Label') if e.get('text') and e.get('active') is not False]
+        driver.request('setup.call', target='all:ConfirmDialogScreen::[0]', method='OnSelect_OK', args=[])
+        driver.frames(10)
+        closed.append(headers[0] if headers else 'a dialog')
+    if closed:
+        print(f'soak: closed the dialogs over the colony: {closed}', flush=True)
+    return closed
+
+
 def play(driver):
-    """Speed 3 (the game's speed 2, counted from 0), unpaused."""
+    """Speed 3 (the game's speed 2, counted from 0), unpaused, with no dialog over the colony.
+    True when the game then runs at that speed."""
+    close_load_dialogs(driver)
     driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='SetSpeed', args=[2])
     for _ in range(4):
         if not state(driver, 'SpeedControlScreen.Instance.IsPaused'):
-            return
+            break
         driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Unpause', args=[False])
         driver.frames(2)
+    return state(driver, 'SpeedControlScreen.Instance.IsPaused') is False and state(driver, 'SpeedControlScreen.Instance.GetSpeed()') == 2
+
+
+def start_playing(driver):
+    """play() right after a load, before anything is measured: fails the run when the colony
+    is not running at speed 3, or a dialog still covers it."""
+    if not play(driver):
+        raise hs.StageFailure(
+            f'the colony does not run at speed 3 after its load (paused {state(driver, "SpeedControlScreen.Instance.IsPaused")}, '
+            f'speed {state(driver, "SpeedControlScreen.Instance.GetSpeed()")})'
+        )
+    driver.frames(2)
+    if [e for e in driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('active') is not False]:
+        raise hs.StageFailure('a dialog is still open over the colony after its load')
 
 
 def sample(driver, pid, started, segment, note=''):
@@ -537,7 +571,7 @@ def soak(args, budget):
         summary['load_seconds'] = round(player.seconds())
         summary['duplicants'] = state(driver, 'Components.LiveMinionIdentities.Count')
         driver.request('gc.watch')
-        play(driver)
+        start_playing(driver)
         started = time.monotonic()
         profiled = args.profile_at is None
         for segment in range(1, args.segments + 1):
@@ -570,7 +604,7 @@ def soak(args, budget):
             if args.save_load:
                 seg.update(save_and_load(driver, player, args, segment))
                 driver.request('stopwatch', methods=[SAVE], over_ms=args.stall_ms)
-                play(driver)
+                start_playing(driver)
                 time.sleep(args.settle)
                 base = sample(driver, player.process.pid, started, segment, 'after load')
                 samples.append(base)
