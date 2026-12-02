@@ -886,7 +886,7 @@ def stage_text(args, report, kinds=('original', 'ours')):
         for kind in kinds:
             out = os.path.join(args.out, kind)
             env = ours_env(args) if kind == 'ours' else {}
-            shots = result.setdefault(lang, {})[kind] = {}
+            shots = result.setdefault(lang, {}).setdefault(kind, {})
 
             def setup(root, lang=lang):
                 if lang == 'ja':
@@ -898,27 +898,35 @@ def stage_text(args, report, kinds=('original', 'ours')):
                 driver.frames(MENU_FRAMES)
                 return {'locale': value(driver, 'Localization.GetLocale().Code'), 'size': capture(driver, f'{lang}-menu', out), 'quality': quality(driver)}
 
-            reset()
-            root = profile_root(report)
-            profile(root, strings + WINDOW, args.driver)
-            setup(root)
-            shots['menu'] = run_player(args, kind, f'text-{lang}-menu', menu, extra_env=env, rendered=True)
-            shots['menu']['missing_glyphs'] = missing_glyphs(os.path.join(out, f'text-{lang}-menu.log'))
+            if 'menu' in args.text_screens:
+                reset()
+                root = profile_root(report)
+                profile(root, strings + WINDOW, args.driver)
+                setup(root)
+                shots['menu'] = run_player(args, kind, f'text-{lang}-menu', menu, extra_env=env, rendered=True)
+                shots['menu']['missing_glyphs'] = missing_glyphs(os.path.join(out, f'text-{lang}-menu.log'))
 
             def colony(driver, player, kind=kind, out=out, lang=lang):
                 fixed_clock(driver, kind)
                 colony_loaded(driver, args.timeout)
+                # The load's dialog (MOD DIFFERENCES: the save's mods are not the run's) is
+                # captured over the colony, then closed by its OK, as a player closes it.
                 got = {'locale': value(driver, 'Localization.GetLocale().Code'), 'colony': capture(driver, f'{lang}-colony', out)}
+                for _ in range(3):
+                    if not driver.find(path='**/ConfirmDialog/**'):
+                        break
+                    driver.request('setup.call', target='all:ConfirmDialogScreen::[0]', method='OnSelect_OK', args=[])
+                    driver.frames(10)
                 for name, action, path in TEXT_SCREENS:
                     driver.request('ui.action', action=action)
-                    driver.wait(path, 'stable', 600)
+                    driver.wait(path, 'stable', 3000)
                     driver.frames(COLONY_FRAMES)
                     got[name] = capture(driver, f'{lang}-{name}', out)
                     driver.request('ui.action', action=action)
                     driver.frames(10)
                 return got
 
-            if args.save:
+            if args.save and 'colony' in args.text_screens:
                 reset()
                 root = colony_profile(report, args.save, strings.removeprefix('strings:\n'), args.driver)
                 setup(root)
@@ -1377,6 +1385,7 @@ def main():
     r.add_argument('--mipmap-limit', type=int, help='QualitySettings.globalTextureMipmapLimit set as soon as the driver answers')
     r.add_argument('--content', action='store_true', help='ours draws the bundle\'s textures (no ONI_NO_CONTENT)')
     r.add_argument('--language', action='append', choices=list(LANGUAGES), help='the text stage\'s languages')
+    r.add_argument('--text-screens', default='menu,colony', help="the text stage's runs: menu, colony or both")
     r.add_argument('--ws', default=os.path.join(ROOT, 'out', 'ws'), help='unpacked Workshop mods (the Japanese Language Pack)')
     r.add_argument('--scratch-mac', action='store_true', help='allow a run outside CI (it deletes the game\'s folders in this home)')
     args = parser.parse_args()
