@@ -810,11 +810,12 @@ def profile(args):
         print(split.stdout, flush=True)
         with open(frame_stats, encoding='utf-8', errors='replace') as f:
             report['pass_traffic'] = results.pass_traffic(f.readlines())
-    extra = ['--profile-at', '120', '--sample-seconds', '30', '--trace-seconds', '45']
-    if args.trace_tool:
-        extra += ['--trace-tool', args.trace_tool]
-    sampled = soak_with(args, os.path.join(args.out, 'sampled'), max(args.minutes, 4), {'DOTNET_ROLL_FORWARD': 'Major'}, extra=extra)
-    report['sampled'] = sampled.get('profile')
+    if not args.no_sampled:
+        extra = ['--profile-at', '120', '--sample-seconds', '30', '--trace-seconds', '45']
+        if args.trace_tool:
+            extra += ['--trace-tool', args.trace_tool]
+        sampled = soak_with(args, os.path.join(args.out, 'sampled'), max(args.minutes, 4), {'DOTNET_ROLL_FORWARD': 'Major'}, extra=extra)
+        report['sampled'] = sampled.get('profile')
     if args.xctrace:
         if not run_text(['xcrun', '--find', 'xctrace']):
             report['xctrace'] = 'skipped: no Xcode (xctrace ships with the full Xcode, about 10 GB; an hour to download and install)'
@@ -829,8 +830,42 @@ def profile(args):
                                          '--output', trace], capture_output=True, text=True)  # fmt: skip
                 got.update(exit_code=result.returncode, output=(result.stdout + result.stderr)[-600:], trace=os.path.exists(trace))
 
-            soak_with(args, out, 4, {}, during)
+            # Encoders labeled with their pass's index and target, and every 600th frame's passes
+            # logged (MetalPassLog), so the trace's GPU time per encoder names its pass.
+            soak_with(args, out, 4, {'ONI_METAL_PASS_LOG': '1'}, during, extra=('--frame-stats',))
+            if args.xctrace_original:
+                report['xctrace_original'] = xctrace_original(args)
     write_report(args, report)
+
+
+def xctrace_original(args):
+    """Klei's player on the same colony (as memory's launch), a Metal System Trace of 15 s a minute
+    into play: the GPU's time per pass of Unity's own Metal renderer, to set against ours."""
+    mo, soak, hs = args.mo, args.soak, args.hs
+    got = {}
+    mo.reset()
+    root, placed = fresh_profile(args, window_prefs(args.size, True), save=args.save[0])
+    with open(os.path.join(root, 'kplayerprefs.yaml'), 'w') as f:
+        f.write(window_prefs(args.size, True, f'strings:\n  AutoResumeSaveFile: {hs.quote(placed)}\n') + 'floats:\n  Volume_Master: 0\n')
+    launch = Launch(args, 'original', 'xctrace', args.size, True)
+    trace = os.path.join(args.out, 'original', 'metal-system.trace')
+    try:
+        driver = hs.Driver(launch, time.monotonic() + args.timeout)
+        soak.wait_colony(driver, time.monotonic() + args.timeout)
+        soak.start_playing(driver)
+        time.sleep(60)
+        if soak.state(driver, 'SpeedControlScreen.Instance.IsPaused'):
+            soak.play(driver)
+        result = subprocess.run(['xcrun', 'xctrace', 'record', '--template', 'Metal System Trace', '--attach', str(launch.game_pid()), '--time-limit', '15s',
+                                 '--output', trace], capture_output=True, text=True)  # fmt: skip
+        got.update(exit_code=result.returncode, output=(result.stdout + result.stderr)[-600:], trace=os.path.exists(trace))
+        driver.close()
+    except (hs.StageFailure, OSError, ValueError, KeyError) as e:
+        got['failed'] = f'{type(e).__name__}: {e}'
+    finally:
+        launch.stop()
+        mo.reset()
+    return got
 
 
 # ---------------------------------------------------------------- main
@@ -865,6 +900,8 @@ def main():
     parser.add_argument('--variants', default='default,off')
     parser.add_argument('--trace-tool')
     parser.add_argument('--xctrace', action='store_true')
+    parser.add_argument('--xctrace-original', action='store_true', help='profile: also a Metal System Trace of Klei\'s player on the colony')
+    parser.add_argument('--no-sampled', action='store_true', help='profile: no sample and dotnet-trace launch')
     parser.add_argument('--timeout', type=int, default=1800, help='seconds a launch may take to its menu or colony, or its windows')
     parser.add_argument('--allow-steam-data', action='store_true')
     args = parser.parse_args()
@@ -884,7 +921,7 @@ def main():
     args.variants = [v for v in args.variants.split(',') if v]
     if args.part in ('perf', 'memory', 'dumps', 'qos', 'profile') and not args.save:
         sys.exit(f'mac-runs: {args.part} needs --save')
-    if args.part not in ('dumps', 'qos', 'profile'):
+    if args.part not in ('dumps', 'qos', 'profile') or args.xctrace_original:
         steam_guard(args)
     args.mo, args.soak, args.hs = mac_modules()
     Launch.args_memory = staticmethod(args.soak.memory_mb)

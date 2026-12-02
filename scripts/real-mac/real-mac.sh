@@ -28,7 +28,9 @@
 #                      ours against Klei's Mac player, back to back, 1920x1080 at speed 3
 #   real-art           M12 items 2 and 6: menu, early and late colony at full textures, and
 #                      zh/ja/ko/ru text, ours against the original (mac-original.py)
-#   profile [--xctrace]  frame stats, frame-split, pass traffic, sample and dotnet-trace
+#   profile [--xctrace] [--xctrace-original] [--no-sampled]
+#                      frame stats, frame-split, pass traffic, sample and dotnet-trace; Metal
+#                      System Traces of ours (passes labeled) and of Klei's player
 #   qos                thread QoS A/B (when the build has ONI_THREAD_QOS) with powermetrics
 #   occlusion          macos-input.py's occlusion checks, then App Nap in both players
 #   retina [--display 2x|1x] [--players ours,original] [--modes windowed:960x540,...]
@@ -282,7 +284,13 @@ exit \$s"
 
 part_profile() {
     local extra=()
-    [ "${1:-}" = --xctrace ] && extra+=(--xctrace)
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --xctrace|--xctrace-original|--no-sampled) extra+=("$1") ;;
+            *) echo "real-mac: profile: unknown option $1" >&2; exit 2 ;;
+        esac
+        shift
+    done
     job profile "\$PY" -I -u scripts/real-mac/mac-runs.py profile "${COMMON[@]}" --save "$FIXTURES/2minnow.sav" --minutes 6 \
         --trace-tool ../tools/dotnet-trace --out "../results/$session/profile" "${extra[@]}"
 }

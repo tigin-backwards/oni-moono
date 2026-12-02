@@ -137,7 +137,11 @@ def table(columns, labels):
                 share = f' ({100 * v / frame:.0f}%)' if frame > 0 and v >= 0 and section != 'device' or name == 'busy' else ''
                 cells.append(f'{v:.2f}{share}')
         if any(cells):
-            lines.append(f'| {section}: {name} | ' + ' | '.join(cells) + ' |')
+            # The GPU's time comes in the main thread's line but is no phase of it: the
+            # command buffers' GPUEndTime - GPUStartTime a frame (Metal), the GPU busy that
+            # long, its share of the frame's time.
+            row = 'gpu: command buffers' if (section, name) == ('main', 'gpu') else f'{section}: {name}'
+            lines.append(f'| {row} | ' + ' | '.join(cells) + ' |')
     return '\n'.join(lines)
 
 
