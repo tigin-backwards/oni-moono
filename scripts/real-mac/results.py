@@ -173,7 +173,7 @@ def powermetrics_summary(samples, pids=(), names=()):
 
 TRAFFIC = re.compile(
     r'attachments loaded (\d+) KB, stored (\d+) KB, depth stores never read (\d+) KB, '
-    r'passes with depth unused ([\d.]+) \((\d+) KB\), passes ended by clears ([\d.]+), multisampled passes ([\d.]+)'
+    r'passes with depth unused (\d+(?:[.,]\d+)?) \((\d+) KB\), passes ended by clears (\d+(?:[.,]\d+)?), multisampled passes (\d+(?:[.,]\d+)?)'
 )
 TRAFFIC_FIELDS = ('loaded_kb', 'stored_kb', 'depth_never_read_kb', 'depth_unused_passes', 'depth_unused_kb', 'ended_by_clears', 'multisampled_passes')
 
@@ -184,7 +184,9 @@ def pass_traffic(lines, skip=10):
     for line in lines:
         m = TRAFFIC.search(line)
         if m:
-            rows.append([float(x) for x in m.groups()])
+            # Builds before 2026-12-02 wrote the device thread's decimals in the system's
+            # locale ("2,8" on a French Mac).
+            rows.append([float(x.replace(',', '.')) for x in m.groups()])
     kept = rows[skip:] if len(rows) > skip else rows
     if not kept:
         return {'lines': 0}

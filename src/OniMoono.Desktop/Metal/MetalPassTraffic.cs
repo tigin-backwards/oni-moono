@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace OniMoono.Desktop.Metal
 {
@@ -78,9 +79,9 @@ namespace OniMoono.Desktop.Metal
 
         public string Take(int frames)
         {
-            var text = $"attachments loaded {Loaded / frames / 1000} KB, stored {Stored / frames / 1000} KB, depth stores never read {DepthNeverRead / frames / 1000} KB, "
+            var text = string.Create(CultureInfo.InvariantCulture, $"attachments loaded {Loaded / frames / 1000} KB, stored {Stored / frames / 1000} KB, depth stores never read {DepthNeverRead / frames / 1000} KB, "
                        + $"passes with depth unused {DepthUnusedPasses / (double)frames:F1} ({DepthUnusedBytes / frames / 1000} KB), passes ended by clears {EndedByClears / (double)frames:F1}, "
-                       + $"multisampled passes {Multisampled / (double)frames:F1}";
+                       + $"multisampled passes {Multisampled / (double)frames:F1}");
             Loaded = Stored = DepthNeverRead = DepthUnusedPasses = DepthUnusedBytes = EndedByClears = Multisampled = Passes = 0;
             return text;
         }

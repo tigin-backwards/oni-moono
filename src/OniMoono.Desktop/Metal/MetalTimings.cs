@@ -81,7 +81,7 @@ namespace OniMoono.Desktop.Metal
                        + $"texture uploads {Ms(TextureUploads, frames)}, mesh uploads {Ms(MeshUploads, frames)}, targets {Ms(Targets, frames)}, present {Ms(Present - waits, frames)}, "
                        + $"read-backs {Ms(Readbacks, frames)}, program compiles {Ms(compiled, frames)}; present's parts: commit {Ms(CommitCalls, frames)}, autorelease pool {Ms(PoolPop, frames)}, "
                        + $"next command buffer {Ms(NextBuffer, frames)}, picture {Ms(Show - DrawableWait, frames)}; waits: drawable {Ms(DrawableWait, frames)}, frames in flight {Ms(InFlightWait, frames)}, covered {Ms(Covered, frames)} ({CoveredFrames} frames); "
-                       + $"buffers made {Buffers / (double)frames:F1} ({BufferBytes / frames / 1000} KB)";
+                       + string.Create(CultureInfo.InvariantCulture, $"buffers made {Buffers / (double)frames:F1} ({BufferBytes / frames / 1000} KB)");
             Draws = Pipelines = TextureUploads = MeshUploads = Immediate = Targets = Present = DrawableWait = InFlightWait = Readbacks = 0;
             CommitCalls = PoolPop = NextBuffer = Show = 0;
             CoveredFrames = Covered = 0;

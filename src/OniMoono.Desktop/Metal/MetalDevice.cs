@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
@@ -506,11 +507,11 @@ namespace OniMoono.Desktop.Metal
 
         public override string TakeFrameCounters(int n) => worker.Call(() =>
         {
-            string text = MetalTimings.Take(n) + $"; metal: draws {draws / n}, render passes {passes / n}, blit passes {blits / n}, passes broken by uploads {uploadBreaks / n}, "
+            string text = MetalTimings.Take(n) + string.Create(CultureInfo.InvariantCulture, $"; metal: draws {draws / n}, render passes {passes / n}, blit passes {blits / n}, passes broken by uploads {uploadBreaks / n}, "
                           + $"constant blocks set {boundBytes.Set / n}, unchanged {boundBytes.Unchanged / n}, pipelines {pipelinesMade}, programs {livePrograms.Count}, "
-                          + $"textures {liveTextures.Count}, meshes {liveMeshes.Count}, texture uploads of changed rows {partialUploads / (double)n:F1}, unchanged {unchangedUploads / (double)n:F1}, "
-                          + traffic.Take(n) + $", multisampled textures {MultisampledTextures()}; since start: libraries compiled {MetalPrograms.Compiled} "
-                          + $"({MetalPrograms.CompileTicks * 1000 / System.Diagnostics.Stopwatch.Frequency} ms), pipelines made {pipelinesMade} ({MetalTimings.PipelineTicksTotal * 1000 / System.Diagnostics.Stopwatch.Frequency} ms)";
+                          + $"textures {liveTextures.Count}, meshes {liveMeshes.Count}, texture uploads of changed rows {partialUploads / (double)n:F1}, unchanged {unchangedUploads / (double)n:F1}, ")
+                          + traffic.Take(n) + string.Create(CultureInfo.InvariantCulture, $", multisampled textures {MultisampledTextures()}; since start: libraries compiled {MetalPrograms.Compiled} "
+                          + $"({MetalPrograms.CompileTicks * 1000 / System.Diagnostics.Stopwatch.Frequency} ms), pipelines made {pipelinesMade} ({MetalTimings.PipelineTicksTotal * 1000 / System.Diagnostics.Stopwatch.Frequency} ms)");
             draws = passes = blits = uploadBreaks = 0;
             boundBytes.Set = boundBytes.Unchanged = 0;
             partialUploads = unchangedUploads = 0;
