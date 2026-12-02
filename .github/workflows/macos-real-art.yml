@@ -39,7 +39,7 @@ on:
       parts:
         description: Jobs to run (textures, text or both)
         type: choice
-        options: [both, textures, text]
+        options: [both, textures, text, probe]
         default: both
 
 permissions: {}
@@ -418,7 +418,43 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      - if: ${{ !cancelled() }}
+      # probe: the original's menu in English, then in Chinese, on the data the inputs make: which
+      # of the two loses the runner.
+      - if: ${{ !cancelled() && matrix.part == 'probe' }}
+        name: English, the original's menu
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language en --text-screens menu
+      - if: ${{ !cancelled() && matrix.part == 'probe' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-probe
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part == 'probe' }}
+        name: Chinese, the original's menu (probe)
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          python3 -I -u scripts/mac-original.py run $RUN_ARGS --stage text-original --language zh --text-screens menu
+      - if: ${{ !cancelled() && matrix.part == 'probe' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: art-probe
+          path: |
+            ${{ runner.temp }}/art/report.json
+            ${{ runner.temp }}/art/heartbeat.txt
+            ${{ runner.temp }}/art/original/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() && matrix.part != 'probe' }}
         name: Our Metal captures against the original's
         run: |
           mkdir -p "$RUNNER_TEMP/compare/original" "$RUNNER_TEMP/compare/ours"

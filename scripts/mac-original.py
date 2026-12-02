@@ -96,6 +96,7 @@ QUALITY = None
 # subscription leaves it: the game loads any installed mod's strings.po it is told to).
 JAPANESE_PACK = '928606476'
 LANGUAGES = {
+    'en': ('strings: {}\n', None),
     'zh': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: zh_klei\n', 'zh'),
     'ko': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ko_klei\n', 'ko'),
     'ru': ('strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ru_klei\n', 'ru'),
@@ -955,7 +956,7 @@ def stage_text(args, report, kinds=('original', 'ours')):
 
             if args.save and 'colony' in args.text_screens:
                 reset()
-                root = colony_profile(report, args.save, strings.removeprefix('strings:\n'), args.driver)
+                root = colony_profile(report, args.save, '' if lang == 'en' else strings.removeprefix('strings:\n'), args.driver)
                 setup(root)
                 shots['colony'] = run_player(args, kind, f'text-{lang}-colony', colony, extra_env=env, rendered=True)
                 shots['colony']['missing_glyphs'] = missing_glyphs(os.path.join(out, f'text-{lang}-colony.log'))
@@ -1336,7 +1337,7 @@ def problems(report):
             for name, got in runs.items():
                 if 'failed' in got:
                     found.append(f'text {lang}: {kind} {name}: {got["failed"][:200]}')
-                elif got.get('locale') != locale:
+                elif locale is not None and got.get('locale') != locale:
                     found.append(f'text {lang}: {kind} {name}: locale {got.get("locale")}, not {locale}')
         a, b = players.get('original', {}), players.get('ours', {})
         for name in set(a) & set(b):
