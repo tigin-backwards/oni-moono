@@ -7,19 +7,20 @@ using static OniMoono.Desktop.Metal.ObjC;
 namespace OniMoono.Desktop.Metal
 {
     /// A covered window on Metal (macos-metal.md §16.4). While a window is fully covered or
-    /// minimized, drawables presented earlier wait for a vsync that does not come, and the layer's
-    /// `nextDrawable` blocks for its full second before it gives up (CAMetalLayer, nextDrawable and
-    /// allowsNextDrawableTimeout): a colony left running behind another window would run at about a
-    /// fifth of its speed. As wgpu's Metal surface does (wgpu-hal/src/metal/surface.rs, issue
+    /// minimized, drawables presented earlier can wait for a vsync that does not come, and the
+    /// layer's `nextDrawable` block up to its full second before it gives up (CAMetalLayer,
+    /// nextDrawable and allowsNextDrawableTimeout; seen by wgpu, Dolphin's MoltenVK backend and
+    /// Apple's D3DMetal, not on the runner's virtual display): a colony left running behind
+    /// another window would run at about a fifth of its speed. As wgpu's Metal surface does (wgpu-hal/src/metal/surface.rs, issue
     /// gfx-rs/wgpu#8309), the device asks for no drawable while the window's `occlusionState`
     /// lacks NSWindowOcclusionStateVisible, once the window has been visible: the frame is still
     /// drawn and committed, and nothing is shown. With vsync a skipped frame is paced at 60 Hz in
     /// place of the display, as GLFW paces an occluded NSGL window's swap (src/nsgl_context.m,
-    /// swapBuffersNSGL); without, not at all. GLFW sleeps to the clock's next 60 Hz tick, which on
-    /// the runner gave 34 fps against 59 visible (likely a frame's work and the sleep crossing two
-    /// ticks), so ours sleeps to
-    /// a period after the last skipped frame's present (Pace). FramePacing gets an unpaced
-    /// present, as DXGI's occluded presents give it (DxgiSwapChain.Present).
+    /// swapBuffersNSGL); without, not at all. GLFW sleeps to the clock's next 60 Hz tick; ours
+    /// sleeps to a period after the last skipped frame's present (Pace). On the runner covered
+    /// frames ran at 34 to 38 fps against 60 visible either way (macos-metal.md §16.14); game
+    /// time follows the wall clock, so the colony's speed does not change. FramePacing gets an
+    /// unpaced present, as DXGI's occluded presents give it (DxgiSwapChain.Present).
     ///
     /// The counters are for the runner's check (scripts/macos-input.py, the occlusion stage),
     /// read through E2eDriver.
