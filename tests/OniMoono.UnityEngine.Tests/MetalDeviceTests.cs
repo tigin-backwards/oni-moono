@@ -344,6 +344,36 @@ namespace OniMoono.Tests
             Assert.False(MetalOcclusion.Skip(MetalOcclusion.Visible | 1, ref seen));
         }
 
+        /// The display kept awake as Klei's player keeps it: pmset lists the assertion, of its type
+        /// and name, while it is held, and not after it is let go.
+        [Fact]
+        public void TheDisplayAssertionIsListedAsTheOriginals()
+        {
+            if (!OperatingSystem.IsMacOS()) Assert.Skip("macOS only (IOKit's power assertions)");
+            Assert.True(MetalDevice.IOKit.Load());
+            uint id = MetalDevice.IOKit.Create(ObjC.NSString(MetalOcclusion.DisplayAssertionType), ObjC.NSString(MetalOcclusion.DisplayAssertionName));
+            Assert.NotEqual(0u, id);
+            string ours = $"pid {Environment.ProcessId}(";
+            bool Listed() => Array.Exists(Pmset().Split('\n'), l => l.Contains(ours) && l.Contains(MetalOcclusion.DisplayAssertionType) && l.Contains($"named: \"{MetalOcclusion.DisplayAssertionName}\""));
+            try
+            {
+                Assert.True(Listed(), Pmset());
+            }
+            finally
+            {
+                MetalDevice.IOKit.Release(id);
+            }
+            Assert.False(Listed());
+        }
+
+        static string Pmset()
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("pmset", "-g assertions") { RedirectStandardOutput = true })!;
+            string text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            return text;
+        }
+
         [Fact]
         public void SkippedFramesArePacedAPeriodApart()
         {

@@ -41,6 +41,11 @@ namespace OniMoono.Desktop.Metal
         public static volatile bool Covered;
         /// Whether the App Nap activity is held.
         public static volatile bool ActivityHeld;
+        /// Whether the display is kept awake (the power assertion below is held).
+        public static volatile bool DisplayAwake;
+        /// The power assertion Klei's player holds while it runs, as `pmset -g assertions` shows
+        /// it: kIOPMAssertPreventUserIdleDisplaySleep, named "disable screen saver".
+        public const string DisplayAssertionType = "PreventUserIdleDisplaySleep", DisplayAssertionName = "disable screen saver";
         /// ONI_METAL_NO_OCCLUSION=1: drawables asked for whatever the window's state (a diagnostic:
         /// what a covered window costs without the skipping, scripts/macos-input.py's occlusion stage).
         public static readonly bool Off = Environment.GetEnvironmentVariable("ONI_METAL_NO_OCCLUSION") == "1";
@@ -112,19 +117,79 @@ namespace OniMoono.Desktop.Metal
             var info = Send(Class("NSProcessInfo"), W.processInfo);
             activity = Retain(((delegate* unmanaged<nint, nint, ulong, nint, nint>)MsgSend)(info, W.beginActivityWithOptions, ActivityUserInitiatedAllowingIdleSystemSleep, NSString("Oxygen Not Included is running")));
             MetalOcclusion.ActivityHeld = activity != 0;
+            KeepDisplayAwake();
             // What CFBundle reads of the executable's embedded Info.plist (src/OniMoono.NativeHost).
             var bundleId = ObjC.String(Send(Send(Class("NSBundle"), W.mainBundle), W.bundleIdentifier)) ?? "none";
-            EngineLog.Engine($"metal: layer opaque, color space {(srgb != 0 ? "sRGB" : "none (kCGColorSpaceSRGB not found)")}, contents scale {layerScale}, App Nap activity {(activity != 0 ? "held" : "refused")}, main bundle identifier {bundleId}");
+            EngineLog.Engine($"metal: layer opaque, color space {(srgb != 0 ? "sRGB" : "none (kCGColorSpaceSRGB not found)")}, contents scale {layerScale}, App Nap activity {(activity != 0 ? "held" : "refused")}, display sleep {(displayAssertion != 0 ? "prevented" : "not prevented (IOPMAssertionCreateWithName failed)")}, main bundle identifier {bundleId}");
         }
 
         /// The activity ended and the window let go (main thread, at shutdown).
         void EndActivity()
         {
             ObjC.Release(ref nsWindow);
+            if (displayAssertion != 0)
+            {
+                IOKit.Release(displayAssertion);
+                displayAssertion = 0;
+                MetalOcclusion.DisplayAwake = false;
+            }
             if (activity == 0) return;
             Call(Send(Class("NSProcessInfo"), W.processInfo), W.endActivity, activity);
             ObjC.Release(ref activity);
             MetalOcclusion.ActivityHeld = false;
+        }
+
+        /// The IOPMAssertionID keeping the display awake, or 0.
+        uint displayAssertion;
+
+        /// The display kept awake while the game runs, as Klei's player keeps it: `pmset -g
+        /// assertions` lists its PreventUserIdleDisplaySleep named "disable screen saver" from its
+        /// start to its end, in the menu, paused, in the background, minimized and covered
+        /// (macos-metal.md §23). The same type and name here. The system may still sleep when
+        /// idle; the process's end releases the assertion too.
+        void KeepDisplayAwake()
+        {
+            if (!IOKit.Load()) return;
+            displayAssertion = IOKit.Create(NSString(MetalOcclusion.DisplayAssertionType), NSString(MetalOcclusion.DisplayAssertionName));
+            MetalOcclusion.DisplayAwake = displayAssertion != 0;
+        }
+
+        /// IOKit's power assertion calls (macOS).
+        internal static class IOKit
+        {
+            const string Path = "/System/Library/Frameworks/IOKit.framework/IOKit";
+            /// kIOPMAssertionLevelOn.
+            const uint LevelOn = 255;
+            static nint lib;
+            static bool tried;
+
+            public static bool Load()
+            {
+                if (!tried)
+                {
+                    tried = true;
+                    NativeLibrary.TryLoad(Path, out lib);
+                }
+                return lib != 0;
+            }
+
+            static nint Symbol(string name) => NativeLibrary.TryGetExport(lib, name, out var p) ? p : 0;
+
+            /// IOPMAssertionCreateWithName(type, on, name): the assertion's id, or 0.
+            public static uint Create(nint type, nint name)
+            {
+                var f = Symbol("IOPMAssertionCreateWithName");
+                if (f == 0 || type == 0 || name == 0) return 0;
+                uint id = 0;
+                int result = ((delegate* unmanaged<nint, uint, nint, uint*, int>)f)(type, LevelOn, name, &id);
+                return result == 0 ? id : 0;
+            }
+
+            public static void Release(uint id)
+            {
+                var f = Symbol("IOPMAssertionRelease");
+                if (f != 0) ((delegate* unmanaged<uint, int>)f)(id);
+            }
         }
 
         /// A +1 sRGB CGColorSpace, or 0.
