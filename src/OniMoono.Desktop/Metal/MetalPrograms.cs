@@ -113,6 +113,14 @@ namespace OniMoono.Desktop.Metal
         /// Libraries by source (device-wide: 1,079 programs carry 522 distinct sources), made by
         /// any thread (MTLDevice is thread-safe); 0 for a source that did not compile.
         static readonly Dictionary<string, nint> libraries = new(StringComparer.Ordinal);
+
+        /// The device's refusals (MetalRefusals): a library Metal gives none of without an error
+        /// is noted there and not kept, so the program is built again at its next use.
+        internal static MetalRefusals Refusals;
+
+        /// A program not built because Metal gave no library and no error (MetalRefusals): not
+        /// kept, asked for again.
+        internal sealed class RefusedException(string message) : InvalidOperationException(message);
         static readonly Dictionary<string, string> libraryErrors = new(StringComparer.Ordinal);
 
         /// Compile times (the check's summary).
@@ -190,6 +198,10 @@ namespace OniMoono.Desktop.Metal
             try
             {
                 p = Build(device, shader, key);
+            }
+            catch (RefusedException)
+            {
+                return new DeviceProgram();
             }
             catch (Exception e) when (e is System.IO.InvalidDataException or NotSupportedException or ArgumentException or InvalidOperationException)
             {
@@ -363,8 +375,19 @@ namespace OniMoono.Desktop.Metal
                 {
                     library = Send(device, S.newLibraryWithSource, NSString(source), options, (nint)(&err));
                 }
-                if (library == 0) error = Error(err);
+                if (library != 0 && Refusals?.Inject(MetalRefusals.Library) == true)
+                {
+                    ObjC.Release(ref library);
+                    err = 0;
+                }
+                if (library == 0 && err != 0) error = Error(err);
                 ObjC.Release(ref options);
+            }
+            if (library == 0 && error == null)
+            {
+                // Nil without an error: not a compile error, so not kept (MetalRefusals).
+                Refusals?.Note(MetalRefusals.Library, () => $"newLibraryWithSource without an error, shader '{name}'");
+                return 0;
             }
             System.Threading.Interlocked.Add(ref CompileTicks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
             System.Threading.Interlocked.Increment(ref Compiled);
@@ -390,7 +413,12 @@ namespace OniMoono.Desktop.Metal
         static unsafe nint Function(nint device, MetalProgram entry, string shaderName)
         {
             var library = Library(device, entry.Source, shaderName);
-            if (library == 0) throw new InvalidOperationException("its MSL did not compile");
+            if (library == 0)
+            {
+                lock (libraries)
+                    if (!libraries.ContainsKey(entry.Source)) throw new RefusedException("Metal gave no library");
+                throw new InvalidOperationException("its MSL did not compile");
+            }
             using var pool = Pool();
             var name = NSString(entry.EntryPoint);
             bool remap = false, baseInstance = false;

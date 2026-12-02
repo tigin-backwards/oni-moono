@@ -182,6 +182,85 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public unsafe void StagingWithoutABufferGivesNoneAndRetiresEachChunkOnce()
+        {
+            // The runner's paravirtual device refused buffers when short of memory (macos-metal.md
+            // §18): a full chunk was retired, the next refused, and the same chunk retired again
+            // at the next Take, so it came back twice and was released twice (a crash in
+            // objc_release).
+            var memory = new Dictionary<nint, IntPtr>();
+            var released = new List<nint>();
+            nint next = 100;
+            bool refuse = false;
+            var staging = new MetalStaging(length =>
+            {
+                if (refuse) return 0;
+                memory[++next] = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)length);
+                return next;
+            })
+            { ContentsOf = b => memory[b] };
+            try
+            {
+                var first = staging.Take(MetalStaging.ChunkBytes / 4, 1);
+                for (int i = 0; i < 3; i++) staging.Take(MetalStaging.ChunkBytes / 4, 1);
+                refuse = true;
+                // The chunk is full and no other comes: nothing, twice, and no buffer of its own.
+                Assert.Equal((nint)0, staging.Take(MetalStaging.ChunkBytes / 4, 2).Buffer);
+                Assert.Equal((nint)0, staging.Take(MetalStaging.ChunkBytes / 4, 2).Buffer);
+                Assert.Equal((nint)0, staging.Take(MetalStaging.ChunkBytes, 2).Buffer);
+                refuse = false;
+                // Command buffer 2 finished: the first chunk comes back once, used by one Take
+                // and then a new chunk by the next.
+                staging.Completed(2);
+                var again = staging.Take(MetalStaging.ChunkBytes / 4, 3);
+                Assert.Equal(first.Buffer, again.Buffer);
+                for (int i = 0; i < 3; i++) staging.Take(MetalStaging.ChunkBytes / 4, 3);
+                Assert.NotEqual(first.Buffer, staging.Take(MetalStaging.ChunkBytes / 4, 3).Buffer);
+                Assert.Equal(2, staging.ChunksMade);
+            }
+            finally
+            {
+                staging.Release();
+                foreach (var m in memory.Values) System.Runtime.InteropServices.Marshal.FreeHGlobal(m);
+            }
+        }
+
+        [Fact]
+        public void RefusalsAreLoggedOncePerKindAndInjectedEveryNth()
+        {
+            var lines = new List<string>();
+            var refusals = new MetalRefusals("texture-every:3, depth-every:1, drawable-every:2, unknown-every:2, buffer-every:x", lines.Add);
+            // Nothing refused before the device has started.
+            Assert.False(refusals.Inject(MetalRefusals.DepthStencil));
+            refusals.Started = true;
+            // Every third texture, every depth-stencil state; nothing else injected.
+            var injected = new bool[6];
+            for (int i = 0; i < injected.Length; i++) injected[i] = refusals.Inject(MetalRefusals.Texture);
+            Assert.Equal(new[] { false, false, true, false, false, true }, injected);
+            Assert.True(refusals.Inject(MetalRefusals.DepthStencil));
+            Assert.False(refusals.Inject(MetalRefusals.Buffer));
+            Assert.False(refusals.Inject(MetalRefusals.Pipeline));
+            // A handle passes; nil is a refusal, logged the first time of its kind only, its
+            // detail made only then.
+            int details = 0;
+            Assert.Equal((nint)5, refusals.Check(5, MetalRefusals.Texture, () => $"d{++details}"));
+            Assert.Equal((nint)0, refusals.Check(0, MetalRefusals.Texture, () => $"d{++details}"));
+            Assert.Equal((nint)0, refusals.Check(0, MetalRefusals.Texture, () => $"d{++details}"));
+            refusals.Note(MetalRefusals.DepthStencil, () => "state");
+            refusals.Note(MetalRefusals.Drawable, () => "drawable");
+            Assert.Equal(1, details);
+            Assert.Equal(3, lines.Count);
+            Assert.StartsWith("metal: the device gave no texture (d1); the texture keeps the storage it had", lines[0]);
+            Assert.Contains("depth-stencil state (state); the draw is left out", lines[1]);
+            Assert.Equal((4L, 2L, 3L), (refusals.Total, refusals.Of(MetalRefusals.Texture), refusals.Failures));
+            // No faults asked for: nothing injected.
+            var none = new MetalRefusals(null, null) { Started = true };
+            Assert.False(none.Inject(MetalRefusals.Texture));
+            none.Note(MetalRefusals.Buffer, null);
+            Assert.Equal(1L, none.Total);
+        }
+
+        [Fact]
         public void ConstantBlocksAreSetOnlyWhenTheyChange()
         {
             var bound = new MetalBoundBytes();

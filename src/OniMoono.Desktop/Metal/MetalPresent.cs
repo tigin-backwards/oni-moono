@@ -43,13 +43,15 @@ namespace OniMoono.Desktop.Metal
         bool displaySync = true;
         long presents;
 
-        /// Makes `s` `w` x `h` when it is not: cleared, nothing drawn since.
-        void EnsureScreen(ScreenTexture s, int w, int h)
+        /// Makes `s` `w` x `h` when it is not: cleared, nothing drawn since. False when Metal gives
+        /// no texture (MetalRefusals): `s` stays as it was, and the next present asks again.
+        bool EnsureScreen(ScreenTexture s, int w, int h)
         {
             w = Math.Max(1, w);
             h = Math.Max(1, h);
-            if (s.Texture != 0 && s.Width == w && s.Height == h) return;
+            if (s.Texture != 0 && s.Width == w && s.Height == h) return true;
             var t = NewTexture(Mtl.Texture2D, ScreenFormat, w, h, 1, 1, 1, 1, Mtl.UsageShaderRead | Mtl.UsageRenderTarget);
+            if (t == 0) return s.Texture != 0;
             s.Release();
             s.Texture = t;
             (s.Width, s.Height) = (w, h);
@@ -57,6 +59,7 @@ namespace OniMoono.Desktop.Metal
             s.DrawnFrame = -1;
             ClearNew(new MetalTexture { Texture = t, Width = w, Height = h, Format = ScreenFormat });
             if (s == shownScreen) shownScreen = null;
+            return true;
         }
 
         void ReleaseScreens()
@@ -105,7 +108,7 @@ namespace OniMoono.Desktop.Metal
             ObjC.Release(ref fs);
             ObjC.Release(ref library);
             if (presentPipeline == 0) throw new InvalidOperationException($"the presenter's pipeline: {Error(err)}");
-            presentSampler = Sampler(new GlTextures.SamplerSettings(UnityEngine.FilterMode.Bilinear, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, 0, 1), false, false);
+            presentSampler = Required(Sampler(new GlTextures.SamplerSettings(UnityEngine.FilterMode.Bilinear, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, 0, 1), false, false), "presenter's sampler");
             if (platform == null) return;
             // On the main thread (AppKit's views are its own): the layer on GLFW's Cocoa view.
             var view = platform.CocoaView;
@@ -219,9 +222,10 @@ namespace OniMoono.Desktop.Metal
         void Show(ScreenTexture picture)
         {
             long waited = MetalTimings.Start();
-            var drawable = NextDrawable();
+            var drawable = Created(NextDrawable(), MetalRefusals.Drawable, false, () => "nextDrawable");
             MetalTimings.Add(ref MetalTimings.DrawableWait, waited);
-            if (drawable == 0) return;
+            var buffer = CommandBuffer();
+            if (drawable == 0 || buffer == 0) return;
             var target = Send(drawable, S.texture);
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
             var a = Index(Send(rpd, S.colorAttachments), 0);
@@ -229,7 +233,8 @@ namespace OniMoono.Desktop.Metal
             Call(a, S.setLoadAction, Mtl.LoadClear);
             Mtl.SetClearColor(a, new MTLClearColor(0, 0, 0, 1));
             Call(a, S.setStoreAction, Mtl.StoreStore);
-            var encoder = Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd);
+            var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => "renderCommandEncoderWithDescriptor, the drawable");
+            if (encoder == 0) return;
             if (picture?.Texture is { } texture && texture != 0)
             {
                 Call(encoder, S.setRenderPipelineState, presentPipeline);
@@ -238,7 +243,7 @@ namespace OniMoono.Desktop.Metal
                 Mtl.Draw(encoder, Mtl.PrimitiveTriangle, 0, 3);
             }
             Call(encoder, S.endEncoding);
-            Call(commandBuffer, S.presentDrawable, drawable);
+            Call(buffer, S.presentDrawable, drawable);
         }
     }
 }

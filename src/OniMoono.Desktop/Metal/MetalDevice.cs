@@ -106,6 +106,8 @@ namespace OniMoono.Desktop.Metal
         volatile string lost;
         long failedCommands;
         readonly HashSet<string> failuresLogged = new();
+        /// What Metal refused to make (nil from a creation call), logged once per kind.
+        readonly MetalRefusals refusals = MetalRefusals.FromEnvironment(EngineLog.Engine);
 
         public string Name { get; }
         public ulong WorkingSet { get; }
@@ -122,6 +124,7 @@ namespace OniMoono.Desktop.Metal
             this.platform = platform;
             Device = Mtl.MTLCreateSystemDefaultDevice();
             if (Device == 0) throw new InvalidOperationException("MTLCreateSystemDefaultDevice returned no device");
+            MetalPrograms.Refusals = refusals;
             using (Pool())
             {
                 Name = ObjC.String(Send(Device, S.name)) ?? "Metal device";
@@ -140,12 +143,11 @@ namespace OniMoono.Desktop.Metal
             try
             {
                 NewCommandBuffer();
+                Required(commandBuffer, "command buffer");
                 CreateShared();
                 CreatePresenter();
-                if (platform != null)
-                    EnsureScreen(CurrentScreen, platform.FramebufferWidth, platform.FramebufferHeight);
-                else
-                    EnsureScreen(CurrentScreen, 64, 64);
+                if (!(platform != null ? EnsureScreen(CurrentScreen, platform.FramebufferWidth, platform.FramebufferHeight) : EnsureScreen(CurrentScreen, 64, 64)))
+                    throw new InvalidOperationException("Metal gave no screen texture at start-up");
                 SetTargetNow(lastTarget);
             }
             catch
@@ -168,16 +170,17 @@ namespace OniMoono.Desktop.Metal
             };
             if (platform != null) platform.Closing += Shutdown;
             GlBackgroundUploads.Start(worker, this);
+            refusals.Started = true;
         }
 
         /// Short-lived bytes for the GPU (texture uploads, GL.Begin): MetalStaging.
         readonly MetalStaging staging;
 
-        /// A new shared buffer (+1), counted in the frame stats.
+        /// A new shared buffer (+1), counted in the frame stats; 0 when Metal gives none.
         nint NewSharedBuffer(long length)
         {
             MetalTimings.Buffer(length);
-            return Send(Device, S.newBufferWithLength, (nint)length, Mtl.ResourceSharedUntracked);
+            return Created(Send(Device, S.newBufferWithLength, (nint)length, Mtl.ResourceSharedUntracked), MetalRefusals.Buffer, true, () => $"newBufferWithLength, {length} bytes");
         }
 
         /// The device thread's autorelease pool: one per frame (popped and pushed again at each
@@ -216,7 +219,31 @@ namespace OniMoono.Desktop.Metal
         /// Unity's Metal programs cannot take CaptureTiles' changes (as Direct3D 11's).
         public override bool CaptureTileShaders => false;
 
-        public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands) + (lost != null ? 1 : 0);
+        public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands) + refusals.Failures + (lost != null ? 1 : 0);
+
+        /// What a creation call gave: `made`, or 0 when Metal gave nil or the fault injection
+        /// refuses it (what was made then released when `owned`, +1), the refusal noted
+        /// (MetalRefusals).
+        nint Created(nint made, string kind, bool owned, Func<string> detail)
+        {
+            if (made != 0 && refusals.Inject(kind))
+            {
+                if (owned) ObjC.Release(ref made);
+                made = 0;
+            }
+            return refusals.Check(made, kind, () => $"{detail()}; {MemoryText()}");
+        }
+
+        /// The device's memory in use against its recommended working set, for the refusals' log.
+        string MemoryText()
+        {
+            string allocated = Responds(Device, "currentAllocatedSize") ? $"{SendU64(Device, Sel("currentAllocatedSize")) / 1_000_000} MB" : "an unknown size";
+            return $"the device has {allocated} allocated, its recommended working set is {WorkingSet / 1_000_000} MB";
+        }
+
+        /// What start-up needs: `made`, or the device fails to start (another renderer, or the
+        /// crash window, takes over).
+        static nint Required(nint made, string what) => made != 0 ? made : throw new InvalidOperationException($"Metal gave no {what} at start-up");
 
         /// A recorded command threw (device thread): logged once per kind of failure.
         void CommandFailed(Exception e)

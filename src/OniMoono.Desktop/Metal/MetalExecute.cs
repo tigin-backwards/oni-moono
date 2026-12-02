@@ -139,11 +139,20 @@ namespace OniMoono.Desktop.Metal
 
         // ----- Command buffers and encoders -----
 
+        /// The next command buffer, or none when the queue gives none (MetalRefusals): encoding
+        /// asks again (CommandBuffer) until one comes, and work recorded meanwhile is left out.
         void NewCommandBuffer()
         {
-            commandBuffer = Retain(Send(queue, S.commandBuffer));
+            commandBuffer = Retain(Created(Send(queue, S.commandBuffer), MetalRefusals.CommandBuffer, false, () => "commandBuffer"));
             encodingSerial++;
-            if (commandBuffer == 0) throw new InvalidOperationException("the command queue gave no command buffer");
+        }
+
+        /// The command buffer being encoded, asked for again when the queue gave none; 0 while it
+        /// gives none.
+        nint CommandBuffer()
+        {
+            if (commandBuffer == 0) NewCommandBuffer();
+            return commandBuffer;
         }
 
         /// Ends the open encoder, if any.
@@ -173,7 +182,9 @@ namespace OniMoono.Desktop.Metal
         {
             if (blitEncoder != 0) return blitEncoder;
             if (renderEncoder != 0) EndRenderPass();
-            blitEncoder = Send(commandBuffer, S.blitCommandEncoder);
+            var buffer = CommandBuffer();
+            if (buffer == 0) return 0;
+            blitEncoder = Send(buffer, S.blitCommandEncoder);
             blits++;
             return blitEncoder;
         }
@@ -198,8 +209,9 @@ namespace OniMoono.Desktop.Metal
             if (uploadsEncoder != 0) return uploadsEncoder;
             if (uploadsBuffer == 0)
             {
-                uploadsBuffer = Retain(Send(queue, S.commandBuffer));
-                if (uploadsBuffer == 0) throw new InvalidOperationException("the command queue gave no command buffer");
+                uploadsBuffer = Retain(Created(Send(queue, S.commandBuffer), MetalRefusals.CommandBuffer, false, () => "commandBuffer, for uploads"));
+                // None: the upload goes at this point of the frame.
+                if (uploadsBuffer == 0) return BlitEncoder();
             }
             uploadsEncoder = Send(uploadsBuffer, S.blitCommandEncoder);
             blits++;
@@ -228,7 +240,15 @@ namespace OniMoono.Desktop.Metal
         /// buffers of at most MaxInFlight serials stay unfinished: the oldest are waited for.
         void Commit(bool wait, bool next = true)
         {
-            if (commandBuffer == 0) return;
+            if (commandBuffer == 0)
+            {
+                // The queue gave none (MetalRefusals): nothing to commit; the uploads' buffer, if
+                // any, goes, the wait is for those in flight, and the next is asked for.
+                CommitUploads(wait);
+                if (wait) WaitInFlight(encodingSerial);
+                if (next) NewCommandBuffer();
+                return;
+            }
             EndEncoder();
             CommitUploads(wait);
             long started = presenting ? MetalTimings.Start() : 0;
@@ -257,17 +277,22 @@ namespace OniMoono.Desktop.Metal
                     if (frame) Completed(serial);
                 }
             }
-            if (wait)
-            {
-                while (inFlight.Count > 0)
-                {
-                    var (c, _, _) = inFlight.Dequeue();
-                    CheckCompleted(c);
-                    ObjC.Release(ref c);
-                }
-                Completed(committed);
-            }
+            if (wait) WaitInFlight(committed);
             if (next) NewCommandBuffer();
+        }
+
+        /// Every command buffer in flight taken back (the queue runs in order: the last one
+        /// waited for has finished them), up to `committed` done.
+        void WaitInFlight(long committed)
+        {
+            while (inFlight.Count > 0)
+            {
+                var (c, _, _) = inFlight.Dequeue();
+                if (inFlight.Count == 0) Call(c, S.waitUntilCompleted);
+                CheckCompleted(c);
+                ObjC.Release(ref c);
+            }
+            Completed(committed);
         }
 
         /// A command buffer that has finished: its GPU time (frame stats), and when it ended in an
@@ -296,6 +321,13 @@ namespace OniMoono.Desktop.Metal
                 Call(blitEncoder, S.endEncoding);
                 blitEncoder = 0;
             }
+            // A render texture whose storage Metal refused (MetalRefusals) has no pass: its draws
+            // and clears are left out.
+            bool attached = depthTexture != 0;
+            for (int i = 0; i < colorCount; i++) attached |= colorTextures[i] != 0;
+            if (!attached && colorCount > 0) return 0;
+            var buffer = CommandBuffer();
+            if (buffer == 0) return 0;
             long started = MetalTimings.Start();
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
             var attachments = Send(rpd, S.colorAttachments);
@@ -324,15 +356,15 @@ namespace OniMoono.Desktop.Metal
                 colorBytes += pixels * MetalFormats.TexelBytes(colorFormats[i]);
                 if (resolveTextures[i] != 0) resolveBytes += (long)renderWidth * renderHeight * MetalFormats.TexelBytes(colorFormats[i]);
             }
-            traffic.Started(colorBytes, clearColor, resolveBytes, depthTexture, depthTexture == 0 ? 0 : pixels * MetalFormats.DepthBytes(depthFormat), clearDepth, samples > 1);
-            if (colorCount == 0 && depthTexture == 0)
+            if (!attached)
             {
                 Call(rpd, S.setRenderTargetWidth, renderWidth);
                 Call(rpd, S.setRenderTargetHeight, renderHeight);
             }
+            renderEncoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => $"renderCommandEncoderWithDescriptor, {lastTarget.Label}");
+            if (renderEncoder == 0) return 0;
+            traffic.Started(colorBytes, clearColor, resolveBytes, depthTexture, depthTexture == 0 ? 0 : pixels * MetalFormats.DepthBytes(depthFormat), clearDepth, samples > 1);
             clearColor = clearDepth = false;
-            renderEncoder = Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd);
-            if (renderEncoder == 0) throw new InvalidOperationException($"renderCommandEncoderWithDescriptor gave no encoder ({lastTarget.Label})");
             passes++;
             enc.For(renderEncoder);
             ForgetEncoderState();
@@ -367,7 +399,10 @@ namespace OniMoono.Desktop.Metal
         {
             if (backDepth != 0 && backDepthWidth == w && backDepthHeight == h) return;
             ObjC.Release(ref backDepth);
+            // None (MetalRefusals): the back buffer is drawn without depth, and the next target
+            // change asks again.
             backDepth = NewTexture(Mtl.Texture2D, Mtl.Depth32FloatStencil8, w, h, 1, 1, 1, 1, Mtl.UsageRenderTarget);
+            if (backDepth == 0) return;
             backDepthWidth = w;
             backDepthHeight = h;
             traffic.Read(backDepth);
@@ -375,7 +410,7 @@ namespace OniMoono.Desktop.Metal
             EndEncoder();
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
             DepthAttachments(rpd, backDepth, true, clear: true, 0f);
-            Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
+            ClearPass(rpd, "the back buffer's depth clear");
         }
 
         void SetTarget(BoundTarget t)
@@ -408,10 +443,11 @@ namespace OniMoono.Desktop.Metal
                 colorTextures[0] = screen.Texture;
                 colorFormats[0] = ScreenFormat;
                 colorCount = 1;
-                BackDepth(screen.Width, screen.Height);
-                depthTexture = backDepth;
-                depthFormat = Mtl.Depth32FloatStencil8;
-                hasStencil = true;
+                // A screen texture Metal refused (MetalRefusals) takes no draws: no pass.
+                if (screen.Texture != 0) BackDepth(screen.Width, screen.Height);
+                depthTexture = screen.Texture != 0 ? backDepth : 0;
+                depthFormat = depthTexture != 0 ? Mtl.Depth32FloatStencil8 : 0;
+                hasStencil = depthTexture != 0;
                 (width, height) = (screen.Width, screen.Height);
             }
             else
@@ -572,10 +608,14 @@ namespace OniMoono.Desktop.Metal
             var mesh = r.Mesh?.Mtl;
             if (lost != null || r.Program.Mtl is not { } program || program.Refused != null || mesh == null || mesh.Buffer == 0 || r.SubMesh.Count <= 0 || ViewportEmpty || ScissorEmpty) return;
             var textures = Textures(r, program);
+            // A draw whose pipeline, depth-stencil state, render pass or constants Metal refuses
+            // is left out (MetalRefusals).
             var pipeline = Pipeline(program, Vulkan.VkPipelines.LayoutKey(r.Layout), r.Layout, r.State);
             if (pipeline == 0) return;
+            var depth = DepthState(r.State, depthTexture != 0, hasStencil);
+            if (depth == 0) return;
             var encoder = RenderEncoder();
-            Bind(encoder, r, program, pipeline, textures);
+            if (encoder == 0 || !Bind(encoder, r, program, pipeline, depth, textures)) return;
             for (int i = 0; i < program.Inputs.Length; i++)
             {
                 var input = program.Inputs[i];
@@ -610,17 +650,28 @@ namespace OniMoono.Desktop.Metal
             var textures = Textures(recorded, program);
             var pipeline = Pipeline(program, Vulkan.VkPipelines.ImmediateLayout, null, recorded.State);
             if (pipeline == 0) return;
+            var depth = DepthState(recorded.State, depthTexture != 0, hasStencil);
+            if (depth == 0) return;
             var encoder = RenderEncoder();
-            Bind(encoder, recorded, program, pipeline, textures);
+            if (encoder == 0) return;
+            // The vertices and indices staged before anything is bound: without either
+            // (MetalRefusals) the draw is left out.
             var bytes = MemoryMarshal.AsBytes(data.AsSpan());
             var (vertices, vertexOffset, vertexBytes, ownVertices) = staging.Take(bytes.Length, encodingSerial);
+            if (vertices == 0) return;
+            var ib = indices != null ? MemoryMarshal.AsBytes(indices.AsSpan()) : default;
+            var (indexBuffer, indexOffset, indexBytes, ownIndices) = indices != null ? staging.Take(ib.Length, encodingSerial) : default;
+            if ((indices != null && indexBuffer == 0) || !Bind(encoder, recorded, program, pipeline, depth, textures))
+            {
+                if (ownVertices) ObjC.Release(ref vertices);
+                if (ownIndices) ObjC.Release(ref indexBuffer);
+                return;
+            }
             bytes.CopyTo(new Span<byte>((byte*)vertexBytes, bytes.Length));
             VertexBuffer(encoder, vertices, vertexOffset, ImmediateSlot);
             VertexBuffer(encoder, constants, 0, ConstantSlot);
             if (indices != null)
             {
-                var ib = MemoryMarshal.AsBytes(indices.AsSpan());
-                var (indexBuffer, indexOffset, indexBytes, ownIndices) = staging.Take(ib.Length, encodingSerial);
                 ib.CopyTo(new Span<byte>((byte*)indexBytes, ib.Length));
                 enc.DrawIndexed(encoder, Mtl.PrimitiveTriangle, (nuint)indices.Length, indexBuffer, (nuint)indexOffset, 0);
                 if (ownIndices) ObjC.Release(ref indexBuffer);
@@ -720,7 +771,9 @@ namespace OniMoono.Desktop.Metal
         /// at its own offset, which the command buffer keeps until it has run) and is bound by
         /// offset: one shared buffer for the frame's blocks in place of setVertexBytes and
         /// setFragmentBytes, whose copies cost most of a draw's encoding (macos-metal.md §15).
-        void Bind(nint encoder, ProgramInputs r, MetalShaders program, nint pipeline, MetalTexture[] textures)
+        /// False when Metal gave no buffer for a constant block (MetalRefusals): the draw is left
+        /// out, and the encoder's blocks are set again at the next.
+        bool Bind(nint encoder, ProgramInputs r, MetalShaders program, nint pipeline, nint depth, MetalTexture[] textures)
         {
             if (program.Targets > colorCount && (!ReferenceEquals(program.FewerTargetsAt, lastTarget) || program.FewerTargetsCount != colorCount))
             {
@@ -738,7 +791,6 @@ namespace OniMoono.Desktop.Metal
             }
             var s = r.State;
             traffic.Draw(depthTexture != 0 && (s.ZTest != 0 && (s.ZTest != 8 || s.ZWrite != 0) || hasStencil && (s.FComp != 0 || s.BComp != 0)));
-            var depth = DepthState(s, depthTexture != 0, hasStencil);
             if (boundDepthState != depth)
             {
                 enc.SetDepthStencil(encoder, depth);
@@ -787,6 +839,11 @@ namespace OniMoono.Desktop.Metal
                         var from = bytes + starts[block];
                         if (!boundBytes.Changed(st, slot, new ReadOnlySpan<byte>(from, size))) continue;
                         var (buffer, offset, into, own) = staging.Take(size, encodingSerial);
+                        if (buffer == 0)
+                        {
+                            boundBytes.Forget();
+                            return false;
+                        }
                         Buffer.MemoryCopy(from, (void*)into, size, size);
                         StageBuffer(encoder, st, buffer, offset, slot);
                         if (own)
@@ -811,12 +868,14 @@ namespace OniMoono.Desktop.Metal
                         if (slot < 32) boundSamplers[st][slot] = sampler;
                     }
                 }
+            return true;
         }
 
         // ----- Pipelines and depth-stencil states -----
 
         /// The program's pipeline for the current target and the draw's blend state (made on
-        /// first use and kept; 0 when Metal refuses it, logged once).
+        /// first use and kept; 0 when Metal refuses it with a reason, logged once and kept, or
+        /// gives none without one, MetalRefusals: asked again at the next draw).
         nint Pipeline(MetalShaders program, long layoutKey, MeshLayout layout, in ResolvedState s)
         {
             ulong colors = 0;
@@ -824,7 +883,11 @@ namespace OniMoono.Desktop.Metal
             var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
             // Most draws repeat the pipeline of the draw before (as VkPipelines.Get).
             if (lastPipelineProgram == program && lastPipelineKey.Equals(key)) return lastPipelineMade;
-            if (!program.Pipelines.TryGetValue(key, out var known)) known = NewPipeline(program, key, layout);
+            if (!program.Pipelines.TryGetValue(key, out var known))
+            {
+                known = NewPipeline(program, key, layout);
+                if (known == 0 && !program.Pipelines.ContainsKey(key)) return 0;
+            }
             (lastPipelineProgram, lastPipelineKey, lastPipelineMade) = (program, key, known);
             return known;
         }
@@ -839,6 +902,11 @@ namespace OniMoono.Desktop.Metal
             var made = MakePipeline(program, key, layout, colorFormats, colorCount, out string error);
             MetalTimings.Add(ref MetalTimings.Pipelines, started);
             MetalTimings.PipelineTicksTotal += System.Diagnostics.Stopwatch.GetTimestamp() - began;
+            if (error == null)
+            {
+                made = Created(made, MetalRefusals.Pipeline, true, () => $"newRenderPipelineStateWithDescriptor, shader '{program.Name}' into {lastTarget.Label}");
+                if (made == 0) return 0;
+            }
             if (made == 0 && pipelineFailures.Add($"{program.Name}\n{error}"))
                 EngineLog.Engine($"metal: shader '{program.Name}' ({program.Coverage}): no pipeline for its draws into {lastTarget.Label}: {MetalPrograms.FirstLines(error)}");
             program.Pipelines[key] = made;
@@ -846,7 +914,8 @@ namespace OniMoono.Desktop.Metal
             return made;
         }
 
-        /// A render pipeline (+1; 0 with the reason when Metal refuses it).
+        /// A render pipeline (+1; 0 with the reason when Metal refuses it, 0 and no reason when
+        /// it gives none without one).
         internal nint MakePipeline(MetalShaders program, MetalPipelineKey key, MeshLayout layout, nint[] formats, int count, out string error)
         {
             error = null;
@@ -882,7 +951,7 @@ namespace OniMoono.Desktop.Metal
                 if (program.Layered) Call(pd, S.setInputPrimitiveTopology, Mtl.TopologyTriangle);
                 nint err = 0;
                 var state = Send(Device, S.newRenderPipelineStateWithDescriptor, pd, (nint)(&err));
-                if (state == 0) error = Error(err);
+                if (state == 0 && err != 0) error = Error(err);
                 return state;
             }
             finally
@@ -1005,6 +1074,8 @@ namespace OniMoono.Desktop.Metal
             var key = new DepthKey(s.ZTest, s.ZWrite, s.ReadMask, s.WriteMask, s.FComp, s.FPass, s.FFail, s.FZFail, s.BComp, s.BPass, s.BFail, s.BZFail, depth, stencil);
             if (lastDepthState != 0 && lastDepthKey.Equals(key)) return lastDepthState;
             if (!depthStates.TryGetValue(key, out var known)) known = NewDepthState(key, s, depth, stencil);
+            // None (MetalRefusals): the draw is left out, and the next asks again.
+            if (known == 0) return 0;
             (lastDepthKey, lastDepthState) = (key, known);
             return known;
         }
@@ -1028,9 +1099,8 @@ namespace OniMoono.Desktop.Metal
                     Call(d, S.setFrontFaceStencil, front);
                     Call(d, S.setBackFaceStencil, back);
                 }
-                var state = Send(Device, S.newDepthStencilStateWithDescriptor, d);
-                if (state == 0) throw new InvalidOperationException("newDepthStencilStateWithDescriptor gave no state");
-                depthStates[key] = state;
+                var state = Created(Send(Device, S.newDepthStencilStateWithDescriptor, d), MetalRefusals.DepthStencil, true, () => "newDepthStencilStateWithDescriptor");
+                if (state != 0) depthStates[key] = state;
                 return state;
             }
             finally
@@ -1104,12 +1174,21 @@ namespace OniMoono.Desktop.Metal
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(width, x + w), y1 = Math.Min(height, y + h);
             if (x1 <= x0 || y1 <= y0) return read;
             int rw = x1 - x0, rh = y1 - y0, texel = MetalFormats.TexelBytes(format);
-            var buffer = Send(Device, S.newBufferWithLength, (nint)((long)rw * rh * texel), Mtl.ResourceStorageModeShared);
+            var buffer = Created(Send(Device, S.newBufferWithLength, (nint)((long)rw * rh * texel), Mtl.ResourceStorageModeShared), MetalRefusals.Buffer, true,
+                () => $"newBufferWithLength, {(long)rw * rh * texel} bytes for a read-back");
             MetalTimings.Buffer((long)rw * rh * texel);
+            // None: the read gives zeros, as a read outside the texture does.
+            if (buffer == 0) return read;
+            var blit = BlitEncoder();
+            if (blit == 0)
+            {
+                ObjC.Release(ref buffer);
+                return read;
+            }
             try
             {
                 var top = turned ? height - y1 : y0;
-                Mtl.CopyTextureToBuffer(BlitEncoder(), source, 0, 0, new MTLOrigin((nuint)x0, (nuint)top, 0), new MTLSize((nuint)rw, (nuint)rh, 1), buffer, 0, (nuint)(rw * texel), (nuint)(rw * rh * texel));
+                Mtl.CopyTextureToBuffer(blit, source, 0, 0, new MTLOrigin((nuint)x0, (nuint)top, 0), new MTLSize((nuint)rw, (nuint)rh, 1), buffer, 0, (nuint)(rw * texel), (nuint)(rw * rh * texel));
                 Commit(wait: true);
                 var p = (byte*)Send(buffer, S.contents);
                 for (int row = 0; row < rh; row++)

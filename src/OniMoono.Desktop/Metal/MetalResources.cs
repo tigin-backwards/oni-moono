@@ -126,8 +126,8 @@ namespace OniMoono.Desktop.Metal
             f[4] = f[5] = f[6] = f[7] = 1f;
             f[11] = 1f;
             values[15] = 1;
-            constants = Send(Device, S.newBufferWithBytes, (nint)values, 64, Mtl.ResourceSharedUntracked);
-            defaultSampler = Sampler(new GlTextures.SamplerSettings(FilterMode.Bilinear, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false);
+            constants = Required(Send(Device, S.newBufferWithBytes, (nint)values, 64, Mtl.ResourceSharedUntracked), "constants buffer");
+            defaultSampler = Required(Sampler(new GlTextures.SamplerSettings(FilterMode.Bilinear, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false), "default sampler");
             foreach (var (name, r, g, bl, a) in DefaultTextures.Colors) MakeDefault(name, r, g, bl, a);
         }
 
@@ -140,9 +140,9 @@ namespace OniMoono.Desktop.Metal
             {
                 var t = new MetalTexture { Target = target, Width = 1, Height = 1, Format = Mtl.RGBA8Unorm, Sampler = defaultSampler };
                 t.Layers = target == TexTargetCubeMap ? 6 : 1;
-                t.Texture = NewTexture(Type(target), Mtl.RGBA8Unorm, 1, 1, 1, 1, 1, 1, Mtl.UsageShaderRead);
-                var staging = Send(Device, S.newBufferWithBytes, (nint)texels, 24, Mtl.ResourceStorageModeShared);
-                var blit = BlitEncoder();
+                t.Texture = Required(NewTexture(Type(target), Mtl.RGBA8Unorm, 1, 1, 1, 1, 1, 1, Mtl.UsageShaderRead), "default texture");
+                var staging = Required(Send(Device, S.newBufferWithBytes, (nint)texels, 24, Mtl.ResourceStorageModeShared), "staging buffer");
+                var blit = Required(BlitEncoder(), "blit encoder");
                 for (int face = 0; face < t.Layers; face++)
                     Mtl.CopyBufferToTexture(blit, staging, (nuint)(face * 4), 4, 4, new MTLSize(1, 1, 1), t.Texture, (nuint)face, 0, default);
                 ObjC.Release(ref staging);
@@ -169,10 +169,11 @@ namespace OniMoono.Desktop.Metal
             _ => Mtl.Texture2D,
         };
 
-        /// A new private texture (+1).
+        /// A new private texture (+1), or 0 when Metal gives none (MetalRefusals).
         nint NewTexture(nint type, nint format, int width, int height, int depth, int levels, int layers, int samples, nint usage)
         {
             var d = New("MTLTextureDescriptor");
+            if (d == 0) throw new InvalidOperationException("no MTLTextureDescriptor");
             try
             {
                 Call(d, S.setTextureType, type);
@@ -185,9 +186,8 @@ namespace OniMoono.Desktop.Metal
                 if (samples > 1) Call(d, S.setSampleCount, samples);
                 Call(d, S.setUsage, usage);
                 Call(d, S.setStorageMode, Mtl.StoragePrivate);
-                var t = Send(Device, S.newTextureWithDescriptor, d);
-                if (t == 0) throw new InvalidOperationException($"newTextureWithDescriptor gave no texture ({width}x{height}x{depth}, format {format}, {levels} levels, {layers} layers, {samples} samples)");
-                return t;
+                return Created(Send(Device, S.newTextureWithDescriptor, d), MetalRefusals.Texture, true,
+                    () => $"newTextureWithDescriptor, {width}x{height}x{depth}, format {format}, {levels} levels, {layers} layers, {samples} samples");
             }
             finally
             {
@@ -236,6 +236,7 @@ namespace OniMoono.Desktop.Metal
                 t.Samples = 1;
                 t.Levels = 1;
                 MakeDepth(t, Math.Max(shape.DepthBits, 16), 1, sampled: true);
+                if (t.DepthTexture == 0) return;
                 t.Texture = Retain(t.DepthTexture);
                 t.Format = t.DepthFormat;
                 ClearNew(t);
@@ -250,8 +251,14 @@ namespace OniMoono.Desktop.Metal
                 if (t.Samples != asked && fewerSamples.Add((t.Format, asked)))
                     EngineLog.Engine($"metal: {asked} samples are not supported on this device; render texture '{name}' gets {t.Samples}");
             }
+            // Storage Metal refuses (MetalRefusals) is left out: without its color texture the
+            // render texture has none (draws into it are left out, it samples as unbound, as a
+            // texture that failed to load), without its multisampled one it is drawn without
+            // multisampling, without depth it is drawn without depth.
             t.Texture = NewTexture(Mtl.Texture2D, t.Format, t.Width, t.Height, 1, t.Levels, 1, 1, Mtl.UsageShaderRead | Mtl.UsageRenderTarget);
+            if (t.Texture == 0) return;
             if (t.Samples > 1) t.Multisampled = NewTexture(Mtl.Texture2DMultisample, t.Format, t.Width, t.Height, 1, 1, 1, t.Samples, Mtl.UsageRenderTarget);
+            if (t.Multisampled == 0) t.Samples = 1;
             if (shape.DepthBits > 0) MakeDepth(t, shape.DepthBits, t.Samples, sampled: false);
             ClearNew(t);
         }
@@ -259,10 +266,10 @@ namespace OniMoono.Desktop.Metal
         void MakeDepth(MetalTexture t, int bits, int samples, bool sampled)
         {
             var (format, stencil) = MetalFormats.Depth(bits);
-            t.DepthFormat = format;
-            t.HasStencil = stencil;
             t.DepthTexture = NewTexture(samples > 1 ? Mtl.Texture2DMultisample : Mtl.Texture2D, format, t.Width, t.Height, 1, 1, 1, samples,
                 Mtl.UsageRenderTarget | (sampled ? Mtl.UsageShaderRead : 0));
+            t.DepthFormat = t.DepthTexture != 0 ? format : 0;
+            t.HasStencil = t.DepthTexture != 0 && stencil;
         }
 
         /// A new render texture's surfaces cleared, every level of its color, in a pass each.
@@ -289,9 +296,20 @@ namespace OniMoono.Desktop.Metal
                 }
                 if (t.DepthTexture != 0 && level == 0) DepthAttachments(rpd, t.DepthTexture, t.HasStencil, clear: true, 0f);
                 if (t.DepthTexture != 0 && level == 0) traffic.Read(t.DepthTexture);
-                Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
-                passes++;
+                ClearPass(rpd, "a new render texture's clear");
             }
+        }
+
+        /// A pass that only loads and stores (its load actions clear), when the queue gives a
+        /// command buffer and Metal an encoder (MetalRefusals).
+        void ClearPass(nint rpd, string what)
+        {
+            var buffer = CommandBuffer();
+            if (buffer == 0) return;
+            var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => $"renderCommandEncoderWithDescriptor, {what}");
+            if (encoder == 0) return;
+            Call(encoder, S.endEncoding);
+            passes++;
         }
 
         /// The pass's depth (and stencil) attachments: loaded or cleared (to `depth`, stencil 0),
@@ -317,7 +335,7 @@ namespace OniMoono.Desktop.Metal
         {
             if (!t.Dirty || !t.RenderTarget || t.DepthOnly) return;
             t.Dirty = false;
-            if (t.Levels > 1 && autoGenerateMips) Call(BlitEncoder(), S.generateMipmapsForTexture, t.Texture);
+            if (t.Levels > 1 && autoGenerateMips && BlitEncoder() is var blit and not 0) Call(blit, S.generateMipmapsForTexture, t.Texture);
         }
 
         public void UploadTexture(DeviceTexture g, TexelUpload u)
@@ -364,6 +382,12 @@ namespace OniMoono.Desktop.Metal
                     total = (total + (long)image * d + 15) & ~15L;
                 }
             var (staging, stagingOffset, stagingBytes, own) = this.staging.Take(Math.Max(16, total), encodingSerial);
+            if (staging == 0)
+            {
+                // No staging (MetalRefusals): the texture stays as it was.
+                pendingTexels = null;
+                return;
+            }
             try
             {
                 var into = (byte*)stagingBytes;
@@ -382,7 +406,14 @@ namespace OniMoono.Desktop.Metal
                 }
                 if (!same)
                 {
+                    // Made before the old storage goes: when Metal gives none (MetalRefusals), the
+                    // texture keeps what it had, or, new, samples as unbound.
                     var made = NewTexture(Type(target), f.Format, u.Width, u.Height, depth, levels, layers, 1, Mtl.UsageShaderRead);
+                    if (made == 0)
+                    {
+                        pendingTexels = null;
+                        return;
+                    }
                     Unbind(t);
                     t.Release();
                     t.Texture = made;
@@ -399,9 +430,12 @@ namespace OniMoono.Desktop.Metal
                     t.StorageFormat = u.Format;
                     t.Sampler = DefaultSamplerFor(f.Format);
                 }
-                t.UploadedTexels = pendingTexels;
-                pendingTexels = null;
                 var blit = UploadEncoder(t);
+                // No command buffer (MetalRefusals): the texels are not copied in, and none are
+                // kept to compare the next upload with.
+                t.UploadedTexels = blit != 0 ? pendingTexels : null;
+                pendingTexels = null;
+                if (blit == 0) return;
                 foreach (var p in places)
                     Mtl.CopyBufferToTexture(blit, staging, (nuint)(stagingOffset + p.Offset), (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
                         new MTLSize((nuint)p.W, (nuint)p.H, (nuint)p.D), t.Texture, (nuint)p.Slice, (nuint)p.Level, default);
@@ -438,9 +472,15 @@ namespace OniMoono.Desktop.Metal
             while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
             var (staging, offset, bytes, own) = this.staging.Take(changed.Length, encodingSerial);
+            // No staging (MetalRefusals): the texture keeps its texels, and the copy it is
+            // compared with stays theirs.
+            if (staging == 0) return true;
             changed.CopyTo(new Span<byte>((byte*)bytes, changed.Length));
-            Mtl.CopyBufferToTexture(UploadEncoder(t), staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
+            var blit = UploadEncoder(t);
+            if (blit != 0)
+                Mtl.CopyBufferToTexture(blit, staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
             if (own) ObjC.Release(ref staging);
+            if (blit == 0) return true;
             changed.CopyTo(before.AsSpan(first * rowBytes));
             partialUploads++;
             return true;
@@ -463,11 +503,14 @@ namespace OniMoono.Desktop.Metal
             => MetalFormats.Filter(FilterMode.Bilinear, format, Float32Filtering) == FilterMode.Bilinear ? defaultSampler
                 : Sampler(new GlTextures.SamplerSettings(FilterMode.Point, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false);
 
+        /// The sampler of the settings (made once and kept), or 0 when Metal gives none: a draw
+        /// then binds the default sampler (MetalRefusals), and the next use asks again.
         nint Sampler(GlTextures.SamplerSettings s, bool mips, bool volume)
         {
             var key = (s, mips, volume);
             if (samplers.TryGetValue(key, out var known)) return known;
             var d = New("MTLSamplerDescriptor");
+            if (d == 0) return refusals.Check(0, MetalRefusals.Sampler, () => "no MTLSamplerDescriptor");
             try
             {
                 bool point = s.FilterMode == FilterMode.Point;
@@ -479,9 +522,8 @@ namespace OniMoono.Desktop.Metal
                 Call(d, S.setSAddressMode, Address(s.WrapU));
                 Call(d, S.setTAddressMode, Address(s.WrapV));
                 Call(d, S.setRAddressMode, volume ? Address(s.WrapW) : Mtl.AddressRepeat);
-                var state = Send(Device, S.newSamplerStateWithDescriptor, d);
-                if (state == 0) throw new InvalidOperationException("newSamplerStateWithDescriptor gave no sampler");
-                samplers[key] = state;
+                var state = Created(Send(Device, S.newSamplerStateWithDescriptor, d), MetalRefusals.Sampler, true, () => $"newSamplerStateWithDescriptor, {s.FilterMode}");
+                if (state != 0) samplers[key] = state;
                 return state;
             }
             finally
@@ -522,9 +564,10 @@ namespace OniMoono.Desktop.Metal
             if (buffer == 0)
             {
                 capacity = m.Buffer != 0 ? MetalMesh.Capacity(size) : size;
-                buffer = Send(Device, S.newBufferWithLength, (nint)capacity, Mtl.ResourceSharedUntracked);
-                if (buffer == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({capacity} bytes)");
-                MetalTimings.Buffer(capacity);
+                // When Metal gives none (MetalRefusals) the mesh keeps its earlier buffer and
+                // contents, or, new, is not drawn.
+                buffer = NewSharedBuffer(capacity);
+                if (buffer == 0) return;
             }
             var into = new Span<byte>((byte*)Send(buffer, S.contents), (int)capacity);
             for (int c = 0; c < upload.Channels.Length; c++)

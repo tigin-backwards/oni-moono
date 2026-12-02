@@ -30,26 +30,33 @@ namespace OniMoono.Desktop.Metal
         /// Chunks made in all (for the tests and the counts).
         public int ChunksMade { get; private set; }
 
-        /// `newBuffer` makes a shared buffer of a length (+1).
+        /// `newBuffer` makes a shared buffer of a length (+1), or gives 0.
         public MetalStaging(Func<long, nint> newBuffer) => this.newBuffer = newBuffer;
 
         /// `size` bytes for the command buffer `serial` (the one being encoded): a buffer and an
         /// offset into it, with the bytes' address. Own: a buffer of its own (+1) that the caller
-        /// releases once encoded.
+        /// releases once encoded. Buffer 0 when Metal gave no buffer (MetalRefusals): the caller
+        /// leaves out what needed the bytes.
         public (nint Buffer, long Offset, IntPtr Pointer, bool Own) Take(long size, long serial)
         {
             size = Math.Max(1, size);
             if (size > ChunkBytes / 4)
             {
                 var own = newBuffer(size);
-                if (own == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({size} bytes)");
-                return (own, 0, (IntPtr)Contents(own), true);
+                return own == 0 ? default : (own, 0, (IntPtr)Contents(own), true);
             }
             long at = (used + Alignment - 1) & ~(Alignment - 1);
             if (chunk == 0 || at + size > ChunkBytes)
             {
+                // The full chunk is retired before the next is asked for: when none comes, the
+                // staging holds no chunk, rather than one retired that it would retire again
+                // (and release twice).
                 if (chunk != 0) retired.Enqueue((serial, chunk));
-                chunk = free.Count > 0 ? free.Pop() : NewChunk();
+                chunk = 0;
+                chunkBytes = null;
+                var next = free.Count > 0 ? free.Pop() : NewChunk();
+                if (next == 0) return default;
+                chunk = next;
                 chunkBytes = Contents(chunk);
                 at = 0;
             }
@@ -71,8 +78,7 @@ namespace OniMoono.Desktop.Metal
         nint NewChunk()
         {
             var b = newBuffer(ChunkBytes);
-            if (b == 0) throw new InvalidOperationException($"newBufferWithLength gave no buffer ({ChunkBytes} bytes)");
-            ChunksMade++;
+            if (b != 0) ChunksMade++;
             return b;
         }
 
