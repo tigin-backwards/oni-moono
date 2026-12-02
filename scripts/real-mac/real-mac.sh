@@ -269,11 +269,12 @@ part_real_art() {
         --quality 0 --content --save "$FIXTURES/early-base.sav" --ws out/ws)
     job real-art bash -c "set -u; s=0
 \$PY -I -u scripts/mac-original.py run $(q "${args[@]}") --out $out --late-save $FIXTURES/2minnow.sav --stage captures || s=1
-\$PY -I scripts/device-scenes-compare.py $out/original $out/ours --rgb --level 40 --fraction 0.06 | tee $out/captures-compare.txt || s=1
 [ -d out/ws/928606476 ] || bash scripts/real-mac/on-mac.sh jpack || echo 'no Japanese Language Pack: mac-original.py skips Japanese'
 for lang in zh ko ru ja; do
   \$PY -I -u scripts/mac-original.py run $(q "${args[@]}") --out $out --stage text --language \$lang --text-screens menu,colony || s=1
 done
+# Compare after the text stage, which captures the language screens again.
+\$PY -I scripts/device-scenes-compare.py $out/original $out/ours --rgb --level 40 --fraction 0.06 | tee $out/captures-compare.txt || s=1
 exit \$s"
 }
 
