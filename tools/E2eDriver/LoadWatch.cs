@@ -26,6 +26,29 @@ namespace E2eDriver
             harmony.Patch(AccessTools.Method(typeof(Game), "Update"), prefix: new HarmonyMethod(typeof(LoadWatch), nameof(UpdateBefore)));
             harmony.Patch(AccessTools.Method(typeof(Game), "Update"), postfix: new HarmonyMethod(typeof(LoadWatch), nameof(UpdateAfter)));
             harmony.Patch(AccessTools.Method(typeof(GameClock), "AddTime"), prefix: new HarmonyMethod(typeof(LoadWatch), nameof(ClockAdvances)));
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) =>
+            {
+                Record("scene-loaded " + scene.name);
+                framesToTick = 8;
+            };
+            var ticker = new GameObject("E2eDriverLoadWatch");
+            Object.DontDestroyOnLoad(ticker);
+            ticker.AddComponent<Ticker>();
+        }
+
+        static int framesToTick;
+
+        /// A line a frame for the frames after each scene load.
+        sealed class Ticker : MonoBehaviour
+        {
+            void Update()
+            {
+                if (framesToTick > 0)
+                {
+                    framesToTick--;
+                    Record("tick");
+                }
+            }
         }
 
         static void Record(string what)
