@@ -14,6 +14,10 @@
 # - colony: the early-base fixture: the game's keys (Space, Keypad - and +, F1, H, Ctrl+1, Shift+1),
 #   the wheel's zoom, a building selected, renamed by typing and deselected with a right click,
 #   started fullscreen at the display's size, then windowed and fullscreen again from the pause menu.
+# - parity (by hand): trackpad scrolling (pixel deltas with scroll and momentum phases, precise
+#   deltas, line wheels) and CJK input methods (Korean 2-Set, Pinyin, Japanese Romaji) typed into
+#   a building's rename field, in ours and in Klei's own player on the same events
+#   (docs/research/macos-metal.md §20).
 # - occlusion: the main menu's window covered by another window and uncovered: frames go on
 #   without the Metal device asking for drawables while covered, and draw again after
 #   (docs/research/macos-metal.md §16.4); what Launch Services reads of the player's embedded
@@ -31,6 +35,10 @@ on:
         description: Run the player jobs (else the events probe only)
         type: boolean
         default: true
+      parity:
+        description: Trackpad scrolling and input methods against the original
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -216,4 +224,130 @@ jobs:
             ${{ runner.temp }}/input/${{ matrix.stage }}-modes.txt
             ${{ runner.temp }}/input/keys-original.json
           if-no-files-found: ignore
+          retention-days: 7
+
+  parity:
+    name: Trackpad and input methods against the original
+    if: github.event_name == 'workflow_dispatch' && inputs.parity
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the players are skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        name: Build tools/MacInput
+        run: swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      # Ours on the stripped bundle; the original on its own bundle with the stripped bundle's
+      # data (drawn with every texture, either player loses the runner: research note §11).
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch both bundles and the early-base fixture
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac-original" --platform macos
+          data="Contents/Resources/Data"
+          rm -rf "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app/$data"
+          cp -R "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/$data" "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app/$data"
+          python3 -I scripts/fetch-game-content.py saves early-base
+      - if: steps.key.outputs.have == 'true'
+        name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+          dotnet build-server shutdown > /dev/null || true
+      - if: steps.key.outputs.have == 'true'
+        name: The Steam double in the original's bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+      - if: steps.key.outputs.have == 'true'
+        name: Trackpad scrolling, ours and the original
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/parity"
+          python3 -I -u scripts/macos-input.py scroll --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/parity" \
+            --original "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app" 2>&1 | tee "$RUNNER_TEMP/parity/scroll.txt"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-parity
+          path: |
+            ${{ runner.temp }}/parity/*.png
+            ${{ runner.temp }}/parity/*.json
+            ${{ runner.temp }}/parity/scroll.txt
+            ${{ runner.temp }}/parity/ime.txt
+            ${{ runner.temp }}/parity/ime-sources.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        name: Input methods, ours and the original
+        timeout-minutes: 35
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/parity"
+          python3 -I -u scripts/macos-input.py ime --helper "$RUNNER_TEMP/macinput" --player "$RUNNER_TEMP/host/OniMoono" --game "$RUNNER_TEMP/oni-mac" \
+            --steam "$STEAM_DOUBLE" --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/parity" \
+            --original "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app" 2>&1 | tee "$RUNNER_TEMP/parity/ime.txt"
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: input-parity
+          path: |
+            ${{ runner.temp }}/parity/*.png
+            ${{ runner.temp }}/parity/*.json
+            ${{ runner.temp }}/parity/scroll.txt
+            ${{ runner.temp }}/parity/ime.txt
+            ${{ runner.temp }}/parity/ime-sources.txt
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 7

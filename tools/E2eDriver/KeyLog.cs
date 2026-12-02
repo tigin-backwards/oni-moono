@@ -22,6 +22,8 @@ namespace E2eDriver
         static readonly List<string> mouse = new List<string>();
         static readonly List<string> mouseHeld = new List<string>();
         static readonly List<string> mouseEvents = new List<string>();
+        static readonly List<string> compositions = new List<string>();
+        static string lastComposition = "";
         static readonly KeyCode[] mouseCodes =
             { KeyCode.Mouse0, KeyCode.Mouse1, KeyCode.Mouse2, KeyCode.Mouse3, KeyCode.Mouse4, KeyCode.Mouse5, KeyCode.Mouse6 };
         static GameObject listener;
@@ -48,6 +50,10 @@ namespace E2eDriver
         /// The button of each IMGUI MouseDown event, space-separated.
         public static string MouseEvents => string.Join(" ", mouseEvents.ToArray());
 
+        /// Input.compositionString each time it changed (an IME's text being composed), read once
+        /// a frame, " | " between values; "(none)" when it went empty.
+        public static string Compositions => string.Join(" | ", compositions.ToArray());
+
         public static bool Recording => listener != null;
 
         public static JToken Start(JObject a)
@@ -61,6 +67,8 @@ namespace E2eDriver
             mouse.Clear();
             mouseHeld.Clear();
             mouseEvents.Clear();
+            compositions.Clear();
+            lastComposition = Input.compositionString ?? "";
             if (on && listener == null)
             {
                 if (codes == null)
@@ -105,6 +113,12 @@ namespace E2eDriver
             var scroll = Input.mouseScrollDelta;
             float axis = Input.GetAxis("Mouse ScrollWheel");
             if (scroll != Vector2.zero || axis != 0f) wheel.Add(Number(scroll.x) + "," + Number(scroll.y) + "/" + Number(axis));
+            string composition = Input.compositionString ?? "";
+            if (composition != lastComposition)
+            {
+                compositions.Add(composition.Length == 0 ? "(none)" : composition);
+                lastComposition = composition;
+            }
         }
 
         static string Number(float v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);

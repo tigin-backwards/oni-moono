@@ -9,6 +9,7 @@ state.get, keys.log, screen.capture).
   macos-input.py --helper BIN menu|colony --player EXE --game DIR --steam LIB --driver DIR [--save SAVE] --out DIR
   macos-input.py --helper BIN original --original APP --driver DIR --out DIR
   macos-input.py --helper BIN occlusion --player EXE --game DIR --steam LIB --driver DIR --out DIR
+  macos-input.py --helper BIN scroll|ime --player EXE --game DIR --steam LIB --driver DIR --save SAVE [--original APP] --out DIR
 
 - probe (no game): event posting allowed or not (AXIsProcessTrusted, CGPreflightPostEventAccess),
   the screens and the display's modes, and text typed into TextEdit with key events and saved
@@ -37,6 +38,17 @@ state.get, keys.log, screen.capture).
   player's process (its embedded Info.plist: bundle identifier, application category). A second
   run with the skipping off (ONI_METAL_NO_OCCLUSION=1) measures what a covered window cost
   before, never a failure.
+- scroll (docs/research/macos-metal.md §20): SAVE's colony, the same scroll events in ours and,
+  with --original, in the original: line wheels, trackpad swipes (pixel deltas with scroll phases)
+  and a fling (momentum phases), precise deltas without phases, one event a game frame; per
+  gesture, each frame's Input.mouseScrollDelta and scroll axis, IMGUI's ScrollWheel deltas and
+  the camera's zoom steps. Fails where ours differs from the original.
+- ime: SAVE's colony, a building's rename field typed into with Korean 2-Set, Pinyin and
+  Japanese Romaji (TISSelectInputSource): after each key the field's text, what it shows and
+  Input.compositionString, the keys the game saw, the IME's windows over the game's. Fails where
+  ours differs from the original.
+- probe also posts the scroll stage's events into a window of the helper's and prints what
+  AppKit's NSEvent makes of them.
 
 Each stage passes when every check holds and the log has no exception or error signature outside
 the build's budget (scripts/headless-smoke.py's). Captures and logs stay in --out; only verdicts
@@ -45,6 +57,7 @@ are printed. Not part of the product."""
 import argparse
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -365,6 +378,8 @@ def probe(args):
     for target in ('hid', 'session'):
         keys.call('target', target)
         ok &= textedit(keys, args.out, target)
+    keys.call('target', 'hid')
+    ok &= scroll_probe(keys, args.out)
     keys.close()
     print(f'{"PASS" if ok else "FAIL"} probe')
     return ok
@@ -415,6 +430,39 @@ def textedit(keys, out, target):
     return ok
 
 
+def scroll_probe(keys, out):
+    """GESTURES' events into a window of the helper's: what AppKit's NSEvent makes of them
+    (deltaY, scrollingDeltaY, hasPreciseScrollingDeltas, the phases), the ground truth for what
+    each player reads (docs/research/macos-metal.md §20)."""
+    keys.call('listen', 200, 200, 400, 300)
+    keys.move(400, 350, game=False)
+    time.sleep(0.3)
+    keys.call('drain', 0.2)
+    table = {}
+    for name, events in GESTURES:
+        for dy, dx, phase, momentum, units in events:
+            keys.call('gesture', dy, dx, phase, momentum, units)
+            time.sleep(0.016)
+        got = keys.call('drain', 0.4)['events']
+        table[name] = got
+        print(f'nsevent {name}: {len(got)} events of {len(events)} posted')
+        for e in got:
+            print(
+                f'    deltaY {e["deltaY"]:g} deltaX {e["deltaX"]:g} scrollingDeltaY {e["scrollingDeltaY"]:g} scrollingDeltaX {e["scrollingDeltaX"]:g} '
+                f'precise {e["precise"]} phase {e["phase"]} momentum {e["momentumPhase"]} inverted {e["inverted"]}; '
+                f'CGEvent lines {e.get("cg.line1", 0):g},{e.get("cg.line2", 0):g} fixed {e.get("cg.fixed1", 0):g},{e.get("cg.fixed2", 0):g} '
+                f'points {e.get("cg.point1", 0):g},{e.get("cg.point2", 0):g} continuous {e.get("cg.continuous", 0):g}'
+            )
+    keys.call('unlisten')
+    with open(os.path.join(out, 'nsevent-scroll.json'), 'w') as f:
+        json.dump(table, f, indent=1)
+    natural = subprocess.run(['defaults', 'read', '-g', 'com.apple.swipescrolldirection'], capture_output=True, text=True).stdout.strip()
+    print(f'nsevent: natural scrolling (com.apple.swipescrolldirection) {natural or "unset"}')
+    ok = all(table[name] for name, _ in GESTURES)
+    print(f'{"PASS" if ok else "FAIL"} nsevent scroll: every gesture reached the window')
+    return ok
+
+
 # ---------------------------------------------------------------- the player
 
 
@@ -423,7 +471,7 @@ class Run:
 
     def __init__(self, args, stage, home, extra=(), window_args=True, original=False):
         self.args, self.stage, self.original = args, stage, original
-        self.player = OriginalPlayer(args, stage, window_args) if original else Player(args, stage, home, extra, window_args)
+        self.player = OriginalPlayer(args, stage, window_args, extra) if original else Player(args, stage, home, extra, window_args)
         self.deadline = time.monotonic() + args.timeout
         self.keys = MacInput(args.helper, open(os.path.join(args.out, stage + '-events.txt'), 'w'))
         self.driver = None
@@ -549,13 +597,14 @@ class Run:
 
 class OriginalPlayer(rs.Player):
     """Klei's own Mac player (scripts/mac-original.py: the bundle prepared, the runner's home), at
-    ARGS.window, windowed, when WINDOW_ARGS."""
+    ARGS.window, windowed, when WINDOW_ARGS, and EXTRA after them."""
 
-    def __init__(self, args, stage, window_args):
+    def __init__(self, args, stage, window_args, extra=()):
         self.log = os.path.join(args.out, stage + '.log')
         command = [mo.bundle_executable(args.original), '-logFile', self.log]
         if window_args:
             command += ['-screen-width', str(args.window[0]), '-screen-height', str(args.window[1]), '-screen-fullscreen', '0']
+        command += list(extra)
         env = dict(os.environ, E2E_DRIVER_PORT=str(hs.DRIVER_PORT))
         self.start = time.monotonic()
         with open(os.path.join(args.out, stage + '.stdout.txt'), 'w') as out:
@@ -1332,9 +1381,351 @@ def colony(args):
     return run.finish(ok, quit_by_cmd_q=ok)
 
 
+# ---------------------------------------------------------------- trackpad and input methods, against the original
+#
+# The `scroll` and `ime` stages run the early-base colony fullscreen at the display's 1024x768 in
+# ours and, with --original, in Klei's own player (the bundle with the stripped data, as
+# macos-original.yml draws it), send both the same events, and compare what each reports
+# (docs/research/macos-metal.md §20).
+
+# kCGScrollWheelEventScrollPhase and kCGScrollWheelEventMomentumPhase values.
+BEGAN, CHANGED, ENDED = 1, 2, 4
+M_BEGIN, M_CONTINUE, M_END = 1, 2, 3
+
+# Each gesture: events (DY, DX, phase, momentum, units), one a frame. DY up positive, DX left
+# positive, as CGEvent's wheel 1 and 2. A trackpad's swipe has a began event, changed ones and
+# an ended one with no delta; a fling's momentum events follow it with their own phase.
+GESTURES = [
+    ('wheel: 1 line up', [(1, 0, 0, 0, 'line')]),
+    ('wheel: 3 lines down', [(-1, 0, 0, 0, 'line')] * 3),
+    ('wheel: 1 line left', [(0, 1, 0, 0, 'line')]),
+    ('wheel: 2 lines right', [(0, -1, 0, 0, 'line')] * 2),
+    (
+        'trackpad: swipe up',
+        [
+            (3, 0, BEGAN, 0, 'pixel'),
+            (6, 0, CHANGED, 0, 'pixel'),
+            (10, 0, CHANGED, 0, 'pixel'),
+            (12, 0, CHANGED, 0, 'pixel'),
+            (8, 0, CHANGED, 0, 'pixel'),
+            (4, 0, CHANGED, 0, 'pixel'),
+            (0, 0, ENDED, 0, 'pixel'),
+        ],
+    ),
+    (
+        'trackpad: swipe down and fling',
+        [(-3, 0, BEGAN, 0, 'pixel'), (-8, 0, CHANGED, 0, 'pixel'), (-14, 0, CHANGED, 0, 'pixel'), (-16, 0, CHANGED, 0, 'pixel'), (0, 0, ENDED, 0, 'pixel')]
+        + [(-18, 0, 0, M_BEGIN, 'pixel')]
+        + [(-d, 0, 0, M_CONTINUE, 'pixel') for d in (14, 10, 7, 5, 3, 2, 1)]
+        + [(0, 0, 0, M_END, 'pixel')],
+    ),
+    (
+        'trackpad: swipe left',
+        [(0, 4, BEGAN, 0, 'pixel'), (0, 9, CHANGED, 0, 'pixel'), (0, 12, CHANGED, 0, 'pixel'), (0, 6, CHANGED, 0, 'pixel'), (0, 0, ENDED, 0, 'pixel')],
+    ),
+    ('trackpad: slow swipe up, 1 pixel an event', [(1, 0, BEGAN, 0, 'pixel')] + [(1, 0, CHANGED, 0, 'pixel')] * 6 + [(0, 0, ENDED, 0, 'pixel')]),
+    ('precise: 4 events of 5 pixels down, no phase', [(-5, 0, 0, 0, 'pixel')] * 4),
+    ('precise: 4 events of 5 pixels right, no phase', [(0, -5, 0, 0, 'pixel')] * 4),
+]
+
+
+def colony_run(args, stage, original):
+    """A run of the early-base colony, fullscreen at 1024x768 (the details screen's rename button
+    is above the window's top at 960x540), loaded, focused, any load dialog confirmed."""
+    name = os.path.splitext(os.path.basename(args.save))[0]
+    window = 'ints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 1\n'
+    size = ['-screen-width', '1024', '-screen-height', '768', '-screen-fullscreen', '1']
+    if original:
+        mo.reset()
+        root = mo.NEW
+        home = None
+    else:
+        home = os.path.join(args.out, stage + '-home')
+        shutil.rmtree(home, ignore_errors=True)
+        root = hs.profile(home)
+    folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, name)
+    target = os.path.join(folder, name + '.sav')
+    prefs = f'strings:\n  AutoResumeSaveFile: {hs.quote(target)}\n' + window
+    if original:
+        mo.profile(root, prefs, driver=args.driver)
+    else:
+        hs.prepare(home, prefs, driver=args.driver)
+    os.makedirs(folder, exist_ok=True)
+    shutil.copy(args.save, target)
+    run = Run(args, stage, home, extra=size, window_args=False, original=original)
+    run.connect()
+    while True:
+        state = run.driver.request('ping')
+        if state.get('world') and state.get('paused') is not None:
+            break
+        if time.monotonic() > run.deadline:
+            raise Failure('the colony did not load in time')
+        time.sleep(1)
+    run.keys.frames(30)
+    print(f'  {stage}: {run.aim()}')
+    focus(run)
+    dialog = [e for e in run.driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('onscreen')]
+    if dialog:
+        run.click('**/ConfirmDialog/**/OKButton')
+        run.driver.wait('**/ConfirmDialog', 'inactive')
+    run.driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Pause', args=[True, False])
+    run.keys.frames(10)
+    return run
+
+
+def gesture(run, events):
+    """EVENTS posted one a game frame at the screen's middle (over the world)."""
+    width, height, _ = run.screen()
+    run.keys.move(width / 2, height / 2)
+    run.keys.frames(3)
+    for dy, dx, phase, momentum, units in events:
+        run.keys.call('gesture', dy, dx, phase, momentum, units)
+        run.keys.frames(1)
+    run.keys.frames(8)
+
+
+def scroll_body(run):
+    """Each of GESTURES from the same camera: what Input.mouseScrollDelta, the scroll axis and
+    IMGUI's ScrollWheel events report, and how many zoom steps the colony's camera takes."""
+    factor = run.state('CameraController.Instance.zoomFactor')
+    result = {'zoomFactor': factor, 'gestures': {}}
+    for name, events in GESTURES:
+        run.driver.request('camera.set', pos=[118.5, 209.5], ortho=20)
+        run.keys.frames(20)
+        before = run.state('CameraController.Instance.targetOrthographicSize')
+        key_log(run)
+        gesture(run, events)
+        got = key_read(run)
+        after = run.state('CameraController.Instance.targetOrthographicSize')
+        steps = round(math.log(after / before) / math.log(factor)) if before and after else None
+        frames = got['wheel'].split()
+        result['gestures'][name] = {
+            'mouseScrollDelta/axis': got['wheel'],
+            'frames': len(frames),
+            'sum': [round(sum(float(f.split('/')[0].split(',')[i]) for f in frames), 4) for i in (0, 1)],
+            'imgui': got['wheelEvents'],
+            'zoom steps out': steps,
+        }
+        print(f'  {run.stage}: {name}: {len(frames)} frames, mouseScrollDelta/axis {got["wheel"]!r}; IMGUI {got["wheelEvents"]!r}; zoom steps out {steps}')
+    return result
+
+
+# Input sources and what is typed in each: (input source, keys, keys that commit, what lands).
+IMES = [
+    ('com.apple.inputmethod.Korean.2SetKorean', 'Korean 2-Set', list('gksrmf'), ['space'], '한글 '),
+    ('com.apple.inputmethod.SCIM.ITABC', 'Pinyin - Simplified', list('nihao'), ['space'], '你好'),
+    ('com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese', 'Japanese Romaji', list('nihongo'), ['space', 'return'], '日本語'),
+]
+US = 'com.apple.keylayout.US'
+
+
+def ime_sources(keys):
+    """The CJK input sources enabled (TISEnableInputSource); what the runner has of them."""
+    found = {}
+    for source, label, *_ in IMES:
+        prefix = source.rsplit('.', 1)[0]
+        listed = keys.call('sources', prefix)['sources']
+        print(f'  input sources under {prefix}: {[(x["id"], x["enabled"], x["selectCapable"]) for x in listed]}')
+        enabled = keys.call('enable', source, check=False)
+        print(f'  enable {source}: {enabled.get("ok")} {[(x["id"], x["status"]) for x in enabled.get("results", [])]}')
+        found[source] = bool(enabled.get('ok'))
+    keys.call('enable', US, check=False)
+    return found
+
+
+def field_state(run, field):
+    expr = f'ui:{field}::GetComponent<TMPro.TMP_InputField>'
+    return {
+        'text': run.state(expr + '.text'),
+        'shown': run.state(expr + '.textComponent.text'),
+        'composition': run.state('UnityEngine.Input.compositionString'),
+    }
+
+
+def ime_body(run):
+    """The Ration Box's rename field, typed into with each input source of IMES: after each key,
+    the field's text, what its label shows and Input.compositionString; the key codes and
+    characters the game saw; the windows over the game's (the IME's candidate list)."""
+    run.driver.request('camera.set', pos=[118.5, 209.5], ortho=10)
+    run.keys.frames(10)
+    result = {}
+    # Outside a text field (Input.imeCompositionMode Auto), Korean selected: what the game's keys
+    # give (G and K are Hangul jamo there, Space would commit).
+    korean = IMES[0][0]
+    run.keys.call('select', korean, check=False)
+    time.sleep(0.5)
+    key_log(run)
+    for k in ('g', 'k'):
+        run.keys.key(k, 2)
+        run.keys.frames(4)
+    got = key_read(run)
+    result['outside a field'] = {
+        'mode': run.state('UnityEngine.Input.imeCompositionMode'),
+        'down': got['down'],
+        'events': got['events'],
+        'chars': got['chars'],
+        'compositions': run.state('type:E2eDriver.KeyLog::Compositions') or '',
+        'composition now': run.state('UnityEngine.Input.compositionString'),
+    }
+    print(f'  {run.stage}: Korean outside a field: {result["outside a field"]}')
+    run.keys.call('select', US, check=False)
+    time.sleep(0.3)
+    run.keys.frames(10)
+    cell = run.driver.request('world.to_screen', cell=[121, 207])
+    run.keys.click(cell['x'], cell['y'])
+    run.keys.frames(10)
+    chosen = selected(run)
+    if not (chosen and 'Ration Box' in str(chosen)):
+        raise Failure(f'the Ration Box was not selected: {chosen}')
+    run.click('**/DetailsScreen/TitleBar/Border/LabelGroup/RenameButton')
+    run.driver.wait('**/DetailsScreen/TitleBar/**/*Input*', 'stable')
+    found = [e for e in run.driver.find(path='**/DetailsScreen/TitleBar/**/*Input*') if e.get('onscreen')]
+    if not found:
+        raise Failure('no rename field on screen')
+    field = found[0]['path']
+    print(f'  {run.stage}: the rename field {field}, mode {run.state("UnityEngine.Input.imeCompositionMode")}')
+    result.update(field=field, ime={})
+    game = run.keys.window(run.pid)
+    for source, label, typed, commit, wanted in IMES:
+        run.keys.call('select', US, check=False)
+        run.keys.frames(5)
+        run.keys.key('cmd+a')
+        run.keys.key('backspace')
+        run.keys.frames(3)
+        picked = run.keys.call('select', source, check=False)
+        time.sleep(0.5)
+        run.keys.frames(5)
+        current = run.keys.call('source')['keyboard']['id']
+        steps, candidates = [], []
+        key_log(run)
+        for i, k in enumerate(typed + commit):
+            run.keys.key(k, 2)
+            run.keys.frames(4)
+            state = field_state(run, field)
+            steps.append([k, state['composition'], state['text'], state['shown']])
+            if i == len(typed) - 1:
+                # Mid-composition: what the display shows, and the windows over the game's.
+                subprocess.run(
+                    ['screencapture', '-x', os.path.join(run.args.out, f'{run.stage}-{label.split()[0].lower()}-composing-display.png')], capture_output=True
+                )
+                run.capture(f'{label.split()[0].lower()}-composing')
+                others = [
+                    w
+                    for w in run.keys.call('allwindows', 1)['windows']
+                    if w['pid'] not in (run.pid, run.keys.process.pid) and w['owner'] not in ('Window Server', 'Dock', 'Control Center', 'SystemUIServer')
+                ]
+                candidates = [{k2: w[k2] for k2 in ('owner', 'name', 'layer', 'x', 'y', 'w', 'h')} for w in others]
+        got = key_read(run)
+        log = {'down': got['down'], 'events': got['events'], 'chars': got['chars'], 'compositions': run.state('type:E2eDriver.KeyLog::Compositions') or ''}
+        final = field_state(run, field)
+        result['ime'][label] = {
+            'source': current,
+            'selected': picked.get('ok'),
+            'steps': steps,
+            'keys': log,
+            'text': final['text'],
+            'windows': candidates,
+            'game window': {k2: game[k2] for k2 in ('x', 'y', 'w', 'h')},
+        }
+        print(f'  {run.stage}: {label} (input source {current}, selected {picked.get("ok")}): field {final["text"]!r}, wanted {wanted!r}')
+        for k, comp, text, shown in steps:
+            print(f'    {k:>6}: compositionString {comp!r}, text {text!r}, shown {shown!r}')
+        print(f'    keys: GetKeyDown {log["down"]!r}; KeyDown events {log["events"]!r}; characters {log["chars"]!r}; compositions {log["compositions"]!r}')
+        print(f'    windows over the game: {candidates}')
+    run.keys.call('select', US, check=False)
+    run.keys.frames(5)
+    run.keys.key('return')
+    run.keys.frames(15)
+    result['saved'] = run.state('all:RationBox::[0].GetComponent<UserNameable>.savedName')
+    print(f'  {run.stage}: saved name {result["saved"]!r}')
+    return result
+
+
+def parity_one(args, stage, body, original):
+    kind = 'original' if original else 'ours'
+    run = None
+    try:
+        run = colony_run(args, f'{stage}-{kind}', original)
+        got = body(run)
+        run.check(f'{stage} measured', True)
+    except Failure as e:
+        got = {'failed': str(e)}
+        if run:
+            run.check('the run', False, str(e))
+        else:
+            print(f'  {stage}-{kind}: {e}')
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        got = {'failed': f'{type(e).__name__}: {e}'}
+        if run:
+            run.check('the run', False, got['failed'])
+    if run:
+        try:
+            run.keys.call('select', US, check=False)
+        except Failure:
+            pass
+        run.finish(True, quit_by_cmd_q=False)
+    if original:
+        mo.reset()
+    with open(os.path.join(args.out, f'{stage}-{kind}.json'), 'w') as f:
+        json.dump(got, f, indent=1, ensure_ascii=False)
+    return got
+
+
+def parity(args, stage):
+    """STAGE (scroll or ime) in ours and, with --original, in the original; differences listed
+    as DIFFERS lines. Passes when ours ran and equals the original where both measured."""
+    body = scroll_body if stage == 'scroll' else ime_body
+    if stage == 'ime':
+        keys = MacInput(args.helper, open(os.path.join(args.out, 'ime-sources.txt'), 'w'))
+        ime_sources(keys)
+        keys.close()
+    results = {}
+    if stage == 'ime':
+        # Ours with GLFW's own text input as well (MacContentView's hooks off): what it did before.
+        os.environ['ONI_MAC_GLFW_TEXT_INPUT'] = '1'
+        try:
+            results['ours-glfw'] = parity_one(args, stage + '-glfw', body, False)
+        finally:
+            del os.environ['ONI_MAC_GLFW_TEXT_INPUT']
+    results['ours'] = parity_one(args, stage, body, False)
+    if args.original:
+        results['original'] = parity_one(args, stage, body, True)
+    ours, theirs = results['ours'], results.get('original')
+    if 'failed' in ours:
+        print(f'FAIL {stage}: ours: {ours["failed"]}')
+        return False
+    if theirs is None or 'failed' in theirs:
+        print(f'PASS {stage}: ours measured; no original to compare with ({(theirs or {}).get("failed", "not run")})')
+        return True
+    differs = []
+    if stage == 'scroll':
+        for name in ours['gestures']:
+            a, b = ours['gestures'][name], theirs['gestures'].get(name, {})
+            for key in ('mouseScrollDelta/axis', 'imgui', 'zoom steps out'):
+                if a.get(key) != b.get(key):
+                    differs.append(f'{name}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
+    else:
+        for label in ours['ime']:
+            a, b = ours['ime'][label], theirs['ime'].get(label, {})
+            for key in ('steps', 'text'):
+                if a.get(key) != b.get(key):
+                    differs.append(f'{label}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
+            for key in ('down', 'events', 'chars', 'compositions'):
+                if a['keys'].get(key) != b.get('keys', {}).get(key):
+                    differs.append(f'{label}: keys {key}: ours {a["keys"].get(key)!r}, the original {b.get("keys", {}).get(key)!r}')
+        if ours.get('outside a field') != theirs.get('outside a field'):
+            differs.append(f'Korean outside a field: ours {ours.get("outside a field")}, the original {theirs.get("outside a field")}')
+        if ours.get('saved') != theirs.get('saved'):
+            differs.append(f'saved name: ours {ours.get("saved")!r}, the original {theirs.get("saved")!r}')
+    for line in differs:
+        print(f'DIFFERS {line}')
+    print(f'{"PASS" if not differs else "FAIL"} {stage}: {len(differs)} differences from the original')
+    return not differs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('stage', choices=['probe', 'original', 'menu', 'colony', 'occlusion'])
+    parser.add_argument('stage', choices=['probe', 'original', 'menu', 'colony', 'occlusion', 'scroll', 'ime'])
     parser.add_argument('--helper', required=True, help="tools/MacInput's executable")
     parser.add_argument('--out', required=True)
     parser.add_argument('--player')
@@ -1359,7 +1750,13 @@ def main():
         for name in ('original', 'driver') if args.stage == 'original' else ('player', 'game', 'steam', 'driver'):
             if not getattr(args, name):
                 sys.exit(f'macos-input: {args.stage} needs --{name}')
-        if args.stage == 'original':
+        if args.stage in ('scroll', 'ime'):
+            if not args.save:
+                sys.exit(f'macos-input: {args.stage} needs --save')
+            if args.original and not os.environ.get('GITHUB_ACTIONS'):
+                sys.exit("macos-input: the original runs in the runner's own home (scripts/mac-original.py), on CI only")
+            ok = parity(args, args.stage)
+        elif args.stage == 'original':
             if not os.environ.get('GITHUB_ACTIONS'):
                 sys.exit("macos-input: the original runs in the runner's own home (scripts/mac-original.py), on CI only")
             ok = menu(args, original=True)

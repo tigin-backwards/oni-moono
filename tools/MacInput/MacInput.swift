@@ -21,6 +21,23 @@
 //   down BUTTON [CLICKS]            button 0 left, 1 right, 2 middle, 3+ other, pressed at the pointer
 //   up BUTTON [CLICKS]
 //   scroll DY [DX] [UNITS]          wheel: DY lines up positive (line units, or `pixel`)
+//   gesture DY DX PHASE MOMENTUM [UNITS]
+//                                   one continuous scroll event as a trackpad's: DY, DX pixels (up and
+//                                   left positive), kCGScrollWheelEventScrollPhase PHASE (0 none, 1
+//                                   began, 2 changed, 4 ended, 8 cancelled, 128 may begin) and
+//                                   kCGScrollWheelEventMomentumPhase MOMENTUM (0 none, 1 begin, 2
+//                                   continue, 3 end); UNITS `line` for a line event with the phases
+//   listen X Y W H                  a window of this helper's at X, Y (global points), W x H, above
+//                                   normal windows: the scroll events it gets, as AppKit gives them
+//   drain [SECONDS]                 the scroll events that window got since the last drain: NSEvent's
+//                                   deltas, precise flag, phases and the CGEvent's scroll fields
+//   unlisten                        that window gone
+//   sources [PREFIX]                the installed input sources (TIS) whose id starts with PREFIX:
+//                                   id, name, category, type, enabled, selected, capabilities
+//   enable ID                       TISEnableInputSource for ID and the input methods it belongs to
+//   select ID                       TISSelectInputSource for ID
+//   source                          the current keyboard input source and keyboard layout
+//   allwindows [MINLAYER]           every on-screen window at layer MINLAYER or above: owner, pid, frame
 //   key VK DOWN FLAGS               a key down (1) or up (0), virtual key VK, CGEventFlags FLAGS
 //   flags VK FLAGS                  a modifier key's flagsChanged event with the flags after it
 //   text STRING                     one key down and up typing STRING (CGEventKeyboardSetUnicodeString)
@@ -34,6 +51,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon
 import CoreGraphics
 import Foundation
 
@@ -46,6 +64,8 @@ let source = CGEventSource(stateID: .hidSystemState)
 var cursor = CGEvent(source: nil)?.location ?? .zero
 var buttonsDown = Set<Int>()
 var coverWindow: NSWindow?
+var listenWindow: NSWindow?
+var launched = false
 
 func reply(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
@@ -87,6 +107,71 @@ func mouse(_ type: CGEventType, _ button: Int, clicks: Int = 0) -> CGEvent? {
 }
 
 func spin() { CFRunLoopRunInMode(.defaultMode, 0.02, false) }
+
+// CGEventField raw values (CGEventTypes.h): the scroll wheel's.
+let scrollFields: [(String, UInt32)] = [
+    ("line1", 11), ("line2", 12), ("fixed1", 93), ("fixed2", 94), ("point1", 96), ("point2", 97),
+    ("continuous", 88), ("phase", 99), ("momentum", 123), ("count", 100),
+]
+
+func field(_ raw: UInt32) -> CGEventField { CGEventField(rawValue: raw)! }
+
+/// The application finished launching once, so that AppKit hands its windows' events to nextEvent.
+func launch() {
+    if launched { return }
+    launched = true
+    NSApp.setActivationPolicy(.accessory)
+    NSApp.finishLaunching()
+}
+
+/// The scroll events queued for this helper's windows, as AppKit gives them; other events dispatched.
+func drainEvents(_ seconds: Double) -> [[String: Any]] {
+    var got: [[String: Any]] = []
+    let until = Date(timeIntervalSinceNow: seconds)
+    while let event = NSApp.nextEvent(matching: .any, until: until, inMode: .default, dequeue: true) {
+        if event.type == .scrollWheel {
+            var e: [String: Any] = [
+                "deltaX": Double(event.deltaX), "deltaY": Double(event.deltaY),
+                "scrollingDeltaX": Double(event.scrollingDeltaX), "scrollingDeltaY": Double(event.scrollingDeltaY),
+                "precise": event.hasPreciseScrollingDeltas, "phase": Int(event.phase.rawValue),
+                "momentumPhase": Int(event.momentumPhase.rawValue), "inverted": event.isDirectionInvertedFromDevice,
+            ]
+            if let cg = event.cgEvent {
+                for (name, raw) in scrollFields {
+                    e["cg." + name] = name.hasPrefix("fixed") ? cg.getDoubleValueField(field(raw)) : Double(cg.getIntegerValueField(field(raw)))
+                }
+            }
+            got.append(e)
+        } else {
+            NSApp.sendEvent(event)
+        }
+    }
+    return got
+}
+
+func inputSources(_ prefix: String) -> [TISInputSource] {
+    let list = (TISCreateInputSourceList(nil, true)?.takeRetainedValue() as? [TISInputSource]) ?? []
+    return list.filter { (property($0, kTISPropertyInputSourceID) as? String ?? "").hasPrefix(prefix) }
+}
+
+func property(_ s: TISInputSource, _ key: CFString) -> Any? {
+    guard let p = TISGetInputSourceProperty(s, key) else { return nil }
+    return Unmanaged<AnyObject>.fromOpaque(p).takeUnretainedValue()
+}
+
+func describeSource(_ s: TISInputSource) -> [String: Any] {
+    [
+        "id": property(s, kTISPropertyInputSourceID) as? String ?? "",
+        "name": property(s, kTISPropertyLocalizedName) as? String ?? "",
+        "category": property(s, kTISPropertyInputSourceCategory) as? String ?? "",
+        "type": property(s, kTISPropertyInputSourceType) as? String ?? "",
+        "bundle": property(s, kTISPropertyBundleID) as? String ?? "",
+        "enabled": property(s, kTISPropertyInputSourceIsEnabled) as? Bool ?? false,
+        "selected": property(s, kTISPropertyInputSourceIsSelected) as? Bool ?? false,
+        "enableCapable": property(s, kTISPropertyInputSourceIsEnableCapable) as? Bool ?? false,
+        "selectCapable": property(s, kTISPropertyInputSourceIsSelectCapable) as? Bool ?? false,
+    ]
+}
 
 func handle(_ words: [String]) -> [String: Any] {
     guard let command = words.first else { return ["ok": false, "error": "empty command"] }
@@ -190,6 +275,93 @@ func handle(_ words: [String]) -> [String: Any] {
         event.location = cursor
         post(event)
         return ["ok": true]
+    case "gesture":
+        guard args.count >= 4, let dy = Int32(args[0]), let dx = Int32(args[1]), let phase = Int64(args[2]), let momentum = Int64(args[3])
+        else { return ["ok": false, "error": "gesture DY DX PHASE MOMENTUM [line]"] }
+        let line = args.count > 4 && args[4] == "line"
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: line ? .line : .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)
+        else { return ["ok": false, "error": "no event"] }
+        event.setIntegerValueField(field(88), value: line ? 0 : 1)
+        event.setIntegerValueField(field(99), value: phase)
+        event.setIntegerValueField(field(123), value: momentum)
+        event.location = cursor
+        post(event)
+        var fields: [String: Any] = ["ok": true]
+        for (name, raw) in scrollFields {
+            fields[name] = name.hasPrefix("fixed") ? event.getDoubleValueField(field(raw)) : Double(event.getIntegerValueField(field(raw)))
+        }
+        return fields
+    case "listen":
+        guard let x = double(0), let y = double(1), let w = double(2), let h = double(3) else { return ["ok": false, "error": "listen X Y W H"] }
+        launch()
+        let main = NSScreen.screens.first?.frame.height ?? 0
+        let frame = NSRect(x: x, y: main - y - h, width: w, height: h)
+        let window = listenWindow ?? NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrame(frame, display: true)
+        window.isOpaque = true
+        window.backgroundColor = .darkGray
+        window.level = .floating
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        listenWindow = window
+        _ = drainEvents(0.3)
+        return ["ok": true, "window": window.windowNumber]
+    case "drain":
+        launch()
+        let events = drainEvents(double(0) ?? 0.3)
+        return ["ok": true, "events": events]
+    case "unlisten":
+        listenWindow?.orderOut(nil)
+        listenWindow?.close()
+        listenWindow = nil
+        _ = drainEvents(0.1)
+        return ["ok": true]
+    case "sources":
+        return ["ok": true, "sources": inputSources(args.first ?? "").map(describeSource)]
+    case "enable", "select":
+        guard let id = args.first else { return ["ok": false, "error": "\(command) ID"] }
+        if command == "select" {
+            guard let s = inputSources(id).first(where: { property($0, kTISPropertyInputSourceID) as? String == id }) else { return ["ok": false, "error": "no input source \(id)"] }
+            let status = TISSelectInputSource(s)
+            spin()
+            return ["ok": status == 0, "status": Int(status), "source": describeSource(s)]
+        }
+        // The input source and the input methods it belongs to (com.apple.inputmethod.Korean for
+        // com.apple.inputmethod.Korean.2SetKorean).
+        var results: [[String: Any]] = []
+        for s in inputSources("") {
+            let sid = property(s, kTISPropertyInputSourceID) as? String ?? ""
+            guard sid == id || id.hasPrefix(sid + ".") else { continue }
+            let status = TISEnableInputSource(s)
+            var d = describeSource(s)
+            d["status"] = Int(status)
+            results.append(d)
+        }
+        spin()
+        let enabled = results.contains(where: { ($0["id"] as? String) == id && ($0["status"] as? Int) == 0 })
+        return ["ok": enabled, "results": results]
+    case "source":
+        let keyboard = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+        let layout = TISCopyCurrentKeyboardLayoutInputSource().takeRetainedValue()
+        return ["ok": true, "keyboard": describeSource(keyboard), "layout": describeSource(layout)]
+    case "allwindows":
+        let minLayer = int(0, 0) ?? 0
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        var windows: [[String: Any]] = []
+        for (order, info) in list.enumerated() {
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            guard layer >= minLayer, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { continue }
+            var window: [String: Any] = rect(frame)
+            window["owner"] = info[kCGWindowOwnerName as String] as? String ?? ""
+            window["pid"] = info[kCGWindowOwnerPID as String] as? Int ?? 0
+            window["name"] = info[kCGWindowName as String] as? String ?? ""
+            window["layer"] = layer
+            window["order"] = order
+            windows.append(window)
+        }
+        return ["ok": true, "windows": windows]
     case "key":
         guard let vk = int(0), let down = int(1), let flags = UInt64(args.count > 2 ? args[2] : "0"),
             let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(vk), keyDown: down != 0)
