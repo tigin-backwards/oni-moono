@@ -2814,9 +2814,68 @@ the same 10%: the two launches' spread on the Mac. During the rerun's trace, Win
 3 ms of GPU work a frame against 0.6 ms in the first, so something else was on screen. No
 frame-time change was made, so no perf comparison was run.
 
-**What is left.** At a backing scale of 2 a frame has four times the pixels, and the fragment
-time (7.4 ms here) would make the GPU the limit. Then the full-screen blits' loads are the first
-thing to try, with the coverage proof above, measured on a Retina display.
+**On a 2x display.** The retina part's BetterDisplay display ("OniRetina": 1920x1080 points,
+3840x2160 pixels, 60 Hz, made the main one), with `real-mac.sh perf --display 2x --frame-stats`
+and `profile --display 2x --size 3840x2160 --xctrace --xctrace-original` (session 2026-12-02g).
+2minnow at speed 3, fullscreen, PerfProbe's 12 windows of 600 frames, the first 3 left out:
+
+| Fullscreen size | ours: fps, p50, p99, 1% low | Klei's player: fps, p50, p99, 1% low | ours' limit |
+|---|---|---|---|
+| 1920x1080 (scaled to the 3840x2160 drawable, as the original) | 63.2, 15.6 ms, 22.0 ms, 45.5 | 20.6, 47.0 ms, 69.2 ms, 14.5 | the main thread (15.6 ms a frame; GPU 9.75 ms) |
+| 3840x2160 | 37.5, 26.2 ms, 55.9 ms, 17.9 | 19.3, 51.0 ms, 71.4 ms, 14.0 | the GPU |
+
+At 3840x2160 the GPU is busy 99% of the time in the trace (991 ms a second, all channels), the
+Metal thread waits 18.7 ms a frame for `nextDrawable` and the main thread 9.2 ms in `present`.
+The frame stats' "gpu: command buffers" reads 35 ms a frame there, more than the frame: the
+command buffers' GPU times overlap once the GPU is full, so the sum stops being the GPU's time.
+
+GPU time a frame at 3840x2160, from the labeled trace (ours 577 frames in 15 s, Klei's 249):
+
+| | ours | Klei's player |
+|---|---|---|
+| the world (`MRT0`; RenderForward.RenderLoopJob) | 2.97 vertex, 9.74 fragment | 1.72 vertex, 10.0 fragment |
+| Klei/Liquid (BeforeForwardOpaque) | 4.70 | 4.65 |
+| the rest: full-screen post passes, UI, the picture to the drawable | 11.4 fragment | 9.4 fragment (Graphics.Blit 8.35, Drawing 0.45) |
+| all | 25.8 fragment, 4.05 vertex | 24.1 fragment, 2.55 vertex |
+
+Both players also show about 2 ms of compute a frame for their upload blits: the uploads'
+command buffer runs beside the previous frame's fragment work, and its time stretches with it
+(0.06 ms at 1080p). Ours spends about 3 ms a frame more of the GPU than Unity here: 1.25 ms of
+vertex time in the world pass (equal at 1080p, so the tiling of the 4K pass, not the vertex
+shaders) and about 2 ms in the full-screen passes and UI, of which 0.29 ms is our picture drawn
+into the drawable, a pass Unity does not make.
+
+**The full-screen blits' loads, tried and not kept.** Two changes, both exact:
+- A pass that `Graphics.Blit` starts left its colors unloaded (DontCare) when the draw provably
+  writes every texel: the quad over the whole target with the viewport all of it and no
+  scissor, a vertex position that is Unity's UnityObjectToClipPos and nothing else (checked on
+  the MSL), no `discard_fragment`, an output per color, no blending, every channel written, no
+  culling, no depth or stencil test, one sample.
+- A pass whose first draw does not use depth, with the depth to be loaded, left the depth
+  attachment out (a later draw that uses it would end the pass and load it).
+
+At 3840x2160 the first applied to 6 passes a frame (`MRT1_Copy`, `TempBuffer 2` and `4`,
+`bloom_source`; about 200 MB of loads a frame), the second to none: the passes that load depth
+(`MRT0_Copy`, `TempBuffer 1`, `CameraScreen`, the back buffer) draw with a depth test. Same build,
+`ONI_METAL_LOAD_ALL=1` for the other side:
+
+| 3840x2160 on the 2x display | loads skipped | every load (as before) |
+|---|---|---|
+| fps | 37.54 | 37.46 |
+| p50, p99 | 26.26 ms, 55.79 ms | 26.25 ms, 55.85 ms |
+| 1% low | 17.9 | 17.9 |
+| gpu: command buffers | 35.3 | 36.1 |
+
+No measurable gain: the cost of these passes is their shading, not their loads, on a GPU that
+compresses and caches the attachments. The change is parked on the local branch
+`metal-load-skip` and not merged.
+
+**What is left.** On a Retina display at its full resolution ours is GPU-bound at about twice
+Klei's player's frame rate (the original is held by its main thread). Unity's own renderer
+spends 3 ms a frame less of the GPU there. The places to look: the 4K world pass's vertex
+(tiling) time, which may depend on its attachments' bytes a pixel (two colors and
+Depth32Float_Stencil8), and the separate pass that draws the picture into the drawable, which
+could be the back buffer's last pass when the sizes match.
 
 ## 21. arm64 fast paths (2026-12-02)
 
