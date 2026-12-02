@@ -1584,7 +1584,13 @@ def ime_body(run):
     print(f'  {run.stage}: Korean outside a field: {result["outside a field"]}')
     run.keys.call('select', US, check=False)
     time.sleep(0.3)
+    # G and K are the dig and sweep tools: Escape puts the tool away (and closes a pause menu
+    # a second Escape would have opened).
+    run.keys.key('escape')
     run.keys.frames(10)
+    if [e for e in run.driver.find(path='**/PauseScreen') if e.get('onscreen')]:
+        run.keys.key('escape')
+        run.keys.frames(10)
     cell = run.driver.request('world.to_screen', cell=[121, 207])
     run.keys.click(cell['x'], cell['y'])
     run.keys.frames(10)
@@ -1685,6 +1691,17 @@ def parity_one(args, stage, body, original):
     return got
 
 
+def same_numbers(a, b, tolerance=1e-4):
+    """Whether A and B are equal, the numbers in two strings within TOLERANCE (KeyLog writes
+    seven decimals: a precise scroll's value from a 16.16 fixed-point delta differs from one from
+    whole pixels in the fifth)."""
+    if not (isinstance(a, str) and isinstance(b, str)):
+        return a == b
+    split = lambda s: s.replace('/', ' ').replace(',', ' ').split()
+    x, y = split(a), split(b)
+    return len(x) == len(y) and all(abs(float(p) - float(q)) <= tolerance for p, q in zip(x, y))
+
+
 def parity(args, stage):
     """STAGE (scroll or ime) in ours and, with --original, in the original; differences listed
     as DIFFERS lines. Passes when ours ran and equals the original where both measured."""
@@ -1716,7 +1733,7 @@ def parity(args, stage):
         for name in ours['gestures']:
             a, b = ours['gestures'][name], theirs['gestures'].get(name, {})
             for key in ('mouseScrollDelta/axis', 'imgui', 'zoom steps out'):
-                if a.get(key) != b.get(key):
+                if not same_numbers(a.get(key), b.get(key)):
                     differs.append(f'{name}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
     else:
         for label in ours['ime']:

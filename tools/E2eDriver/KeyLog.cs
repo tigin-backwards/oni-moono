@@ -121,7 +121,7 @@ namespace E2eDriver
             }
         }
 
-        static string Number(float v) => v.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        static string Number(float v) => v.ToString("0.#######", System.Globalization.CultureInfo.InvariantCulture);
 
         internal static void Gui(Event e)
         {
