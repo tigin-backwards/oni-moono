@@ -202,6 +202,9 @@ static long version_number(const char *text)
     return part[0] > 0 ? part[0] * 10000 + part[1] * 100 + part[2] : 0;
 }
 
+/* sched_mac.c: .NET's thread priorities kept off macOS's QoS classes. */
+void moono_sched_install(void);
+
 /* The running macOS older than MOONO_MACOS_MIN: the message on standard error and in Player.log
  * (fail), and an alert (CoreFoundation's, which needs no application of ours) unless test runs
  * ask for no dialog (ONI_HOST_NO_DIALOG=1). ONI_MOONO_TEST_MACOS_VERSION stands in for the
@@ -479,6 +482,7 @@ int main(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "--crash-dialog-render") == 0) return crash_dialog_render(argc, argv);
 #ifdef __APPLE__
     if (macos_too_old()) return 1;
+    moono_sched_install();
 #else
     /* ONI_AFFINITY=HEXMASK (tests of small machines): the logical processors this process may
        run on, set before the runtime starts so that it counts only those (Linux only: macOS

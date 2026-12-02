@@ -25,7 +25,7 @@ namespace OniMoono.Engine
     /// thread runs at the default; on Apple Silicon the quality-of-service class is what decides
     /// which threads get the performance cores first and which go to the efficiency cores. Each
     /// thread sets its own class (pthread_set_qos_class_self_np) when it starts. Nothing happens
-    /// on other systems, nor with ONI_THREAD_QOS=0. docs/research/macos-metal.md §20.
+    /// on other systems, nor with ONI_THREAD_QOS=0. docs/research/macos-metal.md §22.
     internal static class ThreadQos
     {
         // qos_class_t (sys/qos.h).
@@ -115,6 +115,26 @@ namespace OniMoono.Engine
             public void Dispose()
             {
                 if (set) _ = pthread_set_qos_class_self_np(restore == Unspecified ? Default : restore, 0);
+            }
+        }
+
+        /// Logs whether the native host keeps .NET's thread priorities from opting threads out of
+        /// QoS (sched_mac.c): without it every thread .NET starts refuses a class (EPERM).
+        public static void ReportRuntimePriorities()
+        {
+            if (!Enabled) return;
+            unsafe
+            {
+                var exe = NativeLibrary.GetMainProgramHandle();
+                if (!NativeLibrary.TryGetExport(exe, "moono_sched_rebound", out var rebound) || !NativeLibrary.TryGetExport(exe, "moono_sched_ignored", out var ignored))
+                {
+                    EngineLog.Engine("thread QoS: not started by the native host; .NET's thread priorities opt its threads out of QoS");
+                    return;
+                }
+                int imports = ((delegate* unmanaged<int>)rebound)(), calls = ((delegate* unmanaged<int>)ignored)();
+                EngineLog.Engine(imports > 0
+                    ? $"thread QoS: .NET's thread priorities ignored ({calls} so far), so its threads keep QoS"
+                    : "thread QoS: libcoreclr's pthread_setschedparam was not found; .NET's threads will refuse classes");
             }
         }
 

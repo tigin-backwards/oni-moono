@@ -515,7 +515,7 @@ def game_pid(pid):
 def thread_priorities(pid, path):
     """macOS's `ps -M` of the game's threads into PATH, and how many threads run at each
     scheduling priority: the QoS classes' base priorities are 47 (user-interactive), 37
-    (user-initiated), 31 (default), 20 (utility) and 4 (background), macos-metal.md §20."""
+    (user-initiated), 31 (default), 20 (utility) and 4 (background), macos-metal.md §22."""
     if not shutil.which('ps') or sys.platform != 'darwin':
         return None
     try:
