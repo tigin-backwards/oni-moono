@@ -1996,7 +1996,15 @@ def parity(args, stage):
                 if a.get(key) != b.get(key):
                     differs.append(f'{label}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
             for key in ('down', 'events', 'chars', 'compositions'):
-                if a['keys'].get(key) != b.get('keys', {}).get(key):
+                mine, theirs_ = a['keys'].get(key), b.get('keys', {}).get(key)
+                if key == 'events' and label.startswith('Japanese') and isinstance(mine, str) and isinstance(theirs_, str):
+                    # Where Kotoeri commits on Return (the runner), the original logs Return's
+                    # IMGUI KeyDown, which its field does not act on (no '\n', the field stays);
+                    # ours sends none. Compared without Return (macos-metal.md §25.3).
+                    if mine != theirs_:
+                        print(f'  not compared: Japanese Return\'s IMGUI event: ours {mine!r}, the original {theirs_!r}')
+                    mine, theirs_ = [' '.join(w for w in v.split() if w != 'Return') for v in (mine, theirs_)]
+                if mine != theirs_:
                     differs.append(f'{label}: keys {key}: ours {a["keys"].get(key)!r}, the original {b.get("keys", {}).get(key)!r}')
             # The candidate window: there in both or in neither, at the same place in the game's
             # window (its size is the input method's).

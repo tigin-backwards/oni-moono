@@ -3613,6 +3613,15 @@ field, Input.imeCompositionMode On:
   nothing composed deletes a character as usual.
 - **Escape** drops the composition; Return does not commit Kotoeri's conversion here (in TextEdit
   it does). Switching the input source commits it: the stage's first run saved "日本語版".
+- **Kotoeri learns.** On the runner Space first converted "nihongo" to 日本語版 in the original and
+  日本語 in ours (run 46984178349): what it converts to depends on what earlier runs committed.
+  Before each player the stage now turns off live conversion and predictions
+  (`JIMPrefLiveConversionKey`, `JIMPrefPredictiveCandidateKey`), removes learned files and
+  restarts Kotoeri's processes. Then both players give the same steps on the runner (run
+  46993644690): にほんご, Space 日本語, and Return commits it there, leaving 日本語 in the field.
+  The original logs an IMGUI KeyDown for that committing Return, yet its field neither types a
+  newline nor ends the edit; ours sends none (the field would end the edit). The stage compares
+  Japanese IMGUI events without Return for this reason.
 - **The candidate window** sits under the field, its left edge 16 points left of the caret where
   the composition began (Input.compositionCursorPos). Reading compositionCursorPos back gives
   its y from the bottom (618.7 in a 900-pixel window for a caret 281.3 pixels from the top,
