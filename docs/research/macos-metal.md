@@ -1641,7 +1641,9 @@ setup script and Steam's launch option would start it), or an `__info_plist` sec
 the native host (`-sectcreate __TEXT __info_plist`), which macOS reads for unbundled tools;
 whether Game Mode honors an embedded plist is unverified. Either way Game Mode also wants the
 full-screen Space of §16.4. Worth doing together with that item; medium effort, and the HUD
-(§16.8) can tell whether it took.
+(§16.8) can tell whether it took. **Measured (§19.9):** the embedded plist does not do it
+(gamepolicyd never takes the bare executable for a game); the bundle does, launched directly or
+through a symbolic link to its executable, and ours' fullscreen is now a Space.
 
 ### 16.11 Intel Macs
 
@@ -2235,7 +2237,7 @@ the project first. These scripts never create or delete a server.
 |---|---|---|
 | `scripts/real-mac/real-mac.sh` | this machine | Every part below, over SSH (one shared connection), `--dry-run` to print the commands instead |
 | `scripts/real-mac/on-mac.sh` | the Mac | Set-up, unpacking, the build, jobs in the GUI session, `status`, the virtual display, DevToolsSecurity, `wipe` |
-| `scripts/real-mac/mac-runs.py` | the Mac | The measurements: `perf`, `memory`, `retina`, `appnap`, `dumps`, `qos`, `profile`, `machine` |
+| `scripts/real-mac/mac-runs.py` | the Mac | The measurements: `perf`, `memory`, `retina`, `fullscreen`, `placement`, `appnap`, `dumps`, `qos`, `profile`, `machine` |
 | `scripts/real-mac/results.py` | both | The parsers (PerfProbe windows and frame times, start-up, powermetrics plists, pass traffic, dump lines) and `summary DIR` |
 | `scripts/real-mac/content.py` | this machine | The private game content, fetched with your `gh` login into `~/.cache/oni-real-mac` |
 
@@ -2494,10 +2496,10 @@ list (the same 48 and 16 entries) and the pointer at both points. The HUD shows 
 - **The title bar** is 32 points high in ours and 28 in the original (window frames 480x302 and
   480x298). The captures show why: ours has macOS 26's new window style (white, title on the
   left), Klei's the old one (gray, centered), which macOS keeps for apps built against an older
-  SDK. `UIDesignRequiresCompatibility` in our Info.plist would give ours the old style; untried.
+  SDK. `UIDesignRequiresCompatibility` did not change it; recording SDK 13.1 did (§19.9).
 - **Fullscreen is a full-screen Space in the original** (window layer 0, a capture of 3840x2248
   with the hidden title bar above the screen) and a borderless window at layer 25 in ours. The
-  HUD shows Game Mode on for the original's and off for ours (§16.10).
+  HUD shows Game Mode on for the original's and off for ours (§16.10). Measured in §19.9.
 
 ### 19.8 Occlusion and focus on the real Mac (M13 item 5)
 
@@ -2549,6 +2551,140 @@ covered (vsync's 60 Hz pace) and 120.0 uncovered. Klei's player runs 112.3 to 11
 lost its visible flag (in the first run it stayed at 17 ms). The skipping then holds, but the
 frame that covers the window waits out the layer's one-second timeout. Window placement differs
 too: ours centers a 960x540 window on the display, and Klei's player puts it near the top (y 50).
+
+### 19.9 Fullscreen and the window's style, ours as the original (M13, 2026-12-02)
+
+`real-mac.sh fullscreen` (new): per player, a launch windowed at 1280x720, then
+`Screen.SetResolution` to FullScreenWindow, MaximizedWindow and ExclusiveFullScreen at 1920x1080
+(Windowed 1280x720 between them), Finder brought to the front and the game back while in
+FullScreenWindow, the green button pressed twice (Accessibility's `AXFullScreenButton`),
+Cmd+Ctrl+F twice and Cmd+F twice; then a launch that starts fullscreen from the prefs, with Finder in front and
+back again. Each step reads the game's Screen values, its NSWindows from inside the process
+(E2eDriver's new `mac.window`, the same code in both players: style mask, collection behavior,
+level, title bar, the application's presentation options, the menus), the window server's view
+(MacInput `windows`: layer, frame), Accessibility's (MacInput `ax`: AXFullScreen, the title-bar
+buttons), whether the menu bar and Dock are on screen (MacInput `chrome`), and in a Space whether
+the menu bar comes down with the pointer at the top of the screen, the front application and the
+frames a second over 5 s. gamepolicyd's and GamePolicyAgent's log streams through the part
+(`log stream --level debug`), which says when Game Mode turns on: "Found game ... labelReason=Plist
+category type" when the game starts, then "Game mode status is now on" and "paused". The Mac's own
+display, 1920x1080 at 120 Hz (1x). Klei's player and ours at 3fa117d45 in `2026-12-02c/fullscreen`.
+
+**What Klei's Mac player does** (UnityPlayer.dylib built against the macOS 13.1 SDK; it names
+`toggleFullScreen:`, `window:willUseFullScreenPresentationOptions:`, `setPresentationOptions:`):
+
+| Step | Screen.fullScreenMode | Window | Presentation options | Menu bar, Dock | Game Mode |
+|---|---|---|---|---|---|
+| windowed 1280x720 | Windowed | titled (style 15), level 0, 1280x748 points (title bar 28), collection behavior 128 | 0 | shown | paused |
+| FullScreenWindow | FullScreenWindow, 1920x1080 | a full-screen Space (style 16399), level 0, zoomed | 1034 | hidden | on |
+| Finder in front | FullScreenWindow | its Space stays; the desktop's Space shows | (system 0) | shown | paused |
+| back | FullScreenWindow | the Space again | 1034 | hidden | on |
+| MaximizedWindow | MaximizedWindow, 1920x1080 | a full-screen Space, not zoomed | 1029 | hidden, shown at the pointer | on |
+| ExclusiveFullScreen | ExclusiveFullScreen, 1920x1080 | as FullScreenWindow | 1034 | hidden | on |
+| Windowed again (each) | Windowed, 1280x720 | its windowed frame back, at the same place | 0 | shown | paused |
+| green button | MaximizedWindow, 1920x1080 | a full-screen Space | 1029 | hidden, shown at the pointer | on |
+| green button again | Windowed | windowed | 0 | shown | paused |
+| Cmd+Ctrl+F | Windowed | nothing happens: the menu bar has no Enter Full Screen item | 0 | shown | paused |
+| Cmd+F (Window > Fullscreen) | FullScreenWindow, 1280x720 (the size it had) | a full-screen Space | 1034 | hidden | on |
+| Cmd+F again | Windowed, 1280x720 | windowed | 0 | shown | paused |
+| starts fullscreen | FullScreenWindow | a full-screen Space from the first frame | 1034 | hidden | on |
+
+Presentation options 1034 are FullScreen, HideDock and HideMenuBar: the menu bar does not come
+down when the pointer reaches the top of the screen (checked: none on screen with the pointer at
+the top; in MaximizedWindow it comes down). 1029 are the system's own for a Space
+(FullScreen, AutoHideDock, AutoHideMenuBar). Every fullscreen mode is a Space at level 0; no
+window above the menu bar, no display capture. The game itself only asks for FullScreenWindow and
+Windowed (GraphicsOptionsScreen); MaximizedWindow and ExclusiveFullScreen come from mods, `-window-mode`
+or the green button. With Finder in front the game keeps drawing (111 to 114 fps at the menu, its
+Space hidden) and stays FullScreenWindow; coming back is the Space again, without an animation
+through the windowed frame. Game Mode followed the Space each time, within a second.
+
+**The Window menu** is Unity's: Minimize (Cmd+M), Fullscreen (Cmd+F, Unity's `ToggleFullscreen:`),
+Bring All to Front and the window; no Zoom, no Enter Full Screen. The system adds its tiling items
+(Fill, Center, Move & Resize, Full Screen Tile) to both players' after a while.
+
+**Where a window opens.** `real-mac.sh placement` (new): fresh profiles windowed at 960x540,
+1600x900 and 1280x720, each quit through Application.Quit; then the 960x540 window moved to
+200,300 (Accessibility's AXPosition), quit, opened again, and opened once more with
+`-screen-width 1280 -screen-height 720`. Klei's player opens a window centered across the display
+with its frame's top 20 points below the menu bar's bottom: 480,50, 160,50 and 320,50 (frames
+960x568, 1600x928, 1280x748) on the 1920x1080 display with its 30-point menu bar. It saves no
+position until the window is moved; then `Screenmanager Window Position X/Y` (200, 300: the
+frame's top left in global points) in its user defaults, and the next launch opens there. A saved
+frame that would end below the work area (the Dock's top, 990) is moved up to end at it: the
+1280x748 frame opened at 200,242, which it saved again. (The game then applied its own saved
+960x540 there, and the window went to 360,262, centered across its old frame; ours keeps the top
+left on a resize, 200,242: not matched.) A second display was not tried. Ours centered the window
+on the whole display (960x540 at 480,242) and saved no position (`ScreenManagerPrefs` left it out
+on every platform).
+
+**Ours before** (`mac-retina`, §19.7): FullScreenWindow and ExclusiveFullScreen were GLFW's
+monitor window (borderless, level 25, over the menu bar), reported FullScreenWindow for both;
+MaximizedWindow a zoomed window (1920x928 under the menu bar, measured at 3fa117d45, whose first
+take on this left it alone); the title bar 32 points, collection behavior 132; Cmd+Ctrl+F
+entered a Space through GLFW's Window menu, where AppKit adds Enter Full Screen.
+
+**Changed (the macOS host).**
+- Every fullscreen mode is a full-screen Space (`MacFullScreen`: `toggleFullScreen:` on the GLFW
+  window, which stays titled): FullScreenWindow and ExclusiveFullScreen with presentation options
+  1034 (the window delegate's `window:willUseFullScreenPresentationOptions:`, added to GLFW's
+  delegate class; `setPresentationOptions:` when the window is already in a Space), and rendering
+  at the size asked for, as before; MaximizedWindow with the system's 1029. ExclusiveFullScreen is
+  reported as asked. A start in any of them opens the window where a windowed one would, then
+  enters the Space. Leaving one waits for AppKit's animation back to the windowed frame, then
+  applies the size asked for.
+- A Space entered or left from outside the game (the green button)
+  is a mode change: MaximizedWindow in, Windowed out, as the original reports.
+- The collection behavior is FullScreenPrimary alone (128, GLFW's 132 had Managed).
+- The Window menu is the original's: GLFW's Zoom and AppKit's Enter Full Screen items removed
+  (again each poll when AppKit adds them back, a count check otherwise), Fullscreen (Cmd+F)
+  added; it toggles a fullscreen window at the size rendered and the window it was.
+- The title bar: the executable records SDK 13.1, Klei's player's (`vtool` after the link in
+  `build-mac.sh`, checked in `build-native-host-mac.sh`), and AppKit gives it the window style from
+  before macOS 26: 28 points, as the original's. `UIDesignRequiresCompatibility` in the embedded
+  Info.plist changed nothing, in a bundle either (32 points both ways).
+- Placement: centered across, 20 points below the menu bar, or at the saved position moved up
+  above the Dock, which is saved once the window has moved (`Screenmanager Window Position X/Y`,
+  macOS only).
+
+**After (ours at 0fc258549, `2026-12-02h/fullscreen` and `placement`, Klei's in the same run).**
+Every row of the table above reads the same in ours: the mode, Screen size, style mask, level 0,
+collection behavior 128, the title bar (28 points, frame 1280x748 at 320,50), the presentation
+options (1034 and 1029), the menu bar and Dock on screen or not, the menu bar at the pointer in
+MaximizedWindow only, the Window menu (with the system's items later), Cmd+Ctrl+F doing nothing
+and Cmd+F toggling a 1280x720 fullscreen window. The placement steps read the same windows and
+saved positions, but for the resize noted above. Left: `currentSystemPresentationOptions` reads
+1024 in ours where the original's reads 1034 (the menu bar still stays up), and AppKit's
+`isZoomed` is false for ours' Space window. With Finder in front ours drops to 60 fps (61 against
+the original's 111 to 114): its occluded window paces at 60 (§16.13 #1), the original keeps
+drawing.
+
+**Game Mode needs a bundle.** gamepolicyd decides at the process's birth from its Launch Services
+record. Klei's player is "Found game ... labelReason=Plist category type". Ours, an executable
+outside any bundle, is registered as BackgroundOnly with no category: the embedded
+`__info_plist` (§16.10) gives the bundle identifier to CFBundle but nothing to Launch Services,
+and Game Mode never turned on, Space or not. The same build copied into an `OniMoono.app`
+(`Contents/MacOS/` the publish, `Contents/Info.plist` the embedded one with `CFBundlePackageType
+APPL`) is "Found game ... labelReason=LSSupportsGameMode (Info.plist)", and Game Mode goes on and
+off with the Space as the original's (`2026-12-02e`). It does when launched through a symbolic
+link to the bundle's executable too (`2026-12-02g`): the kernel's path is the bundle's. So a
+`player/OniMoono.app` with `player/OniMoono` a link to its executable would keep every path that
+starts ours (Steam's launch option, the setup scripts, the loader) and give Game Mode; the
+release archive, the Workshop item and the loader's copy would have to keep the link (or the
+launch option name the bundle's executable). Not done here: a packaging change.
+
+**Frame rate.** `perf --saves 2minnow --windows 8 --startup-launches 1 --players ours`, fullscreen
+1920x1080 at speed 3, five windows of 600 frames after three left out, the 120 Hz display:
+
+| Ours | fps | p50 ms | p99 ms | 1% low fps | load s | start-up s |
+|---|---|---|---|---|---|---|
+| GLFW's fullscreen window (`2026-12-02/perf`, the morning's build, 12 windows) | 60.14 | 16.42 | 22.25 | 44.9 | 6.0 | 8.37 |
+| a full-screen Space, no Game Mode (0fc258549, `2026-12-02h/perf`) | 60.97 | 16.07 | 22.15 | 45.1 | 6.0 | 8.19 |
+| a full-screen Space from the bundle, Game Mode on (0fc258549, `2026-12-02i/perf`) | 61.03 | 16.12 | 22.32 | 44.8 | 5.7 | 8.29 |
+
+No worse in a Space; Game Mode (on through the measured launch: gamepolicyd "Game mode status is
+now on" at 16:17:54, paused at the quit) changes nothing measurable for this colony on an idle
+Mac, as expected: it lowers background work, of which there is little here.
 
 ## 20. M13: the real-GPU profile (item 3, 2026-12-02)
 
