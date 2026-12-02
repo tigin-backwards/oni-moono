@@ -276,5 +276,19 @@ namespace OniMoono.Tests
             for (double now = 12345.678; now < 12346; now += 0.0037) Assert.InRange(MetalOcclusion.Delay(now, p), 0, p);
             Assert.Equal(0, MetalOcclusion.Delay(1, 0));
         }
+
+        [Fact]
+        public void FloatTexturesAreSampledNearestWhereTheGpuCannotFilterThem()
+        {
+            foreach (var f in new[] { Mtl.R32Float, Mtl.RG32Float, Mtl.RGBA32Float })
+            {
+                Assert.Equal(FilterMode.Point, MetalFormats.Filter(FilterMode.Bilinear, f, float32Filtering: false));
+                Assert.Equal(FilterMode.Point, MetalFormats.Filter(FilterMode.Trilinear, f, float32Filtering: false));
+                Assert.Equal(FilterMode.Bilinear, MetalFormats.Filter(FilterMode.Bilinear, f, float32Filtering: true));
+            }
+            // Half floats and the 8-bit formats filter on every Mac GPU.
+            Assert.Equal(FilterMode.Bilinear, MetalFormats.Filter(FilterMode.Bilinear, Mtl.RGBA16Float, float32Filtering: false));
+            Assert.Equal(FilterMode.Trilinear, MetalFormats.Filter(FilterMode.Trilinear, Mtl.RGBA8Unorm, float32Filtering: false));
+        }
     }
 }

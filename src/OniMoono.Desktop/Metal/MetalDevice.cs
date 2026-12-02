@@ -110,6 +110,9 @@ namespace OniMoono.Desktop.Metal
         public string Name { get; }
         public ulong WorkingSet { get; }
         public bool BlockCompression { get; }
+        /// Whether the GPU filters 32-bit float textures (supports32BitFloatFiltering): without
+        /// it they are sampled nearest (MetalFormats.Filter).
+        public bool Float32Filtering { get; }
 
         /// The device without a window (platform null: offscreen, as the device scenes and the
         /// shader check draw), or presenting into the window's layer.
@@ -127,6 +130,7 @@ namespace OniMoono.Desktop.Metal
                 // (a diagnostic: the Mac runner's paravirtual device, research note §14).
                 BlockCompression = Environment.GetEnvironmentVariable("ONI_METAL_NO_BC") != "1"
                     && Responds(Device, "supportsBCTextureCompression") && SendBool(Device, S.supportsBCTextureCompression);
+                Float32Filtering = Responds(Device, "supports32BitFloatFiltering") && SendBool(Device, Sel("supports32BitFloatFiltering"));
             }
             queue = Send(Device, S.newCommandQueue);
             if (queue == 0) throw new InvalidOperationException("newCommandQueue returned no queue");
@@ -154,7 +158,7 @@ namespace OniMoono.Desktop.Metal
             Commit(wait: true, next: false);
             PoolPop(framePool);
             framePool = 0;
-            EngineLog.Engine($"metal: {Name}, BC textures {(BlockCompression ? "yes" : "no")}, recommended working set {WorkingSet / 1_000_000} MB{(platform == null ? ", offscreen" : "")}");
+            EngineLog.Engine($"metal: {Name}, BC textures {(BlockCompression ? "yes" : "no")}, 32-bit float filtering {(Float32Filtering ? "yes" : "no")}, recommended working set {WorkingSet / 1_000_000} MB{(platform == null ? ", offscreen" : "")}");
             worker = new GlWorker("Metal", Enter, Exit, CommandFailed) { Resources = this };
             recorder = new GlDrawRecorder(worker, DefaultTexture, RunDraw)
             {

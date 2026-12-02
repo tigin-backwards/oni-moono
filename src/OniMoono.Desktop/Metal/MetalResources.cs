@@ -242,6 +242,7 @@ namespace OniMoono.Desktop.Metal
                 return;
             }
             t.Format = MetalFormats.Color(shape.ColorFormat);
+            t.Sampler = DefaultSamplerFor(t.Format);
             if (t.Samples > 1)
             {
                 int asked = t.Samples;
@@ -396,7 +397,7 @@ namespace OniMoono.Desktop.Metal
                     t.Depth = depth;
                     t.RenderTarget = t.DepthOnly = false;
                     t.StorageFormat = u.Format;
-                    t.Sampler = defaultSampler;
+                    t.Sampler = DefaultSamplerFor(f.Format);
                 }
                 t.UploadedTexels = pendingTexels;
                 pendingTexels = null;
@@ -454,8 +455,13 @@ namespace OniMoono.Desktop.Metal
         {
             var t = g.Mtl;
             if (t == null || t.Texture == 0) return;
-            t.Sampler = Sampler(s, t.Levels > 1, t.Target == TexTarget3D);
+            t.Sampler = Sampler(s with { FilterMode = MetalFormats.Filter(s.FilterMode, t.Format, Float32Filtering) }, t.Levels > 1, t.Target == TexTarget3D);
         }
+
+        /// The default sampler (bilinear, repeat), nearest for a format the GPU does not filter.
+        nint DefaultSamplerFor(nint format)
+            => MetalFormats.Filter(FilterMode.Bilinear, format, Float32Filtering) == FilterMode.Bilinear ? defaultSampler
+                : Sampler(new GlTextures.SamplerSettings(FilterMode.Point, TextureWrapMode.Repeat, TextureWrapMode.Repeat, TextureWrapMode.Repeat, 0, 1), false, false);
 
         nint Sampler(GlTextures.SamplerSettings s, bool mips, bool volume)
         {

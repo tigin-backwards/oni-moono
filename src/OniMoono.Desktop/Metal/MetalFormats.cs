@@ -89,6 +89,14 @@ namespace OniMoono.Desktop.Metal
         /// GPUs), as D3D11's D32_FLOAT_S8X24; 16 bits and less Depth16Unorm.
         public static (nint Format, bool Stencil) Depth(int bits) => bits > 16 ? (Mtl.Depth32FloatStencil8, true) : (Mtl.Depth16Unorm, false);
 
+        /// The filter a sampler of `format` gets: `mode`, or Point for a 32-bit float format when
+        /// the GPU does not filter them (`float32Filtering`, supports32BitFloatFiltering; a
+        /// linear sampler on such a texture is invalid use). Unity's Metal player names the same
+        /// query, and samples RGBAFloat textures nearest where the GPU cannot filter them (Unity
+        /// issue 755344, "By Design").
+        public static UnityEngine.FilterMode Filter(UnityEngine.FilterMode mode, nint format, bool float32Filtering)
+            => !float32Filtering && format is Mtl.R32Float or Mtl.RG32Float or Mtl.RGBA32Float ? UnityEngine.FilterMode.Point : mode;
+
         /// Bytes per texel of the formats render textures use (readbacks).
         /// A depth (and stencil) format's bytes a texel (Depth32Float_Stencil8 as its two planes).
         public static int DepthBytes(nint f) => f switch
