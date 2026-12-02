@@ -172,9 +172,24 @@ namespace OniMoono.Desktop.Metal
             Call(renderEncoder, S.endEncoding);
             renderEncoder = 0;
             traffic.Ended();
+            if (MetalPassLog.On) passLog.Ended();
         }
 
         readonly MetalPassTraffic traffic = new();
+        readonly MetalPassLog passLog = new();
+
+        /// The open pass's attachments, for the pass log: size, samples, each color's
+        /// MTLPixelFormat and bytes a texel, and the depth's, each cleared or loaded.
+        string PassAttachments()
+        {
+            var b = new System.Text.StringBuilder();
+            b.Append(System.Globalization.CultureInfo.InvariantCulture, $"{renderWidth}x{renderHeight}{(samples > 1 ? $" x{samples}" : "")}");
+            for (int i = 0; i < colorCount; i++)
+                if (colorTextures[i] != 0)
+                    b.Append(System.Globalization.CultureInfo.InvariantCulture, $", color {colorFormats[i]} ({MetalFormats.TexelBytes(colorFormats[i])} B) {(clearColor ? "cleared" : "loaded")}");
+            if (depthTexture != 0) b.Append(System.Globalization.CultureInfo.InvariantCulture, $", depth {depthFormat} {(clearDepth ? "cleared" : "loaded")}");
+            return b.ToString();
+        }
 
         /// The open blit encoder (the render pass ended first; a clear it waited with stays
         /// waiting, as a blit never writes the target).
@@ -364,6 +379,7 @@ namespace OniMoono.Desktop.Metal
             renderEncoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => $"renderCommandEncoderWithDescriptor, {lastTarget.Label}");
             if (renderEncoder == 0) return 0;
             traffic.Started(colorBytes, clearColor, resolveBytes, depthTexture, depthTexture == 0 ? 0 : pixels * MetalFormats.DepthBytes(depthFormat), clearDepth, samples > 1);
+            if (MetalPassLog.On) passLog.Started(renderEncoder, lastTarget.Label, PassAttachments);
             clearColor = clearDepth = false;
             passes++;
             enc.For(renderEncoder);
@@ -633,6 +649,7 @@ namespace OniMoono.Desktop.Metal
             }
             enc.DrawIndexed(encoder, Primitive(r.SubMesh.Mode), (nuint)r.SubMesh.Count, mesh.Buffer, (nuint)(mesh.IndexOffset + (long)r.SubMesh.Offset * 4), r.SubMesh.BaseVertex);
             draws++;
+            if (MetalPassLog.On) passLog.Draw(program.Name, r.SubMesh.Count);
             Drew(program);
         }
 
@@ -691,6 +708,7 @@ namespace OniMoono.Desktop.Metal
             boundBuffers.Forget(0, ImmediateSlot);
             if (ownVertices) ObjC.Release(ref vertices);
             draws++;
+            if (MetalPassLog.On) passLog.Draw(program.Name, indices?.Length ?? count);
             Drew(program);
         }
 

@@ -147,6 +147,7 @@ namespace OniMoono.Desktop.Metal
             }
             finally
             {
+                if (MetalPassLog.On) passLog.FrameEnded(frame);
                 presenting = false;
                 MetalTimings.Add(ref MetalTimings.Present, started);
                 if (started != 0) MetalTimings.Presents++;
@@ -237,6 +238,7 @@ namespace OniMoono.Desktop.Metal
             Call(a, S.setStoreAction, Mtl.StoreStore);
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => "renderCommandEncoderWithDescriptor, the drawable");
             if (encoder == 0) return;
+            if (MetalPassLog.On) passLog.Started(encoder, "the drawable", () => "cleared, the picture drawn over it");
             if (picture?.Texture is { } texture && texture != 0)
             {
                 Call(encoder, S.setRenderPipelineState, presentPipeline);
@@ -245,6 +247,7 @@ namespace OniMoono.Desktop.Metal
                 Mtl.Draw(encoder, Mtl.PrimitiveTriangle, 0, 3);
             }
             Call(encoder, S.endEncoding);
+            if (MetalPassLog.On) passLog.Ended();
             Call(buffer, S.presentDrawable, drawable);
         }
     }

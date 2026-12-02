@@ -308,6 +308,11 @@ namespace OniMoono.Desktop.Metal
             if (buffer == 0) return;
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => $"renderCommandEncoderWithDescriptor, {what}");
             if (encoder == 0) return;
+            if (MetalPassLog.On)
+            {
+                passLog.Started(encoder, what, () => "clear only");
+                passLog.Ended();
+            }
             Call(encoder, S.endEncoding);
             passes++;
         }
