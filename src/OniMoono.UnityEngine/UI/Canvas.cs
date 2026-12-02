@@ -38,10 +38,17 @@ namespace UnityEngine
         internal override void EngineOnDisable() => CanvasSystem.Disable(this);
         internal override void EngineReset() => Data.AddedToActiveObject = gameObject.activeInHierarchy;
 
-        /// Nested canvases report their root canvas's mode.
+        /// Nested canvases report their root canvas's mode. Screen Space - Camera without a camera
+        /// reads as Screen Space - Overlay, which it renders as (measured in the original: a canvas
+        /// UniverseLib sets to ScreenSpaceCamera and gives no camera, Unity Explorer's, reads back
+        /// ScreenSpaceOverlay, and its GraphicRaycaster then sorts by its sorting order).
         public RenderMode renderMode
         {
-            get => RootData.RenderMode;
+            get
+            {
+                var root = RootData;
+                return root.RenderMode == RenderMode.ScreenSpaceCamera && !root.WorldCamera ? RenderMode.ScreenSpaceOverlay : root.RenderMode;
+            }
             set
             {
                 var d = Data;
