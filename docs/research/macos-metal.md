@@ -3507,6 +3507,147 @@ The probes compare the folder list as a set and record `String.Compare` without 
 
 No change to the player was needed.
 
+## 25. Trackpad scrolling and input methods against Klei's Mac player (2026-12-02)
+
+`macos-input.yml`'s by-hand `parity` job (dispatch with `parity: true`, `player: false` to skip
+the other player jobs) runs the early-base colony fullscreen at 1024x768 in ours and in Klei's
+own player (its bundle with the stripped data, as in §11), and sends both the same events from
+`tools/MacInput` at the HID event tap. `scripts/macos-input.py scroll` and `ime` read back what
+each player reports and fail on a difference. The events job's probe also posts the scroll
+events into a window of MacInput's own and prints what AppKit's NSEvent makes of them.
+
+### 25.1 What the posted scroll events are
+
+MacInput's `gesture DY DX PHASE MOMENTUM [line]` posts one continuous scroll event:
+`kCGScrollEventUnitPixel`, `kCGScrollWheelEventIsContinuous` 1, and the scroll and momentum phase
+fields. The gestures, one event a game frame at the screen's middle:
+
+- line wheels: 1 line up, 3 down, 1 left, 2 right;
+- a two-finger swipe up (began, five changed events of 3 to 12 pixels, ended with no delta);
+- a swipe down and a fling (began, changed, ended, then momentum begin, seven continue events
+  from 14 pixels down to 1, momentum end);
+- a swipe left; a slow swipe of 1 pixel an event;
+- precise deltas without phases: four events of 5 pixels down, and four right.
+
+What NSEvent reports for them (`nsevent` lines of the events job):
+
+| Posted | `deltaY` | `scrollingDeltaY` | precise | phase, momentumPhase |
+|---|---|---|---|---|
+| 1 wheel line | 1 | 1 | no | none |
+| 3 pixels | 0.299988 (16.16 fixed point of pixels / 10) | 3 | yes | as posted |
+
+The phases map as Quartz defines them: scroll phase 1, 2, 4 to NSEventPhase began (1), changed
+(4), ended (8); momentum 1, 2, 3 to began, changed, ended. The probe drains its queue after a
+whole gesture, so AppKit coalesces each run of changed events into one; the players read their
+events every frame and see one an event.
+
+### 25.2 Scrolling: what each player reports
+
+Run [46909992116](https://github.com/tigin-backwards/oni-moono/actions/runs/46909992116) (after
+the fix), against the first run
+[46873062724](https://github.com/tigin-backwards/oni-moono/actions/runs/46873062724):
+
+| Gesture | Original: `mouseScrollDelta` per frame (axis) | Ours before the fix |
+|---|---|---|
+| 1 wheel line up | 0,1 (0.1) | the same |
+| 1 wheel line left | 1,0 (0) | the same |
+| swipe up, 3 to 12 pixels | 0,0.15 … 0,0.6 (0.015 … 0.06) | 0,0.3 … 0,1.2 |
+| fling down, 18 pixels | 0,-0.9 (-0.09) | 0,-1.8 |
+| 1 pixel | 0,0.05 (0.005) | 0,0.1 |
+| 5 pixels right, no phase | -0.25,0 (0) | -0.5,0 |
+
+- **Scale.** The original reports a precise event's pixels times 0.05; GLFW's Cocoa backend
+  gives `scrollingDeltaY` times 0.1. Wheel lines are one each in both.
+- **Sign and axis.** The same in both: up and left positive in `mouseScrollDelta`, IMGUI's
+  `ScrollWheel` delta the opposite sign, the scroll axis 0.1 per unit of y and nothing for x.
+- **IMGUI.** The original's `ScrollWheel` deltas for precise events are the same values rounded
+  through 16.16 fixed point (0.1499939 for 0.15, 0.6000061 for 0.6, at most 1.2e-5 off); ours
+  give the exact ones. Left as is: the game reads no IMGUI scroll, and the check allows 1e-4.
+- **Momentum.** Both report every momentum event, one a frame (the fling: 12 frames each); no
+  phase is filtered and none ends a scroll early.
+- **The camera.** The colony's zoom steps were already equal (6 in for the swipe up, 7 for the
+  slow swipe): KInputController fires a zoom step each frame the axis is not zero, whatever its
+  size. The scale shows where the game uses the size: uGUI scroll views (`scrollDelta` from
+  `mouseScrollDelta`) and the starmap's zoom (`mouseScrollDelta.y * 25`) moved twice as far in
+  ours with a trackpad.
+
+**Fix** (`MacContentView`, commit f86b488cb): the content view's `scrollWheel:` runs through ours
+first and notes `hasPreciseScrollingDeltas`; GLFW's scroll callback then reports half its offset
+for a precise event. Every gesture equals the original's since (`PASS scroll: 0 differences`).
+
+### 25.3 Input methods: Klei's player takes none
+
+Korean 2-Set (`com.apple.inputmethod.Korean.2SetKorean`), Pinyin
+(`com.apple.inputmethod.SCIM.ITABC`) and Japanese Romaji
+(`com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese`) are installed on the runner but not
+enabled; MacInput's `enable` turns each on (TISEnableInputSource, with its input method) and
+`select` switches to it (TISSelectInputSource). Typed into the Ration Box's rename field
+(a TextMeshPro field, `Input.imeCompositionMode` On while it edits), key by key:
+
+| | Original | Ours on GLFW's text input, before the fixes |
+|---|---|---|
+| Korean outside a field: G, K | key downs G K, "gk" typed | no key down, "ㅎ" typed (ㅏ left composing) |
+| Korean in the field: gksrmf, Space | "gksrmf ", every key down | "ㅎㅏㄴ글 ": jamo committed one by one, a key down only for Space |
+| Pinyin in the field: nihao, Space | "nihao " | "nihao " |
+| Japanese Romaji in the field: nihongo, Space, Return | "nihongo ", Return ends the rename | the same |
+| Input.compositionString | always empty | always empty |
+| a candidate window over the game | none | none |
+
+So Klei's Mac player passes no key to the input method: whatever source is selected, a key
+types its keyboard layout's character (an input method's layout is the ASCII one it types its
+letters with) and nothing is composed, in a text field or not. Chinese, Japanese and Korean
+cannot be typed into the original's fields on a Mac. GLFW's Cocoa view does pass keys to the
+input method (`interpretKeyEvents:`) but keeps its marked text to itself, so Korean reached a
+field as loose jamo and the composition was never shown.
+
+In the first runs Pinyin and Japanese Romaji composed nothing even in ours on GLFW's text input:
+their keys typed their letters, with no candidate window. Pinyin composed in the last run (below),
+Japanese Romaji never did; its input method may need more than selecting the source on a fresh
+account (not looked into: the original takes no input method either way).
+
+**Fix, for parity** (`MacContentView`, commits 47201c0a0 and a1157d068): the content view's
+`interpretKeyEvents:` types each key event's characters from the ASCII-capable keyboard layout
+(`UCKeyTranslate` on `TISCopyCurrentASCIICapableKeyboardLayoutInputSource`: the selected layout,
+or the one an input method types its letters with; a dead key's state kept for the next key, so
+Option+U, U still types "ü") through GLFW's `insertText:`, which drops control and function-key
+characters and everything typed with Command held, as before. The input method never sees the
+keys. Key codes come from the same layout (`KeyboardLayout`): GLFW's key names come from the
+input source itself, which under Korean 2-Set names the G key "ㅎ", no key code, so the first
+fix still lost the key downs and typed jamo (run
+[46929687537](https://github.com/tigin-backwards/oni-moono/actions/runs/46929687537)). A first
+version (6fb4fb64a) had made the marked text `Input.compositionString` and put the candidate
+window at the field's caret, before the original had been measured; it matched nothing the
+original does and is gone.
+`ONI_MAC_GLFW_TEXT_INPUT=1` leaves GLFW's own text input, which the `ime` stage runs first, for
+the record.
+
+After the fixes (run
+[46942261708](https://github.com/tigin-backwards/oni-moono/actions/runs/46942261708)): `PASS
+ime: 0 differences from the original`. Outside the field Korean's G and K are key downs G K
+typing "gk"; in the field each input source types what the original's does, key for key, with
+the same key downs, an empty `Input.compositionString` throughout, and the same saved name.
+
+In that run Pinyin did compose in ours on GLFW's text input: nothing showed while "nihao" was
+typed (the field empty, `compositionString` empty: GLFW keeps the marked text), and Space
+committed "你好" into the field. So GLFW's path let a Chinese player type Chinese, blind; the
+original does not, and for parity neither does ours now. Should typing CJK names be wanted
+later, it is a feature beyond the original: the marked text as `Input.compositionString` (the
+TextMeshPro fields already show it underlined, as on Windows) and the candidate window at
+`Input.compositionCursorPos` (6fb4fb64a had both).
+
+The scroll check of that run had one difference that was timing, not scale: two wheel lines
+posted a frame apart reached one frame in ours (-2 once, the original -1 twice). The check now
+takes equal totals over a gesture as the same report and says so (`coalesced:`).
+
+### 25.4 What was not measured
+
+- A real trackpad's events: the gestures are posted, with the fields a trackpad's events carry,
+  but no gesture events (NSEventTypeGesture, magnify) and no natural-scrolling inversion
+  (`isDirectionInvertedFromDevice` is false for posted events). Both players read the deltas
+  AppKit gives, so an inverted device reaches both alike.
+- A Retina display: the runner has no HiDPI mode (§13), so whether either player scales scroll
+  deltas by the backing scale is unmeasured.
+
 ## Appendix: commands
 
 ```
