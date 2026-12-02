@@ -1186,6 +1186,9 @@ def stage_saves_load(args, report, kinds=('original', 'ours')):
                 # The clock and the pause as the first answer after the load finds them, before
                 # anything pauses the game (a load leaves it paused at the saved time).
                 got['first_answer'] = {k: value(driver, e) for k, e in FIRST_ANSWER.items()}
+                # The frames around the colony's spawn and the clock's first advances
+                # (E2eDriver's LoadWatch, armed by E2E_LOAD_WATCH).
+                got['load_watch'] = value(driver, 'type:E2eDriver.LoadWatch::Text')
                 pause(driver)
                 dismiss_errors(driver)
                 got['facts'] = facts(driver)
@@ -1193,7 +1196,9 @@ def stage_saves_load(args, report, kinds=('original', 'ours')):
                 got['resave'] = save_as(driver, player, os.path.join(folder, f'{base}-resaved-{kind}.sav'), out)
                 return got
 
-            got = run_player(args, kind, f'load-{base}', load, extra_env=env, rendered=True)
+            got = run_player(args, kind, f'load-{base}', load, extra_env=dict(env, E2E_LOAD_WATCH='1'), rendered=True)
+            for line in (got.get('load_watch') or '').splitlines()[:24]:
+                print(f'    {kind} watch: {line}', flush=True)
             # Against the facts the maker read before saving (this run's own saves).
             maker = next((made.get(k + '_played', {}) for k in ('original', 'ours') if base == f'xplat-mac-{k}'), {})
             if maker.get('facts') and got.get('facts'):

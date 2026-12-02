@@ -612,6 +612,15 @@ Shows an IMGUI scroll view 300 by 300 pixels centered on the screen, over conten
 resets its scroll position (`on: false` removes it). The wheel over it scrolls it; read the
 position as state: `type:E2eDriver.ImguiProbe::ScrollY`. Answers `{"on": true}`.
 
+### Load watch
+
+With `E2E_LOAD_WATCH=1` in the player's environment, the driver records from its load on a line
+for `Game.OnSpawn` (before and after) and the first four `Game.Update` calls after it: the frame,
+`Time.deltaTime`, `unscaledDeltaTime`, `timeScale`, the pause and `GameClock`'s time. The first
+three `GameClock.AddTime` calls after a spawn with a dt above 0 add their dt and ten callers.
+Read as state: `type:E2eDriver.LoadWatch::Text`. `mac-original.py`'s saves-load stage records it
+for each load.
+
 ### game.load `{path}`
 
 Loads the save at `path` as the Load screen's Load button does: `LoadingOverlay.Load` with
