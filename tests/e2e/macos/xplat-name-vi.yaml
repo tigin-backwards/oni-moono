@@ -1,4 +1,4 @@
-# Non-ASCII colony names across platforms (docs/research/macos-metal.md §20): early-base renamed
+# Non-ASCII colony names across platforms (docs/research/macos-metal.md §21): early-base renamed
 # to a Vietnamese (Latin letters with stacked diacritics) name, played for 60 game seconds and saved by a Linux player. With `--player
 # original` and `--player ours`, the two saves are blessed as the fixtures xplat-name-vi-original
 # and xplat-name-vi-ours, which scripts/mac-original.py's names stage copies onto the Mac under

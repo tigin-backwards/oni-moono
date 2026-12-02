@@ -1,0 +1,169 @@
+# Non-ASCII colony and save names on macOS (docs/research/macos-metal.md §21): Klei's own Mac
+# player and ours on Metal, each driven through E2eDriver by scripts/mac-original.py's names
+# stages on the original's bundle with the stripped data (as macos-saves.yml):
+# - names-new-KIND: a new colony per name (accented Latin, Vietnamese, Korean, Chinese, Japanese)
+#   typed on the Duplicant selection, saved and autosaved; then listed and loaded back;
+# - names-xplat-KIND: the Linux players' saves with Vietnamese and Korean names (the fixtures
+#   xplat-name-LANG-MAKER, made by tests/e2e/macos/xplat-name-LANG.yaml) copied in under the
+#   colony's name in NFC and in NFD, then listed, loaded, saved again and autosaved.
+# Each step records the names on disk as stored. The artifacts hold report.json only (the
+# runner's values and the colonies' names; no game files, logs, captures or saves). By hand only.
+name: macOS names
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: macos-names-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NAME_SAVES: xplat-name-vi-original xplat-name-vi-ours xplat-name-ko-original xplat-name-ko-ours
+
+jobs:
+  names:
+    name: Non-ASCII names on Metal
+    runs-on: macos-latest
+    timeout-minutes: 170
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      # The original's bundle with the stripped bundle's data (macos-original.yml's pictures job).
+      - name: Fetch the original player's bundle, the stripped data and the fixtures
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac-stripped" --platform macos
+          data="Contents/Resources/Data"
+          rm -rf "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/$data"
+          cp -R "$RUNNER_TEMP/oni-mac-stripped/OxygenNotIncluded.app/$data" "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/$data"
+          rm -rf "$RUNNER_TEMP/oni-mac-stripped"
+          # shellcheck disable=SC2086  # a space-separated list
+          python3 -I scripts/fetch-game-content.py saves $NAME_SAVES
+      - name: Build the player (osx-arm64), E2eDriver and the Steam double
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly \
+            -p:OniManaged="$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+          dotnet build-server shutdown > /dev/null || true
+      - name: The Steam double in the bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          sudo mdutil -a -i off > /dev/null || true
+      - name: The original names new colonies
+        timeout-minutes: 50
+        run: |
+          loads=()
+          for name in $NAME_SAVES; do loads+=(--load "tests/e2e/fixtures/$name.sav"); done
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/out" \
+            "${loads[@]}" --stage names-new-original
+      # After each stage: a stage that loses the runner takes the job's whole log with it, but
+      # not the artifacts uploaded before it.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: names-report
+          path: |
+            ${{ runner.temp }}/out/report.json
+            ${{ runner.temp }}/out/heartbeat.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: Ours names new colonies
+        timeout-minutes: 50
+        run: |
+          loads=()
+          for name in $NAME_SAVES; do loads+=(--load "tests/e2e/fixtures/$name.sav"); done
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/out" \
+            "${loads[@]}" --stage names-new-ours
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: names-report
+          path: |
+            ${{ runner.temp }}/out/report.json
+            ${{ runner.temp }}/out/heartbeat.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: The original lists and loads the Linux saves
+        timeout-minutes: 30
+        run: |
+          loads=()
+          for name in $NAME_SAVES; do loads+=(--load "tests/e2e/fixtures/$name.sav"); done
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/out" \
+            "${loads[@]}" --stage names-xplat-original
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: names-report
+          path: |
+            ${{ runner.temp }}/out/report.json
+            ${{ runner.temp }}/out/heartbeat.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: Ours lists and loads the Linux saves
+        timeout-minutes: 30
+        run: |
+          loads=()
+          for name in $NAME_SAVES; do loads+=(--load "tests/e2e/fixtures/$name.sav"); done
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/host/OniMoono" --out "$RUNNER_TEMP/out" \
+            "${loads[@]}" --stage names-xplat-ours
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: names-report
+          path: |
+            ${{ runner.temp }}/out/report.json
+            ${{ runner.temp }}/out/heartbeat.txt
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14

@@ -39,7 +39,13 @@ Stages (all by default, in this order):
   its facts (cycle, time, Duplicants, buildings, the colony's name and id) read first;
 - saves-load (not in the default list): each --load save (the Linux players') and this run's
   xplat-mac saves loaded by each player, its facts read, and saved again at once as
-  OUT/saves/NAME-resaved-KIND.sav, for a diff against the input with the oni-save tools.
+  OUT/saves/NAME-resaved-KIND.sav, for a diff against the input with the oni-save tools;
+- names (not in the default list; names-new-KIND and names-xplat-KIND run a part): non-ASCII
+  colony names (accented Latin, Vietnamese, Korean, Chinese, Japanese), by each player on Metal:
+  a new colony per name typed on the Duplicant selection, saved and autosaved, then listed and
+  loaded back; and the Linux players' saves (--load's xplat-name-LANG-MAKER.sav) copied in under
+  the colony's name in NFC and in NFD, then listed, loaded, saved again and autosaved. Each step
+  records the names on disk as stored (bytes and normalization form).
 
 --quality N starts both players at Unity quality level N (the UnityGraphicsQuality user default,
 which Unity's player and ours restore before loading anything) with the game's Low Res Textures
@@ -65,6 +71,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -1092,6 +1099,54 @@ def resume_profile(report, save, driver, name=None):
     return root
 
 
+def autosaves(root):
+    return [p for p in save_tree(root) if 'auto_save' in p and p.endswith('.sav')]
+
+
+def autosave(driver, root, timeout=180):
+    """An autosave as the new cycle's makes it (GameClock.DoAutoSave), played until a new one is
+    on disk (Game.StartDelayedSave waits for its indicator), then paused again."""
+    before = len(autosaves(root))
+    driver.request('setup.call', target='GameClock.Instance', method='DoAutoSave', args=[0])
+    driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Unpause', args=[False])
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and len(autosaves(root)) <= before:
+        time.sleep(2)
+    time.sleep(5)
+    pause(driver)
+
+
+def embark_and_autosave(driver, root, got, args):
+    """From the Duplicant selection: embarked, the initial save waited for, SaveLoader's folders
+    and the colony's facts read, then an autosave; the save files after each into GOT."""
+    driver.click(driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable'))
+    # The click embarks as the button does; when the screen is still up a minute later
+    # (synthetic input on the drawn Mac player can miss), its own handler embarks.
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and driver.find(path='**/MinionSelectScreen'):
+        time.sleep(2)
+    if driver.find(path='**/MinionSelectScreen'):
+        got['embarked_by'] = 'MinionSelectScreen.OnProceed'
+        driver.request('setup.call', target='all:MinionSelectScreen::[0]', method='OnProceed', args=[])
+    else:
+        got['embarked_by'] = 'the Proceed button'
+    saves_before = sum(1 for p in save_tree(root) if p.endswith('.sav'))
+    wait_loaded(driver, args.timeout)
+    # The initial save (SaveLoader.InitialSave) comes once the printing pod has printed.
+    deadline = time.monotonic() + 300
+    while time.monotonic() < deadline and sum(1 for p in save_tree(root) if p.endswith('.sav')) <= saves_before:
+        time.sleep(2)
+    pause(driver)
+    got['paths'] = {k: tilde(value(driver, e)) for k, e in SAVE_PATHS.items()}
+    got['facts'] = facts(driver)
+    got['after_initial_save'] = save_tree(root)
+    try:
+        autosave(driver, root)
+    except hs.StageFailure as e:
+        got['autosave_failed'] = str(e)[:300]
+    got['after_autosave'] = save_tree(root)
+
+
 OURS_ENV = {'ONI_NO_CONTENT': '1'}
 
 
@@ -1111,39 +1166,7 @@ def stage_saves_make(args, report, kinds=('original', 'ours')):
 
         def fresh(driver, player, root=root):
             got = {'worldgen_s': new_game(driver, player, args)}
-            driver.click(driver.wait('**/MinionSelectScreen/Content/BottomContent/Buttons/ProceedButton', 'stable'))
-            # The click embarks as the button does; when the screen is still up a minute later
-            # (synthetic input on the drawn Mac player can miss), its own handler embarks.
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline and driver.find(path='**/MinionSelectScreen'):
-                time.sleep(2)
-            if driver.find(path='**/MinionSelectScreen'):
-                got['embarked_by'] = 'MinionSelectScreen.OnProceed'
-                driver.request('setup.call', target='all:MinionSelectScreen::[0]', method='OnProceed', args=[])
-            else:
-                got['embarked_by'] = 'the Proceed button'
-            wait_loaded(driver, args.timeout)
-            # The initial save (SaveLoader.InitialSave) comes once the printing pod has printed.
-            deadline = time.monotonic() + 300
-            while time.monotonic() < deadline and not any(p.endswith('.sav') for p in save_tree(root)):
-                time.sleep(2)
-            pause(driver)
-            got['paths'] = {k: tilde(value(driver, e)) for k, e in SAVE_PATHS.items()}
-            got['facts'] = facts(driver)
-            got['after_initial_save'] = save_tree(root)
-            # An autosave as the new cycle's makes it (GameClock.DoAutoSave), played until it is
-            # on disk (Game.StartDelayedSave waits for its indicator).
-            try:
-                driver.request('setup.call', target='GameClock.Instance', method='DoAutoSave', args=[0])
-                driver.request('setup.call', target='type:SpeedControlScreen::Instance', method='Unpause', args=[False])
-                deadline = time.monotonic() + 180
-                while time.monotonic() < deadline and not any('auto_save' in p and p.endswith('.sav') for p in save_tree(root)):
-                    time.sleep(2)
-                time.sleep(5)
-                pause(driver)
-            except hs.StageFailure as e:
-                got['autosave_failed'] = str(e)[:300]
-            got['after_autosave'] = save_tree(root)
+            embark_and_autosave(driver, root, got, args)
             return got
 
         result[kind + '_new_colony'] = got = run_player(args, kind, 'saves-new', fresh, extra_env=env, rendered=True)
@@ -1226,6 +1249,350 @@ def stage_saves_load(args, report, kinds=('original', 'ours')):
                 }
             result[f'{base} in {kind}'] = got
             print(f'  {base} in {kind}: {json.dumps({k: v for k, v in got.items() if k != "memory"})[:700]}', flush=True)
+
+
+# ---------------------------------------------------------------- non-ASCII colony names (names)
+
+# The colonies' names as a player types them (NFC): accented Latin, Vietnamese, Korean, Chinese
+# and Japanese. The Linux players' saves (the fixtures xplat-name-LANG-MAKER) carry vi and ko.
+NAMES = {
+    'latin': 'Café Niño Glück',
+    'vi': 'Thành phố Ước Mơ',
+    'ko': '한국 기지',
+    'zh': '家园',
+    'ja': 'ニュー拠点',
+}
+LINUX_NAMES = ('vi', 'ko')
+
+
+def form(text):
+    """A name's Unicode normalization: NFC, NFD, same (neither changes it) or mixed."""
+    nfc, nfd = unicodedata.is_normalized('NFC', text), unicodedata.is_normalized('NFD', text)
+    return 'same' if nfc and nfd else 'NFC' if nfc else 'NFD' if nfd else 'mixed'
+
+
+def described(path):
+    """A path a player reported: home-relative, its file or folder name's form and, when not
+    ASCII, that name's UTF-8 bytes in hex."""
+    if not isinstance(path, str):
+        return path
+    name = os.path.basename(path.rstrip('/'))
+    got = {'path': tilde(path), 'form': form(name)}
+    if not name.isascii():
+        got['hex'] = name.encode('utf-8', 'surrogatepass').hex()
+    return got
+
+
+def disk_names(root):
+    """Every folder and file under ROOT's save trees as the file system stores its name (bytes,
+    not the str Python would compose): root-relative, with each name's form and hex."""
+    found = []
+    base = os.fsencode(root)
+    for top in SAVE_TREES:
+        for folder, dirs, files in os.walk(os.path.join(base, top.encode())):
+            for name in dirs + files:
+                rel = os.path.relpath(os.path.join(folder, name), base).decode('utf-8', 'surrogateescape')
+                text = name.decode('utf-8', 'surrogateescape')
+                entry = {'path': rel, 'form': form(text)}
+                if not name.isascii():
+                    entry['hex'] = name.hex()
+                found.append(entry)
+    return sorted(found, key=lambda e: e['path'])
+
+
+def duplicates(root):
+    """Names in one folder of ROOT's save trees that differ only in normalization or case."""
+    found = []
+    for top in SAVE_TREES:
+        for folder, dirs, files in os.walk(os.path.join(root, top)):
+            seen = {}
+            for name in dirs + files:
+                seen.setdefault(unicodedata.normalize('NFC', name).casefold(), []).append(name)
+            found += [[os.path.relpath(os.path.join(folder, n), root) for n in names] for names in seen.values() if len(names) > 1]
+    return found
+
+
+def call(driver, target, method, *args):
+    try:
+        return driver.request('setup.call', target=target, method=method, args=list(args))['value']
+    except hs.StageFailure as e:
+        return {'error': str(e).split(': ', 1)[-1][:200]}
+
+
+def runtime_probes(driver):
+    """What the runtime makes of a name in each form, against the saves on disk: the folders it
+    lists, whether a path in the other form finds them, and how strings compare."""
+    prefix = value(driver, 'type:SaveLoader::GetCloudSavePrefix()')
+    got = {'folders': [described(p) for p in call(driver, 'type:System.IO.Directory', 'GetDirectories', prefix) or []]}
+    for lang in LINUX_NAMES:
+        nfc, nfd = (unicodedata.normalize(f, NAMES[lang]) for f in ('NFC', 'NFD'))
+        got[lang] = {
+            'Directory.Exists NFC': call(driver, 'type:System.IO.Directory', 'Exists', os.path.join(prefix, nfc)),
+            'Directory.Exists NFD': call(driver, 'type:System.IO.Directory', 'Exists', os.path.join(prefix, nfd)),
+            'File.Exists NFC': call(driver, 'type:System.IO.File', 'Exists', os.path.join(prefix, nfc, nfc + '.sav')),
+            'File.Exists NFD': call(driver, 'type:System.IO.File', 'Exists', os.path.join(prefix, nfd, nfd + '.sav')),
+            'String.Equals': call(driver, 'type:System.String', 'Equals', nfc, nfd),
+            'String.Compare': call(driver, 'type:System.String', 'Compare', nfc, nfd),
+            'Path.GetFileName NFD': described(call(driver, 'type:System.IO.Path', 'GetFileName', os.path.join(prefix, nfd))),
+        }
+    return got
+
+
+def menu_texts(driver, under):
+    """The non-ASCII texts shown under a UI path, with their forms."""
+    shown = []
+    for e in driver.request('ui.find', under=under, limit=500, hit=False)['elements']:
+        text = e.get('text')
+        if isinstance(text, str) and not text.isascii():
+            shown.append({'text': text, 'form': form(text)})
+    return shown
+
+
+def press(driver, element):
+    """A left click at the element's center, whatever the raycast hits there (a colony's title
+    is a text in its button, which the raycast hits)."""
+    center = element['center']
+    driver.request('input.move', x=center['x'], y=center['y'])
+    driver.frames(2)
+    driver.request('input.button', button='left', down=True)
+    driver.frames(2)
+    driver.request('input.button', button='left', down=False)
+    driver.frames(2)
+
+
+def load_screen(driver):
+    """The Load screen as the main menu's LOAD GAME opens it: the colony list's texts, then each
+    colony's saves (its own view) by a click on its title."""
+    got = {'resume': menu_texts(driver, '**/MainMenuButtons')}
+    button = driver.find(text='LOAD GAME', under='**/MainMenuButtons')
+    if not button:
+        return dict(got, failed='no LOAD GAME button')
+    driver.click(button[0])
+    driver.frames(30)
+    screen = driver.find(type='LoadScreen')
+    if not screen:
+        return dict(got, failed='no Load screen')
+    under = screen[0]['path'] + '/**'
+    got['colonies'] = menu_texts(driver, under)
+    got['views'] = {}
+    for title in [t['text'] for t in got['colonies']]:
+        entry = driver.find(text=title, under=under)
+        if not entry:
+            continue
+        press(driver, entry[0])
+        driver.frames(30)
+        got['views'][title] = menu_texts(driver, under)
+        call(driver, 'LoadScreen.Instance', 'ShowColonyList')
+        driver.frames(10)
+    return got
+
+
+def wait_new_game(driver, old, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        now = value(driver, 'Game.Instance')
+        state = driver.request('ping')
+        if (
+            isinstance(now, dict)
+            and now.get('id')
+            and (not isinstance(old, dict) or now.get('id') != old.get('id'))
+            and state.get('world')
+            and state.get('paused') is not None
+        ):
+            return
+        time.sleep(1)
+    raise Failure('the colony did not load in time')
+
+
+def save_to(driver, player, path):
+    """SaveLoader.Save(PATH) as the pause menu's Save (the active save) or the Save screen (a
+    typed name) call it, waited for until the file is whole and its preview written."""
+    offset = os.path.getsize(player.log) if os.path.exists(player.log) else 0
+    started = time.monotonic()
+    driver.request('setup.call', target='SaveLoader.Instance', method='Save', args=[path, False, True])
+    written = soak.wait_save_written(path, player.log, offset)
+    time.sleep(3)
+    return {'written': written is not None, 'seconds': round(time.monotonic() - started, 1)}
+
+
+def list_and_load(driver, player, root, args, probes=False):
+    """In the main menu: the saves SaveLoader lists, the Load screen, and (PROBES) the runtime's
+    view of the names; then each colony's newest save loaded from that list as the Load button
+    does, its facts read, saved again under its own path, under its name typed in NFC when the
+    path holds another form, and autosaved, with the names on disk after each."""
+    main_menu(driver)
+    driver.frames(30)
+    dismiss_errors(driver)
+    got = {'before': disk_names(root)}
+    entries = call(driver, 'type:SaveLoader', 'GetAllFiles', True) or []
+    paths = [e.get('path') for e in entries if isinstance(e, dict)]
+    got['listed'] = [described(p) for p in paths]
+    if probes:
+        got['probes'] = runtime_probes(driver)
+    try:
+        got['load_screen'] = load_screen(driver)
+    except hs.StageFailure as e:
+        got['load_screen'] = {'failed': str(e)[:300]}
+    # The newest save of each colony folder, as the Load screen offers it first.
+    colonies, seen = [], set()
+    for path in paths:
+        if isinstance(path, str) and 'auto_save' not in path and os.path.dirname(path) not in seen:
+            seen.add(os.path.dirname(path))
+            colonies.append(path)
+    got['loads'] = []
+    for path in colonies:
+        one = {'listed': described(path)}
+        got['loads'].append(one)
+        try:
+            old = value(driver, 'Game.Instance')
+            if driver.request('ping').get('world'):
+                pause(driver)
+            driver.request('game.load', path=path)
+            wait_new_game(driver, old, args.timeout)
+            pause(driver)
+            dismiss_errors(driver)
+            one['facts'] = facts(driver)
+            one['base_name_form'] = form(one['facts'].get('base_name') or '')
+            active = value(driver, 'type:SaveLoader::GetActiveSaveFilePath()')
+            one['active'] = described(active)
+            one['colony_folder'] = described(value(driver, 'type:SaveLoader::GetActiveSaveColonyFolder()'))
+            one['resave'] = save_to(driver, player, active)
+            one['after_resave'] = disk_names(root)
+            typed = os.path.join(os.path.dirname(active), unicodedata.normalize('NFC', os.path.basename(active)))
+            if typed != active:
+                one['typed_save'] = save_to(driver, player, typed)
+                one['after_typed_save'] = disk_names(root)
+            autosave(driver, root)
+            one['after_autosave'] = disk_names(root)
+            one['active_after'] = described(value(driver, 'type:SaveLoader::GetActiveSaveFilePath()'))
+        except (hs.StageFailure, Failure) as e:
+            one['failed'] = str(e)[:300]
+    got['after'] = disk_names(root)
+    got['duplicates'] = duplicates(root)
+    got['missing_glyphs'] = missing_glyphs(player.log)
+    return got
+
+
+def type_colony_name(driver, name):
+    """The colony's name typed into the Duplicant selection's name field (BaseNaming), as a player
+    types it, and submitted."""
+    naming = driver.find(type='BaseNaming')
+    if not naming:
+        raise Failure('no BaseNaming on the Duplicant selection')
+    field = driver.find(type='TMP_InputField', under=naming[0]['path'] + '/**')
+    if not field:
+        raise Failure('no name field in BaseNaming')
+    driver.click(field[0])
+    driver.frames(5)
+    driver.request('input.text', text=name)
+    driver.request('input.submit')
+    driver.frames(10)
+    return {
+        'base_name': value(driver, 'SaveGame.Instance.BaseName'),
+        'active': described(value(driver, 'type:SaveLoader::GetActiveSaveFilePath()')),
+        'field': value(driver, f'ui:{field[0]["path"]}::GetComponent<TMP_InputField>.text'),
+    }
+
+
+def stage_names(args, report, kinds=('original', 'ours'), parts=('new', 'xplat')):
+    """Non-ASCII colony names on the Mac (research note §21), by each player on Metal:
+    - new: a colony per NAMES entry from exact-worldgen's coordinate, its name typed on the
+      Duplicant selection, embarked, saved and autosaved, all in one profile; then that profile
+      listed and each colony loaded back (list_and_load);
+    - xplat: the Linux players' saves (--load's xplat-name-LANG-MAKER.sav) copied in under the
+      colony's name, the folder and the file, in NFC and, in another profile, in NFD, as Steam
+      Cloud or a manual copy could leave them; then listed, loaded, saved again and autosaved."""
+    result = report.setdefault('names', {})
+    root = profile_root(report)
+    for kind in kinds:
+        env = OURS_ENV if kind == 'ours' else {}
+        mine = result.setdefault(kind, {})
+        if 'new' in parts:
+            reset()
+            profile(root, 'strings: {}\n' + WINDOW, args.driver)
+            for lang, name in NAMES.items():
+
+                def made(driver, player, name=name):
+                    got = {'worldgen_s': new_game(driver, player, args)}
+                    got['typed'] = type_colony_name(driver, name)
+                    embark_and_autosave(driver, root, got, args)
+                    got['disk'] = disk_names(root)
+                    return got
+
+                mine['new ' + lang] = got = run_player(args, kind, f'names-new-{lang}', made, extra_env=env, rendered=True)
+                print(f'  {kind} new {lang}: {json.dumps(got.get("typed") or got.get("failed"), ensure_ascii=False)[:400]}', flush=True)
+            mine['new listed'] = got = run_player(args, kind, 'names-new-list', lambda d, p: list_and_load(d, p, root, args), extra_env=env, rendered=True)
+            print(f'  {kind} new colonies listed: {json.dumps(got.get("load_screen") or got.get("failed"), ensure_ascii=False)[:600]}', flush=True)
+        if 'xplat' in parts:
+            for maker in ('original', 'ours'):
+                saves = {lang: next((p for p in args.load if os.path.basename(p) == f'xplat-name-{lang}-{maker}.sav'), None) for lang in LINUX_NAMES}
+                if not all(saves.values()):
+                    mine[f'linux-{maker}'] = {'failed': f'no xplat-name-*-{maker}.sav given with --load'}
+                    continue
+                for nf in ('NFC', 'NFD'):
+                    reset()
+                    profile(root, 'strings: {}\n' + WINDOW, args.driver)
+                    for lang, save in saves.items():
+                        name = unicodedata.normalize(nf, NAMES[lang])
+                        folder = os.path.join(root, 'cloud_save_files', hs.STEAM_USER, name)
+                        os.makedirs(folder, exist_ok=True)
+                        shutil.copy(save, os.path.join(folder, name + '.sav'))
+                    body = lambda d, p, nf=nf: list_and_load(d, p, root, args, probes=nf == 'NFD')  # noqa: E731
+                    key = f'linux-{maker} {nf}'
+                    mine[key] = got = run_player(args, kind, f'names-linux-{maker}-{nf}', body, extra_env=env, rendered=True)
+                    print(f'  {kind} {key}: {json.dumps(got.get("after") or got.get("failed"), ensure_ascii=False)[:800]}', flush=True)
+
+
+def names_summary(got):
+    """What of a names run must match between the players: the names on disk and their forms
+    after each step, what was listed and shown, the facts' names, duplicates and failures. The
+    Duplicants' names in the colony summaries' portraits are random, so left out."""
+    if not isinstance(got, dict):
+        return got
+
+    def disk(entries):
+        return [(re.sub(r'/\d{5}/[^/]+_cycle_', '/NNNNN/DUPLICANT_cycle_', e['path']), e['form'], e.get('hex')) for e in entries or []]
+
+    out = {'failed': 'failed' in got, 'duplicates': got.get('duplicates')}
+    for key in ('before', 'after', 'disk'):
+        if key in got:
+            out[key] = disk(got[key])
+    if 'listed' in got:
+        out['listed'] = [(e.get('path'), e.get('form')) for e in got['listed'] if isinstance(e, dict)]
+    if 'typed' in got:
+        out['typed'] = {k: got['typed'].get(k) for k in ('base_name', 'active', 'field')}
+    if 'probes' in got:
+        out['probes'] = got['probes']
+    screen = got.get('load_screen') or {}
+    out['load_screen'] = {k: screen.get(k) for k in ('colonies', 'views', 'failed')}
+    out['loads'] = [
+        {
+            k: (disk(v) if k.startswith('after') else v)
+            for k, v in one.items()
+            if k in ('listed', 'active', 'colony_folder', 'active_after', 'base_name_form', 'failed') or k.startswith('after')
+        }
+        | {'base_name': (one.get('facts') or {}).get('base_name')}
+        for one in got.get('loads') or []
+    ]
+    return out
+
+
+def names_problems(report):
+    found = []
+    names = report.get('names', {})
+    a, b = names.get('original', {}), names.get('ours', {})
+    for key in sorted(set(a) | set(b)):
+        if key not in a or key not in b:
+            continue
+        x, y = names_summary(a[key]), names_summary(b[key])
+        for field in sorted(set(x) | set(y)):
+            if x.get(field) != y.get(field):
+                found.append(
+                    f'names {key} {field}: original {json.dumps(x.get(field), ensure_ascii=False)[:300]}, ours {json.dumps(y.get(field), ensure_ascii=False)[:300]}'
+                )
+        if y.get('duplicates'):
+            found.append(f'names {key}: ours left names differing only in form or case: {y["duplicates"]}')
+    return found
 
 
 def log_tail(path, limit):
@@ -1368,6 +1735,7 @@ def problems(report):
             found.append(f'saves: {name}: {got["failed"][:200]}')
         for fact, d in got.get('differs', {}).items():
             found.append(f'saves: {name}: {fact} saved as {d["saved"]}, loaded as {d["loaded"]}')
+    found += names_problems(report)
     layouts = {k: normalized_layout(saves.get('made', {}).get(k + '_new_colony', {})) for k in ('original', 'ours')}
     if all(layouts.values()) and layouts['original'] != layouts['ours']:
         found.append(f'saves layout: the original writes {layouts["original"]}, ours {layouts["ours"]}')
@@ -1411,6 +1779,13 @@ STAGES = {
     'saves-make-ours': lambda args, report: stage_saves_make(args, report, ('ours',)),
     'saves-make-original': lambda args, report: stage_saves_make(args, report, ('original',)),
     'saves-load': stage_saves_load,
+    'names': stage_names,
+    'names-original': lambda args, report: stage_names(args, report, ('original',)),
+    'names-ours': lambda args, report: stage_names(args, report, ('ours',)),
+    'names-new-original': lambda args, report: stage_names(args, report, ('original',), ('new',)),
+    'names-new-ours': lambda args, report: stage_names(args, report, ('ours',), ('new',)),
+    'names-xplat-original': lambda args, report: stage_names(args, report, ('original',), ('xplat',)),
+    'names-xplat-ours': lambda args, report: stage_names(args, report, ('ours',), ('xplat',)),
 }
 
 
@@ -1429,7 +1804,7 @@ def main():
     r.add_argument('--late-save')
     r.add_argument('--out', required=True)
     r.add_argument('--stage', action='append', choices=list(STAGES))
-    r.add_argument('--load', action='append', help='a save for saves-load (more than one: repeat)')
+    r.add_argument('--load', action='append', help='a save for saves-load and names (more than one: repeat)')
     r.add_argument('--play-seconds', type=float, default=300, help='game seconds saves-make plays before its save')
     r.add_argument('--timeout', type=int, default=900, help='seconds a player run may take')
     r.add_argument('--quality', type=int, help='the Unity quality level both players start at (1: Low Res Textures)')
@@ -1461,7 +1836,7 @@ def main():
     if os.path.exists(report_path):
         with open(report_path, encoding='utf-8') as f:
             report = json.load(f)
-    for name in args.stage or [n for n in STAGES if not n.startswith('saves')]:
+    for name in args.stage or [n for n in STAGES if not n.startswith(('saves', 'names'))]:
         print(f'== {name}')
         try:
             STAGES[name](args, report)
