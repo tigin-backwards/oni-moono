@@ -33,6 +33,23 @@ class ThreadsTests(unittest.TestCase):
         self.assertEqual(got, {'threads': 4, 'busiest_pct': [35.2, 8.6], 'above_1pct': 3})
 
 
+class DisplayAssertionTests(unittest.TestCase):
+    ORIGINAL = 'pid 7723(Oxygen Not Included): [0x000000c200058130] 00:01:33 PreventUserIdleDisplaySleep named: "disable screen saver"'
+    TICKLE = 'pid 159(WindowServer): [0x0000000b0009802d] 00:00:07 UserIsActive named: "com.apple.iohideventsystem.queue.tickle.nxevent"'
+
+    def test_lines(self):
+        self.assertTrue(idle.display_awake([self.TICKLE, self.ORIGINAL]))
+        self.assertFalse(idle.display_awake([self.TICKLE]))
+
+    def test_checks(self):
+        report = {'players': {
+            'original': {'menu': {'cpu_pct': 1, 'display_awake': True}, 'settings': {}},
+            'ours': {'menu': {'cpu_pct': 1, 'display_awake': False}, 'paused': {'failed': 'x'}},
+        }}  # fmt: skip
+        self.assertEqual(len(idle.checks(report)), 1)
+        self.assertIn('ours menu', idle.checks(report)[0])
+
+
 class PacingTests(unittest.TestCase):
     def test_percentiles(self):
         got = idle.pacing(','.join(['16.667'] * 98 + ['33.333', '100']))

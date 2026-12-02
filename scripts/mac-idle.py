@@ -15,6 +15,9 @@ through these states, --seconds each:
 again is measured again (`paused-2`). The colony's first state starts --warmup seconds after its
 load, past the load's own work.
 
+Fails when a player measured a state without the power assertion Klei's player holds while it
+runs (`pmset -g assertions`: PreventUserIdleDisplaySleep named "disable screen saver").
+
 Per state: the player's CPU (its processes' CPU time over the wall time, `ps`), frames a second
 and their pacing (E2eDriver's frame watch: each frame's interval, p50/p95/p99, the largest),
 `powermetrics`' task sampler for the game's process (CPU ms a second, interrupt and package idle
@@ -120,6 +123,25 @@ def assertions(pids, names=('OniMoono', 'Oxygen')):
         if any(re.search(rf'\bpid {p}\b|\({p}\)|\b{p}\(', line) for p in pids) or any(n in line for n in names):
             lines.append(line.strip())
     return lines
+
+
+# The assertion Klei's player holds while it runs (src/OniMoono.Desktop/Metal/MetalWindow.cs).
+DISPLAY_ASSERTION = ('PreventUserIdleDisplaySleep', 'named: "disable screen saver"')
+
+
+def display_awake(lines):
+    """Whether one of a player's assertion lines keeps the display awake as Klei's player does."""
+    return any(all(part in line for part in DISPLAY_ASSERTION) for line in lines)
+
+
+def checks(report):
+    """Failures: a state measured with no display assertion held by the player."""
+    failed = []
+    for kind, got in report.get('players', {}).items():
+        for state, g in got.items():
+            if isinstance(g, dict) and 'cpu_pct' in g and not g.get('display_awake'):
+                failed.append(f'{kind} {state}: no {DISPLAY_ASSERTION[0]} {DISPLAY_ASSERTION[1]} in pmset -g assertions')
+    return failed
 
 
 class PowerMetrics:
@@ -258,6 +280,7 @@ def measure(ctx, state):
     a, ta = tree_cpu(pids), time.monotonic()
     time.sleep(args.seconds / 2)
     got['assertions'] = assertions(pids)
+    got['display_awake'] = display_awake(got['assertions'])
     time.sleep(args.seconds / 2)
     b, tb = tree_cpu(pids), time.monotonic()
     frames = value(mo, driver, 'type:E2eDriver.FrameWatch::Take()')
@@ -473,6 +496,12 @@ def main():
         mo.reset()
         write(args, report)
     print(table(report))
+    failed = checks(report)
+    for line in failed:
+        print(f'FAILED {line}', flush=True)
+    if failed:
+        sys.exit(1)
+    print('every state held the display assertion, as Klei\'s player does')
 
 
 if __name__ == '__main__':

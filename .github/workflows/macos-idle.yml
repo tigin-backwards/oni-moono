@@ -3,7 +3,8 @@
 # speed 1, then in the background, minimized and covered, each player in turn on Metal, with CPU
 # time, frames and their pacing, powermetrics' task sampler and `pmset -g assertions`. The
 # original runs from its bundle with the stripped bundle's data (every texture drawn loses the
-# runner, §11) and ours in no-content mode. By hand only. The artifact holds the report (the
+# runner, §11) and ours in no-content mode. Fails when a player measures a state without the
+# display-sleep assertion Klei's player holds while it runs (pmset -g assertions). By hand only. The artifact holds the report (the
 # runner's values) and the `sample`s of ours, never logs or saves. A run without the refs app's
 # key (a fork's) skips the job.
 name: macOS idle
