@@ -271,10 +271,10 @@ namespace OniMoono.Desktop
             if (OperatingSystem.IsWindows()) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
             // An input method's composition as Input.compositionString, its candidate window at
             // the field's caret (GLFW's Cocoa view keeps the marked text to itself).
-            // Precise scroll deltas at Unity's scale, and keys outside a text field past the
-            // input method, as Unity's player (MacContentView).
+            // Precise scroll deltas at Unity's scale, and keys past the input method typing the
+            // keyboard layout's characters, as Unity's Mac player (MacContentView).
             if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput)
-                MacContentView.Install(CocoaView, new MacTextInput(this), text: Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1");
+                MacContentView.Install(CocoaView, keys: Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") != "1", e => callbackFailure ??= e);
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
             window.Visible = true;
@@ -1231,23 +1231,6 @@ namespace OniMoono.Desktop
                 uint codepoint = (uint)rune.Value;
                 Report(() => feed.Text(codepoint, held));
             }
-        }
-
-        /// What GLFW's content view reports of an input method (MacContentView).
-        sealed class MacTextInput(GlfwPlatform platform) : MacContentView.ISink
-        {
-            public bool Wanted() => OniMoono.Engine.Platform.ImeInput.WantedNow;
-
-            public void Composed(string text) => OniMoono.Engine.Platform.ImeInput.Composition = text;
-
-            public (double x, double y, double height) Caret()
-            {
-                var size = platform.window.Size;
-                var (x, y) = MacContentView.CaretInView(OniMoono.Engine.Platform.ImeInput.CursorPixels, platform.RenderingSize, size);
-                return (x, y, 0);
-            }
-
-            public void Failed(Exception e) => platform.callbackFailure ??= e;
         }
 
         void ThrowCallbackFailure()

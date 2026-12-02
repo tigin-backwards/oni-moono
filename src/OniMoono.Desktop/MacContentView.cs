@@ -4,35 +4,28 @@ using OniMoono.Desktop.Metal;
 
 namespace OniMoono.Desktop
 {
-    /// GLFW's content view on macOS (GLFWContentView), with some of its methods run through ours
-    /// first: what Unity's Mac player does that GLFW's Cocoa backend does not
-    /// (docs/research/macos-metal.md §20). The class's methods are replaced once, for the
-    /// process (the player has one window); each replacement calls GLFW's own where GLFW's part
-    /// still applies.
+    /// GLFW's content view on macOS (GLFWContentView), with two of its methods run through ours
+    /// first, for what Klei's Mac player does that GLFW's Cocoa backend does not
+    /// (docs/research/macos-metal.md §22, measured against the original on the runner):
+    ///
+    /// - scrollWheel: notes whether the event has precise (pixel) deltas, for which Unity's player
+    ///   reports half GLFW's offset.
+    /// - interpretKeyEvents: skips the input method. Unity's Mac player takes no input method
+    ///   input: with Korean 2-Set or Pinyin selected, in a text field or not, keys type the
+    ///   characters of the input source's keyboard layout ("gksrmf", "nihao") and nothing is
+    ///   composed. Ours types the same characters (UCKeyTranslate on the current keyboard layout,
+    ///   dead keys included) through GLFW's insertText:.
+    ///
+    /// The class's methods are replaced once, for the process (the player has one window).
     internal static unsafe class MacContentView
     {
         const string LibObjc = "/usr/lib/libobjc.A.dylib";
 
-        /// Where the hooks report: the window that installed them.
-        internal interface ISink
-        {
-            /// Whether keys go through the input method now (ImeInput.WantedNow): a focused text
-            /// field. Otherwise they type their own characters, as with Unity's player.
-            bool Wanted();
-            /// The text an input method is composing (NSTextInputClient's marked text), "" when
-            /// the composition ended.
-            void Composed(string text);
-            /// Where the input method's candidate window goes: the field's caret, in the view's
-            /// points from its bottom left.
-            (double x, double y, double height) Caret();
-            void Failed(Exception e);
-        }
-
-        static ISink sink;
-        static nint setMarked, unmark, insert, firstRect, interpret, scrollWheel;
+        static Action<Exception> failed;
+        static nint interpret, scrollWheel;
 
         /// Whether the scroll event GLFW reports now has precise (pixel) deltas: a trackpad's or a
-        /// Magic Mouse's. Set by the view's scrollWheel: before GLFW's runs.
+        /// Magic Mouse's. Set by the view's scrollWheel: around GLFW's.
         public static bool ScrollPrecise { get; private set; }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -41,17 +34,11 @@ namespace OniMoono.Desktop
             public nuint Location, Length;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct NSRect
+        /// The hooks installed on VIEW's class: scrollWheel: always, interpretKeyEvents: when
+        /// KEYS. What a hook throws goes to FAILED. Once for the process.
+        public static void Install(nint view, bool keys, Action<Exception> failed)
         {
-            public double X, Y, Width, Height;
-        }
-
-        /// The hooks installed on VIEW's class, reporting to SINK: scrollWheel: always, the text
-        /// input methods when TEXT. Once for the process.
-        public static void Install(nint view, ISink to, bool text)
-        {
-            sink = to;
+            MacContentView.failed = failed;
             if (scrollWheel != 0 || view == 0) return;
             var lib = NativeLibrary.Load(LibObjc);
             var getMethod = (delegate* unmanaged<nint, nint, nint>)NativeLibrary.GetExport(lib, "class_getInstanceMethod");
@@ -63,12 +50,7 @@ namespace OniMoono.Desktop
                 return method == 0 ? 0 : setImp(method, ours);
             }
             scrollWheel = Swap("scrollWheel:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollWheel);
-            if (!text) return;
-            setMarked = Swap("setMarkedText:selectedRange:replacementRange:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)&SetMarkedText);
-            unmark = Swap("unmarkText", (nint)(delegate* unmanaged<nint, nint, void>)&UnmarkText);
-            insert = Swap("insertText:replacementRange:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange, void>)&InsertText);
-            firstRect = Swap("firstRectForCharacterRange:actualRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, NSRect>)&FirstRect);
-            interpret = Swap("interpretKeyEvents:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&InterpretKeyEvents);
+            if (keys) interpret = Swap("interpretKeyEvents:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&InterpretKeyEvents);
         }
 
         /// The scroll offset Unity's Mac player reports for GLFW's: GLFW scales a precise event's
@@ -79,110 +61,127 @@ namespace OniMoono.Desktop
         static void ScrollWheel(nint self, nint cmd, nint evt)
         {
             try { ScrollPrecise = evt != 0 && ObjC.SendBool(evt, ObjC.Sel("hasPreciseScrollingDeltas")); }
-            catch (Exception e) { sink?.Failed(e); }
+            catch (Exception e) { failed?.Invoke(e); }
             ((delegate* unmanaged<nint, nint, nint, void>)scrollWheel)(self, cmd, evt);
             ScrollPrecise = false;
         }
 
-        /// Keys through the input method only while a text field wants it: otherwise, as Unity's
-        /// player does (measured with Korean 2-Set outside a field: G and K type "gk", no
-        /// composition), each key types its own characters, and a composition left is dropped.
+        /// Each key event's characters from the keyboard layout, typed through GLFW's
+        /// insertText: (which drops control and function-key characters, and all with Command
+        /// held); the input method never sees the keys.
         [UnmanagedCallersOnly]
         static void InterpretKeyEvents(nint self, nint cmd, nint events)
         {
-            bool wanted = true;
-            try { wanted = sink?.Wanted() ?? true; }
-            catch (Exception e) { sink?.Failed(e); }
-            if (wanted)
-            {
-                ((delegate* unmanaged<nint, nint, nint, void>)interpret)(self, cmd, events);
-                return;
-            }
             try
             {
-                if (ObjC.SendBool(self, ObjC.Sel("hasMarkedText")))
-                {
-                    nint context = ObjC.Send(self, ObjC.Sel("inputContext"));
-                    if (context != 0) ObjC.Call(context, ObjC.Sel("discardMarkedText"));
-                    ObjC.Call(self, ObjC.Sel("unmarkText"));
-                }
                 var none = new NSRange { Location = (nuint)nint.MaxValue, Length = 0 };
                 nuint count = ObjC.SendU(events, ObjC.Sel("count"));
                 for (nuint i = 0; i < count; i++)
                 {
                     nint evt = ObjC.Index(events, (int)i);
-                    nint characters = ObjC.Send(evt, ObjC.Sel("characters"));
-                    if (characters == 0 || ObjC.SendU(characters, ObjC.Sel("length")) == 0) continue;
-                    ((delegate* unmanaged<nint, nint, nint, NSRange, void>)ObjC.MsgSend)(self, ObjC.Sel("insertText:replacementRange:"), characters, none);
+                    ushort keyCode = (ushort)ObjC.SendU(evt, ObjC.Sel("keyCode"));
+                    ulong flags = ObjC.SendU64(evt, ObjC.Sel("modifierFlags"));
+                    string text = MacKeyboardLayout.Type(keyCode, flags);
+                    if (string.IsNullOrEmpty(text)) continue;
+                    using var pool = ObjC.Pool();
+                    ((delegate* unmanaged<nint, nint, nint, NSRange, void>)ObjC.MsgSend)(self, ObjC.Sel("insertText:replacementRange:"), ObjC.NSString(text), none);
                 }
             }
-            catch (Exception e) { sink?.Failed(e); }
+            catch (Exception e) { failed?.Invoke(e); }
+        }
+    }
+
+    /// What a key types in the current keyboard layout (UCKeyTranslate on
+    /// TISCopyCurrentKeyboardLayoutInputSource's layout: with an input method selected, the
+    /// layout it types its letters with), a dead key's state kept for the next key.
+    internal static unsafe class MacKeyboardLayout
+    {
+        const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
+        const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+
+        // NSEventModifierFlags.
+        internal const ulong CapsLock = 1 << 16, Shift = 1 << 17, Control = 1 << 18, Option = 1 << 19, Command = 1 << 20;
+        // Carbon's modifier bits (Events.h), shifted right by 8 as UCKeyTranslate takes them.
+        const uint CmdKey = 1 << 8, ShiftKey = 1 << 9, AlphaLock = 1 << 10, OptionKey = 1 << 11, ControlKey = 1 << 12;
+        const ushort KeyActionDown = 0;
+
+        const string NotInSdk = "Carbon and CoreFoundation (macOS), outside the Windows SDK headers the check compiles against";
+
+        static uint deadKeyState;
+        static nint lastLayout;
+
+        /// UCKeyTranslate's modifierKeyState for an NSEvent's modifierFlags.
+        internal static uint ModifierState(ulong flags)
+        {
+            uint carbon = 0;
+            if ((flags & Shift) != 0) carbon |= ShiftKey;
+            if ((flags & CapsLock) != 0) carbon |= AlphaLock;
+            if ((flags & Option) != 0) carbon |= OptionKey;
+            if ((flags & Control) != 0) carbon |= ControlKey;
+            if ((flags & Command) != 0) carbon |= CmdKey;
+            return (carbon >> 8) & 0xFF;
         }
 
-        /// Input.compositionCursorPos (rendered pixels, y down from the top) in the content view's
-        /// points (y up from its bottom), kept inside the view: the field's caret, or the view's
-        /// top left corner when no field has set it (Unity leaves it at 1.2e29).
-        internal static (double x, double y) CaretInView((int x, int y) pixels, Brutal.Numerics.int2 rendering, Brutal.Numerics.int2 view)
+        /// The characters KEYCODE types with FLAGS held; "" for a dead key (its accent waits for
+        /// the next key) or none.
+        public static string Type(ushort keyCode, ulong flags)
         {
-            if (rendering.X <= 0 || rendering.Y <= 0) return (0, view.Y);
-            double x = Math.Clamp(pixels.x * (double)view.X / rendering.X, 0, view.X);
-            double y = Math.Clamp(pixels.y * (double)view.Y / rendering.Y, 0, view.Y);
-            return (x, view.Y - y);
-        }
-
-        /// An NSString's or NSAttributedString's characters.
-        static string Text(nint text)
-        {
-            if (text == 0) return "";
-            if (ObjC.SendBool(text, ObjC.Sel("isKindOfClass:"), ObjC.Class("NSAttributedString"))) text = ObjC.Send(text, ObjC.Sel("string"));
-            return ObjC.String(text) ?? "";
-        }
-
-        [UnmanagedCallersOnly]
-        static void SetMarkedText(nint self, nint cmd, nint text, NSRange selected, NSRange replacement)
-        {
-            ((delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)setMarked)(self, cmd, text, selected, replacement);
-            try { sink?.Composed(Text(text)); }
-            catch (Exception e) { sink?.Failed(e); }
-        }
-
-        [UnmanagedCallersOnly]
-        static void UnmarkText(nint self, nint cmd)
-        {
-            ((delegate* unmanaged<nint, nint, void>)unmark)(self, cmd);
-            try { sink?.Composed(""); }
-            catch (Exception e) { sink?.Failed(e); }
-        }
-
-        [UnmanagedCallersOnly]
-        static void InsertText(nint self, nint cmd, nint text, NSRange replacement)
-        {
-            // The composition ends before its text is typed, as in Unity's player.
-            try { sink?.Composed(""); }
-            catch (Exception e) { sink?.Failed(e); }
-            ((delegate* unmanaged<nint, nint, nint, NSRange, void>)insert)(self, cmd, text, replacement);
-        }
-
-        /// The rectangle, in screen coordinates, the input method puts its candidate window at:
-        /// the field's caret (GLFW's is the window's bottom left corner).
-        [UnmanagedCallersOnly]
-        static NSRect FirstRect(nint self, nint cmd, NSRange range, NSRange* actual)
-        {
-            var glfw = ((delegate* unmanaged<nint, nint, NSRange, NSRange*, NSRect>)firstRect)(self, cmd, range, actual);
+            nint source = TISCopyCurrentKeyboardLayoutInputSource();
+            if (source == 0) return "";
             try
             {
-                if (sink == null) return glfw;
-                var (x, y, height) = sink.Caret();
-                var inView = new NSRect { X = x, Y = y, Width = 0, Height = height };
-                nint window = ObjC.Send(self, ObjC.Sel("window"));
-                var inWindow = ((delegate* unmanaged<nint, nint, NSRect, nint, NSRect>)ObjC.MsgSend)(self, ObjC.Sel("convertRect:toView:"), inView, 0);
-                return ((delegate* unmanaged<nint, nint, NSRect, NSRect>)ObjC.MsgSend)(window, ObjC.Sel("convertRectToScreen:"), inWindow);
+                nint data = TISGetInputSourceProperty(source, UnicodeKeyLayoutData);
+                if (data == 0) return "";
+                nint layout = CFDataGetBytePtr(data);
+                if (layout != lastLayout)
+                {
+                    deadKeyState = 0;
+                    lastLayout = layout;
+                }
+                char* chars = stackalloc char[8];
+                nuint length = 0;
+                uint state = deadKeyState;
+                int status = UCKeyTranslate(layout, keyCode, KeyActionDown, ModifierState(flags), LMGetKbdType(), 0, &state, 8, &length, chars);
+                deadKeyState = state;
+                return status == 0 ? new string(chars, 0, (int)length) : "";
             }
-            catch (Exception e)
+            finally { CFRelease(source); }
+        }
+
+        static nint unicodeKeyLayoutData;
+
+        static nint UnicodeKeyLayoutData
+        {
+            get
             {
-                sink?.Failed(e);
-                return glfw;
+                if (unicodeKeyLayoutData == 0)
+                    unicodeKeyLayoutData = *(nint*)NativeLibrary.GetExport(NativeLibrary.Load(Carbon), "kTISPropertyUnicodeKeyLayoutData");
+                return unicodeKeyLayoutData;
             }
         }
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(Carbon)]
+        static extern nint TISCopyCurrentKeyboardLayoutInputSource();
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(Carbon)]
+        static extern nint TISGetInputSourceProperty(nint source, nint key);
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(Carbon)]
+        static extern byte LMGetKbdType();
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(Carbon)]
+        static extern int UCKeyTranslate(nint layout, ushort keyCode, ushort action, uint modifierState, uint keyboardType, uint options, uint* deadKeyState, nuint maxLength, nuint* length, char* chars);
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(CoreFoundation)]
+        static extern nint CFDataGetBytePtr(nint data);
+
+        [D3d11.NotNative(NotInSdk)]
+        [DllImport(CoreFoundation)]
+        static extern void CFRelease(nint o);
     }
 }

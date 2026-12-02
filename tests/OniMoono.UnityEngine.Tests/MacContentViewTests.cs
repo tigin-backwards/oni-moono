@@ -1,24 +1,12 @@
-using Brutal.Numerics;
 using OniMoono.Desktop;
 using Xunit;
 
 namespace OniMoono.Tests
 {
-    /// Where an input method's candidate window goes on macOS: Input.compositionCursorPos, in
-    /// the rendered frame's pixels from the top, as the content view's points from its bottom.
+    /// What ours does on macOS where GLFW's Cocoa backend differs from Klei's Mac player:
+    /// precise scrolls at Unity's scale, and keys typed from the keyboard layout.
     public class MacContentViewTests
     {
-        [Fact]
-        public void TheCaretInTheViewsPoints()
-        {
-            // A Retina window: 960x540 points, rendering 1920x1080 pixels.
-            Assert.Equal((100.0, 540.0 - 50.0), MacContentView.CaretInView((200, 100), new int2(1920, 1080), new int2(960, 540)));
-            // Fullscreen at 1024x768 points, rendering 960x540 stretched over it.
-            var (x, y) = MacContentView.CaretInView((480, 270), new int2(960, 540), new int2(1024, 768));
-            Assert.Equal(512.0, x, 6);
-            Assert.Equal(384.0, y, 6);
-        }
-
         [Fact]
         public void PreciseScrollsAtUnitysScale()
         {
@@ -30,12 +18,18 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void AnUnsetCaretStaysInTheView()
+        public void ModifiersAsUCKeyTranslateTakesThem()
         {
-            // Unity leaves compositionCursorPos at 1.2e29 until a field sets it (ImeInput clamps it to 32767).
-            Assert.Equal((960.0, 0.0), MacContentView.CaretInView((32767, 32767), new int2(960, 540), new int2(960, 540)));
-            Assert.Equal((0.0, 540.0), MacContentView.CaretInView((-5, -5), new int2(960, 540), new int2(960, 540)));
-            Assert.Equal((0.0, 540.0), MacContentView.CaretInView((10, 10), new int2(0, 0), new int2(960, 540)));
+            // Carbon's cmdKey, shiftKey, alphaLock, optionKey and controlKey, shifted right by 8.
+            Assert.Equal(0u, MacKeyboardLayout.ModifierState(0));
+            Assert.Equal(0x02u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift));
+            Assert.Equal(0x08u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Option));
+            Assert.Equal(0x0Au, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift | MacKeyboardLayout.Option));
+            Assert.Equal(0x04u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.CapsLock));
+            Assert.Equal(0x01u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Command));
+            Assert.Equal(0x10u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Control));
+            // Device-dependent bits (left or right) and the function key's flag are not modifiers.
+            Assert.Equal(0x02u, MacKeyboardLayout.ModifierState(MacKeyboardLayout.Shift | 0x2 | 0x800000));
         }
     }
 }
