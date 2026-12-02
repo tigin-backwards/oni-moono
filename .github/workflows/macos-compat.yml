@@ -47,7 +47,7 @@ jobs:
   verify:
     name: ${{ inputs.arch }} on ${{ inputs.runner }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 150
+    timeout-minutes: 330
     permissions:
       contents: read
     env:
@@ -57,9 +57,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # What the run found goes to findings.md (and the summary), uploaded after each stage with our
+      # player's own outputs: a job that runs out of time loses its log.
       - name: The machine
         run: |
-          exec > >(tee -a "$GITHUB_STEP_SUMMARY") 2>&1
+          echo "FINDINGS=$RUNNER_TEMP/findings/findings.md" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/findings"
+          FINDINGS="$RUNNER_TEMP/findings/findings.md"
+          exec > >(tee -a "$FINDINGS") 2>&1
           echo '```'
           trap 'echo "\`\`\`"' EXIT
           sw_vers
@@ -161,8 +166,8 @@ jobs:
       # then a dlopen of each library on this macOS (dyld's verdict).
       - name: The player's Mach-O files on this macOS
         run: |
-          { echo '```'; echo "Mach-O files: see the step's log"; } >> "$GITHUB_STEP_SUMMARY"
-          python3 -I - "$RUNNER_TEMP/host" "$MAC_GAME/OxygenNotIncluded.app/Contents/PlugIns" <<'EOF'
+          { echo '```'; echo "Mach-O files: see the step's log"; } >> "$FINDINGS"
+          python3 -I - "$RUNNER_TEMP/host" "$MAC_GAME/OxygenNotIncluded.app/Contents/PlugIns" <<'EOF' | tee "$RUNNER_TEMP/findings/macho.txt"
           import ctypes, os, struct, sys
           from collections import Counter
           CPU = {0x01000007: 'x86_64', 0x0100000C: 'arm64'}
@@ -207,7 +212,7 @@ jobs:
                       if name.endswith('.dylib') or '.bundle/Contents/MacOS/' in path:
                           libraries.append(path)
           print('summary:', dict(table))
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+          with open(os.environ['FINDINGS'], 'a') as summary:
               summary.write(f'summary: {dict(table)}\n')
           bad = 0
           for path in libraries:
@@ -217,10 +222,10 @@ jobs:
                   bad += 1
                   print(f'dlopen {os.path.basename(path)}: {str(e)[:300]}')
           print(f'dlopen: {len(libraries) - bad} of {len(libraries)} libraries load here')
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+          with open(os.environ['FINDINGS'], 'a') as summary:
               summary.write(f'dlopen: {len(libraries) - bad} of {len(libraries)} libraries load here\n')
           EOF
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$FINDINGS"
       - if: ${{ !cancelled() }}
         name: Every Metal program and pipeline, built by the device
         timeout-minutes: 20
@@ -228,15 +233,15 @@ jobs:
           ONI_NO_CONTENT: "1"
         run: |
           "$MAC_HOST" --game "$MAC_GAME" --run-home "$RUNNER_TEMP/home" --renderer metal --check-shaders \
-            --log "$RUNNER_TEMP/check-shaders.log" > "$RUNNER_TEMP/check-shaders.txt" 2>&1 || status=$?
+            --log "$RUNNER_TEMP/check-shaders.log" > "$RUNNER_TEMP/findings/check-shaders.txt" 2>&1 || status=$?
           { echo '```'; echo "check-shaders: exit ${status:-0}"
-            grep -E '^(metal check|  FAIL|[0-9]+ shaders warmed up)|^\[engine\] (renderer|metal)|Moono could not start' "$RUNNER_TEMP/check-shaders.txt" | cut -c1-400 | head -60 || true
+            grep -E '^(metal check|  FAIL|[0-9]+ shaders warmed up)|^\[engine\] (renderer|metal)|Moono could not start' "$RUNNER_TEMP/findings/check-shaders.txt" | cut -c1-400 | head -60 || true
             # A failure's reason: our player's own lines (no game data in them).
             if [ "${status:-0}" != 0 ]; then
-              grep -hE 'Exception|[Ee]rror|Unable to load|dlopen|not found|renderer' "$RUNNER_TEMP/check-shaders.txt" "$RUNNER_TEMP/check-shaders.log" 2> /dev/null | cut -c1-300 | head -40 || true
-              tail -15 "$RUNNER_TEMP/check-shaders.txt" | cut -c1-300
+              grep -hE 'Exception|[Ee]rror|Unable to load|dlopen|not found|renderer' "$RUNNER_TEMP/findings/check-shaders.txt" "$RUNNER_TEMP/check-shaders.log" 2> /dev/null | cut -c1-300 | head -40 || true
+              tail -15 "$RUNNER_TEMP/findings/check-shaders.txt" | cut -c1-300
             fi
-            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '```'; } | tee -a "$FINDINGS"
           exit "${status:-0}"
       - if: ${{ !cancelled() }}
         name: Player on Metal, main menu and colony captures
@@ -244,13 +249,21 @@ jobs:
         run: |
           set -o pipefail
           python3 -I scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
-            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal 2>&1 | tee "$RUNNER_TEMP/render.txt"
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal 2>&1 | tee "$RUNNER_TEMP/findings/render.txt"
       - if: ${{ !cancelled() }}
         name: The render run's verdicts and our player's errors
         run: |
-          { echo '```'; tail -30 "$RUNNER_TEMP/render.txt" 2> /dev/null | cut -c1-300
+          { echo '```'; tail -30 "$RUNNER_TEMP/findings/render.txt" 2> /dev/null | cut -c1-300
             grep -hE 'Exception|Unable to load|renderer:|metal:|native crash' "$RUNNER_TEMP"/render/*.log 2> /dev/null | cut -c1-300 | head -40 || true
-            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '```'; } | tee -a "$FINDINGS"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/findings/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -260,7 +273,7 @@ jobs:
           retention-days: 14
       - if: ${{ !cancelled() }}
         name: Native crashes, hangs and the crash window
-        timeout-minutes: 50
+        timeout-minutes: 90
         env:
           ONI_GAME_DIR: ${{ runner.temp }}/oni-mac
           DOTNET_ROOT: ${{ runner.temp }}/dotnet
@@ -269,9 +282,17 @@ jobs:
           MAC_CRASH_KEEP: ${{ runner.temp }}/renders
         run: |
           command -v brew > /dev/null && [ -x "$(brew --prefix)/bin/bash" ] || brew install bash
-          "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac 2>&1 | tee "$RUNNER_TEMP/crash-check.txt"
-          { echo '```'; grep -E '^(FAIL|fail|check-native-crash:)|: (FAIL|failed)' "$RUNNER_TEMP/crash-check.txt" | cut -c1-300 | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          grep -q '^check-native-crash: [0-9]* ok, 0 failed$' "$RUNNER_TEMP/crash-check.txt"
+          "$(brew --prefix)/bin/bash" scripts/check-native-crash.sh mac 2>&1 | tee "$RUNNER_TEMP/findings/crash-check.txt"
+          { echo '```'; grep -E '^(FAIL|fail|check-native-crash:)|: (FAIL|failed)' "$RUNNER_TEMP/findings/crash-check.txt" | cut -c1-300 | head -60; echo '```'; } >> "$FINDINGS"
+          grep -q '^check-native-crash: [0-9]* ok, 0 failed$' "$RUNNER_TEMP/findings/crash-check.txt"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/findings/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -296,3 +317,14 @@ jobs:
           path: ${{ runner.temp }}/e2e/runs/macos-*.json
           if-no-files-found: ignore
           retention-days: 14
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/findings/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: always()
+        name: The findings in the summary
+        run: cat "$FINDINGS" >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
