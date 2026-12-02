@@ -88,6 +88,21 @@ namespace OniMoono.Desktop.Gl
         /// The draw buffers the fragment stage writes, one bit per output location (all when
         /// its source declares none by location); GlStateCache.Outputs masks the others.
         public uint Outputs = ~0u;
+        /// Where each uniform's values go (GlUniforms.LayoutOf), made on the first record.
+        public UniformLayout Layout;
+    }
+
+    /// Where a program's uniforms are recorded, by uniform index: the number of floats each
+    /// resolves (GlUniforms.Length), its first float in the default-block values or the start
+    /// of its block in the block bytes, and whether every draw resolves it (its value does not
+    /// come from properties). What it was made from: the uniforms' count and the block sizes.
+    internal sealed class UniformLayout
+    {
+        public int Count;
+        public int[] BlockSizes;
+        public int[] Lengths;
+        public int[] Starts;
+        public bool[] PerDraw;
     }
 
     /// What a material and the global properties give one program: its default-block values
@@ -702,6 +717,22 @@ namespace OniMoono.Desktop.Gl
     /// Everything a draw's uniforms can depend on.
     internal sealed class DrawInputs
     {
+        // The last view-projection product (ViewProjection) and the matrices it was made of.
+        Matrix4x4 vpProjection, vpView, vp;
+        bool vpKept;
+
+        /// projection * view, kept while both stay the same to the bit: a camera's draws
+        /// multiply the same pair. A DrawInputs is one thread's.
+        public Matrix4x4 ViewProjection(in Matrix4x4 projection, in Matrix4x4 view)
+        {
+            if (vpKept && CameraNative.SameBits(projection, vpProjection) && CameraNative.SameBits(view, vpView)) return vp;
+            vp = projection * view;
+            vpProjection = projection;
+            vpView = view;
+            vpKept = true;
+            return vp;
+        }
+
         public Matrix4x4 ObjectToWorld = Matrix4x4.identity;
         public CameraConstants Camera;
         /// The draw's target is a render texture (not the back buffer; the OpenGL device's).
@@ -817,12 +848,12 @@ namespace OniMoono.Desktop.Gl
             // rasterizes is the window's, but for programs that move into the window themselves
             // (CaptureTiles).
             var whole = cam.VirtualProjection;
-            var placed = u.WholeCapture ? whole : cam.Projection;
             // Direct3D's projection for a program drawn as Direct3D draws it (Direct3DClip).
             bool flipped = conventions.Flipped || (u.Direct3DClip && d.RenderTexture);
-            var projection = u.Direct3DClip ? Direct3DClip.Projection(placed, d.RenderTexture) : conventions.GpuProjection(placed);
             if (u.IsMatrix)
             {
+                var placed = u.WholeCapture ? whole : cam.Projection;
+                var projection = u.Direct3DClip ? Direct3DClip.Projection(placed, d.RenderTexture) : conventions.GpuProjection(placed);
                 int matrices = Math.Max(1, u.Size / 4);
                 if (u.Source == UniformSource.Property && matrices > 1)
                 {
@@ -839,9 +870,9 @@ namespace OniMoono.Desktop.Gl
                     UniformSource.MatrixP => projection,
                     UniformSource.CameraProjection => whole,
                     UniformSource.CameraInvProjection => whole.inverse,
-                    UniformSource.MatrixVP => projection * cam.View,
-                    UniformSource.MatrixInvVP => (projection * cam.View).inverse,
-                    UniformSource.MatrixMVP => projection * cam.View * d.ObjectToWorld,
+                    UniformSource.MatrixVP => d.ViewProjection(projection, cam.View),
+                    UniformSource.MatrixInvVP => d.ViewProjection(projection, cam.View).inverse,
+                    UniformSource.MatrixMVP => d.ViewProjection(projection, cam.View) * d.ObjectToWorld,
                     UniformSource.CameraToWorld => cam.View.inverse * Matrix4x4.Scale(new Vector3(1f, 1f, -1f)),
                     UniformSource.WorldToCamera => Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * cam.View,
                     _ => d.TryMatrix(u.PropertyId, out var pm) ? pm : Matrix4x4.zero,
@@ -1084,8 +1115,6 @@ namespace OniMoono.Desktop.Gl
         static bool Current(MaterialValues e, int materialVersion, int globalsVersion)
             => System.Threading.Volatile.Read(ref e.GlobalsVersion) == globalsVersion && System.Threading.Volatile.Read(ref e.MaterialVersion) == materialVersion;
 
-        static bool OwnValue(UniformBinding u, PropertySheet block) => u.Source != UniformSource.Property || (block != null && Sets(block, u));
-
         /// Whether a draw's block sets the property a uniform reads.
         static bool Sets(PropertySheet block, UniformBinding u)
         {
@@ -1100,6 +1129,37 @@ namespace OniMoono.Desktop.Gl
         static void RecordAll(DeviceProgram p, DrawInputs d, Span<float> values, Span<byte> blocks, bool perDraw, PropertySheet block)
         {
             Span<float> o = scratch ??= new float[4 * 1024];
+            var layout = LayoutOf(p);
+            var uniforms = p.Uniforms;
+            for (int i = 0; i < layout.Count; i++)
+            {
+                var u = uniforms[i];
+                int length = layout.Lengths[i];
+                if (u.Block >= 0)
+                {
+                    if (perDraw && !layout.PerDraw[i] && !(block != null && Sets(block, u))) continue;
+                    int n = Resolve(u, d, o);
+                    if (n != length) throw new InvalidOperationException($"Uniform '{u.Name}': {n} values resolved, {length} expected.");
+                    WriteBlock(blocks.Slice(layout.Starts[i], p.BlockSizes[u.Block]), u, o[..n]);
+                    continue;
+                }
+                var target = values.Slice(layout.Starts[i], length);
+                if (perDraw && !layout.PerDraw[i] && !(block != null && Sets(block, u))) continue;
+                // Slots a value leaves unwritten (padding of float arrays) compare equal from draw to draw.
+                target.Clear();
+                int written = Resolve(u, d, target);
+                if (written != length) throw new InvalidOperationException($"Uniform '{u.Name}': {written} values resolved, {length} expected.");
+            }
+        }
+
+        /// The program's uniform layout, made again when its uniforms or blocks are not those it
+        /// was made from. Threads recording at once may each make one; they are the same.
+        internal static UniformLayout LayoutOf(DeviceProgram p)
+        {
+            var layout = System.Threading.Volatile.Read(ref p.Layout);
+            if (layout != null && layout.Count == p.Uniforms.Count && ReferenceEquals(layout.BlockSizes, p.BlockSizes)) return layout;
+            int count = p.Uniforms.Count;
+            layout = new UniformLayout { Count = count, BlockSizes = p.BlockSizes, Lengths = new int[count], Starts = new int[count], PerDraw = new bool[count] };
             Span<int> blockStarts = stackalloc int[p.BlockSizes.Length];
             for (int b = 0, at = 0; b < blockStarts.Length; b++)
             {
@@ -1107,25 +1167,21 @@ namespace OniMoono.Desktop.Gl
                 at += Math.Max(p.BlockSizes[b], 16);
             }
             int next = 0;
-            foreach (var u in p.Uniforms)
+            for (int i = 0; i < count; i++)
             {
+                var u = p.Uniforms[i];
                 int length = Length(u);
-                if (u.Block >= 0)
+                layout.Lengths[i] = length;
+                layout.PerDraw[i] = u.Source != UniformSource.Property;
+                if (u.Block >= 0) layout.Starts[i] = blockStarts[u.Block];
+                else
                 {
-                    if (perDraw && !OwnValue(u, block)) continue;
-                    int n = Resolve(u, d, o);
-                    if (n != length) throw new InvalidOperationException($"Uniform '{u.Name}': {n} values resolved, {length} expected.");
-                    WriteBlock(blocks.Slice(blockStarts[u.Block], p.BlockSizes[u.Block]), u, o[..n]);
-                    continue;
+                    layout.Starts[i] = next;
+                    next += length;
                 }
-                var target = values.Slice(next, length);
-                next += length;
-                if (perDraw && !OwnValue(u, block)) continue;
-                // Slots a value leaves unwritten (padding of float arrays) compare equal from draw to draw.
-                target.Clear();
-                int written = Resolve(u, d, target);
-                if (written != length) throw new InvalidOperationException($"Uniform '{u.Name}': {written} values resolved, {length} expected.");
             }
+            System.Threading.Volatile.Write(ref p.Layout, layout);
+            return layout;
         }
 
         /// Sets the default-block uniforms recorded for a draw (GL thread), skipping values the
