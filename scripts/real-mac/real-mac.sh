@@ -45,6 +45,9 @@
 #                      AppKit's, the window server's and Accessibility's view, Game Mode's log
 #   placement [--players ours,original] [--player EXE]
 #                      where a window opens: first launch at three sizes, then moved and reopened
+#   bundle [--crash]   the app bundle and Game Mode through each way of starting ours, and
+#                      App.Restart from the bundle (scripts/real-mac/bundle.sh); --crash adds
+#                      check-native-crash.sh mac with the debug player's bundle
 #   memory [--save 2minnow] [--minutes 20]   the late colony's footprint, both players
 #   dumps              createdump --normal through our watcher, DevToolsSecurity off and on
 #   auto               perf, real-art, profile, qos, occlusion, memory, dumps, retina in order
@@ -68,13 +71,13 @@ while [ $# -gt 0 ]; do
         --config) config=$2; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --date) date_arg=$2; shift 2 ;;
-        -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,55p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 [ "${REAL_MAC_DRY_RUN:-}" = 1 ] && dry=1
 part="${1:-}"
-[ -n "$part" ] || { sed -n '2,52p' "$0"; exit 2; }
+[ -n "$part" ] || { sed -n '2,55p' "$0"; exit 2; }
 shift
 
 # KEY=VALUE lines, read (never sourced); the environment wins.
@@ -384,6 +387,10 @@ part_placement() {
     job placement "\$PY" -I -u scripts/real-mac/mac-runs.py placement "${COMMON[@]}" --out "../results/$session/placement" "${extra[@]}"
 }
 
+part_bundle() {
+    job bundle bash scripts/real-mac/bundle.sh "../results/$session/bundle" "$@"
+}
+
 part_memory() {
     local save=2minnow minutes=20
     while [ $# -gt 0 ]; do
@@ -441,6 +448,7 @@ case "$part" in
     retina) part_retina "$@" ;;
     fullscreen) part_fullscreen "$@" ;;
     placement) part_placement "$@" ;;
+    bundle) part_bundle "$@" ;;
     memory) part_memory "$@" ;;
     dumps) part_dumps ;;
     auto)
