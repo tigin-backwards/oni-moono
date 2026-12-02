@@ -2,9 +2,10 @@
 # Builds the macOS player's executable, src/OniMoono.NativeHost (ARCHITECTURE §2, "The macOS
 # executable"), with clang on a Mac (Xcode's command line tools): arm64, built for macOS 11.0 and
 # refusing to start below the player's minimum, 15.0 (build-mac.sh). Checks the Mach-O file (the
-# architecture, its five exports, the deployment target, no library outside the system) and copies
-# it to DEST, over the SDK's apphost, with SDL 3 and SDL3_ttf (BRUTAL's osx-arm64 builds, which
-# only the crash window loads) beside it when they are not there yet.
+# architecture, its five exports, the deployment target, the embedded Info.plist, no library
+# outside the system) and copies it to DEST, over the SDK's apphost, with SDL 3 and SDL3_ttf
+# (BRUTAL's osx-arm64 builds, which only the crash window loads) beside it when they are not there
+# yet.
 #   scripts/build-native-host-mac.sh DEST/OniMoono
 # ARCH=x86_64 builds the Intel executable (verification only, docs/research/macos-metal.md §14);
 # BRUTAL has no x86_64 SDL, so MAC_SDL_DIR then names a folder holding x86_64 builds of
@@ -16,7 +17,7 @@ dest="$1"
 src="$root/src/OniMoono.NativeHost"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-cp "$src/"*.c "$src/"*.h "$src/exports_mac.list" "$src/build-mac.sh" "$src/fonts/"*.ttf "$src/crash-moo.png" "$root/src/OniMoono.Host/Moo.ico" "$stage/"
+cp "$src/"*.c "$src/"*.h "$src/exports_mac.list" "$src/Info-mac.plist" "$src/build-mac.sh" "$src/fonts/"*.ttf "$src/crash-moo.png" "$root/src/OniMoono.Host/Moo.ico" "$stage/"
 arch="${ARCH:-arm64}"
 (cd "$stage" && ARCH="$arch" sh ./build-mac.sh)
 exe="$stage/OniMoono"
@@ -25,6 +26,8 @@ minos=$(otool -l "$exe" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" {
 [ "$minos" = 11.0 ] || { echo "build-native-host-mac: built for macOS ${minos:-?}, not 11.0" >&2; exit 1; }
 exports=$(nm -gU "$exe" | awk '{print $3}' | grep -c '^_moono_crash_') || true
 [ "$exports" = 5 ] || { echo "build-native-host-mac: $exports moono_crash_ exports, not 5" >&2; exit 1; }
+plist=$(otool -X -s __TEXT __info_plist "$exe" | wc -l | tr -d ' ')
+[ "$plist" -gt 0 ] || { echo "build-native-host-mac: no __TEXT,__info_plist section" >&2; exit 1; }
 libraries=$(otool -L "$exe" | tail -n +2 | awk '{print $1}' | grep -v -E '^/usr/lib/|^/System/Library/' || true)
 [ -z "$libraries" ] || { echo "build-native-host-mac: links outside the system: $libraries" >&2; exit 1; }
 mkdir -p "$(dirname "$dest")"

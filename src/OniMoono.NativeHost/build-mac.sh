@@ -1,14 +1,17 @@
 #!/bin/sh
 # Builds OniMoono, the macOS player's executable (host_linux.c, crash_mac.c, crash_core_mac.c, crash_common.c,
-# crash_report.c, crash_window.c, crash_upload.c, crash_window_linux.c, fonts_mac.c), with clang,
-# in the current folder, which holds the sources, the crash window's fonts (fonts/*.ttf, copied
-# flat), its picture (crash-moo.png) and Moo.ico (scripts/build-native-host-mac.sh stages them).
+# crash_report.c, crash_window.c, crash_upload.c, crash_window_linux.c, fonts_mac.c; Info-mac.plist
+# linked in), with clang, in the current folder, which holds the sources, the crash window's fonts
+# (fonts/*.ttf, copied flat), its picture (crash-moo.png) and Moo.ico
+# (scripts/build-native-host-mac.sh stages them).
 # arm64 (or x86_64), C only. Ad-hoc signed, as the linker signs arm64 code.
 # The player's minimum is macOS 15.0 (MOONO_MACOS_MIN: BRUTAL's dylibs are built for it, and .NET
 # 10 supports 15 and later; docs/research/macos-metal.md §14). This executable is built for macOS
 # 11.0, the first with arm64, and checks the running version itself (host_linux.c,
 # macos_too_old), so that an older Mac gets a message instead of dyld's refusal or a crash.
 # -Werror=unguarded-availability-new keeps it from calling anything newer than 11.0 unchecked.
+# Info-mac.plist goes into its __TEXT,__info_plist section: the bundle identifier and the game
+# category that Launch Services and Game Mode read (docs/research/macos-metal.md §16.10).
 #   build-mac.sh
 # CC: the C compiler (clang). ARCH: arm64 (default) or x86_64. SDL_CHECK=1: sdl_min.h checked
 # against SDL's own headers too (SDL_INCLUDE: their folder).
@@ -21,4 +24,4 @@ min="15.0"
 flags="-std=gnu11 -O2 -g0 -arch $arch -mmacosx-version-min=11.0 -DMOONO_MACOS_MIN=$min -Werror=unguarded-availability-new -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-format-truncation -Wno-deprecated-declarations"
 if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -I"${SDL_INCLUDE:?}" -fsyntax-only sdl_min_check.c; fi
 $cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_core_mac.c crash_window.c crash_upload.c crash_window_linux.c fonts_mac.c \
-    -Wl,-exported_symbols_list,exports_mac.list -framework CoreFoundation -lm
+    -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -lm
