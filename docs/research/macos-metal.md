@@ -3068,6 +3068,168 @@ minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside;
   frame, do better at user-interactive once the process is a foreground app (a bundle).
 - The save writer at utility: the save-then-quit time of a large colony.
 
+## 23. CPU and energy at rest, against Klei's player (2026-12-02)
+
+**Question.** What do ours and Klei's Mac player cost in CPU, wakeups and energy when nothing
+much happens: the main menu, a colony paused and at speed 1, the window in the background,
+minimized and covered? Where ours costs more for nothing visible, fix it without changing the
+game.
+
+**Method.** `.github/workflows/macos-idle.yml` (by hand), `scripts/mac-idle.py`: each player in
+turn on the macos-latest runner, windowed 960x540 on Metal, the original from its bundle with the
+stripped data and ours in no-content mode (§11). The colony is the early-base fixture, its first
+state a minute after the load. Each state 2 minutes after 10 s to settle:
+
+- **background:** Finder frontmost, the window visible;
+- **minimized:** Accessibility's AXMinimized (MacInput `minimize`);
+- **covered:** MacInput's opaque window over it, focus kept.
+
+All three at speed 1. Per state:
+
+- CPU: the processes' CPU time over the wall time (`ps`), 100% is one core;
+- frames: E2eDriver's frame watch, each frame's interval (`E2E_FRAME_WATCH=1`);
+- `powermetrics --samplers tasks`: interrupt and idle wakeups a second, energy impact;
+- `pmset -g assertions`, `ps -M`, and a 3 s `sample` of ours.
+
+Runs: before, both players,
+[46826563397](https://github.com/tigin-backwards/oni-moono/actions/runs/46826563397); after the
+fix below, ours,
+[46935348566](https://github.com/tigin-backwards/oni-moono/actions/runs/46935348566).
+
+**What the game asks for.** Both players read the same settings: `QualitySettings.vSyncCount` 1,
+`Application.targetFrameRate` -1, `runInBackground` true (PlayerSettings), quality level 0. The
+game sets neither a frame cap nor a background cap of its own besides
+`GenericGameSettings.sleepWhenOutOfFocus` (true): while the application has no focus,
+`App.LateUpdate` sleeps each frame up to the next of 8.3, 16.7 or 33.3 ms since the last
+(`App.sleepIntervals`). Vsync paces the menu and a paused colony in both players. Neither stops
+or slows the game in the background.
+
+**What the runner measures.**
+
+- **Package power:** not exposed. `powermetrics`' cpu_power and gpu_power samplers fail in the VM
+  ("cannot find the IO registry entry for IODeviceTree:/arm-io/pmgr"). The task sampler works:
+  its energy impact is the number given below.
+- **Klei's player:** GPU-bound at 17 to 21 fps on the paravirtual GPU in every visible state (28
+  covered, with no drawable to wait for). Ours holds 60. So CPU a second compares a third of
+  the frames with all of them. The "ms a frame" column (CPU time over frames) is the fairer one,
+  and there ours costs a half to two thirds of the original.
+- **On a real Mac** the original runs at the display's rate too (§19.8: 112 to 120 fps on an
+  M2's 120 Hz display, covered included).
+
+**The tables** (CPU in % of a core; frames: fps, then p50 / p99 / longest in ms; wakeups:
+interrupt / package idle a second):
+
+Main menu, focused:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 11.2 | 19.8 | 61 / 74 / 142 | 5.7 | 168 / 58 | 12.4 |
+| ours before | 19.1 | 59.8 | 16.7 / 20.4 / 37 | 3.2 | 89 / 47 | 20.1 |
+| ours after | 17.8 | 58.7 | 16.7 / 29.1 / 647 | 3.0 | 84 / 23 | 18.3 |
+
+Colony paused, focused:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 44.8 | 21.2 | 43 / 89 / 530 | 21.1 | 392 / 167 | 48.0 |
+| ours before | 79.3 | 59.4 | 16.7 / 20.2 / 463 | 13.4 | 278 / 106 | 81.5 |
+| ours after | 92.0 | 57.3 | 16.7 / 35.6 / 89 | 16.1 | 233 / 56 | 92.9 |
+
+Colony at speed 1, focused:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 44.4 | 19.2 | 50 / 91 / 103 | 23.1 | 388 / 171 | 47.9 |
+| ours before | 57.0 | 59.9 | 16.7 / 20.5 / 36 | 9.5 | 229 / 102 | 59.0 |
+| ours after | 73.5 | 56.7 | 16.7 / 36.8 / 183 | 13.0 | 233 / 72 | 75.0 |
+
+Background (Finder frontmost, window visible), speed 1, no focus:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 43.2 | 16.7 | 65 / 125 / 153 | 25.9 | 388 / 183 | 46.9 |
+| ours before | 37.0 | 37.0 | 24.8 / 54.1 / 146 | 10.0 | 262 / 135 | 39.6 |
+| ours after | 53.5 | 38.7 | 21.4 / 86.4 / 152 | 13.8 | 263 / 114 | 55.8 |
+
+Minimized, speed 1, no focus:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 39.6 | 18.1 | 44 / 144 / 946 | 21.9 | 381 / 197 | 43.5 |
+| ours before | 48.7 | 33.7 | 23.2 / 114 / 398 | 14.5 | 262 / 112 | 50.8 |
+| ours after | 45.4 | 34.3 | 22.9 / 111 / 154 | 13.2 | 259 / 126 | 47.8 |
+
+Covered, speed 1, focused:
+
+| | CPU | fps | p50 / p99 / max | CPU ms a frame | wakeups | energy |
+|---|---|---|---|---|---|---|
+| original | 52.9 | 28.2 | 31 / 82 / 94 | 18.8 | 458 / 181 | 56.5 |
+| ours before | 53.3 | 33.3 | 17.6 / 115 / 248 | 16.0 | 236 / 104 | 55.4 |
+| ours after | 52.4 | 32.7 | 17.9 / 118 / 140 | 16.0 | 234 / 113 | 54.6 |
+
+**Reading them.**
+- **Interrupt wakeups.** Ours has fewer than the original in every state, a half to two thirds.
+- **Paused costs more than speed 1, in both players.** A paused colony steps the native sim
+  with no time every frame (`Game.SimEveryTick` calls `UnsafeSim200ms(0)`; the `sim-step-pace` tweak
+  keeps that call so tools used while paused show at once). The sim threads then rebuild the
+  property textures each frame: `UpdateExposedToSunPropertyTexture`, `UpdateLiquidPropertyTexture`
+  and `UpdateFlowTexture` were 17% of a sim thread's samples paused. At speed 1 a frame of
+  1/60 s has a sub-tick and makes no such call. The same on Linux (main thread 34 to 40% of a
+  core paused against 25% at speed 1, early-base at 60 fps). It is the game's design, kept.
+- **Background, minimized:** the game's own `sleepWhenOutOfFocus` with vsync gives ours 34 to
+  39 fps, the colony at full speed.
+- **Covered and minimized:** the device skips its drawables (§16.4) and paces skipped frames
+  with `Thread.Sleep` to 60 Hz. On the runner those sleeps run long (the Metal thread asleep
+  87% of the covered sample, 33 fps). On the M2 the same pace gives 60.3 fps covered (§19.8),
+  where Klei's player draws 112 to 115 for a window nobody sees.
+- **Before and after.** Between the two runs, 40-odd other commits landed, among them §22's
+  QoS classes. The runner's spread between jobs is large (§15: game code 47% slower in one run
+  than in the run before, same code). So the totals' rise from before to after is not this
+  change. The thread rows below are.
+
+**What burned for nothing: the fast-jobs workers' spin** (eb847dc81, "fast-jobs: workers spin
+20 µs, then block, in place of SemaphoreSlim"):
+- **The cause.** `sample` of ours found the two `KFastWorker` threads in `swtch_pri` (a yield)
+  for nearly all of their time: running, 7.1% of KFastWorker0's 7.9% of the samples; in the
+  paused state right after the load, about 70% each. Klei's JobManager blocks on a semaphore.
+  The fast-jobs scheduler (`docs/TWEAKS.md`) woke each worker through a `SemaphoreSlim`, whose
+  Wait spins 140 rounds of `SpinWait` before it blocks, most of them yields. Measured on Linux,
+  that is about 0.11 ms of CPU each time a worker goes back to wait, after every job and
+  between frames (0.065 ms for `ManualResetEventSlim`'s default spin).
+- **The fix.** `WorkerWakes` gives each worker a wake count of its own. A worker spins 20 µs on
+  it (`Thread.SpinWait`, no yields), which still catches the next job of a frame's burst, then
+  blocks on a monitor until woken. Unit tests: a worker blocked past its spin is woken, and
+  every wake reaches a waiting worker with no spin, 20 µs and 1 ms.
+- **After, on the runner:** the workers fell out of `sample`'s busy threads, at 0.5% and 0.1%
+  paused (from about 70%) and under 0.9% at speed 1 (from 7.9% and 7.7%). Package idle wakeups
+  fell from 106 to 56 a second paused and from 102 to 72 at speed 1.
+- **Linux A/B** (runq j0013116, OpenGL on a lane, one build against the other in one job):
+  - early-base capped at 60 fps, the workers' CPU: 12% to 5.4% of a core paused, 10.5% to 5% at
+    speed 1;
+  - the cycle-2,000 colony at speed 3 uncapped, two interleaved launches each: 39.5 and 35.1 fps
+    before, 36.4 and 37.3 after. The frame rate did not move beyond the lane's noise, and the
+    workers' share fell by a quarter.
+
+**Checked, nothing to fix.**
+- **Uncapped frames.** None in the menu or paused: vsync in both players. Ours paces each frame
+  at the display (`nextDrawable` was 88% of the Metal thread's samples at speed 1).
+- **The Metal thread.** It sleeps when it has no work: in `nextDrawable`, the device queue's
+  monitor wait, or the covered pace's sleep. Its busy share was 2% at the menu and 11 to 13% at
+  speed 1.
+- **Timer resolution.** Ours changes none on macOS (`timeBeginPeriod` is Windows-only).
+- **The crash watcher.** It wakes once a second (`hang_watch`).
+- **The .NET thread pool.** Its workers still yield in their own spin, 1 to 3% of the samples
+  each at speed 1. Our code's parallel loops use them (27 to 35% of a core at speed 3 on Linux),
+  so their spin limit stays as it is.
+
+**Assertions, a difference left as is.** Klei's player holds `PreventUserIdleDisplaySleep`
+("disable screen saver") from its start in every state: Unity's player keeps the display awake
+while it runs. Ours holds no power assertion. Its App Nap activity
+(`NSActivityUserInitiatedAllowingIdleSystemSleep`, §16.4) prevents neither display nor system
+sleep, so `pmset` does not list it. So a colony left running untouched lets the display sleep in
+ours and not in the original. That is better for energy, but it is a difference; matching it
+would be one `IOPMAssertionCreateWithName` while the game runs.
+
 ## Appendix: commands
 
 ```
@@ -3077,6 +3239,7 @@ dotnet out/bin/ShaderSurvey/release/ShaderSurvey.dll dump DATADIR '*' OUT 14
 dotnet out/bin/AssemblyDiff/release/AssemblyDiff.dll LINUX.dll LINUXDIR MAC.dll MACDIR
 OniMoono --game OxygenNotIncluded.app --check-natives --native-arch arm64 --native-dir out/publish/osx-arm64
 gh workflow run macos-probe.yml --ref master
+gh workflow run macos-idle.yml --ref master -f players=original,ours  # §23
 ```
 
 DATADIR is `OxygenNotIncluded.app/Contents/Resources/Data`.
