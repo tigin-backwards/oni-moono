@@ -1,5 +1,5 @@
 # Saves across players and platforms on macos-latest (docs/PLAN.md M12 item 3,
-# docs/research/macos-metal.md §15): Klei's own Mac player and ours on Metal, each driven through
+# docs/research/macos-metal.md §17): Klei's own Mac player and ours on Metal, each driven through
 # E2eDriver by scripts/mac-original.py on the original's bundle with the stripped data (as
 # macos-original.yml's pictures job: drawn with every texture, either player loses the runner).
 # - saves-make: a new colony of exact-worldgen's coordinate embarked by each player, with

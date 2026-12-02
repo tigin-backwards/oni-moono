@@ -446,6 +446,27 @@ Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac
   production too). The fix is committed locally in onimaxxing (branch `moono-macho-core`) and
   waits for the user to push and deploy it.
 
+**Status (2026-12-01), items 3 and 8** (research note §17):
+- **Item 3, saves.** The saves of Klei's Mac player, ours on Metal, Klei's Linux player and ours
+  on Linux load in all four players. Each gives back the clock to the bit, the Duplicants,
+  buildings, name and id read before its save. In the save editor, the re-saves differ from their
+  inputs only in what a load rebuilds (`macos-saves.yml`, run
+  [46755939368](https://github.com/tigin-backwards/oni-moono/actions/runs/46755939368); the
+  `xplat-*` fixtures and specs). A new colony's files and `SaveLoader`'s folders on the Mac are
+  the same in both players: `cloud_save_files/USER/COLONY/…` and its `auto_save`, under
+  `unity.Klei.Oxygen Not Included`. Open: ours on Metal runs one 1/60 s simulation step while
+  loading, which the original and ours on Linux do not.
+- **Item 8, soak.** `macos-soak.yml`: the cycle-2,000 colony for 2 h 8 min at speed 3 on Metal,
+  saved and loaded six times (run
+  [46770498056](https://github.com/tigin-backwards/oni-moono/actions/runs/46770498056)).
+  - Saves take 0.5–0.6 s, loads 12–14 s.
+  - The footprint peaks at 8.2 GB; 66.6 s of GC pause in all, 5.5 s at most in one frame.
+  - 17 frames over a second, no new signature.
+  - Leak verdict: no leak. After each load the footprint (6.75–7.27 GB) and the live heap
+    (4.44–5.70 GB) stay within a band. Repeated loads keep about 6 MB each in ours, in the game's
+    own containers, against about 1.6 GB in Klei's original.
+  - Loading while the game runs never loads, in either player; the soak now pauses first.
+
 ### M11 — macOS verification on the runner (started 2026-12-01)
 
 **Done (2026-12-01).** All eight items are green or documented in `docs/research/macos-metal.md`

@@ -1760,6 +1760,186 @@ Engines and reports:
 - Klei's Mac player 764961, `UnityPlayer.dylib` (Unity 6000.3.17f1): selector and variable names
   found by string search, as cited above.
 
+## 17. M12: saves across platforms and a long soak (items 3 and 8)
+
+### 17.1 Saves between the Mac and Linux players
+
+`.github/workflows/macos-saves.yml` (by hand) drives Klei's Mac player and ours on Metal through
+`scripts/mac-original.py`'s `saves-make` and `saves-load` stages. Both run on the original's
+bundle with the stripped data, as §11's captures do; ours runs in no-content mode. The Linux half
+runs locally through runq with e2e.py, both players at 764961:
+
+- `tests/e2e/macos/xplat-save.yaml` makes the Linux saves.
+- `tests/e2e/macos/xplat-load-mac-{original,ours}.yaml` load the Mac ones.
+
+Every save starts from the `early-base` fixture played for 300 game seconds at speed 3. The four
+saves are fixtures now: `xplat-linux-original`, `xplat-linux-ours`, `xplat-mac-original` and
+`xplat-mac-ours`. Runs:
+[46735847414](https://github.com/tigin-backwards/oni-moono/actions/runs/46735847414) (the saves and
+loads) and
+[46755939368](https://github.com/tigin-backwards/oni-moono/actions/runs/46755939368) (also the new
+colony and its layout).
+
+**Every save loads in every player.** Each of the four saves was loaded in all four players: Klei's
+Mac player, ours on Metal, Klei's Linux player and ours on Linux. Each load gave back the facts
+read before the save:
+
+- the clock to the bit (for example 594.5602 s of cycle 0);
+- 3 Duplicants and 35 or 36 buildings;
+- the colony's name and id;
+- save version 7.39 once loaded.
+
+The one exception is described under "Open" below. The Linux loads check the same facts against
+the Mac values with `== original` between the two Linux players; all four passed (e2e run
+`xload1`).
+
+| | Klei's Mac player | Ours on Metal |
+|---|---|---|
+| saving early-base (1.36 / 1.57 MB) | 1.2–4.1 s | 1.6–2.0 s |
+| loading it, to the first answer | 13–21 s | 8–15 s |
+
+Ours writes the larger files with `fast-save-compression` (.NET's zlib in place of Ionic's, the
+same format), and the original loads them.
+
+**The colonies match in the save editor.** Each player saved the loaded colony again at once,
+paused, and the oni-save tools diffed each re-save against its input (copies only). The original's
+re-saves on both platforms and ours on Linux differ from the input only in what a load rebuilds:
+
+- the 32 `StarmapHexCellInventory` objects are made again under new ids;
+- the printing pod's two state machines are saved in the other order;
+- the Duplicants' body temperatures settle at 310.15 K;
+- a few critter amounts and plant wilt flags are updated;
+- the bed's use count goes up by one.
+
+Not one cell changed, and no object was lost or added. These are the same changes whichever player
+saves and whichever platform made the input.
+
+**The save folders are laid out alike.** Each player started a new colony from exact-worldgen's
+coordinate on a fresh home and embarked; a forced autosave followed. Both wrote the same files
+under `~/Library/Application Support/unity.Klei.Oxygen Not Included` (the folder M11 fixed, §11
+(b)), with the colony's random name as COLONY and the Steam double's user as USER:
+
+```
+cloud_save_files/USER/COLONY/COLONY.sav, COLONY.png
+cloud_save_files/USER/COLONY/auto_save/COLONY Cycle 1.sav, COLONY Cycle 1.png
+RetiredColonies/COLONY/COLONY.json, RetiredColonies/COLONY/00000/DUPLICANT_cycle_0000.png
+```
+
+`SaveLoader` reports the same paths in both players:
+
+- cloud prefix `…/cloud_save_files/USER`, local prefix `…/save_files/`;
+- Steam Cloud saves on by default and available;
+- the active save in the colony's folder and the autosaves in `auto_save`.
+
+The Proceed click on the Duplicant selection missed in both players on the runner (synthetic
+input on the drawn Mac player), so the stage embarks through `MinionSelectScreen.OnProceed` when
+the screen is still up a minute later.
+
+**Open: ours ticks the simulation once while loading on Metal.** On the runner, ours resumed each
+save (AutoResumeSaveFile, the main menu's resume) with its clock one frame later than saved, 1/60
+s. The first answer after the load already shows it, paused at frame 10 as the original is. The
+re-save then holds that one 1/60 s simulation step: the clock, 2,051 cells' gases and temperatures,
+and the buildings' active times. Klei's Mac player and ours on Linux (through the same resume, and
+through e2e's loads) keep the saved clock exactly. The game resumes with `Time.timeScale` still 1
+until `Game.OnSpawn` sets 0, so on Metal one `Sim33ms` must run before it. This is not fixed here:
+it is one 1/60 s step once per load, and finding which update runs early needs Mac runs.
+
+### 17.2 Two hours with saves and loads (item 8)
+
+`.github/workflows/macos-soak.yml` (by hand) runs `scripts/soak.py --segments 6 --minutes 20
+--save-load` on macos-latest. The colony is the cycle-2,000 Spaced Out one with 50 Duplicants
+(`2minnow`, 30 MB), the largest fixture that fits the 7.5 GB runner: the two late-game colonies
+need about 15 GB (§12). It plays at speed 3 on Metal, ours in no-content mode, at 960x540, with
+the users' default tweaks. After each 20-minute segment the soak:
+
+1. pauses, as the pause menu does;
+2. saves to a new file and times it until the file is whole on disk;
+3. loads that file as the Load button does (E2eDriver's `game.load`: `LoadingOverlay`, then
+   `LoadScreen.DoLoad`) and times it until the new colony answers;
+4. plays on for a minute, then takes a sample, and another after a full blocking collection
+   (`GC.GetTotalMemory(true)`), the managed heap's live size.
+
+The soak runs in the background of its job; each segment's summary is uploaded as it ends.
+Green run: [46770498056](https://github.com/tigin-backwards/oni-moono/actions/runs/46770498056)
+(2 h 8 min played, 37.3 cycles, 259,769 frames).
+
+| Segment | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| footprint while playing (GB) | 5.25–7.05 | 6.74–7.45 | 6.71–7.56 | 7.03–7.89 | 6.87–8.02 | 7.05–8.17 |
+| managed heap while playing (GB) | 4.36–6.77 | 4.44–6.59 | 4.74–6.59 | 5.12–7.21 | 5.60–7.52 | 5.70–7.62 |
+| full collections while playing | 1 | 0 | 0 | 0 | 0 | 0 |
+| GC pause while playing | 3.8 s | 3.0 s | 2.5 s | 3.2 s | 3.3 s | 3.4 s |
+| frames over 1 s while playing | 4 | 1 | 0 | 1 | 1 | 2 |
+| autosaves | 6, 3.9 s | 6, 2.9 s | 6, 2.7 s | 6, 2.7 s | 6, 2.7 s | 6, 3.0 s |
+| save: returns / file whole | 0.58 / 0.59 s | 0.50 / 0.95 s | 0.51 / 0.85 s | 0.50 / 0.97 s | 0.53 / 0.95 s | 0.57 / 0.92 s |
+| load | 13.6 s | 11.9 s | 12.0 s | 13.0 s | 13.0 s | 13.8 s |
+| footprint after the load (GB) | 6.75 | 7.09 | 7.04 | 6.88 | 7.07 | 7.27 |
+| live managed heap after the load (GB) | 4.44 | 4.73 | 5.12 | 5.60 | 5.70 | 4.93 |
+
+- **Memory.** The peak footprint was 8.17 GB, above the runner's 7.5 GB, as macOS compresses the
+  idle heap. Resident memory stayed at 2.0–2.8 GB, and the machine never had less than 1.37 GB
+  available.
+- **GC.** While the colony plays, the runtime almost never runs a full collection. The heap grows
+  by about 2 GB a segment through gen0 and gen1 collections, and each load's own full collections
+  bring it back (UnloadUnusedAssets twice and App's `GC.Collect`: about 8 a load, 5–6 s of pause).
+  Over the run that was 64 full collections and 66.6 s of pause in all, with 5.5 s at most in one
+  frame.
+- **Stalls.** The 17 frames over a second were the loads' first frames and the soak's own full
+  collections: 1.0–2.9 s, each with up to 2.5 s of the driver's own work.
+- **Signatures.** None new.
+
+**Leak verdict: no leak in ours, and nothing like the original's.** After each of the six loads,
+the footprint and the live heap stay within a band: footprint 6.75–7.27 GB, live heap 4.44–5.70
+GB. The live heap ends at 4.93 GB against 4.44 GB at the start, while the colony played 37
+cycles and its history grew.
+
+Loads with almost no play between them separate the loads from the colony's growth:
+
+- **Ten loads on the runner, 30 s of play each**
+  ([46790009988](https://github.com/tigin-backwards/oni-moono/actions/runs/46790009988)): the
+  footprint stays at 6.57–6.94 GB, and the live heap moves between 4.53 and 5.12 GB, with no
+  trend.
+- **Thirty loads on Linux, with no play between them** (the same soak with ours on Linux): the
+  live heap grows by about 6 MB a load, 3.02 → 3.18 GB, and the footprint is flat.
+- **Thirteen loads in each Linux player:**
+
+| Load | 1 | 3 | 5 | 7 | 9 | 11 | 13 |
+|---|---|---|---|---|---|---|---|
+| ours: live heap (GB) | 3.03 | 3.13 | 3.14 | 3.16 | 3.17 | 3.18 | 3.19 |
+| ours: load | 6.6 s | 6.2 s | 6.8 s | 7.7 s | 8.4 s | 7.7 s | 7.8 s |
+| Klei's original: `GC.GetTotalMemory(true)` (GB) | 6.4 | 10.3 | 13.6 | 16.8 | 20.6 | 23.9 | 26.8 |
+| Klei's original: load | 40 s | 44 s | 46 s | 48 s | 53 s | 53 s | 57 s |
+
+Klei's original keeps about 1.6 GB of every colony it loads, and each load is slower than the one
+before. Ours keeps about 6 MB. Heap dumps of ours after loads 3 and 13 (`dotnet-gcdump`) place
+that growth in the game's own containers: `ConduitFlow.GridNode` arrays and a dictionary's entries
+in Assembly-CSharp-firstpass. It is not in the engine.
+
+**Loading while the game runs never loads, in either player.** The first soak's third load did
+not finish. LoadScreen.DoLoad had been called through `setup.call` while the game ran, and the
+player then logged a NullReferenceException every frame from `Scheduler.Update` and the old
+Game's `StopBE`, tearing the colony down again each time. On Linux Klei's original did the same on
+its first such load. With the game paused, as it always is in the pause menu's Load, six loads in
+a row passed in both Linux players, and so did five through OniMcp's load
+(`tests/e2e/macos/repeated-loads.yaml`). So this is the test's doing, not ours. The soak now pauses
+first and loads through `game.load`.
+
+Paused loads in a row on Linux (the same colony, 6 of them):
+
+| | Klei's original | Ours |
+|---|---|---|
+| save | 8.4–9.4 s | 0.32–0.66 s |
+| load | 41–51 s | 6.2–7.1 s |
+
+Fixed on the way, all in the CI scripts:
+
+- `soak.py` stops a player whose log and stdout pass 500 MB, as a player logging every frame
+  fills the runner's disk.
+- `soak.py` gives a load after a segment 15 minutes, prints the first exceptions with their frames
+  when there are new signatures, and writes its own exit code.
+- `headless-smoke.py` reads only a stdout's last 4 MB, as reading one of gigabytes whole hung the
+  runner.
+
 ## Appendix: commands
 
 ```

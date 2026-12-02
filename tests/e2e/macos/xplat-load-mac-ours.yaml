@@ -1,4 +1,4 @@
-# Cross-platform saves (docs/PLAN.md M12 item 3, docs/research/macos-metal.md §15): the save
+# Cross-platform saves (docs/PLAN.md M12 item 3, docs/research/macos-metal.md §17): the save
 # our Mac player on Metal made on the macOS runner (.github/workflows/macos-saves.yml: early-base played for 300
 # game seconds and saved), loaded by both Linux players. The colony's facts as the Mac player read
 # them before its save: the clock at 593.86035 s of cycle 0, 3 Duplicants, 35 buildings, the

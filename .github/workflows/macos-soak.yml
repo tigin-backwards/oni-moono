@@ -1,4 +1,4 @@
-# The long soak on macos-latest (docs/PLAN.md M12 item 8, docs/research/macos-metal.md §15):
+# The long soak on macos-latest (docs/PLAN.md M12 item 8, docs/research/macos-metal.md §17):
 # the cycle-2,000 Spaced Out colony with 50 Duplicants (the largest fixture that fits the 7.5 GB
 # runner) played by ours on Metal at speed 3 in segments of 20 minutes, saved and loaded again
 # after each (scripts/soak.py --segments --save-load): memory over time, GC pauses, frames over a
