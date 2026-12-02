@@ -87,6 +87,11 @@ namespace OniMoono.Host
         /// The game's plugins, bound before the runtime's own probing (#74).
         static GamePlugins? plugins;
 
+        /// macOS: the plugins the game loads first (LaunchInitializer: Steam's, then FMOD's), and
+        /// the simulation's, loaded ahead on a worker (GamePlugins.Preload). For a player, not the
+        /// check tools.
+        public static void PreloadPlugins() => plugins?.Preload("steam_api", "fmodstudio", "SimDLL");
+
         static bool IsEngineAssembly(string name) => File.Exists(Path.Combine(engineDir, name + ".dll"));
 
         /// Unity's engine modules: only our implementation may provide them. A module we have no

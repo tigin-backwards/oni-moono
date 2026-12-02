@@ -92,6 +92,52 @@ namespace OniMoono.Host
             }
         }
 
+        /// The plugins loading on a worker (Preload), by name: done when its load ended.
+        readonly Dictionary<string, System.Threading.Tasks.Task> preloads = new(StringComparer.Ordinal);
+
+        /// macOS: the game's plugins `names` loaded now on a worker, ahead of their first DllImport.
+        /// The first library loaded from an app bundle whose code macOS has not assessed yet (a game
+        /// just installed or updated, or a bundle changed since it was signed) waits for
+        /// Gatekeeper's scan of the whole bundle: 10.8 s for Klei's on an M2 (M13, the first
+        /// launch), while dlopen blocks. The game's first plugin load is inside a frame
+        /// (LaunchInitializer: Steam, then FMOD), so the window took no events for that long, the
+        /// crash watcher called it hung and macOS showed the spinning cursor. Bind waits for a
+        /// preload still running while it pumps the window's events.
+        public void Preload(params string[] names)
+        {
+            if (!OperatingSystem.IsMacOS() || !layout.IsMacBundle) return;
+            var paths = new List<(string Name, string Path)>();
+            foreach (var name in names)
+            {
+                if (overrides.ContainsKey(name)) continue;
+                var native = layout.Native(name, windows, cpu, replacements);
+                if (native == null || native.Value.Replacement) continue;
+                paths.Add((name, native.Value.Path));
+            }
+            if (paths.Count == 0) return;
+            // One worker, in order: the first load waits for the scan, the others then find it done.
+            var gates = paths.ToDictionary(p => p.Name, _ => new System.Threading.Tasks.TaskCompletionSource(), StringComparer.Ordinal);
+            lock (bound)
+                foreach (var (name, _) in paths) preloads[name] = gates[name].Task;
+            var thread = new System.Threading.Thread(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                foreach (var (name, path) in paths)
+                {
+                    try
+                    {
+                        NativeLibrary.TryLoad(path, out _);
+                    }
+                    finally
+                    {
+                        gates[name].SetResult();
+                    }
+                }
+                EngineLog.Engine($"plugins: {string.Join(", ", paths.Select(p => p.Name))} loaded ahead in {clock.ElapsedMilliseconds} ms (macOS assesses a bundle's code at its first load)");
+            }) { IsBackground = true, Name = "Plugin preload" };
+            thread.Start();
+        }
+
         IntPtr Bind(string name)
         {
             if (overrides.TryGetValue(name, out var overridePath))
@@ -101,6 +147,12 @@ namespace OniMoono.Host
             {
                 LogMissing(name);
                 return IntPtr.Zero;
+            }
+            if (preloads.TryGetValue(name, out var preload))
+            {
+                // The worker's load, waited for with the window's events taken meanwhile; then the
+                // load below finds the library loaded (or fails again, for its log line).
+                while (!preload.Wait(50)) OniMoono.Engine.Platform.MainThreadPump.Maybe();
             }
             if (!NativeLibrary.TryLoad(native.Value.Path, out var handle))
             {

@@ -191,6 +191,7 @@ namespace OniMoono.Host
             if (options.DeviceScenes != null) return DeviceScenes.Run(dataDir, options, options.DeviceScenes);
             if (options.DumpShader != null) return ShaderDump.Run(dataDir, options.DumpShader);
             if (options.DumpScript != null) return AssetCheck.Dump(dataDir, options.DumpScript);
+            AssemblyPolicy.PreloadPlugins();
             // Auto HDR on this executable (Windows): its registry entries before the window and
             // its swap chain are made (not for the check tools above).
             AutoHdr.TestRun = options.RunHome != null;
