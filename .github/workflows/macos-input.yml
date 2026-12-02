@@ -17,7 +17,7 @@
 # - parity (by hand): trackpad scrolling (pixel deltas with scroll and momentum phases, precise
 #   deltas, line wheels) and CJK input methods (Korean 2-Set, Pinyin, Japanese Romaji) typed into
 #   a building's rename field, in ours and in Klei's own player on the same events
-#   (docs/research/macos-metal.md §22).
+#   (docs/research/macos-metal.md §25).
 # - occlusion: the main menu's window covered by another window and uncovered: frames go on
 #   without the Metal device asking for drawables while covered, and draw again after
 #   (docs/research/macos-metal.md §16.4); what Launch Services reads of the player's embedded

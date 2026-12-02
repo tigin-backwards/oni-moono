@@ -124,7 +124,7 @@ namespace OniMoono.Desktop
                 if (OperatingSystem.IsLinux()) return Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? X11(scancode) : Named(key, scancode);
                 // The ASCII-capable layout's character (UCKeyTranslate): with an input method
                 // selected, the layout it types its letters with, as Unity's Mac player reads keys
-                // (Korean 2-Set's G key is G, docs/research/macos-metal.md §22). GLFW's own key
+                // (Korean 2-Set's G key is G, docs/research/macos-metal.md §25). GLFW's own key
                 // names come from the input source itself (the Korean jamo, no key code).
                 if (OperatingSystem.IsMacOS()) return FromName(key, MacKeyboardLayout.Name((ushort)scancode));
             }

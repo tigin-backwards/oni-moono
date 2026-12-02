@@ -6,7 +6,7 @@ namespace OniMoono.Desktop
 {
     /// GLFW's content view on macOS (GLFWContentView), with two of its methods run through ours
     /// first, for what Klei's Mac player does that GLFW's Cocoa backend does not
-    /// (docs/research/macos-metal.md §22, measured against the original on the runner):
+    /// (docs/research/macos-metal.md §25, measured against the original on the runner):
     ///
     /// - scrollWheel: notes whether the event has precise (pixel) deltas, for which Unity's player
     ///   reports half GLFW's offset.

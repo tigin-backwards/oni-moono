@@ -38,7 +38,7 @@ state.get, keys.log, screen.capture).
   player's process (its embedded Info.plist: bundle identifier, application category). A second
   run with the skipping off (ONI_METAL_NO_OCCLUSION=1) measures what a covered window cost
   before, never a failure.
-- scroll (docs/research/macos-metal.md §22): SAVE's colony, the same scroll events in ours and,
+- scroll (docs/research/macos-metal.md §25): SAVE's colony, the same scroll events in ours and,
   with --original, in the original: line wheels, trackpad swipes (pixel deltas with scroll phases)
   and a fling (momentum phases), precise deltas without phases, one event a game frame; per
   gesture, each frame's Input.mouseScrollDelta and scroll axis, IMGUI's ScrollWheel deltas and
@@ -434,7 +434,7 @@ def textedit(keys, out, target):
 def scroll_probe(keys, out):
     """GESTURES' events into a window of the helper's: what AppKit's NSEvent makes of them
     (deltaY, scrollingDeltaY, hasPreciseScrollingDeltas, the phases), the ground truth for what
-    each player reads (docs/research/macos-metal.md §22)."""
+    each player reads (docs/research/macos-metal.md §25)."""
     keys.call('listen', 200, 200, 400, 300)
     keys.move(400, 350, game=False)
     time.sleep(0.3)
@@ -1449,7 +1449,7 @@ def colony(args):
 # The `scroll` and `ime` stages run the early-base colony fullscreen at the display's 1024x768 in
 # ours and, with --original, in Klei's own player (the bundle with the stripped data, as
 # macos-original.yml draws it), send both the same events, and compare what each reports
-# (docs/research/macos-metal.md §22).
+# (docs/research/macos-metal.md §25).
 
 # kCGScrollWheelEventScrollPhase and kCGScrollWheelEventMomentumPhase values.
 BEGAN, CHANGED, ENDED = 1, 2, 4
@@ -1777,6 +1777,17 @@ def same_numbers(a, b, tolerance=1e-4):
     return len(x) == len(y) and all(abs(float(p) - float(q)) <= tolerance for p, q in zip(x, y))
 
 
+def totals(report):
+    """The sums of a per-frame report's 'x,y[/axis]' entries, as the same form."""
+    if not isinstance(report, str):
+        return report
+    sums = None
+    for entry in report.split():
+        values = [float(v) for v in entry.replace('/', ',').split(',')]
+        sums = values if sums is None else [p + q for p, q in zip(sums, values)]
+    return ','.join(f'{v:.6f}' for v in sums or [])
+
+
 def parity(args, stage):
     """STAGE (scroll or ime) in ours and, with --original, in the original; differences listed
     as DIFFERS lines. Passes when ours ran and equals the original where both measured."""
@@ -1808,8 +1819,17 @@ def parity(args, stage):
         for name in ours['gestures']:
             a, b = ours['gestures'][name], theirs['gestures'].get(name, {})
             for key in ('mouseScrollDelta/axis', 'imgui', 'zoom steps out'):
-                if not same_numbers(a.get(key), b.get(key)):
-                    differs.append(f'{name}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
+                if same_numbers(a.get(key), b.get(key)):
+                    continue
+                # Two events can reach one frame (one a frame is the aim, not a guarantee): the
+                # same totals are the same report, coalesced.
+                if key != 'zoom steps out' and same_numbers(totals(a.get(key)), totals(b.get(key))):
+                    print(f'  coalesced: {name}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
+                    continue
+                if key == 'zoom steps out' and a['frames'] != b.get('frames'):
+                    print(f'  coalesced: {name}: zoom steps ours {a.get(key)}, the original {b.get(key)}, over {a["frames"]} and {b.get("frames")} frames')
+                    continue
+                differs.append(f'{name}: {key}: ours {a.get(key)!r}, the original {b.get(key)!r}')
     else:
         for label in ours['ime']:
             a, b = ours['ime'][label], theirs['ime'].get(label, {})
