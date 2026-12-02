@@ -1,5 +1,5 @@
 # The player on another macOS runner than macos-latest, by hand (docs/PLAN.md M12 items 4 and 9,
-# docs/research/macos-metal.md §14): the oldest macOS a free runner offers, and Intel
+# docs/research/macos-metal.md §22): the oldest macOS a free runner offers, and Intel
 # (macos-15-intel, x86_64). On the runner named:
 # - the machine: macOS, CPU, GPU and its Metal device;
 # - the build: the host published self-contained for osx-arm64 or osx-x64, with our executable
@@ -255,38 +255,6 @@ jobs:
             echo '```'; } | tee -a "$FINDINGS"
           exit "${status:-0}"
       - if: ${{ !cancelled() }}
-        name: Player on Metal, main menu and colony captures
-        timeout-minutes: 30
-        run: |
-          # Into a file, under an alarm short of the step's timeout, so the findings upload runs
-          # whatever the players do (a pipe would wait on a hung player's descendants).
-          perl -e 'alarm shift; exec @ARGV or exit 127' 1500 python3 -I -u scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
-            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
-            > "$RUNNER_TEMP/findings/render.txt" 2>&1 || status=$?
-          cat "$RUNNER_TEMP/findings/render.txt"
-          exit "${status:-0}"
-      - if: ${{ !cancelled() }}
-        name: The render run's verdicts and our player's errors
-        run: |
-          { echo '```'; tail -30 "$RUNNER_TEMP/findings/render.txt" 2> /dev/null | cut -c1-300
-            grep -hE 'Exception|Unable to load|renderer:|metal:|native crash' "$RUNNER_TEMP"/render/*.log 2> /dev/null | cut -c1-300 | head -40 || true
-            echo '```'; } | tee -a "$FINDINGS"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
-          path: ${{ runner.temp }}/findings/
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 14
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: captures-${{ inputs.arch }}-${{ inputs.runner }}
-          path: ${{ runner.temp }}/render/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-      - if: ${{ !cancelled() }}
         name: Native crashes, hangs and the crash window
         timeout-minutes: 90
         env:
@@ -316,6 +284,64 @@ jobs:
           path: ${{ runner.temp }}/renders/*.png
           if-no-files-found: ignore
           retention-days: 7
+      # Drawing, offscreen first (the host's device scenes), then in a window. The Intel runner's
+      # VM has lost its connection while the player drew there: a watchdog notes the players'
+      # memory and the machine's free pages every 5 s, and ends a player past 8 GB.
+      - if: ${{ !cancelled() }}
+        name: Device scenes on Metal (offscreen)
+        timeout-minutes: 15
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          perl -e 'alarm shift; exec @ARGV or exit 127' 600 "$MAC_HOST" --game "$MAC_GAME" --run-home "$RUNNER_TEMP/home" --renderer metal \
+            --device-scenes "$RUNNER_TEMP/scenes-metal" --log "$RUNNER_TEMP/scenes.log" > "$RUNNER_TEMP/findings/scenes.txt" 2>&1 || status=$?
+          { echo '```'; echo "device scenes: exit ${status:-0}"; grep -E '^(device scenes|  )|^\[engine\] (renderer|metal)' "$RUNNER_TEMP/findings/scenes.txt" | cut -c1-300 | head -60 || true
+            echo '```'; } | tee -a "$FINDINGS"
+          exit "${status:-0}"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/findings/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        name: Player on Metal, main menu and colony captures
+        timeout-minutes: 30
+        run: |
+          ( while sleep 5; do
+              free=$(vm_stat | awk '/Pages free/ { gsub(/\./, "", $3); print $3 * 4096 / 1000000 }')
+              ps -axo pid=,rss=,comm= | awk -v free="$free" -v at="$(date +%T)" '$3 ~ /OniMoono$/ { printf "%s pid %s rss %d MB, free %d MB\n", at, $1, $2 / 1000, free; if ($2 > 8000000) { system("kill -9 " $1); print at " killed " $1 " past 8 GB" } }'
+            done ) >> "$RUNNER_TEMP/findings/watch.txt" 2>&1 &
+          # Into a file, under an alarm short of the step's timeout, so the findings upload runs
+          # whatever the players do (a pipe would wait on a hung player's descendants).
+          perl -e 'alarm shift; exec @ARGV or exit 127' 1500 python3 -I -u scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
+            > "$RUNNER_TEMP/findings/render.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/findings/render.txt"
+          exit "${status:-0}"
+      - if: ${{ !cancelled() }}
+        name: The render run's verdicts and our player's errors
+        run: |
+          { echo '```'; tail -30 "$RUNNER_TEMP/findings/render.txt" 2> /dev/null | cut -c1-300
+            grep -hE 'Exception|Unable to load|renderer:|metal:|native crash' "$RUNNER_TEMP"/render/*.log 2> /dev/null | cut -c1-300 | head -40 || true
+            echo '```'; } | tee -a "$FINDINGS"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/findings/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: captures-${{ inputs.arch }}-${{ inputs.runner }}
+          path: ${{ runner.temp }}/render/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - if: ${{ !cancelled() && inputs.e2e != '' }}
         name: The e2e specs' preparation
         timeout-minutes: 45

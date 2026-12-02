@@ -7,7 +7,7 @@
 # SDL 3 and SDL3_ttf (BRUTAL's osx-arm64 builds, which only the crash window loads) beside it when
 # they are not there yet.
 #   scripts/build-native-host-mac.sh DEST/OniMoono
-# ARCH=x86_64 builds the Intel executable (verification only, docs/research/macos-metal.md §14);
+# ARCH=x86_64 builds the Intel executable (verification only, docs/research/macos-metal.md §22);
 # BRUTAL has no x86_64 SDL, so MAC_SDL_DIR then names a folder holding x86_64 builds of
 # libSDL3.0.dylib and libSDL3_ttf.0.dylib (the Intel runner takes Homebrew's).
 set -euo pipefail
