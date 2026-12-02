@@ -135,12 +135,32 @@ namespace E2eDriver
             return false;
         }
 
+        static readonly List<Canvas> hiddenCanvases = new();
+        static int hiddenCanvasesFrame = -30;
+
+        /// Canvases in a scene that FindObjectsByType leaves out: their hideFlags, or their
+        /// GameObject's, hold DontSaveInEditor, as UniverseLib's do (Unity Explorer). Found through
+        /// FindObjectsOfTypeAll, which walks every object, so at most every 30 frames.
+        static List<Canvas> HiddenCanvases()
+        {
+            if (Time.frameCount - hiddenCanvasesFrame < 30) return hiddenCanvases;
+            hiddenCanvasesFrame = Time.frameCount;
+            hiddenCanvases.Clear();
+            foreach (var c in Resources.FindObjectsOfTypeAll<Canvas>())
+                if (((c.hideFlags | c.gameObject.hideFlags) & HideFlags.DontSaveInEditor) != 0 && c.gameObject.scene.IsValid())
+                    hiddenCanvases.Add(c);
+            return hiddenCanvases;
+        }
+
         /// The outermost canvases (no canvas above them), sorted by key.
         public static List<Transform> TopCanvases(bool inactive)
         {
             var tops = new List<Transform>();
             foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(inactive ? FindObjectsInactive.Include : FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                 if (!HasCanvasAbove(c.transform)) tops.Add(c.transform);
+            foreach (var c in HiddenCanvases())
+                if (c != null && (inactive || c.gameObject.activeInHierarchy) && !HasCanvasAbove(c.transform) && !tops.Contains(c.transform))
+                    tops.Add(c.transform);
             var keys = new Dictionary<Transform, string>();
             foreach (var t in tops) keys[t] = KeyOf(t);
             tops.Sort((a, b) => string.CompareOrdinal(keys[a], keys[b]));
