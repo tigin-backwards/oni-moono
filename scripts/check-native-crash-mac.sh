@@ -92,6 +92,20 @@ else
             pass "mac main: lldb reads the core ($(grep -c '^  thread #' "$mtmp/lldb.txt") threads, $(grep -cE '^\[ *[0-9]+\]' "$mtmp/lldb.txt") images)"
         else fail "mac main: lldb on the core: $(head -c 600 "$mtmp/lldb.txt" | tr '\n' ' ')"; fi
     fi
+    # createdump runs only when macOS gives it the game without asking for a password
+    # (crash_mac.c, createdump_may_read): the watcher asks first, with no interaction allowed.
+    # Refused (the runner: its user is not in _developer), no createdump starts, so no prompt, and
+    # the dump is the game's own core; granted, createdump writes it.
+    name=access ONI_MOONO_CRASH_DEBUG=1 mrun main; mexit "main (createdump's access)" 139
+    access=$(sed -n "s/^\[crash-watch\] createdump's access to the game (system\.privilege\.taskport, no interaction): \(-\{0,1\}[0-9]\{1,\}\)$/\1/p" "$mtmp/access.err" | head -1)
+    spawned=$(grep -cE '^\[crash-watch\] createdump [0-9]+ ' "$mtmp/access.err") || true
+    if [ -z "$access" ]; then fail "mac createdump's access: not asked before the dump"
+    elif [ "$access" = 0 ]; then [ "$spawned" -ge 1 ] && pass "mac createdump's access: granted, createdump ran" || fail "mac createdump's access: granted, but createdump did not run"
+    else
+        [ "$spawned" = 0 ] && pass "mac createdump's access: refused ($access), createdump not started" || fail "mac createdump's access: refused ($access), but createdump started $spawned time(s)"
+        mdumped "main (createdump refused)"
+        [ -z "$report" ] && pass "mac createdump refused: the game's own core, no crash report" || fail "mac createdump refused: a crash report $report"
+    fi
     mrun worker; mexit worker 139; mcrashed worker SIGSEGV 'invalid memory access' ' "Test worker"'
     mrun thread; mexit thread 139; mcrashed thread SIGSEGV 'invalid memory access' '$'
     expect "mac thread: in the launcher, writing" "$log" 'native crash: SIGSEGV invalid memory access \((address not mapped|no access), writing 0x0\) in OniMoono\+0x'

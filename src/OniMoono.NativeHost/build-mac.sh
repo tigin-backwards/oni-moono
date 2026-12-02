@@ -24,4 +24,4 @@ min="15.0"
 flags="-std=gnu11 -O2 -g0 -arch $arch -mmacosx-version-min=11.0 -DMOONO_MACOS_MIN=$min -Werror=unguarded-availability-new -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-format-truncation -Wno-deprecated-declarations"
 if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -I"${SDL_INCLUDE:?}" -fsyntax-only sdl_min_check.c; fi
 $cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_core_mac.c crash_window.c crash_upload.c crash_window_linux.c fonts_mac.c \
-    -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -lm
+    -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -framework Security -lm

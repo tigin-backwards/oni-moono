@@ -4892,16 +4892,20 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   crash report, whose managed frames the record adds. createdump reads the game through
   `task_for_pid`, which macOS grants a debugger only with Developer Tools access (an admin's
   `DevToolsSecurity -enable` and the user in the `_developer` group, or a prompt): without it
-  createdump waits for an answer that never comes, and the watcher gives up on it once it has
-  not started reading the game after 10 s, for the rest of the session. Then the game writes its
+  macOS asks the player for a password ("Developer Tools Access is trying to take control of
+  another process"). So before its first createdump the watcher evaluates those rights
+  (`system.privilege.taskport` and `.debug`) with `AuthorizationCopyRights` and no interaction
+  allowed, which shows nothing, and runs createdump only when they are granted. A createdump that
+  still has not started reading the game after 10 s is given up on, for the rest of the session.
+  Otherwise, the game writes its
   own core (`crash_core_mac.c`; a process may always read itself), on its record thread with
   the others suspended: every thread's registers (the crashed one's from the fault), each stack
   from its stack pointer up (1 MB at most), 1 KB around each register value that points into
   memory, dyld's record of the images and each image's header, and an `all image infos`
   `LC_NOTE` (each image's path, UUID and load address), the way lldb finds the binaries on disk.
   No runtime data: native frames only. About 6 MB at start-up, written in under 0.1 s. On the
-  macos-latest runner createdump waits on that access although `DevToolsSecurity -status` says
-  developer mode is on, so its dumps are these. Named
+  macos-latest runner those rights are refused although `DevToolsSecurity -status` says
+  developer mode is on (the user is not in `_developer`), so its dumps are these. Named
   `crash-YYYYMMDD-hhmmss.dmp` beside `Player.log` (createdump's report beside it as
   `crash-YYYYMMDD-hhmmss.dmp.crashreport.json`); the two newest are kept. `--crash-dumps full`:
   createdump's `--withheap`, or all the game's writable memory in its own (250 MB at start-up);

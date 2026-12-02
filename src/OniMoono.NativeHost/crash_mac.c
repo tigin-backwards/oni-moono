@@ -20,7 +20,9 @@
  * but run by the watcher, not by the runtime: our handler asks for one and waits, the game
  * stopped in it, while the watcher runs createdump on the game (task_for_pid, as the runtime's own
  * request would). So a fault the runtime never sees gets its dump too, and the watcher writes the
- * hang dumps the same way. In the crashing process nothing allocates: a handler copies the fault
+ * hang dumps the same way. createdump runs only when macOS gives it the game without asking for a
+ * password (createdump_may_read); otherwise the game writes its own core (crash_core_mac.c). In
+ * the crashing process nothing allocates: a handler copies the fault
  * (siginfo, registers, the top 64 KB of the stack) into the shared page and wakes a thread made
  * at start, which formats it there.
  *
@@ -31,6 +33,7 @@
 
 #define _DARWIN_C_SOURCE
 #include <CoreFoundation/CoreFoundation.h>
+#include <Security/Authorization.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -1172,6 +1175,7 @@ static void dump_name(const char *prefix, char *out, size_t most)
  * crash report (`report`), naming the crashed thread and signal when given. Its size (0: none)
  * and how long the game was stopped for it. */
 static int createdump_denied;   /* once: the rest of the session's dumps are the game's own */
+static int createdump_checked;  /* createdump_may_read asked */
 
 static uint64_t run_createdump(const char *path, int kind, int report, uint32_t thread, int sig, double *took_ms, char *why, size_t why_most)
 {
@@ -1264,6 +1268,42 @@ static uint64_t run_createdump(const char *path, int kind, int report, uint32_t 
     return size;
 }
 
+/* Whether macOS lets createdump read the game without asking anyone. createdump takes the game's
+ * task port (task_for_pid), which macOS gives a process of the same user through the
+ * system.privilege.taskport rights (taskgated). Unless they are granted outright (DevToolsSecurity
+ * on and the user in _developer, or a password typed in the last 10 hours), macOS shows "Developer
+ * Tools Access is trying to take control of another process" and asks for a password: on a
+ * player's Mac, in the middle of play, for a dump nobody asked for. So the rights are evaluated
+ * here first, with no interaction allowed, which shows nothing; createdump runs only when they are
+ * granted, else the game writes its own core. Measured on a real Mac (M13, macOS 27.2.1):
+ * DevToolsSecurity off, the user in _developer, createdump raised that prompt. 1: may read. */
+static int createdump_may_read(char *why, size_t why_most)
+{
+    AuthorizationRef authorization = NULL;
+    OSStatus status = AuthorizationCreate(NULL, kAuthorizationEmptyEnvironment, kAuthorizationFlagDefaults, &authorization);
+    if (status == errAuthorizationSuccess)
+    {
+        AuthorizationItem items[2] = {
+            { "system.privilege.taskport", 0, NULL, 0 },
+            { "system.privilege.taskport.debug", 0, NULL, 0 },
+        };
+        AuthorizationRights rights = { 2, items };
+        status = AuthorizationCopyRights(authorization, &rights, kAuthorizationEmptyEnvironment, kAuthorizationFlagExtendRights, NULL);
+        AuthorizationFree(authorization, kAuthorizationFlagDefaults);
+    }
+    if (debugging)
+    {
+        char text[160];
+        snprintf(text, sizeof text, "createdump's access to the game (system.privilege.taskport, no interaction): %d", (int)status);
+        debug_text(text);
+    }
+    if (status == errAuthorizationSuccess) return 1;
+    if (status == errAuthorizationInteractionNotAllowed)
+        snprintf(why, why_most, "macOS would ask for a password to let createdump read the game (Developer Tools access)");
+    else snprintf(why, why_most, "macOS does not let createdump read the game (Developer Tools access, %d)", (int)status);
+    return 0;
+}
+
 /* A dump of the game at `path`: createdump's (with a crash report when `report`), else, when
  * macOS does not let createdump read the game or it fails, the game's own core
  * (crash_core_mac.c), ordered through the page and written by its formatter thread. `kind` 0 is
@@ -1273,8 +1313,15 @@ static uint64_t take_dump(const char *path, int kind, int report, int crash, uin
     uint64_t size = 0;
     *took_ms = 0;
     why[0] = 0;
+    /* Asked once a session, before the first createdump (dump_lock held). */
+    static char denied_why[160];
+    if (!createdump_checked)
+    {
+        createdump_checked = 1;
+        if (shared->createdump[0] && !createdump_may_read(denied_why, sizeof denied_why)) createdump_denied = 1;
+    }
     if (!createdump_denied) size = run_createdump(path, kind, report, thread, sig, took_ms, why, why_most);
-    else if (!kind) snprintf(why, why_most, "macOS does not let createdump read the game");
+    else snprintf(why, why_most, "%s", denied_why[0] ? denied_why : "macOS does not let createdump read the game");
     if (size || !kind || order_write < 0) return size;
     char first[200];
     snprintf(first, sizeof first, "%s", why);
