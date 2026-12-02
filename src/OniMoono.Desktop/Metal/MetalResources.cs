@@ -287,6 +287,7 @@ namespace OniMoono.Desktop.Metal
                     else Call(color, S.setStoreAction, Mtl.StoreStore);
                 }
                 if (t.DepthTexture != 0 && level == 0) DepthAttachments(rpd, t.DepthTexture, t.HasStencil, clear: true, 0f);
+                if (t.DepthTexture != 0 && level == 0) traffic.Read(t.DepthTexture);
                 Call(Send(commandBuffer, S.renderCommandEncoderWithDescriptor, rpd), S.endEncoding);
                 passes++;
             }

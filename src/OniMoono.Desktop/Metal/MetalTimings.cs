@@ -30,6 +30,8 @@ namespace OniMoono.Desktop.Metal
         public static double GpuSeconds;
         public static long GpuBuffers, Presents;
         static long compileTaken;
+        /// Pipelines' making since start (pipelines are made whether or not frame stats are on).
+        public static long PipelineTicksTotal;
 
         public static long Start() => PlayerLoop.FrameStats ? GlTimings.Now : 0;
 

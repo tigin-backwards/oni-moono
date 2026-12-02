@@ -199,6 +199,34 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void PassTrafficCountsWhatTileMemoryLoadsAndStores()
+        {
+            var t = new MetalPassTraffic();
+            // A cleared pass with depth 7 that tests depth: stores 100 color and 50 depth.
+            t.Started(100, true, 0, 7, 50, true, false);
+            t.Draw(true);
+            t.Ended();
+            Assert.Equal((0L, 150L), (t.Loaded, t.Stored));
+            // The next pass loads it: depth read, nothing wasted. Its draws leave depth alone.
+            t.Started(100, false, 0, 7, 50, false, false);
+            t.Draw(false);
+            t.EndedByClear();
+            t.Ended();
+            Assert.Equal((150L, 300L, 0L), (t.Loaded, t.Stored, t.DepthNeverRead));
+            Assert.Equal((1L, 100L, 1L), (t.DepthUnusedPasses, t.DepthUnusedBytes, t.EndedByClears));
+            // Cleared again before anything read it: the last store was for nothing.
+            t.Started(0, true, 0, 7, 50, true, false);
+            t.Ended();
+            Assert.Equal(50L, t.DepthNeverRead);
+            // Sampled in between: read.
+            t.Read(7);
+            t.Started(0, true, 0, 7, 50, true, true);
+            Assert.Equal((50L, 1L, 4L), (t.DepthNeverRead, t.Multisampled, t.Passes));
+            Assert.StartsWith("attachments loaded 0 KB", t.Take(1));
+            Assert.Equal(0L, t.Passes);
+        }
+
+        [Fact]
         public void BuffersAreBoundByOffsetWhenTheBufferIsBound()
         {
             var bound = new MetalBoundBuffers();

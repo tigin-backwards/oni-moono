@@ -90,6 +90,14 @@ namespace OniMoono.Desktop.Metal
         public static (nint Format, bool Stencil) Depth(int bits) => bits > 16 ? (Mtl.Depth32FloatStencil8, true) : (Mtl.Depth16Unorm, false);
 
         /// Bytes per texel of the formats render textures use (readbacks).
+        /// A depth (and stencil) format's bytes a texel (Depth32Float_Stencil8 as its two planes).
+        public static int DepthBytes(nint f) => f switch
+        {
+            Mtl.Depth16Unorm => 2,
+            Mtl.Depth32FloatStencil8 => 5,
+            _ => 4,
+        };
+
         public static int TexelBytes(nint f) => f switch
         {
             Mtl.R8Unorm or Mtl.A8Unorm => 1,

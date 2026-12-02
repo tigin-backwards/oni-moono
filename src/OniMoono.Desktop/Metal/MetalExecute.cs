@@ -149,11 +149,7 @@ namespace OniMoono.Desktop.Metal
         /// Ends the open encoder, if any.
         void EndEncoder()
         {
-            if (renderEncoder != 0)
-            {
-                Call(renderEncoder, S.endEncoding);
-                renderEncoder = 0;
-            }
+            if (renderEncoder != 0) EndRenderPass();
             if (blitEncoder != 0)
             {
                 Call(blitEncoder, S.endEncoding);
@@ -161,16 +157,22 @@ namespace OniMoono.Desktop.Metal
             }
         }
 
+        /// Ends the open render pass (its depth counted as stored: PassTraffic).
+        void EndRenderPass()
+        {
+            Call(renderEncoder, S.endEncoding);
+            renderEncoder = 0;
+            traffic.Ended();
+        }
+
+        readonly MetalPassTraffic traffic = new();
+
         /// The open blit encoder (the render pass ended first; a clear it waited with stays
         /// waiting, as a blit never writes the target).
         nint BlitEncoder()
         {
             if (blitEncoder != 0) return blitEncoder;
-            if (renderEncoder != 0)
-            {
-                Call(renderEncoder, S.endEncoding);
-                renderEncoder = 0;
-            }
+            if (renderEncoder != 0) EndRenderPass();
             blitEncoder = Send(commandBuffer, S.blitCommandEncoder);
             blits++;
             return blitEncoder;
@@ -314,6 +316,15 @@ namespace OniMoono.Desktop.Metal
                 else Call(a, S.setStoreAction, Mtl.StoreStore);
             }
             if (depthTexture != 0) DepthAttachments(rpd, depthTexture, hasStencil, clearDepth, 1f - clearDepthValue);
+            long pixels = (long)renderWidth * renderHeight * Math.Max(1, samples);
+            long colorBytes = 0, resolveBytes = 0;
+            for (int i = 0; i < colorCount; i++)
+            {
+                if (colorTextures[i] == 0) continue;
+                colorBytes += pixels * MetalFormats.TexelBytes(colorFormats[i]);
+                if (resolveTextures[i] != 0) resolveBytes += (long)renderWidth * renderHeight * MetalFormats.TexelBytes(colorFormats[i]);
+            }
+            traffic.Started(colorBytes, clearColor, resolveBytes, depthTexture, depthTexture == 0 ? 0 : pixels * MetalFormats.DepthBytes(depthFormat), clearDepth, samples > 1);
             if (colorCount == 0 && depthTexture == 0)
             {
                 Call(rpd, S.setRenderTargetWidth, renderWidth);
@@ -359,6 +370,7 @@ namespace OniMoono.Desktop.Metal
             backDepth = NewTexture(Mtl.Texture2D, Mtl.Depth32FloatStencil8, w, h, 1, 1, 1, 1, Mtl.UsageRenderTarget);
             backDepthWidth = w;
             backDepthHeight = h;
+            traffic.Read(backDepth);
             // Cleared to the far plane, as a new surface is.
             EndEncoder();
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
@@ -524,8 +536,8 @@ namespace OniMoono.Desktop.Metal
             if (lost != null) return;
             if (renderEncoder != 0)
             {
-                Call(renderEncoder, S.endEncoding);
-                renderEncoder = 0;
+                traffic.EndedByClear();
+                EndRenderPass();
             }
             if (color && colorCount > 0)
             {
@@ -698,6 +710,7 @@ namespace OniMoono.Desktop.Metal
             }
             if (t == null || t.Texture == 0) return DefaultTexture(DefaultTextures.Unbound, r.Program.Samplers[index].Target).Mtl;
             if (sampled.RenderTexture) PrepareForSampling(t, sampled.AutoGenerateMips);
+            if (t.DepthOnly) traffic.Read(t.Texture);
             t.UsedIn = encodingSerial;
             return t;
         }
@@ -724,6 +737,7 @@ namespace OniMoono.Desktop.Metal
                 boundPipeline = pipeline;
             }
             var s = r.State;
+            traffic.Draw(depthTexture != 0 && (s.ZTest != 0 && (s.ZTest != 8 || s.ZWrite != 0) || hasStencil && (s.FComp != 0 || s.BComp != 0)));
             var depth = DepthState(s, depthTexture != 0, hasStencil);
             if (boundDepthState != depth)
             {
@@ -821,9 +835,10 @@ namespace OniMoono.Desktop.Metal
 
         nint NewPipeline(MetalShaders program, in MetalPipelineKey key, MeshLayout layout)
         {
-            long started = MetalTimings.Start();
+            long started = MetalTimings.Start(), began = System.Diagnostics.Stopwatch.GetTimestamp();
             var made = MakePipeline(program, key, layout, colorFormats, colorCount, out string error);
             MetalTimings.Add(ref MetalTimings.Pipelines, started);
+            MetalTimings.PipelineTicksTotal += System.Diagnostics.Stopwatch.GetTimestamp() - began;
             if (made == 0 && pipelineFailures.Add($"{program.Name}\n{error}"))
                 EngineLog.Engine($"metal: shader '{program.Name}' ({program.Coverage}): no pipeline for its draws into {lastTarget.Label}: {MetalPrograms.FirstLines(error)}");
             program.Pipelines[key] = made;

@@ -8,6 +8,8 @@
 # - profile: no frame stats; macOS's `sample` of every thread (native stacks: Metal, the
 #   runtime, the GC) and a dotnet-trace CPU sample trace (managed stacks), converted for
 #   speedscope.
+# With shader-cache, two --check-shaders launches first, timed: every Metal library compiled
+# cold, then again with whatever macOS's shader cache kept from the first.
 # The game data is fetched with the refs-reader app's short-lived token, never cached; only the
 # frame stats lines, the profiles and the runs' summaries are uploaded (no game files, saves,
 # logs or shots). A run without the app's key (a fork's) skips everything.
@@ -28,6 +30,10 @@ on:
         description: Minutes of play in each launch.
         type: string
         default: "6"
+      shader-cache:
+        description: First, two --check-shaders launches timed (every Metal library compiled; the second shows macOS's shader cache).
+        type: boolean
+        default: false
 
 concurrency:
   group: macos-profile-${{ github.run_id }}
@@ -68,6 +74,17 @@ jobs:
           dotnet tool install dotnet-trace --version '9.*' --tool-path "$RUNNER_TEMP/tools"
           echo "TRACE_TOOL=$RUNNER_TEMP/tools/dotnet-trace" >> "$GITHUB_ENV"
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - if: steps.key.outputs.have == 'true' && inputs.shader-cache
+        name: Shader cache (two --check-shaders launches)
+        env:
+          ONI_NO_CONTENT: "1"
+        run: |
+          for launch in 1 2; do
+            start=$(date +%s)
+            "$MAC_HOST" --game "$MAC_GAME" --run-home "$RUNNER_TEMP/check-home" --renderer metal --check-shaders \
+              --log "$RUNNER_TEMP/check-$launch.log" > "$RUNNER_TEMP/check-$launch.txt" 2>&1 || true
+            echo "launch $launch: $(( $(date +%s) - start )) s; $(grep -hE 'metal check: [0-9]+ shaders' "$RUNNER_TEMP/check-$launch.txt" "$RUNNER_TEMP/check-$launch.log" | head -1 | cut -c1-400)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - if: steps.key.outputs.have == 'true'
         name: Frame stats
         env:
