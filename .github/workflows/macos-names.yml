@@ -1,4 +1,5 @@
-# Non-ASCII colony and save names on macOS (docs/research/macos-metal.md §21): Klei's own Mac
+# Non-ASCII colony and save names on macOS (docs/research/macos-metal.md, "Non-ASCII colony
+# names on macOS"): Klei's own Mac
 # player and ours on Metal, each driven through E2eDriver by scripts/mac-original.py's names
 # stages on the original's bundle with the stripped data (as macos-saves.yml):
 # - names-new-KIND: a new colony per name (accented Latin, Vietnamese, Korean, Chinese, Japanese)
@@ -12,6 +13,11 @@ name: macOS names
 
 on:
   workflow_dispatch:
+    inputs:
+      parts:
+        description: The parts to run (space-separated), new and xplat.
+        type: string
+        default: "new xplat"
 
 permissions: {}
 
@@ -90,7 +96,8 @@ jobs:
             | sudo tee -a /etc/hosts > /dev/null
           sudo dscacheutil -flushcache
           sudo mdutil -a -i off > /dev/null || true
-      - name: The original names new colonies
+      - if: ${{ contains(inputs.parts, 'new') }}
+        name: The original names new colonies
         timeout-minutes: 50
         run: |
           loads=()
@@ -110,7 +117,7 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && contains(inputs.parts, 'new') }}
         name: Ours names new colonies
         timeout-minutes: 50
         run: |
@@ -129,7 +136,7 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && contains(inputs.parts, 'xplat') }}
         name: The original lists and loads the Linux saves
         timeout-minutes: 30
         run: |
@@ -148,7 +155,7 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && contains(inputs.parts, 'xplat') }}
         name: Ours lists and loads the Linux saves
         timeout-minutes: 30
         run: |

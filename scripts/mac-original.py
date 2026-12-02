@@ -1484,18 +1484,27 @@ def type_colony_name(driver, name):
         raise Failure('no name field in BaseNaming')
     driver.click(field[0])
     driver.frames(5)
+    path = field[0]['path']
+    # The click focuses the field in some runs only (synthetic input on the drawn Mac player);
+    # otherwise it is selected as the click selects it, through the event system.
+    selected = value(driver, 'UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject')
+    if not isinstance(selected, dict) or selected.get('name') != field[0]['name']:
+        call(driver, 'UnityEngine.EventSystems.EventSystem.current', 'SetSelectedGameObject', {'$': f'ui:{path}::gameObject'})
+        call(driver, f'ui:{path}::GetComponent<TMP_InputField>', 'ActivateInputField')
+        driver.frames(5)
     driver.request('input.text', text=name)
     driver.request('input.submit')
     driver.frames(10)
     return {
         'base_name': value(driver, 'SaveGame.Instance.BaseName'),
         'active': described(value(driver, 'type:SaveLoader::GetActiveSaveFilePath()')),
-        'field': value(driver, f'ui:{field[0]["path"]}::GetComponent<TMP_InputField>.text'),
+        'field': value(driver, f'ui:{path}::GetComponent<TMP_InputField>.text'),
     }
 
 
 def stage_names(args, report, kinds=('original', 'ours'), parts=('new', 'xplat')):
-    """Non-ASCII colony names on the Mac (research note §21), by each player on Metal:
+    """Non-ASCII colony names on the Mac (research note, "Non-ASCII colony names on macOS"), by
+    each player on Metal:
     - new: a colony per NAMES entry from exact-worldgen's coordinate, its name typed on the
       Duplicant selection, embarked, saved and autosaved, all in one profile; then that profile
       listed and each colony loaded back (list_and_load);
@@ -1562,7 +1571,12 @@ def names_summary(got):
     if 'typed' in got:
         out['typed'] = {k: got['typed'].get(k) for k in ('base_name', 'active', 'field')}
     if 'probes' in got:
-        out['probes'] = got['probes']
+        # The order of a reflected Directory call is .NET's in ours (the game's own calls are
+        # rewritten to Mono's order, MonoDirectoryListing), and culture-sensitive String.Compare
+        # differs by design (ICU against Mono's collator; research note, "Non-ASCII colony names
+        # on macOS"): both recorded only.
+        probes = dict(got['probes'], folders=sorted(got['probes'].get('folders') or [], key=json.dumps))
+        out['probes'] = {k: ({n: x for n, x in v.items() if n != 'String.Compare'} if isinstance(v, dict) else v) for k, v in probes.items()}
     screen = got.get('load_screen') or {}
     out['load_screen'] = {k: screen.get(k) for k in ('colonies', 'views', 'failed')}
     out['loads'] = [
