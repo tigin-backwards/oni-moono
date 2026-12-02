@@ -115,7 +115,9 @@ namespace OniMoono.Engine.Text
                 if (resolver.Resolve(p) is Font fallback) fallbacks.Add(fallback);
             Fallbacks = fallbacks.ToArray();
             FontRenderingMode = f.Int("m_FontRenderingMode");
-            ShouldRoundAdvanceValue = f.Bool("m_ShouldRoundAdvanceValue");
+            // Older bundles' fonts (Unity 2017's, as Unity Explorer's) have no such field: true,
+            // the field's default.
+            ShouldRoundAdvanceValue = !f.Contains("m_ShouldRoundAdvanceValue") || f.Bool("m_ShouldRoundAdvanceValue");
         }
 
         // ----- Font data -----
