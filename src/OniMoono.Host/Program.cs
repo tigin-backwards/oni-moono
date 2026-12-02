@@ -22,9 +22,9 @@ namespace OniMoono.Host
             foreach (var (name, path) in options.NativeOverrides) AssemblyPolicy.NativeOverrides[name] = path;
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.
-            var language = Launch.PlayerLanguage.Choose(Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS()),
-                System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
+            var gameSettings = Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS());
+            var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launch.StartText.Use(language.Strings);
             Launch.LaunchStep.Log.Add($"start messages: {(language.Code.Length > 0 ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             // Standalone starts find the game through Steam; a versioned install picks its version
@@ -87,6 +87,13 @@ namespace OniMoono.Host
             foreach (var line in Launch.LaunchStep.Log) EngineLog.Engine(line);
             StartupStats.Mark("host starts (runtime up)");
             UnhandledExceptions.Install();
+            // A write the system refuses in the game's settings folder (ransomware protection,
+            // a read-only file) is told to the player, with what to do (#160).
+            new Launch.WriteDenied(gameSettings, OperatingSystem.IsWindows(), Environment.ProcessPath ?? "OniMoono.exe")
+            {
+                Show = Launch.WriteDenied.PlayerMessage(Environment.GetEnvironmentVariable),
+                Log = EngineLog.Engine,
+            }.Install();
             EngineLog.Engine(NativeCrashes.Install(logPath, options.CrashDumps, scrubber, UpdateCheck.CurrentTag() ?? $"commit {commit}",
                 NativeCrashes.Dialog(options.CrashDialog, options.RunHome), testRun: options.RunHome != null));
             if (options.TestNativeCrash != null && options.TestNativeCrashFrame < 0)

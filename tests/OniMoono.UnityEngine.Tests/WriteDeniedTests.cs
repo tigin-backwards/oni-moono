@@ -1,0 +1,135 @@
+#nullable enable
+using System;
+using System.IO;
+using System.Threading;
+using OniMoono.Host.Launch;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// #160: a refused write in the game's settings folder is told to the player once, with the
+    /// likely cause (WriteDenied), and nothing else.
+    public sealed class WriteDeniedTests : IDisposable
+    {
+        const string Documents = @"C:\Users\admin\Documents\Klei\OxygenNotIncluded";
+        const string Program = @"C:\Users\admin\AppData\Local\oni-moono\versioned\OniMoono.exe";
+        readonly string folder = Path.Combine(Path.GetTempPath(), "oni-write-denied-" + Guid.NewGuid().ToString("N"), "Oxygen Not Included");
+
+        public WriteDeniedTests() => Directory.CreateDirectory(Path.Combine(folder, "mods"));
+
+        public void Dispose()
+        {
+            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(Path.GetDirectoryName(folder)!, true);
+        }
+
+        static WriteDenied OnWindows(bool? folderAccess = null, bool readOnly = false) =>
+            new(Documents, windows: true, Program) { FolderAccessOn = () => folderAccess, ReadOnly = _ => readOnly };
+
+        static string Denied(string path) => $"Access to the path '{path}' is denied.";
+
+        [Fact]
+        public void ThePathInTheSettingsFolderIsFound()
+        {
+            var w = OnWindows();
+            Assert.Equal(Documents + @"\mods\mods.json", w.PathIn(Denied(Documents + @"\mods\mods.json")));
+            // Windows paths compare without case and either slash.
+            Assert.Equal(@"C:\users\ADMIN\Documents\Klei\OxygenNotIncluded\save_files\a.sav",
+                w.PathIn(Denied("C:/users/ADMIN/Documents/Klei/OxygenNotIncluded/save_files/a.sav")));
+            Assert.Equal(Documents, w.PathIn(Denied(Documents)));
+            // A quote in a folder's name stays in the path.
+            Assert.Equal(Documents + @"\save_files\O'Brien's base\a.sav", w.PathIn(Denied(Documents + @"\save_files\O'Brien's base\a.sav")));
+            Assert.Null(w.PathIn(Denied(Documents + @"Backup\mods\mods.json")));
+            Assert.Null(w.PathIn(Denied(@"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded\a.txt")));
+            Assert.Null(w.PathIn("Access is denied."));
+        }
+
+        [Fact]
+        public void TheMessageNamesTheLikelyCause()
+        {
+            var path = Documents + @"\mods\mods.json";
+            var (name, text) = OnWindows(folderAccess: true).Message(path);
+            Assert.Equal(StartText.WriteDeniedBlocked, name);
+            Assert.Contains("Controlled folder access is on", text);
+            Assert.Contains(path, text);
+            Assert.Contains(Program, text);
+            Assert.Contains("Allow an app through Controlled folder access", text);
+
+            (name, text) = OnWindows(folderAccess: null).Message(path);
+            Assert.Equal(StartText.WriteDenied, name);
+            Assert.Contains("Ransomware protection most likely", text);
+            Assert.Contains(Program, text);
+            Assert.Equal(StartText.WriteDenied, OnWindows(folderAccess: false).Message(path).Name);
+
+            // A read-only file is the cause whatever the protection says.
+            (name, text) = OnWindows(folderAccess: true, readOnly: true).Message(path);
+            Assert.Equal(StartText.WriteDeniedReadOnly, name);
+            Assert.Contains("clear Read-only", text);
+            Assert.DoesNotContain(Program, text);
+
+            (name, text) = new WriteDenied("/home/a/.config/unity3d/Klei/Oxygen Not Included", windows: false, "/x/OniMoono").Message("/p");
+            Assert.Equal(StartText.WriteDeniedOther, name);
+            Assert.Contains("/p", text);
+        }
+
+        /// A real refused write (a read-only file; not as root, which may write anyway) is told
+        /// once; one outside the folder never.
+        [Fact]
+        public void ARefusedWriteIsToldOnce()
+        {
+            var mods = Path.Combine(folder, "mods", "mods.json");
+            File.WriteAllText(mods, "{}");
+            File.SetAttributes(mods, FileAttributes.ReadOnly);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(mods, UnixFileMode.UserRead);
+            var outside = Path.Combine(Path.GetDirectoryName(folder)!, "elsewhere.json");
+            File.WriteAllText(outside, "{}");
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(outside, UnixFileMode.UserRead);
+            File.SetAttributes(outside, FileAttributes.ReadOnly);
+            var refused = Refused(mods);
+            if (refused == null) return; // the user may write it anyway (root)
+            string? shown = null;
+            using var done = new ManualResetEventSlim();
+            string? logged = null;
+            var w = new WriteDenied(folder, OperatingSystem.IsWindows(), "/x/OniMoono")
+            {
+                Show = m => { shown = m; done.Set(); },
+                Log = l => logged = l,
+            };
+            Assert.False(w.Handle(Refused(outside)!));
+            Assert.True(w.Handle(refused));
+            Assert.True(done.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            Assert.Contains(mods, shown);
+            Assert.Contains("write denied: ", logged);
+            Assert.Contains("a message tells the player", logged);
+            Assert.False(w.Handle(Refused(mods)!));
+        }
+
+        /// Installed, it sees an exception the thrower catches itself, as the game's FileUtil
+        /// and SaveLoader.Save catch theirs; the exception goes on unchanged.
+        [Fact]
+        public void ACaughtExceptionIsSeen()
+        {
+            var save = Path.Combine(folder, "a.sav");
+            File.WriteAllText(save, "x");
+            File.SetAttributes(save, FileAttributes.ReadOnly);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(save, UnixFileMode.UserRead);
+            string? logged = null;
+            new WriteDenied(folder, OperatingSystem.IsWindows(), "/x/OniMoono") { Log = l => logged = l }.Install();
+            var refused = Refused(save);
+            if (refused == null) return;
+            Assert.NotNull(logged);
+            Assert.Contains("no message: ONI_HOST_NO_DIALOG=1", logged);
+            Assert.Contains(save, refused.Message);
+        }
+
+        static UnauthorizedAccessException? Refused(string path)
+        {
+            try
+            {
+                using var s = new FileStream(path, FileMode.Create, FileAccess.Write);
+                return null;
+            }
+            catch (UnauthorizedAccessException e) { return e; }
+        }
+    }
+}

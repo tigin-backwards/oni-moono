@@ -993,3 +993,19 @@ msgstr "Moono hat Installationen von Oxygen Not Included gefunden: {0}. Diese sp
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "Moono hat Installationen von Oxygen Not Included gefunden: {0}. Welche soll es spielen (für spätere Starts gemerkt)?"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows hat Moono nicht erlaubt, hierhin zu schreiben:\n{0}\n\nHöchstwahrscheinlich hat Ransomware-Schutz das blockiert: der überwachte Ordnerzugriff der Windows-Sicherheit oder der deines Antivirenprogramms. Er hindert Programme, die er nicht kennt, daran, Dateien in Dokumente zu ändern. Lass dort dieses Programm zu:\n{1}\n\nIn der Windows-Sicherheit: Viren- & Bedrohungsschutz → Ransomware-Schutz verwalten → App durch überwachten Ordnerzugriff zulassen → Zulässige App hinzufügen → Alle Apps durchsuchen.\n\nVersuche es dann erneut."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows hat Moono nicht erlaubt, hierhin zu schreiben:\n{0}\n\nDer überwachte Ordnerzugriff der Windows-Sicherheit ist aktiviert und hindert Programme, die er nicht kennt, daran, Dateien in Dokumente zu ändern. Lass dieses Programm zu:\n{1}\n\nIn der Windows-Sicherheit: Viren- & Bedrohungsschutz → Ransomware-Schutz verwalten → App durch überwachten Ordnerzugriff zulassen → Zulässige App hinzufügen → Alle Apps durchsuchen.\n\nVersuche es dann erneut."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "Windows hat Moono nicht erlaubt, hierhin zu schreiben:\n{0}\n\nDie Datei ist schreibgeschützt. Klicke sie im Datei-Explorer mit der rechten Maustaste an → Eigenschaften, entferne das Häkchen bei Schreibgeschützt und versuche es erneut."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "Moono konnte nicht hierhin schreiben:\n{0}\n\nZugriff verweigert. Prüfe, ob die Datei und ihre Ordner dir gehören und beschreibbar sind, und versuche es dann erneut."

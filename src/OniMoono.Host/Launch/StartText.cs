@@ -21,7 +21,9 @@ namespace OniMoono.Host.Launch
 
         public const string GameIsOther = "GAME_IS_OTHER", GameUnknown = "GAME_UNKNOWN",
             NotFound = "NOT_FOUND", NoneChosen = "NONE_CHOSEN", SteamBusy = "STEAM_BUSY", NoSteam = "NO_STEAM",
-            ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG";
+            ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
+            WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
+            WriteDeniedOther = "WRITE_DENIED_OTHER";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -49,6 +51,27 @@ namespace OniMoono.Host.Launch
                 "Windows question with Yes, No and Cancel, once per game install; {0}: how many, {1}: the folder"),
             (ChooseDialog, "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?",
                 "Linux dialog above the list of game installs; {0}: how many"),
+            (WriteDenied,
+                "Windows didn't let Moono write to:\n{0}\n\n" +
+                "Ransomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. " +
+                "It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\n" +
+                "In Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\n" +
+                "Then try again.",
+                "Windows message box when a write to the game's Documents folder is refused (the game can't start, or a save fails) and Controlled folder access is not known to be on; {0}: the file, {1}: Moono's program to allow. The steps name Windows Security's pages and buttons as Windows shows them in the language"),
+            (WriteDeniedBlocked,
+                "Windows didn't let Moono write to:\n{0}\n\n" +
+                "Windows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\n" +
+                "In Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\n" +
+                "Then try again.",
+                "Windows message box as WRITE_DENIED, when Controlled folder access is on; {0}: the file, {1}: Moono's program to allow"),
+            (WriteDeniedReadOnly,
+                "Windows didn't let Moono write to:\n{0}\n\n" +
+                "The file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again.",
+                "Windows message box as WRITE_DENIED, when the file is read-only; {0}: the file. Properties and Read-only as File Explorer shows them in the language"),
+            (WriteDeniedOther,
+                "Moono couldn't write to:\n{0}\n\n" +
+                "Permission was denied. Check that the file and its folders belong to you and are writable, then try again.",
+                "Linux or macOS dialog when a write to the game's settings folder is refused; {0}: the file"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

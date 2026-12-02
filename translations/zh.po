@@ -993,3 +993,19 @@ msgstr "Moono 找到了 {0} 个《缺氧》安装。要玩这个位置的吗？\
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "Moono 找到了 {0} 个《缺氧》安装。要玩哪一个？（以后启动也会用它）"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows 不允许 Moono 写入：\n{0}\n\n很可能是勒索软件防护阻止了它：Windows 安全中心的受控制文件夹访问，或你的杀毒软件的同类功能。它会阻止不认识的程序修改“文档”中的文件。请在那里允许此程序：\n{1}\n\n在 Windows 安全中心中：病毒和威胁防护 → 管理勒索软件防护 → 允许应用通过受控制文件夹访问 → 添加允许的应用 → 浏览所有应用。\n\n然后再试一次。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows 不允许 Moono 写入：\n{0}\n\nWindows 安全中心的受控制文件夹访问已开启，它会阻止不认识的程序修改“文档”中的文件。请允许此程序：\n{1}\n\n在 Windows 安全中心中：病毒和威胁防护 → 管理勒索软件防护 → 允许应用通过受控制文件夹访问 → 添加允许的应用 → 浏览所有应用。\n\n然后再试一次。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "Windows 不允许 Moono 写入：\n{0}\n\n该文件是只读的。在文件资源管理器中右键单击它 → 属性，取消勾选“只读”，然后再试一次。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "Moono 无法写入：\n{0}\n\n权限被拒绝。请检查该文件及其文件夹是否属于你并且可写，然后再试一次。"

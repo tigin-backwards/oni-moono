@@ -200,3 +200,10 @@ the shipped package on both sides showed it too.
   whose every alpha is 255 is written as RGB, where the original writes RGBA. `LoadImage`, the
   game's only reader of them, gives the same texels for both (ARCHITECTURE §3.5, PNG encoding).
   Two 512×768 colony snapshots came out 14 % and 20 % smaller than the original's.
+- A write the system refuses in the game's settings folder (`Documents\Klei\OxygenNotIncluded`
+  on Windows) also gets a Moono message box, once per start, naming the likely cause: Windows
+  Security's Controlled folder access or an antivirus's ransomware protection, which let Klei's
+  `OxygenNotIncluded.exe` write there but not Moono's `OniMoono.exe`, or a read-only file. The
+  game's own handling is unchanged: an unhandled failure in `KMod.Manager.Save` still stops the
+  start-up in `Global.Awake`, and a failed save still shows the game's dialog (issue #160;
+  `src/OniMoono.Host/Launch/WriteDenied.cs`).

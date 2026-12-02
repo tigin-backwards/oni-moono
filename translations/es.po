@@ -993,3 +993,19 @@ msgstr "Moono encontró instalaciones de Oxygen Not Included: {0}. ¿Jugar la qu
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "Moono encontró instalaciones de Oxygen Not Included: {0}. ¿Cuál debe usar (se guarda para los próximos inicios)?"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows no dejó que Moono escribiera en:\n{0}\n\nLo más probable es que lo bloqueara la protección contra ransomware: el Acceso controlado a carpetas de Seguridad de Windows o la de tu antivirus. Impide que los programas que no conoce cambien archivos en Documentos. Permite allí este programa:\n{1}\n\nEn Seguridad de Windows: Protección antivirus y contra amenazas → Administrar la protección contra ransomware → Permitir una aplicación a través de Acceso controlado a carpetas → Agregar una aplicación permitida → Examinar todas las aplicaciones.\n\nLuego inténtalo de nuevo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows no dejó que Moono escribiera en:\n{0}\n\nEl Acceso controlado a carpetas de Seguridad de Windows está activado e impide que los programas que no conoce cambien archivos en Documentos. Permite este programa:\n{1}\n\nEn Seguridad de Windows: Protección antivirus y contra amenazas → Administrar la protección contra ransomware → Permitir una aplicación a través de Acceso controlado a carpetas → Agregar una aplicación permitida → Examinar todas las aplicaciones.\n\nLuego inténtalo de nuevo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "Windows no dejó que Moono escribiera en:\n{0}\n\nEl archivo es de solo lectura. En el Explorador de archivos, haz clic derecho en él → Propiedades, desmarca Solo lectura y vuelve a intentarlo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "Moono no pudo escribir en:\n{0}\n\nPermiso denegado. Comprueba que el archivo y sus carpetas te pertenecen y se pueden escribir, y vuelve a intentarlo."

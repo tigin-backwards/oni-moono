@@ -993,3 +993,19 @@ msgstr "MoonoはOxygen Not Includedのインストールを{0}個見つけまし
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "MoonoはOxygen Not Includedのインストールを{0}個見つけました。どれをプレイしますか（次回以降も使用）？"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "WindowsがMoonoによる次のファイルへの書き込みを許可しませんでした:\n{0}\n\nランサムウェア防止によってブロックされた可能性が高いです（Windows セキュリティのコントロールされたフォルダー アクセス、またはウイルス対策ソフトの同様の機能）。知らないプログラムがドキュメント内のファイルを変更するのを防ぎます。そこで次のプログラムを許可してください:\n{1}\n\nWindows セキュリティで: ウイルスと脅威の防止 → ランサムウェア防止の管理 → コントロールされたフォルダー アクセスによるアプリを許可する → 許可されたアプリを追加する → すべてのアプリを参照。\n\nその後、もう一度お試しください。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "WindowsがMoonoによる次のファイルへの書き込みを許可しませんでした:\n{0}\n\nWindows セキュリティのコントロールされたフォルダー アクセスがオンになっており、知らないプログラムがドキュメント内のファイルを変更するのを防いでいます。次のプログラムを許可してください:\n{1}\n\nWindows セキュリティで: ウイルスと脅威の防止 → ランサムウェア防止の管理 → コントロールされたフォルダー アクセスによるアプリを許可する → 許可されたアプリを追加する → すべてのアプリを参照。\n\nその後、もう一度お試しください。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "WindowsがMoonoによる次のファイルへの書き込みを許可しませんでした:\n{0}\n\nこのファイルは読み取り専用です。エクスプローラーで右クリック → プロパティを開き、読み取り専用のチェックを外してから、もう一度お試しください。"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "Moonoは次のファイルに書き込めませんでした:\n{0}\n\nアクセスが拒否されました。ファイルとそのフォルダーの所有者があなたで、書き込み可能かを確認してから、もう一度お試しください。"

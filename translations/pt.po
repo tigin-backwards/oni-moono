@@ -993,3 +993,19 @@ msgstr "Instalações do Oxygen Not Included encontradas pelo Moono: {0}. Jogar 
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "Instalações do Oxygen Not Included encontradas pelo Moono: {0}. Qual delas jogar (guardada para as próximas vezes)?"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "O Windows não deixou o Moono gravar em:\n{0}\n\nO mais provável é que a proteção contra ransomware tenha bloqueado: o Acesso controlado a pastas da Segurança do Windows ou a do seu antivírus. Ela impede que programas que não conhece alterem arquivos em Documentos. Permita este programa lá:\n{1}\n\nNa Segurança do Windows: Proteção contra vírus e ameaças → Gerenciar a proteção contra ransomware → Permitir um aplicativo pelo Acesso controlado a pastas → Adicionar um aplicativo permitido → Procurar todos os aplicativos.\n\nDepois tente de novo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "O Windows não deixou o Moono gravar em:\n{0}\n\nO Acesso controlado a pastas da Segurança do Windows está ativado e impede que programas que não conhece alterem arquivos em Documentos. Permita este programa:\n{1}\n\nNa Segurança do Windows: Proteção contra vírus e ameaças → Gerenciar a proteção contra ransomware → Permitir um aplicativo pelo Acesso controlado a pastas → Adicionar um aplicativo permitido → Procurar todos os aplicativos.\n\nDepois tente de novo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "O Windows não deixou o Moono gravar em:\n{0}\n\nO arquivo é somente leitura. No Explorador de Arquivos, clique nele com o botão direito → Propriedades, desmarque Somente leitura e tente de novo."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "O Moono não conseguiu gravar em:\n{0}\n\nPermissão negada. Verifique se o arquivo e as pastas dele pertencem a você e permitem gravação, e tente de novo."

@@ -992,3 +992,19 @@ msgstr "Moono tìm thấy {0} bản cài đặt Oxygen Not Included. Bạn có m
 msgctxt "STRINGS.MOONO.START.CHOOSE_DIALOG"
 msgid "Moono found {0} installs of Oxygen Not Included. Which one should it play (kept for later starts)?"
 msgstr "Moono tìm thấy {0} bản cài đặt Oxygen Not Included. Bạn muốn chạy bản nào (sẽ lưu cho các lần mở sau)?"
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED"
+msgid "Windows didn't let Moono write to:\n{0}\n\nRansomware protection most likely blocked it: Windows Security's Controlled folder access, or your antivirus's own. It stops programs it doesn't know from changing files in Documents. Allow this program there:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows không cho Moono ghi vào:\n{0}\n\nNhiều khả năng tính năng bảo vệ khỏi mã độc tống tiền đã chặn: quyền truy cập thư mục được kiểm soát của Bảo mật Windows, hoặc tính năng tương tự của phần mềm diệt vi-rút. Nó ngăn các chương trình lạ thay đổi tệp trong Tài liệu. Hãy cho phép chương trình này ở đó:\n{1}\n\nTrong Bảo mật Windows: Bảo vệ khỏi vi-rút và mối đe dọa → Quản lý bảo vệ khỏi mã độc tống tiền → Cho phép ứng dụng thông qua quyền truy cập thư mục được kiểm soát → Thêm ứng dụng được phép → Duyệt tất cả ứng dụng.\n\nSau đó thử lại."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
+msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
+msgstr "Windows không cho Moono ghi vào:\n{0}\n\nQuyền truy cập thư mục được kiểm soát của Bảo mật Windows đang bật và ngăn các chương trình lạ thay đổi tệp trong Tài liệu. Hãy cho phép chương trình này:\n{1}\n\nTrong Bảo mật Windows: Bảo vệ khỏi vi-rút và mối đe dọa → Quản lý bảo vệ khỏi mã độc tống tiền → Cho phép ứng dụng thông qua quyền truy cập thư mục được kiểm soát → Thêm ứng dụng được phép → Duyệt tất cả ứng dụng.\n\nSau đó thử lại."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
+msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
+msgstr "Windows không cho Moono ghi vào:\n{0}\n\nTệp này ở chế độ chỉ đọc. Trong File Explorer, nhấp chuột phải vào tệp → Thuộc tính, bỏ chọn Chỉ đọc rồi thử lại."
+
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
+msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
+msgstr "Moono không thể ghi vào:\n{0}\n\nQuyền truy cập bị từ chối. Hãy kiểm tra tệp và các thư mục chứa nó thuộc về bạn và cho phép ghi, rồi thử lại."
