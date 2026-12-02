@@ -1188,6 +1188,476 @@ frame):
 | MSL compiled at run time | 0 ms a frame in steady state (every program built by the time the colony plays) | A first-launch cost only. Whether macOS's own shader cache keeps the compiled libraries between launches was not measured |
 | `GlDrawRecorder.Record` clearing each draw's constant blocks (`Array.Clear`: 6.5% of the main thread's samples) | Shared code | Shared by every renderer; to compare with a Vulkan trace before calling it Metal's |
 
+## 16. What Metal and macOS change for the renderer (survey, 2026-12-01)
+
+**Question.** What about Apple's Metal and macOS graphics stack should the Metal device account
+for or take advantage of, beyond what §10 and §15 cover, and where does our code stand against
+it? A survey of Apple's documentation and engine write-ups, and an audit of
+`src/OniMoono.Desktop/Metal/` at c35e6211b. Nothing in the player changed. Draw encoding cost,
+load and store actions, memoryless depth and shader and pipeline caching are another agent's
+work in progress; they appear here where the survey adds something, and are marked
+**(in progress)** in the table.
+
+**Inputs.**
+- Apple's documentation, read from its JSON endpoints (`developer.apple.com/tutorials/data/…`),
+  and the Metal Feature Set Tables, edition of 2026-10-23 (it lists Apple2 to Apple11; the
+  Mac2 family of Intel and AMD GPUs is no longer in it). WWDC sessions' transcripts. Sources at
+  the end of the section, cited as [S1] and so on.
+- Klei's Mac player, Unity 6000.3.17f1 (`Contents/Frameworks/UnityPlayer.dylib` of 764961): a
+  string search for the Objective-C selectors and environment variables it names. A selector's
+  name in the binary says the player can send it, not when or with what value; nothing was
+  traced.
+- The game's Metal programs: `ShaderSurvey dump` and `params` over all 121 shaders of the Mac
+  data folder (1,379 MSL blobs, 3,781 constant buffer declarations), searched for what Metal
+  treats differently.
+
+### 16.1 Tile-based deferred rendering
+
+**What differs.** Apple GPUs bin a pass's geometry into tiles (32 x 32 pixels without MSAA) and
+shade each tile in on-chip memory. Attachments are loaded into tile memory at the pass's start
+and written out at its end, so every pass boundary costs a store and a load of every attachment,
+which immediate-mode GPUs (desktop Vulkan, D3D11, GL on NVIDIA and AMD) do not pay
+[S29][S30][S31]. Load and store actions say which of those happen; memoryless textures live in
+tile memory and are never stored [S10]. Apple GPUs also offer programmable blending (a fragment
+function reads the attachment's current value, Apple2 and later) and tile shaders (Apple4 and
+later) [S8]. Hidden surface removal works for opaque fragments; `discard_fragment` and blending
+take a draw out of it [S30].
+
+**Our code.**
+- Passes: §15's second pass brought a colony frame from 254 render and 219 blit passes to 41
+  and 1. That was the largest TBDR item.
+- Load and store: every pass stores color, depth and stencil (`MetalExecute.cs:286–294`,
+  `MetalResources.cs:297–310`), and a pass started again loads. The back buffer's depth
+  (`MetalExecute.cs:339`) is never read after the frame. **(in progress)**
+- Multisampled render textures: their sample texture is private memory and every pass ends with
+  `StoreAndMultisampleResolve` (`MetalExecute.cs:288–293`, `MetalResources.cs:253`), so the
+  samples are written out whole each time. The resolve alone (`MultisampleResolve`) with a
+  memoryless sample texture is the TBDR form when no pass resumes the target [S31]. Whether the
+  game makes multisampled render textures at all is not counted yet; the frame stats could count
+  them. **(in progress, with memoryless)**
+- 204 of the game's 1,379 Metal blobs `discard_fragment`, and most of a 2D frame blends: hidden
+  surface removal saves little here, and programmable blending and tile shaders would mean
+  rewriting Unity's programs. Not worth it.
+
+**Intel and AMD.** None of this exists on Mac2 GPUs: no memoryless storage, no tile memory.
+Memoryless textures must be gated on the device (`supportsFamily` Apple-anything, or
+`hasUnifiedMemory` as a proxy [S27]) if an Intel build ever comes.
+
+### 16.2 Memory: storage modes, uploads, hazard tracking
+
+**What differs.** On Apple silicon CPU and GPU share memory: `Shared` buffers are read by the
+GPU where the CPU wrote them, and `Private` resources are the GPU's (with lossless compression
+for textures) [S11]. On Intel Macs with a discrete GPU, `Shared` resources sit in system memory
+and the GPU reads them over PCIe; `Managed` keeps a CPU copy and a video-memory copy and needs
+`didModifyRange` after each CPU write; it is the default for textures there [S12][S11b]. Metal
+tracks hazards per resource by default; resources made `Untracked` skip that bookkeeping, and
+the app synchronizes them with fences, events or barriers [S13]. Apple's guidance for ported
+games: read-only resources in heaps, untracked; writable ones left to Metal [S32]. Vulkan and
+D3D12 track nothing; D3D11 and GL track everything.
+
+**Our code.**
+- Textures are private, filled by blits from 4 MB shared staging chunks
+  (`MetalResources.cs:187`, `:364–405`); mesh buffers and the constants buffer are shared
+  (`MetalResources.cs:518`, `:129`). This is right for Apple silicon. Writing a shared texture
+  with `replaceRegion` would save the blit but lose OpenGL's ordering, which the blits keep; not
+  worth it.
+- Every buffer and texture is tracked (no hazard tracking option anywhere). The staging chunks,
+  mesh buffers and constants buffer are written by the CPU and never by the GPU, and their reuse
+  already waits on command buffer serials (`MetalExecute.cs:55–64`). They can be made
+  untracked (`MTLResourceHazardTrackingModeUntracked` in the options) at no risk; textures stay
+  tracked, since blits write them and passes read them. The saving is CPU time per bound
+  resource per encoder, not measured. Unity's player names `setHazardTrackingMode:`. Part of
+  draw encoding cost. **(in progress area; coordinate)**
+- Intel later: shared mesh buffers on a discrete GPU would be read across PCIe every draw. A
+  mesh uploaded once and drawn for minutes should go private through a blit, or managed. Unity
+  names `didModifyRange:` and `synchronizeResource:`, so it uses managed resources on Intel.
+
+### 16.3 Formats and color
+
+**What differs.**
+- BC: every Apple7 and Apple8 Mac GPU supports BC formats, and from Apple9 every Apple GPU does
+  (`supportsBCTextureCompression`) [S8][S28]. Intel and AMD Macs always did. ASTC, ETC and PVRTC
+  are on Apple GPUs alone.
+- Depth: `Depth24Unorm_Stencil8` is not on Apple GPUs; `Depth32Float_Stencil8` is everywhere
+  [S30].
+- 32-bit float textures: filtering them is a device feature (`supports32BitFloatFiltering`)
+  [S28b]; the feature tables' footnote leaves Apple7 and Apple8 per device [S8].
+- Color: a `CAMetalLayer`'s `colorspace` is nil by default, and nil means the content is not
+  color-matched [S1]. Every Apple silicon laptop, iMac and Studio Display is a wide-gamut (P3)
+  panel, so unmatched sRGB content shows over-saturated next to other windows. Vulkan and D3D11
+  on Windows hand sRGB to a compositor that assumes sRGB.
+- EDR: `wantsExtendedDynamicRangeContent` and an extended-range pixel format let values above
+  1.0 reach XDR displays [S26][S33]. The game is SDR.
+
+**Our code.**
+- BC: native when the device says so (`MetalDevice.cs:128–129`), decoded on the CPU otherwise
+  (`MetalFormats.cs:61–63`, `MetalResources.cs:343`). Correct.
+- Depth: `Depth32FloatStencil8` above 16 bits, as the comment says (`MetalFormats.cs:87–90`).
+  Correct.
+- 32-bit float sampling: samplers take the texture's filter whatever its format
+  (`MetalResources.cs:459–474`). On a device without 32-bit float filtering, a bilinear sampler
+  on an R32Float, RG32Float or RGBA32Float texture is invalid use. Whether the game samples such
+  a texture with a linear filter is not known; API validation (§16.8) would say. The fix is a
+  nearest sampler for those formats when the device lacks the feature. Unity names
+  `supports32BitFloatFiltering`.
+- sRGB render textures map to UNORM (`MetalFormats.cs:68`), as on Direct3D 11. The game draws
+  in gamma space, so this matches.
+- Packed 16-bit formats are widened to RGBA8 (`MetalFormats.cs:36`, `:81`): needed for Intel
+  and AMD, a little memory on Apple GPUs. Fine.
+- **The layer has no color space** (`MetalPresent.cs:113–122` sets device, pixel format,
+  contents scale and drawable size, nothing else), so on a P3 display ours shows the game's sRGB
+  colors unmatched. Unity's player names `setColorspace:` and `kCGColorSpaceSRGB` (and
+  `kCGColorSpaceExtendedLinearSRGB`, for its HDR output). Setting the layer's color space to
+  sRGB is a few lines and makes the colors the original's. The runner's virtual display cannot
+  show the difference; it needs a Mac with a P3 screen, or a capture through the window server.
+- EDR and wide gamut output: no use for this game. Not recommended.
+
+### 16.4 Presentation and pacing
+
+**What differs from DXGI and Vulkan swap chains.**
+- `nextDrawable` blocks until one of the layer's drawables is free, up to one second, then
+  returns nil (`allowsNextDrawableTimeout`, default on) [S2]. The pool holds 3 drawables by
+  default, 2 at the least (`maximumDrawableCount`) [S3]. `displaySyncEnabled` is the Mac's
+  vsync switch [S4].
+- **Occluded windows.** When a window is fully covered, drawables presented while it was visible
+  wait for a vsync that does not come, and `nextDrawable` hangs for its full second. wgpu skips
+  acquiring a drawable while the window's `occlusionState` lacks the visible bit, after the
+  window has been visible once [S40]; Dolphin's Vulkan (MoltenVK) backend dropped to single-digit
+  frame rates when covered [S41]; Apple's D3DMetal hangs on present in the same case [S42].
+  GLFW tracks the occlusion state but uses it just to sleep in place of NSGL's swap interval
+  [S43].
+- App Nap throttles timers of a process whose windows are hidden, unless the process holds an
+  activity (`beginActivityWithOptions:`) [S44]. Unity's player names
+  `beginActivityWithOptions:`.
+- Pacing: `presentDrawable:afterMinimumDuration:` holds a present until the previous drawable
+  has been on screen for a duration, which caps a 120 Hz ProMotion display at 60 without a
+  sleep [S23]. `CAMetalDisplayLink` (macOS 14) calls the app when it should render a frame, with
+  a preferred frame rate range and latency [S22]. Unity's player names `CAMetalDisplayLink`,
+  `setPreferredFrameLatency:` and the environment variable `UNITY_USE_METAL_DISPLAY_LINK`, which
+  suggests it is opt-in there.
+- `presentsWithTransaction` presents in step with a Core Animation transaction (resizing without
+  a stretched frame) at the cost of waiting until the command buffer is scheduled [S5]. Unity
+  names it.
+- Changing `drawableSize` can make the next `nextDrawable` take about a second [S45].
+- Low Power Mode (macOS 12) reduces CPU and GPU performance and posts
+  `NSProcessInfoPowerStateDidChange` [S24]; the thermal state posts
+  `NSProcessInfoThermalStateDidChange`. Unity names neither.
+- **Full screen and direct-to-display.** An opaque `CAMetalLayer` with RGB content, in a window in
+  macOS's full-screen mode (`toggleFullScreen:`, a separate Space), on Apple silicon, goes
+  direct-to-display in most cases: the display hardware scans the drawable out and scales it
+  when its size differs, with no compositing pass [S6]. Apple's sample sets `opaque = YES` for
+  this. A drawable smaller than the screen is scaled by the display hardware at no cost
+  [S6]. Unity names `setOpaque:` and `toggleFullScreen:`.
+
+**Our code.**
+- `nextDrawable` is called late, at present, on the device thread (`MetalPresent.cs:206`); a
+  nil drawable skips the picture and the frame still commits (`:208`). Good. Two frames in
+  flight (`MetalExecute.cs:79`) and the default 3 drawables: fine; 2 drawables would cut a frame
+  of latency with vsync on and risk stalls, not worth it now.
+- `displaySyncEnabled` follows the swap interval (`MetalPresent.cs:169–174`). Good.
+- **No occlusion check: likely a real bug on a real Mac.** A colony left running behind another
+  window (common for this game) would wait up to a second in `nextDrawable` each frame. The game
+  caps a frame's game time at 200 ms, so the colony would run at about a fifth of its speed while
+  covered. The runner has never covered the window, so §13 never saw it. The fix is wgpu's: read
+  the window's `occlusionState` at present (one message), skip the drawable while it is not
+  visible after having been visible once, and pace those frames as DXGI's occluded presents are
+  paced (`DxgiSwapChain.cs:391–415`, `FramePacing.UnpacedPresent`). With it, hold an activity
+  against App Nap (`NSActivityUserInitiatedAllowingIdleSystemSleep`) while the game runs, as
+  Unity's player appears to. A runner test can cover the window (TextEdit in front, or minimize)
+  and assert frames keep their pace.
+- **The layer is not opaque** (no `setOpaque:` in `MetalPresent.cs:113–122`). Ours writes
+  alpha 1 (`:86`), so it looks right, but the compositor must still treat the layer as
+  translucent, which rules out direct-to-display. One line.
+- Full screen is GLFW's monitor window, a borderless window above the menu bar, not a full-screen
+  Space (§13). Apple ties direct-to-display and, by forum reports, Game Mode to the full-screen
+  mode [S6][S19c]. Moving FullScreenWindow to `toggleFullScreen:` is a GLFW-side change (GLFW
+  has no such mode) with input and window-state tests to redo; worth it after the opaque layer,
+  measured with the Metal HUD's direct or composited indicator (§16.8).
+- The picture is drawn into the drawable by a separate pass every frame
+  (`MetalPresent.cs:203–226`): the screen texture stretched over a drawable the window's size.
+  When the sizes match this is a full-screen copy; when the game renders smaller, the display hardware could do the
+  scaling for free with `drawableSize` set to the rendering size [S6]. The copy is what lets a
+  frame that drew nothing show the last one (`GlPresenter.Choose`), so dropping it needs care.
+  Small on GPU time (one textured triangle), worth it mainly on 5K and XDR displays.
+- Contents scale is set once, at the layer's creation (`MetalPresent.cs:117`). GLFW updates the
+  scale of the layer it made itself when the window moves to a screen of another backing scale,
+  but ours is not GLFW's (`window->ns.layer` stays nil) [S43]. The drawable size does follow the
+  framebuffer (`MetalPresent.cs:190–195`), and the default contents gravity stretches it over
+  the layer, so the picture stays right; a stale scale costs a resample. Set the scale again on
+  GLFW's content-scale event (`GlfwPlatform.cs:306` already handles it).
+- Pacing on ProMotion: with vsync 1, ours presents at the display's 120 Hz, as Unity does with
+  `vSyncCount` 1. A 60 fps cap through `presentDrawable:afterMinimumDuration:` and a lower cap
+  in Low Power Mode would save battery on laptops; the game's frame-rate options decide
+  whether players want it. Low priority until someone plays on a Mac.
+
+### 16.5 Retina
+
+**What differs.** AppKit sizes windows in points; a Retina screen has 2 pixels a point. GLFW
+gives a framebuffer in pixels when `GLFW_SCALE_FRAMEBUFFER` (formerly `COCOA_RETINA_FRAMEBUFFER`)
+is on, its default [S43]. Apple's game-window guide lets the drawable be any size, the
+compositor scaling it, and suggests UI at the backing size and the 3D scene at a lower one [S6].
+Unity has a "Mac Retina Support" player setting [S46]; which way Klei's build has it, and what
+`Screen.width` then reports, is not readable from the build (the player settings carry no type
+tree).
+
+**Our code.** §13's open item stands: on a Retina Mac ours sizes the window in points, so a
+960x540 window renders 1920x1080 and `Screen.width` reads 1920. That is four times the pixels of
+a scale-1 screen; this game's frame is cheap on the GPU, so the cost is mostly the fill of
+overlays and post effects. The answer needs Klei's player on a HiDPI display. The runner's
+display has no HiDPI mode; a virtual HiDPI display (`CGVirtualDisplay`, what display utilities
+use) might give it one, unverified.
+
+### 16.6 Shaders
+
+**What differs.**
+- MSL source is compiled by the OS at run time (`newLibraryWithSource`), and pipelines are
+  compiled again for the GPU. The system keeps a shader cache across launches that speeds up
+  making pipelines that were made before [S34]; `MTLBinaryArchive` gives an app explicit control
+  of that cache (macOS 11) [S15][S35].
+- `MTLCompileOptions.fastMathEnabled` is on by default and allows optimizations that break IEEE
+  754 [S14]; macOS 15 replaced it with `mathMode` and `mathFloatingPointFunctions`, with the
+  same default [S14b]. GLSL compilers and D3D's FXC make other choices, so the last bits of a
+  result can differ between our renderers anyway.
+- Position invariance must be asked for (`preserveInvariance`): without it, two pipelines that
+  compute the same position can differ, which breaks depth-equal passes [S30].
+- Function constants specialize a library's functions when a pipeline is made, in place of
+  preprocessor variants [S35].
+
+**Our code and the game's programs.**
+- `preserveInvariance` is on (`MetalPrograms.cs:353–356`), as Unity's player does (it names
+  `setPreserveInvariance:`). Good.
+- Fast math is left at its default (on). Unity's player names `setFastMathEnabled:`, so it sets
+  the option to something, possibly off. Which one decides how close ours can come to Klei's
+  pictures in the last bits; a disassembly of the call site, or our device scenes run both ways
+  against the original's captures, would tell. Low priority: §10's comparisons pass at the e2e
+  `shot` level.
+- Function constants: Unity's two (`rp_output_remap_mask`, `has_base_vertex_instance`) are
+  fixed per program; variants come from keywords, already compiled per variant. Nothing to gain.
+- Half precision: no game blob uses `half` (0 of 1,379): Unity's compiler emitted `float`
+  everywhere for these shaders. Using half would mean rewriting Unity's programs; not ours to
+  change.
+- Compile cost: 0 ms a frame in steady state (§15). What a second launch costs is unmeasured.
+  Unity's player names `newLibraryWithData` but not `newBinaryArchiveWithDescriptor`. A cheap
+  measurement first: two `--check-shaders --renderer metal` runs in one runner job, comparing
+  `MetalPrograms.CompileTicks`; if the second is not much cheaper, the system cache does not
+  cover source compiles and an archive is worth it. **(in progress: shader and pipeline
+  caching)**
+
+### 16.7 Encoding models
+
+**What Metal has.** Argument buffers (tier 2 on every Apple silicon Mac) put a draw's textures,
+samplers and buffers in one buffer bound once [S8][S36]. Indirect command buffers record draws
+once and replay them, from the CPU or the GPU [S37]. Parallel render encoders split one pass
+across threads. Command buffers themselves are one-shot: there is no reusable secondary command
+buffer as in Vulkan; an ICB is the reuse mechanism.
+
+**Fit for this renderer.** The game's draws change textures, samplers and constants nearly every
+draw, and the recorder already skips unchanged state (§15's second pass). §15 estimates 1–2 µs a
+draw on a real Mac, about 2–3 ms for 1,450 draws on the device thread, which runs in parallel
+with the main thread and is no longer waited for.
+- Argument buffers: the next step if encoding cost matters, per §15. **(in progress: draw
+  encoding cost)**
+- ICBs: draws would have to be the same frame to frame; the game re-records everything each
+  frame. No.
+- Parallel render encoders: 41 passes, most small, one device thread with spare time. No.
+- Encoding limits checked against the game's programs: the most constant data a program binds
+  is 1,088 bytes (`Hidden/Internal-Loading`'s `UnityStereoGlobals`), under `setVertexBytes`'s
+  4 KB [S7][S8]; the highest texture slot is 15 and sampler slot 15, within 16 samplers a stage;
+  no program declares an inline `constexpr` sampler, which would count toward the 16 [S8].
+
+### 16.8 Validation, capture and the runner
+
+**What Apple offers without Xcode** (environment variables, macOS 14 and later for capture):
+- API validation: `MTL_DEBUG_LAYER=1`, with `MTL_DEBUG_LAYER_ERROR_MODE` and
+  `MTL_DEBUG_LAYER_WARNING_MODE` choosing what an error does.
+  `MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1` turns `DontCare` loads into a fuchsia clear and `MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS=1`
+  writes a red and white checkerboard where a store was `DontCare`, which makes a wrong
+  load or store action visible in a picture [S16].
+- Shader validation: `MTL_SHADER_VALIDATION=1` (out-of-bounds access, NaN and infinity checks,
+  texture usage), reporting to stderr with `MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1` [S16b].
+- The Metal Performance HUD: `MTL_HUD_ENABLED=1`, and `MTL_HUD_LOG_ENABLED=1` to log its numbers
+  once a second. The HUD shows whether presentation is direct or composited and whether Game
+  Mode is on [S17].
+- GPU capture: `MTL_CAPTURE_ENABLED=1` and `MTLCaptureManager` with a `.gputrace` destination
+  write a replayable trace of chosen command buffers [S18]. Replaying needs Xcode on a Mac.
+
+None of these is used by our workflows today.
+
+**Proposed CI additions** (`.github/workflows/macos.yml`, the `metal-device` job; each a step or
+an environment line):
+1. `MTL_DEBUG_LAYER=1` on `--check-shaders --renderer metal` and `--device-scenes`, the run
+   failing on any `-[MTLDebug…]` validation message in stderr. It catches invalid API use
+   (sampler-format mismatches such as §16.3's float filtering, wrong usage flags, setBytes
+   sizes) on every push. The paravirtual device may not support every check; to try first.
+2. The same with `MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1` and `…_STORE_ACTIONS=1` on
+   `scripts/render-smoke.py`: with these set, any load or store action made `DontCare` that a
+   later pass still needed shows up as fuchsia or a checkerboard, and the existing comparison
+   against the OpenGL captures fails. This is the check the load and store work needs.
+3. `MTL_SHADER_VALIDATION=1` on `--device-scenes`, if the paravirtual device runs it.
+4. The shader cache measurement of §16.6 in `macos-profile.yml`.
+5. `MTL_HUD_LOG_ENABLED=1` in `macos-profile.yml`, reading back from the unified log whether
+   frames are composited and the HUD's frame times; and an occlusion step (§16.4).
+6. A capture switch (`ONI_METAL_CAPTURE=FRAME`, `MTL_CAPTURE_ENABLED=1`) writing one frame's
+   `.gputrace` as an artifact. Without a Mac in the loop nobody can open it, so last.
+
+### 16.9 MetalFX
+
+**What it is.** Spatial and temporal upscalers (macOS 13); the temporal one needs depth and
+motion vectors, the spatial one a color texture [S21][S38].
+
+**Fit.** The game is 2D, draws text and sharp tile edges, and its GPU work is light; an upscaler
+would blur the UI and save little. Where a low-power Mac struggles at a 5K backing size, rendering
+at a lower drawable size and letting the display hardware scale it (§16.4) costs nothing and
+keeps the code simple. Not recommended.
+
+### 16.10 Game Mode and the app bundle
+
+**What it is.** Game Mode (macOS 14) gives a full-screen game priority on the CPU and GPU, lowers
+background work. The system
+decides a process is a game from its bundle: `LSApplicationCategoryType` set to
+`public.app-category.games`, and on macOS 26 `LSSupportsGameMode` (without it, "Game Mode might
+not turn on") [S19][S19b][S19c]. It turns on when the game is in full-screen mode; it cannot be
+asked for from code [S19c]. A child process does not inherit its launcher's keys (FB18026957)
+[S19d].
+
+**Klei's build** has `LSApplicationCategoryType` `public.app-category.games` in its Info.plist and
+no `LSSupportsGameMode`.
+
+**Ours** ships `player/OniMoono` as a bare executable (§6): no bundle, so no Info.plist, so no
+Game Mode, whatever the window does. Two ways: a minimal `OniMoono.app` around the host (the
+setup script and Steam's launch option would start it), or an `__info_plist` section linked into
+the native host (`-sectcreate __TEXT __info_plist`), which macOS reads for unbundled tools;
+whether Game Mode honors an embedded plist is unverified. Either way Game Mode also wants the
+full-screen Space of §16.4. Worth doing together with that item; medium effort, and the HUD
+(§16.8) can tell whether it took.
+
+### 16.11 Intel Macs
+
+Our build is arm64 (BRUTAL's natives have no osx-x64, §0), so this is for later. What would change:
+- Storage: shared buffers on discrete GPUs (§16.2); managed or private mesh buffers.
+- No memoryless, no tile memory, no programmable blending (§16.1); BC, Depth32Float_Stencil8
+  and the formats above are fine; packed 16-bit formats are missing on some, which our widening
+  already covers.
+- GPU choice: on a MacBook Pro with two GPUs, `MTLCreateSystemDefaultDevice` gives the discrete
+  one and switches the machine to it. `NSSupportsAutomaticGraphicsSwitching` governs OpenGL apps
+  [S20]; a Metal app picks a device with `MTLCopyAllDevices` and `isLowPower` [S25]. For this
+  game the integrated GPU would do and save battery. Unity names `MTLCopyAllDevices`,
+  `isLowPower` and `isRemovable` (eGPUs).
+- The feature tables no longer list Mac2 [S8]; Apple's Metal 4 needs Apple7.
+
+### 16.12 Conventions and gotchas from GL and Vulkan, audited
+
+| Gotcha | Metal | Ours |
+|---|---|---|
+| NDC depth | 0..1, as D3D and Vulkan | Reversed Z, viewport depth 0..1 (`MetalExecute.cs:457–464`), clears at 1 − value (`:296`). Correct. |
+| Texture origin, viewport and scissor Y | Top left [S30] | D3D11's conventions, rectangles turned over in the back buffer and screen-rows targets (`MetalExecute.cs:455–496`). Correct, and verified by §10's scenes. |
+| Winding | Set per encoder | Flipped with the target (`MetalExecute.cs:705–712`). Correct. |
+| Depth bias | `setDepthBias` in units of the format's resolution | Negated for reversed Z (`MetalExecute.cs:713–718`), as Direct3D 11's. Not exercised by a scene. |
+| Point size | A point list needs `[[point_size]]` from the vertex function, or the size is undefined [S9]; at most 511 [S8] | `MeshTopology.Points` maps to `PrimitivePoint` (`MetalExecute.cs:635–642`) and no game program writes `point_size` (0 of 1,379). A points mesh would draw at an undefined size. Unused by the game as far as known; log it once when it happens. |
+| Line width | Always 1 pixel; no wide lines | Lines and line strips drawn 1 pixel wide (`MetalExecute.cs:598–605`), as core-profile GL and D3D11. Matches. |
+| Triangle fans | Not supported | Unity has no fan topology; quads (meshes and GL.Begin) become two triangles (`GlMeshes.cs:407–414`, `MetalDevice.cs:322–332`). Nothing to do. |
+| Primitive restart | Always on for indexed strips (0xFFFF or 0xFFFFFFFF) | Indices are 32-bit (`MetalExecute.cs:562`), and Unity's 16-bit indices widened never reach 0xFFFFFFFF. No accidental restart. |
+| Clip distances | `[[clip_distance]]` | No game program declares one. |
+| Samplers | 16 a stage, inline samplers counted [S8]; no LOD bias in the sampler | Highest slot 15, no inline samplers; the bias is dropped (`MetalResources.cs:449–451`). Matches the limits; a mip bias the game sets would be lost (Unity's Metal path has the same constraint; not checked). |
+| Buffer slots | 31 a stage [S8] | Programs 0–5, constants 18, vertex channels 19–30 (`MetalExecute.cs:27–29`). Within the limit; a mod shader binding constants at 18 or above would collide, and `MakePipeline` would fail and log. |
+| `setVertexBytes` size | Under 4 KB [S7][S8] | Every constant block goes through `setVertexBytes` or `setFragmentBytes` with no size check (`MetalExecute.cs:731–733`, `MetalDevice.cs:86–87`). The game's largest is 1,088 bytes, so this holds today; a mod shader with a larger buffer (instancing arrays) would be invalid use. Route blocks over 4,096 bytes through a staging chunk and `setVertexBuffer`. |
+| 32-bit float filtering | Per device [S28b] | Not checked (§16.3). |
+| Depth24Stencil8 | Not on Apple GPUs | Not used (`MetalFormats.cs:90`). |
+
+### 16.13 Ranked recommendations
+
+Value is for players on Apple silicon Macs; effort is rough. "(in progress)" marks items within
+the other agent's work.
+
+| # | Recommendation | Why | Value | Effort |
+|---|---|---|---|---|
+| 1 | Skip `nextDrawable` while the window is occluded (after it was visible once), pace those frames as DXGI's occluded ones; hold an App Nap activity | A covered window waits up to 1 s a frame in `nextDrawable` [S2][S40]: the colony would run at about a fifth of its speed. A runner step can test it | High | Low |
+| 2 | Layer: `opaque = YES`, `colorspace` sRGB, contents scale on scale changes | Colors unmatched on every P3 Mac display [S1]; a translucent layer cannot go direct-to-display [S6]. Unity sets the first two | High | Low |
+| 3 | API validation on the runner: `MTL_DEBUG_LAYER=1` on the shader check and device scenes; load and store validation on the render smoke | Catches invalid use on every push; makes wrong load and store actions visible in the comparison the load and store work relies on [S16] | High | Low |
+| 4 | Load and store actions, memoryless depth and MSAA (`MultisampleResolve` with memoryless samples) | Bandwidth on TBDR [S30][S31]. Gate memoryless on an Apple-family GPU | High | Medium — **(in progress)** |
+| 5 | Game Mode: an app bundle or embedded Info.plist with `LSApplicationCategoryType` games and `LSSupportsGameMode`; full screen as a macOS full-screen Space | No bundle today, so no Game Mode; GLFW's monitor window is not full-screen mode, which direct-to-display and Game Mode expect [S6][S19] | Medium | Medium |
+| 6 | Measure the second launch's MSL compile time on the runner; a binary archive if the system cache does not cover it | First-launch and every-launch stalls; unmeasured (§15) [S34][S15] | Medium | Low to measure — **(in progress: caching)** |
+| 7 | Untracked hazard tracking for staging chunks, mesh buffers and the constants buffer | CPU cost per bound resource; our serials already order their reuse [S13][S32] | Low to medium | Low — **(coordinate with draw encoding)** |
+| 8 | Nearest samplers for 32-bit float formats where `supports32BitFloatFiltering` is false | Invalid use otherwise; validation (#3) tells whether the game hits it [S28b] | Low to medium | Low |
+| 9 | `setBytes` guard: constant blocks over 4 KB through a staging chunk | Correct for mod shaders; the game's largest block is 1,088 bytes [S7] | Low | Low |
+| 10 | Retina: decide window sizing in points or pixels against Klei's player on a HiDPI display | Up to 4x the pixels, and `Screen.width` as the original reports it (§13) | Medium | Medium (needs HiDPI) |
+| 11 | Present by setting the drawable to the rendering size and letting the display scale it; skip the copy pass when sizes match | One full-screen pass a frame, larger on 5K and XDR displays [S6] | Low | Medium |
+| 12 | Frame pacing: a 60 Hz cap via `presentDrawable:afterMinimumDuration:` on ProMotion; lower caps in Low Power Mode | Battery on laptops [S23][S24] | Low | Low |
+| 13 | Fast math: find Unity's setting, match it | Last-bit parity with the original [S14] | Low | Low to medium |
+| 14 | GPU capture switch writing a `.gputrace` artifact; HUD logging in the profile workflow | Debugging, once someone has a Mac [S17][S18] | Low | Low |
+| 15 | Argument buffers | Draw encoding if it ever matters again (§15) [S36] | Low now | High — **(in progress area)** |
+| — | Not recommended: MetalFX, EDR or P3 output, ICBs, parallel render encoders, programmable blending or tile shaders, half precision | §16.1, §16.3, §16.6, §16.7, §16.9 | — | — |
+
+**Possible bugs in our code, for the owners to confirm:**
+- No occlusion handling in present (`MetalPresent.cs:203–208`): a covered window likely stalls
+  each frame for up to a second on a real Mac. Not seen on the runner, never tested.
+- The `CAMetalLayer` keeps a nil color space and is not opaque (`MetalPresent.cs:113–122`):
+  colors differ from Klei's player on P3 displays.
+- Constant blocks go through `setVertexBytes`/`setFragmentBytes` with no 4 KB check
+  (`MetalExecute.cs:731–733`); safe for the game, not for any shader a mod brings.
+- Linear samplers on 32-bit float textures are not checked against
+  `supports32BitFloatFiltering` (`MetalResources.cs:459–474`).
+- Points draw at an undefined size (`MetalExecute.cs:639`); no game program writes
+  `point_size`.
+- The layer's contents scale is not updated when the window changes screens
+  (`MetalPresent.cs:117`).
+
+### 16.14 Sources
+
+Apple documentation:
+- [S1] [CAMetalLayer.colorspace](https://developer.apple.com/documentation/quartzcore/cametallayer/colorspace)
+- [S2] [CAMetalLayer.nextDrawable()](https://developer.apple.com/documentation/quartzcore/cametallayer/nextdrawable()), [allowsNextDrawableTimeout](https://developer.apple.com/documentation/quartzcore/cametallayer/allowsnextdrawabletimeout)
+- [S3] [CAMetalLayer.maximumDrawableCount](https://developer.apple.com/documentation/quartzcore/cametallayer/maximumdrawablecount)
+- [S4] [CAMetalLayer.displaySyncEnabled](https://developer.apple.com/documentation/quartzcore/cametallayer/displaysyncenabled)
+- [S5] [CAMetalLayer.presentsWithTransaction](https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction)
+- [S6] [Managing your game window for Metal in macOS](https://developer.apple.com/documentation/metal/managing-your-game-window-for-metal-in-macos)
+- [S7] [setVertexBytes(_:length:index:)](https://developer.apple.com/documentation/metal/mtlrendercommandencoder/setvertexbytes(_:length:index:))
+- [S8] [Metal Feature Set Tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf), edition of 2026-10-23
+- [S9] [MTLPrimitiveType.point](https://developer.apple.com/documentation/metal/mtlprimitivetype/point)
+- [S10] [MTLStorageMode.memoryless](https://developer.apple.com/documentation/metal/mtlstoragemode/memoryless)
+- [S11] [Choosing a resource storage mode for Apple GPUs](https://developer.apple.com/documentation/metal/choosing-a-resource-storage-mode-for-apple-gpus); [S11b] [for Intel and AMD GPUs](https://developer.apple.com/documentation/metal/choosing-a-resource-storage-mode-for-intel-and-amd-gpus)
+- [S12] [MTLStorageMode.managed](https://developer.apple.com/documentation/metal/mtlstoragemode/managed)
+- [S13] [MTLHazardTrackingMode.untracked](https://developer.apple.com/documentation/metal/mtlhazardtrackingmode/untracked)
+- [S14] [MTLCompileOptions.fastMathEnabled](https://developer.apple.com/documentation/metal/mtlcompileoptions/fastmathenabled); [S14b] [mathMode](https://developer.apple.com/documentation/metal/mtlcompileoptions/mathmode)
+- [S15] [MTLBinaryArchive](https://developer.apple.com/documentation/metal/mtlbinaryarchive)
+- [S16] [Validating your app's Metal API usage](https://developer.apple.com/documentation/xcode/validating-your-apps-metal-api-usage); [S16b] [Validating your app's Metal shader usage](https://developer.apple.com/documentation/xcode/validating-your-apps-metal-shader-usage)
+- [S17] [Monitoring your Metal app's graphics performance](https://developer.apple.com/documentation/xcode/monitoring-your-metal-apps-graphics-performance)
+- [S18] [Capturing a Metal workload programmatically](https://developer.apple.com/documentation/xcode/capturing-a-metal-workload-programmatically)
+- [S19] [LSSupportsGameMode](https://developer.apple.com/documentation/bundleresources/information-property-list/lssupportsgamemode); [S19b] [GCSupportsGameMode](https://developer.apple.com/documentation/bundleresources/information-property-list/gcsupportsgamemode); [S19c] Apple Developer Forums, [How to Enable Game Mode](https://developer.apple.com/forums/thread/782343) and [What triggers Game Mode?](https://developer.apple.com/forums/thread/764575); [S19d] [child processes and LSSupportsGameMode](https://developer.apple.com/forums/thread/787774)
+- [S20] [NSSupportsAutomaticGraphicsSwitching](https://developer.apple.com/documentation/bundleresources/information-property-list/nssupportsautomaticgraphicsswitching)
+- [S21] [MetalFX](https://developer.apple.com/documentation/metalfx)
+- [S22] [CAMetalDisplayLink](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink)
+- [S23] [MTLDrawable.present(afterMinimumDuration:)](https://developer.apple.com/documentation/metal/mtldrawable/present(afterminimumduration:))
+- [S24] [ProcessInfo.isLowPowerModeEnabled](https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled)
+- [S25] [MTLDevice.isLowPower](https://developer.apple.com/documentation/metal/mtldevice/islowpower)
+- [S26] [CAMetalLayer.wantsExtendedDynamicRangeContent](https://developer.apple.com/documentation/quartzcore/cametallayer/wantsextendeddynamicrangecontent)
+- [S27] [MTLDevice.hasUnifiedMemory](https://developer.apple.com/documentation/metal/mtldevice/hasunifiedmemory)
+- [S28] [MTLDevice.supportsBCTextureCompression](https://developer.apple.com/documentation/metal/mtldevice/supportsbctexturecompression); [S28b] [supports32BitFloatFiltering](https://developer.apple.com/documentation/metal/mtldevice/supports32bitfloatfiltering)
+- [S29] [Tailor your apps for Apple GPUs and tile-based deferred rendering](https://developer.apple.com/documentation/metal/tailor-your-apps-for-apple-gpus-and-tile-based-deferred-rendering)
+
+WWDC sessions:
+- [S30] [Bring your Metal app to Apple silicon Macs](https://developer.apple.com/videos/play/wwdc2020/10631/) (WWDC20): TBDR, load and store actions, position invariance, memoryless depth
+- [S31] [Optimize Metal Performance for Apple silicon Macs](https://developer.apple.com/videos/play/wwdc2020/10632/) (WWDC20): pass merging, memoryless and DontCare attachments
+- [S32] [Bring your game to Mac, Part 3: Render with Metal](https://developer.apple.com/videos/play/wwdc2023/10125/) (WWDC23): batching copies ahead of rendering, load and store actions, untracked read-only heaps
+- [S33] [Explore HDR rendering with EDR](https://developer.apple.com/videos/play/wwdc2021/10161/) (WWDC21)
+- [S34] [Build GPU binaries with Metal](https://developer.apple.com/videos/play/wwdc2020/10615/) (WWDC20): the system-wide shader cache and binary archives
+- [S35] [Bring your game to Mac, Part 2: Compile your shaders](https://developer.apple.com/videos/play/wwdc2023/10124/) (WWDC23)
+- [S36] [Improving CPU performance by using argument buffers](https://developer.apple.com/documentation/metal/improving-cpu-performance-by-using-argument-buffers)
+- [S37] [Indirect command encoding](https://developer.apple.com/documentation/metal/indirect-command-encoding)
+- [S38] [Boost performance with MetalFX Upscaling](https://developer.apple.com/videos/play/wwdc2022/10103/) (WWDC22)
+- [S39] [Bringing OpenGL Apps to Metal](https://developer.apple.com/videos/play/wwdc2019/611/) (WWDC19): storage modes on macOS
+
+Engines and reports:
+- [S40] wgpu, [`wgpu-hal/src/metal/surface.rs`](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/metal/surface.rs): skips acquisition while occluded (issue gfx-rs/wgpu#8309)
+- [S41] Dolphin, [issue 11617](https://bugs.dolphin-emu.org/issues/11617): Vulkan on macOS slows to single-digit frame rates when the window is covered
+- [S42] Apple Developer Forums, [D3DMetal: present hangs when the game window becomes occluded](https://developer.apple.com/forums/thread/852816)
+- [S43] GLFW 3.4, [`src/cocoa_window.m`](https://github.com/glfw/glfw/blob/3.4/src/cocoa_window.m) (`viewDidChangeBackingProperties`, `windowDidChangeOcclusionState`) and [`src/nsgl_context.m`](https://github.com/glfw/glfw/blob/3.4/src/nsgl_context.m)
+- [S44] Apple, [Energy Efficiency Guide for Mac Apps: App Nap](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/AppNap.html)
+- [S45] Apple Developer Forums, [After updating drawableSize, nextDrawable frequently takes ~1s](https://developer.apple.com/forums/thread/773229)
+- [S46] Unity, [macOS Player settings](https://docs.unity3d.com/Manual/PlayerSettings-macOS.html)
+- Klei's Mac player 764961, `UnityPlayer.dylib` (Unity 6000.3.17f1): selector and variable names
+  found by string search, as cited above.
+
 ## Appendix: commands
 
 ```
