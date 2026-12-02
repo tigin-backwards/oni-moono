@@ -32,9 +32,11 @@ publish), --driver DIR (E2eDriver's build), --probe DIR (PerfProbe's build), --h
   The footprint is sampled every second.
 - memory: the save resumed in each player at --size fullscreen, at speed 3 for --minutes, the
   footprint (phys_footprint), resident size and managed heap every 15 s (memory.csv per player).
-- retina: per player and mode, the main menu's Screen.width/height, currentResolution, dpi and
-  fullScreenMode, the window's frame in points (tools/MacInput `windows`) and the capture's pixel
-  size; the screens and their backing scale first. Run with a 2x display as the main one.
+- retina: per player and mode, the main menu's Screen.width/height, currentResolution, dpi,
+  fullScreenMode and resolutions, the window's frame in points (tools/MacInput `windows`), the
+  capture's pixel size, Input.mousePosition with the pointer at two points of the window, and a
+  capture of the window with Metal's HUD (its drawable size); the screens and their backing scale
+  first. Run with a 2x display as the main one (real-mac.sh retina --display 1x for the 1x one).
 - appnap: per player at the main menu, windowed: frames a second visible, covered by an opaque
   window (tools/MacInput `cover`) for --covered seconds, sampled every 10 s, and uncovered; `pmset
   -g assertions` while covered (an activity held against App Nap shows there).
@@ -497,6 +499,49 @@ SCREEN_VALUES = [
 ]
 
 
+def resolutions(driver):
+    """Screen.resolutions as WxH@Hz strings (the options menu's list)."""
+    try:
+        got = driver.request('state.get', expr='UnityEngine.Screen.resolutions', depth=2)['value']
+    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+        return {'error': str(e)[:200]}
+    if not isinstance(got, list):
+        return got
+    out = []
+    for r in got:
+        if isinstance(r, dict):
+            rate = r.get('refreshRate') or (r.get('refreshRateRatio') or {}).get('$str')
+            out.append(f"{r.get('width')}x{r.get('height')}@{rate}")
+        else:
+            out.append(r)
+    return out
+
+
+def pointer_mapping(args, helper, driver, launch, window):
+    """The pointer put at two points of the window's content (from its bottom left, in points),
+    and Input.mousePosition read at each: how the game maps the window's points to its pixels."""
+    helper.call('activate', launch.game_pid())
+    time.sleep(1)
+    got = []
+    x0, bottom = window['x'], window['y'] + window['h']
+    for fx, up in ((0.25, 40), (0.75, 120)):
+        at = (round(x0 + window['w'] * fx), round(bottom - up))
+        helper.call('move', *at)
+        time.sleep(0.3)
+        helper.call('move', *at)
+        driver.frames(10)
+        got.append({'points_from_bottom_left': [round(window['w'] * fx), up], 'mousePosition': args.mo.value(driver, 'UnityEngine.Input.mousePosition')})
+    return got
+
+
+def window_capture(window, path):
+    """The window as the screen shows it (Metal's HUD included), in the screen's pixels."""
+    result = subprocess.run(['screencapture', '-x', '-o', f'-l{window["id"]}', path], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0 or not os.path.exists(path):
+        return {'error': (result.stderr or f'exit {result.returncode}').strip()[:200]}
+    return {'pixels': png_size(path), 'path': os.path.basename(path)}
+
+
 def retina(args):
     report = read_report(args, 'retina')
     helper = Helper(args.helper)
@@ -512,17 +557,23 @@ def retina(args):
                 key = f'{kind} {label} {w}x{h}'
                 print(f'== retina {key}', flush=True)
                 fresh_profile(args, window_prefs((w, h), fullscreen))
-                launch = Launch(args, kind, f'retina-{label}-{w}x{h}', (w, h), fullscreen)
+                name = f'retina-{label}-{w}x{h}'
+                # Metal's HUD shows the layer's drawable size, read from the window's capture.
+                launch = Launch(args, kind, name, (w, h), fullscreen, env={'MTL_HUD_ENABLED': '1'})
                 got = runs[key] = {}
                 try:
                     _, driver = menu_seconds(args, launch)
                     driver.frames(60)
                     got['values'] = {e.removeprefix('UnityEngine.'): args.mo.value(driver, e) for e in SCREEN_VALUES}
-                    shot = driver.request('screen.capture', name=f'retina-{label}-{w}x{h}')
+                    got['resolutions'] = resolutions(driver)
+                    shot = driver.request('screen.capture', name=name)
                     got['capture_pixels'] = png_size(shot['path'])
-                    shutil.copy(shot['path'], os.path.join(launch.out, f'retina-{label}-{w}x{h}.png'))
+                    shutil.copy(shot['path'], os.path.join(launch.out, f'{name}.png'))
                     windows = helper.call('windows', launch.game_pid()).get('windows') or []
-                    got['window_points'] = max(windows, key=lambda w_: w_.get('w', 0) * w_.get('h', 0)) if windows else None
+                    window = got['window_points'] = max(windows, key=lambda w_: w_.get('w', 0) * w_.get('h', 0)) if windows else None
+                    if window:
+                        got['pointer'] = pointer_mapping(args, helper, driver, launch, window)
+                        got['window_capture'] = window_capture(window, os.path.join(launch.out, f'{name}-window.png'))
                     driver.close()
                 except (args.hs.StageFailure, OSError, ValueError, KeyError) as e:
                     got['failed'] = f'{type(e).__name__}: {e}'

@@ -31,7 +31,9 @@
 #   profile [--xctrace]  frame stats, frame-split, pass traffic, sample and dotnet-trace
 #   qos                thread QoS A/B (when the build has ONI_THREAD_QOS) with powermetrics
 #   occlusion          macos-input.py's occlusion checks, then App Nap in both players
-#   retina             a 2x virtual display (BetterDisplay), window sizes in both players
+#   retina [--display 2x|1x] [--players ours,original] [--modes windowed:960x540,...]
+#                      a 2x virtual display (BetterDisplay), window sizes in both players; with
+#                      --display 1x, the Mac's own display (results in retina-1x)
 #   memory [--save 2minnow] [--minutes 20]   the late colony's footprint, both players
 #   dumps              createdump --normal through our watcher, DevToolsSecurity off and on
 #   auto               perf, real-art, profile, qos, occlusion, memory, dumps, retina in order
@@ -55,13 +57,13 @@ while [ $# -gt 0 ]; do
         --config) config=$2; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --date) date_arg=$2; shift 2 ;;
-        -h|--help) sed -n '2,45p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,47p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 [ "${REAL_MAC_DRY_RUN:-}" = 1 ] && dry=1
 part="${1:-}"
-[ -n "$part" ] || { sed -n '2,45p' "$0"; exit 2; }
+[ -n "$part" ] || { sed -n '2,47p' "$0"; exit 2; }
 shift
 
 # KEY=VALUE lines, read (never sourced); the environment wins.
@@ -93,7 +95,7 @@ elif [ -f "$session_file" ]; then
 else
     session=$(date +%F)
 fi
-[[ "$session" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "real-mac: the date is YYYY-MM-DD" >&2; exit 2; }
+[[ "$session" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]?$ ]] || { echo "real-mac: the date is YYYY-MM-DD, with a letter after it for another run that day" >&2; exit 2; }
 results="$results_root/$session"
 
 # On the Mac, relative to its home (SSH starts there) and, for jobs, to ~/oni-real-mac/src.
@@ -298,10 +300,25 @@ exit \$s"
 }
 
 part_retina() {
-    mac "bash $on_mac retina-display create" | run tee "$results/retina-display.txt" || true
+    local display=2x name=retina extra=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --display) display=$2; shift ;;
+            --players|--modes) extra+=("$1" "$2"); shift ;;
+            *) echo "real-mac: retina: unknown option $1" >&2; exit 2 ;;
+        esac
+        shift
+    done
+    case "$display" in
+        2x) ;;
+        1x) name=retina-1x ;;
+        *) echo "real-mac: retina: --display 2x|1x" >&2; exit 2 ;;
+    esac
+    run mkdir -p "$results"
+    [ "$display" = 2x ] && { mac "bash $on_mac retina-display create" | run tee "$results/retina-display.txt" || true; }
     local status=0
-    job retina "\$PY" -I -u scripts/real-mac/mac-runs.py retina "${COMMON[@]}" --out "../results/$session/retina" || status=$?
-    mac "bash $on_mac retina-display remove" > /dev/null || true
+    job "$name" "\$PY" -I -u scripts/real-mac/mac-runs.py retina "${COMMON[@]}" --out "../results/$session/$name" "${extra[@]}" || status=$?
+    [ "$display" = 2x ] && { mac "bash $on_mac retina-display remove" > /dev/null || true; }
     return $status
 }
 
@@ -359,7 +376,7 @@ case "$part" in
     profile) part_profile "$@" ;;
     qos) part_qos ;;
     occlusion) part_occlusion ;;
-    retina) part_retina ;;
+    retina) part_retina "$@" ;;
     memory) part_memory "$@" ;;
     dumps) part_dumps ;;
     auto)
