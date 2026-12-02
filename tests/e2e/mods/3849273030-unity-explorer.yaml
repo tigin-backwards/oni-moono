@@ -1,0 +1,64 @@
+# Unity Explorer by Miya (3849273030): sinai-dev's UnityExplorer 4.9.0 with UniverseLib merged in,
+# recompiled for U60 (a UserMod2 that starts ExplorerStandalone in OnAllModsLoaded).
+#
+# What it does: an in-game inspector on its own uGUI canvas (UniverseLibCanvas, fonts and
+# shaders from an asset bundle embedded in the DLL, loaded with AssetBundle.LoadFromMemory).
+# How a player reaches it: shown at start (Hide On Startup false), F7 toggles it. Its navbar
+# opens the Object Explorer (Scene Explorer: the scene's objects, a name filter; Object Search),
+# the Inspector, the C# Console (mcs), Options, and Inspect Selected, this port's stand-in for
+# upstream's Mouse Inspect: it inspects the GameObject the game has selected (SelectTool).
+#
+# Broken upstream: UniverseLib's type cache loads every DLL in Managed/ again with
+# Assembly.LoadFile, in OnAllModsLoaded. Mono gives a second Assembly-CSharp, whose
+# ElementAudioFileLoader AsyncLoadManager.Run also constructs: Assets.instance is null there,
+# the game's start-up throws (GameAssets, Db) and a save fails to load. The spec therefore stays
+# at the main menu, where Unity Explorer comes up in both players, under the game's crash dialog
+# (ErrorCanvas, sorting order 32767 over Unity Explorer's 29999): setup hides that dialog.
+from: main-menu
+mods: [3849273030]
+setup:
+  - driver: {setup.call: {target: "ui:ErrorCanvas", method: SetActive, args: [false]}}
+# The evidence is cropped to Unity Explorer's panels: behind them the game's front end, broken
+# as above, draws other art in each player. Instance IDs and object counts differ between them.
+mask_text: ['^-?\d+$', '^\d+ results$']
+require_log: ['\[UniverseLib\] Loaded modern bundle', 'UnityExplorer 4\.9\.0 \(Mono\) initialized', 'Invoked REPL, result: \d']
+steps:
+  - ui_wait: {path: "**/UniverseLibCanvas/**/MainNavbar", cond: stable, frames: 900}
+  - expect_state:
+      "type:UnityExplorer.UI.UIManager::ShowMenu": true
+      "type:System.AppDomain::CurrentDomain.GetAssemblies().Length": {save_as: assemblies}
+      "type:UniverseLib.ReflectionUtility::AllTypes.Count": {save_as: types}
+      "type:UniverseLib.ReflectionUtility::AllTypes[\"Assets\"].Assembly.FullName": {save_as: assets_asm}
+  # The navbar and the Object Explorer's Scene Explorer (the frontend scene's roots).
+  - shot: {name: navbar, crop: "**/com.sinai.unityexplorer_Root/MainNavbar"}
+  - shot: {name: scene-explorer, crop: "**/PanelHolder/Object Explorer"}
+  - ui_dump: {name: navbar, root: "**/com.sinai.unityexplorer_Root/MainNavbar"}
+  - ui_dump: {name: scene-explorer, root: "**/PanelHolder/Object Explorer/Content"}
+  # F7 hides and shows it.
+  - key: {code: F7}
+  - expect_state: {"type:UnityExplorer.UI.UIManager::ShowMenu": false}
+  - expect_ui: {"**/com.sinai.unityexplorer_Root/MainNavbar": {exists: false}}
+  - key: {code: F7}
+  - expect_state: {"type:UnityExplorer.UI.UIManager::ShowMenu": true}
+  # Object Explorer's Object Search: objects named MainMenu.
+  - click: {text: "Object Search", under: "**/com.sinai.unityexplorer_Root"}
+  - type: {ui: "**/NameFilterInput", text: "MainMenu", clear: true}
+  - click: {ui: "**/SearchButton"}
+  - ui_wait: {path: "**/com.sinai.unityexplorer_Root", cond: stable, frames: 300}
+  - shot: {name: search, crop: "**/PanelHolder/Object Explorer", mask: [[164, 240, 342, 20]]}
+  # The Inspector, from the search's results: the GameObject (its children and components),
+  # then its Canvas component (fields and properties read by reflection).
+  - click: {text: '"MainMenuIntroShort" (UnityEngine.GameObject)', under: "**/ObjectSearch/ResultsList"}
+  - ui_wait: {path: "**/com.sinai.unityexplorer_Root", cond: stable, frames: 120}
+  - shot: {name: inspect-gameobject, crop: "**/PanelHolder/Inspector", mask: [[660, 186, 200, 25]]}
+  - ui_dump: {name: inspect-gameobject, root: "**/PanelHolder/Inspector/Content"}
+  - click: {text: '"MainMenuIntroShort" (UnityEngine.Canvas)', under: "**/ObjectSearch/ResultsList"}
+  - ui_wait: {path: "**/com.sinai.unityexplorer_Root", cond: stable, frames: 120}
+  - shot: {name: inspect-component, crop: "**/PanelHolder/Inspector", mask: [[1060, 186, 190, 25]]}
+  - ui_dump: {name: inspect-component, root: "**/PanelHolder/Inspector/Content"}
+  # The C# Console (mcs): Time.time, compiled and run.
+  - click: {ui: "**/NavTabButtonHolder/Button_CSConsole"}
+  - type: {ui: "**/ConsoleInput", text: "UnityEngine.Time.time", clear: true}
+  - click: {ui: "**/CompileButton"}
+  - ui_wait: {path: "**/com.sinai.unityexplorer_Root", cond: stable, frames: 120}
+  - shot: {name: console, crop: "**/PanelHolder/C# Console", mask: [[510, 130, 750, 40]]}
