@@ -82,6 +82,12 @@ namespace UnityEngine
             s_UnscaledTime += realDelta;
             float clamped = realDelta < s_MaximumDeltaTime ? realDelta : s_MaximumDeltaTime;
             float scaled = clamped * s_TimeScale;
+            // The frame after a level load keeps the load's deltaTime (ResetAfterLevelLoad).
+            if (s_HoldDeltaTime)
+            {
+                s_HoldDeltaTime = false;
+                scaled = s_DeltaTime;
+            }
             // The low-fps-timing game tweak: armed by the game's sim step of the frame before,
             // so only while a colony runs; below the cap the frame's time is left as it is.
             if (s_ScaledCapArmed)
@@ -124,6 +130,24 @@ namespace UnityEngine
         internal static void EndFixedStep() => s_InFixedTimeStep = false;
 
         internal static void LevelLoaded() => s_LevelLoadTime = s_Time;
+
+        /// Unity's deltaTime right after it loads a scene over a level (SceneManager.LoadScene,
+        /// completed at the start of a frame): 0.02 s times the timeScale of the moment, for that
+        /// frame and the next, whatever real time they took. Measured in the original (E2eDriver's
+        /// load watch, docs/research/macos-metal.md §17): resuming a colony from the main menu at
+        /// timeScale 1 gives two frames of 0.02 s, then the game's pause gives 0; loading at
+        /// timeScale 0 gives 0 and 0. The game steps its simulation by deltaTime, so a long load
+        /// frame here used to step it once before the colony's pause took hold.
+        /// Time itself runs on as before, so the frame's FixedUpdate steps are the ones it had: the
+        /// original spawns the colony inside one (its OnSpawn reads the fixed step's deltaTime).
+        internal static void ResetAfterLevelLoad()
+        {
+            s_DeltaTime = StartupDeltaTime * s_TimeScale;
+            s_HoldDeltaTime = true;
+        }
+
+        const float StartupDeltaTime = 0.02f;
+        static bool s_HoldDeltaTime;
 
         /// Settings from the project's TimeManager.
         internal static void Configure(float fixedTimestep, float maximumAllowedTimestep, float timeScaleSetting, float maximumParticleTimestep)

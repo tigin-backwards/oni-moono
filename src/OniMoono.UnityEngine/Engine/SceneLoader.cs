@@ -55,6 +55,8 @@ namespace OniMoono.Engine
             // Before anything of the loaded scenes goes (game tweak loading-animation).
             LoadStarting?.Invoke(index);
             var previous = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            // Read before the unload: the struct finds its record among the loaded scenes.
+            int previousIndex = previous.buildIndex;
             foreach (var old in Scenes.Loaded.ToArray()) Unload(old, notify: true);
 
             var path = ProjectSettings.BuildScenes[index];
@@ -94,6 +96,10 @@ namespace OniMoono.Engine
             }
             StartupStats.Mark($"scene {index} objects loaded");
             Time.LevelLoaded();
+            // Unity's deltaTime after a load over a level (Time.ResetAfterLevelLoad); not over the
+            // first scene (the original's main menu after the launch scene keeps its real frame
+            // times), nor with the diagnostics' fixed frame time.
+            if (previousIndex > 0 && PlayerLoop.FixedFrameSeconds == 0) Time.ResetAfterLevelLoad();
             Activate(scene);
             StartupStats.Mark($"scene {index} awake and enabled");
             LoadProgress.Mark(LoadProgress.SceneLoaded);

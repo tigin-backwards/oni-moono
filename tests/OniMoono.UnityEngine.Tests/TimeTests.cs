@@ -29,6 +29,42 @@ namespace OniMoono.Tests
             }
         }
 
+        /// After a load over a level, as measured in the original: 0.02 s times the timeScale of the
+        /// load for the load's frame and the next, then real frame times again; a colony's pause in
+        /// between (timeScale 0) shows only from the frame after.
+        [Fact]
+        public void ALevelLoadGivesTwoFramesOfTheStartupDeltaTime()
+        {
+            float scale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 1f;
+                Time.BeginFrame(0.4f); // the load's own frame, as long as a load is
+                double time = Time.timeAsDouble;
+                Time.ResetAfterLevelLoad();
+                Assert.Equal(0.02f, Time.deltaTime);
+                Assert.Equal(0.4f, Time.unscaledDeltaTime);
+                Assert.Equal(time, Time.timeAsDouble); // the frame's fixed steps stay as they were
+                Time.timeScale = 0f; // the colony pauses in the load's frame
+                Time.BeginFrame(9f);
+                Assert.Equal(0.02f, Time.deltaTime);
+                Assert.Equal(9f, Time.unscaledDeltaTime);
+                Time.BeginFrame(0.1f);
+                Assert.Equal(0f, Time.deltaTime);
+
+                // Loaded while paused: nothing.
+                Time.ResetAfterLevelLoad();
+                Assert.Equal(0f, Time.deltaTime);
+                Time.BeginFrame(5f);
+                Assert.Equal(0f, Time.deltaTime);
+            }
+            finally
+            {
+                Time.timeScale = scale;
+                Time.BeginFrame(0.01f);
+            }
+        }
+
         [Fact]
         public void MaximumDeltaTimeIsNeverBelowTheFixedStep()
         {
