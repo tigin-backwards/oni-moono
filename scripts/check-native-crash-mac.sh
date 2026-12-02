@@ -69,8 +69,8 @@ else
         || fail "mac below the minimum: alert: exit $ostatus, $(head -c 300 "$mtmp/old-alert.err")"
     ostatus=0
     mkdir -p "$mtmp/new/log"
-    ONI_NO_CONTENT=1 ONI_MOONO_TEST_MACOS_VERSION=15.0 ONI_HOST_NO_DIALOG=1 within 240 "$mplayer" --game "$game" --run-home "$mtmp/new" --log "$mtmp/new/log/Player.log" \
-        --headless --frames 300 --game-tweak none --splash none > /dev/null 2> "$mtmp/new.err" < /dev/null || ostatus=$?
+    ONI_MOONO_TEST_MACOS_VERSION=15.0 ONI_HOST_NO_DIALOG=1 within 240 "$mplayer" --game "$game" --run-home "$mtmp/new" --log "$mtmp/new/log/Player.log" \
+        --headless --frames 300 --game-tweak none --splash none --test-native-crash managed-null > /dev/null 2> "$mtmp/new.err" < /dev/null || ostatus=$?
     [ "$ostatus" = 0 ] && [ -s "$mtmp/new/log/Player.log" ] && pass "mac at the minimum (15.0): starts and ends with 0" \
         || fail "mac at the minimum (15.0): exit $ostatus, $(head -c 300 "$mtmp/new.err")"
     minos=$(otool -l "$mplayer" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; exit }')

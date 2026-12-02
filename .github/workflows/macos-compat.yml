@@ -260,7 +260,7 @@ jobs:
         run: |
           # Into a file, under an alarm short of the step's timeout, so the findings upload runs
           # whatever the players do (a pipe would wait on a hung player's descendants).
-          perl -e 'alarm shift; exec @ARGV or exit 127' 1500 python3 -I scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
+          perl -e 'alarm shift; exec @ARGV or exit 127' 1500 python3 -I -u scripts/render-smoke.py --player "$MAC_HOST" --game "$MAC_GAME" --steam "$STEAM_DOUBLE" \
             --driver out/bin/E2eDriver/release --save tests/e2e/fixtures/early-base.sav --late-save tests/e2e/fixtures/2minnow.sav --out "$RUNNER_TEMP/render" --renderer metal \
             > "$RUNNER_TEMP/findings/render.txt" 2>&1 || status=$?
           cat "$RUNNER_TEMP/findings/render.txt"
@@ -318,6 +318,7 @@ jobs:
           retention-days: 7
       - if: ${{ !cancelled() && inputs.e2e != '' }}
         name: The e2e specs' preparation
+        timeout-minutes: 45
         uses: ./.github/actions/macos-e2e-prepare
         with:
           only: ${{ inputs.e2e }}
