@@ -18,6 +18,7 @@
 #                                   DIR/NAME.exit
 #   on-mac.sh follow NAME DIR       that log until the exit code is there; exits with it
 #   on-mac.sh status                what is set up, as KEY=VALUE lines
+#   on-mac.sh access                the privacy grants of commands started over SSH (vnc.py grant)
 #   on-mac.sh retina-display create|remove   a 2x virtual display (BetterDisplay), made the main one
 #   on-mac.sh devtools on|off       DevToolsSecurity, which lets createdump read the game
 #   on-mac.sh wipe                  everything above undone and the game's, Steam's and our files
@@ -203,6 +204,14 @@ status() {
     echo "steam=$([ -d "$HOME/Library/Application Support/Steam" ] && echo present || echo none)"
 }
 
+# What macOS grants commands started over SSH (TCC attributes them to sshd-keygen-wrapper):
+# macinput's Accessibility, PostEvent and ListenEvent checks, and Screen Recording. Not in status:
+# while Accessibility is not granted, the check starts universalAccessAuthWarn.
+access() {
+    echo "macinput_access=$("$base/tools/macinput" <<< access 2> /dev/null || echo none)"
+    echo "screen_capture=$(/usr/bin/swift -e 'import CoreGraphics; print(CGPreflightScreenCaptureAccess())' 2> /dev/null || echo unknown)"
+}
+
 retina_display() {
     local brew=/opt/homebrew/bin/brew cli=/opt/homebrew/bin/betterdisplaycli name=OniRetina
     case "$1" in
@@ -265,6 +274,11 @@ wipe() {
     sudo -n DevToolsSecurity -disable > /dev/null 2>&1
     sudo -n mdutil -a -i on > /dev/null 2>&1
     sudo -n sysadminctl -autologin off > /dev/null 2>&1
+    # vnc.py grant's privacy grants (sshd-keygen-wrapper, macinput): the user's entries reset.
+    for service in Accessibility PostEvent ListenEvent ScreenCapture; do
+        tccutil reset "$service" > /dev/null 2>&1
+        sudo -n tccutil reset "$service" > /dev/null 2>&1
+    done
     sudo -n rm -f /etc/kcpassword
     say "what is left"
     echo "home_size=$(du -sh "$HOME" 2> /dev/null | cut -f1)"
@@ -289,9 +303,10 @@ case "${1:-}" in
     job) [ "${4:-}" = -- ] || die "job NAME DIR -- CMD..."; shift; job "$@" ;;
     follow) follow "$2" "$3" ;;
     status) status ;;
+    access) access ;;
     retina-display) retina_display "${2:-}" ;;
     devtools) devtools "${2:-}" ;;
     wipe) wipe ;;
     write-env) write_env ;;
-    *) sed -n '2,24p' "$0"; exit 2 ;;
+    *) sed -n '2,25p' "$0"; exit 2 ;;
 esac

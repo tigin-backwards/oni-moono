@@ -36,6 +36,8 @@
 #   attach PART        follow a running part's job again (after a dropped connection)
 #   fetch PART         copy a part's results here again and summarize them
 #   shell              an interactive SSH session on the Mac
+#   vnc capture|watch|ocr|grant ...   the Mac's screen over VNC (vnc.py: read-only captures, and
+#                      the privacy grants; the Mac user's password on standard input)
 #   wipe [--force]     everything removed and undone on the Mac (after you sign out of Steam),
 #                      then what is left, listed
 # --dry-run prints every command (ssh, rsync, the Mac's) and runs none.
@@ -51,13 +53,13 @@ while [ $# -gt 0 ]; do
         --config) config=$2; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --date) date_arg=$2; shift 2 ;;
-        -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 [ "${REAL_MAC_DRY_RUN:-}" = 1 ] && dry=1
 part="${1:-}"
-[ -n "$part" ] || { sed -n '2,46p' "$0"; exit 2; }
+[ -n "$part" ] || { sed -n '2,48p' "$0"; exit 2; }
 shift
 
 # KEY=VALUE lines, read (never sourced); the environment wins.
@@ -372,6 +374,8 @@ case "$part" in
         [ ${#failed[@]} -eq 0 ] || { say "failed: ${failed[*]} (results in $results)"; exit 1; } ;;
     attach) follow "${1:?attach PART}" ;;
     fetch) fetch "${1:?fetch PART}" ;;
+    vnc) REAL_MAC_HOST=$host REAL_MAC_USER=$user REAL_MAC_PORT=$port REAL_MAC_KEY=${REAL_MAC_KEY:-} \
+             run "$root/out/vnc-venv/bin/python" -I "$here/vnc.py" "$@" ;;
     shell) mac_tty "cd $base 2>/dev/null; exec \$SHELL -l" ;;
     wipe) part_wipe "$@" ;;
     *) echo "real-mac: unknown part $part (--help)" >&2; exit 2 ;;
