@@ -2339,6 +2339,85 @@ part's log.
   macos-real-art workflow does (`on-mac.sh jpack`, from prepare, and from real-art when it is
   missing); without it Japanese is skipped with the reason, and the other languages run.
 
+## 21. arm64 fast paths (2026-12-02)
+
+**Question.** Which of our hand-vectorized paths are x86-only, so scalar on Apple Silicon, and
+which of them pay to port?
+
+**The sweep.** `System.Runtime.Intrinsics.X86` (Sse*, Avx*, Bmi*, Popcnt, Lzcnt, Fma), and
+Vector256 or Vector512 paths without a 128-bit fallback, in `src/`:
+
+| Where | x86 path | arm64 before | Hot? | Now |
+|---|---|---|---|---|
+| `Matrix4x4` × `Matrix4x4` | scalar | scalar | no: `op_Multiply` 0.02% of the colony's main thread | two rows at a time in Vector128<double> with fmla, x64 too |
+| `Matrix4x4` MultiplyPoint, MultiplyPoint3x4, MultiplyVector, × Vector4, the canvas's MultiplyPoints3x4 | AVX2, four rows in Vector256<double> | scalar | no: `CanvasSystem.BuildMesh` (the batch) 0.07%, `TransformExtensions.SetPosition` 0.36% with everything under it | scalar: the Vector128 form measured no faster, the batch slower (below) |
+| `MonoConvert.ToInt32`/`ToInt64` (D29: every float-to-integer conversion in the game and mods) | Sse2 cvttsd2si | two compares and fcvtzs | called everywhere, inlined, too short to show in a sample profile | one compare: CoreCLR's conversion saturates, so below the range it already gives the minimum |
+| `PngDecode` filters, `ImageConversion` alpha scan | Vector128, Vector<T> | portable already | load time | nothing to do |
+| BRUTAL (`Brutal.Numerics`) | generic Vector128/256/512 in the package | its own | we build `float4` clear colors only | not ours |
+
+No native code in `src/` or `tools/` uses SSE or NEON intrinsics. The KAnim batch work
+(`KAnimBatchManager.UpdateDirty`, 3.5% of the main thread) writes instance data and does no
+matrix math of ours.
+
+**Exactness.** The Matrix4x4 products must have Unity's Mono bits (D25: each element's sum of
+products in double, left to right, rounded to float once; ScrollRect's bounds depend on it). A
+product of two floats is exact in double (at most 48 significant bits, no overflow or underflow
+in double's range), so only the adds round. That is how the AVX2 path keeps the bits, and it
+makes fusing exact too: fmla's single rounding of `sum + c·v` equals the rounding of the add
+after an exact multiply. The pair product widens each column with fcvtl/fcvtl2, takes the
+first product with fmul by element, fuses the next ones with fmla by element in Dot's order,
+and narrows once with fcvtn/fcvtn2. Without AdvSimd (x64) the same code multiplies by a
+broadcast element and adds; Linux CI tests that form, the macOS runner's unit tests the fused
+one. `MatrixProductTests.EveryPathHasTheScalarArithmeticsBits` compares every path the process
+has with the scalar arithmetic on 100,000 random cases (UI-like values, random bit patterns, NaN
+payloads, signaling NaNs, infinities, subnormals, huge and tiny values) and on every pairing of
+24 special values, across a whole matrix and in each element. NaN results compare as NaN, as
+before: which payload wins when two NaNs meet already depends on the JIT's operand order.
+
+**Micro benchmark** (`MatrixProductTests.Bench`, Release, ns a call, best of 7). On the runner
+through `macos-profile.yml`'s `matrix-bench` input
+([46854506907](https://github.com/tigin-backwards/oni-moono/actions/runs/46854506907)); x64 on
+this machine (AVX2):
+
+| | arm64 scalar | arm64 pair | x64 scalar | x64 pair | x64 AVX2 |
+|---|---|---|---|---|---|
+| matrix × matrix (operator) | 73.7 | 7.5 | 44.7 | 13.5 | — |
+| MultiplyPoint3x4 | 5.35 | 2.74 | 1.24 | 2.27 | 1.40 |
+| MultiplyPoint | 3.04 | 3.16 | 2.02 | 2.55 | — |
+| MultiplyVector | 1.77 | 2.40 | 1.04 | 1.91 | — |
+| matrix × Vector4 | 2.02 | 2.49 | 1.35 | 2.27 | 1.61 |
+| 64-point batch, per point | 3.63 | 13.8 | 2.85 | 7.61 | 3.11 |
+| MonoConvert.ToInt32, two compares → one | 0.87 → 0.76 | | 0.63 → 0.52 | | 0.29 (SSE2) |
+
+- **Matrix × matrix** gains about ten times on arm64 and three on x64. The rest of the x64
+  operator's time is copying the 64-byte arguments (7.3 ns called with `in` operands).
+- **Points and vectors** gain nothing on arm64. MultiplyPoint3x4's scalar 5.35 was the first
+  row timed, against 3.04 for MultiplyPoint, which does more. The batch was four times slower,
+  most likely the per-point lane inserts and extracts. So on arm64 these stay scalar
+  (4786f9fbd). On x64 they keep AVX2.
+
+**Frame profile.** One pair of `macos-profile.yml` runs on the colony (2minnow, 6 minutes, ms a
+frame, medians of the 60-frame windows): before
+[46807638744](https://github.com/tigin-backwards/oni-moono/actions/runs/46807638744) (b4c3bb3dc),
+after 46854506907 (586a1b537, with the pair point paths still on).
+
+| | before | after |
+|---|---|---|
+| main: update | 54.8 | 50.6 |
+| main: late | 25.0 | 22.8 |
+| main: render | 10.4 | 9.9 |
+| GPU a frame | 25.4 | 27.3 |
+| Metal thread busy | 13.0 | 12.8 |
+| `Matrix4x4.op_Multiply`, main thread | 0.02% | not sampled (inlined) |
+| `TransformExtensions.SetPosition` and below | 0.36% | 0.43% |
+
+The differences are the runner's spread between jobs (§15). Matrix math was under 0.1% of the
+main thread before, so the frame could not show this change. The gain is per call, for the
+transform hierarchy's products and mods that multiply matrices.
+
+**Commits.** 586a1b537 (the pair product, the MonoConvert compare, the tests and the benchmark
+input), 4786f9fbd (points and vectors back to scalar on arm64).
+
 ## Appendix: commands
 
 ```
