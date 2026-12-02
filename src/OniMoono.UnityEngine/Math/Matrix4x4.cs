@@ -128,7 +128,6 @@ namespace UnityEngine
                 var f = Avx.ConvertToVector128Single(Combine(in c, Avx.ConvertToVector256Double(Unsafe.As<Vector4, Vector128<float>>(ref v))));
                 return Unsafe.As<Vector128<float>, Vector4>(ref f);
             }
-            if (AdvSimd.Arm64.IsSupported) return MultiplyPair(in lhs, v);
             return MultiplyScalar(in lhs, v);
         }
 
@@ -153,7 +152,7 @@ namespace UnityEngine
         // MultiplyPoint3x4 is about three times as fast, and six times over a mesh's vertices
         // (MultiplyPoints3x4). Matrix times matrix does not use AVX2: four columns this way
         // measured no faster, the time going to moving the 64-byte operands. It takes the pair
-        // path below instead, on x64 too (44 ns a product scalar, 13.5 through the operator).
+        // path below instead.
 
         /// A matrix's columns widened to double.
         internal readonly struct WideColumns(Vector256<double> c0, Vector256<double> c1, Vector256<double> c2, Vector256<double> c3)
@@ -196,11 +195,6 @@ namespace UnityEngine
         {
             if (!Avx2.IsSupported)
             {
-                if (AdvSimd.Arm64.IsSupported)
-                {
-                    MultiplyPoints3x4Pair(points, result);
-                    return;
-                }
                 for (int i = 0; i < points.Length; i++) result[i] = MultiplyPoint3x4(points[i]);
                 return;
             }
@@ -212,16 +206,18 @@ namespace UnityEngine
             }
         }
 
-        // On arm64 (AdvSimd) the same arithmetic runs two rows at a time: each column widened to
-        // two Vector128<double> (fcvtl, fcvtl2), times an element of the vector picked by lane
-        // (fmul by element), the next products fused into the sum (fmla by element), the two
-        // halves narrowed back together (fcvtn, fcvtn2). Fusing is exact here, unlike in general:
-        // a product of two floats has at most 48 significant bits and never overflows or
-        // underflows in double, so it is the same value rounded or not, and fmla rounds the sum
-        // once, as the add after mulsd does. The adds keep Dot's order. Matrix times matrix runs
-        // this way on every processor with Vector128: each column of the product is a column of
-        // rhs through CombinePair. Without AdvSimd (x64) the same code multiplies by a broadcast
-        // element and adds; both have the scalar arithmetic's bits (MatrixProductTests).
+        // Matrix times matrix, on every processor with Vector128, runs two rows at a time: each
+        // column of lhs widened to two Vector128<double> (fcvtl, fcvtl2 on arm64), times an
+        // element of rhs's column picked by lane (fmul by element), the next products fused into
+        // the sum (fmla by element), the halves narrowed back together (fcvtn, fcvtn2). Fusing is
+        // exact here, unlike in general: a product of two floats has at most 48 significant bits
+        // and never overflows or underflows in double, so it is the same value rounded or not, and
+        // fmla rounds the sum once, as the add after mulsd does. The adds keep Dot's order.
+        // Without AdvSimd (x64) the same code multiplies by a broadcast element and adds; both have
+        // the scalar arithmetic's bits (MatrixProductTests). On the macOS runner (arm64) a product
+        // took 74 ns scalar and 7.5 through the operator; on x64 44.7 and 13.5. The point and vector
+        // products this way were no faster than scalar on arm64, and the canvas's point batch four
+        // times slower (docs/research/macos-metal.md §21), so on arm64 those stay scalar.
 
         /// A matrix's columns widened to double, each as rows 0 and 1 (L) and rows 2 and 3 (H).
         internal readonly struct PairColumns(
@@ -261,17 +257,6 @@ namespace UnityEngine
                 MulAddLane(MulAddLane(MulAddLane(MulLane(c.C0L, v01, 0), c.C1L, v01, 1), c.C2L, v23, 0), c.C3L, v23, 1),
                 MulAddLane(MulAddLane(MulAddLane(MulLane(c.C0H, v01, 0), c.C1H, v01, 1), c.C2H, v23, 0), c.C3H, v23, 1));
 
-        /// MultiplyPoint3x4's arithmetic, all four rows (the last for MultiplyPoint).
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static Vector128<float> AffinePair(in PairColumns c, Vector3 p)
-        {
-            var xy = Vector128.Create((double)p.x, (double)p.y);
-            var z = Vector128.CreateScalarUnsafe((double)p.z);
-            return Vector128.Narrow(
-                MulAddLane(MulAddLane(MulLane(c.C0L, xy, 0), c.C1L, xy, 1), c.C2L, z, 0) + c.C3L,
-                MulAddLane(MulAddLane(MulLane(c.C0H, xy, 0), c.C1H, xy, 1), c.C2H, z, 0) + c.C3H);
-        }
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static Matrix4x4 MultiplyPair(in Matrix4x4 lhs, in Matrix4x4 rhs)
         {
@@ -288,55 +273,6 @@ namespace UnityEngine
             CombinePair(in c, Vector128.WidenLower(b2), Vector128.WidenUpper(b2)).StoreUnsafe(ref o, 8);
             CombinePair(in c, Vector128.WidenLower(b3), Vector128.WidenUpper(b3)).StoreUnsafe(ref o, 12);
             return r;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static Vector4 MultiplyPair(in Matrix4x4 lhs, Vector4 v)
-        {
-            var c = PairColumnsOf(in lhs);
-            var w = Unsafe.As<Vector4, Vector128<float>>(ref v);
-            var f = CombinePair(in c, Vector128.WidenLower(w), Vector128.WidenUpper(w));
-            return Unsafe.As<Vector128<float>, Vector4>(ref f);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal readonly Vector3 MultiplyPointPair(Vector3 point)
-        {
-            var c = PairColumnsOf(in this);
-            var f = AffinePair(in c, point);
-            float w = 1f / f.GetElement(3);
-            return new Vector3(f.GetElement(0) * w, f.GetElement(1) * w, f.GetElement(2) * w);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal readonly Vector3 MultiplyPoint3x4Pair(Vector3 point)
-        {
-            var c = PairColumnsOf(in this);
-            var f = AffinePair(in c, point);
-            return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal readonly Vector3 MultiplyVectorPair(Vector3 vector)
-        {
-            var c = PairColumnsOf(in this);
-            var xy = Vector128.Create((double)vector.x, (double)vector.y);
-            var z = Vector128.CreateScalarUnsafe((double)vector.z);
-            var f = Vector128.Narrow(
-                MulAddLane(MulAddLane(MulLane(c.C0L, xy, 0), c.C1L, xy, 1), c.C2L, z, 0),
-                MulAddLane(MulAddLane(MulLane(c.C0H, xy, 0), c.C1H, xy, 1), c.C2H, z, 0));
-            return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
-        }
-
-        internal readonly void MultiplyPoints3x4Pair(ReadOnlySpan<Vector3> points, Span<Vector3> result)
-        {
-            var c = PairColumnsOf(in this);
-            result = result[..points.Length];
-            for (int i = 0; i < points.Length; i++)
-            {
-                var f = AffinePair(in c, points[i]);
-                result[i] = new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
-            }
         }
 
         // The products are evaluated as Unity's own Matrix4x4 is under its Mono (ARCHITECTURE
@@ -373,7 +309,6 @@ namespace UnityEngine
                 x = f.GetElement(0); y = f.GetElement(1); z = f.GetElement(2);
                 w = 1f / f.GetElement(3);
             }
-            else if (AdvSimd.Arm64.IsSupported) return MultiplyPointPair(point);
             else return MultiplyPointScalar(point);
             return new Vector3(x * w, y * w, z * w);
         }
@@ -395,7 +330,6 @@ namespace UnityEngine
                 var f = AffineAvx(in c, point);
                 return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
             }
-            if (AdvSimd.Arm64.IsSupported) return MultiplyPoint3x4Pair(point);
             return MultiplyPoint3x4Scalar(point);
         }
 
@@ -418,7 +352,6 @@ namespace UnityEngine
                     Avx.Multiply(c.C2, Vector256.Create((double)vector.z))));
                 return new Vector3(f.GetElement(0), f.GetElement(1), f.GetElement(2));
             }
-            if (AdvSimd.Arm64.IsSupported) return MultiplyVectorPair(vector);
             return MultiplyVectorScalar(vector);
         }
 

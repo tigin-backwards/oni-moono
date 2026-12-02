@@ -18,9 +18,9 @@ namespace OniMoono.Tests
     /// A NaN's payload, when two NaN operands meet, is the one of the operand the JIT puts first,
     /// which changes with optimization (the two agreed on every payload in a debug build and not
     /// in a release one), so NaNs compare as NaN.
-    /// The arm64 path (two rows at a time in Vector128<double>, the products fused into the sums
-    /// with fmla) runs on the macOS runner's unit tests; on x64 the same code multiplies and adds
-    /// unfused, and is called directly (the Pair methods) beside the AVX2 path and the scalar one.
+    /// Matrix times matrix two rows at a time in Vector128<double> (the products fused into the
+    /// sums with fmla on arm64, which the macOS runner's unit tests run; multiplied and added on
+    /// x64), called directly (MultiplyPair) beside the scalar arithmetic and the operator.
     public class MatrixProductTests(ITestOutputHelper output)
     {
         // ----- The scalar arithmetic, as it was -----
@@ -164,8 +164,8 @@ namespace OniMoono.Tests
             Assert.True(wrong == 0, $"{wrong} of {5 * Cases} differ; first {first}");
         }
 
-        /// Every path the process can run (scalar, two rows at a time, and the public methods,
-        /// which take AVX2 on x64 and the pair on arm64), each against the scalar arithmetic, on
+        /// Every path the process can run (scalar, the pair product, and the public methods, which
+        /// take AVX2 on x64), each against the scalar arithmetic, on
         /// random matrices and points, then on every pairing of the special values: each special
         /// across a whole matrix, and in one element against each special in the point.
         [Fact]
@@ -189,21 +189,13 @@ namespace OniMoono.Tests
                 Check("matrix pair", mm, Bits(Matrix4x4.MultiplyPair(a, b)), a, Bits(b));
                 Check("matrix", mm, Bits(a * b), a, Bits(b));
                 Check("vector4 scalar", mv, Bits(Matrix4x4.MultiplyScalar(a, q)), a, qs);
-                Check("vector4 pair", mv, Bits(Matrix4x4.MultiplyPair(a, q)), a, qs);
                 Check("vector4", mv, Bits(a * q), a, qs);
                 Check("MultiplyPoint scalar", mp, Bits(a.MultiplyPointScalar(p)), a, ps);
-                Check("MultiplyPoint pair", mp, Bits(a.MultiplyPointPair(p)), a, ps);
                 Check("MultiplyPoint", mp, Bits(a.MultiplyPoint(p)), a, ps);
                 Check("MultiplyPoint3x4 scalar", m34, Bits(a.MultiplyPoint3x4Scalar(p)), a, ps);
-                Check("MultiplyPoint3x4 pair", m34, Bits(a.MultiplyPoint3x4Pair(p)), a, ps);
                 Check("MultiplyPoint3x4", m34, Bits(a.MultiplyPoint3x4(p)), a, ps);
                 Check("MultiplyVector scalar", mvec, Bits(a.MultiplyVectorScalar(p)), a, ps);
-                Check("MultiplyVector pair", mvec, Bits(a.MultiplyVectorPair(p)), a, ps);
                 Check("MultiplyVector", mvec, Bits(a.MultiplyVector(p)), a, ps);
-                var points = new[] { p, new Vector3(q.x, q.y, q.z) };
-                var mapped = new Vector3[2];
-                a.MultiplyPoints3x4Pair(points, mapped);
-                Check("MultiplyPoints3x4 pair", m34 + "|" + Bits(MultiplyPoint3x4(a, points[1])), Bits(mapped[0]) + "|" + Bits(mapped[1]), a, ps);
             }
             var rng = new Random(20261201);
             for (int i = 0; i < Cases / 2; i++)
@@ -277,14 +269,10 @@ namespace OniMoono.Tests
                 lines.Add($"  {name,-34} {best,7:F2}");
             }
             Time("MultiplyPoint3x4 scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4Scalar(ps[i & (N - 1)]).x; return s; });
-            Time("MultiplyPoint3x4 pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4Pair(ps[i & (N - 1)]).x; return s; });
             Time("MultiplyPoint3x4 public", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPoint3x4(ps[i & (N - 1)]).x; return s; });
             Time("MultiplyPoint scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPointScalar(ps[i & (N - 1)]).x; return s; });
-            Time("MultiplyPoint pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyPointPair(ps[i & (N - 1)]).x; return s; });
             Time("MultiplyVector scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyVectorScalar(ps[i & (N - 1)]).x; return s; });
-            Time("MultiplyVector pair", n => { float s = 0; for (int i = 0; i < n; i++) s += ms[i & (N - 1)].MultiplyVectorPair(ps[i & (N - 1)]).x; return s; });
             Time("matrix * vector4 scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyScalar(ms[i & (N - 1)], qs[i & (N - 1)]).x; return s; });
-            Time("matrix * vector4 pair", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyPair(ms[i & (N - 1)], qs[i & (N - 1)]).x; return s; });
             Time("matrix * vector4 public", n => { float s = 0; for (int i = 0; i < n; i++) s += (ms[i & (N - 1)] * qs[i & (N - 1)]).x; return s; });
             Time("matrix * matrix scalar", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyScalar(ms[i & (N - 1)], ms[(i + 1) & (N - 1)]).m03; return s; });
             Time("matrix * matrix pair", n => { float s = 0; for (int i = 0; i < n; i++) s += Matrix4x4.MultiplyPair(ms[i & (N - 1)], ms[(i + 1) & (N - 1)]).m03; return s; });
@@ -300,7 +288,6 @@ namespace OniMoono.Tests
                 }
                 return s;
             }, 1);
-            Time("64 points pair (per point)", n => { float s = 0; for (int i = 0; i < n / 64; i++) { ms[i & (N - 1)].MultiplyPoints3x4Pair(mesh, mapped); s += mapped[63].x; } return s; }, 1);
             Time("64 points public (per point)", n => { float s = 0; for (int i = 0; i < n / 64; i++) { ms[i & (N - 1)].MultiplyPoints3x4(mesh, mapped); s += mapped[63].x; } return s; }, 1);
             Time("MonoConvert.ToInt32 two compares", n => { int s = 0; for (int i = 0; i < n; i++) s += ToInt32TwoCompares(ds[i & (N - 1)]); return s; });
             Time("MonoConvert.ToInt32Portable", n => { int s = 0; for (int i = 0; i < n; i++) s += OniMoono.Engine.MonoConvert.ToInt32Portable(ds[i & (N - 1)]); return s; });
