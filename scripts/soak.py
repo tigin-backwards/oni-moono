@@ -84,8 +84,12 @@ FIELDS = (
     'cycle',
     'paused',
     'available_mb',
+    'late_drawables',
+    'drawable_wait_max_ms',
     'note',
 )
+# The Metal device's drawable counters (MetalWindow.cs), since the start; None on other renderers.
+OCCLUSION = 'type:OniMoono.Desktop.Metal.MetalOcclusion::'
 
 
 def headless_smoke():
@@ -325,6 +329,8 @@ def sample(driver, pid, started, segment, note=''):
         'cycle': state(driver, 'GameClock.Instance.GetTimeInCycles()'),
         'paused': state(driver, 'SpeedControlScreen.Instance.IsPaused'),
         'available_mb': available_mb(),
+        'late_drawables': state(driver, OCCLUSION + 'LateDrawables') if sys.platform == 'darwin' else None,
+        'drawable_wait_max_ms': state(driver, OCCLUSION + 'LongestDrawableWaitMs') if sys.platform == 'darwin' else None,
         'note': note,
     }
 
