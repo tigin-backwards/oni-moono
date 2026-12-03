@@ -19,8 +19,9 @@ Moono runs Klei's original DLLs, patched at load where Mono and .NET
 ## Setup
 
 You need your own copy of the game on Steam, on Windows, Linux, or macOS on Apple Silicon
-(macOS 15 or later; Intel Macs are not supported). Epic Games Store
-and WeGame (China) are not currently supported.
+(macOS 15 or later; Intel Macs are not supported). Only Steam copies are supported
+directly. Copies from elsewhere, such as the Epic Games Store or WeGame (China), may work when
+you start Moono with `--game "<game folder>"` ([details](docs/INSTALL-MODES.md#direct-launch---game)), but they aren't tested.
 
 Moono replaces the engine instead of patching the game, so it can't ship as an ordinary Harmony
 mod. The Workshop item or a setup script hooks it into the game's Steam launch options, and you still start the game

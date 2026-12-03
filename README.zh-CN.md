@@ -13,7 +13,7 @@ Moono 运行 Klei 原版的 DLL，并在加载时针对 Mono 与 .NET 的[差异
 
 ## 安装
 
-你需要在 Steam 上拥有这款游戏，系统为 Windows、Linux，或搭载 Apple 芯片的 Mac 上的 macOS（macOS 15 或更高版本；不支持 Intel 芯片的 Mac）。目前不支持 Epic Games Store 和 WeGame（中国）版本。
+你需要在 Steam 上拥有这款游戏，系统为 Windows、Linux，或搭载 Apple 芯片的 Mac 上的 macOS（macOS 15 或更高版本；不支持 Intel 芯片的 Mac）。只直接支持 Steam 版。其他来源的版本（如 Epic Games Store 或 WeGame（中国））用 `--game "<游戏文件夹>"` 启动 Moono 时可能可以运行，但未经测试（[详情](docs/INSTALL-MODES.md#direct-launch---game)）。
 
 Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普通的 Harmony 模组发布。创意工坊物品或安装脚本会把它挂接到游戏的 Steam 启动选项中，你仍然像往常一样从 Steam 启动游戏。
 

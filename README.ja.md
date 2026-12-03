@@ -13,7 +13,7 @@ MoonoはKleiのオリジナルのDLLをそのまま動かし、Monoと.NETの[�
 
 ## セットアップ
 
-Steam版のゲームを自分で持っている必要があり、Windows、Linux、またはApple Silicon搭載MacのmacOS（macOS 15以降。Intel搭載Macは非対応）で動きます。Epic Games Store版と WeGame（中国）版は今のところ対応していません。
+Steam版のゲームを自分で持っている必要があり、Windows、Linux、またはApple Silicon搭載MacのmacOS（macOS 15以降。Intel搭載Macは非対応）で動きます。直接対応しているのはSteam版だけです。Epic Games StoreやWeGame（中国）など、ほかで入手した版は、`--game "<ゲームのフォルダー>"` を付けてMoonoを起動すれば動く場合がありますが、テストはしていません（[詳細](docs/INSTALL-MODES.md#direct-launch---game)）。
 
 Moonoはゲームにパッチを当てるのではなくエンジンを置き換えるので、普通のHarmony MODとしては配布できません。ワークショップのアイテムかセットアップスクリプトがMoonoをゲームのSteam起動オプションに組み込み、ゲームはいつも通りSteamから起動します。
 

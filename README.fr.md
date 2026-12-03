@@ -20,8 +20,10 @@ Moono fait tourner les DLL originales de Klei, patchées au chargement là où M
 ## Installation
 
 Il vous faut votre propre exemplaire du jeu sur Steam, sous Windows, Linux ou macOS sur Apple Silicon
-(macOS 15 ou plus récent ; les Mac Intel ne sont pas pris en charge). L'Epic
-Games Store et WeGame (Chine) ne sont pas pris en charge pour l'instant.
+(macOS 15 ou plus récent ; les Mac Intel ne sont pas pris en charge). Seules les copies
+Steam sont prises en charge directement. Les copies venant d'ailleurs, comme celles de l'Epic Games
+Store ou de WeGame (Chine), peuvent fonctionner si vous lancez Moono avec
+`--game "<dossier du jeu>"` ([détails](docs/INSTALL-MODES.md#direct-launch---game)), mais elles ne sont pas testées.
 
 Moono remplace le moteur au lieu de patcher le jeu, il ne peut donc pas être distribué comme un mod
 Harmony ordinaire. L'objet du Workshop ou un script d'installation l'ajoute aux options de lancement

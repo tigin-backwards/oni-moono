@@ -20,8 +20,9 @@ Moono는 Klei의 원본 DLL을 그대로 실행하고, Mono와 .NET이 [다른](
 ## 설치
 
 Windows, Linux, 또는 Apple Silicon Mac의 macOS(macOS 15 이상, Intel Mac은 지원하지 않음)에서
-Steam으로 산 게임이 있어야 합니다. Epic Games Store와
-WeGame(중국)은 현재 지원하지 않습니다.
+Steam으로 산 게임이 있어야 합니다. 직접 지원하는 것은
+Steam 판뿐입니다. Epic Games Store나 WeGame(중국) 등 다른 곳의 게임은 Moono를
+`--game "<게임 폴더>"`로 실행하면 동작할 수도 있지만, 테스트하지는 않았습니다([자세히](docs/INSTALL-MODES.md#direct-launch---game)).
 
 Moono는 게임을 패치하는 대신 엔진을 교체하기 때문에, 일반 Harmony 모드로 배포할 수 없습니다.
 창작마당 아이템이나 설치 스크립트가 게임의 Steam 시작 옵션에 Moono를 연결하고, 게임은 평소처럼

@@ -20,8 +20,10 @@ O Moono roda as DLLs originais da Klei, corrigidas no carregamento onde o Mono e
 ## Instalação
 
 Você precisa ter o jogo no Steam, no Windows, no Linux ou no macOS com Apple Silicon (macOS 15 ou
-mais recente; Macs com Intel não são suportados). A Epic Games Store
-e o WeGame (China) não são suportados no momento.
+mais recente; Macs com Intel não são suportados). Só as cópias da
+Steam são suportadas diretamente. Cópias de outras lojas, como a Epic Games Store ou o WeGame
+(China), podem funcionar se você iniciar o Moono com `--game "<pasta do jogo>"`
+([detalhes](docs/INSTALL-MODES.md#direct-launch---game)), mas não foram testadas.
 
 O Moono substitui o motor em vez de modificar o jogo, então não dá para distribuí-lo como um mod
 comum de Harmony. O item da Oficina ou um script de instalação o conecta às opções de inicialização

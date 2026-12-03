@@ -13,7 +13,7 @@ Moono chạy thẳng các file DLL gốc của Klei, chỉ can thiệp patch lú
 
 ## Cài đặt
 
-Bạn cần có sẵn game bản quyền trên Steam, chạy trên Windows, Linux hoặc macOS trên máy Mac chip Apple Silicon (macOS 15 trở lên; không hỗ trợ Mac chip Intel). Bản trên Epic Games Store và WeGame (Trung Quốc) hiện chưa dùng được.
+Bạn cần có sẵn game bản quyền trên Steam, chạy trên Windows, Linux hoặc macOS trên máy Mac chip Apple Silicon (macOS 15 trở lên; không hỗ trợ Mac chip Intel). Chỉ bản Steam được hỗ trợ trực tiếp. Bản từ nơi khác, như Epic Games Store hay WeGame (Trung Quốc), có thể chạy được nếu bạn khởi động Moono với `--game "<thư mục game>"` ([chi tiết](docs/INSTALL-MODES.md#direct-launch---game)), nhưng chưa được kiểm thử.
 
 Vì Moono thay thế hẳn engine chứ không phải mod game, nên không thể cài kiểu mod Harmony thông thường. Thay vào đó, mục Workshop hoặc script cài đặt sẽ gắn Moono vào Steam Launch Options, còn bạn vẫn bấm Play trên Steam như mọi khi.
 

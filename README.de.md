@@ -20,8 +20,10 @@ Moono führt Kleis originale DLLs aus und patcht sie beim Laden dort, wo sich Mo
 ## Einrichtung
 
 Du brauchst deine eigene Kopie des Spiels auf Steam, unter Windows, Linux oder macOS auf Apple Silicon
-(ab macOS 15; Intel-Macs werden nicht unterstützt). Epic Games Store
-und WeGame (China) werden derzeit nicht unterstützt.
+(ab macOS 15; Intel-Macs werden nicht unterstützt). Direkt unterstützt
+werden nur Steam-Kopien. Kopien aus anderen Quellen, etwa aus dem Epic Games Store oder von WeGame
+(China), können funktionieren, wenn du Moono mit `--game "<Spielordner>"` startest
+([Details](docs/INSTALL-MODES.md#direct-launch---game)), sind aber nicht getestet.
 
 Moono ersetzt die Engine, statt das Spiel zu patchen, und kann daher nicht als gewöhnlicher Harmony-Mod
 ausgeliefert werden. Das Workshop-Objekt oder ein Setup-Skript hängt es in die Steam-Startoptionen des Spiels ein, und du startest das Spiel
