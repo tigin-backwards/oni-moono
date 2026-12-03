@@ -430,6 +430,31 @@ namespace OniMoono.Host
             return results.Cast<object>().Select(r => resultObject!.GetValue(r) as GameObject).Where(g => g != null).Select(g => g!).ToList();
         }
 
+        static object? sharedSystem, sharedData;
+        static IList? sharedResults;
+
+        /// Whether a GameObject the current EventSystem's raycasters hit at a screen point passes
+        /// `match`. For checks every frame: one PointerEventData and result list, reused.
+        public static bool AnyHit(Vector2 screen, Func<GameObject, bool> match)
+        {
+            if (!Resolve()) return false;
+            var system = current!.GetValue(null);
+            if (system == null || system is UnityEngine.Object o && o == null) return false;
+            if (!ReferenceEquals(system, sharedSystem))
+            {
+                sharedData = Activator.CreateInstance(pointerDataType!, system);
+                sharedSystem = system;
+            }
+            sharedResults ??= (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(resultType!))!;
+            position!.SetValue(sharedData, screen);
+            sharedResults.Clear();
+            raycastAll!.Invoke(system, [sharedData, sharedResults]);
+            foreach (var result in sharedResults)
+                if (resultObject!.GetValue(result) is GameObject hit && hit != null && match(hit))
+                    return true;
+            return false;
+        }
+
         static bool Resolve()
         {
             if (resolved || Missing) return resolved;

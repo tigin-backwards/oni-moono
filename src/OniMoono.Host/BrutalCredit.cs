@@ -9,7 +9,7 @@ namespace OniMoono.Host
     /// before gameplay and no less prominently than other parties' logos; its maintainers note a
     /// main menu placement meets that. The logo (ahwootech/brutal-branding) is drawn on the game's
     /// main menu as one more of its news tiles, their size, with a caption. Only while the main
-    /// menu is up and nothing covers it; nothing in the game is changed.
+    /// menu is up and no screen or window covers it (#166); nothing in the game is changed.
     internal sealed class BrutalCredit : MonoBehaviour
     {
         const string Caption = "This logo is only here because the people who made BRUTAL require it to be here. "
@@ -44,21 +44,38 @@ namespace OniMoono.Host
             // VideoScreen.Instance: the intros and cutscenes play over the menu.
             var video = Type.GetType("VideoScreen, Assembly-CSharp")?.GetField("Instance", BindingFlags.Public | BindingFlags.Static);
             videoScreen = video == null ? () => null : () => video.GetValue(null);
-            // A modal screen open over the menu (the new game's steps, Load Game, Options, Mods)
-            // dims and covers the news tiles: KScreenManager.Instance's screen stack.
+            // A modal screen open over the menu (the new game's steps, Load Game, Options, Mods,
+            // the game's dialogs, mods' dialogs) dims and covers the news tiles: a screen on
+            // KScreenManager.Instance's stack whose KScreen.IsModal() says so, whatever its class.
+            // Windows that are not modal are found by what covers the tile (Covered).
             var manager = Type.GetType("KScreenManager, Assembly-CSharp-firstpass");
             var managerInstance = manager?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
             var stack = manager?.GetField("screenStack", BindingFlags.NonPublic | BindingFlags.Instance);
-            var modals = new[] { Type.GetType("KModalScreen, Assembly-CSharp"), Type.GetType("KModalButtonMenu, Assembly-CSharp") };
-            if (managerInstance != null && stack != null)
+            var isModal = Type.GetType("KScreen, Assembly-CSharp-firstpass")?.GetMethod("IsModal", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes);
+            if (managerInstance != null && stack != null && isModal != null)
                 modalOpen = () =>
                 {
                     if (stack.GetValue(managerInstance.GetValue(null)) is not System.Collections.IEnumerable screens) return false;
                     foreach (var screen in screens)
-                        if (screen is MonoBehaviour { isActiveAndEnabled: true } open && Array.Exists(modals, m => m != null && m.IsInstanceOfType(open)))
+                        if (screen is MonoBehaviour { isActiveAndEnabled: true } open && isModal.Invoke(open, null) is true)
                             return true;
                     return false;
                 };
+        }
+
+        /// Whether UI that is not the main menu's covers `tile` (GUI space): a mod's window, or
+        /// any other the menu does not hold, that the event system's raycasts hit at one of nine
+        /// points spread over the tile. IMGUI draws over every canvas, so the tile would hide it.
+        static bool Covered(Rect tile, Transform menu)
+        {
+            Func<GameObject, bool> notMenu = hit => !hit.transform.IsChildOf(menu);
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    var point = new Vector2(tile.x + tile.width * (0.1f + 0.4f * i), Screen.height - (tile.y + tile.height * (0.1f + 0.4f * j)));
+                    if (UiRaycast.AnyHit(point, notMenu)) return true;
+                }
+            return false;
         }
 
         Transform? motd;
@@ -186,6 +203,7 @@ namespace OniMoono.Host
                 foreach (var t in tiles) if (t.y < first.y) first = t;
                 tile = new Rect(first.xMax + gap, first.y, first.width, first.height);
             }
+            if (Covered(tile, menu.transform)) return;
             float unit = tile.width / 300f;
             float pad = 8f * unit;
             headerStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };

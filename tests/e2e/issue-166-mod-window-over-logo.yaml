@@ -1,0 +1,24 @@
+# A mod's window over the main menu hides BRUTAL's credit tile (#166). MenuWindowTestMod opens a
+# plain KScreen, not modal, under FrontEndManager when the menu spawns, over the middle and bottom
+# of the screen where the tile goes. Ours drew the tile (IMGUI, over every canvas) on top of the
+# window, as it hid the tile only for KModalScreen and KModalButtonMenu. With the window open the
+# frame matches the original's, unmasked: nothing of the tile shows. Once its CloseButton closes
+# it, the tile is back (masked in the comparison, as in every main menu shot).
+from: main-menu
+test_mods: [MenuWindowTestMod]
+require_log: ['MenuWindowTest: window open']
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MOTD", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MenuWindowTest/CloseButton", cond: stable, frames: 600}
+  - expect_state:
+      "KScreenManager.Instance.screenStack": {save_as: stack_window}
+  - shot: window
+  - click: {ui: "**/MenuWindowTest/CloseButton"}
+  - ui_wait: {path: "**/MenuWindowTest", cond: gone, frames: 600}
+  - expect_state:
+      "KScreenManager.Instance.screenStack": {save_as: stack_menu}
+  - shot: {name: menu, mask: [[210, 510, 270, 195]]}

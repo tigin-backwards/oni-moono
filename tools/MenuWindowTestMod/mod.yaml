@@ -1,0 +1,3 @@
+title: "Menu Window Test"
+description: "Moono test mod: opens a window of its own over the main menu, as mods' new-game windows do"
+staticID: MenuWindowTestMod
