@@ -1355,6 +1355,80 @@ c100, ms a frame of the main thread:
 out of line, a tenth of the bar. No loop over transforms is large enough for array order to
 matter; the biggest, TextMeshPro reading each text's `lossyScale`, is 0.03 ms.
 
+## Float remainder and conveyor steps (2026-12-03)
+
+Two costs the M2 profile showed on the main thread ([macos-metal.md](macos-metal.md) §27),
+made exact tweaks: `fast-anim-frames` and `fast-conveyor-steps`.
+
+### What they change
+
+- **`fast-anim-frames`.** `KAnim.Anim.GetFrameIdx` takes `elapsedSeconds %= totalTime` for a
+  looping animation. C#'s float `%` is a call to the C runtime's `fmodf` on x64 and arm64 (the
+  JIT's `CORINFO_HELP_FLTREM`, checked in the x64 disassembly), and a controller's elapsed time
+  is never wrapped. A transpiler makes that `%` a call to `FloatRemainder.Rem`: for
+  |y| ≤ |x| ≤ 2^28 |y| it takes q = trunc(|x|/|y|) from the double quotient (off by at most one,
+  upward), and |x| − q|y| in doubles, which is exact (both are multiples of |y|'s last bit, and
+  the difference is under |y|), plus |y| once when it came out negative. |x| < |y| returns x;
+  zero and NaN divisors, infinite and NaN x and larger quotients take `%`. The sign is x's.
+  `fast-anim-events`' mirror of `GetFrameIdx` uses it too.
+- **`fast-conveyor-steps`.** `SolidConduitFlow.RenderEveryTick` moves each traveling item with
+  `TransformExtensions.SetPosition`, which reads `Singleton<CellChangeMonitor>.Instance` twice,
+  under a lock each time. A transpiler reads it once at the start of the call and passes it to
+  a copy of `SetPosition`. Only `Game.OnPrefabInit` and `Game.OnDestroy` set it, on the main
+  thread, and nothing in the loop calls them. Another owner's patch of `SetPosition` or of the
+  getter makes the loop call the game's `SetPosition`.
+
+### Exactness
+
+| Check | Inputs | Mismatches |
+|---|---|---|
+| Exhaustive, x64 Linux (glibc `fmodf` through `%`) | all 2^32 x bit patterns against 50 y: animation lengths at 10–60 fps from 1/30 to 20 s, −220/30, 0.001, 0.1, 0.7, 123.456, the smallest subnormal and the largest float | 0 |
+| Random, x64 | 2 billion pairs: random bit patterns, close exponents, colony-like elapsed times (to 10^7 s) and quotients near 2^28 | 0 |
+| Near-integer quotients, x64 and M2 (Apple's libm) | 30 million: quotients within 2 ulps of an integer up to 2^29, every sign; the special values pairwise | 0 |
+| Random, M2 | 200 million pairs as above | 0 |
+| `ONI_TWEAK_VERIFY=1`, Linux, the late-game colony (cycle 17,077) | 28.3 million remainders and 3.1 million item moves in 3,900 frames, each compared with the game's | 0 |
+
+The unit tests (`FloatRemainderTests`) cover the same ground in about a second.
+
+### Measured
+
+A remainder on game-like inputs (elapsed times under 100, 10^5 and 10^7 s, lengths of 1–600
+frames at 30 fps; the game's `%` → `FloatRemainder.Rem`):
+
+| | elapsed < 100 s | < 10^5 s | < 10^7 s |
+|---|---|---|---|
+| Windows x64 (.NET 10.0.9, the C runtime's `fmodf`) | 9.1–9.8 → 2.1–2.4 ns | 9.8–10.3 → 1.8–2.8 ns | 9.8–10.3 → 1.8–2.4 ns |
+| M2 (.NET 10.0.13, Apple's libm) | 12.3 → 2.7 ns | 26.8 → 2.1 ns | 36.1 → 2.1 ns |
+
+The colony takes about 7,200 remainders a frame at 1024×768 (the verify counts), so the
+remainder saves about 0.06 ms a frame on Windows and 0.2 ms on the M2: under what one launch
+can resolve.
+
+Windows: the late-game colony (cycle 17,077), the frozen 764961 build, 1280×720 on monitor 2
+unfocused, High priority, `--game-tweak exact`, `--frame-stats`, speed 3; one `win-perf` launch
+per tweak, PerfProbe's `ab.txt` flipping the tweak's `Bypass` (the game's `%`, or the game's
+`SetPosition`) in 12 segments of 18 s after 30 s (ABBA order):
+
+| Tweak | Frame rate, game's → tweak's | Pair ratios' median | Main thread (frame stats) |
+|---|---|---|---|
+| `fast-anim-frames` | 78.64 → 78.18 fps | 0.998 | 12.67 → 12.74 ms (`late` 4.65 → 4.64) |
+| `fast-conveyor-steps` | 82.45 → 83.43 fps | 1.003 | 12.06 → 11.95 ms (`update` 5.70 → 5.62) |
+
+Segments ranged 70–89 fps within each launch, so both are within noise; the conveyor one points
+the expected way.
+
+M2 (`mac-runs.py perf`, 1920×1080 full screen, speed 3, frame stats, two launches with the
+tweaks bypassed and on through `ONI_TWEAK_BYPASS`): 54.00 → 54.02 fps, `update` 8.67 → 8.68 ms,
+`late` 7.21 → 7.19 ms. `fast-conveyor-steps` was off in that build (its mirror's fingerprints
+were added after), so only the remainder was compared. The profile's 0.46 ms for `fmodf` in
+`UpdateAnim` did not come back as a gain; the call count above puts the M2's saving near
+0.2 ms, still under the launch-to-launch spread.
+
+### Verdict
+
+Both are exact and cheap, and stay on by default; neither moves the frame rate measurably on
+Windows or the M2. They are not worth more measurement time.
+
 ## Next
 
 - The goal's done-criterion is met: the 761654 final comparison above shows the combined gain
