@@ -72,8 +72,8 @@ that folder and doesn't look for it in Steam's libraries:
   is. A Steam copy is a folder with `steam_appid.txt`, or with the game's `steam_api` plugin
   (`OxygenNotIncluded_Data/Plugins/x86_64/steam_api64.dll` on Windows,
   `libsteam_api.so` under `OxygenNotIncluded_Data/Plugins` on Linux).
-- **Steam** is started and waited for when it isn't running, as in a standalone start; a start
-  where it doesn't come up fails with the same message. Test and
+- **Steam** is started and waited for when it isn't running, as in a standalone start. When it
+  doesn't come up (or isn't installed), the game starts as it is, without `SteamAppId`. Test and
   tool runs don't start it: a stand-in `steam_api` (`--native-override steam_api=…`), a run home
   (`--run-home`), made-up Steam installs (`ONI_MOONO_STEAM_ROOTS`), a process of
   `scripts/contain.sh`, `--headless`, `--batchmode`, or a check or dump option.

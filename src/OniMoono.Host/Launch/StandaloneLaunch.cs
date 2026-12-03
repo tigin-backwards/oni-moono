@@ -121,7 +121,8 @@ namespace OniMoono.Host.Launch
         /// as a standalone start does, so a shortcut or script started from any folder isn't
         /// bounced to Steam by RestartAppIfNecessary; and Steam is started and waited for when it
         /// isn't running, unless `noSteamStart` gives a reason not to (a test run, a stand-in
-        /// steam_api). Any other copy (Epic's: EOS and no steam_api) starts as it is.
+        /// steam_api). When Steam doesn't come up, and for any other copy (Epic's: EOS and no
+        /// steam_api), the game starts as it is, without SteamAppId.
         public static Plan Direct(string gameDir, bool windows, string? noSteamStart, SteamLibrary library, SteamClient client, TimeSpan steamTimeout)
         {
             if (!IsSteamCopy(gameDir, windows))
@@ -131,8 +132,11 @@ namespace OniMoono.Host.Launch
             else
             {
                 var root = library.GameInstalls().FirstOrDefault(i => SameDir(i.Dir, gameDir))?.Root ?? library.Roots().FirstOrDefault();
+                // No Steam (none installed, or one that doesn't come up): the copy starts as it is,
+                // without SteamAppId, as every --game start did before it was set. A copy whose
+                // steam_api doesn't need Steam keeps working.
                 if (!client.EnsureRunning(root, steamTimeout))
-                    return new Plan(Mode.Failed, gameDir, [.. log, "launch: direct (--game): Steam isn't running"], StartText.Text(StartText.NoSteam));
+                    return new Plan(Mode.Direct, gameDir, [.. log, "launch: direct (--game): Steam isn't running; the game starts as it is, SteamAppId not set"]);
             }
             log.Add($"launch: direct (--game): SteamAppId={SteamLibrary.AppId} set (a Steam copy)");
             return new Plan(Mode.Direct, gameDir, log, SteamAppId: true);

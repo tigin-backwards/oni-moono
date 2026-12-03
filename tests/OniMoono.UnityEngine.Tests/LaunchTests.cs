@@ -181,13 +181,14 @@ namespace OniMoono.Tests
             Assert.Contains(log, l => l.Contains("Steam is up"));
             Assert.True(File.Exists(marker));
 
-            // Steam that never comes up: the start fails as a standalone one does.
+            // Steam that never comes up: the copy starts as it is, without the app id.
             File.Delete(Path.Combine(root, "registry.vdf"));
             env.Remove(SteamClient.StartVariable);
             plan = Direct(game, false, null, new List<string>());
-            Assert.Equal(StandaloneLaunch.Mode.Failed, plan.Mode);
+            Assert.Equal(StandaloneLaunch.Mode.Direct, plan.Mode);
             Assert.False(plan.SteamAppId);
-            Assert.Equal(StartText.Text(StartText.NoSteam), plan.Message);
+            Assert.Null(plan.Message);
+            Assert.Contains(plan.Log, l => l == "launch: direct (--game): Steam isn't running; the game starts as it is, SteamAppId not set");
         }
 
         [Fact]
