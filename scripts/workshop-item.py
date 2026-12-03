@@ -6,7 +6,7 @@
 
 DIR holds the release's assets as downloaded (and verified: .github/workflows/workshop.yml
 checks their attestations first): its Windows zip, Linux tarball and their SHA256SUMS manifests,
-and the macOS (osx-arm64) tarball when there is one (no release has it yet). --platforms lays out
+and the macOS (osx-arm64) tarball when there is one (releases before the Mac player have none). --platforms lays out
 only those (a test item: .github/workflows/macos-package.yml lays out the Mac player alone).
 Each archive is extracted with every file checked against its manifest, and laid out as a mod's
 one version:

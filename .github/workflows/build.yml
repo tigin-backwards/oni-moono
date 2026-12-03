@@ -1,6 +1,7 @@
 # Builds the release archives (scripts/release.sh), each with its SHA256SUMS manifest, on
-# GitHub-hosted runners, Linux on Ubuntu and Windows natively on Windows (with its MSVC-built
-# OniMoono.exe, vma.dll and shaderc_shared.dll), and runs the unit tests that need no game. The
+# GitHub-hosted runners, Linux on Ubuntu, Windows natively on Windows (with its MSVC-built
+# OniMoono.exe, vma.dll and shaderc_shared.dll) and, for a release, macOS (osx-arm64) on a Mac,
+# and runs the unit tests that need no game. The
 # game's assemblies come as reference assemblies from the private refs repository
 # (ci/game-refs.json, docs/RELEASES.md).
 # release.yml calls it to build a release.
@@ -145,6 +146,69 @@ jobs:
           path: |
             out/release/oni-moono-*-windows-x64.zip
             out/release/oni-moono-*-windows-x64.SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The macOS (osx-arm64) archive, built on a Mac as macos-package.yml builds it (its OniMoono is
+  # built with clang and signed ad-hoc by the linker). Release builds only: on master pushes,
+  # macos-package.yml builds the same archive and tests it.
+  macos:
+    name: macOS release
+    if: ${{ inputs.release_tag }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Exactly global.json's SDK, alone in a folder of its own (as above).
+      - id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: inputs.use_cache != false
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          use-cache: ${{ inputs.use_cache != false }}
+      # release.sh ends with scripts/check-macos-archive.py on the tar.gz.
+      - name: Build the macOS archive
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+          MOONO_RELEASE: ${{ inputs.release_tag }}
+          MOONO_PLATFORMS: macos
+          ContinuousIntegrationBuild: "true"
+        run: scripts/release.sh "$(scripts/release-version.sh)"
+      # Apple Silicon runs only signed arm64 code: codesign's own check of each Mach-O file.
+      - name: Signatures
+        run: |
+          cd out/release/macos/oni-moono/player
+          bad=0
+          while read -r f; do
+            head -c 4 "$f" | od -An -tx1 | grep -qE 'cf fa ed fe|ca fe ba be' || continue
+            codesign --verify --strict "$f" || { echo "::error::$f: signature does not verify"; bad=1; }
+          done < <(find . -type f)
+          codesign --verify --strict OniMoono.app || { echo "::error::OniMoono.app: the bundle's seal does not verify"; bad=1; }
+          exit "$bad"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: |
+            out/release/oni-moono-*-osx-arm64.tar.gz
+            out/release/oni-moono-*-osx-arm64.SHA256SUMS
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

@@ -43,7 +43,7 @@ namespace MoonoLoader
             (ErrorTitle, "COULDN'T INSTALL MOONO", "The dialog's title when the install failed (in capitals, as the game's dialog titles)"),
             (Damaged, "Moono's download is incomplete or damaged.", "The failed install's reason: files of the Workshop item are missing or don't match"),
             (DamagedHelp, "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again.", "What to do about it, under the reason"),
-            (NoPlayer, "This version of Moono has no files for your system.", "The failed install's reason: the Workshop item lacks this platform's (Windows or Linux) files"),
+            (NoPlayer, "This version of Moono has no files for your system.", "The failed install's reason: the Workshop item lacks this platform's (Windows, Linux, or macOS) files"),
             (Antivirus, "Your antivirus blocked or removed a Moono file by mistake.", "The failed install's reason: an antivirus wrongly quarantined one of its program files (a false positive)"),
             (Permission, "Moono can't write to its install folder.", "The failed install's reason: permission denied"),
             (PermissionHelp, "Check that you can write to {0}, then try again.", "What to do about it; {0}: the folder"),

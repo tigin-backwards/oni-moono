@@ -1,8 +1,8 @@
 # The macOS (osx-arm64) archive (docs/PLAN.md M11, docs/INSTALL-MODES.md "macOS"), on
 # macos-latest:
 # - package: scripts/release.sh's macOS archive and its SHA256SUMS manifest, every Mach-O file's
-#   signature shown, kept as the `release-macos` artifact. Not a release asset: release.yml
-#   publishes Windows and Linux only, and the Mac archive waits for that decision.
+#   signature shown, kept as the `release-macos` artifact. A release builds its own in build.yml's
+#   macOS job, the same way.
 # - gatekeeper: the archive with a browser download's quarantine, extracted and started every
 #   way scripts/macos-gatekeeper.sh tries; it records, it doesn't check (docs/research/
 #   macos-metal.md §6 has the findings).
@@ -235,7 +235,7 @@ jobs:
             --game "$game" --steam "$STEAM_DOUBLE" --out "$RUNNER_TEMP/bundle" --name launch-option
           python3 -I scripts/mac-bundle-check.py launch --player "$player/OniMoono.app/Contents/MacOS/OniMoono" \
             --game "$game" --steam "$STEAM_DOUBLE" --out "$RUNNER_TEMP/bundle" --name bundle-executable
-      # The Workshop item with the Mac player alone (no release has one yet).
+      # The Workshop item with the Mac player alone.
       - if: steps.key.outputs.have == 'true'
         name: Lay out a Workshop item from the archive
         run: |

@@ -1165,7 +1165,7 @@ msgctxt "STRINGS.MOONO.LOADER.DAMAGED_HELP"
 msgid "In the Steam Workshop, unsubscribe from Moono, restart the game, and subscribe again."
 msgstr ""
 
-#. The failed install's reason: the Workshop item lacks this platform's (Windows or Linux) files
+#. The failed install's reason: the Workshop item lacks this platform's (Windows, Linux, or macOS) files
 msgctxt "STRINGS.MOONO.LOADER.NO_PLAYER"
 msgid "This version of Moono has no files for your system."
 msgstr ""

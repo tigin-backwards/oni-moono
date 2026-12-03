@@ -2,7 +2,7 @@
 # (docs/INSTALL-MODES.md): the assets of a release (or, for a dry run, of a release.yml run's
 # build, whose draft was deleted: its archives are attested all the same), downloaded and
 # checked against their SLSA provenance (signed by attest.yml, built from master), laid out by
-# scripts/workshop-item.py (that release alone, for the current game, U60; U59 players install
+# scripts/workshop-item.py (osx-arm64 too when the release has a Mac archive) (that release alone, for the current game, U60; U59 players install
 # from a GitHub release) with the loader mod (src/MoonoLoader, built here from this run's commit
 # against U60's reference assemblies) and the releases' notes (release-notes.json, for the
 # main menu's "Updated" badge, from the releases list as published), and the item's SHA256SUMS
@@ -60,14 +60,16 @@ jobs:
             [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::a run is its number, not '$RUN'"; exit 1; }
             [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.head_branch) \(.conclusion)"')" = ".github/workflows/release.yml master success" ] \
               || { echo "::error::run $RUN is not a successful release.yml run on master"; exit 1; }
-            gh run download "$RUN" -n release-windows -n release-linux -D "$RUNNER_TEMP/run"
+            gh run download "$RUN" -p 'release-*' -D "$RUNNER_TEMP/run"
             find "$RUNNER_TEMP/run" -type f -name 'oni-moono-*' -exec mv -t "$dir" {} +
             source="run $RUN"
           else
             gh release download "$TAG" -D "$dir" -p 'oni-moono-*'
             source="$TAG"
           fi
-          [ "$(ls "$dir" | wc -l)" -eq 4 ] || { echo "::error::$source should have 4 oni-moono-* assets: $(ls "$dir")"; exit 1; }
+          # Windows and Linux, and macOS (osx-arm64) from the first release with a Mac archive.
+          n="$(ls "$dir" | wc -l)"
+          [ "$n" -eq 4 ] || [ "$n" -eq 6 ] || { echo "::error::$source should have 4 or 6 oni-moono-* assets: $(ls "$dir")"; exit 1; }
           for f in "$dir"/*; do
             gh attestation verify "$f" -R "$GH_REPO" --signer-workflow "$SIGNER" --source-ref refs/heads/master > /dev/null
             echo "$source: $(basename "$f") attested, built from master"
@@ -202,8 +204,10 @@ jobs:
           [ ! -e workshop-item/archived_versions ] || { echo "::error::the item has archived_versions"; exit 1; }
       - name: Verify single files, and refuse a changed one
         run: |
-          for f in workshop-item/OniMoono.exe workshop-item/mod_info.yaml workshop-item/moono.json \
-                   workshop-item/linux-x64/player/OniMoono.dll workshop-item/MoonoLoader.dll; do
+          files=(workshop-item/OniMoono.exe workshop-item/mod_info.yaml workshop-item/moono.json
+                 workshop-item/linux-x64/player/OniMoono.dll workshop-item/MoonoLoader.dll)
+          [ ! -d workshop-item/osx-arm64 ] || files+=(workshop-item/osx-arm64/player/OniMoono)
+          for f in "${files[@]}"; do
             gh attestation verify "$f" -R "$GH_REPO" --signer-workflow "$SIGNER" --source-ref "refs/heads/$GITHUB_REF_NAME" > /dev/null
             echo "$f attested"
           done

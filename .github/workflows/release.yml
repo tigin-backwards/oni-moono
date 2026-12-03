@@ -1,5 +1,5 @@
-# Makes a release's draft (docs/RELEASES.md): builds both archives and their SHA256SUMS
-# manifests on GitHub-hosted runners (build.yml, without caches), signs SLSA provenance for the
+# Makes a release's draft (docs/RELEASES.md): builds the Windows, Linux and macOS (osx-arm64)
+# archives and their SHA256SUMS manifests on GitHub-hosted runners (build.yml, without caches), signs SLSA provenance for the
 # archives, the manifests and every file in them in attest.yml, which is given only names and
 # digests, and creates a draft release with the archives and manifests, its notes starting with
 # where it was built and how to verify it. It never publishes: the notes are written in the
@@ -92,7 +92,7 @@ jobs:
           for f in dist/*; do
             [[ "$f" == dist/oni-moono-"${TAG#v}"-* ]] || { echo "::error::$f is not named by ${TAG#v}"; exit 1; }
           done
-          for plat in windows-x64 linux-x64; do
+          for plat in windows-x64 linux-x64 osx-arm64; do
             files=(dist/oni-moono-*-"$plat".zip dist/oni-moono-*-"$plat".tar.gz dist/oni-moono-*-"$plat".SHA256SUMS)
             [ "${#files[@]}" -eq 2 ] && [[ "${files[1]}" == *.SHA256SUMS ]] || { echo "::error::expected one $plat archive and manifest"; exit 1; }
             archive="${files[0]}"; manifest="${files[1]}"
@@ -112,7 +112,7 @@ jobs:
           { echo "checksums<<SUMS_END"; cat "$RUNNER_TEMP/SHA256SUMS"; echo "SUMS_END"; } >> "$GITHUB_OUTPUT"
           {
             echo "manifests<<SUMS_END"
-            for plat in windows-x64 linux-x64; do sed "s/^/$plat /" oni-moono-*-"$plat".SHA256SUMS; done
+            for plat in windows-x64 linux-x64 osx-arm64; do sed "s/^/$plat /" oni-moono-*-"$plat".SHA256SUMS; done
             echo "SUMS_END"
           } >> "$GITHUB_OUTPUT"
 
@@ -200,6 +200,7 @@ jobs:
           Install or update: download the archive for your system and extract it.
           - Windows: double-click \`oni-moono\\player\\OniMoono.exe\` to play, or run \`setup.cmd\` once to start Moono from Steam's Play button instead.
           - Linux: double-click \`oni-moono/oni-moono.desktop\` to play (your file manager may ask to allow launching it once), or run \`./setup.sh\` once to start Moono from Steam's Play button instead.
+          - macOS (Apple Silicon, macOS 15 or later): in Terminal, run \`bash setup.sh\` in the extracted \`oni-moono\` folder once to start Moono from Steam's Play button.
 
           If you already set it up, running the new setup is enough.
           EOF
@@ -239,8 +240,12 @@ jobs:
         run: |
           mkdir extracted
           python3 -I -m zipfile -e again/oni-moono-*-windows-x64.zip extracted
+          mkdir extracted-mac
+          tar -xzf again/oni-moono-*-osx-arm64.tar.gz -C extracted-mac
           for f in extracted/oni-moono/player/OniMoono.exe extracted/oni-moono/player/OniMoono.dll \
-                   extracted/oni-moono/setup.ps1 again/oni-moono-*-windows-x64.SHA256SUMS; do
+                   extracted/oni-moono/setup.ps1 again/oni-moono-*-windows-x64.SHA256SUMS \
+                   extracted-mac/oni-moono/player/OniMoono extracted-mac/oni-moono/player/OniMoono.app/Contents/MacOS/OniMoono \
+                   again/oni-moono-*-osx-arm64.SHA256SUMS; do
             gh attestation verify "$f" -R "$GH_REPO" --signer-workflow "$SIGNER" --source-digest "$GITHUB_SHA"
           done
           # A changed file has no attestation.

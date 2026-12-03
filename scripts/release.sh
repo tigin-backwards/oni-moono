@@ -9,8 +9,8 @@
 #                                     tag without its v, or HEAD's commit date)
 # MOONO_PLATFORMS="windows linux" (the default) picks the archives: GitHub Actions
 # (.github/workflows/build.yml, docs/RELEASES.md) builds each on its own runner, the Windows one
-# natively there; "macos" adds the osx-arm64 archive, built on a Mac by
-# .github/workflows/macos-package.yml and not yet published. MOONO_RELEASE=none builds a
+# natively there; "macos" adds the osx-arm64 archive, built on a Mac (build.yml's macOS job for
+# a release, .github/workflows/macos-package.yml on master pushes). MOONO_RELEASE=none builds a
 # development player (it checks for no updates).
 # MOONO_RELEASE is the tag the release will have: the player compares it with the releases on
 # GitHub for the main menu's update badge (src/OniMoono.Host/UpdateCheck.cs), so a release
@@ -110,7 +110,7 @@ fi
 # macOS on Apple Silicon (docs/INSTALL-MODES.md, macOS): OniMoono is our own executable (the
 # native crash records and the crash window, host_linux.c's macOS branches and crash_mac.c),
 # built with clang, ad-hoc signed by the linker; so the archive is built on a Mac
-# (.github/workflows/macos-package.yml), not yet a release asset. tar.gz written by Python: no AppleDouble ._ files or extended
+# (build.yml's macOS job, .github/workflows/macos-package.yml). tar.gz written by Python: no AppleDouble ._ files or extended
 # attributes (macOS's tar adds both), executable bits kept.
 if [[ " $platforms " == *" macos "* ]]; then
 build "$root/src/OniMoono.Host" osx-arm64
