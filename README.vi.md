@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fb58d9dd585e77812f35af9ef64fd8ba90df016c -->
+<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -24,7 +24,7 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
 ### Cài từ GitHub Releases (Cách B)
 
 1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` hoặc `oni-moono-…-osx-arm64.tar.gz` rồi giải nén ra đâu cũng được.
-   (Hoặc clone thẳng repo này về: script cài đặt sẽ tự build lại player, và tự cài .NET SDK cho user nếu máy chưa có.) Các bản release mới đang dành cho bản cập nhật U60; nếu bạn chơi bản U59 thì dùng bản [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
+   Hoặc clone repo này về rồi chạy `build.cmd` (Windows) hoặc `./build.sh` (Linux, macOS): script sẽ build player rồi chạy luôn phần cài đặt. Các bản release mới đang dành cho bản cập nhật U60; nếu bạn chơi bản U59 thì dùng bản [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Chạy script cài đặt nằm trong thư mục `oni-moono` vừa giải nén:
    - **Windows:** nhấp đúp `setup.cmd` (nó sẽ gọi `setup.ps1` và giữ cửa sổ mở để bạn xem kết quả)
    - **Linux:** chạy `./setup.sh`
@@ -55,7 +55,7 @@ Máy bạn cần có driver hỗ trợ Vulkan 1.3, hoặc OpenGL 4.5 để chạ
 
 ### Linux: cài thủ công cho Steam bản Flatpak hoặc Snap
 
-`setup.sh` vốn đã cài player vào bên trong sandbox của Steam bản Flatpak hoặc Snap. Chỉ cần làm theo các bước dưới đây nếu bạn không muốn chạy script bên ngoài sandbox. Phần dưới đây chỉ hướng dẫn cài bản dựng sẵn; nếu muốn tự build từ source, xem thêm trong các script `setup` hoặc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`setup.sh` vốn đã cài player vào bên trong sandbox của Steam bản Flatpak hoặc Snap. Chỉ cần làm theo các bước dưới đây nếu bạn không muốn chạy script bên ngoài sandbox. Phần dưới đây chỉ hướng dẫn cài bản dựng sẵn; nếu muốn tự build từ source, xem thêm trong các script `build` hoặc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>
 <summary>Xem các bước</summary>

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fb58d9dd585e77812f35af9ef64fd8ba90df016c -->
+<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -42,8 +42,8 @@ Moono заменяет движок, а не патчит игру, поэтом
    [страницы релизов](https://github.com/tigin-backwards/oni-moono/releases/latest):
    `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` или `oni-moono-…-osx-arm64.tar.gz`,
    и распакуйте куда угодно.
-   (Или клонируйте этот репозиторий; тогда установка сама соберет плеер и, если у вас нет .NET SDK,
-   установит его для вашего пользователя.) Релизы рассчитаны на текущее обновление игры, U60; для
+   Или клонируйте этот репозиторий и запустите `build.cmd` (Windows) или `./build.sh` (Linux, macOS):
+   он соберет плеер и затем запустит установку. Релизы рассчитаны на текущее обновление игры, U60; для
    U59 используйте [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Запустите скрипт установки в распакованной папке `oni-moono`:
    - Windows: дважды щелкните `setup.cmd` (он запускает `setup.ps1` и не закрывает окно)
@@ -88,7 +88,7 @@ Moono заменяет движок, а не патчит игру, поэтом
 
 `setup.sh` и так устанавливает плеер внутрь песочницы Steam из Flatpak или snap. Следуйте вместо
 этого шагам ниже, если не хотите запускать скрипт вне песочницы. Сборка плеера с нуля здесь не
-описана. Шаги сборки смотрите в скриптах установки или в [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+описана. Шаги сборки смотрите в скриптах сборки или в [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>
 <summary>Показать шаги</summary>

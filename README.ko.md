@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fb58d9dd585e77812f35af9ef64fd8ba90df016c -->
+<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -41,8 +41,8 @@ Steam에서 시작합니다.
    내려받으세요: `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` 또는
    `oni-moono-…-osx-arm64.tar.gz`. 압축은 아무
    곳에나 풀면 됩니다.
-   (또는 이 저장소를 클론하세요. 그러면 설치 과정에서 플레이어를 직접 빌드하고, .NET SDK가 없으면
-   사용자 계정에 설치합니다.) 릴리스는 게임의 현재 업데이트인 U60용입니다. U59에서는
+   또는 이 저장소를 클론하고 `build.cmd`(Windows)나 `./build.sh`(Linux, macOS)를 실행하세요.
+   플레이어를 빌드한 뒤 설치 스크립트를 실행합니다. 릴리스는 게임의 현재 업데이트인 U60용입니다. U59에서는
    [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)을 쓰세요.
 2. 압축을 푼 `oni-moono` 폴더에서 설치 스크립트를 실행하세요:
    - Windows: `setup.cmd`를 더블 클릭(`setup.ps1`을 실행하고 창을 열어 둡니다)
@@ -86,7 +86,7 @@ Vulkan 1.3 그래픽 드라이버가 필요하며, 대체 수단으로 OpenGL 4.
 
 `setup.sh`는 Flatpak이나 snap으로 설치한 Steam이라도 플레이어를 샌드박스 안에 설치합니다.
 샌드박스 밖에서 스크립트를 실행하고 싶지 않다면 대신 아래 단계를 따르세요. 플레이어를 처음부터
-빌드하는 방법은 다루지 않습니다. 빌드 단계는 설치 스크립트나
+빌드하는 방법은 다루지 않습니다. 빌드 단계는 빌드 스크립트나
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)를 참고하세요.
 
 <details>

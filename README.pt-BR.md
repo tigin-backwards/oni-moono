@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fb58d9dd585e77812f35af9ef64fd8ba90df016c -->
+<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -42,8 +42,8 @@ clique em Jogar. A partir daí, o Moono se atualiza junto com o item da Oficina.
    [página de versões](https://github.com/tigin-backwards/oni-moono/releases/latest):
    `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` ou `oni-moono-…-osx-arm64.tar.gz`,
    e extraia onde quiser.
-   (Ou clone este repositório; a instalação então compila o player sozinha, instalando o .NET SDK
-   para o seu usuário se você não o tiver.) As versões são para a atualização atual do jogo, U60;
+   Ou clone este repositório e rode `build.cmd` (Windows) ou `./build.sh` (Linux, macOS), que
+   compila o player e depois roda a instalação. As versões são para a atualização atual do jogo, U60;
    para a U59, use a [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Rode o script de instalação na pasta `oni-moono` extraída:
    - Windows: clique duas vezes em `setup.cmd` (ele roda o `setup.ps1` e mantém a janela aberta)
@@ -88,7 +88,7 @@ a sua conta normal do Steam, DLCs, saves, configurações e mods.
 
 O `setup.sh` já instala o player dentro da sandbox do Steam em Flatpak ou snap. Siga estes passos
 em vez disso se preferir não rodar um script fora da sandbox. Eles não cobrem a compilação do player
-do zero. Para os passos de compilação, veja os scripts de instalação ou o
+do zero. Para os passos de compilação, veja os scripts de compilação ou o
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>

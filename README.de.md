@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fb58d9dd585e77812f35af9ef64fd8ba90df016c -->
+<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -42,8 +42,8 @@ aktualisiert sich Moono mit dem Workshop-Objekt selbst.
    [Release-Seite](https://github.com/tigin-backwards/oni-moono/releases/latest) herunter:
    `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` oder `oni-moono-…-osx-arm64.tar.gz`,
    und entpacke es an einen beliebigen Ort.
-   (Oder klone dieses Repository; das Setup baut den Player dann selbst und installiert dafür das .NET SDK
-   für deinen Benutzer, falls du es nicht hast.) Die Releases sind für das aktuelle Update des Spiels, U60; für
+   Oder klone dieses Repository und führe `build.cmd` (Windows) oder `./build.sh` (Linux, macOS) aus;
+   das baut den Player und startet dann das Setup. Die Releases sind für das aktuelle Update des Spiels, U60; für
    U59 nimm [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Führe das Setup-Skript im entpackten Ordner `oni-moono` aus:
    - Windows: Doppelklick auf `setup.cmd` (es führt `setup.ps1` aus und lässt das Fenster offen)
@@ -88,7 +88,7 @@ Einstellungen und Mods.
 
 `setup.sh` installiert den Player bereits in der Sandbox von Steam als Flatpak oder Snap. Folge
 stattdessen diesen Schritten, wenn du lieber kein Skript außerhalb der Sandbox ausführen möchtest. Den
-Player selbst zu bauen, wird hier nicht behandelt. Die Build-Schritte findest du in den Setup-Skripten
+Player selbst zu bauen, wird hier nicht behandelt. Die Build-Schritte findest du in den Build-Skripten
 oder in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>

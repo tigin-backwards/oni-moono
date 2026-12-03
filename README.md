@@ -40,9 +40,9 @@ updates itself with the Workshop item.
    [releases page](https://github.com/tigin-backwards/oni-moono/releases/latest):
    `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz`, or
    `oni-moono-…-osx-arm64.tar.gz`, and extract it anywhere.
-   (Or clone this repository; the setup then builds the player itself, installing the .NET SDK
-   for your user if you don't have it.) Releases are for the game's current update, U60; for
-   U59, use [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
+   Or clone this repository and run `build.cmd` (Windows) or `./build.sh` (Linux, macOS),
+   which builds the player and then runs the setup. Releases are for the game's current update,
+   U60; for U59, use [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Run the setup script in the extracted `oni-moono` folder:
    - Windows: double-click `setup.cmd` (it runs `setup.ps1` and keeps the window open)
    - Linux: `./setup.sh`
@@ -86,7 +86,7 @@ settings and mods.
 
 `setup.sh` already installs the player inside a Flatpak or snap Steam's sandbox. Follow these
 steps instead if you'd rather not run a script outside the sandbox. They don't cover building the
-player from scratch. For the build steps, see the setup scripts or
+player from scratch. For the build steps, see the build scripts or
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>
