@@ -236,7 +236,7 @@ archives: release.yml builds it on a macos-latest runner (build.yml's macOS job)
 checks it as the others. `.github/workflows/macos-package.yml` builds and tests the same archive on
 each master push. Played through Steam on a real Mac (an M2, macOS 27): Play with the launch
 option, Steam's overlay, Steam Cloud, Game Mode and the crash window with its dump all work
-([research/macos-metal.md](research/macos-metal.md) §19.11), and ours ran a late 200-Duplicant
+([research/macos-metal.md](research/macos-metal.md) §19.11), and ours ran a late-game
 colony at 57.5 fps where Klei's Mac player ran it at 9.3 (§19.6, §19.10).
 
 **The archive**, `oni-moono-<version>-osx-arm64.tar.gz` with its `…-osx-arm64.SHA256SUMS`

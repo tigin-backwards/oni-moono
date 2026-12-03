@@ -2786,7 +2786,7 @@ Mac, as expected: it lowers background work, of which there is little here.
 
 The first numbers (§19.6, `2026-12-02/perf`) came before the Metal pass merge (§20.1), the
 display check, the input-method and modifier-key changes and the render-path caching. The same
-`perf` on master e4af855b1, ours only, a late 200-Duplicant colony at 1920x1080 full screen,
+`perf` on master e4af855b1, ours only, the late-game colony (cycle 17,077, 22 Duplicants) at 1920x1080 full screen,
 speed 3, 9 windows of 600 frames kept (`2026-12-03k/perf`):
 
 | Ours | fps | p50 ms | p99 ms | 1% low fps | load s | start-up s (second launch, 3) |
