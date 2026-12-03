@@ -3829,6 +3829,103 @@ above, and the note's caret after its value is set and a selection set through
 AXSelectedTextRange (read back as AXSelectedText). Its first run on a runner (macOS 26,
 2026-12-03) passed the 22 checks the rented Mac did.
 
+## 27. arm64 CPU profile and a one-hour soak (2026-12-03)
+
+**Question.** At 1080p the main thread, not the GPU, limits ours on the Mac (§20). What on that
+thread, and on the workers, costs relatively more on arm64 and macOS than on x64? And does a
+long session on the real GPU stay healthy?
+
+**Method.** Ours at master 13ba594d6, built on the rented M2 (macOS 27) into a private folder;
+the late colony of §19.10 (cycle 17,077, 22 live Duplicants), 1920x1080 full screen, speed 3,
+default tweaks. One `soak.py --frame-stats` launch of 4 minutes with `DOTNET_PerfMapEnabled=1`;
+a minute into play, `xctrace record --template 'Time Profiler' --attach PID --time-limit 60s`;
+the trace's `time-profile` table exported with `xctrace export --xpath` and summed per thread
+(self time by leaf, inclusive time by function, leaf binary), JIT frames named from the run's
+`perf-PID.map` (a one-off parser, kept with the results). 54.6 fps during the trace (frames
+3,311 to 6,590 in 60 s), so 3,276 frames; ms a frame below are sampled CPU over that. Evidence:
+`out/real-mac-results/2026-12-03n/profile/` (`run/tp.json`, `run/frame-stats.txt`,
+`scripts/`). The x64 reference is the U57 inventory (docs/research/frame-inventory-2026-11.md:
+the same colony, Linux perf, every tweak); Windows has no function-level profile, so the
+comparison is of runtime-level costs, whose size does not depend on the tweaks.
+
+**The frame.** Main thread busy 17.94 ms of an 18.3 ms frame (98%), frame stats' split 18.11 ms:
+update 8.28, late 7.23, render 1.87, post-late 0.58; the Metal thread busy 2.34 ms, the GPU 7.9
+ms, drawable waits 0.04 ms. The process used 2.26 cores. By player-loop entry the main thread
+looks like the x64 inventory's: `Game.Update` 6.0 ms (33%), `Game.LateUpdate` 3.6 (20%; brains
+2.7), `Global.LateUpdate` 2.1 (11.5%; `KBatchedAnimController.UpdateAnim` 1.7), rendering 1.8
+(10%), canvas 1.0. Of the main thread's samples, 15.0 ms a frame are JIT code; the rest are
+native leaves, and that is where arm64 and macOS differ.
+
+**Main-thread costs that are larger on arm64/macOS** (self time, ms a frame):
+
+| Cost | arm64, M2 | x64 (inventory) | Why | Fix idea |
+|---|---|---|---|---|
+| `Stopwatch.GetTimestamp` (`clock_gettime_nsec_np` → `mach_absolute_time`) | **1.07** (6.0%) | not in the perf runs | 0.96 of it is `BehaviourManager.PhaseList.Run`'s per-script timing, which only `--frame-stats` turns on; each read is a libSystem call, `mach_absolute_time` itself 0.77 | none for players. For measurements: frame stats inflate the Mac's main thread by about 1.1 ms (§19.10's untimed perf run: 57.5 fps, 17.4 ms; this run 54.6 fps); time every Nth frame per script, or read `mach_absolute_time` directly (saves the 0.31 ms conversion) |
+| `fmodf` (libsystem_m) | **0.54** (3.0%) | inside "native 0.60" with memcpy, free, SimDLL and FMOD | the game's `elapsedSeconds %= totalTime` for looping animations (`KAnim.Anim.GetFrameIdx`, inlined in `UpdateAnim`, 0.46) and `FastAnimEvents.Update` (0.07). `elapsedTime` is never wrapped, so the operands' exponents are far apart, which makes a bitwise `fmodf` slow (likely why it shows here) | an exact managed float remainder in the tweaks (the remainder is exact by definition: a quotient from double division, fixed up once, with `%` kept for large gaps, zero, infinities and NaN); about 0.4 ms. Needs bit-exact proof against `fmodf` and a Windows timing to show it is not also a Windows cost |
+| write barrier (`JIT_CopiedWriteBarriers`) | **0.41** | 0.12 | the same out-of-line barrier costs about three times x64's (likely its ordered store and the card checks on arm64; not traced further); callers spread across the state machines, canvas and animation code | none cheap (a runtime fork could try a cheaper barrier variant) |
+| jump stubs | **0.26** | none listed | a direct `bl` reaches ±128 MB on arm64 (x64's rel32: ±2 GB), so calls into code farther away (Harmony's patched methods, the stubs' heaps) go through a stub | none cheap: keeping JIT code and its callees within range is the runtime's (`CodeHeapReserveForJumpStubs`) |
+| method-call thunks, virtual stub dispatch | 0.21, 0.21 | –, 0.07 | precode and VSD stubs; VSD is three times x64's | none |
+| `Monitor` fast path (+ `_tlv_get_addr`) | **0.24** + 0.03 | 0.07 | 0.17 of it from `Singleton<T>.Instance`, which takes a lock on every read, called per conveyor item in `SolidConduitFlow.RenderEveryTick`; on macOS the owner's thread comes from a `__thread` read, a call into dyld | a transpiler that reads the singleton once per call of `RenderEveryTick` (main thread only, so exact): about 0.2 ms |
+| `RuntimeHelpers.GetHashCode` (`ObjectNative::TryGetHashCode`) | 0.24 | not itemized | `UnityEngine.Object.GetHashCode` → `object.GetHashCode` from the `KAnimBatch.SetDirty` set (0.10), behavior lists and `FastSmiLookups` | not arm64-specific as far as can be told; none |
+
+Together these native leaves are about 3.2 ms a frame (18%) on arm64, 2.1 ms without the frame
+stats' timing, against about 1.4 ms (6%) of CoreCLR and native leaves on x64. No ObjC bridging
+on the main thread (`objc_msgSend` 0.001 ms), P/Invoke small (`libSystem.Native` 0.05, SimDLL
+0.06), GC on the main thread 0.06 (`InlinedMemmoveGCRefsHelper`), JIT waits 0.15.
+
+**Off the main thread** (CPU ms a frame):
+
+| Thread | arm64, M2 | x64 (inventory) | Notes |
+|---|---|---|---|
+| Path probe | 3.86 | 4.8 | `PathProber.Run` 1.16, `ProbeRepair.Flood` 1.11 |
+| KFastWorker ×7 | 8.90 | 14.3 (×15, 1.57 of it spinning) | fetch scan 4.7 (`GatherReachablePickups` 2.59, `GatherPickupablesWhichCanBePickedUp` 1.74), transfer arms 0.8, amounts 0.45, conduits 0.34; no spinning in the samples (`__psynch_cvwait` 0.18) |
+| SimDLL (2 threads) | 2.71 | 3.5 | Klei's arm64 build; `_platform_memmove` 0.26 |
+| Metal | 2.35 | (GL thread 9.0) | managed 0.99 (`Bind` 0.26, `DrawNow` 0.26), AGX encoding 0.66, kernel 0.20, IOGPU 0.10 |
+| FMOD (2 threads) | 1.68 | 2.8 | |
+| Draw recording ×2 | 1.34 | 2.2 (×3) | |
+| .NET thread pool | 1.12 | 0.9 | |
+| dispatch threads in `mach_msg2_trap` (×4) | 1.00 | none | Metal's and AppKit's work queues, completion handlers; macOS-only, off the frame's path |
+| Server GC | 0.22 | 0.3 | one gen0 collection in the 4 minutes, 110 ms |
+| JIT | 0.19 | 0.3 | |
+
+Nothing off the main thread is relatively worse on arm64; the workers are not the limit.
+
+**Verdict.** No change landed. The two arm64/macOS costs worth a game-side tweak are the
+looping animations' `fmodf` (about 3% of the frame) and the locked `Singleton<T>.Instance` in
+conveyor rendering (about 1%); neither is a one-line exact fix (the first needs a proven-exact
+remainder, the second a transpiler), so they are noted here rather than done during the lease.
+The runtime-level costs (write barriers, jump stubs, stubs) would need a runtime fork. The frame
+stats' own timing costs the Mac about 1.1 ms a frame, so Mac frame stats read about 6% high on
+the main thread.
+
+### 27.1 One hour on the real GPU
+
+**Method.** Right after the profile, the same build, colony and settings for 60 minutes:
+`soak.py --frame-stats --every 60 --stall-ms 100`, which now also samples the Metal device's
+late drawables and its longest drawable wait (`MetalOcclusion`, added to soak.py for this run); the game's RSS
+(`ps`) and phys_footprint (`footprint PID`, which prints whole GB) every minute from the
+driver, since soak.py's own memory reading names the watcher process. Evidence:
+`out/real-mac-results/2026-12-03n/soak/run/` (`soak.csv`, `footprint.csv`, `soak.json`,
+`frame-stats.txt`, `soak.log`).
+
+| | Result |
+|---|---|
+| Played | 3,600 s, 203,685 frames, 17.6 cycles; passed, no crash, no new log signature |
+| Frame rate per minute | 52.3 to 58.9 fps; 55.3 in minutes 1–10, 55.4 in minutes 50–60: no drift |
+| phys_footprint | 11 GB for the first 3 minutes, 13 GB at minute 4, 14 GB from minute 8, then 14–15 GB to the end: no growth after the first 10 minutes at the tool's 1 GB resolution |
+| RSS | 5.7–8.3 GB, a sawtooth with the managed heap (macOS compresses the rest); mean 7.5 GB in the first 10 minutes, 7.3 GB in the last 10 |
+| Managed heap | committed 6.6 GB at the start, 8.4 GB by minute 10, then 8.3–9.5 GB, 8.8 GB at the end; the heap's low points 9.0 GB in the first half, 9.4 GB in the second |
+| GC | 36 gen0, 17 gen1, 16 gen2 collections; 5.25 s paused in the hour; at most 490 ms in one frame |
+| Frames over 100 ms | 81 in 45 groups. 17 groups (1.8–2.6 s each, the longest frame 1.1–1.5 s) are the autosave at each new cycle (17 saves, 18.5 s in all); the other 28 are single frames of 108–516 ms, the GC's gen1 and gen2 pauses |
+| Drawables | 0 late; the longest wait for one 13.7 ms in the hour (6.1 ms after the first minute, 10.1 by minute 5, 12.1 by minute 30): none over 100 ms |
+| Metal | no device, validation or command buffer errors in the log; only the start-up's known render-target notes |
+| Machine | lowest available memory 3.8 GB of 16 GB |
+
+Nothing grows over the hour once the colony has settled (the first 10 minutes take the
+footprint from 11 to 14 GB and the committed heap from 6.6 to 8.4 GB, as the heap reaches its
+working size), and the frame rate holds. The hitches are the game's autosave and the GC's
+older-generation collections, as on other platforms.
+
 ## Appendix: commands
 
 ```
