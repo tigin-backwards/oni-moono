@@ -2825,6 +2825,12 @@ screen button through Accessibility. Evidence is in `out/real-mac-results/2026-1
 | Game Mode | Ours started from Play and switched to full screen: `gamepolicyd` logged "Game mode enabled" and "Game mode status is now on", and the power log "Sent game mode notification to submodules: 1". |
 | Crash report with its dump | `--test-native-crash main` from the Steam install: the crash window showed "SIGSEGV (invalid memory access) in libsystem_platform.dylib" with the dump offered (7.0 MB), and `crash-20261203-032355.dmp` (7,200 KB) was written beside Player.log. "Send without a GitHub account" is not shown for a build from source (`cu_target_for`: not a release); the upload with a Mach-O dump was not tried here (onimaxxing accepts it since 3079e1a1fb, §14.3). |
 
+**Sign-out.** Steam's Account → Sign Out… was opened through Accessibility (its menu bar is
+native AppKit), but its confirmation is in Steam's Chromium window, which took neither the
+synthetic keys nor Accessibility. The account's device page lists the Mac under the signed-out
+devices; Steam was then quit and its saved login (`config/loginusers.vdf`, `config/config.vdf`,
+`local.vdf`) deleted. The full wipe was dropped by the user (nothing private on the Mac).
+
 Two things learned on the way:
 - Restarting Steam after a TERM signed it out; the second sign-in, with "Remember me", kept the
   session. Edit `localconfig.vdf` only with Steam closed, or Steam writes its copy back.

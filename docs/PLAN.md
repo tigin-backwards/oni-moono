@@ -430,6 +430,9 @@ cannot answer:
    its quarantine, Game Mode, a crash report with its dump.
 
 The Mac is wiped before it is deleted: no game files, Steam data or credentials left on it.
+(2026-12-03: the user dropped the wipe, since nothing private went on the Mac. Steam was signed
+out instead: its sign-out was opened from Steam's menu through Accessibility, the device shows
+under the account's signed-out devices, and Steam's saved login files were deleted on the Mac.)
 
 **Status (2026-12-03)** (research note §19 and the sections it points to; M2, macOS 27.2.1, a
 1920x1080 120 Hz display):
