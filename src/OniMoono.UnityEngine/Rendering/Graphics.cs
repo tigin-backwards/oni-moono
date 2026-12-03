@@ -55,39 +55,23 @@ namespace UnityEngine
 
         // ----- DrawMesh (drawn by this frame's cameras) -----
 
-        /// Matrix4x4.TRS(position, rotation, Vector3.one), bit for bit. The identity rotation
-        /// (its bits exactly (0, 0, 0, 1)) gives TRS's arithmetic exact zeros and ones, so its
-        /// matrix is the identity with the position as its last column; any other rotation,
-        /// negative zeros included, takes TRS.
-        internal static Matrix4x4 Place(Vector3 position, Quaternion rotation)
-        {
-            if ((BitConverter.SingleToInt32Bits(rotation.x) | BitConverter.SingleToInt32Bits(rotation.y) | BitConverter.SingleToInt32Bits(rotation.z)) != 0
-                || BitConverter.SingleToInt32Bits(rotation.w) != 0x3F800000)
-                return Matrix4x4.TRS(position, rotation, Vector3.one);
-            var m = Matrix4x4.identity;
-            m.m03 = position.x;
-            m.m13 = position.y;
-            m.m23 = position.z;
-            return m;
-        }
-
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, null, 0, null);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, null, 0, null);
 
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, camera, 0, null);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, 0, null);
 
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera, int submeshIndex)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, camera, submeshIndex, null);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, submeshIndex, null);
 
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, camera, submeshIndex, properties);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, submeshIndex, properties);
 
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, bool castShadows, bool receiveShadows)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, camera, submeshIndex, properties);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, submeshIndex, properties);
 
         public static void DrawMesh(Mesh mesh, Vector3 position, Quaternion rotation, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, ShadowCastingMode castShadows, bool receiveShadows, Transform probeAnchor, bool useLightProbes)
-            => DrawMesh(mesh, Place(position, rotation), material, layer, camera, submeshIndex, properties);
+            => DrawMesh(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), material, layer, camera, submeshIndex, properties);
 
         public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer)
             => DrawMesh(mesh, matrix, material, layer, null, 0, null);
@@ -127,10 +111,10 @@ namespace UnityEngine
         // ----- DrawMeshNow (immediate, with the pass set by Material.SetPass) -----
 
         public static void DrawMeshNow(Mesh mesh, Vector3 position, Quaternion rotation)
-            => DrawMeshNow(mesh, Place(position, rotation), -1);
+            => DrawMeshNow(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), -1);
 
         public static void DrawMeshNow(Mesh mesh, Vector3 position, Quaternion rotation, int materialIndex)
-            => DrawMeshNow(mesh, Place(position, rotation), materialIndex);
+            => DrawMeshNow(mesh, Matrix4x4.TRS(position, rotation, Vector3.one), materialIndex);
 
         public static void DrawMeshNow(Mesh mesh, Matrix4x4 matrix) => DrawMeshNow(mesh, matrix, -1);
 

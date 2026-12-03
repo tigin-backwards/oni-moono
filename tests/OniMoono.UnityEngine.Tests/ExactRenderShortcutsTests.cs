@@ -119,25 +119,6 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void PlacedMeshMatrixIsTrsToTheBit()
-        {
-            var random = new Random(9);
-            var rotations = new[]
-            {
-                Quaternion.identity, new Quaternion(-0f, 0f, 0f, 1f), new Quaternion(0f, -0f, 0f, 1f), new Quaternion(0f, 0f, -0f, 1f),
-                new Quaternion(0f, 0f, 0f, -1f), new Quaternion(0f, 0f, 0f, float.NaN), new Quaternion(1e-30f, 0f, 0f, 1f),
-                Quaternion.Euler(0f, 0f, 90f), new Quaternion(-0f, -0f, -0f, 1f),
-            };
-            for (int i = 0; i < 5000; i++)
-            {
-                var position = new Vector3(Value(random), Value(random), Value(random));
-                var rotation = i < rotations.Length * 100 ? rotations[i % rotations.Length] : new Quaternion(Value(random), Value(random), Value(random), Value(random));
-                var expected = Matrix4x4.TRS(position, rotation, Vector3.one);
-                Assert.True(CameraNative.SameBits(expected, Graphics.Place(position, rotation)), $"{position} {rotation}");
-            }
-        }
-
-        [Fact]
         public void KeptViewProjectionIsTheProductToTheBit()
         {
             var random = new Random(5);
