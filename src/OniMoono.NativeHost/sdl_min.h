@@ -133,6 +133,7 @@ typedef union
 #define MS_SDL_HINT_IME_IMPLEMENTED_UI "SDL_IME_IMPLEMENTED_UI"
 #define MS_SDL_PROP_WINDOW_X11_WINDOW_NUMBER "SDL.window.x11.window"
 #define MS_SDL_PROP_WINDOW_X11_DISPLAY_POINTER "SDL.window.x11.display"
+#define MS_SDL_PROP_WINDOW_COCOA_WINDOW_POINTER "SDL.window.cocoa.window"
 
 /* The functions, as pointers loaded with dlsym (each its SDL name). */
 #define MS_SDL_FUNCTIONS(X) \

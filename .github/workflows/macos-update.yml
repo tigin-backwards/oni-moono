@@ -12,7 +12,8 @@
 #   without a GitHub account" and "Report on GitHub" pressed with real key presses (tools/MacInput),
 #   the upload and the anonymous report sent to onimaxxing's staging deployment
 #   (ONI_MOONO_CRASH_UPLOAD_URL), which files into the staging crash repository, never production
-#   (scripts/mac-crash-report.py).
+#   (scripts/mac-crash-report.py). Before that, the window's elements as VoiceOver gets them,
+#   checked and driven through Accessibility (scripts/mac-crash-a11y.py).
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded;
 # a run without the app's key (a fork's) skips the jobs.
 name: macOS update and crash report
@@ -257,6 +258,15 @@ jobs:
           # The app bundle it hands over to (Game Mode): the crash watcher and window run from it.
           rm -rf out/bin/OniMoono.Host/debug/OniMoono.app && cp -R out/native/mac/OniMoono.app out/bin/OniMoono.Host/debug/
           swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+      # The window as VoiceOver gets it: its elements through Accessibility (AXUIElement), Show
+      # details, the check box, the note and Close driven with no key or click; nothing is sent.
+      - if: steps.key.outputs.have == 'true'
+        name: The crash window through Accessibility
+        env:
+          DOTNET_ROOT: ${{ runner.temp }}/dotnet
+        run: |
+          python3 -I -u scripts/mac-crash-a11y.py --helper "$RUNNER_TEMP/macinput" --player out/bin/OniMoono.Host/debug/OniMoono \
+            --game "$RUNNER_TEMP/oni-mac" --out "$RUNNER_TEMP/crash-a11y"
       # The zip with the log alone (the dump's box cleared): what the endpoints take today.
       - if: steps.key.outputs.have == 'true'
         name: The crash, Send and Report pressed, to staging, without the dump
@@ -283,5 +293,7 @@ jobs:
           path: |
             ${{ runner.temp }}/crash/window-*.png
             ${{ runner.temp }}/crash-dump/window-*.png
+            ${{ runner.temp }}/crash-a11y/window-*.png
+            ${{ runner.temp }}/crash-a11y/ax-*.json
           if-no-files-found: ignore
           retention-days: 14

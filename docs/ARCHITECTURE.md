@@ -5413,7 +5413,11 @@ Gabarito lacks come from the system's files (Hiragino Sans GB, Apple SD Gothic N
 Arial, Apple Symbols), each taken only when it has the language's glyphs. The issue and Show in
 folder go through `open` (`open -R`: the zip selected in Finder); the copy for the browser goes
 to `~/Downloads`; Command works as Control does on Linux (A, C, X, V); high contrast is
-Accessibility's Increase contrast. Not yet: VoiceOver, and the game's monitor.
+Accessibility's Increase contrast. VoiceOver and other Accessibility clients get the parts as
+AppKit accessibility elements (`crash_a11y_mac.c`): static texts, buttons, the check box and the
+note's text area, with their frames, values, enabled state and focus, and AXPress, AXFocused and
+the note's value going to the window's own handling (research/macos-metal.md §26). Not yet: the
+game's monitor.
 
 `scripts/check-native-crash.sh` (in `check.sh`) runs every case above on Windows, as Steam
 starts the player and with standard error redirected, and every Linux case headless in its own

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds OniMoono, the macOS player's executable (host_linux.c, sched_mac.c, crash_mac.c, crash_core_mac.c, crash_common.c,
-# crash_report.c, crash_window.c, crash_upload.c, crash_window_linux.c, fonts_mac.c; Info-mac.plist
+# crash_report.c, crash_window.c, crash_upload.c, crash_window_linux.c, crash_a11y_mac.c, fonts_mac.c; Info-mac.plist
 # linked in), with clang, in the current folder, which holds the sources, the crash window's fonts
 # (fonts/*.ttf, copied flat), its picture (crash-moo.png) and Moo.ico
 # (scripts/build-native-host-mac.sh stages them).
@@ -24,8 +24,8 @@ arch="${ARCH:-arm64}"
 min="15.0"
 flags="-std=gnu11 -O2 -g0 -arch $arch -mmacosx-version-min=11.0 -DMOONO_MACOS_MIN=$min -Werror=unguarded-availability-new -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fvisibility=hidden -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-format-truncation -Wno-deprecated-declarations"
 if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -I"${SDL_INCLUDE:?}" -fsyntax-only sdl_min_check.c; fi
-$cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_core_mac.c crash_window.c crash_upload.c crash_window_linux.c fonts_mac.c sched_mac.c \
-    -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -framework Security -lm
+$cc $flags -o OniMoono host_linux.c crash_mac.c crash_common.c crash_report.c crash_core_mac.c crash_window.c crash_upload.c crash_window_linux.c crash_a11y_mac.c fonts_mac.c sched_mac.c \
+    -Wl,-exported_symbols_list,exports_mac.list -Wl,-sectcreate,__TEXT,__info_plist,Info-mac.plist -framework CoreFoundation -framework Security -lobjc -lm
 # The SDK version recorded in the executable is Klei's player's (UnityPlayer.dylib: 13.1), not
 # the one it was built with: AppKit gives a program linked against an older SDK the window style
 # from before macOS 26, as it gives the original (a 28-point title bar, not 32; macos-metal.md

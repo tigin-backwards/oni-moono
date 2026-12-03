@@ -3725,6 +3725,79 @@ notification banners cover the screen's top right, so the rented Mac runs it wit
 - A Retina display: the runner has no HiDPI mode (§13), so whether either player scales scroll
   deltas by the backing scale is unmeasured.
 
+## 26. The crash window through Accessibility (2026-12-03)
+
+The crash window on macOS (§14, ARCHITECTURE §7) draws every part itself into an SDL window, so
+VoiceOver and other Accessibility clients found a window with a title and nothing in it.
+Windows' crash dialog uses real Win32 controls and needs nothing.
+
+**What it has now.** `crash_a11y_mac.c` gives the window AppKit `NSAccessibilityElement`s,
+through the Objective-C runtime from C (no AppKit linked; SDL loads it):
+
+| Part | Role | Title or description | Value | AXPress |
+|---|---|---|---|---|
+| Headline, error line, details (when open), the upload's line, a blocked file's line | AXStaticText | | the text | |
+| Show details | AXButton | "Show details", "Hide details" when open | | opens or closes |
+| The note | AXTextArea | its placeholder as AXDescription and AXPlaceholderValue | the note (settable) | |
+| Include the crash dump (N MB) | AXCheckBox | the label | 0 or 1 | toggles |
+| Close, Report on GitHub, Send without a GitHub account, the zip, Show in folder, Copy path | AXButton | the label | | as a click |
+
+- Each getter asks the window at each call, so the frames follow the layout and the window's
+  place on the screen, and enabled mirrors the window's own `focusable()` (`cw_send_live()`,
+  `cw_report_live()`, the dump's box).
+- AXPress, AXFocused and the note's AXValue go to the window's own paths (`activate`,
+  `set_focus`, the note's text) on the main thread, inside SDL's event pump, where AppKit
+  serves Accessibility's requests. A press is a click (the focus, then what the part does). A
+  focus set from Accessibility (VoiceOver's cursor) shows the focus ring, as Tab does.
+- After each drawing, `cw_ax_sync` posts what changed: AXCreated and AXUIElementDestroyed for
+  parts shown or hidden, AXLayoutChanged when anything moved, AXFocusedUIElementChanged,
+  AXValueChanged and AXTitleChanged.
+- The content view's and the window's classes (SDL3View, SDL3Window) get
+  `accessibilityChildren`, `accessibilityFocusedUIElement` and `accessibilityHitTest:`. The
+  first try swapped a subclass in under the window, as key-value observing does; SDL observes
+  the window with KVO, and `SDL_DestroyWindow` then threw (`Cannot remove an observer ... for
+  the key path "visible"`), so the methods are added to the classes instead.
+- The drawing and the keyboard are unchanged. Linux has no equivalent yet (AT-SPI).
+
+**On the rented Mac** (M4, macOS 27.2.1, session 2026-12-03l, `out/real-mac-results/2026-12-03l/a11y/`):
+`scripts/mac-crash-a11y.py` crashed ours (`--test-native-crash main`, the upload pointed at
+staging with a release's version so that Send shows; nothing sent) and drove the window with
+`tools/MacInput`'s new `axtree`, `axpress` and `axset` (AXUIElement calls, no mouse or keys).
+The tree at the start, the window's children (frames in global points):
+
+```
+0.0 AXStaticText 'The game closed unexpectedly'                 244,140 296x21
+0.1 AXStaticText 'SIGSEGV (invalid memory access) in libsystem_platform.dylib'  244,165 296x38
+0.2 AXButton     'Show details'          AXPress                140,215  78x18
+0.3 AXTextArea   desc 'What were you doing? (optional)', value '', AXValue settable, focused  140,249 400x57
+0.4 AXCheckBox   'Include the crash dump (7.0 MB)'  value 1  AXPress   140,318 188x18
+0.5 AXButton     'Close'                 AXPress                332,365  57x30
+0.6 AXButton     'Report on GitHub'      AXPress                397,365 143x30
+0.7 AXButton     'Send without a GitHub account'  AXPress       376,405 164x18
+0.8-0.11         the title bar's buttons and title (AppKit's)
+```
+
+Then, each checked in the next tree and the captures: AXPress on Show details (the details
+appear as one more static text, everything below moves down 104 points, the button reads Hide
+details); AXPress on the check box (1 to 0) and again (back to 1); the note's AXValue set to
+"Typed through Accessibility" and read back (drawn in the note); AXFocused on Close (the
+application's AXFocusedUIElement is Close, the ring drawn); AXPress on Close (the watcher ended
+with the game's status, 139). 22 checks, all passed. VoiceOver itself, started from a job
+(`open /System/Library/CoreServices/VoiceOver.app`) and moved with VO-Right key presses
+(MacInput's `key`, Control and Option held), read the window as its own controls: "OniMoono
+What were you doing? (optional), window, What were you doing? (optional), edit text, has
+keyboard focus", then "Include the crash dump (7.0 MB), ticked, checkbox", and its cursor went on
+through Close, Report on GitHub and Send without a GitHub account (the application's
+AXFocusedUIElement after each press: VoiceOver's cursor moves the keyboard focus, and the window
+drew its ring there). Its rectangle sat on the drawn parts (captures in `voiceover2/`). Driving
+VoiceOver through AppleScript instead (`SCREnableAppleScript`) waits on macOS's Automation
+prompt ("sshd-keygen-wrapper wants access to control VoiceOver"), which needs a person at the
+screen; it was answered Don't Allow through Accessibility.
+
+**In CI.** `macos-update.yml`'s crash-report job runs `scripts/mac-crash-a11y.py` before the
+staging upload: the elements, their roles, labels, values and frames, the focus, and each
+action above.
+
 ## Appendix: commands
 
 ```

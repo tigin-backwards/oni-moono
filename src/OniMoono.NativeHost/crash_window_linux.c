@@ -51,6 +51,9 @@
 #include "crash_linux.h"
 #include "crash_window.h"
 #include "sdl_min.h"
+#ifdef __APPLE__
+#include "crash_a11y.h"
+#endif
 
 extern char **environ;
 
@@ -1301,6 +1304,9 @@ static void present(void)
     int w = s->w < image_w ? s->w : image_w, h = s->h < image_h ? s->h : image_h;
     for (int y = 0; y < h; y++) memcpy((unsigned char *)s->pixels + (size_t)y * (size_t)s->pitch, image + (size_t)y * (size_t)image_w, (size_t)w * 4);
     SDL_UpdateWindowSurface(window);
+#ifdef __APPLE__
+    cw_ax_sync();
+#endif
 }
 
 /* Gaming Mode: gamescope stretches the focused window to fill the screen, so a window drawn at
@@ -1902,6 +1908,101 @@ static float text_scale(void)
     return v < 1 ? 1 : v > 2.25f ? 2.25f : v;
 }
 
+#ifdef __APPLE__
+/* ---- accessibility (macOS) ------------------------------------------------------------------- */
+
+/* The parts as VoiceOver and Accessibility's clients get them (crash_a11y_mac.c): the drawn parts,
+ * then the two lines that are not parts of their own. Linux has none of this yet (AT-SPI). */
+enum { AX_UPLOAD = C_COUNT, AX_FILE, AX_COUNT };
+
+static const char *text_of(const cw_text *t) { return t && t->text ? t->text : ""; }
+
+static void ax_describe(int part, cw_ax_part *p)
+{
+    const cw_layout *l = &cw.lay;
+    cw_box b = part == C_HEAD ? l->head : part == AX_UPLOAD ? (cw_chip_shown() && cw.report_failed ? l->upload : (cw_box){ 0, 0, 0, 0 })
+        : part == AX_FILE ? l->file : part_box(part);
+    if (cw_w(b) <= 0 || cw_h(b) <= 0) return;
+    p->l = b.l / pixel_density; p->t = b.t / pixel_density; p->r = b.r / pixel_density; p->b = b.b / pixel_density;
+    p->enabled = 1;
+    p->focusable = part < C_COUNT && focusable(part);
+    p->focused = part == focus;
+    switch (part)
+    {
+    case C_HEAD: p->role = CW_AX_TEXT; p->value = text_of(l->t_head); break;
+    case C_CAUSE: p->role = CW_AX_TEXT; p->value = text_of(l->t_cause); break;
+    case C_DETAILS: p->role = CW_AX_TEXT; p->value = text_of(l->t_details); break;
+    case AX_UPLOAD: p->role = CW_AX_TEXT; p->value = text_of(l->t_upload); break;
+    case AX_FILE: p->role = CW_AX_TEXT; p->value = text_of(l->t_file); break;
+    case C_NOTE: p->role = CW_AX_AREA; p->title = text_of(l->t_note); p->value = note; break;
+    case C_CHECK:
+        p->role = CW_AX_CHECK;
+        p->title = text_of(l->t_check);
+        p->checked = cw.include_dump;
+        p->enabled = cw.can_include_dump;
+        break;
+    case C_CHIP:
+    {
+        static char chip[1200];
+        snprintf(chip, sizeof chip, "%s, %s", text_of(l->t_chip_name), text_of(l->t_chip_hint));
+        p->role = CW_AX_BUTTON;
+        p->title = chip;
+        p->enabled = p->focusable;
+        break;
+    }
+    case C_TOGGLE:
+        /* drawn as "Show details" with its chevron turned; said as what it does */
+        p->role = CW_AX_BUTTON;
+        p->title = cw.t[cw.details_open ? S_HIDE_DETAILS : S_SHOW_DETAILS];
+        p->enabled = p->focusable;
+        break;
+    default:
+    {
+        const cw_text *t = part == C_FOLDER ? l->t_folder : part == C_COPY ? l->t_copy
+            : part == C_CLOSE ? l->t_close : part == C_REPORT ? l->t_report : part == C_SEND ? l->t_send : NULL;
+        if (!t) return;
+        p->role = CW_AX_BUTTON;
+        p->title = text_of(t);
+        p->enabled = p->focusable;
+        break;
+    }
+    }
+}
+
+/* AXPress: as a click on the part (its focus, then what it does). */
+static void ax_press(int part)
+{
+    if (part >= C_COUNT) return;
+    if (focusable(part)) set_focus(part);
+    activate(part);
+    present();
+}
+
+/* AXFocused set, as VoiceOver's cursor moves the keyboard's focus: the ring shown, as with Tab. */
+static void ax_focus(int part)
+{
+    if (part >= C_COUNT || !focusable(part)) return;
+    keyboard_used = 1;
+    set_focus(part);
+    present();
+}
+
+/* The note's AXValue set: its whole text, the caret at its end. */
+static void ax_set_value(int part, const char *text)
+{
+    if (part != C_NOTE) return;
+    if (focus != C_NOTE) set_focus(C_NOTE);
+    caret = 0;
+    anchor = (int)strlen(note);
+    note_replace(text);
+    layout_note();
+    caret_shown = SDL_GetTicks();
+    present();
+}
+
+static const cw_ax_host ax_host = { AX_COUNT, ax_describe, ax_press, ax_focus, ax_set_value };
+#endif
+
 static void apply_theme(void)
 {
     int dark = system_dark();
@@ -1999,6 +2100,10 @@ int crash_window_main(int argc, char **argv)
     if (r.activate) SDL_RaiseWindow(window);
     focus = -1;
     set_focus(cw.blocked ? C_REPORT : C_NOTE);
+#ifdef __APPLE__
+    if (!cw_ax_open(SDL_GetPointerProperty(SDL_GetWindowProperties(window), MS_SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL), &ax_host))
+        fprintf(stderr, "[OniMoono] the crash window has no accessibility elements (no AppKit)\n");
+#endif
     present();
 
     /* A test run's window closes by itself: after ONI_MOONO_CRASH_WINDOW_SECONDS, in the test

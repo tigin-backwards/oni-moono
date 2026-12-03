@@ -59,6 +59,17 @@
 //                                   through Accessibility's AXPosition
 //   chrome                          the system's own on-screen windows: the menu bar's and the
 //                                   Dock's (what a full-screen Space or presentation options hide)
+//   axtree PID [DEPTH]              every element under PID's windows through Accessibility (DEPTH
+//                                   levels, default 8): its path (window, then child indexes: 0.3),
+//                                   role, subrole, title, description, value, placeholder, enabled,
+//                                   focused, frame (global points, top left), actions and which
+//                                   attributes are settable; and the application's focused element
+//   axpress PID TARGET              AXPress on the element TARGET: a path from axtree, else the first
+//                                   element whose title, description or value is TARGET (the rest
+//                                   of the line)
+//   axset PID PATH ATTRIBUTE VALUE  ATTRIBUTE (AXValue: the rest of the line as a string; AXFocused:
+//                                   true or false) set on the element at PATH
+//   axfocused PID                   the application's focused element (AXFocusedUIElement)
 // Not part of the product.
 
 import AppKit
@@ -138,6 +149,65 @@ func axValue(_ element: AXUIElement, _ name: String) -> Any? {
     if let flag = value as? Bool { return flag }
     if let text = value as? String { return text }
     return nil
+}
+
+func axAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+
+func axChildren(_ element: AXUIElement) -> [AXUIElement] { (axAttribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
+
+/// One element as axtree prints it.
+func axDescribe(_ element: AXUIElement, _ path: String) -> [String: Any] {
+    var out: [String: Any] = ["path": path]
+    for (key, name) in [("role", "AXRole"), ("subrole", "AXSubrole"), ("title", "AXTitle"), ("description", "AXDescription"),
+        ("placeholder", "AXPlaceholderValue"), ("help", "AXHelp")]
+    {
+        if let text = axAttribute(element, name) as? String, !text.isEmpty { out[key] = text }
+    }
+    if let value = axAttribute(element, "AXValue") {
+        if let text = value as? String { out["value"] = text } else if let number = value as? NSNumber { out["value"] = number }
+    }
+    for (key, name) in [("enabled", "AXEnabled"), ("focused", "AXFocused")] {
+        if let flag = axAttribute(element, name) as? Bool { out[key] = flag }
+    }
+    var point = CGPoint.zero, size = CGSize.zero
+    if let p = axAttribute(element, "AXPosition"), let s = axAttribute(element, "AXSize"),
+        AXValueGetValue(p as! AXValue, .cgPoint, &point), AXValueGetValue(s as! AXValue, .cgSize, &size)
+    {
+        out["frame"] = rect(CGRect(origin: point, size: size))
+    }
+    var actions: CFArray?
+    if AXUIElementCopyActionNames(element, &actions) == .success, let list = actions as? [String], !list.isEmpty { out["actions"] = list }
+    var settable: [String] = []
+    for name in ["AXValue", "AXFocused"] {
+        var flag = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success, flag.boolValue { settable.append(name) }
+    }
+    if !settable.isEmpty { out["settable"] = settable }
+    return out
+}
+
+/// PID's windows' elements, depth first, each with its path.
+func axWalk(_ pid: Int, depth: Int) -> [(String, AXUIElement)] {
+    var found: [(String, AXUIElement)] = []
+    func walk(_ element: AXUIElement, _ path: String, _ level: Int) {
+        found.append((path, element))
+        if level >= depth { return }
+        for (i, child) in axChildren(element).enumerated() { walk(child, path + "." + String(i), level + 1) }
+    }
+    for (i, window) in (axWindows(pid) ?? []).enumerated() { walk(window, String(i), 0) }
+    return found
+}
+
+/// The element TARGET names: a path, else a title, description or value.
+func axFind(_ pid: Int, _ target: String) -> AXUIElement? {
+    let all = axWalk(pid, depth: 8)
+    if let hit = all.first(where: { $0.0 == target }) { return hit.1 }
+    return all.first(where: { entry in
+        ["AXTitle", "AXDescription", "AXValue"].contains { (axAttribute(entry.1, $0) as? String) == target }
+    })?.1
 }
 
 let axButtons = ["fullscreen": kAXFullScreenButtonAttribute, "zoom": kAXZoomButtonAttribute,
@@ -526,6 +596,42 @@ func handle(_ words: [String]) -> [String: Any] {
         let result = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
         for _ in 0..<25 { spin() }
         return ["ok": result == .success, "result": Int(result.rawValue)]
+    case "axtree":
+        guard let pid = int(0) else { return ["ok": false, "error": "axtree PID [DEPTH]"] }
+        spin()
+        let all = axWalk(pid, depth: int(1, 8)!)
+        if all.isEmpty { return ["ok": false, "error": "no windows through Accessibility"] }
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        var focused: Any = NSNull()
+        if let value = axAttribute(app, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() {
+            let element = value as! AXUIElement
+            focused = axDescribe(element, all.first(where: { CFEqual($0.1, element) })?.0 ?? "?")
+        }
+        return ["ok": true, "elements": all.map { axDescribe($0.1, $0.0) }, "focused": focused]
+    case "axfocused":
+        guard let pid = int(0) else { return ["ok": false, "error": "axfocused PID"] }
+        spin()
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        guard let value = axAttribute(app, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return ["ok": false, "error": "no focused element"] }
+        let element = value as! AXUIElement
+        return ["ok": true, "focused": axDescribe(element, axWalk(pid, depth: 8).first(where: { CFEqual($0.1, element) })?.0 ?? "?")]
+    case "axpress":
+        guard let pid = int(0), args.count > 1 else { return ["ok": false, "error": "axpress PID TARGET"] }
+        let target = args.dropFirst().joined(separator: " ")
+        guard let element = axFind(pid, target) else { return ["ok": false, "error": "no element \(target)"] }
+        let before = axDescribe(element, target)
+        let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        for _ in 0..<25 { spin() }
+        return ["ok": result == .success, "result": Int(result.rawValue), "element": before]
+    case "axset":
+        guard let pid = int(0), args.count > 3 else { return ["ok": false, "error": "axset PID PATH ATTRIBUTE VALUE"] }
+        guard let element = axFind(pid, args[1]) else { return ["ok": false, "error": "no element \(args[1])"] }
+        let attribute = args[2], text = args.dropFirst(3).joined(separator: " ")
+        let value: CFTypeRef = attribute == "AXFocused" ? (text == "true" ? kCFBooleanTrue : kCFBooleanFalse) : text as CFString
+        let result = AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        for _ in 0..<25 { spin() }
+        return ["ok": result == .success, "result": Int(result.rawValue), "element": axDescribe(element, args[1])]
     case "chrome":
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         var shown: [[String: Any]] = []
