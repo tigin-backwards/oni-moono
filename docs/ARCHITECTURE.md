@@ -4259,6 +4259,23 @@ HTTP and FMOD threads call into the engine. Our rules:
    and swap on the window's own context (§3.5); the device records them on the main thread.
 5. Reverse P/Invoke: SimDLL's error callback is created by game code per call; exceptions
    crossing it are fatal on CoreCLR, which matches Unity's crash behavior on that path.
+6. **Frame helper threads wait without spinning for long.** Two pools run work the main thread
+   waits for:
+   - `fast-jobs`' `KFastWorker` threads, for the game's `JobManager.Run`
+     (`src/OniMoono.GameTweaks/FastJobs.cs`, `WorkerWakes.cs`, `RunPlans.cs`). A run is handed
+     to as many workers as it has items beyond the caller's first, and the caller wakes them.
+     Where signaling a blocked worker costs over 4 µs (under WSL2), the caller wakes two and
+     each worker that takes the run wakes two more, so the main thread's signals don't grow
+     with the workers.
+     - The caller claims items too.
+     - A worker blocks on its wake count's address: futex on Linux, WaitOnAddress on
+       Windows, a monitor on macOS.
+     - After a run, workers spin 20 µs only when that call site's next run usually follows
+       that soon.
+     - Measurements: `ONI_FAST_JOBS_STATS=1`. Why it is built this way:
+       [research/worker-wake.md](research/worker-wake.md).
+   - The draw recorder's `ForkJoin` helpers (`src/OniMoono.Desktop/Gl/ForkJoin.cs`), which
+     sleep on a monitor between runs while the main thread claims chunks itself.
 
 ## 5. Numerics
 
