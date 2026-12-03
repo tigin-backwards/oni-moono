@@ -11,7 +11,7 @@ commit of `master`, for the game's current update (U60 since the
 
 | Workflow | What it does |
 |---|---|
-| `.github/workflows/build.yml` | On every push to `master` (and when run by hand): the Linux archive on Ubuntu, the Windows archive natively on Windows (MSVC builds `OniMoono.exe`), and the unit tests that need no game. Both archives come from `scripts/release.sh` (`MOONO_PLATFORMS` picks one), so they are the archives a local `release.sh` makes. |
+| `.github/workflows/build.yml` | On every push to `master` (and when run by hand): the Linux archive on Ubuntu, the Windows archive natively on Windows (MSVC builds `OniMoono.exe`), and the unit tests that need no game; for a release also the macOS (osx-arm64) archive on a Mac runner (clang builds `OniMoono`; `.github/workflows/macos-package.yml` builds and tests the same archive on pushes). Every archive comes from `scripts/release.sh` (`MOONO_PLATFORMS` picks one), so they are the archives a local `release.sh` makes. |
 | `.github/workflows/release.yml` | Run by hand with the release's tag. Calls `build.yml` without caches, checks each archive against its manifest, has `attest.yml` sign provenance for the archives, the manifests and every file in the archives, and creates a **draft** release with the archives and manifests. It never publishes. |
 | `.github/workflows/attest.yml` | Signs SLSA build provenance for the digests it is given, and does nothing else. |
 | `.github/workflows/workshop.yml` | Run by hand with a release tag (or, for a dry run, the release.yml run that built it). Downloads the release's assets and verifies their provenance from master, lays out the Workshop item (that release alone) (`scripts/workshop-item.py`, [INSTALL-MODES.md](INSTALL-MODES.md#workshop-item)), has `attest.yml` attest its `SHA256SUMS` and every file in it, puts the bundle for `SHA256SUMS` in the item (`attestation/`), checks it with gh, and keeps it as the `workshop-item` artifact. Nothing is uploaded to Steam. |
@@ -24,8 +24,8 @@ Releases up to `v2026.11.20.04` were named by the tag's date alone (`oni-moono-2
 way, since attestations go by digest, not name. A build of a plain push is named by its commit's
 date (`scripts/release-version.sh`).
 
-Each archive comes with a manifest, `oni-moono-<version>-windows-x64.SHA256SUMS` or
-`…-linux-x64.SHA256SUMS`. It lists the SHA-256 of every file in the archive, with paths relative
+Each archive comes with a manifest, `oni-moono-<version>-windows-x64.SHA256SUMS`,
+`…-linux-x64.SHA256SUMS`, or `…-osx-arm64.SHA256SUMS`. It lists the SHA-256 of every file in the archive, with paths relative
 to its `oni-moono` folder, in `sha256sum`'s format. `release.sh` writes it from the staged
 folder just before archiving.
 
@@ -216,6 +216,8 @@ gh attestation verify oni-moono-YYYY.MM.DD.NN-linux-x64.SHA256SUMS -R tigin-back
 (cd oni-moono && sha256sum -c ../oni-moono-YYYY.MM.DD.NN-linux-x64.SHA256SUMS)
 ```
 
+On macOS, `shasum -a 256 -c` stands in for `sha256sum -c`.
+
 Verification shows the commit and workflow run that built a file. `--source-ref
 refs/heads/master` also checks the branch (`refs/heads/u60` for the U60 beta's pre-releases;
 U59's releases were built from `master` before the cut-over). A published release also has
@@ -399,5 +401,8 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
 
   Reproducing it takes a Windows machine with the same toolset. `OniMoono.exe` is built with
   `/Brepro`, so it holds no timestamps; it embeds the commit.
+- **The macOS archive** is built on a Mac (`MOONO_PLATFORMS=macos`): its `OniMoono` comes from
+  the runner image's Xcode clang, signed ad-hoc by the linker, so reproducing it takes a Mac with
+  the same Xcode.
 - **The archives themselves** record file times (the tar.gz also its owner and gzip time), so
   two builds of the same files give different archives. Compare their contents.

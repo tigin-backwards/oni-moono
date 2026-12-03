@@ -470,6 +470,21 @@ The Mac is wiped before it is deleted: no game files, Steam data or credentials 
   Game Mode turns on in full screen, Workshop downloads carry no quarantine, and the crash window
   writes its dump (7.2 MB). The upload with a Mac dump still waits for onimaxxing's fix (§14.3).
 
+**macOS ships in the next release (2026-12-03).** Apple Silicon only, macOS 15 or later; no
+universal or Intel (osx-x64) build. release.yml builds, attests and drafts the osx-arm64 archive
+with the Windows and Linux ones (build.yml's macOS job), and workshop.yml lays out the item's
+`osx-arm64/` folder from it. READMEs, the Workshop description and docs/INSTALL-MODES.md say so.
+Known issues, for the user to rank before the release:
+- The crash window's upload with a Mac dump fails server-side until onimaxxing's
+  `moono-macho-core` branch is deployed (§14.3); the dump is written and can be attached by hand.
+- The loader mod has not run inside Klei's Mac game with an item that has `osx-arm64/` (no item
+  had one): CI runs its install code on .NET, and its platform check reads Mono's
+  `RuntimeInformation`, which gives Arm64 there (docs/INSTALL-MODES.md, macOS).
+- Ad-hoc signed, not notarized: Gatekeeper refuses a GitHub download's programs until
+  `setup.sh` clears the download's quarantine (§6). Workshop installs are not affected (no
+  quarantine on Steam's downloads).
+- The Workshop item grows by the Mac player, about 46 MB packed and 120 MB installed.
+
 ### M12 — macOS: deeper verification on the runners (started 2026-12-01)
 
 Follows M11. Closes what the free macOS runners can still answer, each item a green macOS CI job

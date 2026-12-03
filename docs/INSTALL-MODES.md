@@ -230,9 +230,14 @@ Windows.
 
 ## macOS
 
-Apple Silicon only (osx-arm64; BRUTAL has no x86_64 natives for macOS). Built and tried on
-GitHub's macos-latest runner (`.github/workflows/macos-package.yml`); nobody has played it on a
-Mac yet, and it is not a release asset (release.yml publishes Windows and Linux).
+Apple Silicon only (osx-arm64; BRUTAL has no x86_64 natives for macOS), macOS 15 or later; Intel
+Macs are not supported (no universal or osx-x64 build). A release asset beside the Windows and Linux
+archives: release.yml builds it on a macos-latest runner (build.yml's macOS job), attests it and
+checks it as the others. `.github/workflows/macos-package.yml` builds and tests the same archive on
+each master push. Played through Steam on a real Mac (an M2, macOS 27): Play with the launch
+option, Steam's overlay, Steam Cloud, Game Mode and the crash window with its dump all work
+([research/macos-metal.md](research/macos-metal.md) §19.11), and ours ran a late 200-Duplicant
+colony at 57.5 fps where Klei's Mac player ran it at 9.3 (§19.6, §19.10).
 
 **The archive**, `oni-moono-<version>-osx-arm64.tar.gz` with its `…-osx-arm64.SHA256SUMS`
 manifest (`scripts/release.sh`, `MOONO_PLATFORMS=macos`; `scripts/check-macos-archive.py`):
@@ -285,10 +290,11 @@ launch](#standalone-launch)); or from `--game`, which takes the bundle or the fo
 - No menu entry (`--menu` says so). The clipboard is `pbcopy`.
 - The launch option has the Linux form, `"/path/to/oni-moono/player/OniMoono" -- %command%`,
   and setup reads each account's `userdata/*/config/localconfig.vdf` under
-  `~/Library/Application Support/Steam` as on Linux. **Not verified with Steam:** that Steam on
-  macOS expands `%command%` in a launch option that starts another program, and what it
-  passes (the bundle or its executable), needs a signed-in Steam, which the runner hasn't; the
-  runner starts the player with the executable after `--` as Steam would.
+  `~/Library/Application Support/Steam` as on Linux. Steam on macOS expands `%command%` in a
+  launch option that starts another program and passes the game's `OxygenNotIncluded.app`
+  bundle after `--`; Play starts ours that way, and ours restarts itself with the bundle (verified
+  on a real Mac with a signed-in Steam, [research/macos-metal.md](research/macos-metal.md)
+  §19.11). The runner starts the player with the bundle's executable instead, which works too.
 
 **The Workshop item and the loader mod.** A release with a Mac archive gets an `osx-arm64/`
 folder in the item like `linux-x64/` (`scripts/workshop-item.py` lays it out when the assets
@@ -299,9 +305,13 @@ launch option is
 `"/Users/<you>/Library/Application Support/oni-moono/versioned/OniMoono" -- %command%`. The
 item's `OniMoono.sh` is the first start on macOS too (`sh OniMoono.sh`); it removes a quarantine
 from its copy of the player, as setup.sh does ([research/macos-metal.md](research/macos-metal.md)
-§6 has what Gatekeeper does on each path). An item without an
-`osx-arm64` folder (every one so far) offers nothing on a Mac ([The loader
-mod](#the-loader-mod)).
+§6 has what Gatekeeper does on each path). Steam's Workshop downloads on a Mac carry no
+quarantine (712 files checked, only `com.apple.provenance`, which Gatekeeper does not act on;
+§19.11), so the item's player starts without a prompt. In Klei's Mac game the loader mod runs on
+Unity's Mono, whose `RuntimeInformation.ProcessArchitecture` is Arm64 on Apple Silicon (its
+mscorlib maps the runtime's `armv8` to it), so `PlayerFiles.PlatformFolder` gives `osx-arm64`.
+An item without an `osx-arm64` folder (every one before the first release with the Mac archive)
+offers nothing on a Mac ([The loader mod](#the-loader-mod)).
 
 ## Workshop item
 
@@ -313,9 +323,9 @@ download.
 
 ```
 <item>/                         the release: minimumSupportedBuild 763796
-  mod_info.yaml  moono.json  oni-moono-…-windows-x64.SHA256SUMS  oni-moono-…-linux-x64.SHA256SUMS
-  windows-x64/  linux-x64/      the release archives' oni-moono folders
-  OniMoono.exe  OniMoono.sh     start here once (Windows: double-click; Linux: sh OniMoono.sh)
+  mod_info.yaml  moono.json  oni-moono-…-{windows-x64,linux-x64,osx-arm64}.SHA256SUMS
+  windows-x64/  linux-x64/  osx-arm64/   the release archives' oni-moono folders
+  OniMoono.exe  OniMoono.sh     start here once (Windows: double-click; Linux, macOS: sh OniMoono.sh)
   MoonoLoader.dll               the loader mod, which the original game loads (below)
   release-notes.json            the notes of the releases up to this one, for the "Updated" badge
   verify.ps1  verify.sh  README.md  SHA256SUMS
