@@ -27,6 +27,14 @@ in the Bug fixes group and left out of `exact`.
   pool. The new colony's visualizers add themselves as they spawn, as on the first load of a
   session, and the temperature overlay draws them as before; the next effect makes a new request,
   as the pool does when it is empty.
+- **U60 766087.** Klei's fix for "a memory leak relating to the Temperature Overlay" moves the
+  visualizers' clean-up to `OnForcedCleanUp`, which runs during a scene load too, so each
+  visualizer leaves the visible and tinted sets itself as its object is destroyed. That covers
+  the first static: after a reload the original's sets hold the new colony only, as ours do
+  (10,342 visible and 21,983 tinted against ours' 10,337 and 21,984, `fix-old-colony-memory.yaml`
+  on Linux). The tweak's clear runs before the old colony's objects are destroyed, so on 766087
+  it only does early what their clean-up does next. The effect request pool is unchanged (`Game`
+  changed only in its build number), so the tweak stays for it.
 - **After.** With the tweak the same four loads add +423, +26, +26 and +11 MB, the first load's
   being one-time caches (the Load screen's previews, textures the new colony makes). About 3,500
   destroyed objects stay referenced, as before the first load. Loads through the Load screen

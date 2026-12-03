@@ -1,8 +1,9 @@
 # The fix-old-colony-memory game tweak (src/OniMoono.GameTweaks/OldColonyRelease.cs, on by
 # default; #146, docs/tweaks/fix-old-colony-memory.md). The colony is saved and loaded again,
-# then the temperature overlay is shown. In the original the overlay's sets of visualizers still
-# hold the colony before the load beside the new one; in ours, with the tweak, only the new one,
-# and the overlay looks the same. e2e runs ours with `exact`, which leaves the tweak out, so
+# then the temperature overlay is shown. Before U60 766087 the original's sets of visualizers
+# still held the colony before the load beside the new one (ours, with the tweak, < 0.8 of its
+# counts); since 766087 the game clears them itself, so both hold the new colony only, and the
+# overlay looks the same. e2e runs ours with `exact`, which leaves the tweak out, so
 # `game_tweaks` turns it on.
 from: 2minnow
 game_tweaks: [fix-old-colony-memory]
@@ -14,8 +15,8 @@ steps:
   - key: {code: F3}
   - run: {seconds: 6}
   - expect_state:
-      "type:TemperatureOverlayInfraredVisualizerBase::visibleVisualizers.Count": [">= 1000", "< 0.8 * original"]
-      "type:TemperatureOverlayInfraredVisualizerBase::tintedVisualizers.Count": [">= 1000", "< 0.8 * original"]
+      "type:TemperatureOverlayInfraredVisualizerBase::visibleVisualizers.Count": [">= 1000", "<= 1.05 * original"]
+      "type:TemperatureOverlayInfraredVisualizerBase::tintedVisualizers.Count": [">= 1000", "<= 1.05 * original"]
   - world_shot: {name: temperature, ortho: 40, at: [120, 200], threshold: 0.15, specks: 5}
   - key: {code: F3}
   - run: {seconds: 4}
