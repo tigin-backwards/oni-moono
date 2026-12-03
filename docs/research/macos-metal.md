@@ -2782,6 +2782,31 @@ No worse in a Space; Game Mode (on through the measured launch: gamepolicyd "Gam
 now on" at 16:17:54, paused at the quit) changes nothing measurable for this colony on an idle
 Mac, as expected: it lowers background work, of which there is little here.
 
+### 19.10 Shipping master measured again (2026-12-03)
+
+The first numbers (§19.6, `2026-12-02/perf`) came before the Metal pass merge (§20.1), the
+display check, the input-method and modifier-key changes and the render-path caching. The same
+`perf` on master e4af855b1, ours only, a late 200-Duplicant colony at 1920x1080 full screen,
+speed 3, 9 windows of 600 frames kept (`2026-12-03k/perf`):
+
+| Ours | fps | p50 ms | p99 ms | 1% low fps | load s | start-up s (second launch, 3) |
+|---|---|---|---|---|---|---|
+| 2026-12-02, the morning's build | 53.09 | 17.30 | 30.21 | 33.1 | 13.7 | 8.24 |
+| e4af855b1 | 57.52 | 16.05 | 28.85 | 34.7 | 13.4 | 8.25–8.27 |
+| e4af855b1, started as an app (§22) | 57.82 | 15.93 | 28.68 | 34.9 | 13.1 | 8.16–8.26 |
+
+No regression: 8.3% more frames, the p99 frame 1.4 ms shorter, load and start-up unchanged.
+The windows spread from 55.9 to 58.4 fps. One run each; Klei's player was not run again (9.34
+fps on this colony, §19.6).
+
+**Snow in Klei's Mac player (#164).** Decor Pack S's snow machine as in
+`tests/e2e/mods/3390581599-decor-pack-s-snowfall.yaml` (early-base, the machine powered, 25
+seconds at speed 1, the camera at cell [114, 208], orthographic size 3), both players on Metal
+at 960x540, four captures each (`2026-12-03k/snow`). Klei's player on Metal draws the flakes
+crisp, with no halo, as its Windows (Direct3D 11) player does, and ours matches it: the same
+flake shapes and brightness, 24 particles in each. The bloom halo is the Linux original's
+alone (GL, docs/ARCHITECTURE.md's particle notes).
+
 ## 20. M13: the real-GPU profile (item 3, 2026-12-02)
 
 **Question.** What a frame costs the GPU on a real Apple GPU (M2, macOS 27, 1920x1080 at
@@ -3239,7 +3264,7 @@ minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside;
   Ours is an unbundled executable started by the test's driver (§16.10's bundle would also be
   needed for Game Mode). **Not the cause** (§19.9): from the bundle, a foreground application in
   full screen with Game Mode on, the same run counts 0 ms a second at user-interactive and 3,139
-  at user-initiated.
+  at user-initiated. The cause is how the test runs start the player (below, "Why").
 - **What stays outside QoS** (182 ms a second): threads that set a real-time or fixed policy
   themselves, FMOD's and Core Audio's among them (`ps -M` shows 8 at 63R and 97R in both runs).
 - **The P cores were full in both runs**, so the classes decide who waits; the frame rate gain
@@ -3249,11 +3274,39 @@ minutes of the cycle-2,000 colony at speed 3, 1920x1080, powermetrics alongside;
   virtual CPUs are alike and its game code varies by tens of percent between jobs (§15), so the
   pair says nothing either way; `ps -M` there reads its own priorities (44 threads at 20).
 
+**Why user-interactive did not show (2026-12-03).** The kernel caps a process's threads by the
+process's type, which a child inherits from its parent and which only a spawn can set
+(`posix_spawnattr_setprocesstype_np`; XNU's `task_policy.c`). Applications (type
+`APP_DEFAULT`, which Launch Services gives them and their children inherit) have no ceiling
+in the foreground and get the urgent priority 47 for user-interactive; any other process (a
+daemon's type) is capped at user-initiated, 37, whatever its role, bundle or window. Our test
+runs start the player from SSH through `launchctl asuser`, so it inherits a daemon's type. A
+player started by Steam (an application), from Finder or with `open` is an application's child
+and gets the full class. Measured on the Mac with a small probe and both players
+(`2026-12-03k/qos-launch`, base priorities from `proc_pidinfo`, 35 s after the start):
+
+| Started | ours: main, Metal | Klei's: main, `UnityGfxDeviceWorker` |
+|---|---|---|
+| as the test runs do (a daemon's type) | 37, 37 | 47, 47 |
+| as an application's child (type `APP_DEFAULT`, as from Steam) | 47, 47 | 46, 47 |
+| `open` (Launch Services) | not tried (the bundle needs the player's arguments) | 47, 47 |
+
+- A probe with no window started as an application's child ran at 31: an application with no
+  role (no NSApplication) is capped at the default class. Ours always has one (GLFW), so this
+  does not arise.
+- Klei's player reaches 47 either way: Unity gives its main and graphics threads fixed
+  priorities (above), which leave QoS and so its ceiling. In the test runs its frame threads ran
+  above ours (47 against 37); users see both at 47.
+- **No fix is needed in the player.** Ours started as an application (the late colony's `perf` through a
+  launcher that spawns it with `APP_DEFAULT`, main and Metal at 47) ran 57.82 fps against 57.52
+  as the test runs start it (§19.10): within a run's spread, as the P cores serve both
+  classes first. The test runs keep their launch; a launcher like the probe's would make them
+  match a user's start exactly.
+
 **Still to measure on a real Mac.**
 - More pairs, and one with a build or a browser busy beside the game.
 - Whether the draw-recording and `fast-jobs` helpers, which the main thread waits for every
-  frame, would do better at user-interactive: the bundle did not make that class show up
-  (§19.9), so what caps it is still open.
+  frame, would do better at user-interactive (measured in a run started as an application).
 - The save writer at utility: the save-then-quit time of a large colony.
 
 ## 23. CPU and energy at rest, against Klei's player (2026-12-02)

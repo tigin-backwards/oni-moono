@@ -431,14 +431,16 @@ cannot answer:
 
 The Mac is wiped before it is deleted: no game files, Steam data or credentials left on it.
 
-**Status (2026-12-02)** (research note §19 and the sections it points to; M2, macOS 27.2.1, a
+**Status (2026-12-03)** (research note §19 and the sections it points to; M2, macOS 27.2.1, a
 1920x1080 120 Hz display):
 - **Item 1, frame rate.** Speed 3, ours on Metal against Klei's Mac player: a mid Spaced Out
   colony 60.1 against 20.4 fps (p99 22.3 against 72.9 ms, 1% low 44.9 against 13.7), loads 6.0
   against 21.4 s; a 200-Duplicant base-game colony 53.1 against 9.3 fps (1% low 33.1 against
   6.1), loads 13.7 against 85.1 s. Start-up, second launch: 8.2–8.4 against 9.4 s. Fixed on the
   way: Gatekeeper's first-launch scan stalled the first frame (native plugins now load on a
-  worker), and a dialog left open had made the first comparison invalid.
+  worker), and a dialog left open had made the first comparison invalid. Measured again on
+  master e4af855b1 (2026-12-03, §19.10): the 200-Duplicant colony 57.5 fps (p99 28.9 ms, 1% low
+  34.7), load 13.4 s, start-up 8.3 s: no regression.
 - **Item 2, real art.** All 19 screens match the original (menu, early and late colony, the
   priorities and research screens in zh/ja/ko/ru).
 - **Item 3, GPU profile.** At 1080p the GPU is not the limit and ours uses less GPU a frame than
@@ -448,7 +450,10 @@ The Mac is wiped before it is deleted: no game files, Steam data or credentials 
   Mac's locale). A full-screen load skip was tried and measured no gain.
 - **Item 4, thread QoS.** .NET's runtime opts every thread it starts out of QoS; the native host
   now redirects that call, and every class applies (§22). One pair: +4.8% frames. Main and Metal
-  threads still count as user-initiated, not user-interactive, even bundled; cause open.
+  threads counted as user-initiated only in the test runs: macOS caps a process that is not an
+  application's child (they start from SSH) at user-initiated. Started as Steam or Finder start
+  it, both run at user-interactive (47); no fix needed, and no frame-rate difference (§22).
+- **Snow (#164) in Klei's Mac player:** crisp, no halo, as on Windows; ours matches (§19.10).
 - **Item 5, occlusion and input.** 11 of 11 checks after granting the permissions over VNC. The
   focus and Cmd+Q failures were leftover system dialogs; the covering frame's one-second drawable
   wait is now capped at 100 ms (§19.8).
