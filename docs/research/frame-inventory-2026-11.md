@@ -399,6 +399,14 @@ is known to skip.
 | Hover (`InterfaceTool`/`SelectTool.LateUpdate`) | 0.18 | 0.8% | the hover card | the pointer rests on the world, so the hover card is rebuilt | real work | — |
 | `NameDisplayScreen.LateUpdate` | 0.11 | 0.5% | 22 name labels | label positions | real work | — |
 
+**Cell-change monitor on U60 (2026-12-03 spike).** U60 (764961) rewrote `RenderEveryTick`: one
+`kObjectsByTransformID` lookup per dirty transform (about 106,500 entries on the late-game colony),
+then `kObject.Trigger(CellChanged)` on a real cell change. With `off-screen-conveyors` about
+450–550 transforms are dirty a frame, and the method takes about 0.4–0.7 ms (Linux, CPU
+direction), about 80% of it in the cell-change and movement-state handlers. Reusing the KObject
+`MarkDirty` already found (exact, prototyped) saves about 0.01–0.02 ms a frame: not worth a tweak.
+What remains is the handlers' own work (`Pickupable.OnCellChange`, object-layer refresh).
+
 ### 2minnow
 
 | System | ms | % main | Objects | Why | Status |
