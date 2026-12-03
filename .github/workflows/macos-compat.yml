@@ -1,5 +1,5 @@
 # The player on another macOS runner than macos-latest, by hand (docs/PLAN.md M12 items 4 and 9,
-# docs/research/macos-metal.md §27): the oldest macOS a free runner offers, and Intel
+# docs/research/macos-metal.md §28): the oldest macOS a free runner offers, and Intel
 # (macos-15-intel, x86_64). On the runner named:
 # - the machine: macOS, CPU, GPU and its Metal device;
 # - the build: the host published self-contained for osx-arm64 or osx-x64, with our executable

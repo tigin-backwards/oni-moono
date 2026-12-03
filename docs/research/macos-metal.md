@@ -3926,6 +3926,125 @@ footprint from 11 to 14 GB and the committed heap from 6.6 to 8.4 GB, as the hea
 working size), and the frame rate holds. The hitches are the game's autosave and the GC's
 older-generation collections, as on other platforms.
 
+## 28. M12: the minimum macOS and Intel (items 4 and 9, 2026-12-03)
+
+`.github/workflows/macos-compat.yml` runs the player on a runner named at dispatch: the machine
+and its Metal device, the build (osx-arm64 or osx-x64, our executable over the apphost) with
+each Mach-O file's architecture and minimum macOS and a dlopen of each library, every Metal
+program and pipeline built by the device, `scripts/check-native-crash.sh mac`, the device scenes
+offscreen, the main menu and two colonies in a window (`scripts/render-smoke.py`), and optional
+e2e specs. Its findings go to an artifact as each stage ends, as a runner that dies takes the
+job's log with it.
+
+### 28.1 The minimum macOS: 15.0
+
+**No free runner below macOS 15.** `macos-14` was dispatched
+([46728566742](https://github.com/tigin-backwards/oni-moono/actions/runs/46728566742)) and
+refused after 22 minutes in the queue: "The configuration 'macos-14-arm64-us-default' is not
+supported". GitHub's image list (actions/runner-images, 2026-12-02) offers macOS 15 and 26 on
+arm64 (`macos-15`, `macos-26`/`macos-latest`) and on Intel (`macos-15-intel`, `macos-26-intel`);
+`macos-13` was retired earlier. So macOS 14 and older cannot be tested here.
+
+**What sets the floor:**
+
+| Part | Its minimum | Source |
+|---|---|---|
+| BRUTAL's dylibs (GLFW 3.5.1, FreeType, libpng, zlib, stb, SDL 3, SDL3_ttf) | **15.0** (`LC_BUILD_VERSION` minos of every osx-arm64 dylib) | §3.1 |
+| .NET 10 | binaries 12.0 (10.0.13's runtime, apphost and createdump); **supported on 15, 26 and 27**, with 14 out of support since 2026-09-14 (dotnet/core `release-notes/10.0/supported-os.md`) | the runtime pack |
+| .NET 11 (queued) | binaries 14.0 | the 11.0.0 runtime pack |
+| Klei's game | `LSMinimumSystemVersion` 12.0; plugins 10.7–11.5 | §1.2 |
+| Our Metal calls | 11.0 at most (`preserveInvariance`, `supportsBCTextureCompression`, the latter asked with `respondsToSelector:`); nothing of Metal 3 | `src/OniMoono.Desktop/Metal` |
+| Our executable | its own code builds for 11.0 with `-Werror=unguarded-availability-new` | `build-mac.sh` |
+
+**macOS 15 works.** On `macos-15` (15.8.2, Apple Paravirtual device, families Apple1–5, Mac2 and
+Common1–3) the whole workflow passed
+([46936803806](https://github.com/tigin-backwards/oni-moono/actions/runs/46936803806)): every
+Metal program compiled and 577 pipelines built with 0 failures (522 MSL sources in 10.3 s), the
+device scenes (11 drawn, 0 failed), the main menu, the early colony (loaded in 15 s) and the late
+colony (27 s) captured with no new signature, and the crash checks 208 ok, 0 failed. dlopen loads
+39 of the player's 40 libraries there; the 40th is BRUTAL's VulkanEx, which needs a Vulkan loader
+macOS lacks and the player never loads on a Mac.
+
+**So the minimum is 15.0, set in three places:**
+
+- **The executable** (`build-mac.sh`'s `min`, compiled in as `MOONO_MACOS_MIN`): it is built for
+  macOS 11.0 and checks the running version itself (`host_linux.c`, `macos_too_old`, from
+  `kern.osproductversion`) before anything else loads. Below 15.0 it writes "Moono could not
+  start: this version of macOS is too old: it needs macOS 15.0 or later, and this Mac runs
+  macOS 14.7.1" to standard error and Player.log, shows a CoreFoundation alert (no application of
+  ours needed; none with `ONI_HOST_NO_DIALOG=1`), and exits 1. Built for 15.0 instead, it would
+  meet dyld's or a missing symbol's failure on an older Mac before any code of ours ran.
+- **The bundle** (`OniMoono.app`, `Info-mac.plist`): `LSMinimumSystemVersion` 15.0, so Launch
+  Services refuses a start through the bundle on an older macOS with its own message.
+  `build-native-host-mac.sh` and `check-macos-archive.py` check that it matches `build-mac.sh`.
+- **The published runtime**: .NET's own binaries keep their 12.0; nothing in a publish sets a
+  higher one, and the executable's check stands in front of them.
+
+`check-native-crash-mac.sh` covers the check on every `macos-native.yml` run with a stand-in
+version (`ONI_MOONO_TEST_MACOS_VERSION`): 14.7.1 exits 1 with the message and starts nothing,
+the alert shows (closed by `ONI_MOONO_TEST_ALERT_SECONDS`), 15.0 plays to its end with 0, and the
+executable's own minos is 11.0. What runs on a real macOS 14 (dyld's verdict on BRUTAL's 15.0
+dylibs, the alert's look) is not measured: no runner has it.
+
+**Found on macOS 15 and fixed:** the lldb there (Xcode 16) loaded no image from our Mach-O core's
+"all image infos" note, so `lldb --core` showed bare addresses
+([46759570800](https://github.com/tigin-backwards/oni-moono/actions/runs/46759570800)); macOS
+26's lldb takes an entry's load address alone. Each entry now lists its segments at their load
+addresses, and lldb on macOS 15 reads the core (10 threads, 309 images,
+[46765138176](https://github.com/tigin-backwards/oni-moono/actions/runs/46765138176)).
+
+### 28.2 Intel (x86_64) on macos-15-intel
+
+**The machine** (`macos-15-intel`, macOS 15.7.9): Intel Core i7-8700B, 4 CPUs, 15 GB, Macmini6,2
+virtual. Its GPU is the **Apple Paravirtual device as well, but much smaller**: "Metal 2",
+families Common1 and Common2 only (no Mac2), 64 MB of VRAM, no unified memory, a recommended
+working set of 1,073 MB (arm64's: 5,010 MB, Mac2, unified), BC textures and MSAA 4 supported.
+The runners are scarce: one dispatch never got a runner in 5.5 hours
+([46936726500](https://github.com/tigin-backwards/oni-moono/actions/runs/46936726500), canceled),
+another waited 55 minutes.
+
+**The build.** BRUTAL has no x86_64 natives, so the workflow brings them: GLFW built from
+RocketWerkz's fork (3.5.1 with scroll detail, trackpad gestures and desktop video modes, BRUTAL's
+source) at a pinned commit, stb_image with stb_image_write built from pinned sources (BRUTAL's
+`libstb` exports), and Homebrew's FreeType, SDL 3 and SDL3_ttf. The osx-x64 publish, our
+executable built with `ARCH=x86_64` and the universal Steam double go with them. dlopen loads 27
+of 27 libraries; minos: .NET's 12.0, our executable 11.0, Homebrew's bottles 14.0, the built
+GLFW and stb 15.0, Klei's plugins x86_64 10.7–11.5. An Intel release would need these natives
+from BRUTAL or our own builds.
+
+**What differs from arm64, and what it showed:**
+
+| | arm64 (`macos-15`) | x86_64 (`macos-15-intel`) |
+|---|---|---|
+| GLFW | BRUTAL's | Homebrew's lacks `glfwSetScrollDetailCallback`: Metal never started, the fallback to OpenGL found no pixel format ("NSGL: Failed to find a suitable pixel format") and the player ended with that exception ([46791870935](https://github.com/tigin-backwards/oni-moono/actions/runs/46791870935)). With RocketWerkz's fork it starts. |
+| Metal programs | 577 pipelines, 0 failures, 10–20 s | 577 pipelines, 0 failures, 53.8 s ([46834473483](https://github.com/tigin-backwards/oni-moono/actions/runs/46834473483)) |
+| Mach-O checks | arm64 slices | x86_64 slices of every file; the archive check (`check-macos-archive.py`) knows arm64 only, as no Intel archive is made |
+| The game's own core | ARM_THREAD_STATE64 | **was not written at all** (`crash_core_write` was arm64 only); now x86_THREAD_STATE64 with the fault's registers: "dump a Mach-O core (5168 KB, the game's own)", lldb reads it (12 threads, 309 images) |
+| Frame-pointer stack | x29/lr | rbp chain; x86_64 has no link register, so a leaf's return address is now taken from the stack pointer when it points into an image; "in libSystem's strlen, reading" passes |
+| Mach exceptions | the PAL's ports with signals behind them, `PAL_MachExceptionMode=2` | the same handling; faults on the main thread and a managed thread recorded as on arm64 |
+| createdump | "may not read the game here" | "createdump's access: granted, createdump ran" |
+| Drawing | menu and colonies pass | **the runner died while the player drew** (below) |
+
+The crash checks on Intel
+([46997437100](https://github.com/tigin-backwards/oni-moono/actions/runs/46997437100)) passed 30
+in a row: the minimum-version cases, `managed-null`, `main` (fault line, stack, end, the game's
+own core, lldb on it, createdump when asked) and `worker` up to its dump line. Then the run made
+no progress until the step's 80-minute alarm; the next case is `thread` (a fault on a native
+thread). The harness's `within` is a SIGALRM, which a process that blocks it outlives, so this
+reads as the player hanging there; not diagnosed further.
+
+**Drawing loses the Intel runner.** In all three runs where Metal started, the job never ended
+once the player drew: the windowed render run (main menu first) printed nothing for its 25
+minutes ([46834473483](https://github.com/tigin-backwards/oni-moono/actions/runs/46834473483)), or
+"The hosted runner lost communication with the server"
+([46932625108](https://github.com/tigin-backwards/oni-moono/actions/runs/46932625108)); with the
+crash checks moved first, the offscreen device scenes (64x64 targets) never
+finished either, until the job's 5.5-hour limit (46997437100). The device has 64 MB of VRAM and
+a 1 GB working set, and arm64's runners draw the same scenes in seconds; whether the VM's
+paravirtual GPU or our device hangs it is not known, as nothing survives the runner. So the
+menu, a colony, the e2e subset (`macos/metal-gate`, `menu-tiles`, `gas-view`,
+`overlap-manual`) and the crash window never ran on Intel. That needs a real Intel Mac.
+
 ## Appendix: commands
 
 ```

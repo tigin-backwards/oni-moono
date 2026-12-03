@@ -501,6 +501,18 @@ or an evidence-backed "can't on the runner" in `docs/research/macos-metal.md`:
 
 Out of scope: physical hardware, a logged-in Steam, notarization, publishing Mac releases.
 
+**Status (2026-12-03), items 4 and 9** (research note §28, `macos-compat.yml`): the minimum is
+**macOS 15.0**. No free runner has macOS 14 (`macos-14` refused, run 46728566742); BRUTAL's dylibs
+are built for 15.0 and .NET 10 supports 15 and later. On `macos-15` everything passed (Metal
+programs, device scenes, menu and two colonies, crash checks 208/0, run 46936803806). The
+executable is built for 11.0 and refuses an older macOS with a message and an alert; the bundle's
+`LSMinimumSystemVersion` is 15.0. Fixed on the way: lldb on macOS 15 read no image from our core.
+Intel (`macos-15-intel`; `macos-13` is retired): the x86_64 build loads, every Metal program and
+pipeline builds, and the crash records, the game's own core (now written on x86_64) and lldb on it
+pass up to the native-thread case, which hung. Drawing on the Intel runner's Metal device lost
+the runner in all three runs that reached it, so the menu, a colony and the e2e subset did not
+run there; that needs a real Intel Mac.
+
 **Status (2026-12-01), items 5 and 7** (research note §14):
 - **Item 5, sound.** `macos-sound.yml`: both players on Metal with the full banks. The runner has
   a virtual sound device, so "no device" means coreaudiod stopped. Then both start silently with

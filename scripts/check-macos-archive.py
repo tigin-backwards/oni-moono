@@ -41,7 +41,7 @@ PRESENT = (
 OWN = ('player/OniMoono', BUNDLE + 'MacOS/OniMoono', BUNDLE + 'MacOS/Restarter')
 # What the bundle's Info.plist must say: Launch Services' record of an application of the games
 # category, which Game Mode reads (docs/research/macos-metal.md §19.9), and the player's minimum
-# macOS (§27).
+# macOS (§28).
 INFO = {
     'CFBundlePackageType': 'APPL',
     'CFBundleExecutable': 'OniMoono',
