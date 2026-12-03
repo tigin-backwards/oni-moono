@@ -52,12 +52,15 @@ namespace OniMoono.Engine.Platform
         /// The game folder (what --game takes) of the executable Steam's %command% names: the folder
         /// of OxygenNotIncluded (Linux) or OxygenNotIncluded.exe (Windows); on macOS the bundle,
         /// named itself or by its executable `OxygenNotIncluded.app/Contents/MacOS/Oxygen Not
-        /// Included` (CFBundleExecutable; which of the two Steam passes is to verify on a Mac).
-        /// Null for any other path.
+        /// Included` (CFBundleExecutable; Steam passes the bundle, docs/research/macos-metal.md
+        /// §19.11, and other launchers may pass the executable). A folder named OxygenNotIncluded
+        /// (Steam's game folder, holding the executable or the bundle) is that folder itself, not
+        /// an executable in its parent. Null for any other path.
         public static string GameDirOfExecutable(string path)
         {
             var full = Path.GetFullPath(path).TrimEnd('/');
             var name = Path.GetFileName(full);
+            if (name == "OxygenNotIncluded" && Directory.Exists(full)) return full;
             if (name is "OxygenNotIncluded" or "OxygenNotIncluded.exe") return Path.GetDirectoryName(full);
             if (name == "OxygenNotIncluded.app") return full;
             var macOS = Path.GetDirectoryName(full);

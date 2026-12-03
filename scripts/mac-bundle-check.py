@@ -182,7 +182,9 @@ def launch(args):
     if args.launch_option:
         app = args.game if args.game.endswith('.app') else os.path.join(args.game, 'OxygenNotIncluded.app')
         exe = os.path.join(app, 'Contents', 'MacOS', 'Oxygen Not Included')
-        command += ['--', exe if os.path.exists(exe) else args.game]
+        # The executable, as Steam's %command% names it, whether or not the (stripped) bundle
+        # holds it: the player resolves the game from the path.
+        command += ['--', exe]
     if args.via_shell:
         # As Steam runs a launch option: one shell command line, %command% replaced.
         command = ['/bin/sh', '-c', ' '.join(shlex.quote(c) for c in command)]

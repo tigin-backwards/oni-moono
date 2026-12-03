@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using OniMoono.Engine.Platform;
+using OniMoono.Host;
 using Xunit;
 
 namespace OniMoono.Tests
@@ -239,6 +240,46 @@ namespace OniMoono.Tests
             Assert.Null(GameLayout.GameDirOfExecutable("/s/common/OxygenNotIncluded/Other.app/Contents/MacOS/Oxygen Not Included"));
             Assert.Null(GameLayout.GameDirOfExecutable("/usr/bin/steam-runtime-launch-client"));
             Assert.Equal("/Users/u/Library/Application Support/Steam/steamapps/common/OxygenNotIncluded", GameLayout.DefaultMacSteamInstall("/Users/u"));
+        }
+
+        /// Every form a launcher may name the Mac game in after `--`, in a Steam library whose path
+        /// has spaces: the bundle (what Steam's Play passes, docs/research/macos-metal.md §19.11),
+        /// its executable (BepInEx's run script takes both, §4.3), with or without the executable
+        /// file (CI's stripped bundle has none), and Steam's game folder holding the bundle. Each
+        /// is the same game, as --game and as the launch option's `-- %command%`.
+        [Fact]
+        public void EveryFormOfTheMacGameIsTheSameGame()
+        {
+            var folder = Path.Combine(root, "Steam Library", "steamapps", "common", "OxygenNotIncluded");
+            var app = MacApp(folder);
+            var exe = Path.Combine(app, "Contents", "MacOS", GameLayout.MacExecutable);
+            string[] forms = [app, app + "/", exe, folder, folder + "/"];
+            foreach (var form in forms)
+            {
+                var dir = GameLayout.GameDirOfExecutable(form);
+                Assert.NotNull(dir);
+                Assert.Equal(app, GameLayout.Find(dir)?.App);
+                var o = Options.Parse(["--run-home", root, "-screen-width", "960", "--", form, "-popupwindow"])!;
+                Assert.Equal(dir, o.GameDir);
+                Assert.True(o.GameDirGiven);
+                Assert.Equal(form, o.GameExecutable);
+                Assert.Equal(["-screen-width", "960", "-popupwindow"], o.GameArguments);
+            }
+            File.Delete(exe);
+            Assert.Equal(app, GameLayout.Find(GameLayout.GameDirOfExecutable(exe))?.App);
+            // Its parent, common/, is no game: the folder is not taken for a Linux executable in it.
+            Assert.Null(GameLayout.Find(Path.GetDirectoryName(folder)));
+        }
+
+        /// Linux's Steam folder, named itself or by its executable, is the same game too.
+        [Fact]
+        public void TheLinuxFolderAndItsExecutableAreTheSameGame()
+        {
+            var folder = Path.Combine(root, "Steam Library", "steamapps", "common", "OxygenNotIncluded");
+            Touch("Steam Library", "steamapps", "common", "OxygenNotIncluded", "OxygenNotIncluded_Data", "Plugins", "libSimDLL.so");
+            var exe = Touch("Steam Library", "steamapps", "common", "OxygenNotIncluded", "OxygenNotIncluded");
+            Assert.Equal(folder, GameLayout.GameDirOfExecutable(exe));
+            Assert.Equal(folder, GameLayout.GameDirOfExecutable(folder));
         }
 
         [Fact]
