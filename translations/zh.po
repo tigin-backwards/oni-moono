@@ -647,12 +647,12 @@ msgid "Run in a sandbox (AppContainer)"
 msgstr "在沙盒中运行（AppContainer）"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
-msgid "Keeps mods away from your files, other programs and the internet."
-msgstr "让模组无法接触你的文件、其他程序和互联网。"
+msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."
+msgstr "阻止模组下载并运行程序，或读取游戏文件夹以外的你的文件。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "从下次启动起生效。Steam 照常可用，专门滥用 Steam 的模组仍可借助它与外界通信。使用互联网的模组只能访问沙盒策略文件中允许的网站。关闭时，下次启动会请你确认。"
+msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgstr "从下次启动起生效。模组只能访问沙盒策略文件中列出的网站。关闭时，下次启动会请你确认。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"

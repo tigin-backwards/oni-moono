@@ -387,12 +387,12 @@ msgstr ""
 
 #. The line under the title (sandbox)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
-msgid "Keeps mods away from your files, other programs and the internet."
+msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."
 msgstr ""
 
 #. Tooltip: how it works (sandbox)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
 msgstr ""
 
 #. Row title (gc)

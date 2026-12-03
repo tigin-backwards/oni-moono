@@ -311,12 +311,12 @@ msgid "Run in a sandbox (AppContainer)"
 msgstr "Запуск в песочнице (AppContainer)"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
-msgid "Keeps mods away from your files, other programs and the internet."
-msgstr "Не даёт модам доступ к вашим файлам, другим программам и интернету."
+msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."
+msgstr "Не даёт модам скачивать и запускать программы или читать ваши файлы за пределами папок игры."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "Действует со следующего запуска. Steam продолжает работать, и мод, созданный для злоупотребления Steam, всё ещё может выходить наружу через него. Моды, которые используют интернет, работают только с сайтами, разрешёнными в файле политики песочницы. При отключении нужно будет подтвердить это при следующем запуске."
+msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgstr "Действует со следующего запуска. Моды могут обращаться только к сайтам из файла правил песочницы. Отключение нужно будет подтвердить при следующем запуске."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
