@@ -38,7 +38,7 @@ namespace MoonoLoader
             VersionDir = path;
             harmony.Patch(AccessTools.Method(typeof(MainMenu), "OnSpawn"), postfix: new HarmonyMethod(typeof(Loader), nameof(MainMenuShown)));
             harmony.Patch(AccessTools.Method(typeof(ModsScreen), "BuildDisplay"), postfix: new HarmonyMethod(typeof(Loader), nameof(ModRowsBuilt)));
-            Debug.Log("[MoonoLoader] loaded from " + path);
+            Debug.Log("[MoonoLoader] loaded from " + path + " (" + Platform + ")");
         }
 
         /// Moono runs the game on .NET, not on Unity's Mono, with its own OniMoono assemblies.

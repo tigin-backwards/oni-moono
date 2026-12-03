@@ -13,6 +13,10 @@
 #   (LoaderTests.InstallsARealItem) and by the item's OniMoono.sh, each entry point started
 #   the same way; each start's game runs from the app bundle OniMoono.app (Game Mode), checked
 #   with scripts/mac-bundle-check.py with a window too, Launch Services' record of it included.
+# - loader: the Workshop item's loader mod inside Klei's own Mac game (the original player,
+#   E2eDriver clicking its dialog: scripts/mac-original.py's loader stages), its install in
+#   ~/Library/Application Support/oni-moono/versioned, then that install's entry point started
+#   as Steam's launch option starts it.
 # The game data is fetched with the refs-reader app's short-lived token, never cached or uploaded;
 # a run without the app's key (a fork's) skips the install job.
 name: macOS package
@@ -294,3 +298,137 @@ jobs:
             ${{ runner.temp }}/setup*.txt
           if-no-files-found: ignore
           retention-days: 7
+
+  # The loader mod inside Klei's own Mac game, the path a Mac Workshop subscriber takes
+  # (docs/INSTALL-MODES.md, "The loader mod"; docs/research/macos-metal.md §14.2): a Workshop
+  # item laid out from the archive, installed as a Local mod in the original player's profile,
+  # the game drawn on Metal from its bundle with the stripped bundle's data (research note §11),
+  # driven through E2eDriver (scripts/mac-original.py's loader stages). Then the install's entry
+  # point started as Steam's launch option starts it.
+  loader:
+    name: The loader mod in Klei's Mac game
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          HAVE_KEY: ${{ secrets.REFS_APP_KEY != '' }}
+        run: |
+          if [ "$HAVE_KEY" = true ]; then echo "have=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No REFS_APP_KEY in this run (a fork's): the loader check is skipped."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.key.outputs.have == 'true'
+        id: sdk
+        run: echo "version=$(python3 -I -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          skip-lts-prepass: true
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      - if: steps.key.outputs.have == 'true'
+        id: refs
+        uses: ./.github/actions/game-refs
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+      - if: steps.key.outputs.have == 'true'
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          private-key: ${{ secrets.REFS_APP_KEY }}
+          owner: tigin-backwards
+          repositories: oni-moono-refs
+          permission-contents: read
+      - if: steps.key.outputs.have == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/release
+      # Klei's bundle with its Unity player and Mono, its data replaced by the stripped bundle's
+      # (no texel payloads: drawn with every texture, the original loses the runner); the
+      # stripped bundle kept as the game the entry point starts.
+      - if: steps.key.outputs.have == 'true'
+        name: Fetch the original player's bundle, the stripped bundle and the early-base fixture
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          command -v zstd > /dev/null || brew install zstd
+          python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
+          python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/game" --platform macos
+          python3 -I scripts/fetch-game-content.py saves early-base
+          data="OxygenNotIncluded.app/Contents/Resources/Data"
+          rm -rf "${RUNNER_TEMP:?}/oni-mac/$data"
+          cp -R "$RUNNER_TEMP/game/$data" "$RUNNER_TEMP/oni-mac/$data"
+      - if: steps.key.outputs.have == 'true'
+        name: Build E2eDriver, the Steam double and the loader mod
+        env:
+          ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
+        run: |
+          managed="$RUNNER_TEMP/game/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
+          dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          dotnet build src/MoonoLoader -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
+          echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
+          dotnet build-server shutdown > /dev/null || true
+      - if: steps.key.outputs.have == 'true'
+        name: The Steam double in the original's bundle, Klei's hosts blocked
+        run: |
+          python3 -I scripts/mac-original.py prepare --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE"
+          python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("m", "scripts/mac-original.py"); m = u.module_from_spec(s); s.loader.exec_module(m); print("\n".join("0.0.0.0 " + h for h in m.KLEI_HOSTS))' \
+            | sudo tee -a /etc/hosts > /dev/null
+          sudo dscacheutil -flushcache
+          sudo mdutil -a -i off > /dev/null || true
+      - if: steps.key.outputs.have == 'true'
+        name: Lay out a Workshop item from the archive
+        run: |
+          assets="$RUNNER_TEMP/assets"
+          mkdir -p "$assets"
+          built="oni-moono-$(scripts/release-version.sh)"
+          for f in "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.*; do
+            name=$(basename "$f"); cp "$f" "$assets/oni-moono-2026.12.01.01${name#"$built"}"
+          done
+          python3 -I scripts/workshop-item.py --assets "$assets" --tag v2026.12.01.01 --loader out/bin/MoonoLoader/release/MoonoLoader.dll \
+            --platforms osx-arm64 "$RUNNER_TEMP/item"
+      # The loader's errors and an item without osx-arm64/ first; the plain install last, its
+      # install left for the next step.
+      - if: steps.key.outputs.have == 'true'
+        name: The loader in Klei's game, drawn on Metal
+        timeout-minutes: 40
+        run: |
+          python3 -I -u scripts/mac-original.py run --app "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app" --steam "$STEAM_DOUBLE" \
+            --driver out/bin/E2eDriver/release --player "$RUNNER_TEMP/item/osx-arm64/player/OniMoono" --out "$RUNNER_TEMP/original" \
+            --item "$RUNNER_TEMP/item" --stage loader-errors --stage loader-no-player --stage loader
+      # Steam's launch option, as the loader copied it: the entry point loads a colony and plays
+      # the item's version.
+      - if: steps.key.outputs.have == 'true'
+        name: The loader's install, as Steam's launch option starts it
+        run: |
+          root="$HOME/Library/Application Support/oni-moono/versioned"
+          python3 -I scripts/headless-smoke.py --player "$root/OniMoono" --launch-option --game "$RUNNER_TEMP/game" --steam "$STEAM_DOUBLE" \
+            --save tests/e2e/fixtures/early-base.sav --out "$RUNNER_TEMP/smoke-loader" --stage load
+          played=$(grep -rhoE 'install: game build [0-9]+: (playing|switching to) version [0-9.]+' "$RUNNER_TEMP/smoke-loader" | sort -u)
+          echo "played: $played"
+          echo "$played" | grep -q 'playing version 2026.12.01.01' || { echo "::error::the loader's install didn't play 2026.12.01.01"; exit 1; }
+      # The report (the runner's values and the loader's log lines) and the captures: no game files.
+      - if: ${{ !cancelled() && steps.key.outputs.have == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loader-in-game
+          path: |
+            ${{ runner.temp }}/original/report.json
+            ${{ runner.temp }}/original/heartbeat.txt
+            ${{ runner.temp }}/original/original/*.png
+          if-no-files-found: ignore
+          retention-days: 14

@@ -45,7 +45,17 @@ Stages (all by default, in this order):
   a new colony per name typed on the Duplicant selection, saved and autosaved, then listed and
   loaded back; and the Linux players' saves (--load's xplat-name-LANG-MAKER.sav) copied in under
   the colony's name in NFC and in NFD, then listed, loaded, saved again and autosaved. Each step
-  records the names on disk as stored (bytes and normalization form).
+  records the names on disk as stored (bytes and normalization form);
+- loader, loader-errors, loader-no-player (not in the default list): Moono's Workshop item
+  (--item, laid out from the Mac archive by scripts/workshop-item.py --platforms osx-arm64) as a
+  Local mod in the original on Metal, the path a Mac subscriber takes (docs/INSTALL-MODES.md,
+  "The loader mod"). loader: the dialog at the main menu, the platform it took (osx-arm64),
+  Install & copy launch option pressed, then the versioned install in ~/Library/Application
+  Support/oni-moono/versioned (the entry point and the version's player executable, the state,
+  no quarantined file) and the line it copied, read back with pbpaste; the install is left for
+  a start of its entry point. loader-errors: the loader's test hook failing a permission error
+  (Try again) and a version without osx-arm64 files (OK), then the Mods screen's button and an
+  install. loader-no-player: the item without osx-arm64/: no dialog, nothing installed.
 
 --quality N starts both players at Unity quality level N (the UnityGraphicsQuality user default,
 which Unity's player and ours restore before loading anything) with the game's Low Res Textures
@@ -1670,6 +1680,323 @@ def log_digest(path, limit=120, errors_only=False):
     return lines
 
 
+# ---------------------------------------------------------------- the Workshop loader mod
+
+# Where Moono's loader installs on a Mac (ItemInstall.DefaultRoot: no ONI_MOONO_INSTALL_ROOT).
+MOONO_ROOT = os.path.join(SUPPORT, 'oni-moono', 'versioned')
+DIALOG = '**/MoonoDialog'
+INSTALL = 'Install & copy launch option'
+
+
+def item_version(item):
+    with open(os.path.join(item, 'moono.json'), encoding='utf-8') as f:
+        return json.load(f)['version']
+
+
+def loader_profile(report, item, driver):
+    """A fresh profile with Moono's Workshop item as a Local mod (mods/Local/Moono, enabled), as
+    e2e.py's `moono_item` installs it for the original, and E2eDriver; no install of Moono yet."""
+    reset()
+    shutil.rmtree(os.path.dirname(MOONO_ROOT), ignore_errors=True)
+    root = profile_root(report)
+    profile(root, 'strings: {}\n' + WINDOW, driver)
+    local = os.path.join(root, 'mods', 'Local', 'Moono')
+    shutil.copytree(item, local)
+    with open(os.path.join(local, 'mod.yaml'), 'w') as f:
+        f.write('title: "Moono"\ndescription: "Moono\'s Workshop item, laid out from the Mac archive for a test"\nstaticID: MoonoItem\n')
+    mods = os.path.join(root, 'mods', 'mods.json')
+    with open(mods) as f:
+        listed = json.load(f)
+    listed['mods'].append(
+        {
+            'label': {'distribution_platform': 0, 'id': 'Moono', 'title': 'Moono', 'version': load('ws-mods').mono_hash('Moono')},
+            'status': 1,
+            'enabled': True,
+            'enabledForDlc': ['', 'EXPANSION1_ID'],
+            'crash_count': 0,
+            'reinstall_path': None,
+            'staticID': 'MoonoItem',
+        }
+    )
+    with open(mods, 'w') as f:
+        json.dump(listed, f)
+    return local
+
+
+def menu_shown(driver, seconds=600):
+    """Until the main menu's buttons exist, by the clock (frames run slow while it loads)."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return driver.wait('**/MainMenuButtons', 'exists', 3000)
+        except hs.StageFailure as e:
+            if 'timeout' not in str(e) or time.monotonic() > deadline:
+                raise
+
+
+def past_video(driver):
+    """The intro video of a first start closed with its close button, as a player does (or
+    through VideoScreen.Stop, as main_menu, when it has none)."""
+    if driver.find(path='**/VideoScreen/CloseButton'):
+        driver.click(driver.wait('**/VideoScreen/CloseButton', 'stable', 3000))
+    elif driver.find(path='**/VideoScreen'):
+        driver.request('setup.call', target='type:VideoScreen::Instance', method='Stop', args=[])
+    if driver.find(path='**/VideoScreen'):
+        driver.wait('**/VideoScreen', 'gone', 600)
+
+
+def text_of(driver, path):
+    found = driver.find(path=path)
+    return found[0].get('text') if found else None
+
+
+def click_text(driver, text, under=DIALOG):
+    found = driver.find(text=text, under=under)
+    if not found:
+        raise Failure(f'no "{text}" under {under}')
+    driver.click(found[0])
+
+
+def wait_text(driver, path, want, seconds=300):
+    """Until PATH's text is WANT, by the clock (the install hashes about 120 MB off the main
+    thread); a failed install's error fails at once."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return driver.wait(path, 'text', 600, value=want)
+        except hs.StageFailure as e:
+            if 'timeout' not in str(e) or time.monotonic() > deadline:
+                raise
+        if want != "COULDN'T INSTALL MOONO" and text_of(driver, DIALOG + '/**/Header/Label') == "COULDN'T INSTALL MOONO":
+            raise Failure(f'the install failed: {text_of(driver, DIALOG + "/**/Reason")} ({text_of(driver, DIALOG + "/**/Details")})')
+
+
+def expect_texts(driver, wanted, problems, where):
+    """Each PATH's text against its value (exact, or ~substring); a difference is a problem."""
+    got = {}
+    for path, want in wanted.items():
+        text = text_of(driver, DIALOG + '/**/' + path)
+        got[path] = text
+        ok = text is not None and (want[1:] in text if want.startswith('~') else text == want)
+        if not ok:
+            problems.append(f'{where}: {path} says {json.dumps(text, ensure_ascii=False)}, not {json.dumps(want, ensure_ascii=False)}')
+    return got
+
+
+def loader_lines(log):
+    """The loader's own lines of the player's log, the home written as ~."""
+    if not os.path.exists(log):
+        return []
+    with open(log, encoding='utf-8', errors='replace') as f:
+        return [tilde(line.rstrip()) for line in f if '[MoonoLoader]' in line]
+
+
+def quarantined(path):
+    out = subprocess.run(['xattr', '-r', path], capture_output=True, text=True).stdout
+    return sum('com.apple.quarantine' in line for line in out.splitlines())
+
+
+def clipboard():
+    try:
+        return subprocess.run(['pbpaste'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {'error': str(e)}
+
+
+def check_install(version, item, line, problems):
+    """The versioned install the loader made: the version's player and the entry point
+    executable, the state naming the version and the item, no quarantine."""
+    root = MOONO_ROOT
+    facts = {'root': tilde(root)}
+    for name, path in (('entry point', os.path.join(root, 'OniMoono')), ('player', os.path.join(root, 'player', version, 'OniMoono'))):
+        facts[name] = os.access(path, os.X_OK)
+        if not facts[name]:
+            problems.append(f'no executable {name} at {tilde(path)}')
+    for name, want in (('current', version), ('source', item)):
+        path = os.path.join(root, 'state', name)
+        got = open(path).read().strip() if os.path.exists(path) else None
+        facts['state ' + name] = tilde(got)
+        if got != want:
+            problems.append(f'state/{name} is {tilde(got)!r}, not {tilde(want)!r}')
+    facts['quarantined'] = quarantined(root) if os.path.isdir(root) else None
+    if facts['quarantined']:
+        problems.append(f'{facts["quarantined"]} quarantined files in the install')
+    want = f'"{os.path.join(root, "OniMoono")}" -- %command%'
+    facts['launch option'] = tilde(line)
+    if line != want:
+        problems.append(f'the line copied is {tilde(line)!r}, not {tilde(want)!r}')
+    return facts
+
+
+def stage_loader(args, report):
+    """Moono's Workshop item (--item, its osx-arm64/ laid out from the Mac archive) as a Local
+    mod in Klei's Mac game: at the main menu the loader's dialog, its Install & copy launch
+    option pressed, and the versioned install it makes in ~/Library/Application Support."""
+    if not args.item:
+        raise SystemExit('mac-original: the loader stages need --item')
+    version = item_version(args.item)
+    result = report['loader'] = {'version': version}
+    problems = result['problems'] = []
+    local = loader_profile(report, args.item, args.driver)
+    out = os.path.join(args.out, 'original')
+
+    def body(driver, player):
+        got = {}
+        menu_shown(driver)
+        past_video(driver)
+        driver.wait(DIALOG, 'stable', 1200)
+        dismiss_errors(driver)
+        got['platform'] = value(driver, 'type:MoonoLoader.Loader::Platform')
+        got['asked'] = expect_texts(
+            driver,
+            {
+                'Header/Label': 'Play with Moono?',
+                'Step1': '1. Click Install & copy launch option to install Moono and copy:',
+                'LaunchOption/**/Text': '~OniMoono" -- %command%',
+                'LeftButton_Prefab/Text': 'Not now',
+                'RightButton_Prefab/Text': INSTALL,
+            },
+            problems,
+            'the dialog',
+        )
+        capture(driver, 'loader-asked', out)
+        click_text(driver, INSTALL)
+        wait_text(driver, DIALOG + '/**/RightButton_Prefab/Text', 'Close game')
+        got['installed'] = expect_texts(driver, {'Step1': '1. Moono installed. Launch option copied.'}, problems, 'installed')
+        capture(driver, 'loader-installed', out)
+        got['copied'] = value(driver, 'type:MoonoLoader.MoonoDialog::LastCopied')
+        got['clipboard'] = clipboard()
+        click_text(driver, 'Not now')
+        driver.wait(DIALOG, 'gone', 600)
+        return got
+
+    got = run_player(args, 'original', 'loader', body, rendered=True)
+    lines = loader_lines(os.path.join(out, 'loader.log'))
+    result.update(got, log=lines)
+    if 'failed' in got:
+        problems.append(got['failed'][:300])
+        return
+    if got.get('platform') != 'osx-arm64':
+        problems.append(f'the loader took the {got.get("platform")} player, not osx-arm64')
+    if not any(re.search(r'\[MoonoLoader\] loaded from .*/mods/Local/Moono/? \(osx-arm64\)', line) for line in lines):
+        problems.append('no "[MoonoLoader] loaded from …/mods/Local/Moono (osx-arm64)" line')
+    line = got.get('copied') if isinstance(got.get('copied'), str) else None
+    if not line or not any(f'[MoonoLoader] Moono {version} installed in {tilde(MOONO_ROOT)}; launch option copied: {tilde(line)}' in x for x in lines):
+        problems.append(f'no "Moono {version} installed in {tilde(MOONO_ROOT)}; launch option copied" line')
+    if got.get('clipboard') != line:
+        problems.append(f'the clipboard holds {tilde(got.get("clipboard"))!r}, not the line copied')
+    result['install'] = check_install(version, local, line, problems)
+    print(f'  loader: platform {got.get("platform")}, {json.dumps(result["install"], ensure_ascii=False)}')
+    for p in problems:
+        print(f'    {p}')
+
+
+def stage_loader_errors(args, report):
+    """The item again with the loader's test hook failing two installs: a permission error with
+    Try again, then a version without this platform's files (its details name osx-arm64) with OK
+    alone; the Mods screen's Play with Moono button shows the dialog again, and the third install
+    succeeds."""
+    if not args.item:
+        raise SystemExit('mac-original: the loader stages need --item')
+    version = item_version(args.item)
+    result = report['loader_errors'] = {}
+    problems = result['problems'] = []
+    local = loader_profile(report, args.item, args.driver)
+    out = os.path.join(args.out, 'original')
+
+    def body(driver, player):
+        got = {}
+        menu_shown(driver)
+        past_video(driver)
+        driver.wait(DIALOG, 'stable', 1200)
+        dismiss_errors(driver)
+        click_text(driver, INSTALL)
+        wait_text(driver, DIALOG + '/**/Reason', "Moono can't write to its install folder.", 60)
+        got['permission'] = expect_texts(
+            driver, {'Header/Label': "COULDN'T INSTALL MOONO", 'LeftButton_Prefab/Text': 'OK', 'RightButton_Prefab/Text': 'Try again'}, problems, 'permission'
+        )
+        capture(driver, 'loader-permission', out)
+        click_text(driver, 'Try again')
+        wait_text(driver, DIALOG + '/**/Reason', 'This version of Moono has no files for your system.', 60)
+        got['no-player'] = expect_texts(driver, {'Details': '~has no osx-arm64 player', 'RightButton_Prefab/Text': 'OK'}, problems, 'no player')
+        capture(driver, 'loader-no-player', out)
+        click_text(driver, 'OK')
+        driver.wait(DIALOG, 'gone', 600)
+        click_text(driver, 'MODS', '**/MainMenuButtons')
+        driver.wait('**/ModsScreen/Panel', 'stable', 600)
+        driver.click(driver.wait('**/ModsScreen/**/Content/Moono/**/MoonoButton', 'stable', 600))
+        driver.wait(DIALOG, 'stable', 600)
+        click_text(driver, INSTALL)
+        wait_text(driver, DIALOG + '/**/RightButton_Prefab/Text', 'Close game')
+        capture(driver, 'loader-retried', out)
+        got['copied'] = value(driver, 'type:MoonoLoader.MoonoDialog::LastCopied')
+        click_text(driver, 'Not now')
+        driver.wait(DIALOG, 'gone', 600)
+        return got
+
+    got = run_player(args, 'original', 'loader-errors', body, rendered=True, extra_env={'ONI_MOONO_LOADER_TEST_FAILURE': 'permission,no-player'})
+    lines = loader_lines(os.path.join(out, 'loader-errors.log'))
+    result.update(got, log=lines)
+    if 'failed' in got:
+        problems.append(got['failed'][:300])
+        return
+    for pattern in (
+        r'not installed \(Permission\): Access to the path .* is denied\.',
+        r'not installed \(NoPlayer\): version \S+ has no osx-arm64 player',
+        rf'Moono {re.escape(version)} installed in ',
+    ):
+        if not any(re.search(pattern, x) for x in lines):
+            problems.append(f'no log line matching {pattern}')
+    result['install'] = check_install(version, local, got.get('copied'), problems)
+    print(f'  loader-errors: {len(problems)} problems')
+    for p in problems:
+        print(f'    {p}')
+
+
+def stage_loader_no_player(args, report):
+    """An item without osx-arm64/ (a version from before the Mac player): the loader says there
+    is nothing to do, no dialog shows, and nothing is installed."""
+    if not args.item:
+        raise SystemExit('mac-original: the loader stages need --item')
+    result = report['loader_no_player'] = {}
+    problems = result['problems'] = []
+    item = os.path.join(args.out, 'item-no-osx-arm64')
+    shutil.rmtree(item, ignore_errors=True)
+    shutil.copytree(args.item, item, ignore=lambda at, names: ['osx-arm64'] if at == args.item else [])
+    with open(os.path.join(item, 'moono.json'), encoding='utf-8') as f:
+        info = json.load(f)
+    if info.get('platforms', {}).pop('osx-arm64', None) is None:
+        raise SystemExit('mac-original: the item has no osx-arm64 player to leave out')
+    with open(os.path.join(item, 'moono.json'), 'w', encoding='utf-8') as f:
+        json.dump(info, f, indent=2)
+    loader_profile(report, item, args.driver)
+    shutil.rmtree(item, ignore_errors=True)
+
+    def body(driver, player):
+        menu_shown(driver)
+        past_video(driver)
+        driver.wait('**/MainMenuButtons', 'stable', 1200)
+        dismiss_errors(driver)
+        driver.frames(120)
+        return {'dialog': bool(driver.find(path=DIALOG))}
+
+    got = run_player(args, 'original', 'loader-no-player', body, rendered=True)
+    lines = loader_lines(os.path.join(args.out, 'original', 'loader-no-player.log'))
+    result.update(got, log=lines)
+    if 'failed' in got:
+        problems.append(got['failed'][:300])
+        return
+    if got.get('dialog'):
+        problems.append('the dialog showed for an item without osx-arm64/')
+    if not any('[MoonoLoader] no Moono player for osx-arm64 in this version: nothing to do' in x for x in lines):
+        problems.append('no "no Moono player for osx-arm64 in this version: nothing to do" line')
+    if os.path.exists(os.path.dirname(MOONO_ROOT)):
+        problems.append('an install folder was made')
+    print(f'  loader-no-player: {len(problems)} problems')
+    for p in problems:
+        print(f'    {p}')
+
+
 def probe(args, report, mode):
     """The original started once, in batch mode without graphics or drawn on Metal, with the
     driver in both candidate profile folders: whether it reaches the main menu, and a digest of
@@ -1703,6 +2030,8 @@ def probe(args, report, mode):
 def problems(report):
     """Where ours differs from the original in what the report holds, as lines (the verdict)."""
     found = []
+    for key in ('loader', 'loader_errors', 'loader_no_player'):
+        found.extend(f'{key.replace("_", "-")}: {p}' for p in report.get(key, {}).get('problems', []))
     paths = report.get('paths', {})
     if 'original' in paths and 'ours' in paths:
         a, b = paths['original'], paths['ours']
@@ -1800,6 +2129,9 @@ STAGES = {
     'names-new-ours': lambda args, report: stage_names(args, report, ('ours',), ('new',)),
     'names-xplat-original': lambda args, report: stage_names(args, report, ('original',), ('xplat',)),
     'names-xplat-ours': lambda args, report: stage_names(args, report, ('ours',), ('xplat',)),
+    'loader-errors': stage_loader_errors,
+    'loader-no-player': stage_loader_no_player,
+    'loader': stage_loader,
 }
 
 
@@ -1826,6 +2158,7 @@ def main():
     r.add_argument('--content', action='store_true', help='ours draws the bundle\'s textures (no ONI_NO_CONTENT)')
     r.add_argument('--language', action='append', choices=list(LANGUAGES), help='the text stage\'s languages')
     r.add_argument('--text-screens', default='menu,colony', help="the text stage's runs: menu, colony or both")
+    r.add_argument('--item', help="the loader stages' Moono Workshop item (scripts/workshop-item.py --platforms osx-arm64)")
     r.add_argument('--ws', default=os.path.join(ROOT, 'out', 'ws'), help='unpacked Workshop mods (the Japanese Language Pack)')
     r.add_argument('--scratch-mac', action='store_true', help='allow a run outside CI (it deletes the game\'s folders in this home)')
     args = parser.parse_args()
@@ -1840,7 +2173,7 @@ def main():
     if args.quality is not None:
         QUALITY = args.quality
         WINDOW += f'  LowResTextures: {args.quality}\n'
-    for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out', 'ws'):
+    for name in ('app', 'steam', 'driver', 'player', 'save', 'late_save', 'out', 'ws', 'item'):
         if getattr(args, name):
             setattr(args, name, os.path.abspath(getattr(args, name)))
     args.load = [os.path.abspath(p) for p in args.load or []]
@@ -1850,7 +2183,7 @@ def main():
     if os.path.exists(report_path):
         with open(report_path, encoding='utf-8') as f:
             report = json.load(f)
-    for name in args.stage or [n for n in STAGES if not n.startswith(('saves', 'names'))]:
+    for name in args.stage or [n for n in STAGES if not n.startswith(('saves', 'names', 'loader'))]:
         print(f'== {name}')
         try:
             STAGES[name](args, report)
