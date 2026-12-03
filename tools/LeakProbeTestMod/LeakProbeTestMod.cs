@@ -52,6 +52,24 @@ namespace LeakProbeTestMod
             return null;
         }
 
+        static readonly Dictionary<string, int> marks = new Dictionary<string, int>();
+
+        /// Live objects of one Unity type (a full name: `UnityEngine.Material`) since the first
+        /// call for that type, which marks the count (and returns 0): how many a window added, in
+        /// either player (fix-dig-marker-memory.yaml).
+        public static int Growth(string typeName)
+        {
+            Type type = null;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                if ((type = assembly.GetType(typeName, false)) != null) break;
+            if (type == null) return -1;
+            int count = 0;
+            foreach (var o in Resources.FindObjectsOfTypeAll(type))
+                if (o != null) count++;
+            if (!marks.TryGetValue(typeName, out int mark)) marks[typeName] = mark = count;
+            return count - mark;
+        }
+
         public static string Take(string name, bool gc)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();

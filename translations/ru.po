@@ -878,6 +878,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "Загрузка сохранения больше не оставляет прежнюю колонию в памяти."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.TITLE"
+msgid "Stop dig orders using up memory"
+msgstr "Приказы копать не забивают память"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.EFFECT"
+msgid "Dig orders under sand or other falling material no longer use more memory the longer they wait."
+msgstr "Приказы копать под песком и другим падающим материалом больше не расходуют всё больше памяти, пока ждут."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Играть с Moono?"

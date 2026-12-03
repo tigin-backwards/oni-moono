@@ -1,0 +1,19 @@
+# The fix-dig-marker-memory game tweak (src/OniMoono.GameTweaks/DigMarkerMaterials.cs, on by
+# default; docs/tweaks/fix-dig-marker-memory.md). Dig orders under sand recheck every 2 game
+# seconds, and each recheck copies the marker's material: the original keeps every copy, ours
+# with the tweak destroys the one each marker drops. Eight orders under sand (y 224) and six under
+# stable rock (y 221), walled in so no Duplicant reaches them, are drawn as in the original. e2e
+# runs ours with `exact`, which leaves the tweak out, so `game_tweaks` turns it on.
+from: early-base
+test_mods: [LeakProbeTestMod]
+game_tweaks: [fix-dig-marker-memory]
+allowed_signatures: ['.*']
+steps:
+  - dig: [139, 224, 146, 224]
+  - dig: [139, 221, 144, 221]
+  - run: {seconds: 10}
+  - expect_state: {'type:LeakProbeTestMod.Census::Growth("UnityEngine.Material")': 0}
+  - run: {seconds: 60}
+  # The original adds a copy per order under the sand every 2 game seconds; ours, a few at most.
+  - expect_state: {'type:LeakProbeTestMod.Census::Growth("UnityEngine.Material")': "< 0.2 * original"}
+  - world_shot: {name: dig-orders, ortho: 8, at: [142, 223], threshold: 0.05, specks: 5}

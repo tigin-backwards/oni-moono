@@ -810,6 +810,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "读取存档时不再把上一个殖民地留在内存中。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.TITLE"
+msgid "Stop dig orders using up memory"
+msgstr "挖掘指令不再占满内存"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.EFFECT"
+msgid "Dig orders under sand or other falling material no longer use more memory the longer they wait."
+msgstr "位于沙子或其他会掉落的材料下方的挖掘指令，不再随着等待时间增加而占用更多内存。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
 msgid "Share identical data"
 msgstr "共享相同的数据"
