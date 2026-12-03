@@ -411,8 +411,8 @@ were copied from (and `PlayerFiles.Copy` writes bytes, which carries no attribut
 - **Loader-installed (the loader mod in Klei's Mac game):** no quarantine (an unsandboxed game
   process without `LSFileQuarantineEnabled`, writing bytes; 0 files measured), so ad-hoc
   signatures are enough and Steam's launch option starts the entry point. **No Developer ID
-  needed.** Not measured: the loader inside Klei's running Mac game (the runner's install ran
-  the same `ItemInstall` code on .NET).
+  needed.** Measured inside Klei's running Mac game too (§14.2, run [47047277935](https://github.com/tigin-backwards/oni-moono/actions/runs/47047277935)): the
+  loader's install has 0 quarantined files, and its entry point loads a colony.
 
 - **Size.** The osx-arm64 player is 46 MB packed (309 files), about 120 MB installed, with SDL3
   and SDL3_ttf for the crash window. A Workshop item with it would grow by about that.
@@ -995,8 +995,37 @@ green:
   2026.12.01.02". `state/current` is 2026.12.01.02, with 0 quarantined files.
 
 Both items carry the same build's bytes: the versioned install tells versions by their folders and
-`moono.json`. Not measured: the loader inside Klei's running Mac game (as §6), and Steam's own
-download.
+`moono.json`.
+
+**The loader inside Klei's running Mac game.** The `loader` job of `.github/workflows/macos-package.yml`
+(every push to master) lays out an item from the Mac archive (`workshop-item.py --platforms
+osx-arm64`, version 2026.12.01.01) and installs it as a Local mod in the profile of Klei's own Mac
+player (the bundle of §11 with the stripped bundle's data, drawn on Metal, the Steam double in
+place). `scripts/mac-original.py`'s loader stages drive it through E2eDriver, with no OS input:
+the dialog's buttons are clicked by synthetic input. Run [47047277935](https://github.com/tigin-backwards/oni-moono/actions/runs/47047277935), the job green:
+
+- **The install** (`loader`). At the main menu the dialog asks "Play with Moono?". Player.log has
+  `[MoonoLoader] loaded from ~/Library/Application Support/unity.Klei.Oxygen Not
+  Included/mods/Local/Moono (osx-arm64)`, so Unity's Mono gives Arm64 and the loader takes
+  `osx-arm64`. Install & copy launch option took about 4 s, and the log says `Moono 2026.12.01.01
+  installed in ~/Library/Application Support/oni-moono/versioned; launch option copied:
+  "~/Library/Application Support/oni-moono/versioned/OniMoono" -- %command%`. The entry point and
+  `player/2026.12.01.01/OniMoono` are executable, `state/current` is 2026.12.01.01, and
+  `state/source` is the item's folder. The install has 0 quarantined files. `pbpaste` reads the
+  same line (the game's `GUIUtility.systemCopyBuffer` reaches the Mac pasteboard).
+- **That install as Steam's launch option starts it** (`headless-smoke.py --launch-option`, the
+  stripped bundle's game after `--`). It loads early-base and logs "playing version
+  2026.12.01.01".
+- **Errors** (`loader-errors`, the loader's test hook). A permission error has OK and Try again.
+  Try again gives a version without this platform's files, whose details say "has no osx-arm64
+  player", with OK alone. The Mods screen's Play with Moono button shows the dialog again, and
+  the third install succeeds.
+- **An item without `osx-arm64/`** (`loader-no-player`). No dialog, and nothing installed; the
+  log says `no Moono player for osx-arm64 in this version: nothing to do`.
+
+Not measured: the item as a Steam subscription in the Mac game (the Steam double's Workshop part,
+`tools/SteamStub/ugc.s`, is x86-64 Linux only, so the item is a Local mod here; the Linux e2e
+specs run the original with it as a Local mod too), and Steam's own download.
 
 ### 14.3 The crash window's Report to staging
 

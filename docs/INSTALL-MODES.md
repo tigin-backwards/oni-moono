@@ -309,7 +309,8 @@ from its copy of the player, as setup.sh does ([research/macos-metal.md](researc
 quarantine (712 files checked, only `com.apple.provenance`, which Gatekeeper does not act on;
 §19.11), so the item's player starts without a prompt. In Klei's Mac game the loader mod runs on
 Unity's Mono, whose `RuntimeInformation.ProcessArchitecture` is Arm64 on Apple Silicon (its
-mscorlib maps the runtime's `armv8` to it), so `PlayerFiles.PlatformFolder` gives `osx-arm64`.
+mscorlib maps the runtime's `armv8` to it), so `PlayerFiles.PlatformFolder` gives `osx-arm64`
+(CI runs the loader in Klei's Mac game: docs/research/macos-metal.md §14.2).
 An item without an `osx-arm64` folder (every one before the first release with the Mac archive)
 offers nothing on a Mac ([The loader mod](#the-loader-mod)).
 

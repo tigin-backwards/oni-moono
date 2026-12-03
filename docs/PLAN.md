@@ -481,9 +481,6 @@ Known issues, for the user to rank before the release:
 - The crash window's upload with a Mac dump: onimaxxing accepts Mach-O cores since 3079e1a1fb
   (on its main since 2026-12-01, §14.3); an upload with the dump through the runner's
   crash-report job has not been repeated since.
-- The loader mod has not run inside Klei's Mac game with an item that has `osx-arm64/` (no item
-  had one): CI runs its install code on .NET, and its platform check reads Mono's
-  `RuntimeInformation`, which gives Arm64 there (docs/INSTALL-MODES.md, macOS).
 - Ad-hoc signed, not notarized: Gatekeeper refuses a GitHub download's programs until
   `setup.sh` clears the download's quarantine (§6). Workshop installs are not affected (no
   quarantine on Steam's downloads).
