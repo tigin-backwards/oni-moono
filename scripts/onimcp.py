@@ -27,6 +27,9 @@ JLIB = os.path.join('mods', 'Jlib')
 
 def run(*args, cwd=None):
     env = dict(os.environ)
+    # OniMcp's build needs none of its Git LFS files (images of its agent skills), and fetching
+    # them fails once the account's LFS bandwidth is used up: keep the pointers.
+    env['GIT_LFS_SKIP_SMUDGE'] = '1'
     # The SDK where scripts/env.sh finds it.
     home_dotnet = os.path.expanduser('~/.dotnet')
     if os.access(os.path.join(home_dotnet, 'dotnet'), os.X_OK):
