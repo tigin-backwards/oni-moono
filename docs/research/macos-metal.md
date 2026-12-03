@@ -3900,7 +3900,8 @@ Nothing off the main thread is relatively worse on arm64; the workers are not th
 looping animations' `fmodf` (about 3% of the frame) and the locked `Singleton<T>.Instance` in
 conveyor rendering (about 1%); neither is a one-line exact fix (the first needs a proven-exact
 remainder, the second a transpiler), so they are noted here rather than done during the lease.
-The runtime-level costs (write barriers, jump stubs, stubs) would need a runtime fork. The frame
+The runtime-level costs (write barriers, jump stubs, stubs) would need a runtime fork: no runtime
+setting pays (§27.2). The frame
 stats' own timing costs the Mac about 1.1 ms a frame, so Mac frame stats read about 6% high on
 the main thread.
 
@@ -3931,6 +3932,72 @@ Nothing grows over the hour once the colony has settled (the first 10 minutes ta
 footprint from 11 to 14 GB and the committed heap from 6.6 to 8.4 GB, as the heap reaches its
 working size), and the frame rate holds. The hitches are the game's autosave and the GC's
 older-generation collections, as on other platforms.
+
+### 27.2 Runtime settings against the arm64 costs
+
+**Question.** Can a runtime setting, a host setting or a code-generation choice cut the
+write barrier, jump stubs, stubs and `Monitor` costs of the table above, without a runtime fork?
+
+**What each setting changes** (read in the .NET 10 runtime source, `release/10.0`):
+
+| Setting | What it changes on macOS arm64 | Risk | Verdict |
+|---|---|---|---|
+| `DOTNET_EnableWriteXorExecute=0` | nothing: on Apple arm64 `ExecutableAllocator::IsWXORXEnabled()` returns true whatever the knob says and double mapping is off (`utilcode/executableallocator.cpp`). Code memory is `MAP_JIT`, and writes go through `pthread_jit_write_protect_np` per thread, which costs only while code is written or patched, not in play | elsewhere it is a hardening trade-off (memory both writable and executable); here it has no effect | no lever |
+| `DOTNET_GCWriteBarrier` (0 = default, 1 = region bits, 2 = region bytes, 3 = server) | which barrier is copied into the barrier page. The default with regions is the bitwise region barrier (`gc.cpp` `region_write_barrier_settings`): a store-release, the ephemeral range check, two lookups in the region-to-generation table, then a bit card set with an atomic `stsetb`. 2 sets a byte card without the atomic; 3 skips the range and generation checks and marks a 2 KB card for every reference store into the heap | 3 marks many more cards, so young collections scan more of gen2 (their cost is the card scan plus copying, [gc-pauses.md](gc-pauses.md)); 2 makes cards coarser. Both are supported runtime modes | measured below |
+| `DOTNET_gcConcurrent=0` | the barrier variant with software write watch is switched in only while a background GC runs (`SwitchToWriteWatchBarrier`), so play between collections uses the same barrier either way | gen2 collections become blocking (1–2 s pauses on this colony) | not worth it |
+| `DOTNET_UseGCWriteBarrierCopy=0` | the JIT would call `libcoreclr`'s own barrier, which the runtime patches in place; on macOS that page is code-signed image text, not `MAP_JIT` memory | expected to fail at the first barrier update; not tried | no lever |
+| Jump stubs (`CodeHeapReserveForJumpStubs`, `InitialExecMemoryPercent`) | an arm64 `bl` reaches ±128 MB (x64's rel32 ±2 GB). The PAL reserves about 2 GB near `libcoreclr` and every loader heap draws from it, data too (`loaderheap.cpp`: "even non-executable stuff close to the executable code"); the barrier copy is reserved first. In §27's trace the JIT code lies 16 to 245 MB above the barrier page (`perf.map`), about 50 MB of code spread over the data heaps, and the 34 MB of it beyond 128 MB reaches the barrier and the runtime's helpers through jump stubs (the jump stubs' callers are the barrier's callers). The first knob only reserves room for stubs; the second applies only under an address-space rlimit | – | no lever without a fork (placing the barrier page, or code heaps apart from data heaps) |
+| `DOTNET_TieredCompilation=0` | no tier-0 code and no call counting, so less code and fewer stubs; no dynamic PGO (guarded devirtualization) | slower loads, slower code | measured below |
+| `DOTNET_TieredPGO`, `DOTNET_OSR_*`, `DOTNET_ReadyToRun=0` | none of them changes how calls or stores are made; ReadyToRun covers only the framework, whose hot methods are rejitted at tier 1 anyway | – | not measured |
+| Cached interface dispatch instead of virtual stub dispatch | compiled into CoreCLR 10, but `UseCachedInterfaceDispatch` is a debug-only setting (`CONFIG_DWORD_INFO`, not `RETAIL_`), so a release runtime always uses VSD | – | needs a fork |
+| `Monitor` fast path's `_tlv_get_addr` | the owner's thread id comes from a `__thread` variable, which on macOS is a call into dyld | – | no setting; the game-side fix (`Singleton<T>.Instance`) removes most of it |
+
+All of these are process-wide; the GC and tiering settings are read once at start-up from the
+environment (or the runtimeconfig), so the native host could set them before `hostfxr` starts.
+
+**Method.** Ours as built on the rented M2 (macOS 27) for §27, the late-game colony (cycle
+17,077) at 1920x1080 full screen, speed 3, frame stats on (`mac-runs.py perf --players ours
+--frame-stats --startup-launches 0` with `--ours-env`): 12 windows of 600 frames, the first 3
+dropped, one launch per variant, two for the baseline and for the server barrier. Main-thread ms
+are frame stats' phases (update, late, render and the rest), which include their own timing
+(§27: about 1.1 ms on the Mac). GC: the pauses and gen0 collections inside the kept windows.
+Evidence: `out/real-mac-results/2026-12-03o/` (each `rt-*` folder: `report.json`,
+`ours/U57-frame-split.json`, `ours/U57-perf.log`).
+
+| Variant | fps | windows (min–max) | p99 ms | 1% low | main ms | GC in the kept windows | load s |
+|---|---|---|---|---|---|---|---|
+| baseline | 53.68 | 52.65–54.21 | 30.36 | 32.9 | 18.55 | 1 gen0, 96 ms | 13.4 |
+| baseline, again | 53.97 | 52.83–54.72 | 30.45 | 32.8 | 18.43 | 1 gen0, 98 ms | 13.3 |
+| `GCWriteBarrier=3` (server) | 54.40 | 53.40–54.93 | 30.09 | 33.2 | 18.35 | 1 gen0, 100 ms | 13.3 |
+| `GCWriteBarrier=3`, again | 53.74 | 52.79–54.67 | 30.27 | 33.0 | 18.56 | 1 gen0, 97 ms | 12.9 |
+| `GCWriteBarrier=2` (region bytes) | 53.56 | 52.58–54.49 | 30.22 | 33.1 | 18.62 | 1 gen0, 102 ms | 12.9 |
+| `TieredCompilation=0` | 48.14 | 46.50–48.84 | 32.78 | 30.5 | 20.67 | 1 gen0, 100 ms | 16.8 |
+
+The two baselines differ by 0.3 fps, and the server barrier's two launches by 0.7: its mean is
+0.25 fps (0.4%) above the baseline's, inside the noise, and what it could save at most (the
+range check and region lookups, about 0.1 to 0.2 ms of the barrier's 0.41, less the card load
+it does instead) does not show. Byte cards change nothing. Tiering off costs 10% (no dynamic PGO), more than the stubs it
+removes. Where the barrier's 0.41 ms goes, from the trace's addresses in the barrier page: 0.12
+ms in the by-ref and checked entries (loading the copied value and the heap-range check), 0.18
+ms at the store-release and the range check after it, 0.10 ms waiting on the region table
+lookups; the store-release is the arm64 part that no barrier variant removes.
+
+**Verdict.** No runtime or host setting pays on the Mac, so the defaults stay as they are: the
+barrier settings are within the noise and would make young collections scan more cards, W^X
+cannot be turned off on Apple arm64, and the jump stubs, stub dispatch and `_tlv_get_addr` have
+no setting. Windows and Linux are unchanged and were not measured: x64 has no jump stubs, and
+its barrier costs 0.12 ms.
+
+**Satori (the approved fork), for the record.** Satori's arm64 barrier (VSadov/Satori,
+`vm/arm64/patchedcode.S`) stores a reference with a plain `str`, no store-release, when the
+source object is in a region the current thread owns and the target is in the same region and
+not yet exposed: the common case of a thread filling objects it just made. Other stores keep
+`stlr` and add a load of the source region's header, a thread-id compare, the barrier state and
+a card set or dirtying. On this frame that could save part of the 0.18 ms at the store-release,
+against a header load per store; about ±0.1 ms either way, so a fork is not worth it for the
+barrier. It changes neither the jump stubs (the barrier still lives in a copied page that JIT
+code reaches through `bl`) nor stub dispatch; its case is the pauses (concurrent compaction),
+as [gc-pauses.md](gc-pauses.md) has it.
 
 ## 28. M12: the minimum macOS and Intel (items 4 and 9, 2026-12-03)
 
