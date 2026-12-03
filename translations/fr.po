@@ -666,14 +666,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
 msgid "Less work checking animations' sound and effect cues."
 msgstr "Moins de travail pour vérifier les signaux de son et d'effet des animations."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.TITLE"
-msgid "Quicker animation loops"
-msgstr "Boucles d'animation plus rapides"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.EFFECT"
-msgid "Less work finding each looping animation's current frame."
-msgstr "Moins de travail pour trouver l'image en cours de chaque animation en boucle."
-
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.TITLE"
 msgid "Faster animation cleanup"
 msgstr "Nettoyage des animations plus rapide"
@@ -713,14 +705,6 @@ msgstr "Calque Décoration plus fluide"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
 msgid "The Decor overlay doesn't stutter when items are stored or used up."
 msgstr "Le calque Décoration ne saccade pas quand des objets sont stockés ou consommés."
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.TITLE"
-msgid "Faster conveyor item drawing"
-msgstr "Affichage des objets sur convoyeur plus rapide"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.EFFECT"
-msgid "Less work drawing items as they move along conveyor rails."
-msgstr "Moins de travail pour afficher les objets qui avancent sur les rails."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.CHANGES_GAMEPLAY"
 msgid "Changes gameplay"

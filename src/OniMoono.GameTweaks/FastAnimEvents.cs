@@ -288,14 +288,13 @@ namespace OniMoono.GameTweaks
             row.PlaySpeed = controller.GetPlaySpeed();
         }
 
-        /// KAnim.Anim.GetFrameIdx(mode, elapsedSeconds), with the animation's numbers; its `%` is
-        /// fast-anim-frames' (the same bits) while that tweak is on.
+        /// KAnim.Anim.GetFrameIdx(mode, elapsedSeconds), with the animation's numbers.
         [MirrorsGame("System.Int32 KAnim/Anim::GetFrameIdx(KAnim/PlayMode,System.Single)")]
         static int FrameIdx(KAnim.PlayMode mode, int numFrames, float totalTime, float frameRate, float elapsedSeconds)
         {
             if (numFrames <= 0) return -1;
             int result = 0;
-            if (mode == KAnim.PlayMode.Loop) elapsedSeconds = FastAnimFrames.On ? FastAnimFrames.Rem(elapsedSeconds, totalTime) : elapsedSeconds % totalTime;
+            if (mode == KAnim.PlayMode.Loop) elapsedSeconds %= totalTime;
             if (elapsedSeconds > 0f)
             {
                 float num = 0.01f / frameRate;

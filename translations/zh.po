@@ -462,14 +462,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
 msgid "Less work checking animations' sound and effect cues."
 msgstr "检查动画音效和特效提示的工作量更少。"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.TITLE"
-msgid "Quicker animation loops"
-msgstr "更快的动画循环"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.EFFECT"
-msgid "Less work finding each looping animation's current frame."
-msgstr "确定每个循环动画当前帧的工作量更少。"
-
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.TITLE"
 msgid "Faster animation cleanup"
 msgstr "更快的动画清理"
@@ -749,14 +741,6 @@ msgstr "更流畅的装饰叠加层"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
 msgid "The Decor overlay doesn't stutter when items are stored or used up."
 msgstr "物品被存放或用完时，装饰叠加层不会卡顿。"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.TITLE"
-msgid "Faster conveyor item drawing"
-msgstr "更快的传送带物品绘制"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.EFFECT"
-msgid "Less work drawing items as they move along conveyor rails."
-msgstr "绘制沿轨道移动的物品的工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.POST_LOAD_GC.TITLE"
 msgid "Memory cleanup during loading"

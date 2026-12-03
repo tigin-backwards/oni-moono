@@ -666,14 +666,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.EFFECT"
 msgid "Less work checking animations' sound and effect cues."
 msgstr "애니메이션의 소리와 효과 신호를 확인하는 작업이 줄어듭니다."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.TITLE"
-msgid "Quicker animation loops"
-msgstr "더 빠른 애니메이션 반복"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_FRAMES.EFFECT"
-msgid "Less work finding each looping animation's current frame."
-msgstr "반복 애니메이션의 현재 프레임을 찾는 작업이 줄어듭니다."
-
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_CLEANUP.TITLE"
 msgid "Faster animation cleanup"
 msgstr "더 빠른 애니메이션 정리"
@@ -713,14 +705,6 @@ msgstr "더 매끄러운 장식 오버레이"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_OVERLAY_REMOVALS.EFFECT"
 msgid "The Decor overlay doesn't stutter when items are stored or used up."
 msgstr "아이템이 보관되거나 다 쓰일 때 장식 오버레이가 끊기지 않습니다."
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.TITLE"
-msgid "Faster conveyor item drawing"
-msgstr "더 빠른 컨베이어 아이템 그리기"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CONVEYOR_STEPS.EFFECT"
-msgid "Less work drawing items as they move along conveyor rails."
-msgstr "레일을 따라 움직이는 아이템을 그리는 작업이 줄어듭니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.CHANGES_GAMEPLAY"
 msgid "Changes gameplay"
