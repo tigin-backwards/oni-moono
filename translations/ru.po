@@ -1037,3 +1037,7 @@ msgstr "Windows не позволила Moono записать файл:\n{0}\n\
 msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
 msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
 msgstr "Moono не смог записать файл:\n{0}\n\nДоступ запрещен. Проверьте, что файл и его папки принадлежат вам и доступны для записи, затем попробуйте снова."
+
+msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
+msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
+msgstr "В Oxygen Not Included не хватает файлов, нужных Moono. Папка игры:\n{0}\n\nНе хватает: {1}\n\nЧтобы восстановить их, в библиотеке Steam щелкните правой кнопкой по Oxygen Not Included → Свойства → Установленные файлы → Проверить целостность файлов игры. Затем запустите Moono снова.\n\nИли запустите Moono с --game и папкой полной установки игры."

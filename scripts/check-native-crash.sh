@@ -117,6 +117,21 @@ if [ "$which" = linux ] || [ "$which" = both ]; then
     player="$root/out/bin/OniMoono.Host/debug/OniMoono"
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
     export ONI_UPDATE_RELEASES_URL=none
+    # A game folder lacking files (an incomplete install, GameFiles): the message to verify the
+    # game's files, exit 2, and no crash (no dump, no crash line), before the log even opens.
+    broken="$tmp/broken-game"
+    mkdir -p "$broken/OxygenNotIncluded_Data/Managed" "$tmp/broken-home"
+    cp "$game/OxygenNotIncluded_Data/globalgamemanagers" "$game/OxygenNotIncluded_Data/ScriptingAssemblies.json" "$broken/OxygenNotIncluded_Data/"
+    cp "$game/OxygenNotIncluded_Data/Managed/Assembly-CSharp.dll" "$broken/OxygenNotIncluded_Data/Managed/"
+    status=0
+    ONI_HOST_NO_DIALOG=1 within 60 "$player" --game "$broken" --run-home "$tmp/broken-home" --log "$tmp/broken-home/Player.log" --headless --frames 1 \
+        > "$tmp/broken.out" 2> "$tmp/broken.err" < /dev/null || status=$?
+    [ $status -eq 2 ] && pass "linux incomplete game: exit 2" || fail "linux incomplete game: exit $status, not 2"
+    expect "linux incomplete game: the message" "$tmp/broken.err" 'Moono: Oxygen Not Included is missing files Moono needs'
+    expect "linux incomplete game: names 0Harmony" "$tmp/broken.err" 'Missing: .*OxygenNotIncluded_Data/Managed/0Harmony\.dll'
+    expect "linux incomplete game: Steam's verify" "$tmp/broken.err" 'Verify integrity of game files'
+    refuse "linux incomplete game: no exception" "$tmp/broken.err" 'Exception|native crash'
+    [ -z "$(find "$tmp/broken-home" -name 'crash-*' -print -quit)" ] && pass "linux incomplete game: no crash record" || fail "linux incomplete game: a crash record in $tmp/broken-home"
     if ! grep -q moono_crash_install "$player"; then
         echo "linux: the debug player is the SDK's apphost (no out/native/linux/OniMoono): the runtime's own dump recipe only"
         status=0

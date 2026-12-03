@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launch
             NotFound = "NOT_FOUND", NoneChosen = "NONE_CHOSEN", SteamBusy = "STEAM_BUSY", NoSteam = "NO_STEAM",
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
-            WriteDeniedOther = "WRITE_DENIED_OTHER";
+            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -72,6 +72,12 @@ namespace OniMoono.Host.Launch
                 "Moono couldn't write to:\n{0}\n\n" +
                 "Permission was denied. Check that the file and its folders belong to you and are writable, then try again.",
                 "Linux or macOS dialog when a write to the game's settings folder is refused; {0}: the file"),
+            (GameFilesMissing,
+                "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\n" +
+                "Missing: {1}\n\n" +
+                "To restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\n" +
+                "Or start Moono with --game and the folder of a complete install.",
+                "Message box before the game starts when the game's install lacks files (Steam left it incomplete, or an antivirus removed them); {0}: the game's folder, {1}: the missing files. The steps name Steam's menus and buttons as Steam shows them in the language; --game is a launch option, not translated"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

@@ -167,8 +167,9 @@ The same files translate the Workshop loader mod's dialog (`STRINGS.MOONO.LOADER
 
 They also translate the messages the player shows before the game loads
 (`STRINGS.MOONO.START.*`, `src/OniMoono.Host/Launch/StartText.cs`): a Moono build for another
-game version, and the standalone launch's (no game found, Steam not running). The game's
-translations are not loaded then, so the player picks the language itself:
+game version, a game install missing files, and the standalone launch's (no game found, Steam
+not running). The game's translations are not loaded then, so the player picks the language
+itself:
 
 1. The game's choice in `kplayerprefs.yaml` in its settings folder
    (`Documents\Klei\OxygenNotIncluded` on Windows, `~/.config/unity3d/Klei/Oxygen Not Included`

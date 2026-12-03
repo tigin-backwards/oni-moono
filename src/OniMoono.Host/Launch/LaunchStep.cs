@@ -49,6 +49,17 @@ namespace OniMoono.Host.Launch
                     return 2;
             }
 
+            // The game's files Moono reads: an incomplete install is told to the player, to
+            // verify the game's files in Steam, before anything of the game loads.
+            var missing = GameFiles.Missing(options.GameDir, OperatingSystem.IsMacOS());
+            if (GameFiles.Message(options.GameDir, missing) is { } incomplete)
+            {
+                Log.Add($"game files: missing from {options.GameDir}: {string.Join(", ", missing)}");
+                foreach (var line in Log) Console.Error.WriteLine(line);
+                StandaloneLaunch.Tell(incomplete, error: true, library.IsTest);
+                return 2;
+            }
+
             if (plan.SteamAppId) StandaloneLaunch.SetAppId();
 
             var installRoot = Environment.GetEnvironmentVariable(VersionedInstall.RootVariable) is { Length: > 0 } root ? root : null;

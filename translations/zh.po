@@ -1037,3 +1037,7 @@ msgstr "Windows 不允许 Moono 写入：\n{0}\n\n该文件是只读的。在文
 msgctxt "STRINGS.MOONO.START.WRITE_DENIED_OTHER"
 msgid "Moono couldn't write to:\n{0}\n\nPermission was denied. Check that the file and its folders belong to you and are writable, then try again."
 msgstr "Moono 无法写入：\n{0}\n\n权限被拒绝。请检查该文件及其文件夹是否属于你并且可写，然后再试一次。"
+
+msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
+msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
+msgstr "《缺氧》缺少 Moono 需要的文件。游戏文件夹：\n{0}\n\n缺少：{1}\n\n要恢复这些文件，请在 Steam 库中右键点击《缺氧》→ 属性 → 已安装文件 → 验证游戏文件的完整性。然后重新启动 Moono。\n\n或者用 --game 指定一个完整安装的文件夹来启动 Moono。"
