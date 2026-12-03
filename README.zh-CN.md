@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -30,21 +30,20 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
    - macOS：在“终端”中运行 `bash setup.sh`
 
    脚本会通过 Steam 找到你的《缺氧》安装目录，打印出一行用于游戏启动选项的内容，并尽可能把它复制到剪贴板。
-3. 在 Steam 中右键点击《缺氧》→ 属性 → 启动选项，然后粘贴这一行。
+3. 在 Steam 中右键点击《缺氧》→ 属性 → 启动选项，然后粘贴这一行。之后像往常一样在 Steam 中点击“开始游戏”。
 
    ![Steam 的属性对话框，其中有启动选项输入框](docs/images/zh-CN/steam-launch-options.png)
+
+   - **更新：** 获取新版本并再次运行安装脚本。启动选项和你的调整项选择都保持不变。
+   - **回到原版：** 清空启动选项即可回到原版游戏。
 
 **也可以跳过安装（Windows 和 Linux）。** 直接从解压出的 `oni-moono` 文件夹启动 Moono：
 - Windows：双击 `player\OniMoono.exe`
 - Linux：双击 `oni-moono.desktop`
 
-Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 Steam。你可以为它创建快捷方式。唯一的代价是用不了 Steam 游戏内界面（Shift+Tab），因为 Steam 只会把它加到由 Steam 自己启动的游戏中。
+Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 Steam。你可以为它创建快捷方式。唯一的代价是用不了 Steam 游戏内界面（Shift+Tab），因为 Steam 只会把它加到由 Steam 自己启动的游戏中。更新时，把新版本解压到旧文件夹的位置即可；Steam 的“开始游戏”按钮仍会启动原版游戏。
 
-然后像往常一样在 Steam 中点击“开始游戏”。
-
-- **调整项：** 可选的调整项（见下文）在游戏内选择：主菜单“模组”下的 **Moono Tweaks**。
-- **更新：** 获取新版本并再次运行安装脚本。启动选项和你的调整项选择都保持不变。
-- **回到原版：** 清空启动选项即可回到原版游戏。
+无论哪种方式，可选的调整项（见下文）都在游戏内选择：主菜单“模组”下的 **Moono Tweaks**。
 
 在 Linux 上，以 Flatpak 或 Snap 方式安装的 Steam 会在沙盒中运行游戏，而沙盒看不到你主目录的大部分内容。安装脚本会发现这一点，并把 Moono 本体安装到沙盒的文件夹里。Snap 已测试，Flatpak 尚未测试。
 

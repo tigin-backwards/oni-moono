@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -52,8 +52,12 @@ Steam에서 시작합니다.
    스크립트는 Steam을 통해 Oxygen Not Included 설치 위치를 찾고, 게임의 시작 옵션에 넣을 한 줄을
    출력하며, 가능하면 클립보드에도 복사합니다.
 3. Steam에서 Oxygen Not Included를 오른쪽 클릭 → 속성 → 시작 옵션에 그 줄을 붙여 넣으세요.
+   그런 다음 평소처럼 Steam에서 플레이를 누르세요.
 
    ![시작 옵션 입력란이 있는 Steam 속성 창](docs/images/steam-launch-options.png)
+
+   - **업데이트:** 새 버전을 받아서 설치를 다시 실행하세요. 시작 옵션과 조정 선택은 그대로 유지됩니다.
+   - **되돌리기:** 시작 옵션을 비우면 원본 게임으로 돌아갑니다.
 
 **또는 설치 없이 바로 실행하기 (Windows와 Linux).** 압축을 푼 `oni-moono` 폴더에서 Moono를 바로
 실행하세요:
@@ -62,14 +66,11 @@ Steam에서 시작합니다.
 
 Moono는 Steam을 통해 게임을 찾고, Steam이 실행 중이 아니면 Steam도 시작합니다. 바로 가기를 만들어
 둘 수도 있습니다. 포기하는 것은 Steam 오버레이(Shift+Tab) 하나뿐입니다. Steam은 직접 시작한
-게임에만 오버레이를 붙이기 때문입니다.
+게임에만 오버레이를 붙이기 때문입니다. 업데이트하려면 새 버전을 예전 폴더 자리에 압축을 푸세요.
+Steam의 플레이 버튼은 계속 원본 게임을 시작합니다.
 
-그런 다음 평소처럼 Steam에서 플레이를 누르세요.
-
-- **조정:** 선택 사항인 조정(아래 참고)은 게임 안에서, 메인 메뉴의 모드 아래에 있는 **Moono Tweaks**에서
-  고르세요.
-- **업데이트:** 새 버전을 받아서 설치를 다시 실행하세요. 시작 옵션과 조정 선택은 그대로 유지됩니다.
-- **되돌리기:** 시작 옵션을 비우면 원본 게임으로 돌아갑니다.
+어느 쪽이든, 선택 사항인 조정(아래 참고)은 게임 안에서, 메인 메뉴의 모드 아래에 있는
+**Moono Tweaks**에서 고르세요.
 
 Linux에서 Flatpak이나 snap으로 설치한 Steam은 홈 폴더 대부분을 볼 수 없는 샌드박스에서 게임을
 실행합니다. 설치 스크립트는 이를 감지하고 플레이어를 샌드박스 폴더 안에 설치합니다. Snap은

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -31,21 +31,20 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
    - **macOS:** mở Terminal và chạy `bash setup.sh`
 
    Script sẽ tự dò thư mục *Oxygen Not Included* từ Steam, in ra dòng lệnh cần điền vào Launch Options và tự copy sẵn vào clipboard nếu hỗ trợ.
-3. Trên Steam, chuột phải vào *Oxygen Not Included* → Properties → Launch Options, rồi dán dòng lệnh đó vào.
+3. Trên Steam, chuột phải vào *Oxygen Not Included* → Properties → Launch Options, rồi dán dòng lệnh đó vào. Xong xuôi thì cứ bấm Play trên Steam như bình thường.
 
    ![Ô Launch Options trong Properties của Steam](docs/images/steam-launch-options.png)
+
+   - **Cập nhật:** tải bản mới về rồi chạy lại script cài đặt; Launch Options và các tweak bạn đã chọn vẫn giữ nguyên.
+   - **Quay về bản gốc:** xóa trắng ô Launch Options trong Steam là xong.
 
 **Hoặc bỏ qua bước cài đặt (Windows và Linux).** Chạy Moono thẳng từ thư mục `oni-moono` đã giải nén:
 - **Windows:** nhấp đúp `player\OniMoono.exe`
 - **Linux:** nhấp đúp `oni-moono.desktop`
 
-Moono sẽ tự tìm game qua Steam, và tự mở Steam nếu Steam chưa chạy. Bạn có thể tạo shortcut cho nó. Thứ duy nhất bạn mất là Steam overlay (Shift+Tab), vì Steam chỉ gắn overlay vào game do chính Steam khởi chạy.
+Moono sẽ tự tìm game qua Steam, và tự mở Steam nếu Steam chưa chạy. Bạn có thể tạo shortcut cho nó. Thứ duy nhất bạn mất là Steam overlay (Shift+Tab), vì Steam chỉ gắn overlay vào game do chính Steam khởi chạy. Muốn cập nhật thì giải nén bản mới đè vào chỗ thư mục cũ; nút Play trên Steam vẫn mở game gốc như cũ.
 
-Xong xuôi thì cứ bấm Play trên Steam như bình thường.
-
-- **Tweaks (Tinh chỉnh):** muốn bật/tắt các tối ưu thêm thì vào mục **Moono Tweaks** ngay ở menu chính (bên dưới Mods).
-- **Cập nhật:** tải bản mới về rồi chạy lại script cài đặt; Launch Options và các tweak bạn đã chọn vẫn giữ nguyên.
-- **Quay về bản gốc:** xóa trắng ô Launch Options trong Steam là xong.
+Dù chọn cách nào, muốn bật/tắt các tối ưu thêm thì vào mục **Moono Tweaks** ngay trong game, ở menu chính (bên dưới Mods).
 
 Trên Linux, nếu bạn cài Steam qua Flatpak hoặc Snap thì game chạy trong sandbox nên không đọc được phần lớn thư mục home. Script cài đặt sẽ tự phát hiện và chép player vào đúng chỗ mà sandbox của Steam nhìn thấy (Snap đã test kỹ, Flatpak thì chưa).
 

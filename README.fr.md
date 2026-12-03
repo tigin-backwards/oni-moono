@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -53,9 +53,13 @@ puis quittez et cliquez sur Jouer. Moono se met ensuite à jour avec l'objet du 
    Il trouve votre installation d'Oxygen Not Included via Steam, affiche une ligne pour les options
    de lancement du jeu, et la met dans votre presse-papiers quand c'est possible.
 3. Dans Steam, faites un clic droit sur Oxygen Not Included → Propriétés → Options de lancement, et
-   collez cette ligne.
+   collez cette ligne. Cliquez ensuite sur Jouer dans Steam comme d'habitude.
 
    ![La fenêtre Propriétés de Steam avec le champ Options de lancement](docs/images/steam-launch-options.png)
+
+   - **Mise à jour :** récupérez la nouvelle version et relancez l'installation. Les options de
+     lancement et vos choix d'options restent les mêmes.
+   - **Revenir en arrière :** effacez les options de lancement pour retrouver le jeu original.
 
 **Ou passez l'installation (Windows et Linux).** Lancez Moono directement depuis le dossier
 `oni-moono` extrait :
@@ -64,15 +68,11 @@ puis quittez et cliquez sur Jouer. Moono se met ensuite à jour avec l'objet du 
 
 Il trouve votre jeu via Steam, et lance Steam s'il n'est pas ouvert. Vous pouvez lui créer un
 raccourci. La seule chose que vous perdez est l'overlay Steam (Maj+Tab), car Steam ne l'ajoute
-qu'aux jeux qu'il lance lui-même.
+qu'aux jeux qu'il lance lui-même. Pour mettre à jour, extrayez la nouvelle version à la place de
+l'ancien dossier ; le bouton Jouer de Steam lance toujours le jeu original.
 
-Cliquez ensuite sur Jouer dans Steam comme d'habitude.
-
-- **Options :** choisissez les options facultatives (ci-dessous) dans le jeu, dans **Moono Tweaks**
-  au menu principal, sous Mods.
-- **Mise à jour :** récupérez la nouvelle version et relancez l'installation. Les options de
-  lancement et vos choix d'options restent les mêmes.
-- **Revenir en arrière :** effacez les options de lancement pour retrouver le jeu original.
+Dans les deux cas, choisissez les options facultatives (ci-dessous) dans le jeu, dans **Moono Tweaks**
+au menu principal, sous Mods.
 
 Sous Linux, Steam installé en Flatpak ou en snap lance les jeux dans un bac à sable qui ne voit pas
 la plupart de votre dossier personnel. L'installation s'en rend compte et installe le player dans le

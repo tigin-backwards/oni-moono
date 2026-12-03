@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -30,21 +30,20 @@ Moonoはゲームにパッチを当てるのではなくエンジンを置き換
    - macOS：ターミナルで `bash setup.sh`
 
    SteamからOxygen Not Includedのインストール先を見つけ、ゲームの起動オプション用の行を1行表示し、可能ならクリップボードにコピーします。
-3. SteamでOxygen Not Includedを右クリック → プロパティ → 起動オプションに、その行を貼り付けます。
+3. SteamでOxygen Not Includedを右クリック → プロパティ → 起動オプションに、その行を貼り付けます。あとはいつも通りSteamでプレイを押すだけです。
 
    ![起動オプション欄があるSteamのプロパティ画面](docs/images/steam-launch-options.png)
+
+   - **更新：** 新しいバージョンを入手して、もう一度セットアップを実行します。起動オプションと調整項目の選択はそのまま残ります。
+   - **元に戻す：** 起動オプションを空にすれば、オリジナルのゲームに戻ります。
 
 **セットアップを省くこともできます（WindowsとLinux）。** 展開した `oni-moono` フォルダーから直接Moonoを起動します：
 - Windows：`player\OniMoono.exe` をダブルクリック
 - Linux：`oni-moono.desktop` をダブルクリック
 
-MoonoはSteamからゲームを見つけ、Steamが起動していなければSteamも起動します。ショートカットを作っておくこともできます。使えなくなるのはSteamオーバーレイ（Shift+Tab）だけです。Steamは自分で起動したゲームにしかオーバーレイを追加しないためです。
+MoonoはSteamからゲームを見つけ、Steamが起動していなければSteamも起動します。ショートカットを作っておくこともできます。使えなくなるのはSteamオーバーレイ（Shift+Tab）だけです。Steamは自分で起動したゲームにしかオーバーレイを追加しないためです。更新するには、新しいバージョンを古いフォルダーの代わりに展開します。Steamのプレイボタンは引き続きオリジナルのゲームを起動します。
 
-あとはいつも通りSteamでプレイを押すだけです。
-
-- **調整項目：** オプションの調整項目（下記）は、ゲーム内のメインメニューのMODの下にある **Moono Tweaks** で選べます。
-- **更新：** 新しいバージョンを入手して、もう一度セットアップを実行します。起動オプションと調整項目の選択はそのまま残ります。
-- **元に戻す：** 起動オプションを空にすれば、オリジナルのゲームに戻ります。
+どちらの方法でも、オプションの調整項目（下記）は、ゲーム内のメインメニューのMODの下にある **Moono Tweaks** で選べます。
 
 Linuxでは、FlatpakやSnapでインストールしたSteamはサンドボックス内でゲームを動かすため、ホームフォルダーの大部分が見えません。セットアップはそれを検出し、プレイヤーをサンドボックスのフォルダー内にインストールします。Snapはテスト済みですが、Flatpakはまだです。
 

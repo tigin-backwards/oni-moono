@@ -1,4 +1,4 @@
-<!-- translated from README.md blob fdc89f4b722661ef97e12f67345e0cb1680174e4 -->
+<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -53,8 +53,13 @@ aktualisiert sich Moono mit dem Workshop-Objekt selbst.
    Es findet deine Installation von Oxygen Not Included über Steam, gibt eine Zeile für die Startoptionen
    des Spiels aus und legt sie, wo möglich, in deine Zwischenablage.
 3. Klicke in Steam mit der rechten Maustaste auf Oxygen Not Included → Eigenschaften → Startoptionen und füge die Zeile ein.
+   Dann klicke wie gewohnt in Steam auf „Spielen“.
 
    ![Der Eigenschaften-Dialog von Steam mit dem Feld für die Startoptionen](docs/images/steam-launch-options.png)
+
+   - **Aktualisieren:** Hol dir die neue Version und führe das Setup erneut aus. Die Startoptionen und
+     deine Auswahl an Optimierungen bleiben erhalten.
+   - **Zurück zum Original:** Leere die Startoptionen, um zum originalen Spiel zurückzukehren.
 
 **Oder überspring das Setup (Windows und Linux).** Starte Moono direkt aus dem entpackten Ordner
 `oni-moono`:
@@ -63,15 +68,11 @@ aktualisiert sich Moono mit dem Workshop-Objekt selbst.
 
 Moono findet dein Spiel über Steam und startet Steam, falls es nicht läuft. Du kannst dir eine
 Verknüpfung dazu anlegen. Verzichten musst du nur auf das Steam-Overlay (Umschalt+Tab), weil Steam es
-nur in Spiele einblendet, die es selbst startet.
+nur in Spiele einblendet, die es selbst startet. Zum Aktualisieren entpackst du die neue Version
+anstelle des alten Ordners; der „Spielen“-Knopf in Steam startet weiterhin das originale Spiel.
 
-Dann klicke wie gewohnt in Steam auf „Spielen“.
-
-- **Optimierungen:** Wähle die optionalen Optimierungen (siehe unten) im Spiel aus, in **Moono Tweaks** im
-  Hauptmenü, unter Mods.
-- **Aktualisieren:** Hol dir die neue Version und führe das Setup erneut aus. Die Startoptionen und deine Auswahl
-  an Optimierungen bleiben erhalten.
-- **Zurück zum Original:** Leere die Startoptionen, um zum originalen Spiel zurückzukehren.
+So oder so wählst du die optionalen Optimierungen (siehe unten) im Spiel aus, in **Moono Tweaks** im
+Hauptmenü, unter Mods.
 
 Unter Linux führt Steam als Flatpak oder Snap Spiele in einer Sandbox aus, die den Großteil deines
 Home-Ordners nicht sieht. Das Setup bemerkt das und installiert den Player im Ordner der Sandbox. Snap ist

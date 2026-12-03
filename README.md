@@ -51,8 +51,13 @@ updates itself with the Workshop item.
    It finds your Oxygen Not Included install through Steam, prints one line for the game's
    launch options, and puts it on your clipboard where it can.
 3. In Steam, right-click Oxygen Not Included → Properties → Launch Options, and paste that line.
+   Then press Play in Steam as usual.
 
    ![Steam's Properties dialog with the Launch Options box](docs/images/steam-launch-options.png)
+
+   - **Updating:** get the new version and run the setup again. The launch options and your
+     tweak choices stay the same.
+   - **Going back:** clear the launch options to return to the original game.
 
 **Or skip the setup (Windows and Linux).** Start Moono straight from the extracted `oni-moono`
 folder:
@@ -61,15 +66,11 @@ folder:
 
 It finds your game through Steam, and starts Steam if it isn't running. You can make a shortcut
 to it. The one thing you give up is Steam's overlay (Shift+Tab), because Steam only adds it to
-games it starts itself.
+games it starts itself. To update, extract the new version in place of the old folder; Steam's
+Play button keeps starting the original game.
 
-Then press Play in Steam as usual.
-
-- **Tweaks:** choose the optional tweaks (below) in the game, in **Moono Tweaks** on the main
-  menu, under Mods.
-- **Updating:** get the new version and run the setup again. The launch options and your tweak
-  choices stay the same.
-- **Going back:** clear the launch options to return to the original game.
+Either way, choose the optional tweaks (below) in the game, in **Moono Tweaks** on the main
+menu, under Mods.
 
 On Linux, Steam installed as a Flatpak or a snap runs games in a sandbox that can't see most of
 your home folder. The setup notices and installs the player inside the sandbox's folder. Snap is
