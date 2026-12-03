@@ -7,10 +7,11 @@
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's
 #            record and the dump
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
-# Every case checks that no grant is left (the launcher's revoke, and the folders, keys and
-# ledger read again from here) and removes its test profile. Windowed on monitor 2 without the
+#   kept     a second start keeps the folder grants, and makes again one changed in between
+# Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
+# grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|crash|restart|all|baseline]
+#   scripts/sandbox-check-windows.sh [menu|crash|restart|kept|all|baseline]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -63,14 +64,21 @@ play() {
     fi
 }
 
-# clean CASE: nothing of the container's on its folders, key and the ledger; the profile removed.
+# clean CASE: the run's grants revoked at the end and the folders kept; then --sandbox-revoke
+# takes back everything (kept folders, ledger, profile) and nothing of the container's is left.
 clean() {
     local name=$1 sid
     sid=$(grep -oE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" | head -1 | sed 's/.*, //')
-    local profile; profile=$(grep -oE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+' "$log" | head -1 | sed 's/AppContainer //')
     [ -n "$sid" ] || { fail "$name: no container SID in the log"; return; }
-    refuse "$name: every grant revoked" "$log" 'revoked .*(FAILED|\([1-9][0-9]* left\))'
-    expect "$name: the revoke's summary" "$log" 'grants revoked in [0-9]+ ms; the game exited'
+    refuse "$name: every run grant revoked" "$log" 'revoked .*(FAILED|\([1-9][0-9]* left\))'
+    expect "$name: the revoke's summary" "$log" 'grants revoked in [0-9]+ ms, [0-9]+ folder grants kept for the next start; the game exited'
+    grep -q '"kept"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && ! grep -q '"run": \[ *{' "$home/AppData/Local/oni-moono/sandbox/grants.json" \
+        && pass "$name: the ledger keeps the folders, no run grant" || fail "$name: the ledger: $(tr -d '\n' < "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | cut -c1-300)"
+    local revoked
+    revoked=$("$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke 2>&1 | tr -d '\r')
+    [ -n "${RUNQ_OUT:-}" ] && echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
+    echo "$revoked" | grep -q "nothing of the sandbox's is left" && pass "$name: --sandbox-revoke took everything back" || fail "$name: --sandbox-revoke: $(echo "$revoked" | tail -3 | tr '\n' ' ')"
+    echo "$revoked" | grep -qE 'AppContainer profile OniMoono\.Sandbox\.Test\.[0-9A-F]+ deleted' && pass "$name: --sandbox-revoke deleted the test profile" || fail "$name: the test profile not deleted"
     local left
     left=$(winps "
 \$sid = '$sid'; \$n = 0
@@ -85,8 +93,6 @@ foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests')) { if ((Get-Acl -
     [ ! -e "$home/AppData/Local/oni-moono/sandbox/grants.json" ] && pass "$name: the ledger is gone" || fail "$name: the ledger remains"
     # The run home's PlayerPrefs test key (PrefsStore.RegistryKeyFor), which the launcher made.
     winps "[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\\OniMoonoTests\\$home_win', \$false)" > /dev/null
-    winps "Add-Type -Namespace S -Name P -MemberDefinition '[DllImport(\"userenv.dll\", CharSet = CharSet.Unicode)] public static extern int DeleteAppContainerProfile(string n);'; [S.P]::DeleteAppContainerProfile('$profile')" | grep -q '^0$' \
-        && pass "$name: test profile $profile removed" || fail "$name: test profile $profile not removed"
 }
 
 if [ "$which" = menu ] || [ "$which" = all ]; then
@@ -111,6 +117,24 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
         && pass "menu: the launcher's block log holds the network and process blocks" || fail "menu: the launcher's block log: $(head -c 400 "$jsonl" 2>/dev/null)"
     [ -n "${RUNQ_OUT:-}" ] && cp "$jsonl" "$RUNQ_OUT/menu-blocked.jsonl" 2>/dev/null || true
     clean menu
+fi
+
+# Kept folder grants: a second start in the same run home keeps them, and makes again the one
+# changed since (the LocalLow folder's entry removed here).
+if [ "$which" = kept ] || [ "$which" = all ]; then
+    play kept 300 --frames 300
+    expect "kept: the first start granted the folders" "$log" 'grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
+    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" | head -1)
+    winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q" > /dev/null
+    set +e
+    timeout 300 "$stage/host/OniMoono.exe" --sandbox on --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 300 > "$home.out2" 2>&1
+    set -e
+    [ -n "${RUNQ_OUT:-}" ] && cp "$log" "$RUNQ_OUT/kept2-Player.log"
+    expect "kept: the second start kept the Documents grant" "$log" 'sandbox: kept folder .*Documents.Klei.OxygenNotIncluded: modify'
+    expect "kept: the second start made the changed one again" "$log" 'sandbox: grant folder .*LocalLow.Klei.Oxygen Not Included: modify .*\(kept from now on\)'
+    expect "kept: the counts" "$log" 'sandbox: [0-9]+ grants made in [0-9]+ ms, [1-9][0-9]* kept from an earlier start'
+    clean kept
 fi
 
 # The same run outside the sandbox, for comparison (not in all).

@@ -19,6 +19,14 @@ namespace OniMoono.Host.Sandbox
     /// objects, dropped when they fail (the game then runs without Steam).
     internal sealed record Grant(GrantKind Kind, string Target, uint Access, bool Inherit, string Why, bool Steam = false)
     {
+        /// Kept between starts (folders: their grant and revoke pass through every file in them,
+        /// seconds for a large game folder); the rest is granted and revoked each start.
+        public bool Kept => Kind == GrantKind.Folder;
+
+        /// The same entry on the same object (what a kept grant is checked against).
+        public bool SameAs(Grant other) => Kind == other.Kind && Access == other.Access && Inherit == other.Inherit
+            && string.Equals(Target, other.Target, StringComparison.OrdinalIgnoreCase);
+
         public string Describe() => $"{Kind.ToString().ToLowerInvariant()} {Target}: {SandboxPlan.AccessName(Kind, Access)}{(Inherit ? " (and what it holds)" : "")}, {Why}";
     }
 
@@ -142,31 +150,42 @@ namespace OniMoono.Host.Sandbox
         }
     }
 
-    /// The grants a launcher made, written before it makes them (`grants.json` beside the
-    /// policy), so the next start revokes what a launcher that died left behind.
-    internal static class GrantLedger
+    /// The ledger (`grants.json` beside the policy): the container's SID, the grants kept between
+    /// starts, and those of the running start, written before any is made. The next start
+    /// revokes the run's grants a launcher that died left, and the kept ones the plan no longer
+    /// has; turning the sandbox off revokes them all (SandboxLauncher.RevokeAll).
+    internal sealed record GrantLedger(string Sid, List<Grant> Kept, List<Grant> Run)
     {
         public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "grants.json");
 
-        public static string ToJson(string sid, IEnumerable<Grant> grants) =>
+        static JsonNode Entry(Grant g) => new JsonObject { ["kind"] = g.Kind.ToString(), ["target"] = g.Target, ["access"] = g.Access, ["inherit"] = g.Inherit };
+
+        public string ToJson() =>
             new JsonObject
             {
-                ["sid"] = sid,
-                ["grants"] = new JsonArray(grants.Select(g => (JsonNode?)new JsonObject { ["kind"] = g.Kind.ToString(), ["target"] = g.Target }).ToArray()),
+                ["sid"] = Sid,
+                ["kept"] = new JsonArray(Kept.Select(g => (JsonNode?)Entry(g)).ToArray()),
+                ["run"] = new JsonArray(Run.Select(g => (JsonNode?)Entry(g)).ToArray()),
             }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
 
-        /// The SID and the grants to revoke (only kind and target matter), or null for a file
-        /// that is not a ledger.
-        public static (string Sid, List<Grant> Grants)? Parse(string json)
+        /// The ledger, or null for a file that is not one. An older ledger's `grants` are a run's.
+        public static GrantLedger? Parse(string json)
         {
             try
             {
-                if (JsonNode.Parse(json) is not JsonObject root || root["sid"]?.GetValue<string>() is not { } sid || root["grants"] is not JsonArray list) return null;
-                var grants = new List<Grant>();
-                foreach (var node in list)
-                    if (node is JsonObject g && Enum.TryParse<GrantKind>(g["kind"]?.GetValue<string>(), out var kind) && g["target"]?.GetValue<string>() is { } target)
-                        grants.Add(new Grant(kind, target, 0, false, "left by an earlier start"));
-                return (sid, grants);
+                if (JsonNode.Parse(json) is not JsonObject root || root["sid"]?.GetValue<string>() is not { } sid) return null;
+                List<Grant> List(string key)
+                {
+                    var grants = new List<Grant>();
+                    if (root[key] is JsonArray list)
+                        foreach (var node in list)
+                            if (node is JsonObject g && Enum.TryParse<GrantKind>(g["kind"]?.GetValue<string>(), out var kind) && g["target"]?.GetValue<string>() is { } target)
+                                grants.Add(new Grant(kind, target, g["access"]?.GetValue<uint>() ?? 0, g["inherit"]?.GetValue<bool>() ?? false, "an earlier start's"));
+                    return grants;
+                }
+                var run = List("run");
+                run.AddRange(List("grants"));
+                return new GrantLedger(sid, List("kept"), run);
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
             {
@@ -174,11 +193,30 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        public static void Write(string path, string sid, IEnumerable<Grant> grants)
+        public static GrantLedger? Read(string path)
+        {
+            try { return File.Exists(path) ? Parse(File.ReadAllText(path)) : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        public void Write(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path + ".tmp", ToJson(sid, grants), new UTF8Encoding(false));
+            File.WriteAllText(path + ".tmp", ToJson(), new UTF8Encoding(false));
             File.Move(path + ".tmp", path, overwrite: true);
+        }
+
+        /// What a start revokes before its own grants, each with the SID it was made for: every
+        /// run grant an earlier launcher left, and each kept grant this start's plan doesn't
+        /// have the same (another profile's SID: all of them).
+        public static List<(Grant Grant, string Sid)> Stale(GrantLedger? old, string sid, IReadOnlyList<Grant> plan)
+        {
+            var stale = new List<(Grant, string)>();
+            if (old == null) return stale;
+            stale.AddRange(old.Run.Select(g => (g, old.Sid)));
+            foreach (var g in old.Kept)
+                if (old.Sid != sid || !plan.Any(p => p.Kept && p.SameAs(g))) stale.Add((g, old.Sid));
+            return stale;
         }
     }
 

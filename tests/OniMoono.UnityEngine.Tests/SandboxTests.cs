@@ -170,16 +170,66 @@ namespace OniMoono.Tests
             }
         }
 
-        /// The ledger keeps what to revoke after a launcher that died.
+        /// The ledger keeps the folders kept between starts and the run's grants.
         [Fact]
         public void TheLedgerRoundTrips()
         {
             var plan = SandboxPlan.Make(Inputs());
-            var back = GrantLedger.Parse(GrantLedger.ToJson(Container, plan.Grants));
+            var ledger = new GrantLedger(Container, plan.Grants.Where(g => g.Kept).ToList(), plan.Grants.Where(g => !g.Kept).ToList());
+            var back = GrantLedger.Parse(ledger.ToJson());
             Assert.NotNull(back);
-            Assert.Equal(Container, back.Value.Sid);
-            Assert.Equal(plan.Grants.Select(g => (g.Kind, g.Target)), back.Value.Grants.Select(g => (g.Kind, g.Target)));
+            Assert.Equal(Container, back.Sid);
+            Assert.Equal(ledger.Kept.Select(g => (g.Kind, g.Target, g.Access, g.Inherit)), back.Kept.Select(g => (g.Kind, g.Target, g.Access, g.Inherit)));
+            Assert.Equal(ledger.Run.Select(g => (g.Kind, g.Target)), back.Run.Select(g => (g.Kind, g.Target)));
             Assert.Null(GrantLedger.Parse("not json"));
+            // An older ledger's list: all a run's.
+            var older = GrantLedger.Parse($$"""{ "sid": "{{Container}}", "grants": [ { "kind": "Folder", "target": "C:\\x" } ] }""");
+            Assert.Single(older.Run);
+            Assert.Empty(older.Kept);
+        }
+
+        /// Folders are kept between starts; keys, Steam's process and objects are a run's.
+        [Fact]
+        public void OnlyFoldersAreKept()
+        {
+            var plan = SandboxPlan.Make(Inputs());
+            Assert.All(plan.Grants, g => Assert.Equal(g.Kind == GrantKind.Folder, g.Kept));
+            Assert.All(plan.Grants.Where(g => g.Steam), g => Assert.False(g.Kept));
+        }
+
+        /// A start revokes the run's grants an earlier launcher left, and the kept folders its
+        /// plan no longer has the same; the others stay.
+        [Fact]
+        public void StaleGrantsAreRevokedAndTheRestKept()
+        {
+            var plan = SandboxPlan.Make(Inputs()).Grants;
+            var keptFolder = plan.First(g => g.Kept);
+            var gone = new Grant(GrantKind.Folder, @"D:\Removed", SandboxPlan.ReadExecute, true, "");
+            var changed = keptFolder with { Access = SandboxPlan.Modify };
+            var leftRun = new Grant(GrantKind.Process, "1234", SandboxPlan.SteamProcess, false, "");
+            var earlier = new GrantLedger(Container, [keptFolder with { Target = keptFolder.Target.ToUpperInvariant() }, gone], [leftRun]);
+            var stale = GrantLedger.Stale(earlier, Container, plan);
+            Assert.Equal([leftRun.Target, gone.Target], stale.Select(s => s.Grant.Target));
+            // A kept grant whose rights changed is revoked (and the plan's made again).
+            Assert.Contains(GrantLedger.Stale(new GrantLedger(Container, [changed], []), Container, plan), s => s.Grant == changed);
+            // Another profile's: everything.
+            Assert.Equal(3, GrantLedger.Stale(earlier, "S-1-15-2-1-2-3-4-5-6-7", plan).Count);
+            Assert.Empty(GrantLedger.Stale(null, Container, plan));
+        }
+
+        /// A kept grant counts only exactly as it was made.
+        [Fact]
+        public void HoldsChecksTheContainersEntryExactly()
+        {
+            const byte flags = Acl.ObjectInherit | Acl.ContainerInherit;
+            var acl = Sample();
+            Assert.False(acl.Holds(Sid(Container), SandboxPlan.Modify, flags));
+            acl.Grant(Sid(Container), SandboxPlan.Modify, flags);
+            Assert.True(acl.Holds(Sid(Container), SandboxPlan.Modify, flags));
+            Assert.False(acl.Holds(Sid(Container), SandboxPlan.ReadExecute, flags));
+            Assert.False(acl.Holds(Sid(Container), SandboxPlan.Modify, 0));
+            acl.Entries.Add(new Acl.Entry { Type = Acl.AccessDenied, Body = Acl.Entry.Allow(Sid(Container), 0x1, 0).Body });
+            Assert.False(acl.Holds(Sid(Container), SandboxPlan.Modify, flags));
         }
 
         [Fact]

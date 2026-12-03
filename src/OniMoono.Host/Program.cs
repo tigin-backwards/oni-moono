@@ -23,6 +23,14 @@ namespace OniMoono.Host
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
             var options = Options.Parse(args);
             if (options == null) return 2;
+            if (options.SandboxRevoke)
+            {
+                if (!OperatingSystem.IsWindows()) return 0;
+                var revoked = new List<string>();
+                bool clean = Sandbox.SandboxLauncher.RevokeAll(options.RunHome, revoked);
+                foreach (var line in revoked) Console.WriteLine(line);
+                return clean ? 0 : 1;
+            }
             foreach (var (name, path) in options.NativeOverrides) AssemblyPolicy.NativeOverrides[name] = path;
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.

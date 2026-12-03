@@ -79,6 +79,8 @@ namespace OniMoono.Host.Sandbox
             if (!sandboxed)
             {
                 LaunchStep.Log.Add($"sandbox: off ({why})");
+                // Turned off (or the policy says off): the kept grants and the profile go, once.
+                if (!policy.Enabled && File.Exists(GrantLedger.PathIn(localAppData))) RevokeAll(o.RunHome, LaunchStep.Log);
                 return null;
             }
             // The launch step's lines (Steam, the version) go to the game's log with the launcher's.
@@ -106,11 +108,55 @@ namespace OniMoono.Host.Sandbox
                 c.Settings.Sandbox = null;
                 try { c.Settings.Write(c.SettingsPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {failure.Message})");
+                RevokeAll(o.RunHome, LaunchStep.Log);
                 return null;
             }
         }
 
         sealed class SetupFailed(string message) : Exception(message);
+
+        /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
+        /// ledger, and the AppContainer profile. For turning the sandbox off, and
+        /// `--sandbox-revoke` (before deleting Moono). Lines for the log; false when it could not
+        /// (the game runs in the sandbox now, or a grant could not be revoked).
+        public static bool RevokeAll(string? runHome, List<string> lines)
+        {
+            string localAppData = runHome != null ? Path.Combine(Path.GetFullPath(runHome), "AppData", "Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string profileName = ProfileFor(runHome);
+            using var running = new Mutex(false, @"Local\" + profileName + ".Running");
+            bool owned;
+            try { owned = running.WaitOne(0); }
+            catch (AbandonedMutexException) { owned = true; }
+            if (!owned)
+            {
+                lines.Add("sandbox: not revoked: Moono runs in the sandbox now; close it first");
+                return false;
+            }
+            try
+            {
+                var ledgerPath = GrantLedger.PathIn(localAppData);
+                bool clean = true;
+                if (GrantLedger.Read(ledgerPath) is { } ledger)
+                {
+                    var sid = Sids.Parse(ledger.Sid);
+                    foreach (var g in ledger.Run.Concat(ledger.Kept))
+                    {
+                        var result = Revoke(g, sid);
+                        clean &= result.EndsWith("(0 left)", StringComparison.Ordinal) || result.EndsWith("(gone)", StringComparison.Ordinal);
+                        lines.Add("sandbox: revoked " + result);
+                    }
+                    if (clean) File.Delete(ledgerPath);
+                }
+                int hr = SandboxWindows.DeleteProfile(profileName);
+                lines.Add(hr == 0 ? $"sandbox: AppContainer profile {profileName} deleted" : $"sandbox: AppContainer profile {profileName}: 0x{hr:x8}");
+                lines.Add(clean ? "sandbox: nothing of the sandbox's is left" : "sandbox: some grants could not be revoked; the ledger keeps them for the next try");
+                return clean;
+            }
+            finally
+            {
+                running.ReleaseMutex();
+            }
+        }
 
         /// The game was started once: a failure after that is no setup failure.
         static bool started;
@@ -177,14 +223,8 @@ namespace OniMoono.Host.Sandbox
             var sidBytes = Sids.Parse(sid);
             lines.Add($"sandbox: AppContainer {profileName}, {sid}, LPAC, capabilities {string.Join(", ", SandboxPlan.Capabilities)}, no child processes, job UI limits 0x{SandboxPlan.UiLimits:x}");
 
-            // What an earlier launcher left (it died before its revoke).
             var ledgerPath = GrantLedger.PathIn(localAppData);
-            if (File.Exists(ledgerPath) && GrantLedger.Parse(File.ReadAllText(ledgerPath)) is { } left)
-            {
-                var leftSid = Sids.Parse(left.Sid);
-                foreach (var g in left.Grants) lines.Add("revoked an earlier start's " + Revoke(g, leftSid));
-                File.Delete(ledgerPath);
-            }
+            var earlier = GrantLedger.Read(ledgerPath);
 
             // The folders, as the game finds them outside the sandbox.
             var playerDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -224,8 +264,14 @@ namespace OniMoono.Host.Sandbox
             int session = SandboxWindows.Session();
             var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, steamPid, session,
                 policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra));
-            GrantLedger.Write(ledgerPath, sid, plan.Grants);
+            // What an earlier start left that this one doesn't keep: a run's grants (its launcher
+            // died before its revoke), kept folders the plan no longer has.
+            foreach (var (g, oldSid) in GrantLedger.Stale(earlier, sid, plan.Grants))
+                lines.Add("sandbox: revoked an earlier start's " + Revoke(g, Sids.Parse(oldSid)));
+            var kept = plan.Grants.Where(g => g.Kept).ToList();
+            new GrantLedger(sid, kept, plan.Grants.Where(g => !g.Kept).ToList()).Write(ledgerPath);
             var made = new List<Grant>();
+            int keptAlready = 0, granted = 0;
             var linkHandles = new List<IntPtr>();
             IntPtr steamProcess = IntPtr.Zero;
             var blockLog = new BlockLog(BlockLog.PathIn(localAppData));
@@ -237,11 +283,20 @@ namespace OniMoono.Host.Sandbox
                 var timer = Stopwatch.StartNew();
                 foreach (var g in plan.Grants)
                 {
+                    byte flags = g.Inherit ? (byte)(Acl.ObjectInherit | Acl.ContainerInherit) : (byte)0;
                     try
                     {
-                        SandboxWindows.Edit(g.Kind, g.Target, acl => { acl.Grant(sidBytes, g.Access, g.Inherit ? (byte)(Acl.ObjectInherit | Acl.ContainerInherit) : (byte)0); return 0; });
-                        made.Add(g);
-                        lines.Add("sandbox: grant " + g.Describe());
+                        // A kept grant exactly as it was made stays; one changed or gone is made again.
+                        if (g.Kept && SandboxWindows.Edit(g.Kind, g.Target, acl => acl.Holds(sidBytes, g.Access, flags) ? 1 : 0, write: false) == 1)
+                        {
+                            keptAlready++;
+                            lines.Add("sandbox: kept " + g.Describe());
+                            continue;
+                        }
+                        SandboxWindows.Edit(g.Kind, g.Target, acl => { acl.Grant(sidBytes, g.Access, flags); return 0; });
+                        granted++;
+                        if (!g.Kept) made.Add(g);
+                        lines.Add("sandbox: grant " + g.Describe() + (g.Kept ? " (kept from now on)" : ""));
                     }
                     catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException or FormatException)
                     {
@@ -254,7 +309,7 @@ namespace OniMoono.Host.Sandbox
                     foreach (var g in made.Where(g => g.Steam).ToList()) { lines.Add("sandbox: took back " + Revoke(g, sidBytes)); made.Remove(g); }
                 foreach (var r in plan.AlreadyReadable) lines.Add($"sandbox: no grant needed: {r} (every LPAC process may read it)");
                 foreach (var r in plan.Refused) lines.Add("sandbox: refused: " + r);
-                lines.Add($"sandbox: {made.Count} grants in {timer.ElapsedMilliseconds} ms");
+                lines.Add($"sandbox: {granted} grants made in {timer.ElapsedMilliseconds} ms, {keptAlready} kept from an earlier start");
                 if (steamPid != 0)
                 {
                     steamProcess = SandboxWindows.OpenProcess(0x40 /* PROCESS_DUP_HANDLE */, false, steamPid);
@@ -308,11 +363,12 @@ namespace OniMoono.Host.Sandbox
                     if (!result.EndsWith("(0 left)", StringComparison.Ordinal) && !result.Contains("gone", StringComparison.Ordinal)) clean = false;
                     end.Add("sandbox: revoked " + result);
                 }
+                // The kept folders stay in the ledger; the run's grants leave it once revoked.
                 if (clean)
                 {
-                    try { File.Delete(ledgerPath); } catch (IOException) { }
+                    try { new GrantLedger(sid, kept, []).Write(ledgerPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 }
-                end.Add($"sandbox: {made.Count} grants revoked in {timer.ElapsedMilliseconds} ms{(clean ? "" : "; some remain, and the next start revokes them again")}; the game exited with {code}");
+                end.Add($"sandbox: {made.Count} grants revoked in {timer.ElapsedMilliseconds} ms{(clean ? "" : "; some remain, and the next start revokes them again")}, {kept.Count} folder grants kept for the next start; the game exited with {code}");
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
             }
         }

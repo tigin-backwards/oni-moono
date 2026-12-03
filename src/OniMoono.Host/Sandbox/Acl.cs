@@ -169,6 +169,21 @@ namespace OniMoono.Host.Sandbox
             return m;
         }
 
+        /// The SID's own entries are exactly one allow entry with `mask` and `flags` (a kept grant
+        /// as it was made: nothing added, changed or removed since).
+        public bool Holds(ReadOnlySpan<byte> sid, uint mask, byte flags)
+        {
+            int n = 0;
+            bool same = false;
+            foreach (var e in Entries)
+                if ((e.Flags & Inherited) == 0 && e.IsFor(sid))
+                {
+                    n++;
+                    same = e.Type == AccessAllowed && e.Mask == mask && e.Flags == flags;
+                }
+            return n == 1 && same;
+        }
+
         public int CountFor(ReadOnlySpan<byte> sid)
         {
             int n = 0;
