@@ -42,7 +42,7 @@ static void (*post_notification)(id element, id name);
 /* What cw_ax_sync last saw of each part. */
 typedef struct
 {
-    int role, enabled, focused, checked;
+    int role, enabled, focused, checked, sel_from, sel_to;
     uint64_t title, value;
     float l, t, r, b;
 } seen_part;
@@ -199,6 +199,71 @@ static id el_value(id self, SEL cmd)
     return nil;
 }
 
+/* UTF-16 units (Accessibility's ranges) in the first n bytes of s, and back. */
+static long units_in(const char *s, int n)
+{
+    long u = 0;
+    for (int i = 0; s && i < n && s[i]; i++)
+        if (((unsigned char)s[i] & 0xC0) != 0x80) u += ((unsigned char)s[i] >= 0xF0) ? 2 : 1;
+    return u;
+}
+
+static int bytes_for(const char *s, long units)
+{
+    int i = 0;
+    long u = 0;
+    while (s && s[i] && u < units)
+    {
+        u += ((unsigned char)s[i] >= 0xF0) ? 2 : 1;
+        i++;
+        while (s[i] && ((unsigned char)s[i] & 0xC0) == 0x80) i++;
+    }
+    return i;
+}
+
+typedef struct
+{
+    unsigned long location, length;
+} range_t;
+
+static range_t el_selected_range(id self, SEL cmd)
+{
+    (void)cmd;
+    cw_ax_part p;
+    range_t r = { 0, 0 };
+    if (!describe(part_of(self), &p) || p.role != CW_AX_AREA) return r;
+    long from = units_in(p.value, p.sel_from), to = units_in(p.value, p.sel_to);
+    r.location = (unsigned long)from;
+    r.length = (unsigned long)(to - from);
+    return r;
+}
+
+static void el_set_selected_range(id self, SEL cmd, range_t r)
+{
+    (void)cmd;
+    cw_ax_part p;
+    int part = part_of(self);
+    if (!describe(part, &p) || p.role != CW_AX_AREA || !host.select) return;
+    int from = bytes_for(p.value, (long)r.location), to = bytes_for(p.value, (long)(r.location + r.length));
+    host.select(part, from, to);
+}
+
+static id el_selected_text(id self, SEL cmd)
+{
+    (void)cmd;
+    cw_ax_part p;
+    if (!describe(part_of(self), &p) || p.role != CW_AX_AREA || !p.value) return nil;
+    CFStringRef s = CFStringCreateWithBytes(NULL, (const UInt8 *)p.value + p.sel_from, p.sel_to - p.sel_from, kCFStringEncodingUTF8, false);
+    return cf(s);
+}
+
+static long el_line(id self, SEL cmd)
+{
+    (void)cmd;
+    cw_ax_part p;
+    return describe(part_of(self), &p) && p.role == CW_AX_AREA ? p.line : 0;
+}
+
 static long el_characters(id self, SEL cmd)
 {
     (void)cmd;
@@ -261,7 +326,10 @@ static BOOL el_allowed(id self, SEL cmd, SEL asked)
     if (asked == sel("accessibilityPerformPress")) return shown && (p.role == CW_AX_BUTTON || p.role == CW_AX_CHECK);
     if (asked == sel("setAccessibilityValue:")) return shown && p.role == CW_AX_AREA;
     if (asked == sel("setAccessibilityFocused:")) return shown && p.focusable;
-    if (asked == sel("accessibilityPlaceholderValue") || asked == sel("accessibilityNumberOfCharacters")) return shown && p.role == CW_AX_AREA;
+    if (asked == sel("accessibilityPlaceholderValue") || asked == sel("accessibilityNumberOfCharacters") || asked == sel("accessibilitySelectedTextRange")
+        || asked == sel("setAccessibilitySelectedTextRange:") || asked == sel("accessibilitySelectedText")
+        || asked == sel("accessibilityInsertionPointLineNumber"))
+        return shown && p.role == CW_AX_AREA;
     struct objc_super up = { self, class_getSuperclass(object_getClass(self)) };
     return ((BOOL (*)(struct objc_super *, SEL, SEL))objc_msgSendSuper)(&up, cmd, asked);
 }
@@ -337,6 +405,10 @@ int cw_ax_open(void *nswindow, const cw_ax_host *given)
     class_addMethod(element, sel("accessibilityPlaceholderValue"), (IMP)el_placeholder, "@@:");
     class_addMethod(element, sel("accessibilityValue"), (IMP)el_value, "@@:");
     class_addMethod(element, sel("accessibilityNumberOfCharacters"), (IMP)el_characters, "q@:");
+    class_addMethod(element, sel("accessibilitySelectedTextRange"), (IMP)el_selected_range, "{_NSRange=QQ}@:");
+    class_addMethod(element, sel("setAccessibilitySelectedTextRange:"), (IMP)el_set_selected_range, "v@:{_NSRange=QQ}");
+    class_addMethod(element, sel("accessibilitySelectedText"), (IMP)el_selected_text, "@@:");
+    class_addMethod(element, sel("accessibilityInsertionPointLineNumber"), (IMP)el_line, "q@:");
     class_addMethod(element, sel("isAccessibilityEnabled"), (IMP)el_enabled, BOOL_TYPE "@:");
     class_addMethod(element, sel("isAccessibilityFocused"), (IMP)el_focused, BOOL_TYPE "@:");
     class_addMethod(element, sel("setAccessibilityFocused:"), (IMP)el_set_focused, "v@:" BOOL_TYPE);
@@ -370,7 +442,7 @@ void cw_ax_sync(void)
     {
         cw_ax_part p;
         describe(i, &p);
-        seen_part now = { p.role, p.enabled, p.focused, p.checked, hash(p.title), hash(p.value), p.l, p.t, p.r, p.b };
+        seen_part now = { p.role, p.enabled, p.focused, p.checked, p.sel_from, p.sel_to, hash(p.title), hash(p.value), p.l, p.t, p.r, p.b };
         seen_part was = seen[i];
         seen[i] = now;
         if (p.role != CW_AX_NONE && p.focused) focused = i;
@@ -384,6 +456,8 @@ void cw_ax_sync(void)
         if (now.role == CW_AX_NONE) continue;
         if (now.l != was.l || now.t != was.t || now.r != was.r || now.b != was.b) layout = 1;
         if (now.value != was.value || now.checked != was.checked) post(elements[i], "AXValueChanged");
+        if (now.role == CW_AX_AREA && (now.value != was.value || now.sel_from != was.sel_from || now.sel_to != was.sel_to))
+            post(elements[i], "AXSelectedTextChanged");
         if (now.title != was.title) post(elements[i], "AXTitleChanged");
         if (now.focused && !was.focused) post(elements[i], "AXFocusedUIElementChanged");
     }

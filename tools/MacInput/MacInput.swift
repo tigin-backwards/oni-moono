@@ -68,7 +68,9 @@
 //                                   element whose title, description or value is TARGET (the rest
 //                                   of the line)
 //   axset PID PATH ATTRIBUTE VALUE  ATTRIBUTE (AXValue: the rest of the line as a string; AXFocused:
-//                                   true or false) set on the element at PATH
+//                                   true or false; AXSelectedTextRange: LOCATION LENGTH) set on the
+//                                   element at PATH (axtree also prints a text's characters, line,
+//                                   selected text and range)
 //   axfocused PID                   the application's focused element (AXFocusedUIElement)
 // Not part of the product.
 
@@ -172,6 +174,14 @@ func axDescribe(_ element: AXUIElement, _ path: String) -> [String: Any] {
     for (key, name) in [("enabled", "AXEnabled"), ("focused", "AXFocused")] {
         if let flag = axAttribute(element, name) as? Bool { out[key] = flag }
     }
+    for (key, name) in [("characters", "AXNumberOfCharacters"), ("line", "AXInsertionPointLineNumber")] {
+        if let number = axAttribute(element, name) as? NSNumber { out[key] = number }
+    }
+    if let text = axAttribute(element, "AXSelectedText") as? String { out["selectedText"] = text }
+    var range = CFRange()
+    if let r = axAttribute(element, "AXSelectedTextRange"), CFGetTypeID(r) == AXValueGetTypeID(), AXValueGetValue(r as! AXValue, .cfRange, &range) {
+        out["selectedRange"] = [range.location, range.length]
+    }
     var point = CGPoint.zero, size = CGSize.zero
     if let p = axAttribute(element, "AXPosition"), let s = axAttribute(element, "AXSize"),
         AXValueGetValue(p as! AXValue, .cgPoint, &point), AXValueGetValue(s as! AXValue, .cgSize, &size)
@@ -181,7 +191,7 @@ func axDescribe(_ element: AXUIElement, _ path: String) -> [String: Any] {
     var actions: CFArray?
     if AXUIElementCopyActionNames(element, &actions) == .success, let list = actions as? [String], !list.isEmpty { out["actions"] = list }
     var settable: [String] = []
-    for name in ["AXValue", "AXFocused"] {
+    for name in ["AXValue", "AXFocused", "AXSelectedTextRange"] {
         var flag = DarwinBoolean(false)
         if AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success, flag.boolValue { settable.append(name) }
     }
@@ -628,7 +638,14 @@ func handle(_ words: [String]) -> [String: Any] {
         guard let pid = int(0), args.count > 3 else { return ["ok": false, "error": "axset PID PATH ATTRIBUTE VALUE"] }
         guard let element = axFind(pid, args[1]) else { return ["ok": false, "error": "no element \(args[1])"] }
         let attribute = args[2], text = args.dropFirst(3).joined(separator: " ")
-        let value: CFTypeRef = attribute == "AXFocused" ? (text == "true" ? kCFBooleanTrue : kCFBooleanFalse) : text as CFString
+        var value: CFTypeRef = attribute == "AXFocused" ? (text == "true" ? kCFBooleanTrue : kCFBooleanFalse) : text as CFString
+        if attribute == "AXSelectedTextRange" {
+            let parts = text.split(separator: " ").compactMap { Int($0) }
+            guard parts.count == 2 else { return ["ok": false, "error": "AXSelectedTextRange LOCATION LENGTH"] }
+            var range = CFRange(location: parts[0], length: parts[1])
+            guard let ax = AXValueCreate(.cfRange, &range) else { return ["ok": false, "error": "no AXValue"] }
+            value = ax
+        }
         let result = AXUIElementSetAttributeValue(element, attribute as CFString, value)
         for _ in 0..<25 { spin() }
         return ["ok": result == .success, "result": Int(result.rawValue), "element": axDescribe(element, args[1])]

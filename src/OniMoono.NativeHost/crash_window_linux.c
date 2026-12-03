@@ -1934,7 +1934,19 @@ static void ax_describe(int part, cw_ax_part *p)
     case C_DETAILS: p->role = CW_AX_TEXT; p->value = text_of(l->t_details); break;
     case AX_UPLOAD: p->role = CW_AX_TEXT; p->value = text_of(l->t_upload); break;
     case AX_FILE: p->role = CW_AX_TEXT; p->value = text_of(l->t_file); break;
-    case C_NOTE: p->role = CW_AX_AREA; p->title = text_of(l->t_note); p->value = note; break;
+    case C_NOTE:
+    {
+        p->role = CW_AX_AREA;
+        p->title = text_of(l->t_note);
+        p->value = note;
+        /* the selection is the note's only while it has the focus; else the caret at its end */
+        int at = (int)strlen(note), c = focus == C_NOTE ? caret : at, a = focus == C_NOTE ? anchor : at;
+        p->sel_from = c < a ? c : a;
+        p->sel_to = c < a ? a : c;
+        float x;
+        p->line = note_layout ? line_of(note_layout, c, &x) : 0;
+        break;
+    }
     case C_CHECK:
         p->role = CW_AX_CHECK;
         p->title = text_of(l->t_check);
@@ -2000,7 +2012,20 @@ static void ax_set_value(int part, const char *text)
     present();
 }
 
-static const cw_ax_host ax_host = { AX_COUNT, ax_describe, ax_press, ax_focus, ax_set_value };
+/* The note's AXSelectedTextRange set: the selection (to is the caret), as Shift+arrows make it. */
+static void ax_select(int part, int from, int to)
+{
+    if (part != C_NOTE) return;
+    if (focus != C_NOTE) set_focus(C_NOTE);
+    int n = (int)strlen(note);
+    anchor = from < 0 ? 0 : from > n ? n : from;
+    caret = to < 0 ? 0 : to > n ? n : to;
+    layout_note();
+    caret_shown = SDL_GetTicks();
+    present();
+}
+
+static const cw_ax_host ax_host = { AX_COUNT, ax_describe, ax_press, ax_focus, ax_set_value, ax_select };
 #endif
 
 static void apply_theme(void)

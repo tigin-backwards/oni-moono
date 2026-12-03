@@ -12,6 +12,8 @@ typedef struct
     const char *title;     /* a button's or the check box's label; the note's placeholder */
     const char *value;     /* a static text's text; the note's text */
     int enabled, focusable, focused, checked;
+    int sel_from, sel_to;  /* the note: its selection, byte offsets in value (equal: the caret) */
+    int line;              /* the note: the caret's line, from 0 */
     float l, t, r, b;      /* the frame in the window's content: points from its top left */
 } cw_ax_part;
 
@@ -22,6 +24,7 @@ typedef struct
     void (*press)(int part);
     void (*focus)(int part);
     void (*set_value)(int part, const char *text);
+    void (*select)(int part, int from, int to);    /* byte offsets in value; to is the caret */
 } cw_ax_host;
 
 /* Gives the window (an NSWindow) its elements; 0 when AppKit is not there to give them. */

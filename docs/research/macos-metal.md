@@ -3749,9 +3749,12 @@ through the Objective-C runtime from C (no AppKit linked; SDL loads it):
   `set_focus`, the note's text) on the main thread, inside SDL's event pump, where AppKit
   serves Accessibility's requests. A press is a click (the focus, then what the part does). A
   focus set from Accessibility (VoiceOver's cursor) shows the focus ring, as Tab does.
+- The note also gives its selection and caret, so VoiceOver can follow editing:
+  AXNumberOfCharacters, AXSelectedTextRange (settable: as Shift+arrows select), AXSelectedText and
+  AXInsertionPointLineNumber, in UTF-16 units as Accessibility counts them.
 - After each drawing, `cw_ax_sync` posts what changed: AXCreated and AXUIElementDestroyed for
   parts shown or hidden, AXLayoutChanged when anything moved, AXFocusedUIElementChanged,
-  AXValueChanged and AXTitleChanged.
+  AXValueChanged, AXSelectedTextChanged (the note's caret or selection) and AXTitleChanged.
 - The content view's and the window's classes (SDL3View, SDL3Window) get
   `accessibilityChildren`, `accessibilityFocusedUIElement` and `accessibilityHitTest:`. The
   first try swapped a subclass in under the window, as key-value observing does; SDL observes
@@ -3795,8 +3798,10 @@ prompt ("sshd-keygen-wrapper wants access to control VoiceOver"), which needs a 
 screen; it was answered Don't Allow through Accessibility.
 
 **In CI.** `macos-update.yml`'s crash-report job runs `scripts/mac-crash-a11y.py` before the
-staging upload: the elements, their roles, labels, values and frames, the focus, and each
-action above.
+staging upload: the elements, their roles, labels, values and frames, the focus, each action
+above, and the note's caret after its value is set and a selection set through
+AXSelectedTextRange (read back as AXSelectedText). Its first run on a runner (macOS 26,
+2026-12-03) passed the 22 checks the rented Mac did.
 
 ## Appendix: commands
 

@@ -6,7 +6,8 @@ check its elements: the headline and the error line as static texts; Show detail
 on GitHub and "Send without a GitHub account" as buttons; the dump's check box with its value; the
 note as a text area with its placeholder; the frames inside the window; the focus. Then Show
 details (the details' text appears, the button reads Hide details), the check box twice, the note
-set and read back, the focus moved to Close, and Close, which ends the watcher.
+set and read back with its caret and a selection, the focus moved to Close, and Close, which ends
+the watcher.
 
   mac-crash-a11y.py --helper MACINPUT --player OniMoono --game DIR --out DIR [--version vYYYY.MM.DD.NN] [-- PLAYER ARGS]
 
@@ -213,6 +214,21 @@ def main():
             window, children, _ = tree(mi, game.pid, out, '5-note')
             capture(window, os.path.join(out, 'window-5-note.png'))
             check(r.get('ok') is True and (find(children, 'AXTextArea') or {}).get('value') == NOTE, f'the note set and read back: {r.get("result")}')
+            area = find(children, 'AXTextArea') or {}
+            n = len(NOTE)
+            check(
+                area.get('characters') == n and area.get('selectedRange') == [n, 0] and area.get('selectedText') == '' and area.get('line') == 0,
+                f'the caret after the set text: characters {area.get("characters")}, range {area.get("selectedRange")}, line {area.get("line")}',
+            )
+            check('AXSelectedTextRange' in area.get('settable', []), 'the note\'s selection settable')
+            r = mi.call('axset', game.pid, area.get('path', '?'), 'AXSelectedTextRange', 0, 5, check=False)
+            window, children, _ = tree(mi, game.pid, out, '5b-selection')
+            capture(window, os.path.join(out, 'window-5b-selection.png'))
+            area = find(children, 'AXTextArea') or {}
+            check(
+                r.get('ok') is True and area.get('selectedRange') == [0, 5] and area.get('selectedText') == NOTE[:5],
+                f'the selection set to 0, 5: {area.get("selectedRange")} {area.get("selectedText")!r}',
+            )
 
         close = find(children, 'AXButton', 'Close')
         if close:
