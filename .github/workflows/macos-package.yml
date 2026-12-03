@@ -281,3 +281,16 @@ jobs:
           ls "$ONI_MOONO_INSTALL_ROOT" "$ONI_MOONO_INSTALL_ROOT/player" "$ONI_MOONO_INSTALL_ROOT/state"
           grep -q 'exe=.*/OniMoono.app/Contents/MacOS/OniMoono ' "$RUNNER_TEMP/smoke-item/load.log" || { echo "::error::the item's player did not run from its app bundle"; exit 1; }
           [ -f "$ONI_MOONO_INSTALL_ROOT/OniMoono" ] || { echo "::error::the item's first start installed no entry point"; exit 1; }
+      # The starts' logs and outputs when a step failed (no game files: the runs' homes are left out).
+      - if: failure() && steps.key.outputs.have == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-package-logs
+          path: |
+            ${{ runner.temp }}/bundle/*.log
+            ${{ runner.temp }}/bundle/*.txt
+            ${{ runner.temp }}/smoke-*/*.log
+            ${{ runner.temp }}/smoke-*/*.txt
+            ${{ runner.temp }}/setup*.txt
+          if-no-files-found: ignore
+          retention-days: 7
