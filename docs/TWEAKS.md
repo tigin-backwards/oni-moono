@@ -283,7 +283,7 @@ When the game closes unexpectedly, a small window says so, with the error from t
   the game runs out of memory after a long session, they show what grew.
 
 On Linux the window needs Moono's own `OniMoono`, which releases have. A player built by
-`setup.sh` without a C compiler records no crash in native code and shows no window.
+`build.sh` without a C compiler records no crash in native code and shows no window.
 
 ## Launch options
 

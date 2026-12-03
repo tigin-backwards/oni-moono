@@ -291,7 +291,7 @@ namespace OniMoono.Host.Install
         }
 
         /// The Linux entry point's fallback, ROOT/OniMoono as a shell script (InstallLinuxEntry), for
-        /// a version whose OniMoono is the SDK's apphost (a player built by setup.sh with no C
+        /// a version whose OniMoono is the SDK's apphost (a player built by build.sh with no C
         /// compiler).
         public const string EntryScript = """
             #!/bin/sh

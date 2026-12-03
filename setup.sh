@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # One-time setup for playing Oxygen Not Included on Moono (Linux, and macOS on Apple Silicon).
 #
-# Finds the game through Steam's libraries, builds the player into out/player when run from a
-# clone of the repository (a release has it in player/ beside this script), and prints the line
-# to paste into the game's Steam launch options unless every Steam account here already has it
-# (read from Steam's localconfig.vdf, never written). Run it again after updating.
+# Finds the game through Steam's libraries, takes the player beside this script (a release's
+# player/, or out/player that ./build.sh built in a clone of the repository), and prints the
+# line to paste into the game's Steam launch options unless every Steam account here already has
+# it (read from Steam's localconfig.vdf, never written). Run it again after updating. It builds
+# nothing and downloads nothing: in a folder with no player it says where to get one.
 # It offers to add Moono to the applications menu (docs/INSTALL-MODES.md, Linux launcher):
 # --menu adds it without asking, --no-menu doesn't ask, --remove-menu removes it and does
 # nothing else.
 # On macOS (docs/INSTALL-MODES.md, macOS) there is no menu entry, and the release's files lose
 # the quarantine a browser download gave them (docs/research/macos-metal.md §6).
 #   ./setup.sh [--menu | --no-menu | --remove-menu] [GAME_DIR]
+# (--print-game, for build.sh: print the game's folder, found as above, and stop.)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -47,9 +49,10 @@ find_game()
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 menu_entry="$data/applications/oni-moono-player.desktop"
 menu_icon="$data/icons/hicolor/96x96/apps/oni-moono.png"
-menu=ask; given=""
+menu=ask; given=""; print_game=0
 for arg in "$@"; do
     case "$arg" in
+        --print-game) print_game=1 ;;
         --menu) menu=yes ;;
         --no-menu) menu=no ;;
         --remove-menu)
@@ -62,7 +65,22 @@ for arg in "$@"; do
     esac
 done
 
-say "Moono: Oxygen Not Included on its own engine (unofficial). Setup."
+if [ $mac -eq 1 ]; then platform=osx-arm64.tar.gz; else platform=linux-x64.tar.gz; fi
+if [ $print_game -eq 1 ]; then
+    # For build.sh: everything but the game's folder goes to stderr.
+    exec 3>&1 1>&2
+elif [ -x "$here/player/OniMoono" ]; then
+    player="$here/player" # a release
+elif [ -x "$here/out/player/OniMoono" ]; then
+    player="$here/out/player" # a clone, built by ./build.sh
+else
+    # Moono's source code (a clone, or GitHub's "Source code" archive), not yet built.
+    die "this folder has no player, only Moono's source code. Download oni-moono-…-$platform from
+  https://github.com/tigin-backwards/oni-moono/releases/latest (not \"Source code\"), extract it
+  and run its setup.sh; or run ./build.sh here to build the player from source."
+fi
+
+[ $print_game -eq 1 ] || say "Moono: Oxygen Not Included on its own engine (unofficial). Setup."
 if [ $mac -eq 1 ]; then
     # The Mac player is built for Apple Silicon alone (arm64; uname -m says x86_64 under Rosetta too).
     [ "$(uname -m)" = arm64 ] || die "on macOS Moono needs an Apple Silicon Mac (this one is $(uname -m))"
@@ -72,13 +90,14 @@ fi
 game="${given:-$(find_game)}"
 # A Mac game given as its bundle: the folder holding it.
 [ $mac -eq 1 ] && [ "${game%/}" != "${game%.app}" ] && [ "$(basename "${game%/}")" = OxygenNotIncluded.app ] && game=$(dirname "${game%/}")
-[ -n "$game" ] || die "Oxygen Not Included wasn't found in any Steam library; install it, or pass its directory: ./setup.sh /path/to/OxygenNotIncluded"
+script=setup.sh; [ $print_game -eq 0 ] || script=build.sh
+[ -n "$game" ] || die "Oxygen Not Included wasn't found in any Steam library; install it, or pass its directory: ./$script /path/to/OxygenNotIncluded"
 [ -d "$game/$game_data/Managed" ] || die "$game isn't an Oxygen Not Included install (no $game_data/Managed)"
 [ $mac -eq 1 ] || [ -x "$game/OxygenNotIncluded" ] || die "$game is the Windows build; on Linux, Steam has to install the Linux one"
+if [ $print_game -eq 1 ]; then printf '%s\n' "$game" >&3; exit 0; fi
 say "Game: $game"
 
-if [ -x "$here/player/OniMoono" ]; then
-    player="$here/player" # a release
+if [ "$player" = "$here/player" ]; then
     # Extracted over a release from before the Moono name, player/ still holds that player
     # (OniBrutal and its OniBrutal.* assemblies), which this one doesn't use.
     rm -f "$player/OniBrutal" "$player"/OniBrutal.*
@@ -88,74 +107,6 @@ if [ -x "$here/player/OniMoono" ]; then
     if [ $mac -eq 1 ] && xattr -r "$here" 2>/dev/null | grep -q 'com\.apple\.quarantine'; then
         xattr -dr com.apple.quarantine "$here"
         say "Removed macOS's download quarantine from Moono's files ($here), so Steam can start the player."
-    fi
-else
-    # A .NET SDK of the version global.json pins (a later patch release works too): one already
-    # installed, or one installed into ~/.dotnet (no root needed).
-    want=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]\)[0-9]*".*/\1/p' "$here/global.json")
-    dotnet=""
-    for candidate in "$HOME/.dotnet/dotnet" "$(command -v dotnet || true)"; do
-        [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" --list-sdks 2>/dev/null | grep -q "^$want" && { dotnet=$candidate; break; }
-    done
-    if [ -z "$dotnet" ]; then
-        say "Installing the .NET SDK ${want}xx into ~/.dotnet..."
-        installer=$(mktemp)
-        curl -sSfL https://dot.net/v1/dotnet-install.sh -o "$installer" || die "couldn't download the .NET installer"
-        bash "$installer" --version "$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$here/global.json")" --install-dir "$HOME/.dotnet" >/dev/null
-        rm -f "$installer"
-        dotnet="$HOME/.dotnet/dotnet"
-    fi
-    DOTNET_ROOT="$(dirname "$dotnet")"
-    export DOTNET_ROOT DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-
-    rid=linux-x64; game_dir=$game
-    if [ $mac -eq 1 ]; then
-        # The build reads the game's assemblies from OxygenNotIncluded_Data/Managed, Linux's and
-        # Windows' layout: a folder that has the bundle's data folder under that name.
-        rid=osx-arm64; game_dir=$(mktemp -d)
-        ln -s "$game/$game_data" "$game_dir/OxygenNotIncluded_Data"
-    fi
-    say "Building the player (a few minutes the first time)..."
-    # Self-contained: it carries its own .NET runtime, so it runs where Steam starts it (a snap's
-    # Steam can't see ~/.dotnet).
-    # The output is shown only if the build fails.
-    if ! output=$("$dotnet" build "$here/src/OniMoono.Host" -c Release -r "$rid" --self-contained true -p:OniGameDir="$game_dir" -v q -nologo 2>&1); then
-        printf '%s\n' "$output" >&2
-        die "the build failed"
-    fi
-    [ "$game_dir" = "$game" ] || rm -rf "$game_dir"
-    player="$here/out/player"
-    rm -rf "$player"
-    cp -r "$here/out/bin/OniMoono.Host/release_$rid" "$player"
-    rm -f "$player"/FacadeGen*
-    # OniMoono for a player built here: Moono's own executable (src/OniMoono.NativeHost), which
-    # records a crash in native code in Player.log, with a dump, and shows the crash window. It
-    # needs a C compiler, which the .NET SDK doesn't include; without one the SDK's OniMoono
-    # stays, which plays the same but records no such crash (a release's player has ours).
-    if [ $mac -eq 1 ]; then
-        # The Mac's: built with clang from Xcode's command line tools (xcode-select --install).
-        if xcrun --find clang > /dev/null 2>&1; then
-            if ! output=$("$here/scripts/build-native-host-mac.sh" "$player/OniMoono" 2>&1); then
-                printf '%s\n' "$output" >&2
-                die "building OniMoono (src/OniMoono.NativeHost) failed"
-            fi
-        else
-            say "No C compiler (xcode-select --install): OniMoono is the .NET SDK's, which records no crash in native code and shows no crash window (a release's player does)."
-        fi
-    elif command -v cc > /dev/null; then
-        native=$(mktemp -d)
-        cp "$here/src/OniMoono.NativeHost/"*.c "$here/src/OniMoono.NativeHost/"*.h "$here/src/OniMoono.NativeHost/fonts_linux.S" \
-           "$here/src/OniMoono.NativeHost/exports_linux.list" "$here/src/OniMoono.NativeHost/build-linux.sh" \
-           "$here/src/OniMoono.NativeHost/fonts/"*.ttf "$here/src/OniMoono.NativeHost/crash-moo.png" "$here/src/OniMoono.Host/Moo.ico" "$native/"
-        if output=$(cd "$native" && CC=cc sh ./build-linux.sh 2>&1); then
-            cp "$native/OniMoono" "$player/OniMoono"
-        else
-            printf '%s\n' "$output" >&2
-            die "building OniMoono (src/OniMoono.NativeHost) failed"
-        fi
-        rm -rf "$native"
-    else
-        say "No C compiler (cc): OniMoono is the .NET SDK's, which records no crash in native code and shows no crash window (a release's player does)."
     fi
 fi
 

@@ -126,7 +126,7 @@ runtime, and each version carries its own (self-contained).
   set, and starts the then current one again when it exits with code 77 having written
   `state/switch` (at most three times). It stays a small parent rather than hosting the runtime
   itself, so the version's player is the one `App.Restart` names, and that player is the crash
-  watcher. A version built with the SDK's apphost (`setup.sh` with no C compiler) gets a shell
+  watcher. A version built with the SDK's apphost (`build.sh` with no C compiler) gets a shell
   script doing the same instead (`PlayerFiles.InstallLinuxEntry`).
 - **Restarts.** The game's `App.Restart` (a language change, the mods screen) starts the entry
   point again with the same arguments, so the version is chosen again. On Windows it looks for
@@ -201,7 +201,7 @@ Windows.
 - **`Exec`.** A desktop entry's `Exec` can't be relative, so it runs
   `sh -c '… exec "$(dirname "$1")/player/OniMoono"' oni-moono %k`. `%k` is the entry's path.
   GNOME's (GLib's) and KDE's launchers fill it in, the Steam Deck's desktop mode included.
-- **From a clone** of the repository it runs `out/player/OniMoono`, which setup builds.
+- **From a clone** of the repository it runs `out/player/OniMoono`, which `./build.sh` builds.
 - **Executable bit.** The archive keeps it executable (`scripts/check-linux-archive.py` checks the archive in
   `scripts/release.sh`).
 - **Untrusted launchers.** A file manager may ask once before it runs a launcher it didn't
@@ -284,9 +284,10 @@ launch](#standalone-launch)); or from `--game`, which takes the bundle or the fo
 - A release's files carry the quarantine of their download (see below): setup removes it from
   the extracted folder (`xattr -dr com.apple.quarantine`) and says so. Running setup is the
   approval.
-- From a clone it builds the osx-arm64 player (the build reads the bundle's `Managed` through a
-  temporary `OxygenNotIncluded_Data` link), and Moono's OniMoono with clang when Xcode's command
-  line tools are there (else the SDK's apphost stays, as on Linux without a C compiler).
+- From a clone, `./build.sh` builds the osx-arm64 player into `out/player` (the build reads the
+  bundle's `Managed` through a temporary `OxygenNotIncluded_Data` link), and Moono's OniMoono
+  with clang when Xcode's command line tools are there (else the SDK's apphost stays, as on
+  Linux without a C compiler); then it runs setup.sh, which takes `out/player`.
 - No menu entry (`--menu` says so). The clipboard is `pbcopy`.
 - The launch option has the Linux form, `"/path/to/oni-moono/player/OniMoono" -- %command%`,
   and setup reads each account's `userdata/*/config/localconfig.vdf` under

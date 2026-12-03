@@ -132,7 +132,7 @@ can't export data.
   (`GlfwPlatform.SetClassIcon` loads it), the SDK's manifest (`asInvoker` only; GLFW sets the DPI
   awareness), the version information and the GUI subsystem.
 - **Build.** `build.cmd` builds it with MSVC and the static C runtime, driven from WSL by
-  `scripts/build-native-host.sh` (`build-windows.sh` and `release.sh` call it). `setup.ps1`
+  `scripts/build-native-host.sh` (`build-windows.sh` and `release.sh` call it). `build.ps1`
   builds it when the Visual Studio C++ build tools are installed. Otherwise it keeps the SDK's
   apphost, with a warning: that player starts the same but gives no GPU hint.
 - **Check.** `scripts/check-windows-host.py EXE [--like OTHER]` checks a built exe from its PE
@@ -161,7 +161,7 @@ C only), so a crash in native code can be recorded and shown (§7, "Native crash
   `check.sh` build it in the Steam Runtime's sniper SDK container (Docker, the image pinned by
   its digest; glibc 2.31) through `scripts/build-native-host-linux.sh`, which also checks
   `sdl_min.h` (the crash window's SDL declarations) against SDL's own headers. The host's build
-  copies `out/native/linux/OniMoono` over the apphost when it is there. `setup.sh` builds it
+  copies `out/native/linux/OniMoono` over the apphost when it is there. `build.sh` builds it
   with the machine's `cc`; without one the apphost stays, with a line saying so: that player
   plays the same but records no native crash.
 - **Check.** `scripts/check-linux-host.py` checks the ELF file: x86-64 PIE for

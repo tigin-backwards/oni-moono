@@ -19,7 +19,7 @@ namespace OniMoono.Host
     /// Windows and Linux: our executable (src/OniMoono.NativeHost: OniMoono.exe, OniMoono) reads
     /// the choice itself (the command line, else the settings file) and sets the runtime property
     /// System.GC.Server to false before the runtime starts. A player started through the SDK's
-    /// apphost (macOS; Linux built by setup.sh with no C compiler), which reads only the
+    /// apphost (macOS; Linux built by build.sh with no C compiler), which reads only the
     /// runtimeconfig, starts itself again in place (execve, the same process) when it finds the
     /// runtime's GC not the one asked for, with DOTNET_gcServer=0, which the runtime reads over
     /// the runtimeconfig, before the log opens. ONI_MOONO_GC_RELAUNCH names the choice

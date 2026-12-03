@@ -3,7 +3,7 @@
 # executable"), in the Steam Runtime's sniper SDK container (Docker, the image pinned by its
 # digest): glibc 2.31 and gcc 10, so it runs on every system the game does. Then checks the ELF
 # file (scripts/check-linux-host.py) and copies it to DEST, over the SDK's apphost. With CC set,
-# or no Docker, it builds with that compiler (cc) instead (setup.sh).
+# or no Docker, it builds with that compiler (cc) instead (build.sh).
 #   scripts/build-native-host-linux.sh DEST/OniMoono
 set -euo pipefail
 source "$(dirname "$0")/env.sh"

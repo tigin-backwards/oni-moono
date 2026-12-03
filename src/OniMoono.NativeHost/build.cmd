@@ -3,7 +3,7 @@ rem Builds OniMoono.exe (host.c, crash.c, crash_common.c, crash_window.c, crash_
 rem holds the sources (*.c, *.cpp, *.h, and DirectX-Headers' D3D12TokenizedProgramFormat.hpp for dxbc_check.cpp), host.rc, the manifests, Moo.ico, the crash window's fonts
 rem (fonts\*.ttf, copied flat) and picture (crash-moo.png), and from the .NET SDK's
 rem Microsoft.NETCore.App.Host.win-x64 pack nethost.h, hostfxr.h and libnethost.lib
-rem (scripts/build-windows.sh and setup.ps1 copy them there), and com_check.cpp with com_check.cmd
+rem (scripts/build-windows.sh and build.ps1 copy them there), and com_check.cpp with com_check.cmd
 rem (scripts/build-native-host.sh).
 rem The Visual Studio C++ build tools: %VCVARS64% when set, else the newest install vswhere finds.
 setlocal
@@ -16,7 +16,7 @@ if not exist "%VCVARS64%" (
 )
 call "%VCVARS64%" >nul || exit /b 1
 rem com_check.cpp (scripts/com-check.sh): the COM and DLL declarations against the SDK headers,
-rem when scripts/build-native-host.sh staged it (setup.ps1, building a player from source, does not).
+rem when scripts/build-native-host.sh staged it (build.ps1 does not).
 if exist com_check.cpp ( call com_check.cmd || exit /b 1 )
 rem /MT: the static C runtime, so the exe needs no Visual C++ redistributable. /guard:cf, as the
 rem SDK's apphost has (DllCharacteristics GUARD_CF).

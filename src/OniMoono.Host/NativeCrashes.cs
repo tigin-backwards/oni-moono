@@ -53,7 +53,7 @@ namespace OniMoono.Host
                 return Environment.GetEnvironmentVariable("DOTNET_DbgEnableMiniDump") == "1"
                     ? $"native crashes: not recorded (this OniMoono is the .NET SDK's apphost); the runtime writes a dump (DOTNET_DbgEnableMiniDump; DOTNET_DbgMiniDumpName {Environment.GetEnvironmentVariable("DOTNET_DbgMiniDumpName") ?? "unset: /tmp"})"
                     : OperatingSystem.IsMacOS() ? "native crashes: not recorded (this OniMoono is the .NET SDK's apphost)"
-                    : "native crashes: not recorded (this OniMoono is the .NET SDK's apphost: setup.sh found no C compiler)";
+                    : "native crashes: not recorded (this OniMoono is the .NET SDK's apphost: build.sh found no C compiler)";
             }
             install = (delegate* unmanaged<char*, uint, int, char*, int>)installAt;
             exiting = (delegate* unmanaged<uint, void>)exitingAt;

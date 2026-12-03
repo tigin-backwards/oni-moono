@@ -90,16 +90,32 @@ on machines without Steam, not for playing.
 
 ## Setup
 
-To play through Steam like a player does, run `./setup.sh` (Linux) or `setup.cmd` (Windows, which
-runs `setup.ps1`):
+To play through Steam like a player does, run `./build.sh` (Linux, macOS) or `build.cmd`
+(Windows, which runs `build.ps1`). They build a self-contained player from the clone into
+`out/player`, then run the setup with the same arguments:
 
-- From a clone they build a self-contained player first (`setup.sh` into `out/player`).
-- From a release they use the archive's `player/`, after deleting the `OniBrutal` and
-  `OniBrutal.*` files an older release extracted there may have left.
+- The build uses a .NET SDK of `global.json`'s version (a later patch release works too), or
+  installs one for the user (`~/.dotnet`, `%LOCALAPPDATA%\Microsoft\dotnet`; no root or
+  administrator), showing what it downloads and from where.
+- Moono's own `OniMoono` is built where a C compiler is there (`cc`; clang from Xcode's command
+  line tools; MSVC from the Visual Studio C++ build tools), else the SDK's apphost stays.
+
+`./setup.sh` and `setup.cmd` (which runs `setup.ps1`) install a player that is already built and
+download nothing:
+
+- They take a release's `player/` beside them, else a clone's `out/player`. With neither (GitHub's
+  "Source code" archive, a clone not yet built) they stop at once and say to download the
+  release's archive or run the build.
+- From a release they first delete the `OniBrutal` and `OniBrutal.*` files an older release
+  extracted there may have left.
 - `setup.ps1` installs the player into `%LOCALAPPDATA%\oni-moono\player`.
 - Both print the launch options line (`OniMoono -- %command%`), or say that every Steam account
   already has it.
 - On Linux, `ONI_STEAM_SANDBOX=flatpak|snap|none` overrides the guess of how Steam is sandboxed.
+- `tests/scripts/test_setup_scripts.py` runs `setup.sh` and `build.sh` in a copy of the source
+  tree with stubbed `dotnet`, `curl` and clipboard tools.
+- The build scripts stay in the repository: `scripts/release.sh` stages only setup into the
+  archives, and the Workshop item is laid out from those.
 
 ## Releases
 
