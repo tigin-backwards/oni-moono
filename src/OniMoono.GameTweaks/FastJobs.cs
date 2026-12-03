@@ -30,7 +30,7 @@ namespace OniMoono.GameTweaks
     /// ONI_FAST_JOBS_SPIN_US changes the 20 µs (measurements only).
     // The main thread, for the per-site plans and measurements (MainThread).
     [GameMember(GameUse.Postfix, "System.Void Game::OnPrefabInit()")]
-    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void JobManager::Run(IWorkItemCollection)", "dd3f5277f6a47c7f linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961", "355b5baec1f1de62 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void JobManager::Run(IWorkItemCollection)", "dd3f5277f6a47c7f linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", "355b5baec1f1de62 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     public static class FastJobs
     {
         public const string Name = "fast-jobs";

@@ -74,7 +74,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "GameStateMachine`4/State<ThreatMonitor,ThreatMonitor/Instance,IStateMachineTarget,ThreatMonitor/Def> ThreatMonitor/SafeStates::seeking")]
     [GameMember(GameUse.Uses, "ThreatMonitor/ThreatenedStates ThreatMonitor::threatened")]
     [GameMember(GameUse.Uses, "GameStateMachine`4/State<ThreatMonitor,ThreatMonitor/Instance,IStateMachineTarget,ThreatMonitor/Def> ThreatMonitor/ThreatenedStates::creature")]
-    [GameMember(GameUse.Mirrors, "System.Void ThreatMonitor/Instance::GatherThreats()", "df132b7b087bdaf0 linux-744825 win-744825", "7ddd76b19bb8f283 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "4534b15a68168dc9 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961")]
+    [GameMember(GameUse.Mirrors, "System.Void ThreatMonitor/Instance::GatherThreats()", "df132b7b087bdaf0 linux-744825 win-744825", "7ddd76b19bb8f283 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "4534b15a68168dc9 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961", "c07c5fefbeb3d52b linux-766087 win-766087")]
     [GameMember(GameUse.Uses, "System.Int32 BrainScheduler/BrainGroup::get_BrainCount()")]
     [GameMember(GameUse.Uses, "System.Int32 BrainScheduler/BrainGroup::InitialProbeCount()")]
     [GameMember(GameUse.Postfix, "System.Void BrainScheduler::RenderEveryTick(System.Single)")]
@@ -203,7 +203,8 @@ namespace OniMoono.GameTweaks
 
         /// Whether the critter's next turn would find a target: ThreatMonitor.GatherThreats'
         /// tests, read only, over the same box and at most as many entries. It stops at the
-        /// first, and keeps no list.
+        /// first, and keeps no list. As in 766087's GatherThreats, a defeated target counts for
+        /// none; earlier builds counted it, so on them a turn may go unasked for such a target.
         [MirrorsGame("System.Void ThreatMonitor/Instance::GatherThreats()")]
         static bool ThreatTurnTarget(ThreatMonitor.Instance smi)
         {
@@ -222,9 +223,10 @@ namespace OniMoono.GameTweaks
         static Util.IterationInstruction VisitTarget(object obj, ThreatMonitor.Instance smi)
         {
             targetsLeft--;
-            if (obj is FactionAlignment fa && fa.transform != null && fa != smi.alignment
+            if (obj is FactionAlignment fa && fa != null && fa != smi.alignment
                 && (smi.def.friendlyCreatureTags == null || !fa.kprefabID.HasAnyTags(smi.def.friendlyCreatureTags))
                 && fa.IsAlignmentActive()
+                && (fa.health == null || !fa.health.IsDefeated())
                 && (FactionManager.Instance.GetDisposition(smi.alignment.Alignment, fa.Alignment) == FactionManager.Disposition.Attack
                     || (smi.attackOwnFaction && fa.Alignment == smi.alignment.Alignment))
                 && smi.navigator.CanReach(fa.attackable.GetCell(), smi.def.offsets))

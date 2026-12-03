@@ -22,7 +22,8 @@ game serves before the fixed order. No turn is added; the others wait that much 
 - Ready to attack: a critter looking for a target with one it could take in its search box
   (41×41 cells, the game's own tests), or one under threat, once its last turn is older than
   it would be at normal speed and 30 fps (critters / 150 game seconds). Where turns come that
-  often anyway, none is asked for.
+  often anyway, none is asked for. The target test is the game's own (`GatherThreats`); since
+  U60 766087 it leaves out defeated targets, as the game does.
 
 At most 4 such critters are tested a frame, and at most one is asked for in every 5 of the
 critter group's turns, so the fixed order keeps at least 4 in 5 of them. A test reads the

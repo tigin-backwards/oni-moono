@@ -73,9 +73,10 @@ namespace OniMoono.Host.GameTweaks
     {
         public const uint Version = 0x00020312, Build = 160365;
 
-        /// U59's and U60 763796-764025's `fmodstudio.dll`. U60 764961 ships the same file with an
-        /// Authenticode signature appended (its header's checksum and certificate entry changed, the
-        /// mapped sections the same bytes), so the same patch applies there by another hash.
+        /// U59's and U60 763796-764025's `fmodstudio.dll`. U60 764961 and 766087 ship the same file
+        /// with an Authenticode signature appended, a new one each build (its header's checksum and
+        /// certificate entry changed, the mapped sections the same bytes), so the same patch applies
+        /// there by other hashes.
         static readonly FmodStealModule FmodStudioWindows =
             new("windows", "fmodstudio.dll", "635b1f4836e8709a939245881020b31ef9aa91f93321bc0ef7917d63ee09eddb", "U59 744825, U60 763796 and 764025",
                 Site: 0x68A64,
@@ -110,7 +111,8 @@ namespace OniMoono.Host.GameTweaks
         [
             FmodStudioWindows,
             FmodStudioWindows with { Sha256 = "1986816ce6baf2ad330a150855e86c16b756ab3236d4c6ec0a2620d47c115608", Game = "U60 764961 (signed)" },
-            new("linux", "libfmodstudio.so", "a4eebdd6171fea7b308db6ecedd4e6db0db3840aed59b5dfbdc59570b58169db", "U59 744825, U60 763796, 764025 and 764961",
+            FmodStudioWindows with { Sha256 = "d7f02f0318d381fefff818231f012c68a4603395d463e38015d86cb16c01d04c", Game = "U60 766087 (signed)" },
+            new("linux", "libfmodstudio.so", "a4eebdd6171fea7b308db6ecedd4e6db0db3840aed59b5dfbdc59570b58169db", "U59 744825, U60 763796, 764025, 764961 and 766087",
                 Site: 0x1303A5,
                 // test eax, eax; jne epilogue; the store; xor eax, eax; jmp epilogue
                 Old: [0x85, 0xC0, 0x0F, 0x85, 0xBA, 0xFE, 0xFF, 0xFF, 0xC7, 0x83, 0xB0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x31, 0xC0, 0xE9, 0xA9, 0xFE, 0xFF, 0xFF],

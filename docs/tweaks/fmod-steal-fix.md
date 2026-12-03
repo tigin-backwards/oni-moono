@@ -49,9 +49,10 @@ FMOD Studio runs, before the game has made any instance, and only when all three
 - FMOD's version (2.03.12 build 160365, as the core library reports it to the core system's
   getVersion).
 - The SHA-256 of the loaded Studio library's file (U59's `fmodstudio.dll` and
-  `libfmodstudio.so`, which U60 763796, 764025 and 764961 ship too (764961's `fmodstudio.dll` with
-  an Authenticode signature appended, listed by its own SHA-256), and the U60 betas'
-  `fmodstudioL.dll` and `libfmodstudioL.so`, the same from 761015 to 763612).
+  `libfmodstudio.so`, which U60 763796, 764025, 764961 and 766087 ship too (764961's and
+  766087's `fmodstudio.dll` with an Authenticode signature appended, a new one each build, listed
+  by their own SHA-256), and the U60 betas' `fmodstudioL.dll` and `libfmodstudioL.so`, the same
+  from 761015 to 763612).
 - Every byte the patch relies on: the site and what follows it to the epilogue, and the
   destroy's code (on Windows also the slack still empty).
 
