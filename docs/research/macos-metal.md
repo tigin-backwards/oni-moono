@@ -1052,7 +1052,10 @@ type a note, press "Send without a GitHub account" (the private upload, then cra
   fails to upload today, on production too**; the window then falls back to the zip for GitHub,
   as designed. The fix is onimaxxing's: a third signature in `functions/api/moono/_zip.ts`, with
   a test zip. It landed on onimaxxing's main as 3079e1a1fb (2026-12-01, "moono: crash-upload
-  also accepts macOS Mach-O core dumps"); the upload with the dump has not been repeated since.
+  also accepts macOS Mach-O core dumps") but is not deployed: onimaxxing deploys by hand, and
+  staging still refused the dump on 2026-12-03 (run
+  [47049516026](https://github.com/tigin-backwards/oni-moono/actions/runs/47049516026): HTTP 400;
+  without the dump, crash ID 2026-12-03-dd2f42ec).
 - **Without the dump** (the dump's box cleared, run
   [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573), the job
   green): the upload finished as crash ID `2026-12-01-85dfcbae`. The zip holds `Player.log` alone
@@ -2379,7 +2382,7 @@ it when your uplink is slow.
 - [ ] **A deliberate crash with Report.** Add `--test-native-crash main` to the launch option,
   and `ONI_MOONO_CRASH_UPLOAD_URL=https://staging.onimaxxing.pages.dev/api/moono` in front of
   `%command%` to send to staging. Press "Send without a GitHub account": the upload with the
-  Mach-O core must finish with a crash ID (onimaxxing accepts Mach-O cores since 3079e1a1fb, §14.3).
+  Mach-O core must finish with a crash ID (needs onimaxxing's 3079e1a1fb deployed there, §14.3).
   Then remove both from the launch option.
 - [ ] **Sign out of Steam** (Steam > Sign Out…, which also revokes its login token), then quit
   Steam. `wipe` refuses while Steam runs and asks for this.
@@ -2852,7 +2855,7 @@ screen button through Accessibility. Evidence is in `out/real-mac-results/2026-1
 | Overlay | `gameoverlayrenderer.dylib` from Steam's bundle is loaded into ours; Shift+Tab opens the overlay over the Metal window (friends, game overview, Back to Game) and closes it again. |
 | Steam Cloud | The account's cloud saves were downloaded to `cloud_save_files/<steam id>/` and ours offered "Resume Game" from them. A test save added while ours ran was uploaded when it quit: "Upload OK … result OK" in `cloud_log.txt`, and `remotecache.vdf` lists it with its SHA-1. The test save was deleted afterwards. |
 | Game Mode | Ours started from Play and switched to full screen: `gamepolicyd` logged "Game mode enabled" and "Game mode status is now on", and the power log "Sent game mode notification to submodules: 1". |
-| Crash report with its dump | `--test-native-crash main` from the Steam install: the crash window showed "SIGSEGV (invalid memory access) in libsystem_platform.dylib" with the dump offered (7.0 MB), and `crash-20261203-032355.dmp` (7,200 KB) was written beside Player.log. "Send without a GitHub account" is not shown for a build from source (`cu_target_for`: not a release); the upload with a Mach-O dump was not tried here (onimaxxing accepts it since 3079e1a1fb, §14.3). |
+| Crash report with its dump | `--test-native-crash main` from the Steam install: the crash window showed "SIGSEGV (invalid memory access) in libsystem_platform.dylib" with the dump offered (7.0 MB), and `crash-20261203-032355.dmp` (7,200 KB) was written beside Player.log. "Send without a GitHub account" is not shown for a build from source (`cu_target_for`: not a release); the upload with a Mach-O dump was not tried here (needs onimaxxing's 3079e1a1fb deployed, §14.3). |
 
 **Sign-out.** Steam's Account → Sign Out… was opened through Accessibility (its menu bar is
 native AppKit), but its confirmation is in Steam's Chromium window, which took neither the
