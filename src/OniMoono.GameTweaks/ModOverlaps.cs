@@ -215,6 +215,7 @@ namespace OniMoono.GameTweaks
             Add(FastPartitionerEvents.Name, FastPartitionerEvents.Guarded);
             Add(FastConduitSorts.Name, FastConduitSorts.Guarded);
             Add(FastOverlayRemovals.Name, FastOverlayRemovals.Guarded);
+            Add(FastConveyorSteps.Name, FastConveyorSteps.Guarded);
             Add(DirectRailBridges.Name, DirectRailBridges.Guarded);
             Add(OffWorldFallers.Name, OffWorldFallers.Guarded, OffWorldFallers.KindsOf);
             Add(InstantReachability.Name, InstantReachability.Guarded);

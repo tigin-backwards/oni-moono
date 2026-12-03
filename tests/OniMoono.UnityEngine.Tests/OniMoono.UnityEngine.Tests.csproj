@@ -146,6 +146,8 @@
     <Compile Include="../../src/OniMoono.GameTweaks/SlotQuarantineCore.cs" Link="GameTweaks/SlotQuarantineCore.cs" />
     <!-- The fast-overlay-removals game tweak's grid removal (GridRemovalTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/GridRemovalCore.cs" Link="GameTweaks/GridRemovalCore.cs" />
+    <!-- The fast-anim-frames game tweak's remainder (FloatRemainderTests). -->
+    <Compile Include="../../src/OniMoono.GameTweaks/FloatRemainder.cs" Link="GameTweaks/FloatRemainder.cs" />
     <!-- The fast-conduit-sorts game tweak's replay (SortReplayTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/SortReplayCore.cs" Link="GameTweaks/SortReplayCore.cs" />
     <!-- The direct-rail-bridges game tweak's hand-off (RailHandOffTests). -->

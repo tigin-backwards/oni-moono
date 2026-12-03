@@ -395,11 +395,13 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **[Update only the table rows in sight](tweaks/lazy-table-refresh.md)** (`lazy-table-refresh`): Tables such as Vitals and Priorities don't stutter with many Duplicants. Rows out of sight update as they scroll into view. Off while a mod changes how tables update. *On by default; left out of `exact`.*
 - **[Tables open sooner](tweaks/fast-table-rows.md)** (`fast-table-rows`): Consumables, Vitals and Priorities open much faster with many Duplicants.
 - **[Faster animation events](tweaks/fast-anim-events.md)** (`fast-anim-events`): Less work checking animations' sound and effect cues.
+- **Quicker animation loops** (`fast-anim-frames`): Less work finding each looping animation's current frame.
 - **Faster animation cleanup** (`fast-anim-cleanup`): Less work clearing removed animations.
 - **Parallel animation uploads** (`fast-anim-batches`): Animation data for the graphics card is prepared on several threads.
 - **Fewer animation uploads** (`fast-symbol-overrides`): Swapped animation parts are re-sent to the graphics card only when they change.
 - **Trimmed animation lists** (`trim-anim-lists`): Animation data uses about 65 MB less memory.
 - **Smoother decor overlay** (`fast-overlay-removals`): The Decor overlay doesn't stutter when items are stored or used up.
+- **Faster conveyor item drawing** (`fast-conveyor-steps`): Less work drawing items as they move along conveyor rails.
 
 ### Changes gameplay (off by default but where marked)
 

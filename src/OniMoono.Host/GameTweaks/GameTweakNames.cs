@@ -183,11 +183,13 @@ namespace OniMoono.Host.GameTweaks
             new("fast-table-rows", Graphics, "Tables open sooner", "Consumables, Vitals and Priorities open much faster with many Duplicants."),
 
             new("fast-anim-events", Graphics, "Faster animation events", "Less work checking animations' sound and effect cues."),
+            new("fast-anim-frames", Graphics, "Quicker animation loops", "Less work finding each looping animation's current frame."),
             new("fast-anim-cleanup", Graphics, "Faster animation cleanup", "Less work clearing removed animations."),
             new("fast-anim-batches", Graphics, "Parallel animation uploads", "Animation data for the graphics card is prepared on several threads."),
             new("fast-symbol-overrides", Graphics, "Fewer animation uploads", "Swapped animation parts are re-sent to the graphics card only when they change."),
             new("trim-anim-lists", Graphics, "Trimmed animation lists", "Animation data uses about 65 MB less memory."),
             new("fast-overlay-removals", Graphics, "Smoother decor overlay", "The Decor overlay doesn't stutter when items are stored or used up."),
+            new("fast-conveyor-steps", Graphics, "Faster conveyor item drawing", "Less work drawing items as they move along conveyor rails."),
 
             new("path-probe-repair", ChangesGameplay, "Incremental path probes", "Duplicants' path checks use less CPU.",
                 "Where two routes cost the same, a Duplicant may take the other one. Uses about 0.9 MB per Duplicant. Off with Fast Track's Cache Paths.", OnByDefault: true),
@@ -220,7 +222,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps"];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),

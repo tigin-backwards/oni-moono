@@ -3938,6 +3938,12 @@ setting pays (§27.2). The frame
 stats' own timing costs the Mac about 1.1 ms a frame, so Mac frame stats read about 6% high on
 the main thread.
 
+**Follow-up (2026-12-03).** Both are now exact tweaks, `fast-anim-frames` and
+`fast-conveyor-steps` ([perf-wins.md](perf-wins.md#float-remainder-and-conveyor-steps-2026-12-03)).
+The remainder takes 2–3 ns instead of `fmodf`'s 12–36 ns on the M2, but one pair on the late
+colony showed no change in the frame (54.00 → 54.02 fps, `late` 7.21 → 7.19 ms); why the
+profile's 0.46 ms did not come back is not known yet.
+
 ### 27.1 One hour on the real GPU
 
 **Method.** Right after the profile, the same build, colony and settings for 60 minutes:
