@@ -30,6 +30,21 @@ namespace OniMoono.Engine
         /// Instance id → slot index.
         static readonly Dictionary<int, int> byInstanceId = new();
         static int gameObjects;
+        /// Registered objects by type, for the memory line's breakdown (MemoryLine): a counter per
+        /// type, changed under the lock as an object is registered and freed (one dictionary
+        /// lookup each), so the line reads counters instead of scanning the table.
+        static readonly Dictionary<Type, TypeCount> byType = new();
+        /// byType's counters in the order they were added, for readers off the lock: the array
+        /// only grows (a new one replaces it), and `typeCount` is written after the entry.
+        static TypeCount[] typeCounts = new TypeCount[256];
+        static int typeCount;
+
+        /// The live objects of one type in the table.
+        internal sealed class TypeCount(Type type)
+        {
+            public readonly Type Type = type;
+            public int Count;
+        }
 
         /// Registered objects, and the GameObjects among them (the memory line, MemoryLine): read
         /// without the lock, so a count may be a registration behind.
@@ -63,6 +78,7 @@ namespace OniMoono.Engine
                 Volatile.Write(ref slots[index], obj);
                 byInstanceId[obj.EngineInstanceId] = index;
                 if (obj is UnityEngine.GameObject) gameObjects++;
+                CountOf(obj.GetType()).Count++;
                 return Pack(index, generation);
             }
         }
@@ -75,8 +91,42 @@ namespace OniMoono.Engine
             {
                 if (slot <= 0 || !ReferenceEquals(At(slots[slot]), obj)) return;
                 if (obj is UnityEngine.GameObject) gameObjects--;
+                CountOf(obj.GetType()).Count--;
                 Free(slot, obj.EngineInstanceId);
             }
+        }
+
+        /// The counter of TYPE's objects, added on first use (under the lock).
+        static TypeCount CountOf(Type type)
+        {
+            if (byType.TryGetValue(type, out var c)) return c;
+            c = new TypeCount(type);
+            byType.Add(type, c);
+            if (typeCount == typeCounts.Length)
+            {
+                var grown = new TypeCount[typeCounts.Length * 2];
+                Array.Copy(typeCounts, grown, typeCount);
+                Volatile.Write(ref typeCounts, grown);
+            }
+            typeCounts[typeCount] = c;
+            Volatile.Write(ref typeCount, typeCount + 1);
+            return c;
+        }
+
+        /// Each type's live objects in the table, from any thread without the lock: a counter
+        /// may be a registration behind. Types with none left are included (Count 0).
+        public static (Type Type, int Count)[] CountsByType()
+        {
+            int n = Volatile.Read(ref typeCount);
+            // Read after the count: a replacing array holds at least as many entries.
+            var counts = Volatile.Read(ref typeCounts);
+            var result = new (Type, int)[n];
+            for (int i = 0; i < n; i++)
+            {
+                var c = Volatile.Read(ref counts[i]);
+                result[i] = (c.Type, Volatile.Read(ref c.Count));
+            }
+            return result;
         }
 
         /// The slot a handle names (0 for none).
@@ -103,7 +153,7 @@ namespace OniMoono.Engine
         }
 
         /// An object whose slot is weak during a probe.
-        public readonly record struct Probe(int Slot, int InstanceId, bool GameObject = false);
+        public readonly record struct Probe(int Slot, int InstanceId, Type Type, bool GameObject = false);
 
         /// Makes the given objects' slots weak references; the caller then drops its own
         /// references, collects, and calls Strengthen. Resolution keeps working meanwhile.
@@ -116,7 +166,7 @@ namespace OniMoono.Engine
                     int slot = SlotOf(o.Handle);
                     if (slot <= 0 || !ReferenceEquals(slots[slot], o)) continue;
                     Volatile.Write(ref slots[slot], new WeakReference<UnityEngine.Object>(o));
-                    probed.Add(new Probe(slot, o.EngineInstanceId, o is UnityEngine.GameObject));
+                    probed.Add(new Probe(slot, o.EngineInstanceId, o.GetType(), o is UnityEngine.GameObject));
                 }
             return probed;
         }
@@ -127,13 +177,14 @@ namespace OniMoono.Engine
         {
             int freed = 0;
             lock (gate)
-                foreach (var (slot, instanceId, gameObject) in probed)
+                foreach (var (slot, instanceId, type, gameObject) in probed)
                 {
                     if (slots[slot] is not WeakReference<UnityEngine.Object> weak) continue;
                     if (weak.TryGetTarget(out var o)) Volatile.Write(ref slots[slot], o);
                     else
                     {
                         if (gameObject) gameObjects--;
+                        CountOf(type).Count--;
                         Free(slot, instanceId);
                         freed++;
                     }

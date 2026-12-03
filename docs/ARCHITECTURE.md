@@ -4626,6 +4626,12 @@ zip after hours of play shows which part of memory grew:
   falling objects (GameComps.Gravities), notifications, report days, scene partitioner entries
   and the controllers KBatchedAnimUpdater updates. A count whose member this game version
   lacks is left out for the session.
+- **Engine objects by type.** The counts line ends with the object table's eight largest types
+  and up to three others that grew most since the last line, each with its change (`engine
+  objects by type: Material 147,586 (+48,603), GameObject 140,698 (+69), ...`), so a log shows
+  which kind of object piles up. The table keeps a counter per type, changed under its lock as
+  an object is registered, destroyed or unloaded (one dictionary lookup each); the line's
+  worker copies and sorts the counters (ObjectTable.CountsByType), it never scans the table.
 - **Not counted.** SimDLL's, the drivers' and the mods' native allocations by themselves (only
   inside "other native"), the GL driver's own copies of textures, and EventSystem subscriptions
   (the game keeps no total, and counting them would walk every object).
@@ -4635,7 +4641,8 @@ zip after hours of play shows which part of memory grew:
     time, the object table's two counts and the game's Counts into an array (0.04 ms in a
     50-Duplicant colony on Linux).
   - A pool thread does the rest and writes both lines in one call (0.35 ms on a busy test
-    machine; 0.03 ms in a test process). Most of it is `/proc/self/status` and
+    machine; 0.03 ms in a test process; 1 to 4 ms with a late colony's few thousand object
+    types to sort). Most of it is `/proc/self/status` and
     `/proc/meminfo`, read into one buffer and parsed as bytes.
   - Each load runs both parts once without a line, so the first line's frame compiles none
     of their methods (it took 3 ms before).

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using OniMoono.Engine;
 using Xunit;
 
@@ -159,6 +160,32 @@ namespace OniMoono.Tests
             Assert.Equal(-1, MachineStats.Field(text, "Empty:"u8));
             Assert.Equal(-1, MachineStats.Field(text, "Missing:"u8));
             Assert.Equal(7, MachineStats.Field(text, "Last:"u8));
+        }
+
+        [Fact]
+        public void TheLargestTypesThenTheFastestGrowing()
+        {
+            Type[] types = [typeof(byte), typeof(short), typeof(int), typeof(long), typeof(float), typeof(double), typeof(char), typeof(bool), typeof(decimal), typeof(string), typeof(object), typeof(Uri)];
+            (Type, int)[] Counts(params int[] n) => types.Select((t, i) => (t, n[i])).ToArray();
+            // No earlier counts: the eight largest, with no change; an empty type is left out.
+            var first = MemoryLine.TopTypes(Counts(900, 800, 700, 600, 500, 400, 300, 0, 50, 40, 30, 20), remember: true);
+            Assert.Equal(["Byte", "Int16", "Int32", "Int64", "Single", "Double", "Char", "Decimal"], first.Select(t => t.Item1));
+            Assert.All(first, t => Assert.Equal(long.MinValue, t.Item3));
+            // Then: the eight largest with their changes, and the three others that grew most.
+            var second = MemoryLine.TopTypes(Counts(900, 810, 700, 600, 500, 400, 300, 0, 50, 140, 31, 120), remember: false);
+            Assert.Equal(["Byte", "Int16", "Int32", "Int64", "Single", "Double", "Char", "String", "Uri", "Object"], second.Select(t => t.Item1));
+            Assert.Equal(10, second.Single(t => t.Item1 == "Int16").Item3);
+            Assert.Equal(1, second.Single(t => t.Item1 == "Object").Item3);
+            // Not remembered: the next changes are still against the first.
+            Assert.Equal(100, MemoryLine.TopTypes(Counts(900, 800, 700, 600, 500, 400, 300, 0, 50, 140, 30, 20), remember: false).Single(t => t.Item1 == "String").Item3);
+        }
+
+        [Fact]
+        public void TheTypesEndTheCountsLine()
+        {
+            var s = Example();
+            s.Types = [("Transform", 120_000, long.MinValue), ("Material", 4_000_000, 1_234_567), ("Mesh", 2_000, -12)];
+            Assert.EndsWith("falling 12; engine objects by type: Transform 120,000, Material 4,000,000 (+1,234,567), Mesh 2,000 (-12)", MemoryLine.Format(s).Counts);
         }
 
         [Fact]

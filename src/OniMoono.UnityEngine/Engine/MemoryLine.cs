@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -19,7 +20,8 @@ namespace OniMoono.Engine
     /// - The pool thread reads the rest: the process's figures (Linux: /proc/self/status into a
     ///   buffer kept for it; Windows: GetProcessMemoryInfo, GetProcessHandleCount), the
     ///   system's (/proc/meminfo, GlobalMemoryStatusEx), the GC's, the native totals, FMOD's,
-    ///   the GPU ledger; it builds both lines and writes them in one call.
+    ///   the GPU ledger, the object table's counts by type (counters kept as objects come and
+    ///   go, ObjectTable.CountsByType); it builds both lines and writes them in one call.
     /// - Each load also runs both parts once without a line, so their methods are compiled
     ///   during the load, not on the first line's frame.
     internal static class MemoryLine
@@ -95,7 +97,7 @@ namespace OniMoono.Engine
                     try
                     {
                         var s = (Sample)w;
-                        TakeRest(s);
+                        TakeRest(s, remember: true);
                         Format(s);
                     }
                     catch (Exception)
@@ -127,7 +129,7 @@ namespace OniMoono.Engine
                 long rest = Stopwatch.GetTimestamp();
                 try
                 {
-                    TakeRest(s);
+                    TakeRest(s, remember: true);
                     var (memory, counts) = Format(s);
                     var c = CultureInfo.InvariantCulture;
                     double main = s.MainTicks * 1000.0 / Stopwatch.Frequency;
@@ -179,6 +181,9 @@ namespace OniMoono.Engine
             public string Gpu;
 
             public long Objects = -1, GameObjects = -1;
+            /// The object table's largest types, and those that grew most since the last line
+            /// (Change: long.MinValue when there was none).
+            public (string Name, long Count, long Change)[] Types = [];
             public (string Name, long Value)[] GameCounts = [];
         }
 
@@ -221,10 +226,21 @@ namespace OniMoono.Engine
             return s;
         }
 
-        /// The process's, the runtime's, the native and the GPU figures, and the game's counts
-        /// sorted into the line's parts: any thread.
-        internal static void TakeRest(Sample s)
+        /// The process's, the runtime's, the native and the GPU figures, the object table's types,
+        /// and the game's counts sorted into the line's parts: any thread. With `remember`, the
+        /// types' counts are what the next line's changes are against (a load's warm-up and the
+        /// lines; not the OutOfMemoryException's report).
+        internal static void TakeRest(Sample s, bool remember = false)
         {
+            try
+            {
+                s.Types = TopTypes(ObjectTable.CountsByType(), remember);
+            }
+            catch (Exception)
+            {
+                s.Types = [];
+            }
+
             try
             {
                 MachineStats.ProcessMemory(out s.Private, out s.WorkingSet, out s.Handles, out s.Threads, out s.FdTable);
@@ -294,6 +310,48 @@ namespace OniMoono.Engine
             }
         }
 
+        /// How many of the largest types the line names, and how many more of those that grew most.
+        internal const int LargestTypes = 8, GrowingTypes = 3;
+        static readonly object lastGate = new();
+        static Dictionary<Type, int> lastCounts;
+
+        /// The LargestTypes largest types by count, then up to GrowingTypes others that grew most
+        /// since the remembered counts (by at least one), each with its change.
+        internal static (string, long, long)[] TopTypes((Type Type, int Count)[] counts, bool remember)
+        {
+            lock (lastGate)
+            {
+                var last = lastCounts;
+                long Change(int i) => last == null ? long.MinValue : counts[i].Count - (last.TryGetValue(counts[i].Type, out int was) ? was : 0);
+
+                var order = new int[counts.Length];
+                for (int i = 0; i < order.Length; i++) order[i] = i;
+                Array.Sort(order, (a, b) => counts[b].Count != counts[a].Count ? counts[b].Count.CompareTo(counts[a].Count) : string.CompareOrdinal(counts[a].Type.Name, counts[b].Type.Name));
+                var top = new List<(string, long, long)>(LargestTypes + GrowingTypes);
+                int largest = Math.Min(LargestTypes, order.Length);
+                for (int k = 0; k < largest && counts[order[k]].Count > 0; k++) top.Add((counts[order[k]].Type.Name, counts[order[k]].Count, Change(order[k])));
+                if (last != null)
+                {
+                    var rest = new List<(int Index, long Change)>();
+                    for (int k = largest; k < order.Length; k++)
+                    {
+                        long change = Change(order[k]);
+                        if (change > 0) rest.Add((order[k], change));
+                    }
+                    rest.Sort((a, b) => b.Change.CompareTo(a.Change));
+                    for (int k = 0; k < rest.Count && k < GrowingTypes; k++)
+                        top.Add((counts[rest[k].Index].Type.Name, counts[rest[k].Index].Count, rest[k].Change));
+                }
+                if (remember)
+                {
+                    var now = new Dictionary<Type, int>(counts.Length);
+                    foreach (var (type, count) in counts) now[type] = count;
+                    lastCounts = now;
+                }
+                return top.ToArray();
+            }
+        }
+
         static readonly string[] GenerationNames = ["gen0", "gen1", "gen2", "LOH", "POH"];
 
         /// The two lines' builders, kept between lines (one line at a time: Frame's worker and
@@ -325,7 +383,7 @@ namespace OniMoono.Engine
             if (other != long.MinValue) m.Append("; other native (SimDLL, mods, drivers, code) ").Append(Bytes(other));
             if (s.Gpu != null) m.Append("; GPU ").Append(s.Gpu);
 
-            var n = countsText ??= new StringBuilder(640);
+            var n = countsText ??= new StringBuilder(1024);
             n.Clear().Append("memory counts: ");
             n.Append("collections ").Append(s.Gen0.ToString("N0", c)).Append('/').Append(s.Gen1.ToString("N0", c)).Append('/').Append(s.Gen2.ToString("N0", c));
             if (s.PausedSeconds >= 0) n.Append(", GC paused ").Append(s.PausedSeconds.ToString("N1", c)).Append(" s");
@@ -342,6 +400,13 @@ namespace OniMoono.Engine
             {
                 if (value < 0) continue;
                 n.Append(sep).Append(name).Append(' ').Append(value.ToString("N0", c));
+                sep = ", ";
+            }
+            sep = "; engine objects by type: ";
+            foreach (var (name, count, change) in s.Types)
+            {
+                n.Append(sep).Append(name).Append(' ').Append(count.ToString("N0", c));
+                if (change != long.MinValue) n.Append(" (").Append(change >= 0 ? "+" : "").Append(change.ToString("N0", c)).Append(')');
                 sep = ", ";
             }
             return (m.ToString(), n.ToString());
