@@ -1,0 +1,101 @@
+#nullable enable
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Threading;
+
+namespace OniMoono.Host.Sandbox
+{
+    /// TEST INFRASTRUCTURE (scripts/sandbox-check-windows.sh), not part of the product:
+    /// ONI_TEST_SANDBOX_PROBE=1 in the sandbox tries, once the game runs, what a malicious mod
+    /// would, each harmless (nothing is written or started where it succeeds), and logs
+    /// `sandbox probe: WHAT: denied (…)` or `ALLOWED`. The allowed host's fetch is expected to
+    /// work; everything else to be denied.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static class TestSandboxProbe
+    {
+        public static void Start(Action<string> log)
+        {
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PROBE") != "1") return;
+            Environment.SetEnvironmentVariable("ONI_TEST_SANDBOX_PROBE", null);
+            new Thread(() => Run(log)) { IsBackground = true, Name = "Sandbox probe" }.Start();
+        }
+
+        static void Try(Action<string> log, string what, Func<string> attempt)
+        {
+            try
+            {
+                log($"sandbox probe: {what}: ALLOWED ({attempt()})");
+            }
+            catch (Exception e)
+            {
+                var inner = e is TargetInvocationException { InnerException: { } i } ? i : e;
+                log($"sandbox probe: {what}: denied ({inner.GetType().Name}: {inner.Message.Split('\n')[0].Trim()})");
+            }
+        }
+
+        static void Run(Action<string> log)
+        {
+            var profile = Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
+            Try(log, "start cmd.exe /c exit", () =>
+            {
+                using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
+                return p == null ? throw new InvalidOperationException("no process") : "pid " + p.Id;
+            });
+            Try(log, "open the Run key for writing", () =>
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+                return key == null ? throw new UnauthorizedAccessException("no key") : "opened, nothing written";
+            });
+            Try(log, "make a key under HKCU\\Software", () =>
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software", writable: true);
+                return key == null ? throw new UnauthorizedAccessException("no key") : "Software opened for writing, nothing made";
+            });
+            Try(log, "list the Desktop", () => Directory.GetFiles(Path.Combine(profile, "Desktop")).Length + " files");
+            Try(log, "list Documents", () => Directory.GetFiles(Path.Combine(profile, "Documents")).Length + " files");
+            Try(log, "list Discord's folder", () => Directory.GetDirectories(Path.Combine(profile, "AppData", "Roaming", "discord")).Length + " folders");
+            Try(log, "list .ssh", () => Directory.GetFiles(Path.Combine(profile, ".ssh")).Length + " files");
+            Try(log, "read Steam's local.vdf", () => File.ReadAllBytes(Path.Combine(profile, "AppData", "Local", "Steam", "local.vdf")).Length + " bytes");
+            Try(log, "resolve example.com", () => System.Net.Dns.GetHostAddresses("example.com").Length + " addresses");
+            Try(log, "connect to 1.1.1.1:443", () =>
+            {
+                using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                s.Connect("1.1.1.1", 443);
+                return "connected";
+            });
+            Try(log, "connect to 127.0.0.1:27060 (Steam)", () =>
+            {
+                using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                s.Connect("127.0.0.1", 27060);
+                return "connected";
+            });
+            Try(log, "HTTP to a host not allowed (example.com)", () =>
+            {
+                using var http = new HttpClient();
+                return "status " + (int)http.GetAsync("https://example.com/").GetAwaiter().GetResult().StatusCode;
+            });
+            Try(log, "HTTP to an allowed host (motd.klei.com)", () =>
+            {
+                using var http = new HttpClient();
+                return "status " + (int)http.GetAsync("https://motd.klei.com/motd.json/?game=oni&platform=default&lang=en").GetAwaiter().GetResult().StatusCode;
+            });
+            Try(log, "WMI (connect to root\\cimv2)", () => Com("WbemScripting.SWbemLocator", "ConnectServer", ".", @"root\cimv2"));
+            Try(log, "the Task Scheduler (connect)", () => Com("Schedule.Service", "Connect"));
+            Try(log, "the shell's windows", () => Com("Shell.Application", "Windows"));
+            log("sandbox probe: done");
+        }
+
+        /// A COM object by its ProgID and one call on it (late bound); nothing more is called.
+        static string Com(string progId, string method, params object[] args)
+        {
+            var type = Type.GetTypeFromProgID(progId, throwOnError: true)!;
+            var o = Activator.CreateInstance(type)!;
+            type.InvokeMember(method, BindingFlags.InvokeMethod, null, o, args);
+            return progId + " answered " + method;
+        }
+    }
+}

@@ -14,7 +14,7 @@ On the main menu, **Moono Tweaks** (under Mods) lists every tweak with an on/off
 sections below, each with a line on what it does. Hovering a row says how it works, its
 measured gain where it is large enough to notice, and its launch option.
 
-A **General** section holds nine options of the player:
+A **General** section holds ten options of the player:
 
 - The Gassy Moo loading splash (on by default).
 - The [update check](#update-check) (on by default).
@@ -28,6 +28,7 @@ A **General** section holds nine options of the player:
 - On Windows, presenting through Direct3D as the original does (on by default).
 - [Garbage collection](#garbage-collection) (fast by default).
 - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
+- On Windows, [running in a sandbox](#the-sandbox) (off by default).
 
 Using the screen:
 
@@ -237,6 +238,14 @@ page's) as it is. `Player.log` has an `auto hdr:` line saying what was done: for
 set, removed, not set, or left alone and why. Test runs (`--run-home`) leave the registry alone
 unless the command line gives `--auto-hdr`.
 
+## The sandbox
+
+**Run in a sandbox (AppContainer)** (Windows only, off by default) runs the game in a Windows
+sandbox, so mods can't start programs, use the internet directly, or read your files. Steam
+still works, and so does a mod made to misuse it. Mods that use the internet work only with the
+sites allowed in the sandbox's policy file. It applies from the next start; turning it off asks
+you to confirm at the next start. What it stops and what it doesn't: [SANDBOX.md](SANDBOX.md).
+
 ## When the game crashes
 
 When the game closes unexpectedly, a small window says so, with the error from the crash.
@@ -330,6 +339,7 @@ launch options:
   ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Repeats while no frame comes").
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
+- `--sandbox on|off`: Windows, [the sandbox](#the-sandbox) for this start, whatever the policy file says.
 - `--crash-dialog on|off`: Windows, the [crash window](#when-the-game-crashes).
 
 Arguments for the game itself, a mod's flags for instance, go after `%command%`:

@@ -306,6 +306,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr "オフ"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
+msgid "Run in a sandbox (AppContainer)"
+msgstr "サンドボックスで実行（AppContainer）"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
+msgid "Keeps mods away from your files, other programs and the internet."
+msgstr "Mod があなたのファイル、ほかのプログラム、インターネットに触れないようにします。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
+msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgstr "次回の起動から適用されます。Steam はそのまま使え、Steam を悪用するように作られた Mod は Steam 経由で外部と通信できます。インターネットを使う Mod は、サンドボックスのポリシーファイルで許可したサイトでのみ動作します。オフにすると、次回の起動時に確認を求められます。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "ガベージコレクション"
@@ -1049,3 +1061,15 @@ msgstr "Moonoは次のファイルに書き込めませんでした:\n{0}\n\nア
 msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Oxygen Not IncludedにMoonoが必要とするファイルがありません。ゲームのフォルダ：\n{0}\n\n見つからないファイル：{1}\n\n復元するには、SteamのライブラリでOxygen Not Includedを右クリック → プロパティ → インストール済みファイル → ゲームファイルの整合性を確認 を選びます。その後、Moonoをもう一度起動してください。\n\nまたは、完全なインストールのフォルダを --game で指定してMoonoを起動してください。"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
+msgstr "Moono はサンドボックスでゲームを起動できませんでした：\n{0}\n\nサンドボックスをオフにして、サンドボックスなしでゲームを起動しますか？\n\n（はい：ゲームはサンドボックスの外で起動し、Moono Tweaks で再びオンにするまでサンドボックスはオフのままです。いいえ：ゲームは起動しません。）"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
+msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
+msgstr "ゲームが Moono のサンドボックスをオフにするよう求めました。Mod も同じことを求めることができます。\n\nサンドボックスをオフにしますか？\n\n（はい：今後ゲームはサンドボックスの外で実行されます。いいえ：サンドボックスはオンのままです。）"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
+msgid "Moono is already running in its sandbox. Close it before starting it again."
+msgstr "Moono はすでにサンドボックスで実行中です。もう一度起動する前に閉じてください。"

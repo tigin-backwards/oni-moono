@@ -14,6 +14,10 @@ namespace OniMoono.Host
     {
         static int Main(string[] args)
         {
+            // In Moono's sandbox (Sandbox/SandboxChild): the launcher's hand-over. The container
+            // can't look up known folders, so until RedirectFolders (once Harmony loads) the
+            // folders read come from it.
+            var sandboxChild = OperatingSystem.IsWindows() ? Sandbox.SandboxChild.FromEnvironment() : null;
             WindowsConsole.AttachToParent();
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
@@ -23,13 +27,16 @@ namespace OniMoono.Host
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.
             var gameSettings = Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS());
+                sandboxChild?.Given.Profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                sandboxChild?.Given.Documents ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS());
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launch.StartText.Use(language.Strings);
             Launch.LaunchStep.Log.Add($"start messages: {(language.Code.Length > 0 ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             // Standalone starts find the game through Steam; a versioned install picks its version
             // (docs/INSTALL-MODES.md).
-            if (Launch.LaunchStep.Run(options) is int launchExit) return launchExit;
+            // The sandbox's launcher did the launch step for the game it started.
+            if (sandboxChild != null) options.GameDir = sandboxChild.Given.GameDir;
+            else if (Launch.LaunchStep.Run(options) is int launchExit) return launchExit;
             // For the Restarter next to the host (App.Restart): the arguments to start again with
             // (shell-quoted for the Linux script; as a JSON array with the process id for the
             // Windows one) and the process to wait for.
@@ -64,10 +71,18 @@ namespace OniMoono.Host
             var settingsPath = PlayerSettings.PathIn(EngineConfig.PersistentDataPath);
             var migrated = PlayerSettings.MigrateIn(EngineConfig.PersistentDataPath, out var migrateProblem);
             var settings = PlayerSettings.Read(settingsPath, out var settingsProblem);
+            // Moono's sandbox (Windows, docs/SANDBOX.md): this process becomes its launcher and
+            // runs the game in it, or goes on as the game.
+            if (OperatingSystem.IsWindows() && sandboxChild == null
+                && Sandbox.SandboxLauncher.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
+                    EngineConfig.PlayerPrefsRegistryKey!, options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
+                    exe => AutoHdr.ApplyFor(options.AutoHdr ?? settings.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, options.AutoHdr != null, exe),
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text)) is int sandboxExit)
+                return sandboxExit;
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
-                commandLineAutoHdr: options.AutoHdr);
+                commandLineAutoHdr: options.AutoHdr, commandLineSandbox: sandboxChild != null ? "on" : options.Sandbox);
             // The garbage collection asked for (GcMode): under the SDK's apphost (macOS, a Linux
             // player built without a C compiler) a runtime started with the other one starts
             // again in place, before the log opens (which keeps the previous run's log as
@@ -77,7 +92,9 @@ namespace OniMoono.Host
             string? gcRelaunchProblem = null;
             if (gcOutcome == GcMode.Outcome.Relaunch) gcRelaunchProblem = GcMode.Relaunch(args, effective.Gc);
             var logPath = options.LogPath ?? EngineConfig.ConsoleLogPath;
-            var scrubber = effective.HideLogPaths ? LogScrubber.ForThisMachine() : null;
+            var scrubber = !effective.HideLogPaths ? null
+                : sandboxChild != null ? LogScrubber.Create(true, sandboxChild.Given.Profile, sandboxChild.Given.Documents, Environment.UserName)
+                : LogScrubber.ForThisMachine();
             EngineLog.Open(logPath, keepPrevious: options.LogPath == null, scrubber);
             // Which build this is (the commit the SDK stamps into the informational version) and
             // where it runs from, so a log tells which release, or which stray copy, wrote it.
@@ -195,10 +212,16 @@ namespace OniMoono.Host
             // Auto HDR on this executable (Windows): its registry entries before the window and
             // its swap chain are made (not for the check tools above).
             AutoHdr.TestRun = options.RunHome != null;
-            if (AutoHdr.ApplyHere(effective.AutoHdr, effective.AutoHdrSource == OptionSource.CommandLine) is { } autoHdrLine) EngineLog.Engine(autoHdrLine);
+            if (sandboxChild != null) EngineLog.Engine("auto hdr: applied by the sandbox's launcher");
+            else if (AutoHdr.ApplyHere(effective.AutoHdr, effective.AutoHdrSource == OptionSource.CommandLine) is { } autoHdrLine) EngineLog.Engine(autoHdrLine);
 
             if (options.TraceExceptions) ExceptionTrace.Install();
-            if (options.RunHome != null) RunHome.Install(options.RunHome);
+            if (sandboxChild != null)
+            {
+                sandboxChild.RedirectFolders();
+                sandboxChild.Install(dataDir, EngineLog.Engine);
+            }
+            else if (options.RunHome != null) RunHome.Install(options.RunHome);
             if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
             // The patches of the game's and Harmony's own methods are made on another thread while
             // the player opens its window (no game code runs before they are all in: Player.Run
@@ -3417,12 +3440,13 @@ namespace OniMoono.Host
             static string Unity(string path) => path.Replace('\\', '/');
             EngineConfig.DataPath = Unity(Path.GetFullPath(dataDir));
             EngineConfig.StreamingAssetsPath = EngineConfig.DataPath + "/StreamingAssets";
-            var localLow = runHome != null ? Path.Combine(runHome, "AppData", "LocalLow") : WindowsFolders.LocalAppDataLow();
+            var sandboxed = OperatingSystem.IsWindows() ? Sandbox.SandboxChild.Current?.Given : null;
+            var localLow = sandboxed != null ? sandboxed.LocalLow : runHome != null ? Path.Combine(runHome, "AppData", "LocalLow") : WindowsFolders.LocalAppDataLow();
             EngineConfig.PersistentDataPath = Unity(Path.Combine(localLow, EngineConfig.CompanyName, EngineConfig.ProductName));
-            var temp = runHome != null ? Path.Combine(runHome, "AppData", "Local", "Temp") : Path.GetTempPath();
+            var temp = runHome != null && sandboxed == null ? Path.Combine(runHome, "AppData", "Local", "Temp") : Path.GetTempPath();
             EngineConfig.TemporaryCachePath = Unity(Path.Combine(temp, EngineConfig.CompanyName, EngineConfig.ProductName));
             // Unity's registry key, or with a run home a test key of that run home's alone.
-            EngineConfig.PlayerPrefsRegistryKey = OniMoono.Engine.Platform.PrefsStore.RegistryKeyFor(EngineConfig.CompanyName, EngineConfig.ProductName,
+            EngineConfig.PlayerPrefsRegistryKey = sandboxed?.PrefsKey ?? OniMoono.Engine.Platform.PrefsStore.RegistryKeyFor(EngineConfig.CompanyName, EngineConfig.ProductName,
                 runHome != null ? Path.GetFullPath(runHome) : null);
         }
     }

@@ -19,7 +19,7 @@ namespace OniMoono.Host.Install
         /// The Workshop item this install updates from (state/source) once Run chose to play an
         /// installed version the item still updates; null otherwise (no versioned start, or an
         /// item with no version for this game). The update check skips such installs.
-        public static string? UpdatesFrom { get; private set; }
+        public static string? UpdatesFrom { get; internal set; }
 
         /// The DLC subscribed is unknown before the game starts: versions are chosen as for a
         /// game with none, which only matters to one whose mod_info.yaml names DLC (Moono's don't).

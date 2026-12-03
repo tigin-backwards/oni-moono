@@ -306,6 +306,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr "désactivé"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
+msgid "Run in a sandbox (AppContainer)"
+msgstr "Exécuter dans un bac à sable (AppContainer)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
+msgid "Keeps mods away from your files, other programs and the internet."
+msgstr "Tient les mods à l'écart de vos fichiers, des autres programmes et d'Internet."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
+msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgstr "S'applique au prochain lancement. Steam fonctionne toujours, et un mod conçu pour détourner Steam peut encore communiquer par lui. Les mods qui utilisent Internet ne fonctionnent qu'avec les sites autorisés dans le fichier de règles du bac à sable. Le désactiver demande une confirmation au prochain lancement."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
 msgstr "Ramasse-miettes"
@@ -1049,3 +1061,15 @@ msgstr "Moono n'a pas pu écrire dans :\n{0}\n\nPermission refusée. Vérifie qu
 msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Il manque à Oxygen Not Included des fichiers dont Moono a besoin. Le dossier du jeu :\n{0}\n\nManquants : {1}\n\nPour les restaurer, dans votre bibliothèque Steam, faites un clic droit sur Oxygen Not Included → Propriétés → Fichiers installés → Vérifier l'intégrité des fichiers du jeu. Puis relancez Moono.\n\nOu lancez Moono avec --game et le dossier d'une installation complète."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
+msgstr "Moono n'a pas pu lancer le jeu dans son bac à sable :\n{0}\n\nDésactiver le bac à sable et lancer le jeu sans lui ?\n\n(Oui : le jeu se lance hors du bac à sable, qui reste désactivé jusqu'à ce que vous le réactiviez dans Moono Tweaks. Non : le jeu ne se lance pas.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
+msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
+msgstr "Le jeu a demandé de désactiver le bac à sable de Moono. Un mod peut aussi le demander.\n\nDésactiver le bac à sable ?\n\n(Oui : le jeu s'exécute désormais hors du bac à sable. Non : le bac à sable reste activé.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
+msgid "Moono is already running in its sandbox. Close it before starting it again."
+msgstr "Moono tourne déjà dans son bac à sable. Fermez-le avant de le relancer."

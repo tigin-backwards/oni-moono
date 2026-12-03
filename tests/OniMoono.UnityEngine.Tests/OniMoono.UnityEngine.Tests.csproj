@@ -62,6 +62,14 @@
     <Compile Include="../../src/OniMoono.Host/ThreadDump.cs" Link="Host/ThreadDump.cs" />
     <!-- The main menu's update check: channels, tags and notes (UpdateCheckTests). -->
     <Compile Include="../../src/OniMoono.Host/UpdateCheck.cs" Link="Host/UpdateCheck.cs" />
+    <!-- Moono's sandbox: its access lists, plan, policy, broker and block log (SandboxTests). -->
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Acl.cs" Link="Host/Sandbox/Acl.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxPolicy.cs" Link="Host/Sandbox/SandboxPolicy.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxPlan.cs" Link="Host/Sandbox/SandboxPlan.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxStart.cs" Link="Host/Sandbox/SandboxStart.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxBlocks.cs" Link="Host/Sandbox/SandboxBlocks.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerProtocol.cs" Link="Host/Sandbox/BrokerProtocol.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerService.cs" Link="Host/Sandbox/BrokerService.cs" />
     <!-- The main menu's "Updated" badge: the last version run and its notes (UpdatedNoticeTests). -->
     <Compile Include="../../src/OniMoono.Host/UpdatedNotice.cs" Link="Host/UpdatedNotice.cs" />
     <!-- Unity's player arguments, read or ignored (UnityArgumentsTests). -->

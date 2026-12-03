@@ -13,6 +13,9 @@ namespace OniMoono.Host
     {
         static int at = -1;
 
+        /// The frame taken (-1: none), which the sandbox's launcher passes to the game's first start.
+        public static int At => at;
+
         public static void Take()
         {
             if (int.TryParse(Environment.GetEnvironmentVariable("ONI_TEST_APP_RESTART"), out int frame) && frame >= 0) at = frame;

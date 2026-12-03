@@ -380,6 +380,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr ""
 
+#. Row title (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
+msgid "Run in a sandbox (AppContainer)"
+msgstr ""
+
+#. The line under the title (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
+msgid "Keeps mods away from your files, other programs and the internet."
+msgstr ""
+
+#. Tooltip: how it works (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
+msgid "Applies from the next start. Steam still works, and a mod made to misuse Steam can still reach out through it. Mods that use the internet work only with sites allowed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgstr ""
+
 #. Row title (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1308,4 +1323,19 @@ msgstr ""
 #. Message box before the game starts when the game's install lacks files (Steam left it incomplete, or an antivirus removed them); {0}: the game's folder, {1}: the missing files. The steps name Steam's menus and buttons as Steam shows them in the language; --game is a launch option, not translated
 msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
+msgstr ""
+
+#. Windows question with Yes and No when the sandbox (Moono Tweaks' "Run in a sandbox (AppContainer)") could not be set up; {0}: what failed, in English
+msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
+msgstr ""
+
+#. Windows question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
+msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
+msgstr ""
+
+#. Windows message box when the game is started a second time while it runs in the sandbox
+msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
+msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr ""

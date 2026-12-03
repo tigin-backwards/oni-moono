@@ -309,13 +309,17 @@ namespace OniMoono.Host
         /// player and owns the window); for a setup or standalone install the OniMoono.exe that
         /// runs. A test run (`--run-home`) leaves the real keys alone unless the command line
         /// gives `--auto-hdr` or RootVariable points at a scratch key.
-        public static string? ApplyHere(string choice, bool fromCommandLine)
+        public static string? ApplyHere(string choice, bool fromCommandLine) => ApplyFor(choice, fromCommandLine, Environment.ProcessPath);
+
+        /// As ApplyHere, for `exe`: the sandbox's launcher applies it for the game it starts,
+        /// which can't write the registry.
+        public static string? ApplyFor(string choice, bool fromCommandLine, string? exe)
         {
             if (!OperatingSystem.IsWindows()) return null;
             var keys = Keys.For(Environment.GetEnvironmentVariable);
             if (TestRun && !fromCommandLine && Environment.GetEnvironmentVariable(RootVariable) is not { Length: > 0 })
                 return $"auto hdr: {choice}: not applied in a test run (--run-home); --auto-hdr or {RootVariable} applies it";
-            if (Environment.ProcessPath is not { Length: > 0 } exe) return $"auto hdr: {choice}: not applied: the process's executable is unknown";
+            if (exe is not { Length: > 0 }) return $"auto hdr: {choice}: not applied: the process's executable is unknown";
             return Apply(choice, exe, new CurrentUser(), keys);
         }
     }

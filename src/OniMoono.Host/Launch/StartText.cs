@@ -23,7 +23,8 @@ namespace OniMoono.Host.Launch
             NotFound = "NOT_FOUND", NoneChosen = "NONE_CHOSEN", SteamBusy = "STEAM_BUSY", NoSteam = "NO_STEAM",
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
-            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING";
+            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING",
+            SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxRunning = "SANDBOX_RUNNING";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -78,6 +79,17 @@ namespace OniMoono.Host.Launch
                 "To restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\n" +
                 "Or start Moono with --game and the folder of a complete install.",
                 "Message box before the game starts when the game's install lacks files (Steam left it incomplete, or an antivirus removed them); {0}: the game's folder, {1}: the missing files. The steps name Steam's menus and buttons as Steam shows them in the language; --game is a launch option, not translated"),
+            (SandboxFailed,
+                "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
+                "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)",
+                "Windows question with Yes and No when the sandbox (Moono Tweaks' \"Run in a sandbox (AppContainer)\") could not be set up; {0}: what failed, in English"),
+            (SandboxAskOff,
+                "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\n" +
+                "Turn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)",
+                "Windows question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks"),
+            (SandboxRunning,
+                "Moono is already running in its sandbox. Close it before starting it again.",
+                "Windows message box when the game is started a second time while it runs in the sandbox"),
         ];
 
         /// key → text of the chosen language (Use); none: English.
