@@ -9,8 +9,9 @@
 # redirected, headless; under the SDK's apphost only the runtime's own dump recipe. Both check
 # the crash window: no case leaves one open (a run with --run-home shows none), and its drawing
 # (--crash-dialog-render, nothing shown), zip and issue link are checked offscreen; on Linux
-# also live under Xvfb, driven by key presses (XTest). The zip's upload (crash_upload.c) goes to a
-# stub on 127.0.0.1 only, never to onimaxxing: ONI_MOONO_CRASH_UPLOAD=off for every player here.
+# also live under Xvfb, driven by key presses (XTest) and through AT-SPI (libatspi). The zip's
+# upload (crash_upload.c) goes to a stub on 127.0.0.1 only, never to onimaxxing:
+# ONI_MOONO_CRASH_UPLOAD=off for every player here.
 # On macOS (the macos-native workflow) the Mac cases: the debug player with our executable
 # (scripts/build-native-host-mac.sh), the same crashes, fast fails and hangs, and the crash
 # window offscreen and live.
@@ -881,7 +882,146 @@ PY
     upload_cases render "$wstage" "$stage" "\\"
 }
 
+# The Linux crash window on the accessibility bus (crash_a11y_linux.c): a session bus and
+# at-spi2-core's own of this check, the window shown while assistive technology is off (it must
+# stay off the bus), then on (ScreenReaderEnabled, as Orca sets it), read and driven through
+# libatspi, the library Orca uses: the tree, Show details pressed, the check box toggled, the
+# note and a selection in it set, the focus events, Close pressed. Skipped without at-spi2-core or libatspi.
+linux_crash_window_a11y() {
+    local launcher=/usr/libexec/at-spi-bus-launcher
+    [ -x "$launcher" ] || launcher=/usr/lib/at-spi2-core/at-spi-bus-launcher
+    if ! command -v Xvfb > /dev/null || ! command -v dbus-daemon > /dev/null || ! command -v gdbus > /dev/null || [ ! -x "$launcher" ] \
+        || ! python3 -I -c 'import ctypes; ctypes.CDLL("libatspi.so.0")' 2> /dev/null; then
+        echo "linux crash window accessibility: skipped, no at-spi2-core"; return
+    fi
+    local lstage="$tmp/a11y" lane="${RUNQ_LANES%%,*}" display xpid gpid bpid lpid mpid status=0 addr
+    display=":$((300 + ${lane:-9}))"
+    mkdir -p "$lstage/home/Downloads" "$lstage/live" "$lstage/run"
+    chmod 700 "$lstage/run"
+    dbus-daemon --session --fork --nopidfile --print-address=3 --print-pid=4 3> "$lstage/bus.txt" 4> "$lstage/bus.pid" || { fail "linux crash window accessibility: no session bus"; return; }
+    bpid=$(cat "$lstage/bus.pid")
+    (
+        export DBUS_SESSION_BUS_ADDRESS; DBUS_SESSION_BUS_ADDRESS=$(head -1 "$lstage/bus.txt")
+        # at-spi's settings in memory (never the user's dconf), its socket in a folder of the check's
+        unset AT_SPI_BUS_ADDRESS
+        export GSETTINGS_BACKEND=memory XDG_RUNTIME_DIR="$lstage/run"
+        Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp > /dev/null 2>&1 & xpid=$!
+        "$launcher" --launch-immediately > /dev/null 2>&1 & lpid=$!
+        for _ in $(seq 50); do addr=$(gdbus call --session -d org.a11y.Bus -o /org/a11y/bus -m org.a11y.Bus.GetAddress 2> /dev/null) && break; sleep 0.1; done
+        addr=$(sed -E "s/^\('(.*)',\)$/\1/" <<< "$addr")
+        dbus-monitor --address "$addr" "type='signal',interface='org.a11y.atspi.Event.Object'" > "$lstage/events.txt" 2>&1 & mpid=$!
+        DISPLAY="$display" HOME="$lstage/home" ONI_MOONO_CRASH_DIALOG=on ONI_MOONO_CRASH_OPEN="$lstage/opened.txt" ONI_MOONO_CRASH_WINDOW_SECONDS=90 \
+            "$player" --game "$game" --run-home "$lstage/live" --log "$lstage/live/Player.log" --headless --frames 300 --game-tweak none --splash none \
+            --test-native-crash main > /dev/null 2> "$lstage/player.err" < /dev/null & gpid=$!
+        AT_SPI_BUS_ADDRESS="$addr" DISPLAY="$display" python3 -I - "$gpid" "$DBUS_SESSION_BUS_ADDRESS" 2> /dev/null <<'PY'
+import ctypes, os, subprocess, sys, time
+gpid = int(sys.argv[1])
+a = ctypes.CDLL('libatspi.so.0'); g = ctypes.CDLL('libglib-2.0.so.0')
+P, I = ctypes.c_void_p, ctypes.c_int
+class Rect(ctypes.Structure): _fields_ = [('x', I), ('y', I), ('w', I), ('h', I)]
+def fn(name, res, *args):
+    f = getattr(a, name); f.restype = res; f.argtypes = list(args); return f
+desktop = fn('atspi_get_desktop', P, I); count = fn('atspi_accessible_get_child_count', I, P, P)
+child = fn('atspi_accessible_get_child_at_index', P, P, I, P); name = fn('atspi_accessible_get_name', P, P, P)
+role = fn('atspi_accessible_get_role_name', P, P, P); states = fn('atspi_accessible_get_state_set', P, P)
+has = fn('atspi_state_set_contains', I, P, I); action = fn('atspi_accessible_get_action_iface', P, P)
+act = fn('atspi_action_do_action', I, P, I, P); text = fn('atspi_accessible_get_text_iface', P, P)
+chars = fn('atspi_text_get_character_count', I, P, P); get_text = fn('atspi_text_get_text', P, P, I, I, P)
+edit = fn('atspi_accessible_get_editable_text_iface', P, P); set_text = fn('atspi_editable_text_set_text_contents', I, P, ctypes.c_char_p, P)
+comp = fn('atspi_accessible_get_component_iface', P, P); extents = fn('atspi_component_get_extents', ctypes.POINTER(Rect), P, I, P)
+clear = fn('atspi_accessible_clear_cache', None, P)
+add_sel = fn('atspi_text_add_selection', I, P, I, I, P); n_sel = fn('atspi_text_get_n_selections', I, P, P)
+g.g_free.argtypes = [P]
+a.atspi_init()
+def s(p):
+    if not p: return ''
+    v = ctypes.cast(p, ctypes.c_char_p).value.decode('utf-8', 'replace'); g.g_free(p); return v
+def app():
+    d = desktop(0)
+    for i in range(count(d, None)):
+        c = child(d, i, None)
+        if c and s(name(c, None)) == 'Moono': return c
+def kids():
+    f = child(app(), 0, None); clear(f)
+    out = []
+    for i in range(count(f, None)):
+        k = child(f, i, None); clear(k); st = states(k)
+        t = text(k)
+        out.append({'o': k, 'role': s(role(k, None)), 'name': s(name(k, None)), 'focused': has(st, 12), 'checked': has(st, 4),
+                    'enabled': has(st, 8), 'text': s(get_text(t, 0, chars(t, None), None)) if t else None})
+    return out
+def find(role_, start):
+    return next((k for k in kids() if k['role'] == role_ and k['name'].startswith(start)), None)
+def check(ok, what): print(('ok   ' if ok else 'FAIL ') + what); sys.stdout.flush()
+def wait_app(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if app(): return True
+        time.sleep(0.25)
+    return False
+# off: the window up (a second after the crash) and off the bus
+time.sleep(4)
+check(not app(), 'off the bus while assistive technology is off')
+subprocess.run(['gdbus', 'call', '--session', '-d', 'org.a11y.Bus', '-o', '/org/a11y/bus', '-m', 'org.freedesktop.DBus.Properties.Set',
+                'org.a11y.Status', 'ScreenReaderEnabled', '<true>'], stdout=subprocess.DEVNULL, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=sys.argv[2]))
+check(wait_app(20), 'on the bus once a screen reader is on')
+if not app(): sys.exit()
+f = child(app(), 0, None); r = extents(comp(f), 0, None)
+check(s(role(f, None)) == 'frame' and r and r.contents.w > 300, 'a frame with its screen extents')
+k = kids()
+heading = next((x for x in k if x['role'] == 'heading'), None)
+check(heading is not None and heading['text'] == 'The game closed unexpectedly', 'the headline, a heading with its text')
+check(any(x['role'] == 'label' and 'SIGSEGV' in (x['text'] or '') for x in k), 'the error line, a label with its text')
+check(all(find('push button', n) for n in ('Show details', 'Close', 'Report on GitHub')), 'Show details, Close and Report on GitHub, push buttons')
+note = next((x for x in k if x['role'] == 'text'), None)
+check(note is not None and note['focused'] and edit(note['o']), 'the note, an editable text with the focus')
+b = find('push button', 'Show details')
+check(b and act(action(b['o']), 0, None), 'Show details pressed')
+time.sleep(0.5)
+check(any(x['role'] == 'label' and 'Files:' in (x['text'] or '') for x in kids()), 'the details shown, a label with their text')
+c = find('check box', '')
+was = c and c['checked']
+check(c and act(action(c['o']), 0, None), 'the check box pressed')
+time.sleep(0.5)
+c = find('check box', '')
+check(c and c['checked'] != was and c['focused'], 'the check box toggled and focused')
+note = next((x for x in kids() if x['role'] == 'text'), None)
+check(note and set_text(edit(note['o']), b'Checking the crash window', None), 'the note set')
+time.sleep(0.5)
+note = next((x for x in kids() if x['role'] == 'text'), None)
+check(note and note['text'] == 'Checking the crash window', 'the note read back')
+check(note and add_sel(text(note['o']), 0, 8, None), 'a selection in the note set')
+time.sleep(0.5)
+note = next((x for x in kids() if x['role'] == 'text'), None)
+check(note and n_sel(text(note['o']), None) == 1, 'the selection read back')
+c = find('push button', 'Close')
+check(c and act(action(c['o']), 0, None), 'Close pressed')
+end = time.time() + 10
+while time.time() < end:
+    try: os.kill(gpid, 0)
+    except OSError: break
+    time.sleep(0.1)
+PY
+        wait $gpid || status=$?
+        [ $status -eq 139 ] && echo "ok   the watcher ends with the game's 139" || echo "FAIL the watcher's exit $status"
+        sleep 0.3
+        grep -q 'string "focused"' "$lstage/events.txt" && grep -q 'string "checked"' "$lstage/events.txt" && grep -q 'string "insert"' "$lstage/events.txt" \
+            && echo "ok   the focus, check and text events" || echo "FAIL the events: $(grep -c member= "$lstage/events.txt") signals"
+        kill $mpid $lpid $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
+    ) > "$lstage/results.txt"
+    kill "$bpid" 2> /dev/null || true
+    local line
+    while IFS= read -r line; do
+        case "$line" in
+            "ok   "*) pass "linux crash window accessibility: ${line#ok   }" ;;
+            "FAIL "*) fail "linux crash window accessibility: ${line#FAIL }" ;;
+        esac
+    done < "$lstage/results.txt"
+    grep -q . "$lstage/results.txt" || fail "linux crash window accessibility: no results"
+}
+
 [ -n "${linux_launcher:-}" ] && linux_crash_window
+[ -n "${linux_launcher:-}" ] && linux_crash_window_a11y
 
 [ "$which" = mac ] && source "$root/scripts/check-native-crash-mac.sh"
 

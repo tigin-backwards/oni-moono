@@ -51,9 +51,7 @@
 #include "crash_linux.h"
 #include "crash_window.h"
 #include "sdl_min.h"
-#ifdef __APPLE__
 #include "crash_a11y.h"
-#endif
 
 extern char **environ;
 
@@ -1304,9 +1302,7 @@ static void present(void)
     int w = s->w < image_w ? s->w : image_w, h = s->h < image_h ? s->h : image_h;
     for (int y = 0; y < h; y++) memcpy((unsigned char *)s->pixels + (size_t)y * (size_t)s->pitch, image + (size_t)y * (size_t)image_w, (size_t)w * 4);
     SDL_UpdateWindowSurface(window);
-#ifdef __APPLE__
     cw_ax_sync();
-#endif
 }
 
 /* Gaming Mode: gamescope stretches the focused window to fill the screen, so a window drawn at
@@ -1908,11 +1904,11 @@ static float text_scale(void)
     return v < 1 ? 1 : v > 2.25f ? 2.25f : v;
 }
 
-#ifdef __APPLE__
-/* ---- accessibility (macOS) ------------------------------------------------------------------- */
+/* ---- accessibility --------------------------------------------------------------------------- */
 
-/* The parts as VoiceOver and Accessibility's clients get them (crash_a11y_mac.c): the drawn parts,
- * then the two lines that are not parts of their own. Linux has none of this yet (AT-SPI). */
+/* The parts as assistive technology gets them (crash_a11y.h): VoiceOver and Accessibility's
+ * clients on macOS (crash_a11y_mac.c), AT-SPI's on Linux (crash_a11y_linux.c): the drawn parts,
+ * then the two lines that are not parts of their own. */
 enum { AX_UPLOAD = C_COUNT, AX_FILE, AX_COUNT };
 
 static const char *text_of(const cw_text *t) { return t && t->text ? t->text : ""; }
@@ -1945,6 +1941,7 @@ static void ax_describe(int part, cw_ax_part *p)
         p->sel_to = c < a ? a : c;
         float x;
         p->line = note_layout ? line_of(note_layout, c, &x) : 0;
+        p->caret = c;
         break;
     }
     case C_CHECK:
@@ -2026,7 +2023,6 @@ static void ax_select(int part, int from, int to)
 }
 
 static const cw_ax_host ax_host = { AX_COUNT, ax_describe, ax_press, ax_focus, ax_set_value, ax_select };
-#endif
 
 static void apply_theme(void)
 {
@@ -2128,6 +2124,8 @@ int crash_window_main(int argc, char **argv)
 #ifdef __APPLE__
     if (!cw_ax_open(SDL_GetPointerProperty(SDL_GetWindowProperties(window), MS_SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL), &ax_host))
         fprintf(stderr, "[OniMoono] the crash window has no accessibility elements (no AppKit)\n");
+#else
+    cw_ax_open(window, &ax_host);   /* the bus's own thread; nothing until assistive technology is on */
 #endif
     present();
 
@@ -2185,8 +2183,14 @@ int crash_window_main(int argc, char **argv)
             any = SDL_WaitEventTimeout(&e, 0);
         }
         if (poll_threads()) redraw = 1;
+#ifndef __APPLE__
+        cw_ax_poll();
+#endif
         if (redraw && !closing) present();
     }
+#ifndef __APPLE__
+    cw_ax_close();
+#endif
     SDL_DestroyWindow(window);
     cw_release_layout(&canvas);
     close_fonts();

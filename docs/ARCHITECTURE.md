@@ -5130,6 +5130,16 @@ has:
 - **Close** and **Report on GitHub**, and under Report a smaller text button, **Send without a
   GitHub account** (shown whenever there can be an upload).
 
+Assistive technology. Windows' controls are the system's, so screen readers read them as they
+are. On Linux, where every control is drawn, `crash_a11y_linux.c` gives the parts to AT-SPI
+(Orca and others) over the system's libdbus (`dlopen`), only while `org.a11y.Status` says
+assistive technology is on: texts as labels (the headline a heading), the buttons and the zip as
+push buttons with a `click` action, the check box, the note as an editable text, the window's
+focus and their screen extents, with focus, check, text and children events. The parts come from
+one description (`crash_a11y.h`) that macOS's elements share (below). Without the bus or the
+library the window is as it was. The choice of this over AccessKit or ATK:
+[research/crash-window-a11y.md](research/crash-window-a11y.md).
+
 Reporting. Nothing is sent before the player picks one of the two:
 
 - **Report on GitHub** packs and uploads the zip (1, 2) and opens the issue form (3, 4).
@@ -5427,7 +5437,11 @@ checks the window's renders, zip and link offscreen; on Linux also live under Xv
 key presses (XTest): the window shows, a note, Enter writes the zip and its Downloads copy and
 opens the issue, Esc ends the watcher with the game's status. The debug player is a commit
 build, so with the upload pointed at the stub nothing is sent and the zip is offered as before,
-with the save `ONI_MOONO_TEST_SAVE` gave.
+with the save `ONI_MOONO_TEST_SAVE` gave. Then on an accessibility bus of its own (a session bus,
+at-spi2-core's launcher and registry, settings in memory; skipped without at-spi2-core): the
+window stays off the bus while assistive technology is off and joins it once a screen reader is
+on; through libatspi it reads the tree, presses Show details, the check box and Close, sets and
+reads the note, and sees the focus, check and text events.
 On macOS (`.github/workflows/macos-native.yml`, on every push to master) it runs the Mac cases
 (`scripts/check-native-crash-mac.sh`): the debug player with our executable over its apphost on
 the stripped Mac bundle, each crash, fast fail, abort and hang above with its record and
