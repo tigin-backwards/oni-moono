@@ -475,8 +475,9 @@ universal or Intel (osx-x64) build. release.yml builds, attests and drafts the o
 with the Windows and Linux ones (build.yml's macOS job), and workshop.yml lays out the item's
 `osx-arm64/` folder from it. READMEs, the Workshop description and docs/INSTALL-MODES.md say so.
 Known issues, for the user to rank before the release:
-- The crash window's upload with a Mac dump fails server-side until onimaxxing's
-  `moono-macho-core` branch is deployed (§14.3); the dump is written and can be attached by hand.
+- The crash window's upload with a Mac dump: onimaxxing accepts Mach-O cores since 3079e1a1fb
+  (on its main since 2026-12-01, §14.3); an upload with the dump through the runner's
+  crash-report job has not been repeated since.
 - The loader mod has not run inside Klei's Mac game with an item that has `osx-arm64/` (no item
   had one): CI runs its install code on .NET, and its platform check reads Mono's
   `RuntimeInformation`, which gives Arm64 there (docs/INSTALL-MODES.md, macOS).
@@ -527,8 +528,7 @@ run there; that needs a real Intel Mac.
   issue #3, with a Mac signature (`SIGSEGV libsystem_platform.dylib+0xAC4`) and details (run
   [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573)). This
   works only without the dump: onimaxxing's endpoints refuse the Mac's Mach-O core (HTTP 400, on
-  production too). The fix is committed locally in onimaxxing (branch `moono-macho-core`) and
-  waits for the user to push and deploy it.
+  production too). The fix is onimaxxing's 3079e1a1fb, on its main since 2026-12-01.
 
 **Status (2026-12-01), items 3 and 8** (research note §17):
 - **Item 3, saves.** The saves of Klei's Mac player, ours on Metal, Klei's Linux player and ours
