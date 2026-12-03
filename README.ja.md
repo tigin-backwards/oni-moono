@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -13,7 +13,7 @@ MoonoはKleiのオリジナルのDLLをそのまま動かし、Monoと.NETの[�
 
 ## セットアップ
 
-Steam版のゲームを自分で持っている必要があり、LinuxかWindowsで動きます（macOSは非対応）。Epic Games Store版と WeGame（中国）版は今のところ対応していません。
+Steam版のゲームを自分で持っている必要があり、Windows、Linux、またはApple Silicon搭載MacのmacOS（macOS 15以降。Intel搭載Macは非対応）で動きます。Epic Games Store版と WeGame（中国）版は今のところ対応していません。
 
 Moonoはゲームにパッチを当てるのではなくエンジンを置き換えるので、普通のHarmony MODとしては配布できません。ワークショップのアイテムかセットアップスクリプトがMoonoをゲームのSteam起動オプションに組み込み、ゲームはいつも通りSteamから起動します。
 
@@ -23,10 +23,11 @@ Moonoはゲームにパッチを当てるのではなくエンジンを置き換
 
 ### GitHubのリリースから（方法B）
 
-1. [リリースページ](https://github.com/tigin-backwards/oni-moono/releases/latest)から最新のリリース（`oni-moono-…-windows-x64.zip` または `oni-moono-…-linux-x64.tar.gz`）をダウンロードし、好きな場所に展開します。（このリポジトリをクローンしてもかまいません。その場合はセットアップがプレイヤーをビルドし、.NET SDKがなければユーザー単位でインストールします。）リリースはゲームの現行アップデートU60向けです。U59では [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)を使ってください。
+1. [リリースページ](https://github.com/tigin-backwards/oni-moono/releases/latest)から最新のリリース（`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.tar.gz` または `oni-moono-…-osx-arm64.tar.gz`）をダウンロードし、好きな場所に展開します。（このリポジトリをクローンしてもかまいません。その場合はセットアップがプレイヤーをビルドし、.NET SDKがなければユーザー単位でインストールします。）リリースはゲームの現行アップデートU60向けです。U59では [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)を使ってください。
 2. 展開した `oni-moono` フォルダーでセットアップスクリプトを実行します：
    - Windows：`setup.cmd` をダブルクリック（`setup.ps1` を実行し、ウィンドウを開いたままにします）
    - Linux：`./setup.sh`
+   - macOS：ターミナルで `bash setup.sh`
 
    SteamからOxygen Not Includedのインストール先を見つけ、ゲームの起動オプション用の行を1行表示し、可能ならクリップボードにコピーします。
 3. SteamでOxygen Not Includedを右クリック → プロパティ → 起動オプションに、その行を貼り付けます。
@@ -41,7 +42,9 @@ Moonoはゲームにパッチを当てるのではなくエンジンを置き換
 
 Linuxでは、FlatpakやSnapでインストールしたSteamはサンドボックス内でゲームを動かすため、ホームフォルダーの大部分が見えません。セットアップはそれを検出し、プレイヤーをサンドボックスのフォルダー内にインストールします。Snapはテスト済みですが、Flatpakはまだです。
 
-Vulkan 1.3のグラフィックドライバー、またはフォールバックとしてOpenGL 4.5が必要です。ゲームはいつものSteamアカウント、DLC、セーブ、設定、MODを使います。
+Macでは、セットアップが展開したフォルダーからダウンロード時の隔離属性（quarantine）も取り除き、macOSがプレイヤーを起動できるようにします（[詳細](docs/INSTALL-MODES.md#macos)）。
+
+Vulkan 1.3のグラフィックドライバー、またはフォールバックとしてOpenGL 4.5が必要です（MacではMetalを使います）。ゲームはいつものSteamアカウント、DLC、セーブ、設定、MODを使います。
 
 ### 手動インストール
 
@@ -219,7 +222,6 @@ Moonoはゲームコードの一部も高速化します。ほとんどの調整
 - Unityのシェーダーツール
 - アセットバンドルのビルドパイプライン
 - プロファイリングとデバッグのツール
-- macOS対応はまだない
 - Unityの挙動について積み重ねられてきた一般的な知識
 
 なので、Unity 7のCoreCLRランタイムが同じくらいの数字に届かない場合にだけ、こういうものを本気で検討すると思います。
@@ -237,10 +239,12 @@ AIでスロップ上等。[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)を参照し
 ログは次の場所にある `Player.log` です：
 - Windows：`%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux：`~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS：`~/Library/Logs/Klei/Oxygen Not Included/`
 
 セーブは、次の場所の下にあるコロニー名のフォルダー内の `.sav` ファイルです：
 - Windows：`Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\`（Steamクラウドを使わないセーブは `save_files\`）
 - Linux：`~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/`（または `save_files/`）
+- macOS：`~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`（または `save_files/`）
 
 LinuxでSteamをSnapでインストールしている場合、どちらのフォルダーも `~` ではなく `~/snap/steam/common/` の下にあります。Flatpak版Steamでは、`~/.config/` が `~/.var/app/com.valvesoftware.Steam/config/` になります。
 

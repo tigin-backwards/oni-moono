@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -19,7 +19,8 @@ Moono ejecuta las DLL originales de Klei, parcheadas al cargar allí donde Mono 
 
 ## Instalación
 
-Necesitas tu propia copia del juego en Steam, en Linux o Windows (no macOS). Epic Games Store
+Necesitas tu propia copia del juego en Steam, en Windows, Linux o macOS en Apple Silicon
+(macOS 15 o posterior; los Mac con Intel no son compatibles). Epic Games Store
 y WeGame (China) no son compatibles por ahora.
 
 Moono reemplaza el motor en lugar de parchear el juego, así que no puede distribuirse como un mod
@@ -37,7 +38,8 @@ luego sal del juego y pulsa Jugar. A partir de ahí, Moono se actualiza solo con
 
 1. Descarga la última versión desde la
    [página de versiones](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip` o `oni-moono-…-linux-x64.tar.gz`, y extráela donde quieras.
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` u `oni-moono-…-osx-arm64.tar.gz`,
+   y extráela donde quieras.
    (O clona este repositorio; la instalación compila entonces el reproductor por su cuenta, e
    instala el SDK de .NET para tu usuario si no lo tienes). Las versiones son para la
    actualización actual del juego, U60; para U59, usa
@@ -45,6 +47,7 @@ luego sal del juego y pulsa Jugar. A partir de ahí, Moono se actualiza solo con
 2. Ejecuta el script de instalación en la carpeta `oni-moono` extraída:
    - Windows: haz doble clic en `setup.cmd` (ejecuta `setup.ps1` y mantiene la ventana abierta)
    - Linux: `./setup.sh`
+   - macOS: `bash setup.sh` en Terminal
 
    Encuentra tu instalación de Oxygen Not Included a través de Steam, muestra una línea para las
    opciones de lanzamiento del juego y la copia al portapapeles cuando puede.
@@ -65,7 +68,11 @@ En Linux, Steam instalado como Flatpak o snap ejecuta los juegos en un sandbox q
 parte de tu carpeta personal. La instalación lo detecta e instala el reproductor dentro de la
 carpeta del sandbox. Snap está probado; Flatpak, todavía no.
 
-Necesitas un controlador gráfico con Vulkan 1.3, u OpenGL 4.5 como alternativa. El juego usa tu
+En un Mac, la instalación además quita la cuarentena de la descarga de la carpeta extraída, para que
+macOS deje arrancar el reproductor ([detalles](docs/INSTALL-MODES.md#macos)).
+
+Necesitas un controlador gráfico con Vulkan 1.3, u OpenGL 4.5 como alternativa (en un Mac, Moono usa
+Metal). El juego usa tu
 cuenta de Steam, tus DLC, partidas guardadas, configuración y mods de siempre.
 
 ### Instalación manual
@@ -303,7 +310,6 @@ flujo de desarrollo de Klei necesita de Unity:
 - las herramientas de shaders de Unity
 - el pipeline de compilación de asset bundles
 - las herramientas de profiling y depuración
-- aún no hay soporte para macOS
 - el conocimiento general acumulado sobre cómo se comporta Unity
 
 Así que solo me plantearía en serio algo así si el runtime CoreCLR de Unity 7 no consigue
@@ -325,12 +331,15 @@ Siéntete libre de meter slop. Mira [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 El registro es `Player.log` en:
 - Windows: `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS: `~/Library/Logs/Klei/Oxygen Not Included/`
 
 Las partidas guardadas son archivos `.sav` en una carpeta con el nombre de la colonia, dentro de:
 - Windows: `Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\` (o
   `save_files\` para las partidas que no están en Steam Cloud)
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/` (o
   `save_files/`)
+- macOS: `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`
+  (o `save_files/`)
 
 Con Steam instalado como snap en Linux, ambas carpetas están bajo `~/snap/steam/common/` en lugar
 de `~`. Con Steam en Flatpak, `~/.config/` pasa a ser `~/.var/app/com.valvesoftware.Steam/config/`.

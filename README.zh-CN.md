@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -13,7 +13,7 @@ Moono 运行 Klei 原版的 DLL，并在加载时针对 Mono 与 .NET 的[差异
 
 ## 安装
 
-你需要在 Steam 上拥有这款游戏，系统为 Linux 或 Windows（不支持 macOS）。目前不支持 Epic Games Store 和 WeGame（中国）版本。
+你需要在 Steam 上拥有这款游戏，系统为 Windows、Linux，或搭载 Apple 芯片的 Mac 上的 macOS（macOS 15 或更高版本；不支持 Intel 芯片的 Mac）。目前不支持 Epic Games Store 和 WeGame（中国）版本。
 
 Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普通的 Harmony 模组发布。创意工坊物品或安装脚本会把它挂接到游戏的 Steam 启动选项中，你仍然像往常一样从 Steam 启动游戏。
 
@@ -23,10 +23,11 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 
 ### 通过 GitHub Releases 安装（方式 B）
 
-1. 从[发布页面](https://github.com/tigin-backwards/oni-moono/releases/latest)下载最新版本：`oni-moono-…-windows-x64.zip` 或 `oni-moono-…-linux-x64.tar.gz`，并解压到任意位置。（也可以克隆本仓库；此时安装脚本会自行构建 Moono 本体，如果你没有 .NET SDK，还会为当前用户安装它。）发布版本适用于游戏当前的 U60 更新；U59 请使用 [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)。
+1. 从[发布页面](https://github.com/tigin-backwards/oni-moono/releases/latest)下载最新版本：`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.tar.gz` 或 `oni-moono-…-osx-arm64.tar.gz`，并解压到任意位置。（也可以克隆本仓库；此时安装脚本会自行构建 Moono 本体，如果你没有 .NET SDK，还会为当前用户安装它。）发布版本适用于游戏当前的 U60 更新；U59 请使用 [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)。
 2. 在解压出的 `oni-moono` 文件夹中运行安装脚本：
    - Windows：双击 `setup.cmd`（它会运行 `setup.ps1` 并让窗口保持打开）
    - Linux：`./setup.sh`
+   - macOS：在“终端”中运行 `bash setup.sh`
 
    脚本会通过 Steam 找到你的《缺氧》安装目录，打印出一行用于游戏启动选项的内容，并尽可能把它复制到剪贴板。
 3. 在 Steam 中右键点击《缺氧》→ 属性 → 启动选项，然后粘贴这一行。
@@ -41,7 +42,9 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 
 在 Linux 上，以 Flatpak 或 Snap 方式安装的 Steam 会在沙盒中运行游戏，而沙盒看不到你主目录的大部分内容。安装脚本会发现这一点，并把 Moono 本体安装到沙盒的文件夹里。Snap 已测试，Flatpak 尚未测试。
 
-你需要支持 Vulkan 1.3 的显卡驱动，或以 OpenGL 4.5 作为后备。游戏会照常使用你的 Steam 账户、DLC、存档、设置和模组。
+在 Mac 上，安装脚本还会移除解压文件夹上下载时附带的隔离属性（quarantine），让 macOS 允许启动 Moono 本体（[详情](docs/INSTALL-MODES.md#macos)）。
+
+你需要支持 Vulkan 1.3 的显卡驱动，或以 OpenGL 4.5 作为后备（在 Mac 上，Moono 使用 Metal）。游戏会照常使用你的 Steam 账户、DLC、存档、设置和模组。
 
 ### 手动安装
 
@@ -219,7 +222,6 @@ Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩�
 - Unity 的着色器工具
 - 资源包（asset bundle）构建流水线
 - 性能分析和调试工具
-- 暂不支持 macOS
 - 长期积累下来的、关于 Unity 行为方式的通用知识
 
 所以，只有当 Unity 7 的 CoreCLR 运行时达不到接近的数字时，我才会认真考虑这样的方案。
@@ -237,10 +239,12 @@ Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩�
 日志是以下位置中的 `Player.log`：
 - Windows：`%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux：`~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS：`~/Library/Logs/Klei/Oxygen Not Included/`
 
 存档是 `.sav` 文件，位于以殖民地命名的文件夹中，在以下位置：
 - Windows：`Documents\Klei\OxygenNotIncluded\cloud_save_files\<你的 Steam ID>\`（未保存在 Steam 云的存档则在 `save_files\`）
 - Linux：`~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<你的 Steam ID>/`（或`save_files/`）
+- macOS：`~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<你的 Steam ID>/`（或`save_files/`）
 
 在 Linux 上以 Snap 方式安装 Steam 时，这两个文件夹都在 `~/snap/steam/common/` 下，而不是 `~` 下。使用 Flatpak 版 Steam 时，`~/.config/` 会变成 `~/.var/app/com.valvesoftware.Steam/config/`。
 

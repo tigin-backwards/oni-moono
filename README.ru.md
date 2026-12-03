@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -19,7 +19,8 @@ Moono запускает оригинальные DLL от Klei и патчит 
 
 ## Установка
 
-Нужна ваша собственная копия игры в Steam, на Linux или Windows (macOS нет). Epic Games Store
+Нужна ваша собственная копия игры в Steam, на Windows, Linux или macOS на Apple Silicon
+(macOS 15 или новее; Mac на Intel не поддерживаются). Epic Games Store
 и WeGame (Китай) пока не поддерживаются.
 
 Moono заменяет движок, а не патчит игру, поэтому его нельзя выпустить как обычный мод на Harmony.
@@ -37,13 +38,15 @@ Moono заменяет движок, а не патчит игру, поэтом
 
 1. Скачайте последний релиз со
    [страницы релизов](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip` или `oni-moono-…-linux-x64.tar.gz`, и распакуйте куда угодно.
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` или `oni-moono-…-osx-arm64.tar.gz`,
+   и распакуйте куда угодно.
    (Или клонируйте этот репозиторий; тогда установка сама соберет плеер и, если у вас нет .NET SDK,
    установит его для вашего пользователя.) Релизы рассчитаны на текущее обновление игры, U60; для
    U59 используйте [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Запустите скрипт установки в распакованной папке `oni-moono`:
    - Windows: дважды щелкните `setup.cmd` (он запускает `setup.ps1` и не закрывает окно)
    - Linux: `./setup.sh`
+   - macOS: `bash setup.sh` в Терминале
 
    Он находит вашу установку Oxygen Not Included через Steam, выводит одну строку для параметров
    запуска игры и, где получится, копирует ее в буфер обмена.
@@ -64,7 +67,11 @@ Moono заменяет движок, а не патчит игру, поэтом
 большую часть домашней папки. Установка это замечает и кладет плеер в папку песочницы. Snap
 проверен, Flatpak пока нет.
 
-Понадобится графический драйвер с Vulkan 1.3 или, как запасной вариант, OpenGL 4.5. Игра использует
+На Mac установка также снимает с распакованной папки карантин загрузки, чтобы macOS разрешила
+запуск плеера ([подробнее](docs/INSTALL-MODES.md#macos)).
+
+Понадобится графический драйвер с Vulkan 1.3 или, как запасной вариант, OpenGL 4.5 (на Mac Moono
+использует Metal). Игра использует
 ваш обычный аккаунт Steam, DLC, сохранения, настройки и моды.
 
 ### Ручная установка
@@ -294,7 +301,6 @@ Klei нужно от Unity, было бы потеряно:
 - инструменты Unity для шейдеров
 - конвейер сборки asset bundle
 - инструменты профилирования и отладки
-- пока нет поддержки macOS
 - общие накопленные знания о том, как ведет себя Unity
 
 Так что я всерьез рассматривал бы что-то подобное, только если рантайм CoreCLR в Unity 7 не сможет
@@ -316,12 +322,15 @@ Klei нужно от Unity, было бы потеряно:
 Лог — это `Player.log` в:
 - Windows: `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS: `~/Library/Logs/Klei/Oxygen Not Included/`
 
 Сохранения — это файлы `.sav` в папке с названием колонии, внутри:
 - Windows: `Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\` (или
   `save_files\` для сохранений не в Steam Cloud)
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/` (или
   `save_files/`)
+- macOS: `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`
+  (или `save_files/`)
 
 Если Steam установлен в Linux как snap, обе папки лежат в `~/snap/steam/common/` вместо `~`.
 Со Steam из Flatpak `~/.config/` превращается в `~/.var/app/com.valvesoftware.Steam/config/`.

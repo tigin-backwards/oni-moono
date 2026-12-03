@@ -18,7 +18,8 @@ Moono runs Klei's original DLLs, patched at load where Mono and .NET
 
 ## Setup
 
-You need your own copy of the game on Steam, on Linux or Windows (no macOS). Epic Games Store
+You need your own copy of the game on Steam, on Windows, Linux, or macOS on Apple Silicon
+(macOS 15 or later; Intel Macs are not supported). Epic Games Store
 and WeGame (China) are not currently supported.
 
 Moono replaces the engine instead of patching the game, so it can't ship as an ordinary Harmony
@@ -36,13 +37,15 @@ updates itself with the Workshop item.
 
 1. Download the latest release from the
    [releases page](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip` or `oni-moono-…-linux-x64.tar.gz`, and extract it anywhere.
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz`, or
+   `oni-moono-…-osx-arm64.tar.gz`, and extract it anywhere.
    (Or clone this repository; the setup then builds the player itself, installing the .NET SDK
    for your user if you don't have it.) Releases are for the game's current update, U60; for
    U59, use [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Run the setup script in the extracted `oni-moono` folder:
    - Windows: double-click `setup.cmd` (it runs `setup.ps1` and keeps the window open)
    - Linux: `./setup.sh`
+   - macOS: `bash setup.sh` in Terminal
 
    It finds your Oxygen Not Included install through Steam, prints one line for the game's
    launch options, and puts it on your clipboard where it can.
@@ -62,7 +65,11 @@ On Linux, Steam installed as a Flatpak or a snap runs games in a sandbox that ca
 your home folder. The setup notices and installs the player inside the sandbox's folder. Snap is
 tested, Flatpak isn't yet.
 
-You'll need a Vulkan 1.3 graphics driver, or OpenGL 4.5 as the fallback. The game uses your normal Steam account, DLCs, saves,
+On a Mac, the setup also removes the download's quarantine from the extracted folder, so macOS
+lets the player start ([details](docs/INSTALL-MODES.md#macos)).
+
+You'll need a Vulkan 1.3 graphics driver, or OpenGL 4.5 as the fallback (on a Mac, Moono uses
+Metal). The game uses your normal Steam account, DLCs, saves,
 settings and mods.
 
 ### Manual installation
@@ -291,7 +298,6 @@ needs from Unity would be lost:
 - Unity's shader tooling
 - the asset bundle build pipeline
 - profiling and debugging tools
-- no macOS support yet
 - the general, accumulated knowledge of how Unity behaves
 
 So I'd only seriously look at something like this if Unity 7's CoreCLR runtime can't get
@@ -313,12 +319,15 @@ Feel free to slop. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 The log is `Player.log` in:
 - Windows: `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS: `~/Library/Logs/Klei/Oxygen Not Included/`
 
 Saves are `.sav` files in a folder named after the colony, under:
 - Windows: `Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\` (or
   `save_files\` for saves kept off Steam Cloud)
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/` (or
   `save_files/`)
+- macOS: `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`
+  (or `save_files/`)
 
 With Steam installed as a snap on Linux, both folders are under `~/snap/steam/common/` instead
 of `~`. With Flatpak Steam, `~/.config/` becomes `~/.var/app/com.valvesoftware.Steam/config/`.

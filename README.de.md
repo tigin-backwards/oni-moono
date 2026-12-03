@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -19,7 +19,8 @@ Moono führt Kleis originale DLLs aus und patcht sie beim Laden dort, wo sich Mo
 
 ## Einrichtung
 
-Du brauchst deine eigene Kopie des Spiels auf Steam, unter Linux oder Windows (kein macOS). Epic Games Store
+Du brauchst deine eigene Kopie des Spiels auf Steam, unter Windows, Linux oder macOS auf Apple Silicon
+(ab macOS 15; Intel-Macs werden nicht unterstützt). Epic Games Store
 und WeGame (China) werden derzeit nicht unterstützt.
 
 Moono ersetzt die Engine, statt das Spiel zu patchen, und kann daher nicht als gewöhnlicher Harmony-Mod
@@ -37,13 +38,15 @@ aktualisiert sich Moono mit dem Workshop-Objekt selbst.
 
 1. Lade das neueste Release von der
    [Release-Seite](https://github.com/tigin-backwards/oni-moono/releases/latest) herunter:
-   `oni-moono-…-windows-x64.zip` oder `oni-moono-…-linux-x64.tar.gz`, und entpacke es an einen beliebigen Ort.
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` oder `oni-moono-…-osx-arm64.tar.gz`,
+   und entpacke es an einen beliebigen Ort.
    (Oder klone dieses Repository; das Setup baut den Player dann selbst und installiert dafür das .NET SDK
    für deinen Benutzer, falls du es nicht hast.) Die Releases sind für das aktuelle Update des Spiels, U60; für
    U59 nimm [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Führe das Setup-Skript im entpackten Ordner `oni-moono` aus:
    - Windows: Doppelklick auf `setup.cmd` (es führt `setup.ps1` aus und lässt das Fenster offen)
    - Linux: `./setup.sh`
+   - macOS: `bash setup.sh` im Terminal
 
    Es findet deine Installation von Oxygen Not Included über Steam, gibt eine Zeile für die Startoptionen
    des Spiels aus und legt sie, wo möglich, in deine Zwischenablage.
@@ -63,7 +66,11 @@ Unter Linux führt Steam als Flatpak oder Snap Spiele in einer Sandbox aus, die 
 Home-Ordners nicht sieht. Das Setup bemerkt das und installiert den Player im Ordner der Sandbox. Snap ist
 getestet, Flatpak noch nicht.
 
-Du brauchst einen Grafiktreiber mit Vulkan 1.3, oder OpenGL 4.5 als Fallback. Das Spiel nutzt dein normales Steam-Konto, deine DLCs, Spielstände,
+Auf dem Mac entfernt das Setup außerdem die Quarantäne des Downloads vom entpackten Ordner, damit
+macOS den Player starten lässt ([Details](docs/INSTALL-MODES.md#macos)).
+
+Du brauchst einen Grafiktreiber mit Vulkan 1.3, oder OpenGL 4.5 als Fallback (auf dem Mac nutzt Moono
+Metal). Das Spiel nutzt dein normales Steam-Konto, deine DLCs, Spielstände,
 Einstellungen und Mods.
 
 ### Manuelle Installation
@@ -292,7 +299,6 @@ von Unity braucht, ginge verloren:
 - Unitys Shader-Werkzeuge
 - die Build-Pipeline für Asset Bundles
 - Profiling- und Debugging-Werkzeuge
-- noch keine Unterstützung für macOS
 - das allgemeine, angesammelte Wissen darüber, wie sich Unity verhält
 
 Ernsthaft würde ich mir so etwas also nur ansehen, wenn die CoreCLR-Runtime von Unity 7 nicht
@@ -314,12 +320,15 @@ Slop gerne drauflos. Siehe [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 Das Log ist `Player.log` in:
 - Windows: `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS: `~/Library/Logs/Klei/Oxygen Not Included/`
 
 Spielstände sind `.sav`-Dateien in einem Ordner, der nach der Kolonie benannt ist, unter:
 - Windows: `Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\` (oder
   `save_files\` für Spielstände außerhalb der Steam Cloud)
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/` (oder
   `save_files/`)
+- macOS: `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`
+  (oder `save_files/`)
 
 Mit Steam als Snap unter Linux liegen beide Ordner unter `~/snap/steam/common/` statt
 unter `~`. Mit Flatpak-Steam wird `~/.config/` zu `~/.var/app/com.valvesoftware.Steam/config/`.

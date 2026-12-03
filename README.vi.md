@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -13,7 +13,7 @@ Moono chạy thẳng các file DLL gốc của Klei, chỉ can thiệp patch lú
 
 ## Cài đặt
 
-Bạn cần có sẵn game bản quyền trên Steam, chạy trên Linux hoặc Windows (chưa hỗ trợ macOS). Bản trên Epic Games Store và WeGame (Trung Quốc) hiện chưa dùng được.
+Bạn cần có sẵn game bản quyền trên Steam, chạy trên Windows, Linux hoặc macOS trên máy Mac chip Apple Silicon (macOS 15 trở lên; không hỗ trợ Mac chip Intel). Bản trên Epic Games Store và WeGame (Trung Quốc) hiện chưa dùng được.
 
 Vì Moono thay thế hẳn engine chứ không phải mod game, nên không thể cài kiểu mod Harmony thông thường. Thay vào đó, mục Workshop hoặc script cài đặt sẽ gắn Moono vào Steam Launch Options, còn bạn vẫn bấm Play trên Steam như mọi khi.
 
@@ -23,11 +23,12 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
 
 ### Cài từ GitHub Releases (Cách B)
 
-1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip` hoặc `oni-moono-…-linux-x64.tar.gz` rồi giải nén ra đâu cũng được.
+1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` hoặc `oni-moono-…-osx-arm64.tar.gz` rồi giải nén ra đâu cũng được.
    (Hoặc clone thẳng repo này về: script cài đặt sẽ tự build lại player, và tự cài .NET SDK cho user nếu máy chưa có.) Các bản release mới đang dành cho bản cập nhật U60; nếu bạn chơi bản U59 thì dùng bản [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Chạy script cài đặt nằm trong thư mục `oni-moono` vừa giải nén:
    - **Windows:** nhấp đúp `setup.cmd` (nó sẽ gọi `setup.ps1` và giữ cửa sổ mở để bạn xem kết quả)
    - **Linux:** chạy `./setup.sh`
+   - **macOS:** mở Terminal và chạy `bash setup.sh`
 
    Script sẽ tự dò thư mục *Oxygen Not Included* từ Steam, in ra dòng lệnh cần điền vào Launch Options và tự copy sẵn vào clipboard nếu hỗ trợ.
 3. Trên Steam, chuột phải vào *Oxygen Not Included* → Properties → Launch Options, rồi dán dòng lệnh đó vào.
@@ -42,7 +43,9 @@ Xong xuôi thì cứ bấm Play trên Steam như bình thường.
 
 Trên Linux, nếu bạn cài Steam qua Flatpak hoặc Snap thì game chạy trong sandbox nên không đọc được phần lớn thư mục home. Script cài đặt sẽ tự phát hiện và chép player vào đúng chỗ mà sandbox của Steam nhìn thấy (Snap đã test kỹ, Flatpak thì chưa).
 
-Máy bạn cần có driver hỗ trợ Vulkan 1.3, hoặc OpenGL 4.5 để chạy dự phòng. Tài khoản Steam, DLC, file save, cài đặt và mod của bạn vẫn dùng bình thường.
+Trên Mac, script cài đặt còn gỡ cờ cách ly (quarantine) của file tải về khỏi thư mục đã giải nén, để macOS cho phép chạy player ([chi tiết](docs/INSTALL-MODES.md#macos)).
+
+Máy bạn cần có driver hỗ trợ Vulkan 1.3, hoặc OpenGL 4.5 để chạy dự phòng (trên Mac, Moono dùng Metal). Tài khoản Steam, DLC, file save, cài đặt và mod của bạn vẫn dùng bình thường.
 
 ### Cài đặt thủ công
 
@@ -216,7 +219,6 @@ Hơn nữa, dự án này chỉ dựng lại vừa đủ những gì game cần 
 - Bộ công cụ viết/build shader của Unity
 - Pipeline đóng gói asset bundle
 - Các công cụ profile và debug
-- Hiện chưa có hỗ trợ macOS
 - Toàn bộ kinh nghiệm tích lũy nhiều năm của team về cách Unity vận hành
 
 Vì thế, chỉ khi nào CoreCLR của Unity 7 không kéo hiệu năng lên gần mức này thì mới đáng cân nhắc hướng đi như Moono.
@@ -234,10 +236,12 @@ Nếu gặp lỗi, hãy [tạo issue](https://github.com/tigin-backwards/oni-moo
 File log là `Player.log` nằm ở:
 - **Windows:** `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - **Linux:** `~/.config/unity3d/Klei/Oxygen Not Included/`
+- **macOS:** `~/Library/Logs/Klei/Oxygen Not Included/`
 
 File save (`.sav`) nằm trong thư mục mang tên colony tại:
 - **Windows:** `Documents\Klei\OxygenNotIncluded\cloud_save_files\<Steam ID của bạn>\` (hoặc `save_files\` nếu tắt Steam Cloud)
 - **Linux:** `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<Steam ID của bạn>/` (hoặc `save_files/`)
+- **macOS:** `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<Steam ID của bạn>/` (hoặc `save_files/`)
 
 Nếu dùng Steam bản Snap trên Linux, cả hai đường dẫn trên nằm dưới `~/snap/steam/common/` thay vì `~`. Còn với Flatpak Steam, `~/.config/` đổi thành `~/.var/app/com.valvesoftware.Steam/config/`.
 

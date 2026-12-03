@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 51992671db128218336f09b2202ff8d02304ce30 -->
+<!-- translated from README.md blob a7dc4c57a634aba53e579dbb9b4d6ea5061a93d5 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -19,7 +19,8 @@ Moono는 Klei의 원본 DLL을 그대로 실행하고, Mono와 .NET이 [다른](
 
 ## 설치
 
-Linux나 Windows(macOS 제외)에서 Steam으로 산 게임이 있어야 합니다. Epic Games Store와
+Windows, Linux, 또는 Apple Silicon Mac의 macOS(macOS 15 이상, Intel Mac은 지원하지 않음)에서
+Steam으로 산 게임이 있어야 합니다. Epic Games Store와
 WeGame(중국)은 현재 지원하지 않습니다.
 
 Moono는 게임을 패치하는 대신 엔진을 교체하기 때문에, 일반 Harmony 모드로 배포할 수 없습니다.
@@ -36,7 +37,8 @@ Steam에서 시작합니다.
 ### GitHub 릴리스에서 (방법 B)
 
 1. [릴리스 페이지](https://github.com/tigin-backwards/oni-moono/releases/latest)에서 최신 릴리스를
-   내려받으세요: `oni-moono-…-windows-x64.zip` 또는 `oni-moono-…-linux-x64.tar.gz`. 압축은 아무
+   내려받으세요: `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` 또는
+   `oni-moono-…-osx-arm64.tar.gz`. 압축은 아무
    곳에나 풀면 됩니다.
    (또는 이 저장소를 클론하세요. 그러면 설치 과정에서 플레이어를 직접 빌드하고, .NET SDK가 없으면
    사용자 계정에 설치합니다.) 릴리스는 게임의 현재 업데이트인 U60용입니다. U59에서는
@@ -44,6 +46,7 @@ Steam에서 시작합니다.
 2. 압축을 푼 `oni-moono` 폴더에서 설치 스크립트를 실행하세요:
    - Windows: `setup.cmd`를 더블 클릭(`setup.ps1`을 실행하고 창을 열어 둡니다)
    - Linux: `./setup.sh`
+   - macOS: 터미널에서 `bash setup.sh`
 
    스크립트는 Steam을 통해 Oxygen Not Included 설치 위치를 찾고, 게임의 시작 옵션에 넣을 한 줄을
    출력하며, 가능하면 클립보드에도 복사합니다.
@@ -62,7 +65,11 @@ Linux에서 Flatpak이나 snap으로 설치한 Steam은 홈 폴더 대부분을 
 실행합니다. 설치 스크립트는 이를 감지하고 플레이어를 샌드박스 폴더 안에 설치합니다. Snap은
 테스트했고, Flatpak은 아직입니다.
 
-Vulkan 1.3 그래픽 드라이버가 필요하며, 대체 수단으로 OpenGL 4.5도 됩니다. 게임은 평소 쓰던 Steam
+Mac에서는 설치 스크립트가 압축을 푼 폴더에서 다운로드의 격리(quarantine) 속성도 지워서, macOS가
+플레이어 실행을 막지 않게 합니다([자세히](docs/INSTALL-MODES.md#macos)).
+
+Vulkan 1.3 그래픽 드라이버가 필요하며, 대체 수단으로 OpenGL 4.5도 됩니다(Mac에서는 Metal을
+씁니다). 게임은 평소 쓰던 Steam
 계정, DLC, 저장 파일, 설정, 모드를 그대로 씁니다.
 
 ### 수동 설치
@@ -285,7 +292,6 @@ Unity에 기대는 것은 모두 잃게 됩니다:
 - Unity의 셰이더 도구
 - 에셋 번들 빌드 파이프라인
 - 프로파일링과 디버깅 도구
-- 아직 없는 macOS 지원
 - Unity가 어떻게 동작하는지에 대해 쌓여 온 전반적인 지식
 
 그래서 저라면 Unity 7의 CoreCLR 런타임이 비슷한 수치에 가까이 가지 못할 때만 이런 방식을 진지하게
@@ -306,12 +312,15 @@ AI로 마음껏 슬롭하세요(Feel free to slop). [docs/DEVELOPMENT.md](docs/D
 로그는 다음 위치의 `Player.log`입니다:
 - Windows: `%USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\`
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/`
+- macOS: `~/Library/Logs/Klei/Oxygen Not Included/`
 
 저장 파일은 콜로니 이름을 딴 폴더 안의 `.sav` 파일이며, 다음 위치 아래에 있습니다:
 - Windows: `Documents\Klei\OxygenNotIncluded\cloud_save_files\<your Steam ID>\` (Steam 클라우드 밖에
   둔 저장 파일은 `save_files\`)
 - Linux: `~/.config/unity3d/Klei/Oxygen Not Included/cloud_save_files/<your Steam ID>/` (또는
   `save_files/`)
+- macOS: `~/Library/Application Support/unity.Klei.Oxygen Not Included/cloud_save_files/<your Steam ID>/`
+  (또는 `save_files/`)
 
 Linux에서 Steam을 snap으로 설치했다면 두 폴더 모두 `~` 대신 `~/snap/steam/common/` 아래에 있습니다.
 Flatpak Steam에서는 `~/.config/`가 `~/.var/app/com.valvesoftware.Steam/config/`가 됩니다.
