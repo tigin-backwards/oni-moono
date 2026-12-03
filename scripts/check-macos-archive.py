@@ -40,13 +40,15 @@ PRESENT = (
 # Moono's own executable (its export): the player's, and in the bundle its executable and Restarter.
 OWN = ('player/OniMoono', BUNDLE + 'MacOS/OniMoono', BUNDLE + 'MacOS/Restarter')
 # What the bundle's Info.plist must say: Launch Services' record of an application of the games
-# category, which Game Mode reads (docs/research/macos-metal.md §19.9).
+# category, which Game Mode reads (docs/research/macos-metal.md §19.9), and the player's minimum
+# macOS (§27).
 INFO = {
     'CFBundlePackageType': 'APPL',
     'CFBundleExecutable': 'OniMoono',
     'CFBundleIdentifier': 'io.github.tigin-backwards.OniMoono',
     'LSApplicationCategoryType': 'public.app-category.games',
     'LSSupportsGameMode': True,
+    'LSMinimumSystemVersion': '15.0',
 }
 MH_MAGIC_64, FAT_MAGIC = 0xFEEDFACF, 0xCAFEBABE
 CPU_ARM64 = 0x0100000C

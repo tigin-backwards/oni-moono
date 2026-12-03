@@ -3,7 +3,10 @@
 <!-- The macOS player's Info.plist, linked into the executable's __TEXT,__info_plist section
      (build-mac.sh), which macOS reads for an executable outside a bundle. Game Mode (macOS 14 on)
      decides a process is a game by LSApplicationCategoryType, and on macOS 26 LSSupportsGameMode
-     (docs/research/macos-metal.md §16.10). Klei's Info.plist has the same category. -->
+     (docs/research/macos-metal.md §16.10). Klei's Info.plist has the same category.
+     LSMinimumSystemVersion is the player's minimum (build-mac.sh's MOONO_MACOS_MIN): Launch Services
+     refuses the bundle below it with its own message; the executable started directly checks the
+     version itself (host_linux.c, macos_too_old). -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
@@ -18,5 +21,7 @@
 	<string>public.app-category.games</string>
 	<key>LSSupportsGameMode</key>
 	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
 </dict>
 </plist>
