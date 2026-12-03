@@ -137,7 +137,8 @@ runtime, and each version carries its own (self-contained).
 The choice needs the game's build and the versions' `mod_info.yaml`, which the player reads:
 
 1. The game's build: `KleiVersion.ChangeList` in its `Assembly-CSharp.dll`, read from the
-   metadata without loading it (744825 for U59, 764961 for U60, 763796 and 764025 before its hotfixes).
+   metadata without loading it (744825 for U59, 766087 for U60; 763796, 764025 and 764961 before
+   its hotfixes).
 2. From the source folders (`state\source` and Steam's copy of the item, see
    [Where updates come from](#where-updates-come-from)), the version the game itself would load
    (`ArchiveChoice`, the game's `KMod.Mod.GetMostSuitableArchive`):
@@ -630,7 +631,7 @@ list anyway.
   `moono.pot` with the Moono Tweaks screen's, docs/tweaks/README.md), read from the item's player
   folder.
 - **Built** by `workshop.yml` from its run's commit, against U60's reference assemblies
-  (`ci/game-refs.json`, build 764961), and attested with the rest of the item.
+  (`ci/game-refs.json`, build 766087), and attested with the rest of the item.
 - **Tests:** `LoaderTests` (the install, its failures' kinds and the line, without the game);
   `tests/e2e/workshop-loader.yaml` in the original game with a made-up item as a local mod
   (`workshop-loader-zh.yaml` in Simplified Chinese), `workshop-loader-errors.yaml` for the
