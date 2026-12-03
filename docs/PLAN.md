@@ -478,10 +478,9 @@ universal or Intel (osx-x64) build. release.yml builds, attests and drafts the o
 with the Windows and Linux ones (build.yml's macOS job), and workshop.yml lays out the item's
 `osx-arm64/` folder from it. READMEs, the Workshop description and docs/INSTALL-MODES.md say so.
 Known issues, for the user to rank before the release:
-- The crash window's upload with a Mac dump: onimaxxing's fix (3079e1a1fb) is on its main but
-  not deployed. Its deploys are manual (`pnpm deploy:onimaxxing`, DEPLOY.md); staging still
-  answered `finish` with HTTP 400 on 2026-12-03 (run 47049516026, crash ID 2026-12-03-dd2f42ec
-  without the dump). Needs a deploy, staging then production.
+- The crash window's upload with a Mac dump works on production: a test zip with a Mach-O dump
+  finished with 200 on 2026-12-03 (id 2026-12-03-a194eb73). Staging, which isn't redeployed,
+  still refuses it (run 47049516026), so the runner's with-dump step stays red there.
 - Ad-hoc signed, not notarized: Gatekeeper refuses a GitHub download's programs until
   `setup.sh` clears the download's quarantine (§6). Workshop installs are not affected (no
   quarantine on Steam's downloads).
@@ -529,7 +528,7 @@ run there; that needs a real Intel Mac.
   issue #3, with a Mac signature (`SIGSEGV libsystem_platform.dylib+0xAC4`) and details (run
   [46750568573](https://github.com/tigin-backwards/oni-moono/actions/runs/46750568573)). This
   works only without the dump: onimaxxing's endpoints refuse the Mac's Mach-O core (HTTP 400, on
-  production too). The fix is onimaxxing's 3079e1a1fb, on its main since 2026-12-01 but not deployed (its deploys are manual).
+  production too). The fix is onimaxxing's 3079e1a1fb, deployed on production (a Mach-O test zip finished with 200 on 2026-12-03); staging is not redeployed.
 
 **Status (2026-12-01), items 3 and 8** (research note §17):
 - **Item 3, saves.** The saves of Klei's Mac player, ours on Metal, Klei's Linux player and ours
