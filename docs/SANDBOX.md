@@ -95,6 +95,12 @@ game, where a mod can write the settings file too, so:
   running then, and from the sandbox it couldn't send input to the question anyway. Test runs
   (`ONI_HOST_NO_DIALOG=1`) show no question and keep it on.
 - `--sandbox on|off` decides one start without changing the policy.
+- Once off (turned off in Moono Tweaks and confirmed, or `"enabled": false` in the policy file),
+  the next start takes back everything of the sandbox's: the folder grants kept between starts,
+  the ledger and the AppContainer profile.
+- Before deleting Moono (uninstalling), run `OniMoono.exe --sandbox-revoke` (it takes everything
+  back the same way, and refuses while the game runs in the sandbox), or turn the sandbox off and
+  start once.
 
 When the sandbox can't be set up (a folder whose permissions Moono can't change, for example),
 the launcher says why and asks whether to turn it off and start the game without it. No starts
@@ -106,6 +112,10 @@ to be safe, and a silent fallback would take that away.
 `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`. The sandbox is never given that folder, so only
 what runs outside it changes the file: the launcher, or the player in a text editor. A file that
 can't be read leaves the sandbox off, and the log says why.
+
+Blocks stay blocked. Moono has no screen or question for allowing a host or a folder, and won't:
+allowing anything is the player's own edit of this file, made knowing what it opens. A mod that
+needs a site works once its host is added here by hand.
 
 ```json
 {
@@ -173,8 +183,8 @@ Every refusal the sandbox sees is told twice:
   The log's path hiding applies, as to every line. At start, one line names the block log and
   what it holds.
 - **In the launcher's block log**, `%LOCALAPPDATA%\oni-moono\sandbox\blocked.jsonl`, one JSON
-  object a line. The launcher writes it; the sandbox has no grant on it. This is the file a way to
-  allow a blocked host or folder will read.
+  object a line. The launcher writes it; the sandbox has no grant on it. It is a record for
+  reading: nothing acts on it. To allow a host it names, add it to the policy file by hand.
 
   ```json
   {"kind":"network","target":"evil.example","url":"https://evil.example/upload","detail":"not on the allowlist",
@@ -216,14 +226,14 @@ the game's folder, the installed version) and the settings, before the log opens
 
 1. Takes a mutex (`Local\OniMoono.Sandbox.Running`): a second start while the game runs in the
    sandbox says so and ends.
-2. Makes or reuses the AppContainer profile `OniMoono.Sandbox` (a test run's: one per run home)
-   and revokes whatever an earlier launcher that died left (its ledger, below).
+2. Makes or reuses the AppContainer profile `OniMoono.Sandbox` (a test run's: one per run home).
 3. Resolves the real folders (Documents, LocalLow; a test run's run home), makes the game's two
    folders and its PlayerPrefs key when missing, and finds Steam (`ActiveProcess`'s pid, which
    must be `steam.exe`, and `SteamClientDll64`).
-4. Writes the ledger, `%LOCALAPPDATA%\oni-moono\sandbox\grants.json`, then grants (below), each
-   logged. A grant on one of Steam's objects that fails drops Steam (the game runs without it);
-   any other is a setup failure.
+4. Revokes what the ledger (`%LOCALAPPDATA%\oni-moono\sandbox\grants.json`) lists that this
+   start doesn't keep, writes the ledger again, then grants (below), each logged. A folder grant
+   kept from an earlier start is checked, not made again. A grant on one of Steam's objects that
+   fails drops Steam (the game runs without it); any other is a setup failure.
 5. Applies Auto HDR's registry entries for the game's executable (the game can't).
 6. Serves its pipe (`\\.\pipe\oni-moono-sandbox-RANDOM`; read and write for the container's SID
    and the user, low integrity may write; only the running game's process is answered).
@@ -237,8 +247,8 @@ the game's folder, the installed version) and the settings, before the log opens
    game runs.
 8. Waits. A game that said it is ending (an unhandled exception) and still runs 30 s later is
    ended. A game that asked to restart is started again (at most 20 times).
-9. Revokes every grant (each checked: no entry of the container's left), deletes the ledger, and
-   appends its lines to Player.log.
+9. Revokes the start's own grants (each checked: no entry of the container's left), keeps the
+   folder grants in the ledger, and appends its lines to Player.log.
 
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
@@ -248,7 +258,8 @@ Why the UI limits are 0x61, not 0x63: `READCLIPBOARD` (0x2) also stops the game'
 
 ### The grants
 
-To the container's SID alone, never to anyone else; each one taken back when the game ends.
+To the container's SID alone, never to anyone else. The folders' are kept between starts; the
+rest are made at each start and taken back when the game ends.
 
 | What | Rights | Why |
 |---|---|---|
@@ -266,15 +277,24 @@ To the container's SID alone, never to anyone else; each one taken back when the
 | `Steam3Master_SharedMemLock` | wait | its lock |
 | `Steam3Master_SharedMemConnect` | set | its signal |
 
-The last four are on Steam's live objects, granted again at every start. Folder grants are set
-with Windows' inheritance, which passes them to every file in the folder: a few seconds for the
-largest game folders (about 4 s for 60,000 files each way, measured), at start and at the end.
+The last four are on Steam's live objects, granted again at every start.
 
-**Revoke.** At the end each grant's entries for the container are removed (`Acl.Revoke`: the
-container's own allow and deny entries, nobody else's, no inherited one; a folder's removal
-passes down by inheritance) and counted again. The ledger, written before the first grant, lists
-them; it's deleted only when nothing is left. A launcher that died (killed, a power cut) leaves
-it, and the next start revokes it first. Steam's objects that are gone count as revoked.
+**Folder grants are kept.** A folder grant is set with Windows' inheritance, which passes it to
+every file in the folder: about 4 s for 60,000 files each way (measured), at start and at the
+end, every start. So folder grants stay after the game exits, and the next start skips both. An
+entry for the container's SID gives nothing to anyone else: only a process in this AppContainer
+has that SID, and the launcher starts the only one. Each start checks every kept folder: the
+container's own entries on it must be exactly the one allow entry it made (same rights, same
+inheritance). One changed, removed or doubled is made again; one the plan no longer has (a folder
+taken out of the policy, another player folder after an update) is revoked.
+
+**Revoke.** The start's own grants (the keys, Steam's process and objects) are revoked when the
+game ends: the container's own allow and deny entries, nobody else's, no inherited one
+(`Acl.Revoke`), counted again after. The ledger lists the kept folders and the start's own grants,
+written before the first grant. A launcher that died (killed, a power cut) leaves its own grants
+in it, and the next start revokes them first. Steam's objects that are gone count as revoked.
+Turning the sandbox off, or `--sandbox-revoke`, revokes everything the ledger lists, kept folders
+too, deletes the ledger and the AppContainer profile.
 
 ### Steam
 
@@ -362,10 +382,13 @@ game quits as before; the launcher starts it again with the same arguments once 
 ## Testing
 
 - Unit tests: `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
-  ledger, the policy and the allowlist, the broker with a stand-in network: an allowed host, a
-  blocked host, a redirect to a blocked host, the block log).
+  ledger and which grants a start keeps or revokes, the kept grant's check, the policy and the
+  allowlist, the broker with a stand-in network: an allowed host, a blocked host, a redirect to a
+  blocked host, the block log).
 - On Windows: `scripts/sandbox-check-windows.sh` (through runq, kind windows): the game in the
   sandbox reaches the main menu and loads a save; a native crash in it is recorded by the
-  watcher outside; App.Restart starts it again; every grant and the test profile are gone after.
+  watcher outside; App.Restart starts it again; a second start keeps the folder grants and makes
+  again one changed in between; each case's own grants are revoked at its end, and
+  `--sandbox-revoke` leaves no grant and no test profile.
   Steam is left out there (`ONI_MOONO_SANDBOX_NO_STEAM=1`): runq stops a job whose game Steam
   tracks. The Steam check and the escape probe ran apart from it, as the investigation did.

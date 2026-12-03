@@ -370,8 +370,10 @@ download.
     attested release manifests and its own attested `SHA256SUMS`, the bundle included
     ([RELEASES.md](RELEASES.md#verifying-the-workshop-item)).
 - **Size:** about 230 MB in about 610 files (it was about 404 MB with the U59 build).
-- **Uninstall:** clear Oxygen Not Included's launch options in Steam, then delete
-  `%LOCALAPPDATA%\oni-moono` (Linux: `~/.local/share/oni-moono`, or the sandboxed Steam's folder
+- **Uninstall:** clear Oxygen Not Included's launch options in Steam. On Windows, with the sandbox
+  on, first run `OniMoono.exe --sandbox-revoke` (from `%LOCALAPPDATA%\oni-moono\versioned`), which
+  takes back its folder grants and profile ([SANDBOX.md](SANDBOX.md#turning-it-on-and-off)). Then
+  delete `%LOCALAPPDATA%\oni-moono` (Linux: `~/.local/share/oni-moono`, or the sandboxed Steam's folder
   above). On Windows, Moono also leaves one registry value naming its crash helper,
   `...\OniMoonoWer.dll` under `HKCU\Software\Microsoft\Windows\Windows Error
   Reporting\RuntimeExceptionHelperModules`; Windows ignores it once the file is gone.

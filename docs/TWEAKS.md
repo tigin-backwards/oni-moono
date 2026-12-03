@@ -340,6 +340,7 @@ launch options:
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
 - `--sandbox on|off`: Windows, [the sandbox](#the-sandbox) for this start, whatever the policy file says.
+- `--sandbox-revoke`: Windows, takes back everything of the sandbox's (before deleting Moono), then exits.
 - `--crash-dialog on|off`: Windows, the [crash window](#when-the-game-crashes).
 
 Arguments for the game itself, a mod's flags for instance, go after `%command%`:
