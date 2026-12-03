@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using OniMoono.Engine.Platform;
 using OniMoono.Host.Launch;
 using Xunit;
@@ -315,6 +314,13 @@ namespace OniMoono.Tests
             // setup.ps1 reads the registry's SteamPath, as SteamLibrary does on Windows.
             Assert.Contains(@"'HKCU:\Software\Valve\Steam'", File.ReadAllText(Path.Combine(RepoRoot(), "setup.ps1")));
             Assert.Contains(".SteamPath", File.ReadAllText(Path.Combine(RepoRoot(), "setup.ps1")));
+            // build.sh and build.ps1 find the game through setup's own lookup, not places of their own.
+            var buildSh = File.ReadAllText(Path.Combine(RepoRoot(), "build.sh"));
+            Assert.Contains("setup.sh\" --print-game", buildSh);
+            Assert.DoesNotContain("steam_roots", buildSh);
+            var buildPs1 = File.ReadAllText(Path.Combine(RepoRoot(), "build.ps1"));
+            Assert.Contains("-PrintGame", buildPs1);
+            Assert.DoesNotContain("SteamPath", buildPs1);
 
             var home = Path.Combine(dir, "home");
             var real = Path.Combine(home, ".local", "share", "Steam");
@@ -509,6 +515,6 @@ namespace OniMoono.Tests
             Assert.Empty(ran);
         }
 
-        static string RepoRoot([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+        static string RepoRoot() => TestRepo.Root;
     }
 }
