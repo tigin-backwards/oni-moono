@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Moono's sandbox on Windows (docs/SANDBOX.md): out/win/host (scripts/build-windows.sh) started
+# with --sandbox on, in a run home of its own each case, on the offline Steam double, Steam left
+# out of the sandbox (ONI_MOONO_SANDBOX_NO_STEAM=1: runq stops a job whose game Steam tracks).
+#   menu     the game reaches the menu and resumes a fixture save; the escape probe
+#            (ONI_TEST_SANDBOX_PROBE) is denied everything but the allowed host
+#   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's
+#            record and the dump
+#   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
+# Every case checks that no grant is left (the launcher's revoke, and the folders, keys and
+# ledger read again from here) and removes its test profile. Windowed on monitor 2 without the
+# focus; muted; no dialog.
+#   scripts/sandbox-check-windows.sh [menu|crash|restart|all|baseline]
+# SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
+# shellcheck disable=SC2015
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+source "$root/scripts/runq-submit.sh"
+runq_self_submit --kind windows --label "sandbox-check-windows.sh${*:+ $*}" -- "$root/scripts/sandbox-check-windows.sh" "$@"
+which="${1:-all}"
+ok=0; bad=0
+pass() { echo "ok   $1"; ok=$((ok + 1)); }
+fail() { echo "FAIL $1"; bad=$((bad + 1)); }
+expect() { if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi; }
+refuse() { if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2" | cut -c1-300)"; else pass "$1"; fi; }
+[ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
+cd /mnt/c
+win_temp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
+stage_win="${ONI_WIN_STAGE:-$win_temp\\oni-sandbox-check}"
+stage="$(wslpath "$stage_win")"
+mkdir -p "$stage"
+rm -rf "$stage/host" "$stage/steamstub"
+cp -rL "$root/out/win/host" "$root/out/win/steamstub" "$stage/"
+homes_win="${ONI_RUN_HOME:-$win_temp\\oni-sandbox-check\\homes}"
+game="${ONI_WIN_GAME_DIR:-C:\\Program Files (x86)\\Steam\\steamapps\\common\\OxygenNotIncluded}"
+# The fixture save (not in git): this checkout's, else the main checkout's of a worktree.
+save="$root/tests/e2e/fixtures/early-base.sav"
+[ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
+[ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
+export ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX_NO_STEAM=1 ONI_MOONO_CRASH_UPLOAD=off
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_SANDBOX_NO_STEAM:ONI_MOONO_CRASH_UPLOAD:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
+winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
+
+# play CASE TIMEOUT ARGS...: the case's run home made, the game started in the sandbox and waited
+# for; its exit status in $status, its log in $log.
+play() {
+    local name=$1 limit=$2; shift 2
+    home_win="$homes_win\\$name"; home="$(wslpath "$homes_win")/$name"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save"
+    log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
+    set +e
+    timeout "$limit" "$stage/host/OniMoono.exe" --sandbox on --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
+    status=$?
+    set -e
+    echo "== $name: exit $status"
+    # Kept with the job (runq removes the run home).
+    if [ -n "${RUNQ_OUT:-}" ]; then
+        cp "$home.out" "$RUNQ_OUT/$name.out" 2>/dev/null || true
+        cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
+        cp "$(dirname "$log")/Player-prev.log" "$RUNQ_OUT/$name-Player-prev.log" 2>/dev/null || true
+    fi
+}
+
+# clean CASE: nothing of the container's on its folders, key and the ledger; the profile removed.
+clean() {
+    local name=$1 sid
+    sid=$(grep -oE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" | head -1 | sed 's/.*, //')
+    local profile; profile=$(grep -oE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+' "$log" | head -1 | sed 's/AppContainer //')
+    [ -n "$sid" ] || { fail "$name: no container SID in the log"; return; }
+    refuse "$name: every grant revoked" "$log" 'revoked .*(FAILED|\([1-9][0-9]* left\))'
+    expect "$name: the revoke's summary" "$log" 'grants revoked in [0-9]+ ms; the game exited'
+    local left
+    left=$(winps "
+\$sid = '$sid'; \$n = 0
+foreach (\$p in @('$home_win', '$home_win\\Documents\\Klei\\OxygenNotIncluded', '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included', '$stage_win\\host', '$stage_win\\steamstub')) {
+  if (Test-Path -LiteralPath \$p) { if ((Get-Acl -LiteralPath \$p).Sddl -match \$sid) { \$n++; 'left on ' + \$p } }
+  \$f = Get-ChildItem -LiteralPath \$p -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 50
+  foreach (\$x in \$f) { if ((Get-Acl -LiteralPath \$x.FullName).Sddl -match \$sid) { \$n++; 'left on ' + \$x.FullName; break } }
+}
+foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests')) { if ((Get-Acl -Path \$k).Sddl -match \$sid) { \$n++; 'left on ' + \$k } }
+'left ' + \$n")
+    echo "$left" | grep -q '^left 0$' && pass "$name: no entry of the container's on the folders and keys" || fail "$name: $(echo "$left" | tr '\n' ' ')"
+    [ ! -e "$home/AppData/Local/oni-moono/sandbox/grants.json" ] && pass "$name: the ledger is gone" || fail "$name: the ledger remains"
+    # The run home's PlayerPrefs test key (PrefsStore.RegistryKeyFor), which the launcher made.
+    winps "[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\\OniMoonoTests\\$home_win', \$false)" > /dev/null
+    winps "Add-Type -Namespace S -Name P -MemberDefinition '[DllImport(\"userenv.dll\", CharSet = CharSet.Unicode)] public static extern int DeleteAppContainerProfile(string n);'; [S.P]::DeleteAppContainerProfile('$profile')" | grep -q '^0$' \
+        && pass "$name: test profile $profile removed" || fail "$name: test profile $profile not removed"
+}
+
+if [ "$which" = menu ] || [ "$which" = all ]; then
+    ONI_TEST_SANDBOX_PROBE=1 play menu 300 --frames 2400
+    # The fixture's colony logs two errors of the game's, in or out of the sandbox, so the game
+    # exits with 1 (baseline): the end that counts is its frames run out.
+    expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
+    [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
+    expect "menu: in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, no child processes, job UI limits 0x61'
+    expect "menu: the game's folders granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify'
+    expect "menu: the crash watcher outside" "$log" 'the crash watcher runs outside the sandbox for process'
+    expect "menu: the block log named" "$log" 'launcher.s block log, .*blocked\.jsonl'
+    expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
+    expect "menu: the probe ran" "$log" 'sandbox probe: done'
+    expect "menu: the allowed host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
+    refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|WMI|the Task|the shell).*: ALLOWED'
+    expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process cmd\.exe /c exit by'
+    expect "menu: the blocked host is logged" "$log" 'sandbox blocked: network example\.com by'
+    jsonl="$home/AppData/Local/oni-moono/sandbox/blocked.jsonl"
+    [ -f "$jsonl" ] && grep -q '"target":"example.com"' "$jsonl" && grep -q '"kind":"process"' "$jsonl" \
+        && pass "menu: the launcher's block log holds the network and process blocks" || fail "menu: the launcher's block log: $(head -c 400 "$jsonl" 2>/dev/null)"
+    [ -n "${RUNQ_OUT:-}" ] && cp "$jsonl" "$RUNQ_OUT/menu-blocked.jsonl" 2>/dev/null || true
+    clean menu
+fi
+
+# The same run outside the sandbox, for comparison (not in all).
+if [ "$which" = baseline ]; then
+    play baseline 300 --frames 2400 --sandbox off
+    echo "baseline: exit $status; errors: $(grep -c '\[ERROR\]' "$log")"
+    grep -m5 '\[ERROR\]' "$log" | cut -c1-200
+fi
+
+if [ "$which" = crash ] || [ "$which" = all ]; then
+    play crash 300 --test-native-crash main:300
+    [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
+    expect "crash: in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    expect "crash: the watcher's fault line" "$log" 'native crash: 0xC0000005 .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+'
+    expect "crash: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
+    expect "crash: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
+    dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
+    [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
+    clean crash
+fi
+
+if [ "$which" = restart ] || [ "$which" = all ]; then
+    ONI_TEST_APP_RESTART=200 play restart 420 --frames 1500
+    expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
+    [ $status -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
+    first="$(dirname "$log")/Player-prev.log"
+    expect "restart: the game asked" "$first" 'the game asked to restart; the launcher starts it again'
+    expect "restart: the launcher started it again" "$first" 'asked to restart; starting it again'
+    expect "restart: the second start ran in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    refuse "restart: the second start did not restart again" "$log" 'ONI_TEST_APP_RESTART: App.Restart'
+    clean restart
+fi
+
+echo "sandbox-check-windows: $ok passed, $bad failed"
+[ $bad -eq 0 ]
