@@ -21,7 +21,14 @@ import struct
 import sys
 
 EXPORTS = ("NvOptimusEnablement", "AmdPowerXpressRequestHighPerformance")
-CRASH_EXPORTS = ("moono_crash_install", "moono_crash_exiting", "moono_crash_test", "moono_crash_describe")
+CRASH_EXPORTS = (
+    "moono_crash_install",
+    "moono_crash_exiting",
+    "moono_crash_test",
+    "moono_crash_describe",
+    "moono_crash_child_prepare",
+    "moono_crash_child_watch",
+)
 RT_ICON, RT_RCDATA, RT_GROUP_ICON, RT_VERSION, RT_MANIFEST = 3, 10, 14, 16, 24
 CRASH_FONTS = (101, 102, 103, 104)  # host.rc: Gabarito 400, 500, 600 and Red Hat Mono 400
 # Libraries the crash window must load itself (in the watcher), never through the import table.

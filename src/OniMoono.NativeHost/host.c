@@ -178,12 +178,17 @@ static int wants_workstation_gc(int argc, wchar_t **argv)
     if (gc) return wcscmp(gc, L"low-memory") == 0;
 
     static wchar_t path[LONG_PATH];
+    static wchar_t sandbox_low[LONG_PATH];
     if (run_home)
     {
         static wchar_t full[LONG_PATH];
         if (_wfullpath(full, run_home, LONG_PATH) == NULL) return 0;
         swprintf_s(path, LONG_PATH, L"%ls\\AppData\\LocalLow", full);
     }
+    /* The game in the sandbox (Sandbox/SandboxLauncher.cs) can't look up LocalLow; its launcher
+     * passes the folder. */
+    else if (GetEnvironmentVariableW(L"ONI_MOONO_LOCALLOW", sandbox_low, LONG_PATH))
+        swprintf_s(path, LONG_PATH, L"%ls", sandbox_low);
     else
     {
         PWSTR low = NULL;

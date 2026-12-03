@@ -118,6 +118,13 @@ typedef struct
     volatile LONG fatal_writing;     /* a thread copies one in */
     DWORD fatal_thread;
     volatile ULONGLONG fatal_tick;   /* 0: none yet; moved after the copy */
+    /* The sandbox (moono_crash_child_watch): the watcher process as a handle in the game, set by
+     * the launcher that started both before the game runs; 0 otherwise. */
+    volatile ULONG64 watcher_in_game;
+    /* The sandbox's game, which the watcher ends once its fatal error (a dump for it written) is
+     * DYING_GRACE old and it still runs: from the sandbox, Windows Error Reporting kept such a
+     * game alive for minutes. Set by the launcher. */
+    volatile LONG sandboxed;
 } shared_t;
 
 /* ---- text into preallocated buffers ------------------------------------------------------- */
@@ -521,6 +528,82 @@ static int watcher_refused(void)
     return GetEnvironmentVariableW(L"ONI_MOONO_CRASH_WATCH", value, 8) && wcscmp(value, L"off") == 0;
 }
 
+/* Standard error to `pipe_write` (the watcher's pipe), for the C runtime's descriptor too. */
+static void stderr_to(HANDLE pipe_write)
+{
+    SetStdHandle(STD_ERROR_HANDLE, pipe_write);
+    /* The runtime writes "Fatal error." with the shared C runtime's _write to stderr's
+     * descriptor, which took its handle when ucrtbase.dll loaded (the system libraries
+     * this executable links load it first); started without one, stderr has none, so it
+     * is opened (on NUL) to have a descriptor to put the pipe in. */
+    HMODULE ucrt = GetModuleHandleW(L"ucrtbase.dll");
+    typedef FILE *(__cdecl *iob_fn)(unsigned);
+    typedef int (__cdecl *fileno_fn)(FILE *);
+    typedef errno_t (__cdecl *wfreopen_s_fn)(FILE **, const wchar_t *, const wchar_t *, FILE *);
+    typedef int (__cdecl *open_osfhandle_fn)(intptr_t, int);
+    typedef int (__cdecl *dup2_fn)(int, int);
+    iob_fn iob = ucrt ? (iob_fn)GetProcAddress(ucrt, "__acrt_iob_func") : NULL;
+    fileno_fn file_number = ucrt ? (fileno_fn)GetProcAddress(ucrt, "_fileno") : NULL;
+    wfreopen_s_fn reopen = ucrt ? (wfreopen_s_fn)GetProcAddress(ucrt, "_wfreopen_s") : NULL;
+    open_osfhandle_fn open_handle = ucrt ? (open_osfhandle_fn)GetProcAddress(ucrt, "_open_osfhandle") : NULL;
+    dup2_fn dup2 = ucrt ? (dup2_fn)GetProcAddress(ucrt, "_dup2") : NULL;
+    if (iob && file_number && reopen && open_handle && dup2)
+    {
+        FILE *ucrt_stderr = iob(2), *reopened = NULL;
+        int target = file_number(ucrt_stderr);
+        if (target < 0 && reopen(&reopened, L"NUL", L"w", ucrt_stderr) == 0) target = file_number(ucrt_stderr);
+        int fd = target >= 0 ? open_handle((intptr_t)pipe_write, 0x0001 /* _O_WRONLY */ | 0x8000 /* _O_BINARY */) : -1;
+        if (fd >= 0) dup2(fd, target);
+    }
+}
+
+/* The sandbox's game (Sandbox/SandboxLauncher.cs): its launcher, outside the sandbox, made the
+ * shared record, the dump events and the standard error pipe, started the watcher for this
+ * process, and passed the four handles in ONI_MOONO_CRASH_CHILD ("MAP WANTED WRITTEN PIPE", hex):
+ * the sandbox lets this process start none. The watcher's handle is in the record. */
+static int crash_adopt(void)
+{
+    wchar_t value[160];
+    if (!GetEnvironmentVariableW(L"ONI_MOONO_CRASH_CHILD", value, _countof(value))) return 0;
+    SetEnvironmentVariableW(L"ONI_MOONO_CRASH_CHILD", NULL);
+    /* No Windows Error Reporting dialog or report: from the sandbox it can't start WerFault and
+     * the process stayed alive for minutes after a crash. The watcher outside records it. */
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    ULONG64 h[4] = { 0, 0, 0, 0 };
+    wchar_t *at = value, *end;
+    for (int i = 0; i < 4; i++)
+    {
+        h[i] = _wcstoui64(at, &end, 16);
+        if (end == at) return 1;
+        at = end;
+    }
+    HANDLE map = (HANDLE)(ULONG_PTR)h[0];
+    shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
+    if (!shared) return 1;
+    shared_map = map;
+    shared->pointers.ExceptionRecord = &shared->record;
+    shared->pointers.ContextRecord = &shared->context;
+    shared->pointers_in_game = (ULONG64)&shared->pointers;
+    shared->fatal_pointers.ExceptionRecord = &shared->fatal_record;
+    shared->fatal_pointers.ContextRecord = &shared->fatal_context;
+    shared->fatal_pointers_in_game = (ULONG64)&shared->fatal_pointers;
+    shared->mods = -1;
+    shared->hang.frame = -1;
+    dump_wanted = (HANDLE)(ULONG_PTR)h[1];
+    dump_written = (HANDLE)(ULONG_PTR)h[2];
+    watcher = (HANDLE)(ULONG_PTR)shared->watcher_in_game;
+    SetHandleInformation(map, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(dump_wanted, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(dump_written, HANDLE_FLAG_INHERIT, 0);
+    HANDLE pipe_write = (HANDLE)(ULONG_PTR)h[3];
+    if (pipe_write)
+    {
+        SetHandleInformation(pipe_write, HANDLE_FLAG_INHERIT, 0);
+        stderr_to(pipe_write);
+    }
+    return 1;
+}
+
 HANDLE crash_start(const wchar_t *exe)
 {
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
@@ -533,6 +616,7 @@ HANDLE crash_start(const wchar_t *exe)
         SetStdHandle(STD_ERROR_HANDLE, NULL);
         err = NULL;
     }
+    if (crash_adopt()) return err;
     if (watcher_refused()) return err;
 
     SECURITY_ATTRIBUTES inherit = { sizeof inherit, NULL, TRUE };
@@ -602,30 +686,7 @@ HANDLE crash_start(const wchar_t *exe)
         CloseHandle(process.hThread);
         if (pipe_write)
         {
-            SetStdHandle(STD_ERROR_HANDLE, pipe_write);
-            /* The runtime writes "Fatal error." with the shared C runtime's _write to stderr's
-             * descriptor, which took its handle when ucrtbase.dll loaded (the system libraries
-             * this executable links load it first); started without one, stderr has none, so it
-             * is opened (on NUL) to have a descriptor to put the pipe in. */
-            HMODULE ucrt = GetModuleHandleW(L"ucrtbase.dll");
-            typedef FILE *(__cdecl *iob_fn)(unsigned);
-            typedef int (__cdecl *fileno_fn)(FILE *);
-            typedef errno_t (__cdecl *wfreopen_s_fn)(FILE **, const wchar_t *, const wchar_t *, FILE *);
-            typedef int (__cdecl *open_osfhandle_fn)(intptr_t, int);
-            typedef int (__cdecl *dup2_fn)(int, int);
-            iob_fn iob = ucrt ? (iob_fn)GetProcAddress(ucrt, "__acrt_iob_func") : NULL;
-            fileno_fn file_number = ucrt ? (fileno_fn)GetProcAddress(ucrt, "_fileno") : NULL;
-            wfreopen_s_fn reopen = ucrt ? (wfreopen_s_fn)GetProcAddress(ucrt, "_wfreopen_s") : NULL;
-            open_osfhandle_fn open_handle = ucrt ? (open_osfhandle_fn)GetProcAddress(ucrt, "_open_osfhandle") : NULL;
-            dup2_fn dup2 = ucrt ? (dup2_fn)GetProcAddress(ucrt, "_dup2") : NULL;
-            if (iob && file_number && reopen && open_handle && dup2)
-            {
-                FILE *ucrt_stderr = iob(2), *reopened = NULL;
-                int target = file_number(ucrt_stderr);
-                if (target < 0 && reopen(&reopened, L"NUL", L"w", ucrt_stderr) == 0) target = file_number(ucrt_stderr);
-                int fd = target >= 0 ? open_handle((intptr_t)pipe_write, 0x0001 /* _O_WRONLY */ | 0x8000 /* _O_BINARY */) : -1;
-                if (fd >= 0) dup2(fd, target);
-            }
+            stderr_to(pipe_write);
             if (!err) SetEnvironmentVariableW(L"ONI_MOONO_STDERR", L"none");
         }
     }
@@ -639,6 +700,96 @@ HANDLE crash_start(const wchar_t *exe)
     SetHandleInformation(dump_wanted, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(dump_written, HANDLE_FLAG_INHERIT, 0);
     return err;
+}
+
+/* ---- the sandbox's launcher (Sandbox/SandboxLauncher.cs) ------------------------------------
+ * The game in the sandbox may start no process, so its launcher, outside, does crash_start's work
+ * for it: moono_crash_child_prepare before it starts the game (suspended) makes the record, the
+ * dump events and the standard error pipe, and gives the four handles the game inherits with the
+ * value of ONI_MOONO_CRASH_CHILD for it (crash_adopt); moono_crash_child_watch, with the game's
+ * process, starts the watcher and puts its handle in the record, before the game runs. */
+static HANDLE child_map, child_wanted, child_written, child_pipe_read, child_pipe_write;
+
+__declspec(dllexport) int moono_crash_child_prepare(HANDLE *inherit, wchar_t *env, int env_most)
+{
+    SECURITY_ATTRIBUTES inheritable = { sizeof inheritable, NULL, TRUE };
+    child_map = CreateFileMappingW(INVALID_HANDLE_VALUE, &inheritable, PAGE_READWRITE, 0, sizeof(shared_t), NULL);
+    child_wanted = CreateEventW(&inheritable, FALSE, FALSE, NULL);
+    child_written = CreateEventW(&inheritable, FALSE, FALSE, NULL);
+    if (!child_map || !child_wanted || !child_written) return 0;
+    wchar_t name[96];
+    swprintf_s(name, _countof(name), L"\\\\.\\pipe\\oni-moono-stderr-%lu-%llu-sandbox", GetCurrentProcessId(), GetTickCount64());
+    child_pipe_read = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                       1, 0, 0, 0, &inheritable);
+    if (child_pipe_read == INVALID_HANDLE_VALUE) child_pipe_read = NULL;
+    if (child_pipe_read)
+    {
+        child_pipe_write = CreateFileW(name, GENERIC_WRITE, 0, &inheritable, OPEN_EXISTING, 0, NULL);
+        if (child_pipe_write == INVALID_HANDLE_VALUE) { child_pipe_write = NULL; CloseHandle(child_pipe_read); child_pipe_read = NULL; }
+    }
+    inherit[0] = child_map; inherit[1] = child_wanted; inherit[2] = child_written; inherit[3] = child_pipe_write;
+    swprintf_s(env, (size_t)env_most, L"%llx %llx %llx %llx", (ULONG64)(ULONG_PTR)child_map, (ULONG64)(ULONG_PTR)child_wanted,
+               (ULONG64)(ULONG_PTR)child_written, (ULONG64)(ULONG_PTR)child_pipe_write);
+    return child_pipe_write ? 4 : 3;
+}
+
+/* 1 when the watcher runs for `child`. Closes this process's copies whatever happens; call once
+ * the child (suspended) exists, before it runs. */
+__declspec(dllexport) int moono_crash_child_watch(HANDLE child, const wchar_t *exe)
+{
+    int ok = 0;
+    HANDLE game = NULL, err_copy = NULL;
+    DuplicateHandle(GetCurrentProcess(), child, GetCurrentProcess(), &game,
+                    SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_SUSPEND_RESUME | PROCESS_DUP_HANDLE | PROCESS_TERMINATE, TRUE, 0);
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD type = err && err != INVALID_HANDLE_VALUE ? GetFileType(err) : FILE_TYPE_UNKNOWN;
+    if (child_pipe_read && (type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK))
+        DuplicateHandle(GetCurrentProcess(), err, GetCurrentProcess(), &err_copy, 0, TRUE, DUPLICATE_SAME_ACCESS);
+    if (game && child_map)
+    {
+        HANDLE list[6];
+        int n = 0;
+        list[n++] = child_map; list[n++] = game; list[n++] = child_wanted; list[n++] = child_written;
+        if (child_pipe_read) list[n++] = child_pipe_read;
+        if (err_copy) list[n++] = err_copy;
+        static wchar_t command[PATH_MOST * 2];
+        swprintf_s(command, _countof(command), L"\"%ls\" --crash-watch %llx %llx %llx %llx %llx %llx", exe,
+                   (ULONG64)(ULONG_PTR)child_map, (ULONG64)(ULONG_PTR)game, (ULONG64)(ULONG_PTR)child_wanted, (ULONG64)(ULONG_PTR)child_written,
+                   (ULONG64)(ULONG_PTR)child_pipe_read, (ULONG64)(ULONG_PTR)err_copy);
+        SIZE_T size = 0;
+        InitializeProcThreadAttributeList(NULL, 1, 0, &size);
+        static BYTE attributes[256];
+        STARTUPINFOEXW start = { 0 };
+        start.StartupInfo.cb = sizeof start;
+        start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        start.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)attributes;
+        PROCESS_INFORMATION process;
+        if (size <= sizeof attributes && InitializeProcThreadAttributeList(start.lpAttributeList, 1, 0, &size))
+        {
+            if (UpdateProcThreadAttribute(start.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, list, n * sizeof(HANDLE), NULL, NULL)
+                && CreateProcessW(exe, command, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT, NULL, NULL, &start.StartupInfo, &process))
+            {
+                CloseHandle(process.hThread);
+                shared_t *record = (shared_t *)MapViewOfFile(child_map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
+                HANDLE in_game = NULL;
+                if (record && DuplicateHandle(GetCurrentProcess(), process.hProcess, child, &in_game, SYNCHRONIZE, FALSE, 0))
+                {
+                    record->watcher_in_game = (ULONG64)(ULONG_PTR)in_game;
+                    record->sandboxed = 1;
+                    ok = 1;
+                }
+                if (record) UnmapViewOfFile(record);
+                CloseHandle(process.hProcess);
+            }
+            DeleteProcThreadAttributeList(start.lpAttributeList);
+        }
+    }
+    if (game) CloseHandle(game);
+    if (err_copy) CloseHandle(err_copy);
+    HANDLE *mine[5] = { &child_map, &child_wanted, &child_written, &child_pipe_read, &child_pipe_write };
+    for (int i = 0; i < 5; i++)
+        if (*mine[i]) { CloseHandle(*mine[i]); *mine[i] = NULL; }
+    return ok;
 }
 
 void crash_exiting(DWORD code)
@@ -993,6 +1144,10 @@ typedef BOOL (WINAPI *mini_dump_write_dump_fn)(HANDLE, DWORD, HANDLE, MINIDUMP_T
 typedef LONG (NTAPI *process_fn)(HANDLE);
 
 static HANDLE game;
+/* When the dump of the game's fatal error was written (GetTickCount64), 0 before. */
+static volatile ULONGLONG dying_since;
+static int ended_dying;
+#define DYING_GRACE 20000
 static HANDLE stderr_copy;
 static CRITICAL_SECTION dump_lock;
 static int dumped;
@@ -1572,6 +1727,7 @@ static DWORD WINAPI pass_on(void *pipe)
                 DWORD thread;
                 ULONG64 fault_at = runtime_fault(&thread);
                 write_dump(fault_at, thread);
+                if (!dying_since) dying_since = GetTickCount64();
             }
             line_length = 0;
         }
@@ -2183,12 +2339,19 @@ int crash_watch(int argc, wchar_t **argv)
                 if (write_dump(shared->pointers_in_game, shared->wer.thread) && dump_path[0]) dump_via_wer = 1;
             }
             else write_dump(shared->pointers_in_game, shared->seen_thread);
+            if (shared->seen == SEEN_UNHANDLED && !dying_since) dying_since = GetTickCount64();
             SetEvent(written);
         }
         else if (woke == WAIT_TIMEOUT)
         {
             game_monitor(&monitor);
             hang_tick();
+            if (shared->sandboxed && dying_since && GetTickCount64() - dying_since > DYING_GRACE)
+            {
+                DWORD with = shared->seen ? shared->seen_code : shared->fatal_tick ? shared->fatal_record.ExceptionCode : 0xE0434352u;
+                if (TerminateProcess(game, with)) ended_dying = 1;
+                dying_since = 0;
+            }
         }
         else break;
     }
@@ -2283,6 +2446,7 @@ int crash_watch(int argc, wchar_t **argv)
         put(&o, code == STATUS_STACK_BUFFER_OVERRUN_CODE ? "; a fast fail skips every handler, so nothing more is known"
                 : code < 0x10000 ? " without the player's own exit (ExitProcess or TerminateProcess from native code, or from outside)"
                 : is_fault(code) ? "; no handler saw it" : "");
+    if (ended_dying) put(&o, "; the watcher ended it, still running 20 s after its fatal error (in the sandbox, Windows Error Reporting keeps it waiting)");
     put(&o, "\r\n");
     {
         /* Windows' application control refused a file (#135): said plainly, as the window does. */
