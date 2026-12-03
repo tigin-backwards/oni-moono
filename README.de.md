@@ -1,4 +1,4 @@
-<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
+<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -201,7 +201,7 @@ Drei Dinge machen das möglich:
   Moono beantwortet diese Aufrufe etwa 15× schneller als Unity.
 - **CoreCLR statt der wirklich miesen Mono-Runtime, die Unity mitliefert.** Speicherverwaltung und die
   eingebauten Bibliotheken brauchen etwa ein Fünftel der Zeit.
-- **50 Optimierungen**, die langsame Teile des Spielcodes ersetzen. Die meisten liefern exakt dieselben
+- **Über 50 Optimierungen**, die langsame Teile des Spielcodes ersetzen. Die meisten liefern exakt dieselben
   Ergebnisse; einige wenige weichen auf eine Art ab, die du nicht siehst.
 
 In einer Spaced Out!-Kolonie im späten Spiel mit allen DLCs (Zyklus 17.000+), unter Windows, auf demselben Rechner, direkt nacheinander, mit allen Optimierungen von Moono an:

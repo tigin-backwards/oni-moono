@@ -199,7 +199,7 @@ Three things do it:
   Moono answers these calls about 15× faster than Unity.
 - **CoreCLR instead of the very garbage Mono runtime that Unity ships.** Memory handling and the
   built-in libraries take about a fifth of the time.
-- **50 tweaks** that replace slow parts of the game's code. Most give exactly the same
+- **50+ tweaks** that replace slow parts of the game's code. Most give exactly the same
   results; a few differ in ways you won't see.
 
 On a late-game Spaced Out colony with every DLC (cycle 17,000+), on Windows, on the same machine, back to back, with every Moono tweak on:

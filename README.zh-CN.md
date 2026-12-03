@@ -1,4 +1,4 @@
-<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
+<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -140,7 +140,7 @@ Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 
 
 - **围绕《缺氧》的用法打造的引擎。** 游戏每帧会发出一百多万次细小的引擎调用：查询某个对象的位置、它的组件，或者它是否还存在。Moono 响应这些调用的速度大约是 Unity 的 15 倍。
 - **用 CoreCLR 取代 Unity 自带的那个垃圾到家的 Mono 运行时。** 内存管理和内置库所花的时间约为原来的五分之一。
-- **50 个调整项**，替换游戏代码中慢的部分。大多数的结果完全相同；少数有差别，但你看不出来。
+- **50 多个调整项**，替换游戏代码中慢的部分。大多数的结果完全相同；少数有差别，但你看不出来。
 
 在一个游戏后期、装有全部 DLC 的《眼冒金星！》殖民地（第 17,000+ 周期）上，在 Windows 上、同一台机器上背靠背对比，Moono 开启全部调整项：
 

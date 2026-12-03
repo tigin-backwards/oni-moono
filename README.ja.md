@@ -1,4 +1,4 @@
-<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
+<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -140,7 +140,7 @@ Moonoは同じゲームコードを、調整項目なしでも3〜4.5倍速く�
 
 - **ONIの使い方に合わせて作ったエンジン。** ゲームは毎フレーム100万回を超える細かいエンジン呼び出しを行います。オブジェクトの位置、コンポーネント、まだ存在しているかどうか、といった問い合わせです。Moonoはこれらの呼び出しにUnityの約15倍の速さで応えます。
 - **Unityが同梱しているクソみたいなMonoランタイムの代わりにCoreCLR。** メモリ管理と組み込みライブラリにかかる時間は約5分の1になります。
-- **50の調整項目**で、ゲームコードの遅い部分を置き換えます。ほとんどはまったく同じ結果になり、いくつかは目に見えない形で違いが出ます。
+- **50以上の調整項目**で、ゲームコードの遅い部分を置き換えます。ほとんどはまったく同じ結果になり、いくつかは目に見えない形で違いが出ます。
 
 すべてのDLCを入れたSpaced Out!の終盤コロニー（サイクル17,000以上）で、Windows上、同じマシンで続けて計測、Moonoの調整項目はすべてオン：
 

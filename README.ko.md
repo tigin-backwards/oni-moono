@@ -1,4 +1,4 @@
-<!-- translated from README.md blob bd12cd16179c6a447678797eb36bff33c2e08194 -->
+<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -196,7 +196,7 @@ Moono는 같은 게임 코드를 조정 없이도 3–4.5배, 조정을 켜면 �
   빠르게 답합니다.
 - **Unity가 함께 내놓는 아주 구린 Mono 런타임 대신 CoreCLR.** 메모리 처리와 기본 라이브러리에
   드는 시간이 약 5분의 1로 줄어듭니다.
-- **50개의 조정**이 게임 코드의 느린 부분을 대체합니다. 대부분은 결과가 완전히 같고, 몇 개는
+- **50개 이상의 조정**이 게임 코드의 느린 부분을 대체합니다. 대부분은 결과가 완전히 같고, 몇 개는
   눈에 띄지 않는 방식으로 다릅니다.
 
 모든 DLC를 켠 후반부 Spaced Out 콜로니(17,000주기 이상)에서, Windows, 같은 컴퓨터, 연달아 측정, 모든 Moono 조정을 켠 상태:
