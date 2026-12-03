@@ -94,6 +94,108 @@ namespace OniMoono.Tests
             foreach (var t in threads) Assert.True(t.Join(TimeSpan.FromSeconds(30)));
             Assert.All(counts, c => Assert.Equal(rounds, c));
         }
+
+        /// Switching how workers block (the wake count's address, or the monitor with Plain) at
+        /// any time loses no wake, with the default spin, none or a per-wait one.
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(WorkerWakes.SpinMicroseconds)]
+        public void SwitchesLoseNoWake(double spin)
+        {
+            const int workers = 6, rounds = 3000;
+            var wakes = new WorkerWakes(workers, spin);
+            var counts = new int[workers];
+            var threads = new Thread[workers];
+            for (int w = 0; w < workers; w++)
+            {
+                int index = w;
+                threads[w] = new Thread(() =>
+                {
+                    var random = new Random(index);
+                    for (int r = 0; r < rounds; r++)
+                    {
+                        if (random.Next(2) == 0) wakes.Wait(index);
+                        else wakes.Wait(index, random.Next(2) == 0 ? 0 : WorkerWakes.Ticks(5));
+                        Interlocked.Increment(ref counts[index]);
+                    }
+                })
+                { IsBackground = true };
+                threads[w].Start();
+            }
+            var random = new Random(1);
+            try
+            {
+                for (int r = 0; r < rounds; r++)
+                {
+                    if (random.Next(3) == 0) WorkerWakes.Plain = random.Next(2) == 0;
+                    wakes.Wake(workers);
+                    if (random.Next(8) == 0) Thread.Sleep(0);
+                }
+                foreach (var t in threads) Assert.True(t.Join(TimeSpan.FromSeconds(30)));
+            }
+            finally
+            {
+                WorkerWakes.Plain = false;
+            }
+            Assert.All(counts, c => Assert.Equal(rounds, c));
+        }
+
+        /// Signals count as costly only once measured above the bound (a fresh set has none).
+        [Fact]
+        public void SignalsStartCheap() => Assert.False(new WorkerWakes(2).SignalsAreCostly);
+
+        /// A worker blocked on its wake count's address (futex, WaitOnAddress) is woken.
+        [Fact]
+        public void AddressBlockedWorkerIsWoken()
+        {
+            var wakes = new WorkerWakes(1, spinMicroseconds: 0);
+            var woken = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                wakes.Wait(0);
+                woken.Set();
+            })
+            { IsBackground = true };
+            thread.Start();
+            Assert.False(woken.Wait(200, TestContext.Current.CancellationToken));
+            Assert.True(wakes.Blocked(0));
+            wakes.Wake(1);
+            Assert.True(woken.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+        }
+    }
+
+    /// The fast-jobs scheduler's per-site plans (src/OniMoono.GameTweaks/RunPlans.cs).
+    public class RunPlansTests
+    {
+        static readonly long Us = WorkerWakes.Ticks(1);
+
+        [Fact]
+        public void UnseenSitesSpin()
+        {
+            var plans = new RunPlans(20 * Us);
+            var plan = plans.Begin(typeof(int), 0);
+            Assert.Equal(20 * Us, plans.SpinAfter(plan));
+        }
+
+        [Fact]
+        public void WorkersBlockAtOnceAfterASiteWhoseNextRunComesLate()
+        {
+            var plans = new RunPlans(20 * Us);
+            long now = 0;
+            RunPlans.Plan a = null, b = null;
+            for (int frame = 0; frame < 20; frame++)
+            {
+                a = plans.Begin(typeof(int), now);
+                plans.End(a, now += 10 * Us, 1, Us);
+                now += 5 * Us; // b follows a closely
+                b = plans.Begin(typeof(long), now);
+                plans.End(b, now += 10 * Us, 1, Us);
+                now += 5000 * Us; // the next frame's a comes late
+            }
+            Assert.Equal(20 * Us, plans.SpinAfter(a));
+            Assert.Equal(0, plans.SpinAfter(b));
+        }
     }
 
     /// The fast-jobs game tweak's batch hand-over (BatchHandOver, in the same file): a batch is
@@ -102,7 +204,7 @@ namespace OniMoono.Tests
     {
         sealed class Batch : HeldBatch
         {
-            public int Run, Next = -1, Count, Remaining;
+            public int Run, Next = -1, Count, Remaining, Helpers;
             public int[] Seen;
         }
 
@@ -164,7 +266,7 @@ namespace OniMoono.Tests
         [Fact]
         public void LateWorkersNeverTakeItemsOfALaterRun()
         {
-            const int Workers = 3, Runs = 20000;
+            const int Workers = 6, Runs = 20000;
             var batches = new BatchHandOver<Batch>(Workers);
             var wakes = new WorkerWakes(Workers);
             int wrong = 0, made = 0;
@@ -189,11 +291,15 @@ namespace OniMoono.Tests
                     var random = new Random(worker);
                     while (true)
                     {
-                        wakes.Wait(worker);
+                        // As the scheduler: after some runs no spin (RunPlans.SpinAfter).
+                        wakes.Wait(worker, random.Next(2) == 0 ? 0 : wakes.SpinTicks);
                         if (Volatile.Read(ref stop)) return;
                         if (random.Next(4) == 0) Thread.Yield(); // a late wake
                         var b = batches.Take(worker);
                         if (b == null) continue;
+                        // As the scheduler: each worker that takes a run wakes two more.
+                        if (2 * worker + 2 < b.Helpers) wakes.WakeOne(2 * worker + 2);
+                        if (2 * worker + 3 < b.Helpers) wakes.WakeOne(2 * worker + 3);
                         Work(b);
                         batches.Release(b);
                     }
@@ -204,7 +310,7 @@ namespace OniMoono.Tests
             var counts = new Random(7);
             for (int run = 1; run <= Runs; run++)
             {
-                int count = 1 + counts.Next(6);
+                int count = 1 + counts.Next(9);
                 var b = batches.Spare();
                 if (b == null) { b = new Batch(); made++; }
                 b.Count = count;
@@ -213,8 +319,9 @@ namespace OniMoono.Tests
                 Volatile.Write(ref b.Remaining, count);
                 Volatile.Write(ref b.Run, run);
                 int helpers = Math.Min(Workers, count - 1);
+                b.Helpers = helpers;
                 batches.Hand(b, helpers);
-                wakes.Wake(helpers);
+                wakes.Wake(Math.Min(2, helpers));
                 Work(b);
                 var spin = new SpinWait();
                 while (Volatile.Read(ref b.Remaining) != 0) spin.SpinOnce();

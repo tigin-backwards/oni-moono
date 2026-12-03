@@ -16,13 +16,20 @@ namespace OniMoono.GameTweaks
     ///
     /// The tweak replaces Run with a scheduler of its own threads (as many as the JobManager has
     /// workers, each with the same fixed thread index the work items use for per-thread data): it
-    /// wakes only as many workers as there are items beyond the caller's first, each through a
-    /// wake of its own that spins for 20 µs before blocking (WorkerWakes), and returns as soon
-    /// as every item has completed. Each item still runs exactly once, on one thread, and all are
-    /// done before Run returns; which thread runs which item was never fixed. A single item runs on
-    /// the caller.
+    /// hands a run to as many workers as there are items beyond the caller's first and wakes
+    /// them through a count of each worker's own (WorkerWakes); where waking a blocked worker
+    /// costs the waker more than 4 µs (under WSL2), it wakes two and each woken worker wakes two
+    /// more. After a run the workers spin 20 µs only when the next run on the main
+    /// thread usually follows that soon after this call site's runs (RunPlans), else they block
+    /// at once. Run returns as soon as every item has completed. Each item still runs exactly
+    /// once, on one thread, and all are done before Run returns; which thread runs which item was
+    /// never fixed. A single item runs on the caller.
     ///
-    /// With ONI_TWEAK_VERIFY=1 every run checks that each item index ran exactly once.
+    /// With ONI_TWEAK_VERIFY=1 every run checks that each item index ran exactly once;
+    /// ONI_FAST_JOBS_STATS=1 logs the scheduler's measurements (FastJobsStats), and
+    /// ONI_FAST_JOBS_SPIN_US changes the 20 µs (measurements only).
+    // The main thread, for the per-site plans and measurements (MainThread).
+    [GameMember(GameUse.Postfix, "System.Void Game::OnPrefabInit()")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void JobManager::Run(IWorkItemCollection)", "dd3f5277f6a47c7f linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961", "355b5baec1f1de62 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     public static class FastJobs
     {
@@ -34,7 +41,11 @@ namespace OniMoono.GameTweaks
 
         // Default priority, no stand-down check yet (docs/research/tweak-step-aside-audit.md, #4).
         public static void Install(Harmony harmony)
-            => harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), prefix: new HarmonyMethod(typeof(FastJobs), nameof(Run)));
+        {
+            MainThread.Install(harmony);
+            if (FastJobsStats.Enabled) stats = new FastJobsStats(line => global::Debug.Log(line));
+            harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), prefix: new HarmonyMethod(typeof(FastJobs), nameof(Run)));
+        }
 
         /// One Run: its items, the next index to take and how many have not finished.
         sealed class Batch : HeldBatch
@@ -42,17 +53,37 @@ namespace OniMoono.GameTweaks
             public IWorkItemCollection Items;
             public int Count, Next = -1, Remaining;
             public int[] Ran; // verify mode: runs per index
+            /// Measurements (FastJobsStats): the variant it ran in and its items' time.
+            public int Variant;
+            public long ItemTicks;
+            /// How long the workers spin after it (RunPlans.SpinAfter).
+            public long SpinAfter;
+            /// The workers it was handed to; with Chained (signals are costly here) the caller
+            /// wakes workers 0 and 1, and each worker j that takes it wakes 2j+2 and 2j+3 below
+            /// Helpers.
+            public int Helpers;
+            public bool Chained;
             /// Set by whichever thread finishes the last item (a batch serves one run at a time
             /// and the next takes it only when nothing holds it, BatchHandOver, so a late signal
             /// from an earlier run cannot end this one).
             public readonly ManualResetEventSlim Done = new ManualResetEventSlim(false);
         }
 
+        /// The A/B switch's value, for the measurements (FastJobsStats' variants).
+        static int Variant => WorkerWakes.Plain ? 1 : 0;
+
+        static double Setting(string name, double fallback)
+            => double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
+
+        static FastJobsStats stats;
+
         sealed class Scheduler
         {
             readonly WorkerWakes wakes;
             public readonly int Workers;
             readonly BatchHandOver<Batch> batches;
+            readonly RunPlans plans = new RunPlans(
+                WorkerWakes.Ticks(Setting("ONI_FAST_JOBS_SPIN_US", WorkerWakes.SpinMicroseconds)));
 
             public Scheduler(int workers)
             {
@@ -70,22 +101,49 @@ namespace OniMoono.GameTweaks
             void Worker(int index)
             {
                 HostThreadQos.Enter(HostThreadQos.FrameHelper);
+                long cpuNs = 0, cycles = 0;
+                if (stats != null) FastJobsStats.ThreadCpu(out cpuNs, out cycles);
+                long spin = wakes.SpinTicks;
                 while (true)
                 {
-                    wakes.Wait(index - 1);
+                    wakes.Wait(index - 1, spin);
                     var batch = batches.Take(index - 1);
+                    if (stats != null)
+                    {
+                        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                        int variant = batch?.Variant ?? Variant;
+                        long woken = wakes.WokenAt(index - 1);
+                        if (batch == null) stats.EmptyWake(variant);
+                        else if (woken != 0) stats.Woken(variant, now - woken, wakes.Blocked(index - 1));
+                        FastJobsStats.ThreadCpu(out long ns, out long cy);
+                        stats.WorkerCpu(variant, ns - cpuNs, cy - cycles);
+                        cpuNs = ns;
+                        cycles = cy;
+                    }
                     if (batch == null) continue;
-                    Work(batch, index);
+                    spin = batch.SpinAfter;
+                    if (batch.Chained)
+                    {
+                        int child = 2 * (index - 1) + 2;
+                        long stamp = stats != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                        if (child < batch.Helpers) wakes.WakeOne(child, stamp);
+                        if (child + 1 < batch.Helpers) wakes.WakeOne(child + 1, stamp);
+                    }
+                    if (Work(batch, index) == 0 && stats != null) stats.IdleWake(batch.Variant);
                     batches.Release(batch);
                 }
             }
 
             /// Takes items until none are left; the thread that finishes the last one signals.
-            void Work(Batch batch, int threadIndex)
+            /// The items it ran.
+            int Work(Batch batch, int threadIndex)
             {
-                int i;
+                int i, ran = 0;
+                bool timed = stats != null;
                 while ((i = Interlocked.Increment(ref batch.Next)) < batch.Count)
                 {
+                    ran++;
+                    long started = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                     try
                     {
                         if (batch.Ran != null) Interlocked.Increment(ref batch.Ran[i]);
@@ -99,16 +157,33 @@ namespace OniMoono.GameTweaks
                     }
                     finally
                     {
+                        // Each item's time before its count, so the caller reads them all.
+                        if (timed) Interlocked.Add(ref batch.ItemTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
                         if (Interlocked.Decrement(ref batch.Remaining) == 0) batch.Done.Set();
                     }
                 }
+                return ran;
             }
 
             public void Run(IWorkItemCollection items)
             {
                 int count = items.Count;
                 if (count <= 0) return;
+                int variant = Variant;
+                bool main = MainThread.Is;
+                bool timed = stats != null && main;
+                bool sameFrame = false;
+                long start = 0;
+                if (timed) start = stats.RunStart(variant, UnityEngine.Time.frameCount, out sameFrame);
+                else if (stats != null) stats.OtherThreadRun(variant);
                 int helpers = Math.Min(Workers, count - 1);
+                RunPlans.Plan plan = null;
+                long spinAfter = wakes.SpinTicks;
+                if (main && !WorkerWakes.Plain)
+                {
+                    plan = plans.Begin(items.GetType(), System.Diagnostics.Stopwatch.GetTimestamp());
+                    spinAfter = plans.SpinAfter(plan);
+                }
                 var batch = batches.Spare();
                 if (batch == null) batch = new Batch();
                 else batch.Done.Reset();
@@ -116,19 +191,38 @@ namespace OniMoono.GameTweaks
                 batch.Count = count;
                 batch.Next = -1;
                 batch.Ran = verify ? new int[count] : null;
+                batch.Variant = variant;
+                batch.ItemTicks = 0;
+                batch.SpinAfter = spinAfter;
+                batch.Helpers = helpers;
+                batch.Chained = helpers > 2 && !WorkerWakes.Plain && wakes.SignalsAreCostly;
                 Volatile.Write(ref batch.Remaining, count);
                 batches.Hand(batch, helpers);
-                if (helpers > 0) wakes.Wake(helpers);
+                // Where signals are costly (15 µs under WSL2 against 1.2 µs on Windows) the
+                // caller wakes two workers and they wake the rest (Chained), so the caller's
+                // signals don't grow with the workers; where they are cheap, each level of
+                // the chain only adds a wake's latency (docs/research/worker-wake.md).
+                if (helpers > 0) wakes.Wake(batch.Chained ? Math.Min(2, helpers) : helpers, stats != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0);
+                long waited = 0;
+                int callerItems = 0;
                 try
                 {
-                    Work(batch, 0);
+                    long working = plan != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    callerItems = Work(batch, 0);
+                    long worked = plan != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                     if (Volatile.Read(ref batch.Remaining) != 0)
                     {
                         // Frame stats: the caller's wait for the workers (GameFrameStats).
-                        long waiting = GameFrameStats.OnMain ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                        long waiting = GameFrameStats.OnMain || timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                         batch.Done.Wait();
-                        if (waiting != 0) GameFrameStats.AddJobWait(waiting);
+                        if (waiting != 0)
+                        {
+                            GameFrameStats.AddJobWait(waiting);
+                            waited = System.Diagnostics.Stopwatch.GetTimestamp() - waiting;
+                        }
                     }
+                    if (plan != null) plans.End(plan, System.Diagnostics.Stopwatch.GetTimestamp(), callerItems, worked - working);
+                    if (timed) stats.RunEnd(variant, items.GetType(), count, helpers, start, waited, Volatile.Read(ref batch.ItemTicks), callerItems, sameFrame);
                     if (batch.Ran == null) return;
                     runs++;
                     for (int k = 0; k < count; k++)

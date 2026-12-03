@@ -159,6 +159,8 @@
     <Compile Include="../../src/OniMoono.GameTweaks/LoadScreenClickBug.cs" Link="GameTweaks/LoadScreenClickBug.cs" />
     <!-- The fast-jobs game tweak's worker wakes (WorkerWakesTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/WorkerWakes.cs" Link="GameTweaks/WorkerWakes.cs" />
+    <Compile Include="../../src/OniMoono.GameTweaks/FastJobsStats.cs" Link="GameTweaks/FastJobsStats.cs" />
+    <Compile Include="../../src/OniMoono.GameTweaks/RunPlans.cs" Link="GameTweaks/RunPlans.cs" />
     <!-- Frame stats' timing of the game's update (FrameStatsTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/GameFrameStats.cs" Link="GameTweaks/GameFrameStats.cs" />
     <!-- The fast-symbol-overrides game tweak's block bookkeeping (OverrideBlockLogTests). -->
