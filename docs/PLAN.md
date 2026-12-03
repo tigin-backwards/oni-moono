@@ -465,7 +465,10 @@ The Mac is wiped before it is deleted: no game files, Steam data or credentials 
 - **Also matched to the original:** full screen as a macOS full-screen Space, title bar, window
   placement (§19.9); trackpad scrolling and input methods; non-ASCII colony names (§24); idle CPU
   (§23); the player runs from an app bundle so Game Mode turns on (§19.9).
-- **Item 8, with the user:** not done yet.
+- **Item 8, with the user (§19.11).** Steam's Play starts ours through the launch option (Steam
+  passes the `.app` bundle), the overlay opens over Metal, Steam Cloud downloads and uploads,
+  Game Mode turns on in full screen, Workshop downloads carry no quarantine, and the crash window
+  writes its dump (7.2 MB). The upload with a Mac dump still waits for onimaxxing's fix (§14.3).
 
 ### M12 — macOS: deeper verification on the runners (started 2026-12-01)
 

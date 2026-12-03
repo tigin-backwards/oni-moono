@@ -2807,6 +2807,32 @@ crisp, with no halo, as its Windows (Direct3D 11) player does, and ours matches 
 flake shapes and brightness, 24 particles in each. The bloom halo is the Linux original's
 alone (GL, docs/ARCHITECTURE.md's particle notes).
 
+### 19.11 Steam on the Mac, hands-on (M13 item 8, 2026-12-03)
+
+The user signed in to Steam on the Mac (Homebrew's Steam cask, over VNC and then the Steam
+Mobile App's QR code) and Oxygen Not Included installed from the library. The rest was driven
+from here: games started with `steam://rungameid/457140`, keys through `tools/MacInput`, the full
+screen button through Accessibility. Evidence is in `out/real-mac-results/2026-12-03-steam/`
+(local only: the overlay capture shows the account's friends).
+
+| Check | Result |
+|---|---|
+| Klei's game from Play | Reached `-- MAIN MENU --`, with the account's 36 subscribed Workshop items downloaded and installed by the game. |
+| Workshop item and quarantine | Steam's downloads under `steamapps/workshop/content/457140` (712 files, the Moono item included) carry no `com.apple.quarantine`, and neither does the game; they carry only `com.apple.provenance`, which Gatekeeper does not act on. A Mac player in the item would start without a prompt. The public item has no `osx-arm64` folder yet, so the player came from `setup.sh` on a source copy. |
+| Launch option via Play | `setup.sh` printed `"…/out/player/OniMoono" -- %command%`; set in `localconfig.vdf` with Steam closed, Play started ours. Steam expands `%command%` to the game's `.app` bundle (not its executable); ours logs "launch: from Steam's launch options" and restarts itself with the bundle. This settles §4.3's open question. |
+| Overlay | `gameoverlayrenderer.dylib` from Steam's bundle is loaded into ours; Shift+Tab opens the overlay over the Metal window (friends, game overview, Back to Game) and closes it again. |
+| Steam Cloud | The account's cloud saves were downloaded to `cloud_save_files/<steam id>/` and ours offered "Resume Game" from them. A test save added while ours ran was uploaded when it quit: "Upload OK … result OK" in `cloud_log.txt`, and `remotecache.vdf` lists it with its SHA-1. The test save was deleted afterwards. |
+| Game Mode | Ours started from Play and switched to full screen: `gamepolicyd` logged "Game mode enabled" and "Game mode status is now on", and the power log "Sent game mode notification to submodules: 1". |
+| Crash report with its dump | `--test-native-crash main` from the Steam install: the crash window showed "SIGSEGV (invalid memory access) in libsystem_platform.dylib" with the dump offered (7.0 MB), and `crash-20261203-032355.dmp` (7,200 KB) was written beside Player.log. "Send without a GitHub account" is not shown for a build from source (`cu_target_for`: not a release); the upload with a Mach-O dump still needs the onimaxxing fix of §14.3, already seen on the runner, so it was not repeated. |
+
+Two things learned on the way:
+- Restarting Steam after a TERM signed it out; the second sign-in, with "Remember me", kept the
+  session. Edit `localconfig.vdf` only with Steam closed, or Steam writes its copy back.
+- Synthetic mouse events stopped reaching the window server partway through the session (the
+  pointer stayed put; `macinput access` still reported every permission), while key events
+  reached the frontmost application. Accessibility actions kept working, which is part of why
+  the crash window gained Accessibility elements (§26).
+
 ## 20. M13: the real-GPU profile (item 3, 2026-12-02)
 
 **Question.** What a frame costs the GPU on a real Apple GPU (M2, macOS 27, 1920x1080 at
