@@ -200,7 +200,7 @@ Drei Dinge machen das möglich:
   Moono beantwortet diese Aufrufe etwa 15× schneller als Unity.
 - **CoreCLR statt der wirklich miesen Mono-Runtime, die Unity mitliefert.** Speicherverwaltung und die
   eingebauten Bibliotheken brauchen etwa ein Fünftel der Zeit.
-- **Über 40 Optimierungen**, die langsame Teile des Spielcodes ersetzen. Die meisten liefern exakt dieselben
+- **50 Optimierungen**, die langsame Teile des Spielcodes ersetzen. Die meisten liefern exakt dieselben
   Ergebnisse; einige wenige weichen auf eine Art ab, die du nicht siehst.
 
 In einer Spaced Out!-Kolonie im späten Spiel mit allen DLCs (Zyklus 17.000+), unter Windows, auf demselben Rechner, direkt nacheinander, mit allen Optimierungen von Moono an:

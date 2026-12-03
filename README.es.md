@@ -204,7 +204,7 @@ rápido con ellos. Lo consiguen tres cosas:
   todavía existe. Moono responde a estas llamadas unas 15× más rápido que Unity.
 - **CoreCLR en lugar del runtime de Mono, auténtica basura, que trae Unity.** La gestión de memoria
   y las bibliotecas integradas tardan alrededor de una quinta parte del tiempo.
-- **Más de 40 ajustes** que reemplazan partes lentas del código del juego. La mayoría dan
+- **50 ajustes** que reemplazan partes lentas del código del juego. La mayoría dan
   exactamente los mismos resultados; unos pocos difieren de formas que no vas a notar.
 
 En una colonia avanzada de Spaced Out con todos los DLC (Ciclo 17.000+), en Windows, en la misma máquina, una prueba tras otra, con todos los ajustes de Moono activados:

@@ -140,7 +140,7 @@ Ngay cả khi chưa bật tinh chỉnh nào, Moono đã chạy cùng một đo�
 
 - **Engine thiết kế riêng cho thói quen của ONI:** Mỗi frame, game gọi hơn một triệu hàm nhỏ tới engine (hỏi tọa độ vật thể, lấy component, kiểm tra đối tượng còn tồn tại không...). Moono xử lý các lệnh này nhanh gấp ~15× Unity.
 - **CoreCLR thay cho Mono runtime ì ạch của Unity:** Quản lý bộ nhớ và các thư viện nền chỉ tốn khoảng 1/5 thời gian so với trước.
-- **Hơn 40 tinh chỉnh (tweaks):** Viết lại những đoạn code chậm chạp trong game. Đa số cho kết quả y hệt bản gốc, một số ít có sai khác nhỏ nhưng không ảnh hưởng trải nghiệm.
+- **50 tinh chỉnh (tweaks):** Viết lại những đoạn code chậm chạp trong game. Đa số cho kết quả y hệt bản gốc, một số ít có sai khác nhỏ nhưng không ảnh hưởng trải nghiệm.
 
 Thử nghiệm đối chứng trực tiếp trên cùng một máy Windows, với một colony *Spaced Out* late-game bật đủ mọi DLC (hơn 17.000 cycle) và bật toàn bộ Moono tweaks:
 

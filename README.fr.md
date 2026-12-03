@@ -206,7 +206,7 @@ avec. Trois choses y contribuent :
   existe encore. Moono répond à ces appels environ 15× plus vite que Unity.
 - **CoreCLR au lieu du runtime Mono bien pourri que Unity embarque.** La gestion de la mémoire et les
   bibliothèques intégrées prennent environ un cinquième du temps.
-- **Plus de 40 options** qui remplacent des parties lentes du code du jeu. La plupart donnent
+- **50 options** qui remplacent des parties lentes du code du jeu. La plupart donnent
   exactement les mêmes résultats ; quelques-unes diffèrent d'une façon que vous ne verrez pas.
 
 Sur une colonie Spaced Out avancée avec tous les DLC (cycle 17 000+), sous Windows, sur la même
