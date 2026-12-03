@@ -34,6 +34,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Accurate timing at low FPS](low-fps-timing.md) (`low-fps-timing`)
 - [Items lost below a world](off-world-fallers.md) (`off-world-fallers`)
 - [Partitioner slots held until the next scan](partitioner-slot-quarantine.md) (`partitioner-slot-quarantine`)
+- [The sandbox](sandbox.md) (`sandbox`, Windows)
 - [Incremental path probes](path-probe-repair.md) (`path-probe-repair`)
 - [Simulation not tied to FPS](sim-step-pace.md) (`sim-step-pace`)
 - [Colony images written in the background](wait-timelapse-writes.md) (`wait-timelapse-writes`)

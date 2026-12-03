@@ -139,6 +139,11 @@ can't export data.
   file alone: both exports present, writable and 1, the icon, manifest, version and subsystem.
 - **Crash watcher.** It also starts a second copy of itself as the crash watcher before the
   runtime starts (`crash.c`; §7, "Native crashes").
+- **The sandbox.** With Moono's sandbox on (Windows, [SANDBOX.md](SANDBOX.md)), this process is the
+  sandbox's launcher: from Program.Main, after the launch step and the settings, it sets up an
+  LPAC AppContainer, starts `OniMoono.exe` again in it, and starts the crash watcher for that
+  process itself (`moono_crash_child_prepare`, `moono_crash_child_watch`), as the game in the
+  sandbox can start none.
 
 **The Linux executable.** On Linux `OniMoono` is our own too (`src/OniMoono.NativeHost/host_linux.c`,
 C only), so a crash in native code can be recorded and shown (§7, "Native crashes").
