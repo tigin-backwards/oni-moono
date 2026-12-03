@@ -57,6 +57,14 @@ clique em Jogar. A partir daí, o Moono se atualiza junto com o item da Oficina.
 
    ![A janela de Propriedades do Steam com a caixa de Opções de inicialização](docs/images/steam-launch-options.png)
 
+**Ou pule a instalação (Windows e Linux).** Abra o Moono direto da pasta `oni-moono` extraída:
+- Windows: clique duas vezes em `player\OniMoono.exe`
+- Linux: clique duas vezes em `oni-moono.desktop`
+
+Ele encontra o seu jogo pelo Steam e abre o Steam se ele não estiver aberto. Você pode criar um
+atalho para ele. A única coisa que você perde é o overlay do Steam (Shift+Tab), porque o Steam só o
+adiciona aos jogos que ele mesmo inicia.
+
 Depois clique em Jogar no Steam como sempre.
 
 - **Ajustes:** escolha os ajustes opcionais (abaixo) dentro do jogo, em **Moono Tweaks** no menu
@@ -76,16 +84,15 @@ Você vai precisar de um driver de vídeo com Vulkan 1.3, ou OpenGL 4.5 como alt
 Moono usa Metal). O jogo usa
 a sua conta normal do Steam, DLCs, saves, configurações e mods.
 
-### Instalação manual
+### Linux: instalação manual para Steam em Flatpak ou snap
 
-O script de instalação acima é o jeito mais fácil de instalar na maioria dos sistemas. Siga estes
-passos manuais se você quiser mais controle, precisar personalizar a instalação ou usar um ambiente
-em sandbox e preferir não rodar um script fora dele. Eles não cobrem a compilação do player do
-zero. Para os passos de compilação, veja os scripts de instalação ou o
+O `setup.sh` já instala o player dentro da sandbox do Steam em Flatpak ou snap. Siga estes passos
+em vez disso se preferir não rodar um script fora da sandbox. Eles não cobrem a compilação do player
+do zero. Para os passos de compilação, veja os scripts de instalação ou o
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>
-<summary>Linux</summary>
+<summary>Mostrar os passos</summary>
 
 Os caminhos de exemplo são os mesmos usados pelo `setup.sh`, com `~/Downloads/oni-moono/` como o
 local dos arquivos baixados e extraídos. Você pode escolher outros caminhos, mas atualize-os de
@@ -181,37 +188,6 @@ Para atualizar, baixe o novo arquivo da versão e repita os passos, substituindo
 
 Para remover o Moono e voltar ao jogo original, apague a pasta `player` de onde você a colocou e
 limpe as opções de inicialização no Steam.
-
-</details>
-
-<details>
-<summary>Windows</summary>
-
-1. **Coloque o player.** No arquivo baixado, a pasta `player` contém o `OniMoono.exe`
-   e os arquivos que o acompanham. Copie-a para `%LOCALAPPDATA%\oni-moono\player`, o local que o
-   `setup.ps1` usa (cole `%LOCALAPPDATA%` na barra de endereço do Explorador de Arquivos para
-   abri-lo). Você pode escolher outra pasta, mas com esta, rodar a instalação depois mantém as
-   mesmas opções de inicialização. Caso esteja atualizando, remova antes a pasta `player` anterior.
-
-2. **Defina as opções de inicialização do Steam.** No Steam, clique com o botão direito em Oxygen
-   Not Included → Propriedades → Opções de inicialização. Digite uma linha, trocando o caminho de
-   exemplo pelo caminho completo do seu player:
-
-   ```text
-   "C:\Users\your-username\AppData\Local\oni-moono\player\OniMoono.exe" -- %command%
-   ```
-
-   Troque `C:\Users\your-username` pelo caminho real da sua pasta de usuário. Não use
-   `%LOCALAPPDATA%` nas opções de inicialização. Mantenha as aspas em volta do caminho do
-   executável.
-
-Clique em Jogar no Steam. Se o jogo não iniciar, confira se o caminho nas opções de inicialização
-corresponde ao local real do player.
-
-Para atualizar, baixe o novo arquivo da versão e repita os passos, substituindo a pasta `player`.
-
-Para remover o Moono e voltar ao jogo original, apague a pasta `player` e limpe as opções de
-inicialização no Steam.
 
 </details>
 

@@ -55,6 +55,15 @@ Steam에서 시작합니다.
 
    ![시작 옵션 입력란이 있는 Steam 속성 창](docs/images/steam-launch-options.png)
 
+**또는 설치 없이 바로 실행하기 (Windows와 Linux).** 압축을 푼 `oni-moono` 폴더에서 Moono를 바로
+실행하세요:
+- Windows: `player\OniMoono.exe`를 더블 클릭
+- Linux: `oni-moono.desktop`을 더블 클릭
+
+Moono는 Steam을 통해 게임을 찾고, Steam이 실행 중이 아니면 Steam도 시작합니다. 바로 가기를 만들어
+둘 수도 있습니다. 포기하는 것은 Steam 오버레이(Shift+Tab) 하나뿐입니다. Steam은 직접 시작한
+게임에만 오버레이를 붙이기 때문입니다.
+
 그런 다음 평소처럼 Steam에서 플레이를 누르세요.
 
 - **조정:** 선택 사항인 조정(아래 참고)은 게임 안에서, 메인 메뉴의 모드 아래에 있는 **Moono Tweaks**에서
@@ -73,15 +82,15 @@ Vulkan 1.3 그래픽 드라이버가 필요하며, 대체 수단으로 OpenGL 4.
 씁니다). 게임은 평소 쓰던 Steam
 계정, DLC, 저장 파일, 설정, 모드를 그대로 씁니다.
 
-### 수동 설치
+### Linux: Flatpak 또는 snap Steam용 수동 설정
 
-대부분의 시스템에서는 위의 설치 스크립트가 가장 쉬운 방법입니다. 더 세밀하게 제어하고 싶거나,
-설치를 직접 손봐야 하거나, 샌드박스 환경에서 그 밖에서 스크립트를 실행하고 싶지 않다면 아래의
-수동 단계를 따르세요. 플레이어를 처음부터 빌드하는 방법은 다루지 않습니다. 빌드 단계는 설치
-스크립트나 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)를 참고하세요.
+`setup.sh`는 Flatpak이나 snap으로 설치한 Steam이라도 플레이어를 샌드박스 안에 설치합니다.
+샌드박스 밖에서 스크립트를 실행하고 싶지 않다면 대신 아래 단계를 따르세요. 플레이어를 처음부터
+빌드하는 방법은 다루지 않습니다. 빌드 단계는 설치 스크립트나
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)를 참고하세요.
 
 <details>
-<summary>Linux</summary>
+<summary>단계 보기</summary>
 
 예시 경로는 `setup.sh`가 쓰는 경로와 같으며, 내려받아 압축을 푼 파일의 위치는
 `~/Downloads/oni-moono/`입니다. 다른 경로를 써도 되지만, 아래 명령과 Steam 시작 옵션에서 일관되게
@@ -173,34 +182,6 @@ Steam에서 플레이를 누르세요. 게임이 시작되지 않으면 시작 �
 
 Moono를 제거하고 원본 게임으로 돌아가려면, 넣어 둔 곳에서 `player` 폴더를 지우고 Steam에서 시작
 옵션을 비우세요.
-
-</details>
-
-<details>
-<summary>Windows</summary>
-
-1. **플레이어를 두세요.** 내려받은 압축 파일의 `player` 폴더에는 `OniMoono.exe`와 딸린 파일들이
-   들어 있습니다. 이 폴더를 `setup.ps1`이 쓰는 위치인 `%LOCALAPPDATA%\oni-moono\player`로
-   복사하세요(탐색기 주소 표시줄에 `%LOCALAPPDATA%`를 붙여 넣으면 열립니다). 다른 폴더를 골라도
-   되지만, 이 폴더를 쓰면 나중에 설치를 실행해도 시작 옵션이 그대로 유지됩니다. 업데이트하는
-   경우에는 이전 `player` 폴더를 먼저 지우세요.
-
-2. **Steam 시작 옵션을 설정하세요.** Steam에서 Oxygen Not Included를 오른쪽 클릭 → 속성 → 시작
-   옵션으로 가세요. 예시 경로를 플레이어의 전체 경로로 바꿔 한 줄을 입력하세요:
-
-   ```text
-   "C:\Users\your-username\AppData\Local\oni-moono\player\OniMoono.exe" -- %command%
-   ```
-
-   `C:\Users\your-username`을 실제 사용자 폴더 경로로 바꾸세요. 시작 옵션에 `%LOCALAPPDATA%`를
-   쓰지 마세요. 실행 파일 경로를 감싼 따옴표는 지우지 마세요.
-
-Steam에서 플레이를 누르세요. 게임이 시작되지 않으면 시작 옵션의 경로가 플레이어의 실제 위치와
-같은지 확인하세요.
-
-업데이트하려면 새 릴리스 압축 파일을 내려받아 `player` 폴더를 교체하며 단계를 반복하세요.
-
-Moono를 제거하고 원본 게임으로 돌아가려면, `player` 폴더를 지우고 Steam에서 시작 옵션을 비우세요.
 
 </details>
 

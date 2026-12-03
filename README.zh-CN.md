@@ -34,6 +34,12 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 
    ![Steam 的属性对话框，其中有启动选项输入框](docs/images/zh-CN/steam-launch-options.png)
 
+**也可以跳过安装（Windows 和 Linux）。** 直接从解压出的 `oni-moono` 文件夹启动 Moono：
+- Windows：双击 `player\OniMoono.exe`
+- Linux：双击 `oni-moono.desktop`
+
+Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 Steam。你可以为它创建快捷方式。唯一的代价是用不了 Steam 游戏内界面（Shift+Tab），因为 Steam 只会把它加到由 Steam 自己启动的游戏中。
+
 然后像往常一样在 Steam 中点击“开始游戏”。
 
 - **调整项：** 可选的调整项（见下文）在游戏内选择：主菜单“模组”下的 **Moono Tweaks**。
@@ -46,12 +52,12 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 
 你需要支持 Vulkan 1.3 的显卡驱动，或以 OpenGL 4.5 作为后备（在 Mac 上，Moono 使用 Metal）。游戏会照常使用你的 Steam 账户、DLC、存档、设置和模组。
 
-### 手动安装
+### Linux：Flatpak 或 Snap 版 Steam 的手动安装
 
-对大多数系统来说，上面的安装脚本是最简单的安装方式。如果你想要更多控制、需要自定义安装，或者在沙盒环境中运行、不想在沙盒外运行脚本，可以按照以下手动步骤操作。这些步骤不包括从零构建 Moono 本体。构建步骤请参阅安装脚本或 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+`setup.sh` 已经能把 Moono 本体安装到 Flatpak 或 Snap 版 Steam 的沙盒中。如果你不想在沙盒外运行脚本，可以改为按照以下步骤操作。这些步骤不包括从零构建 Moono 本体。构建步骤请参阅安装脚本或 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 <details>
-<summary>Linux</summary>
+<summary>显示步骤</summary>
 
 示例路径与 `setup.sh` 使用的一致，并以 `~/Downloads/oni-moono/` 作为下载并解压的文件所在位置。你可以选择其他路径，但要在下面的命令和 Steam 启动选项中统一修改。
 
@@ -126,27 +132,6 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 如需更新，下载新版本的压缩包并重复以上步骤，替换 `player` 文件夹。
 
 若要移除 Moono 并回到原版游戏，删除你放置的 `player` 文件夹，并在 Steam 中清空启动选项。
-
-</details>
-
-<details>
-<summary>Windows</summary>
-
-1. **放置 Moono 本体。** 在下载的压缩包中，`player` 文件夹包含 `OniMoono.exe` 及其附带文件。把它复制到 `%LOCALAPPDATA%\oni-moono\player`，也就是 `setup.ps1` 使用的位置（在资源管理器的地址栏中粘贴 `%LOCALAPPDATA%` 即可打开）。你也可以选择其他文件夹，但用这个位置的话，以后再运行安装脚本时启动选项会保持不变。如果是在更新，请先删除之前的 `player` 文件夹。
-
-2. **设置 Steam 启动选项。** 在 Steam 中右键点击《缺氧》→ 属性 → 启动选项。输入一行内容，把示例路径替换为你的 Moono 本体的完整路径：
-
-   ```text
-   "C:\Users\your-username\AppData\Local\oni-moono\player\OniMoono.exe" -- %command%
-   ```
-
-   把 `C:\Users\your-username` 替换为你实际的用户文件夹路径。不要在启动选项中使用 `%LOCALAPPDATA%`。保留可执行文件路径两侧的引号。
-
-在 Steam 中点击“开始游戏”。如果游戏没有启动，请检查启动选项中的路径是否与 Moono 本体的实际位置一致。
-
-如需更新，下载新版本的压缩包并重复以上步骤，替换 `player` 文件夹。
-
-若要移除 Moono 并回到原版游戏，删除 `player` 文件夹，并在 Steam 中清空启动选项。
 
 </details>
 

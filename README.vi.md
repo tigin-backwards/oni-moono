@@ -35,6 +35,12 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
 
    ![Ô Launch Options trong Properties của Steam](docs/images/steam-launch-options.png)
 
+**Hoặc bỏ qua bước cài đặt (Windows và Linux).** Chạy Moono thẳng từ thư mục `oni-moono` đã giải nén:
+- **Windows:** nhấp đúp `player\OniMoono.exe`
+- **Linux:** nhấp đúp `oni-moono.desktop`
+
+Moono sẽ tự tìm game qua Steam, và tự mở Steam nếu Steam chưa chạy. Bạn có thể tạo shortcut cho nó. Thứ duy nhất bạn mất là Steam overlay (Shift+Tab), vì Steam chỉ gắn overlay vào game do chính Steam khởi chạy.
+
 Xong xuôi thì cứ bấm Play trên Steam như bình thường.
 
 - **Tweaks (Tinh chỉnh):** muốn bật/tắt các tối ưu thêm thì vào mục **Moono Tweaks** ngay ở menu chính (bên dưới Mods).
@@ -47,12 +53,12 @@ Trên Mac, script cài đặt còn gỡ cờ cách ly (quarantine) của file t�
 
 Máy bạn cần có driver hỗ trợ Vulkan 1.3, hoặc OpenGL 4.5 để chạy dự phòng (trên Mac, Moono dùng Metal). Tài khoản Steam, DLC, file save, cài đặt và mod của bạn vẫn dùng bình thường.
 
-### Cài đặt thủ công
+### Linux: cài thủ công cho Steam bản Flatpak hoặc Snap
 
-Cách chạy script ở trên là gọn nhất cho hầu hết mọi người. Chỉ cần làm thủ công nếu bạn muốn tự kiểm soát đường dẫn, tùy biến chỗ cài, hoặc đang dùng môi trường sandbox không muốn chạy script ngoài. Phần dưới đây chỉ hướng dẫn cài bản dựng sẵn; nếu muốn tự build từ source, xem thêm trong các script `setup` hoặc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`setup.sh` vốn đã cài player vào bên trong sandbox của Steam bản Flatpak hoặc Snap. Chỉ cần làm theo các bước dưới đây nếu bạn không muốn chạy script bên ngoài sandbox. Phần dưới đây chỉ hướng dẫn cài bản dựng sẵn; nếu muốn tự build từ source, xem thêm trong các script `setup` hoặc [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 <details>
-<summary>Linux</summary>
+<summary>Xem các bước</summary>
 
 Các đường dẫn ví dụ bên dưới khớp với cách `setup.sh` làm (giả sử bạn giải nén vào `~/Downloads/oni-moono/`). Bạn có thể để chỗ khác, miễn sửa đường dẫn tương ứng ở các lệnh và Launch Options.
 
@@ -125,25 +131,6 @@ Các đường dẫn ví dụ bên dưới khớp với cách `setup.sh` làm (g
 Bấm Play trên Steam. Nếu game không lên, kiểm tra lại xem đường dẫn trong Launch Options có đúng chỗ đặt `player` không, file `OniMoono` đã có quyền chạy chưa, và thư mục game có đúng là bản Linux không. Nếu vẫn tịt, hãy mở Steam từ terminal rồi bấm Play để xem log báo lỗi gì.
 
 Khi có bản mới, tải về và chép đè lại thư mục `player` là xong. Muốn gỡ bỏ thì xóa thư mục `player` và xóa sạch Launch Options trong Steam.
-
-</details>
-
-<details>
-<summary>Windows</summary>
-
-1. **Chép thư mục `player`.** Lấy thư mục `player` (chứa `OniMoono.exe` và các file đi kèm) chép vào `%LOCALAPPDATA%\oni-moono\player` — đây là đường dẫn mặc định của `setup.ps1` (dán `%LOCALAPPDATA%` vào thanh địa chỉ Explorer để mở nhanh). Bạn đặt chỗ khác cũng được, nhưng để ở đây thì sau này chạy `setup` cập nhật sẽ giữ nguyên được Launch Options. Nếu đang cập nhật, nhớ xóa thư mục `player` cũ trước.
-
-2. **Điền Launch Options trong Steam.** Chuột phải *Oxygen Not Included* → Properties → Launch Options, dán dòng sau vào (thay `C:\Users\your-username` bằng thư mục user thật của bạn):
-
-   ```text
-   "C:\Users\your-username\AppData\Local\oni-moono\player\OniMoono.exe" -- %command%
-   ```
-
-   Không dùng biến `%LOCALAPPDATA%` trong Launch Options và nhớ giữ nguyên dấu ngoặc kép.
-
-Bấm Play trên Steam. Nếu game không chạy, kiểm tra lại đường dẫn trong Launch Options có khớp với vị trí thật của `OniMoono.exe` chưa.
-
-Khi có bản mới, chỉ cần tải về và thay thế thư mục `player`. Muốn quay lại bản gốc thì xóa thư mục `player` rồi xóa sạch Launch Options trong Steam.
 
 </details>
 
