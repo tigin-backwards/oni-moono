@@ -12,7 +12,7 @@ namespace PerfProbe
     /// segments take the field's two values in the order A B B A A B B A… (A: the value it does
     /// not start with), which cancels a steady drift such as the frame rate still rising after
     /// a load, and each is logged as `PERF ab FIELD=VALUE: N frames, FPS fps, MS ms a
-    /// frame, worst1% MS ms, allocated MiB, gc-pause MS ms`. The engine's frame stats lines
+    /// frame, worst1% MS ms, p50 MS ms, p99 MS ms, allocated MiB, gc-pause MS ms`. The engine's frame stats lines
     /// between `PERF ab start` lines belong to that segment.
     static class Toggle
     {
@@ -53,11 +53,16 @@ namespace PerfProbe
                     last = now;
                 }
                 float total = last - start;
+                // `frametimes.txt`: the segment's frame times (ms, in order) also go to
+                // abframes.csv beside the probe, one line a segment after its label.
+                if (System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), "frametimes.txt")))
+                    System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), "abframes.csv"),
+                        label + " " + string.Join(" ", times.ConvertAll(t => (t * 1000f).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))) + "\n");
                 times.Sort();
                 int tail = System.Math.Max(1, times.Count / 100);
                 float worst = 0f;
                 for (int i = times.Count - tail; i < times.Count; i++) worst += times[i];
-                Debug.Log($"PERF ab {label}: {times.Count} frames, {times.Count / total:F2} fps, {total * 1000f / times.Count:F2} ms a frame, worst1% {worst * 1000f / tail:F1} ms, allocated {(RuntimeCounters.Allocated() - allocated) / 1048576.0:F0} MiB, gc-pause {RuntimeCounters.GcPauseMs() - paused} ms");
+                Debug.Log($"PERF ab {label}: {times.Count} frames, {times.Count / total:F2} fps, {total * 1000f / times.Count:F2} ms a frame, worst1% {worst * 1000f / tail:F1} ms, p50 {times[times.Count / 2] * 1000f:F2} ms, p99 {times[System.Math.Min(times.Count - 1, times.Count * 99 / 100)] * 1000f:F2} ms, allocated {(RuntimeCounters.Allocated() - allocated) / 1048576.0:F0} MiB, gc-pause {RuntimeCounters.GcPauseMs() - paused} ms");
             }
             Debug.Log("PERF ab done");
         }
