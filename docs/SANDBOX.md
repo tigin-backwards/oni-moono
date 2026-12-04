@@ -69,8 +69,10 @@ Stated plainly, so it can be weighed:
   friends list and persona names, set rich presence, make and join friends-only lobbies, send
   peer-to-peer data to lobby members, subscribe to Workshop items (rate-limited and logged), and
   ask for an authentication ticket (which leaves only through the allowed hosts). Each is
-  checked as [Steam](#steam) lists. ISteamHTTP, the HTML surface, Cloud files, uploads' creation
-  and every Steam call the table doesn't list are refused.
+  checked as [Steam](#steam) lists. `GetLaunchCommandLine` is forwarded: a mod can read the
+  command line Steam started the game with (a friend's join string among it). ISteamHTTP, the
+  HTML surface, Cloud files, uploads' creation and every Steam call the table doesn't list are
+  refused.
 - **Program Files is readable**, as for every LPAC process, and Steam lives there:
   `config.vdf`, `loginusers.vdf`, the `ssfn` files, `userdata` and Steam's logs can be read. So
   can the rest of Program Files and Windows.
@@ -81,7 +83,7 @@ Stated plainly, so it can be weighed:
   measured (Windows' integrity design says it shouldn't).
 - **Other windows' titles and text.** The game can find other programs' windows and read their
   titles and text (read only: messages and input to them stay blocked across the integrity
-  level). The job limit that stops it (`JOB_OBJECT_UILIMIT_HANDLES`) also keeps CJK IMEs such as
+  level), such as a browser tab's or a chat window's title. The job limit that stops it (`JOB_OBJECT_UILIMIT_HANDLES`) also keeps CJK IMEs such as
   Microsoft Pinyin and the Japanese IME from activating in the game (ActivateKeyboardLayout
   fails with error 5), so it is left off.
 - **The clipboard.** The game can read the clipboard: the job limit that stops it
@@ -419,6 +421,10 @@ Each kind and target is told in full 5 times, then counted: one line with the co
 characters); past them, new targets of a kind are counted together as `KIND (more targets)`. So a
 mod that loops, over one target or new ones, can't fill either log or grow the launcher's memory.
 At 1 MB the block log becomes `blocked.jsonl.1` (one kept).
+
+The mod a record names is who the game says it was: the mod whose code is first on the stack,
+as the game in the sandbox found it. A mod can call through another mod's code, or put its own
+name aside, so a record can blame a mod that did nothing. Read `who` as a lead, not as proof.
 
 What is seen, and where:
 
