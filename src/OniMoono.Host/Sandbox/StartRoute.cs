@@ -38,6 +38,11 @@ namespace OniMoono.Host.Sandbox
                 return new(Route.Restart, "Restarter");
             if (IsExplorer(file))
             {
+                // Explorer splits its command line at commas, not spaces: an unquoted folder with
+                // spaces in its name (Process.Start("explorer.exe", path)) is one folder.
+                if (argumentList == null && !arguments.Contains('"') && !arguments.Contains(',') && arguments.Trim() is { Length: > 0 } whole
+                    && whole.Contains(' ') && isFolder(whole))
+                    return new(Route.Folder, whole);
                 var words = argumentList?.ToList() ?? SplitArguments(arguments);
                 // explorer [/n] [/e] [/root,X] [/select,]PATH: one folder, or one item to show in its folder.
                 bool select = false;

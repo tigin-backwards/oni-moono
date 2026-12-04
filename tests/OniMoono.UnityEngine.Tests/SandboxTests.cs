@@ -422,6 +422,17 @@ namespace OniMoono.Tests
         [Fact]
         public void FileUrlsAndFoldersOpenAsFolders()
         {
+            // Explorer with an unquoted folder whose name has spaces (a mod's Process.Start("explorer.exe", path)).
+            var spaced = Directory.CreateTempSubdirectory("moono folder ").FullName;
+            try
+            {
+                Assert.Equal((StartRoute.Route.Folder, spaced), (StartRoute.Of("explorer.exe", null, spaced, Directory.Exists).Kind, StartRoute.Of("explorer.exe", null, spaced, Directory.Exists).Target));
+                Assert.Equal(StartRoute.Route.Blocked, StartRoute.Of("explorer.exe", null, spaced + " " + spaced, Directory.Exists).Kind);
+            }
+            finally
+            {
+                Directory.Delete(spaced);
+            }
             var dir = Directory.CreateTempSubdirectory("moono-route-").FullName;
             try
             {
