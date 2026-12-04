@@ -29,7 +29,7 @@ namespace OniMoono.Host.Sandbox
         [DllImport(LibSystem)] static extern IntPtr mmap(IntPtr address, nuint length, int protection, int flags, int fd, long offset);
         [DllImport(LibSystem)] static extern int munmap(IntPtr address, nuint length);
         [DllImport(LibSystem)] static extern int mach_vm_protect(uint task, ulong address, ulong size, int setMaximum, int protection);
-        [DllImport(LibSystem)] static extern void pthread_jit_write_protect_np(int enabled);
+        [DllImport(LibSystem)] static extern int mprotect(IntPtr address, nuint length, int protection);
         [DllImport(LibSystem)] static extern void sys_icache_invalidate(IntPtr start, nuint length);
         [StructLayout(LayoutKind.Sequential)] struct DlInfo { public IntPtr FileName, Base, SymbolName, Symbol; }
 
@@ -80,13 +80,16 @@ namespace OniMoono.Host.Sandbox
             const int page = 16384;
             for (ulong at = ((ulong)image + (ulong)trie.At + (ulong)trie.Size + page) & ~(ulong)(page - 1); at + page - (ulong)image < reach && jumps == null; at += page)
             {
-                var p = mmap((IntPtr)(long)at, page, 0x1 | 0x2 | 0x4 /* READ, WRITE, EXEC */, 0x0002 | 0x1000 | 0x0800 /* PRIVATE, ANON, JIT */, -1, 0);
+                // Not MAP_JIT: its writes need pthread_jit_write_protect_np(0), which takes the
+                // execute right off every JIT page for this thread, the runtime's code with it
+                // (measured: SIGBUS in the caller). A plain page written, then made read and
+                // execute, is allowed to a process without the hardened runtime, as ours is.
+                var p = mmap((IntPtr)(long)at, page, 0x1 | 0x2 /* READ, WRITE */, 0x0002 | 0x1000 /* PRIVATE, ANON */, -1, 0);
                 if (p == (IntPtr)(-1)) continue;
                 if ((ulong)p > (ulong)image && (ulong)p + page - (ulong)image < reach) jumps = (byte*)p;
                 else munmap(p, page);
             }
             if (jumps == null) return $"no memory within {reach:N0} bytes after the image for the jumps";
-            pthread_jit_write_protect_np(0);
             for (int k = 0; k < found.Count; k++)
             {
                 uint* jump = (uint*)(jumps + k * 16);
@@ -94,7 +97,7 @@ namespace OniMoono.Host.Sandbox
                 jump[1] = 0xD61F0200; // br x16
                 *(IntPtr*)(jump + 2) = HookFor(found[k].Name);
             }
-            pthread_jit_write_protect_np(1);
+            if (mprotect((IntPtr)jumps, page, 0x1 | 0x4 /* READ, EXEC */) != 0) return "the jumps' page could not be made executable";
             sys_icache_invalidate((IntPtr)jumps, (nuint)(found.Count * 16));
             // The trie's page made private and writable (VM_PROT_COPY), rewritten, then read only.
             uint task = *(uint*)NativeLibrary.GetExport(NativeLibrary.Load(LibSystem), "mach_task_self_");
