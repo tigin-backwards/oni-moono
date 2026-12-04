@@ -90,11 +90,12 @@ Stated plainly, so it can be weighed:
   dbghelp and the runtime's own data library (mscordaccore.dll, from Moono's folder, see
   [The crash watcher](#the-crash-watcher)), outside the sandbox. A bug in either that the
   game's memory can trigger would run in the watcher.
-- **RuntimeBroker.** The `lpacCom` capability lets the game reach Windows' RuntimeBroker (the
-  broker every app container uses), and `lpacMedia` the media session service (NPSMSvc). Both
-  check what they're asked for against the caller's capabilities; neither gives a program start
-  or a file outside the sandbox to the capabilities the game has (see
-  [Measured](#what-the-review-found-and-the-fixes)).
+- **Windows' brokers and services.** By their permissions, `lpacCom` lets the game reach
+  Windows' RuntimeBroker (the broker every app container uses), and `lpacMedia` the media
+  session service (NPSMSvc); 196 RPC ports and AMD's graphics driver's pipe accept its
+  connection. Each checks what it is asked against the caller. A survey from inside found no
+  program start or file write outside the sandbox through them, but it didn't audit each RPC
+  interface (see [What the review found](#what-the-review-found-and-the-fixes)).
 - **The mods folder is shared.** A mod in the sandbox can still write programs into
   `Documents\Klei\OxygenNotIncluded\mods` and enable mods in `mods.json`: the game's folder is
   the sandbox's to write. Those run without the sandbox in the original game, or in Moono with
@@ -368,8 +369,18 @@ Measured from inside the sandbox (the escape check, and a survey from the test m
   their launch and access permissions: RuntimeBroker and the per-app RuntimeBroker (`lpacCom`),
   and the media session manager, NPSMSvc (`lpacMedia`). No Windows Runtime class served out of
   process lets them in (36 servers let in ALL APPLICATION PACKAGES, which an LPAC process isn't).
-  Of the named pipes and `\RPC Control` ALPC ports, those the container could open are listed in
-  [What still gets through](#what-still-gets-through) when they matter.
+  From inside, at Strict (`scripts/sandbox-check-windows.sh survey`, on the test machine): none
+  of the 310 COM and Windows Runtime classes a service serves activated.
+- Named pipes: 2 of 410 opened. `SmartAllocSrv_1`, read and write, is AMD's graphics driver's
+  (`atieclxx.exe`); one more with a GUID name answered busy, which means its access check passed.
+  What AMD's pipe does with a client was not looked into.
+- ALPC ports: 196 of 362 in `\RPC Control` accept a connection. They are COM's per-process ports
+  (`OLE...`), RPC's (`LRPC-...`), and the endpoint mapper, Plug and Play (`ntsvcs`), the
+  activation kernel and the audio services (`Audiosrv`, `AudioClientRpc`, `AudioDeviceGraph`,
+  spatial sound), which every app container uses. A connection only passes the port's own access
+  list: each RPC interface on it checks its caller again, and an interface-by-interface audit of
+  these was not done. No program start or file write outside the sandbox was found through any of
+  them.
 
 ## How it's built
 
