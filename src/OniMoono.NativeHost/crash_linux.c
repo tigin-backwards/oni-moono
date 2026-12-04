@@ -1060,6 +1060,42 @@ static int ptrace_scope(void)
     return got > 0 ? atoi(text) : -1;
 }
 
+/* /proc/meminfo's `key` ("Committed_AS:") in bytes, from `text`; CRASH_UNKNOWN without it. */
+static uint64_t meminfo_field(const char *text, const char *key)
+{
+    size_t n = strlen(key);
+    for (const char *line = text; *line;)
+    {
+        if (!strncmp(line, key, n))
+        {
+            const char *at = line + n;
+            while (*at == ' ' || *at == '\t') at++;
+            if (*at < '0' || *at > '9') return CRASH_UNKNOWN;
+            return strtoull(at, NULL, 10) * 1024;
+        }
+        const char *end = strchr(line, '\n');
+        if (!end) break;
+        line = end + 1;
+    }
+    return CRASH_UNKNOWN;
+}
+
+/* The system's commit as the game ended (/proc/meminfo's Committed_AS and CommitLimit), for the
+ * record's "system commit" line; Linux has no kernel pools or system handle count to add. */
+static void system_memory(crash_system_memory *m)
+{
+    m->committed = m->commit_limit = m->paged_pool = m->nonpaged_pool = m->handles = CRASH_UNKNOWN;
+    static char text[8192];
+    int fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    size_t length = 0;
+    for (ssize_t got; length < sizeof text - 1 && (got = read(fd, text + length, sizeof text - 1 - length)) > 0;) length += (size_t)got;
+    close(fd);
+    text[length] = 0;
+    m->committed = meminfo_field(text, "Committed_AS:");
+    m->commit_limit = meminfo_field(text, "CommitLimit:");
+}
+
 /* ---- the record ------------------------------------------------------------------------------ */
 
 static char dump_path[PATH_MOST + 64], report_path[PATH_MOST + 64];
@@ -1327,6 +1363,11 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
     else if (!sig) crash_put(&o, " without the player's own exit (exit or _exit from native code, or from outside)");
     else if (is_fault(sig) && seen == SEEN_NONE) crash_put(&o, "; no handler of ours saw it");
     crash_put(&o, "\n");
+    {
+        crash_system_memory memory;
+        system_memory(&memory);
+        crash_put_system_memory(&o, &memory, "\n");
+    }
     if (dump_path[0])
     {
         crash_put(&o, "[engine] native crash dump: ");

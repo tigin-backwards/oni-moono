@@ -4673,6 +4673,24 @@ zip after hours of play shows which part of memory grew:
 - **Process.** Private bytes and working set: Linux `/proc/self/status`'s VmData and VmRSS,
   Windows GetProcessMemoryInfo's PrivateUsage and WorkingSetSize. The system's commit and
   free RAM as MachineStats reads them.
+- **System (Windows).** The kernel's paged and nonpaged pool (GetPerformanceInfo, ~25 µs), and
+  the three other processes using the most commit, so a log shows memory that grows outside
+  the game (oni-moono-crashes#21: commit climbing 5.6 GB an hour to its limit on a hybrid-GPU
+  laptop, the game's own flat): `kernel pool 1.5 GB paged / 2.5 GB nonpaged; most commit
+  besides ours: another program 2.5 GB, another program 2.3 GB, another program 2.0 GB (288 of
+  443 processes readable, 2.18 ms)`; the walk took 1.6 to 3.7 ms (median 2.3) on a loaded
+  test machine, 1 ms on a quiet one. The line's worker lists the processes (K32EnumProcesses),
+  opens each with PROCESS_QUERY_LIMITED_INFORMATION and reads GetProcessMemoryInfo's
+  PrivateUsage; one that refuses to open (protected, another user's) is left out. A process is
+  named only when its executable's file name is on a fixed list of Windows' system and
+  graphics-stack processes (`MachineStats.SystemProcesses`: dwm.exe, svchost.exe, csrss.exe,
+  NVIDIA's, Intel's and AMD's driver services, ...); any other is "another program", with no
+  name, path or window title, as crash zips are uploaded and their issues are public. Past 5 ms
+  the walk is left (`other processes left out (their walk passed 5 ms)`). In the sandbox's
+  AppContainer no other process opens, so the part is left out; the refusals are plain
+  OpenProcess failures, no exception, so the block log sees nothing. Lines only: the
+  OutOfMemoryException's report, which may run on the main thread, leaves it out. Linux's commit
+  and limit are in the system part already; Linux and macOS have no other part.
 - **Managed.** GC.GetGCMemoryInfo: heap size, committed, fragmented, each generation's size
   after the last collection (gen0-2, LOH, POH), what the last collection and the last gen2
   promoted, pinned objects and objects waiting for finalization; collections per generation,
@@ -4687,7 +4705,8 @@ zip after hours of play shows which part of memory grew:
   the formats and sizes asked for), with its three largest kinds. Direct3D 11 keeps no ledger,
   so its lines have no GPU part. On a discrete GPU this memory is not in private bytes; on an
   integrated one, or Vulkan's host-visible staging, part of it is, inside "other native".
-- **Counts.** Handles on Windows (GetProcessHandleCount); on Linux the fd table's size
+- **Counts.** Handles on Windows (GetProcessHandleCount), with the process's GDI and USER
+  objects (GetGuiResources, `handles 1,555, GDI objects 31, USER objects 32`); on Linux the fd table's size
   (`/proc/self/status`'s FDSize, which grows as files open: counting the open files walks
   `/proc/self/fd` in the kernel, about 1 µs a file), named `fd table`; threads (Linux only: Windows
   counts them only in a snapshot of every process), the engine's object table and the
@@ -4705,8 +4724,9 @@ zip after hours of play shows which part of memory grew:
 - **Not counted.** SimDLL's, the drivers' and the mods' native allocations by themselves (only
   inside "other native"), the GL driver's own copies of textures, and EventSystem subscriptions
   (the game keeps no total, and counting them would walk every object).
-- **Cost.** Counters only: no heap walk, no collection, no object table scan, no
-  enumeration. The lines end with what each thread took.
+- **Cost.** Counters only: no heap walk, no collection, no object table scan. The one
+  enumeration is Windows' walk of the other processes, on the worker (above). The lines end
+  with what each thread took.
   - The main thread compares a timestamp once a frame. When a line is due it reads the
     time, the object table's two counts and the game's Counts into an array (0.04 ms in a
     50-Duplicant colony on Linux).
@@ -4785,8 +4805,17 @@ runtime's own text, how the process ended and a dump beside the log. On Windows:
 [engine] native crash: runtime: 0xC0000005
 [engine] native crash: runtime:    at OniMoono.Host.NativeCrashes.Fault(System.String)
 [engine] native crash: the process ended with 0xC0000005 (access violation)
+[engine] native crash: system commit 124.3 of 191.7 GB, kernel pool 1.5 GB paged / 2.5 GB nonpaged, 279,617 handles at the end
 [engine] native crash dump: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\crash-20261105-100100.dmp (3795 KB)
 ```
+
+The `system commit` line is the system's memory as the watcher saw the end
+(GetPerformanceInfo, ~25 µs; when that fails, as it may at the commit limit, since it allocates,
+NtQuerySystemInformation into the stack, without the handles): memory that grew outside the
+game, such as a driver's commit climbing to the limit (oni-moono-crashes#21), shows there. The
+watcher runs outside the sandbox, so the line is the same in it. On Linux it is
+`/proc/meminfo`'s Committed_AS and CommitLimit only (`system commit 12.3 of 40.1 GB at the
+end`); macOS has none.
 
 The thread is `(main)`, or named as .NET names its threads (`"GL"`, `"Presenter"`, the game's
 `"KFastWorker3"`); SimDLL's and the drivers' own threads have no name. What sees a crash, measured
@@ -5038,6 +5067,7 @@ memory under the kernel's default ptrace rule (Yama scope 1).
 [engine] native crash stack: libc.so.6+0x19BC5C, 5 frames of generated code, libcoreclr.so+0x458835, …
 [engine] native crash: managed:    at OniMoono.Host.NativeCrashes.Fault(System.String)
 [engine] native crash: the process ended with SIGSEGV (invalid memory access)
+[engine] native crash: system commit 12.3 of 40.1 GB at the end
 [engine] native crash dump: ~/.config/unity3d/Klei/Oxygen Not Included/crash-20261121-214530.dmp (10740 KB)
 ```
 

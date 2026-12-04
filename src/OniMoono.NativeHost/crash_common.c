@@ -49,6 +49,63 @@ void crash_put_dec(crash_out *o, uint64_t v)
     while (n) { s[0] = b[--n]; crash_put(o, s); }
 }
 
+/* `bytes` in GB with one decimal, rounded, without the unit. */
+static void put_gb_number(crash_out *o, uint64_t bytes)
+{
+    uint64_t tenths = bytes / 100000000u + (bytes % 100000000u >= 50000000u);
+    crash_put_dec(o, tenths / 10);
+    crash_put(o, ".");
+    crash_put_dec(o, tenths % 10);
+}
+
+static void put_gb(crash_out *o, uint64_t bytes)
+{
+    put_gb_number(o, bytes);
+    crash_put(o, " GB");
+}
+
+/* `v` with a comma between each three digits. */
+static void put_grouped(crash_out *o, uint64_t v)
+{
+    char b[32];
+    int n = 0, digits = 0;
+    do
+    {
+        if (digits && digits % 3 == 0) b[n++] = ',';
+        b[n++] = (char)('0' + v % 10);
+        v /= 10;
+        digits++;
+    } while (v);
+    char s[2] = { 0, 0 };
+    while (n) { s[0] = b[--n]; crash_put(o, s); }
+}
+
+void crash_put_system_memory(crash_out *o, const crash_system_memory *m, const char *eol)
+{
+    if (m->committed == CRASH_UNKNOWN || m->commit_limit == CRASH_UNKNOWN || !m->commit_limit) return;
+    crash_put(o, "[engine] native crash: system commit ");
+    /* "85.7 of 85.7 GB": the unit once. */
+    put_gb_number(o, m->committed);
+    crash_put(o, " of ");
+    put_gb(o, m->commit_limit);
+    if (m->paged_pool != CRASH_UNKNOWN && m->nonpaged_pool != CRASH_UNKNOWN)
+    {
+        crash_put(o, ", kernel pool ");
+        put_gb(o, m->paged_pool);
+        crash_put(o, " paged / ");
+        put_gb(o, m->nonpaged_pool);
+        crash_put(o, " nonpaged");
+    }
+    if (m->handles != CRASH_UNKNOWN)
+    {
+        crash_put(o, ", ");
+        put_grouped(o, m->handles);
+        crash_put(o, " handles");
+    }
+    crash_put(o, " at the end");
+    crash_put(o, eol);
+}
+
 int crash_starts_with(const char *line, const char *prefix)
 {
     while (*prefix) if (*line++ != *prefix++) return 0;

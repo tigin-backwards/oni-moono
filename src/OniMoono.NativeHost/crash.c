@@ -2224,6 +2224,41 @@ static ULONG64 session_hang_size(int i)
     return ((ULONG64)data.nFileSizeHigh << 32) | data.nFileSizeLow;
 }
 
+/* The system's memory as the game ended, for the record's "system commit" line (#21 in the crash
+ * reports: commit climbing to the limit while the game's own stayed flat). GetPerformanceInfo,
+ * ~25 µs; when it fails (it may allocate, and the system can be at its commit limit),
+ * NtQuerySystemInformation's SystemPerformanceInformation into the stack, without the handles.
+ * Nothing here allocates or starts a process. */
+static void system_memory(crash_system_memory *m)
+{
+    m->committed = m->commit_limit = m->paged_pool = m->nonpaged_pool = m->handles = CRASH_UNKNOWN;
+    PERFORMANCE_INFORMATION info = { sizeof info };
+    if (K32GetPerformanceInfo(&info, sizeof info))
+    {
+        ULONG64 page = info.PageSize;
+        m->committed = info.CommitTotal * page;
+        m->commit_limit = info.CommitLimit * page;
+        m->paged_pool = info.KernelPaged * page;
+        m->nonpaged_pool = info.KernelNonpaged * page;
+        m->handles = info.HandleCount;
+        return;
+    }
+    /* SYSTEM_PERFORMANCE_INFORMATION: 32 bytes of times and transfer counts, then 32-bit counts:
+     * CommittedPages at 48, CommitLimit at 52, PagedPoolPages at 112, NonPagedPoolPages at 116. */
+    typedef LONG (NTAPI *query_fn)(int, void *, ULONG, ULONG *);
+    query_fn query = (query_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation");
+    __declspec(align(8)) BYTE buffer[1024];
+    ULONG length = 0;
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    if (!query || query(2, buffer, sizeof buffer, &length) != 0 || length < 120) return;
+    ULONG64 page = system.dwPageSize;
+    m->committed = *(ULONG *)(buffer + 48) * page;
+    m->commit_limit = *(ULONG *)(buffer + 52) * page;
+    m->paged_pool = *(ULONG *)(buffer + 112) * page;
+    m->nonpaged_pool = *(ULONG *)(buffer + 116) * page;
+}
+
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
  * --run-home, a test run's ONI_HOST_NO_DIALOG=1, an end by Ctrl+C, by Windows or from outside
  * with -1, unless that came during a hang with a dump: `hang_dumped`, something to report), 1
@@ -2885,6 +2920,13 @@ int crash_watch(int argc, wchar_t **argv)
                 : is_fault(code) ? "; no handler saw it" : "");
     if (ended_dying) put(&o, "; the watcher ended it, still running 20 s after its fatal error (in the sandbox, Windows Error Reporting keeps it waiting)");
     put(&o, "\r\n");
+    {
+        crash_system_memory memory;
+        system_memory(&memory);
+        crash_out m = { o.at, o.length, o.most };
+        crash_put_system_memory(&m, &memory, "\r\n");
+        o.length = m.length;
+    }
     {
         /* Windows' application control refused a file (#135): said plainly, as the window does. */
         static char managed[1600], file[260];

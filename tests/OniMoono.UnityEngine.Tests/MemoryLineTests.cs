@@ -189,6 +189,67 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void WindowsAddsKernelPoolsGuiObjectsAndTheLargestOtherProcesses()
+        {
+            var s = Example();
+            s.Threads = -1;
+            s.Gdi = 412;
+            s.User = 230;
+            s.PagedPool = 1_200_000_000;
+            s.NonpagedPool = 420_000_000;
+            s.Others = new MachineStats.OtherProcesses
+            {
+                Seen = 442, Readable = 289, Milliseconds = 1.046,
+                Top = [(null, 12_400_000_000), ("dwm.exe", 2_100_000_000), ("svchost.exe", 380_000_000)],
+            };
+            var (memory, counts) = MemoryLine.Format(s);
+            Assert.Contains("; system committed 41.2 GB of 64.0 GB, RAM 3.1 GB free, kernel pool 1.2 GB paged / 420 MB nonpaged; "
+                + "most commit besides ours: another program 12.4 GB, dwm.exe 2.1 GB, svchost.exe 380 MB (289 of 442 processes readable, 1.05 ms); "
+                + "managed heap", memory);
+            Assert.Contains("; handles 1,234, GDI objects 412, USER objects 230; engine objects", counts);
+        }
+
+        [Fact]
+        public void OtherProcessesLeftOutWhenNoneIsReadableOrTheWalkIsSlow()
+        {
+            var s = Example();
+            // The sandbox: no other process opens.
+            s.Others = new MachineStats.OtherProcesses { Seen = 300, Readable = 0 };
+            var (memory, _) = MemoryLine.Format(s);
+            Assert.DoesNotContain("most commit", memory);
+            Assert.DoesNotContain("other processes", memory);
+            s.Others = new MachineStats.OtherProcesses { Seen = 300, OverBudget = true, Milliseconds = 5.2 };
+            Assert.Contains("; other processes left out (their walk passed 5 ms); managed heap", MemoryLine.Format(s).Memory);
+        }
+
+        [Theory]
+        [InlineData(@"C:\Windows\System32\DWM.EXE", "dwm.exe")]
+        [InlineData(@"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_x\Display.NvContainer\NVDisplay.Container.exe", "NVDisplay.Container.exe")]
+        [InlineData("svchost.exe", "svchost.exe")]
+        [InlineData(@"C:\Users\someone\AppData\Local\Discord\app-1.0\Discord.exe", null)]
+        [InlineData(@"C:\Program Files\Mozilla Firefox\firefox.exe", null)]
+        [InlineData(@"C:\Windows\System32\", null)]
+        public void OnlySystemAndGraphicsProcessesAreNamed(string path, string name) =>
+            Assert.Equal(name, MachineStats.SystemProcessName(MachineStats.FileName(path)));
+
+        [Fact]
+        public void TheOtherProcessesOfThisMachine()
+        {
+            var others = MachineStats.TopCommit(MemoryLine.OtherProcessCount, 1000);
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Null(others);
+                return;
+            }
+            Assert.NotNull(others);
+            Assert.False(others.OverBudget);
+            Assert.True(others.Seen > 10 && others.Readable > 0 && others.Readable <= others.Seen, $"{others.Readable} of {others.Seen}");
+            Assert.Equal(MemoryLine.OtherProcessCount, others.Top.Length);
+            for (int i = 1; i < others.Top.Length; i++) Assert.True(others.Top[i - 1].Private >= others.Top[i].Private);
+            Assert.All(others.Top, t => Assert.True(t.Name == null || MachineStats.SystemProcesses.Contains(t.Name)));
+        }
+
+        [Fact]
         public void LinuxNamesTheFdTable()
         {
             var s = Example();

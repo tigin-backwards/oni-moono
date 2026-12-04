@@ -212,6 +212,7 @@ if [ "$which" = linux ] || [ "$which" = both ]; then
             expect "linux $1: fault line" "$log" "native crash: $2 $3( \([^)]*\))? in [A-Za-z0-9_.+-]+\+0x[0-9A-F]+ \(build-id [0-9a-f]+, [^)]+\) on thread [0-9]+$4"
             expect "linux $1: stack" "$log" 'native crash stack: [A-Za-z0-9_.+-]+\+0x'
             expect "linux $1: end" "$log" "native crash: the process ended with $2"
+            expect "linux $1: system commit" "$log" 'native crash: system commit [0-9]+\.[0-9] of [0-9]+\.[0-9] GB at the end$'
             ldumped "$1"
         }
         lrun managed-null; lexit managed-null 0
@@ -1127,6 +1128,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             expect "windows $1: fault line" "$log" "native crash: $2 [a-z -]+ .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+ \([0-9.]+, [^)]+\) on thread [0-9]+${3:-}"
             expect "windows $1: stack" "$log" 'native crash stack: [A-Za-z0-9_.]+\+0x'
             expect "windows $1: end" "$log" "native crash: the process ended with $2"
+            expect "windows $1: system commit" "$log" 'native crash: system commit [0-9]+\.[0-9] of [0-9]+\.[0-9] GB, kernel pool [0-9]+\.[0-9] GB paged / [0-9]+\.[0-9] GB nonpaged, [0-9]{1,3}(,[0-9]{3})* handles at the end'
             dumped "$1" "$2"
         }
         dumped() { # dumped CASE CODE|none: the dump line, the file and its exception

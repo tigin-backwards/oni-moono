@@ -120,6 +120,180 @@ namespace OniMoono.Engine
             }
         }
 
+        static bool guiFailed, poolsFailed, othersFailed;
+
+        /// The process's GDI and USER objects (Windows: GetGuiResources, ~0.3 µs), -1 where
+        /// unknown.
+        public static void GuiObjects(out long gdi, out long user)
+        {
+            gdi = user = -1;
+            if (!OperatingSystem.IsWindows() || guiFailed) return;
+            try
+            {
+                var process = GetCurrentProcess();
+                gdi = GetGuiResources(process, 0);
+                user = GetGuiResources(process, 1);
+            }
+            catch (Exception)
+            {
+                guiFailed = true;
+            }
+        }
+
+        /// The kernel's paged and nonpaged pool, bytes, -1 where unknown (Windows:
+        /// GetPerformanceInfo, ~25 µs). Linux has no such figure.
+        public static void KernelPools(out long paged, out long nonpaged)
+        {
+            paged = nonpaged = -1;
+            if (!OperatingSystem.IsWindows() || poolsFailed) return;
+            try
+            {
+                var info = new PerformanceInformation { cb = (uint)Marshal.SizeOf<PerformanceInformation>() };
+                if (!K32GetPerformanceInfo(ref info, info.cb)) return;
+                long page = (long)info.PageSize;
+                paged = (long)info.KernelPaged * page;
+                nonpaged = (long)info.KernelNonpaged * page;
+            }
+            catch (Exception)
+            {
+                poolsFailed = true;
+            }
+        }
+
+        /// The other processes that use the most commit (MemoryLine, on its worker): how many
+        /// there were, how many could be read, the largest, and what the walk took.
+        internal sealed class OtherProcesses
+        {
+            public int Seen, Readable;
+            /// Largest first: a name from SystemProcesses, else null (another program).
+            public (string Name, long Private)[] Top = [];
+            public double Milliseconds;
+            /// The walk passed its budget and was left: nothing else is set.
+            public bool OverBudget;
+        }
+
+        /// The Windows system and graphics-stack processes a line may name, by their executable's
+        /// file name. Every other process is "another program": its name, path or window is never
+        /// written (crash zips are uploaded and their issues are public).
+        internal static readonly string[] SystemProcesses =
+        [
+            "System", "Registry", "Memory Compression", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe",
+            "services.exe", "lsass.exe", "lsaiso.exe", "svchost.exe", "dwm.exe", "explorer.exe", "audiodg.exe",
+            "fontdrvhost.exe", "sihost.exe", "taskhostw.exe", "ctfmon.exe", "conhost.exe", "dllhost.exe",
+            "RuntimeBroker.exe", "ShellExperienceHost.exe", "StartMenuExperienceHost.exe", "SearchHost.exe",
+            "SearchIndexer.exe", "TextInputHost.exe", "WmiPrvSE.exe", "spoolsv.exe", "WUDFHost.exe", "dasHost.exe",
+            "MsMpEng.exe", "MpDefenderCoreService.exe", "NisSrv.exe", "SecurityHealthService.exe", "TiWorker.exe",
+            "TrustedInstaller.exe", "MoUsoCoreWorker.exe", "CompPkgSrv.exe", "WerFault.exe",
+            // NVIDIA's driver services and overlay
+            "nvcontainer.exe", "NVDisplay.Container.exe", "nvsphelper64.exe", "NVIDIA Overlay.exe", "NVIDIA Share.exe",
+            "NVIDIA app.exe",
+            // Intel's
+            "igfxEM.exe", "igfxCUIService.exe", "igfxHK.exe", "igfxTray.exe", "igfxext.exe", "IntelCpHDCPSvc.exe",
+            "IntelCpHeciSvc.exe", "IGCC.exe", "IGCCTray.exe", "OneApp.IGCC.WinService.exe", "IntelGraphicsSoftware.exe",
+            "IntelGraphicsSoftware.Service.exe",
+            // AMD's
+            "atiesrxx.exe", "atieclxx.exe", "RadeonSoftware.exe", "AMDRSServ.exe", "AMDRSSrcExt.exe", "amdow.exe",
+            "amdfendrsr.exe", "cncmd.exe",
+        ];
+
+        /// The allowed name `file` (an executable's file name, any case) stands for, else null.
+        internal static string SystemProcessName(ReadOnlySpan<char> file)
+        {
+            foreach (var name in SystemProcesses)
+                if (file.Equals(name, StringComparison.OrdinalIgnoreCase)) return name;
+            return null;
+        }
+
+        /// The file name at the end of a path.
+        internal static ReadOnlySpan<char> FileName(ReadOnlySpan<char> path)
+        {
+            int slash = path.LastIndexOfAny('\\', '/');
+            return slash >= 0 ? path[(slash + 1)..] : path;
+        }
+
+        static readonly uint[] processIds = new uint[8192];
+
+        /// The `count` other processes with the most private commit (Windows: K32EnumProcesses,
+        /// OpenProcess with PROCESS_QUERY_LIMITED_INFORMATION and GetProcessMemoryInfo's
+        /// PrivateUsage for each; ~1 ms for 440 processes). A process that refuses to open (a
+        /// protected one, another user's, every other one in the sandbox's AppContainer) is
+        /// left out; past `budgetMs` the walk is left and OverBudget set. Null off Windows, or
+        /// when the enumeration itself fails. Never on the main thread.
+        public static unsafe OtherProcesses TopCommit(int count, double budgetMs)
+        {
+            if (!OperatingSystem.IsWindows() || othersFailed) return null;
+            lock (processIds)
+            {
+                long start = Stopwatch.GetTimestamp();
+                long deadline = start + (long)(budgetMs * Stopwatch.Frequency / 1000);
+                if (!K32EnumProcesses(processIds, (uint)(processIds.Length * sizeof(uint)), out uint bytes))
+                {
+                    othersFailed = true;
+                    return null;
+                }
+                int n = (int)Math.Min(bytes / sizeof(uint), (uint)processIds.Length);
+                uint self = (uint)Environment.ProcessId;
+                var result = new OtherProcesses { Seen = n };
+                Span<uint> topIds = stackalloc uint[count];
+                Span<long> topBytes = stackalloc long[count];
+                int found = 0;
+                var counters = new ProcessMemoryCountersEx { cb = (uint)sizeof(ProcessMemoryCountersEx) };
+                for (int i = 0; i < n; i++)
+                {
+                    if (Stopwatch.GetTimestamp() > deadline)
+                    {
+                        result.OverBudget = true;
+                        result.Milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                        return result;
+                    }
+                    uint id = processIds[i];
+                    if (id == 0 || id == self) continue;
+                    var process = OpenProcess(ProcessQueryLimitedInformation, false, id);
+                    if (process == IntPtr.Zero) continue;
+                    bool read = K32GetProcessMemoryInfo(process, ref counters, counters.cb);
+                    CloseHandle(process);
+                    if (!read) continue;
+                    result.Readable++;
+                    long privateBytes = (long)counters.PrivateUsage;
+                    // Into the largest, kept in order.
+                    int at = found;
+                    while (at > 0 && topBytes[at - 1] < privateBytes) at--;
+                    if (at >= count) continue;
+                    for (int k = Math.Min(found, count - 1); k > at; k--)
+                    {
+                        topIds[k] = topIds[k - 1];
+                        topBytes[k] = topBytes[k - 1];
+                    }
+                    topIds[at] = id;
+                    topBytes[at] = privateBytes;
+                    if (found < count) found++;
+                }
+                result.Top = new (string, long)[found];
+                char* path = stackalloc char[1024];
+                for (int k = 0; k < found; k++)
+                {
+                    string name = null;
+                    if (topIds[k] == 4) name = "System";
+                    else
+                    {
+                        var process = OpenProcess(ProcessQueryLimitedInformation, false, topIds[k]);
+                        if (process != IntPtr.Zero)
+                        {
+                            uint length = 1024;
+                            if (QueryFullProcessImageNameW(process, 0, path, ref length) && length <= 1024)
+                                name = SystemProcessName(FileName(new ReadOnlySpan<char>(path, (int)length)));
+                            CloseHandle(process);
+                        }
+                    }
+                    result.Top[k] = (name, topBytes[k]);
+                }
+                result.Milliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                return result;
+            }
+        }
+
+        const uint ProcessQueryLimitedInformation = 0x1000;
+
         /// The buffer the memory line reads /proc files into (under its lock): status and meminfo
         /// are 1-2 KB.
         static readonly byte[] procBuffer = new byte[16384];
@@ -517,6 +691,15 @@ namespace OniMoono.Engine
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        struct PerformanceInformation
+        {
+            public uint cb;
+            public nuint CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged,
+                KernelNonpaged, PageSize;
+            public uint HandleCount, ProcessCount, ThreadCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         struct MemoryStatusEx
         {
             public uint dwLength, dwMemoryLoad;
@@ -544,6 +727,12 @@ namespace OniMoono.Engine
         [DllImport("kernel32")] static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
         [DllImport("kernel32")] static extern bool K32GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCountersEx counters, uint size);
         [DllImport("kernel32")] static extern bool GetProcessHandleCount(IntPtr process, out uint count);
+        [DllImport("kernel32")] static extern bool K32GetPerformanceInfo(ref PerformanceInformation info, uint size);
+        [DllImport("kernel32")] static extern bool K32EnumProcesses([Out] uint[] ids, uint size, out uint returned);
+        [DllImport("kernel32")] static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
+        [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32")] static extern unsafe bool QueryFullProcessImageNameW(IntPtr process, uint flags, char* name, ref uint size);
+        [DllImport("user32")] static extern uint GetGuiResources(IntPtr process, uint flags);
         [DllImport("kernel32")] static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
         [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr memory);
         [DllImport("powrprof")] static extern uint PowerGetActiveScheme(IntPtr rootKey, out IntPtr scheme);

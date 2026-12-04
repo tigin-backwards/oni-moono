@@ -509,6 +509,7 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     expect "crash: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "crash: the watcher's fault line" "$log" 'native crash: 0xC0000005 .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+'
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
+    expect "crash: the system's commit, from outside the sandbox" "$log" 'native crash: system commit [0-9.]+ of [0-9.]+ GB, kernel pool .* nonpaged, [0-9,]+ handles at the end'
     expect "crash: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
     dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"

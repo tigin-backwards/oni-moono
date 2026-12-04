@@ -28,6 +28,20 @@ void crash_put_hex(crash_out *o, uint64_t v, int digits);   /* 0x, upper case, a
 void crash_put_dec(crash_out *o, uint64_t v);
 int crash_starts_with(const char *line, const char *prefix);
 
+/* The system's memory as the game ended (ARCHITECTURE §7, "Native crashes"), bytes and a count;
+ * CRASH_UNKNOWN where unknown. Windows: GetPerformanceInfo; Linux: /proc/meminfo's Committed_AS
+ * and CommitLimit only. */
+#define CRASH_UNKNOWN UINT64_MAX
+typedef struct
+{
+    uint64_t committed, commit_limit, paged_pool, nonpaged_pool, handles;
+} crash_system_memory;
+
+/* "[engine] native crash: system commit 85.7 of 85.7 GB, kernel pool 1.2 GB paged / 0.4 GB
+ * nonpaged, 210,000 handles at the end" and `eol`; the parts that are known, nothing without the
+ * commit. Sizes in GB (powers of 1,000) with one decimal. */
+void crash_put_system_memory(crash_out *o, const crash_system_memory *m, const char *eol);
+
 #define CRASH_RUNTIME_TEXT_MOST 4096
 
 /* The runtime's text on the game's standard error, a line at a time: from "Fatal error.",

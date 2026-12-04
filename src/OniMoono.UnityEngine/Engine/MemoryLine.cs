@@ -18,8 +18,10 @@ namespace OniMoono.Engine
     ///   the object table's two counts and the game's (OniMoono.GameTweaks' MemoryCounts, each a
     ///   list's Count) into an array, and hands them to a pool thread.
     /// - The pool thread reads the rest: the process's figures (Linux: /proc/self/status into a
-    ///   buffer kept for it; Windows: GetProcessMemoryInfo, GetProcessHandleCount), the
-    ///   system's (/proc/meminfo, GlobalMemoryStatusEx), the GC's, the native totals, FMOD's,
+    ///   buffer kept for it; Windows: GetProcessMemoryInfo, GetProcessHandleCount,
+    ///   GetGuiResources), the system's (/proc/meminfo, GlobalMemoryStatusEx; Windows' kernel
+    ///   pools, GetPerformanceInfo), the other processes using the most commit (Windows: a walk
+    ///   of every process, ~1 ms, left past OthersBudgetMs; lines only), the GC's, the native totals, FMOD's,
     ///   the GPU ledger, the object table's counts by type (counters kept as objects come and
     ///   go, ObjectTable.CountsByType); it builds both lines and writes them in one call.
     /// - Each load also runs both parts once without a line, so their methods are compiled
@@ -97,7 +99,7 @@ namespace OniMoono.Engine
                     try
                     {
                         var s = (Sample)w;
-                        TakeRest(s, remember: true);
+                        TakeRest(s, remember: true, others: true);
                         Format(s);
                     }
                     catch (Exception)
@@ -129,7 +131,7 @@ namespace OniMoono.Engine
                 long rest = Stopwatch.GetTimestamp();
                 try
                 {
-                    TakeRest(s, remember: true);
+                    TakeRest(s, remember: true, others: true);
                     var (memory, counts) = Format(s);
                     var c = CultureInfo.InvariantCulture;
                     double main = s.MainTicks * 1000.0 / Stopwatch.Frequency;
@@ -166,6 +168,10 @@ namespace OniMoono.Engine
             /// Linux: Handles is the size of the fd table (/proc/self/status's FDSize), not a count.
             public bool FdTable;
             public long SystemCommitted = -1, CommitLimit = -1, RamAvailable = -1;
+            /// Windows: the process's GDI and USER objects, the kernel's paged and nonpaged pool.
+            public long Gdi = -1, User = -1, PagedPool = -1, NonpagedPool = -1;
+            /// Windows: the other processes using the most commit (null: not taken).
+            public MachineStats.OtherProcesses Others;
 
             public long HeapSize = -1, HeapCommitted = -1, Fragmented = -1;
             /// gen0, gen1, gen2, LOH, POH after the last collection.
@@ -229,8 +235,9 @@ namespace OniMoono.Engine
         /// The process's, the runtime's, the native and the GPU figures, the object table's types,
         /// and the game's counts sorted into the line's parts: any thread. With `remember`, the
         /// types' counts are what the next line's changes are against (a load's warm-up and the
-        /// lines; not the OutOfMemoryException's report).
-        internal static void TakeRest(Sample s, bool remember = false)
+        /// lines; not the OutOfMemoryException's report). With `others`, the walk of the other
+        /// processes (Windows; the lines' worker only, never the main thread).
+        internal static void TakeRest(Sample s, bool remember = false, bool others = false)
         {
             try
             {
@@ -245,10 +252,23 @@ namespace OniMoono.Engine
             {
                 MachineStats.ProcessMemory(out s.Private, out s.WorkingSet, out s.Handles, out s.Threads, out s.FdTable);
                 MachineStats.SystemMemory(out s.RamAvailable, out _, out s.SystemCommitted, out s.CommitLimit);
+                MachineStats.GuiObjects(out s.Gdi, out s.User);
+                MachineStats.KernelPools(out s.PagedPool, out s.NonpagedPool);
             }
             catch (Exception)
             {
                 // Left out: the line still has the rest.
+            }
+            if (others)
+            {
+                try
+                {
+                    s.Others = MachineStats.TopCommit(OtherProcessCount, OthersBudgetMs);
+                }
+                catch (Exception)
+                {
+                    s.Others = null;
+                }
             }
 
             var gc = GC.GetGCMemoryInfo(GCKind.Any);
@@ -309,6 +329,10 @@ namespace OniMoono.Engine
                 s.GameCounts = counts.AsSpan(0, n).ToArray();
             }
         }
+
+        /// How many other processes the line names, and the most their walk may take.
+        internal const int OtherProcessCount = 3;
+        internal const double OthersBudgetMs = 5;
 
         /// How many of the largest types the line names, and how many more of those that grew most.
         internal const int LargestTypes = 8, GrowingTypes = 3;
@@ -371,6 +395,21 @@ namespace OniMoono.Engine
             if (s.SystemCommitted >= 0 && s.CommitLimit > 0)
                 m.Append("; system committed ").Append(Bytes(s.SystemCommitted)).Append(" of ").Append(Bytes(s.CommitLimit));
             if (s.RamAvailable >= 0) m.Append(s.SystemCommitted >= 0 && s.CommitLimit > 0 ? ", RAM " : "; RAM ").Append(Bytes(s.RamAvailable)).Append(" free");
+            if (s.PagedPool >= 0 && s.NonpagedPool >= 0)
+                m.Append(", kernel pool ").Append(Bytes(s.PagedPool)).Append(" paged / ").Append(Bytes(s.NonpagedPool)).Append(" nonpaged");
+            if (s.Others is { } others)
+            {
+                if (others.OverBudget)
+                    m.Append("; other processes left out (their walk passed ").Append(OthersBudgetMs.ToString("F0", c)).Append(" ms)");
+                else if (others.Top.Length > 0)
+                {
+                    m.Append("; most commit besides ours: ");
+                    for (int i = 0; i < others.Top.Length; i++)
+                        m.Append(i == 0 ? "" : ", ").Append(others.Top[i].Name ?? "another program").Append(' ').Append(Bytes(others.Top[i].Private));
+                    m.Append(" (").Append(others.Readable.ToString("N0", c)).Append(" of ").Append(others.Seen.ToString("N0", c))
+                        .Append(" processes readable, ").Append(others.Milliseconds.ToString("F2", c)).Append(" ms)");
+                }
+            }
             m.Append("; managed heap ").Append(Bytes(s.HeapSize)).Append(" (committed ").Append(Bytes(s.HeapCommitted))
                 .Append(", fragmented ").Append(Bytes(s.Fragmented));
             if (s.Generations != null)
@@ -392,7 +431,9 @@ namespace OniMoono.Engine
             if (s.FullPromoted >= 0) n.Append(s.LastPromoted >= 0 ? ", last gen2 promoted " : "; last gen2 promoted ").Append(Bytes(s.FullPromoted));
             n.Append("; finalizers pending ").Append(s.FinalizationPending.ToString("N0", c)).Append(", pinned ").Append(s.Pinned.ToString("N0", c));
             if (s.Handles >= 0) n.Append(s.FdTable ? "; fd table " : "; handles ").Append(s.Handles.ToString("N0", c));
-            if (s.Threads >= 0) n.Append(s.Handles >= 0 ? ", threads " : "; threads ").Append(s.Threads.ToString("N0", c));
+            if (s.Gdi >= 0) n.Append(s.Handles >= 0 ? ", GDI objects " : "; GDI objects ").Append(s.Gdi.ToString("N0", c));
+            if (s.User >= 0) n.Append(s.Handles >= 0 || s.Gdi >= 0 ? ", USER objects " : "; USER objects ").Append(s.User.ToString("N0", c));
+            if (s.Threads >= 0) n.Append(s.Handles >= 0 || s.Gdi >= 0 || s.User >= 0 ? ", threads " : "; threads ").Append(s.Threads.ToString("N0", c));
             n.Append("; engine objects ").Append(s.Objects.ToString("N0", c)).Append(", game objects ").Append(s.GameObjects.ToString("N0", c))
                 .Append(", colony loads ").Append(s.Loads);
             string sep = "; ";
