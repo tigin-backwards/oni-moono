@@ -53,7 +53,7 @@ foreach ($a in [Survey]::Ports()) { $lines.Add('alpc ' + $a) }
 # The SIDs the container's token holds (besides its own package SID): ALL RESTRICTED APPLICATION
 # PACKAGES and the capabilities of every level.
 $sids = @{ 'S-1-15-2-2' = 'ALL RESTRICTED APPLICATION PACKAGES' }
-foreach ($c in 'registryRead','lpacCom','lpacMedia','lpacServicesManagement','internetClient','lpacIdentityServices') { $s = [Survey]::Cap($c); if ($s) { $sids[$s] = $c } }
+foreach ($c in 'registryRead','lpacCom','lpacMedia','lpacServicesManagement','lpacAppExperience','internetClient','lpacIdentityServices') { $s = [Survey]::Cap($c); if ($s) { $sids[$s] = $c } }
 function Grants($bytes) {
   if (-not $bytes) { return $null }
   $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor ([byte[]]$bytes), 0
