@@ -233,7 +233,10 @@ if [ "$which" = kept ] || [ "$which" = all ]; then
     play kept 300 --frames 300
     expect "kept: the first start granted the folders" "$log" 'grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
     sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 || true)
-    [ -z "$sid" ] || winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q" > /dev/null
+    # A failed removal is told, not the end of the check (set -e).
+    if [ -n "$sid" ] && ! removed=$(winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q"); then
+        fail "kept: the LocalLow folder's entry not removed: $(echo "$removed" | tail -2 | tr '\n' ' ')"
+    fi
     set +e
     timeout 300 "$stage/host/OniMoono.exe" --sandbox standard --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 300 > "$home.out2" 2>&1
