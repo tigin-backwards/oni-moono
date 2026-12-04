@@ -5,10 +5,10 @@ using System.Linq;
 
 namespace OniMoono.Host.Sandbox
 {
-    /// The environment the game starts with in the sandbox (docs/SANDBOX.md, "The launcher"):
-    /// the launcher's, but only what Windows, the runtime, Steam and Moono's own settings need. A
-    /// token, key or password the player's shell holds (GH_TOKEN, AWS_*, ...) stays out of the
-    /// sandbox. Plain .NET.
+    /// The environment the game starts with in the sandbox (docs/SANDBOX.md, "The launcher";
+    /// docs/SANDBOX-MACOS.md; docs/SANDBOX-LINUX.md): the launcher's, but only what the system, the
+    /// runtime, Steam and Moono's own settings need. A token, key or password the player's shell
+    /// holds (GH_TOKEN, AWS_*, ...) stays out of the sandbox. Plain .NET.
     internal static class SandboxEnvironment
     {
         /// Windows' own variables, which programs and the runtime read.
@@ -57,6 +57,29 @@ namespace OniMoono.Host.Sandbox
             var env = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (name, value) in launcher)
                 if (value != null && PassesOnLinux(name)) env[name] = value;
+            return env;
+        }
+
+        /// macOS's own variables that programs, Cocoa and the runtime read (the runtime's culture
+        /// from LANG and LC_*).
+        static readonly HashSet<string> MacNames = new(StringComparer.Ordinal)
+        {
+            "HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "TZ", "__CF_USER_TEXT_ENCODING",
+        };
+
+        /// As Prefixes, and the locale's LC_ variables, the overlay's Vulkan layer switch and Metal's own (MTL_HUD_ENABLED).
+        static readonly string[] MacPrefixes = ["LC_", "ENABLE_VK_LAYER_VALVE_", "MTL_"];
+
+        public static bool PassesOnMac(string name) =>
+            !Left.Contains(name) && (MacNames.Contains(name) || MacPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
+                                     || Prefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+
+        /// The game's environment on macOS: the launcher's, filtered by PassesOnMac.
+        public static Dictionary<string, string> ForMac(IEnumerable<(string Name, string? Value)> launcher)
+        {
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in launcher)
+                if (value != null && PassesOnMac(name)) env[name] = value;
             return env;
         }
 

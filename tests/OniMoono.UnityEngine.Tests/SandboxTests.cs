@@ -876,6 +876,20 @@ namespace OniMoono.Tests
             Assert.Equal(["DOTNET_gcServer", "ONI_HOST_NO_DIALOG", "PATH", "SteamAppId", "SystemRoot", "TEMP", "VK_INSTANCE_LAYERS"], env.Keys.Order(StringComparer.Ordinal).ToArray());
         }
 
+        /// The game's environment on macOS: what macOS, the runtime, Steam and Moono read, no
+        /// tokens, no library injection and not the SSH agent's socket.
+        [Fact]
+        public void TheGameGetsOnlyTheEnvironmentItNeedsOnMac()
+        {
+            var env = SandboxEnvironment.ForMac([
+                ("HOME", "/Users/x"), ("PATH", "/usr/bin"), ("LANG", "de_DE.UTF-8"), ("LC_ALL", "de_DE.UTF-8"), ("ONI_HOST_NO_DIALOG", "1"),
+                ("SteamClientLaunch", "1"), ("STEAM_CLIENT_CONFIG_FILE", "/x/steam.cfg"), ("SteamAppUser", "someone"), ("SteamUser", "someone"),
+                ("DYLD_INSERT_LIBRARIES", "/x/gameoverlayrenderer.dylib"), ("DYLD_LIBRARY_PATH", "/x"), ("ENABLE_VK_LAYER_VALVE_steam_overlay_1", "1"),
+                ("SSH_AUTH_SOCK", "/tmp/agent"), ("GH_TOKEN", "secret"), ("__CFBundleIdentifier", "com.valvesoftware.steam"), ("XPC_SERVICE_NAME", "x")]);
+            Assert.Equal(["ENABLE_VK_LAYER_VALVE_steam_overlay_1", "HOME", "LANG", "LC_ALL", "ONI_HOST_NO_DIALOG", "PATH", "STEAM_CLIENT_CONFIG_FILE", "SteamClientLaunch"],
+                env.Keys.Order(StringComparer.Ordinal).ToArray());
+        }
+
         /// A folder to open in the game's writable folders is refused when it holds what Explorer
         /// reads for icons (desktop.ini, shortcuts, shell command files): they can make Explorer
         /// reach a share as the player.

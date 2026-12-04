@@ -292,12 +292,24 @@ namespace OniMoono.Host.Sandbox
                 OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
                 new[] { data, logs, temp }.Concat(folders.Where(f => f.Write).Select(f => f.Path)).Concat(extra.Where(e => e.Item2).Select(e => e.Item1)).ToArray(),
                 new[] { data, logs, temp, gameDir, playerDir }.Concat(workshop != null ? [workshop] : []).Concat(folders.Select(f => f.Path)).Concat(extra.Select(e => e.Item1)).ToArray());
+            // The crash watcher's paths, from here: never from the record the game writes
+            // (crash_mac.c, take_trust).
+            var hidden = new StringBuilder();
+            if (c.HideLogPaths)
+                foreach (var (path, replacement) in NativeCrashes.HiddenFolders())
+                    hidden.Append(path).Append('\x1F').Append(replacement).Append('\x1F');
+            var trust = new Dictionary<string, string>
+            {
+                ["ONI_MOONO_CRASH_TRUST_LOG"] = Path.GetFullPath(c.LogPath),
+                ["ONI_MOONO_CRASH_TRUST_SAVES"] = data,
+                ["ONI_MOONO_CRASH_TRUST_HIDE"] = hidden.ToString(),
+            };
             int code = 1;
             try
             {
                 for (int start = 0; ; start++)
                 {
-                    code = RunOnce(exe, c.Args, profile, parameters, handover, temp, server, launcherLog, lines, first: start == 0);
+                    code = RunOnce(exe, c.Args, profile, parameters, handover, temp, trust, server, launcherLog, lines, first: start == 0);
                     if (!server.RestartAsked || start >= SandboxLauncher.MostRestarts) break;
                     server.RestartAsked = false;
                     lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");
@@ -326,12 +338,15 @@ namespace OniMoono.Host.Sandbox
         }
 
         static int RunOnce(string exe, string[] args, string profile, string[] parameters, SandboxChild.Handover handover, string temp,
-            UnixBrokerServer server, List<string> log, List<string> hello, bool first)
+            Dictionary<string, string> trust, UnixBrokerServer server, List<string> log, List<string> hello, bool first)
         {
-            var env = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (DictionaryEntry e in Environment.GetEnvironmentVariables()) env[(string)e.Key] = (string)e.Value!;
+            // Only what macOS, the runtime, Steam and Moono's settings need (a token or key the
+            // player's shell holds stays out of the sandbox): SandboxEnvironment.
+            var env = SandboxEnvironment.ForMac(Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().Select(e => ((string)e.Key, (string?)e.Value)));
             env.Remove("ONI_MOONO_STDERR");
             env.Remove("ONI_MOONO_CRASH_PAGE");
+            // The crash watcher's own values (it takes them out before it starts the game).
+            foreach (var (name, value) in trust) env[name] = value;
             env[SandboxChild.Variable] = handover.ToJson();
             env[ProfileVariable] = new JsonObject { ["text"] = profile, ["parameters"] = new JsonArray(parameters.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) }.ToJsonString();
             // The game's own temporary folder (the runtime's sockets, Unity's cache, MonoMod's).
