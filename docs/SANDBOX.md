@@ -86,6 +86,21 @@ Stated plainly, so it can be weighed:
   the common mod sites at Standard) any mod may reach too. At Relaxed, any mod reaches the whole
   internet: it can send what the game can read, and download what it likes into the game's
   folders (it still can't run it).
+- **The crash watcher reads the game's memory.** For its dumps it parses the game's memory with
+  dbghelp and the runtime's own data library (mscordaccore.dll, from Moono's folder, see
+  [The crash watcher](#the-crash-watcher)), outside the sandbox. A bug in either that the
+  game's memory can trigger would run in the watcher.
+- **RuntimeBroker.** The `lpacCom` capability lets the game reach Windows' RuntimeBroker (the
+  broker every app container uses), and `lpacMedia` the media session service (NPSMSvc). Both
+  check what they're asked for against the caller's capabilities; neither gives a program start
+  or a file outside the sandbox to the capabilities the game has (see
+  [Measured](#what-the-review-found-and-the-fixes)).
+- **The mods folder is shared.** A mod in the sandbox can still write programs into
+  `Documents\Klei\OxygenNotIncluded\mods` and enable mods in `mods.json`: the game's folder is
+  the sandbox's to write. Those run without the sandbox in the original game, or in Moono with
+  the sandbox off. The launcher records the folder at each sandboxed start and end and names
+  what changed (see [Mods written in the sandbox](#mods-written-in-the-sandbox)); it doesn't
+  undo it.
 
 Closed since the broker (each was an escape for a mod written for it, measured before):
 Steam's internal interfaces (IClient*: a game's launch options set to a command Steam runs, apps
@@ -133,6 +148,14 @@ game, where a mod can write the settings file too, so:
   sandbox."). Yes changes it; No keeps the level. A mod can't answer it: the game isn't running
   then, and from the sandbox it couldn't send input to the question anyway. Test runs
   (`ONI_HOST_NO_DIALOG=1`) show no question and keep the level.
+- The question (and the one after a failed setup) is in the player's language with the English
+  text from Moono's program below it, so a translation can't change what it says. The language
+  is a language code (`zh`, `pt_br`, `zh-CN`) from the game's settings, read only as a `.po` in
+  Moono's own `translations` folder: a code that names any other file is refused, and the text
+  is English.
+- When programs or mods in the mods folder changed since the last sandboxed start, the question
+  lists them and says plainly that they will run without the sandbox (see
+  [Mods written in the sandbox](#mods-written-in-the-sandbox)).
 - The launcher answers the request either way and takes it out of the settings file; the screen
   shows the level the game runs at.
 - `--sandbox LEVEL` decides one start without changing the policy.
@@ -209,8 +232,12 @@ The default `hosts`, each from the game's code:
 
 The default `openHosts`: `forums.kleientertainment.com`, `support.klei.com`,
 `support.kleientertainment.com`, `accounts.klei.com`, `www.kleientertainment.com`,
-`store.steampowered.com`, `steamcommunity.com`, `store.epicgames.com`, `www.wegame.com.cn` (the
-pages the game's buttons open).
+`store.epicgames.com`, `www.wegame.com.cn`, and of Steam's sites only the paths the game's buttons
+open: `https://store.steampowered.com/app` (the DLC store pages),
+`https://steamcommunity.com/sharedfiles/filedetails` (a mod's Workshop page) and
+`http(s)://steamcommunity.com/workshop/browse` (the mods, language and scenario screens). The rest
+of Steam's sites is left out: their link filter (`steamcommunity.com/linkfilter/?url=`) forwards
+to any page.
 
 ### Common mod sites
 
@@ -265,8 +292,10 @@ Every refusal the sandbox sees is told twice:
   rest counts the refusals of that kind and target left out since the last line.
 
 Each kind and target is told in full 5 times, then counted: one line with the count at most every
-10 minutes, in each log. So a mod that loops can't fill either. At 1 MB the block log becomes
-`blocked.jsonl.1` (one kept).
+10 minutes, in each log. The limiter tells 2,000 kinds and targets apart (each cut to 512
+characters); past them, new targets of a kind are counted together as `KIND (more targets)`. So a
+mod that loops, over one target or new ones, can't fill either log or grow the launcher's memory.
+At 1 MB the block log becomes `blocked.jsonl.1` (one kept).
 
 What is seen, and where:
 
@@ -284,6 +313,64 @@ A refusal native code meets (a mod's own DLL calling Windows) raises no .NET exc
 not seen. Window messages and hooks across the integrity level fail without anything to catch.
 The telling never changes what the refused call does: it fails as it would.
 
+## Mods written in the sandbox
+
+The mods folder, `Documents\Klei\OxygenNotIncluded\mods`, is the game's: the sandbox may write
+it, and the original game and Moono without the sandbox run what is in it. So a mod in the
+sandbox can leave a program there (a new mod's DLL, a changed one, the loader mod's copy) or
+enable a mod in `mods.json`, and it runs without the sandbox later. The launcher:
+
+- at each sandboxed start and end, records the folder's program files (their paths, sizes and
+  SHA-256; programs as for the policy's folders: `.dll`, `.exe`, scripts, shortcuts) and the mods
+  `mods.json` enables, in `%LOCALAPPDATA%\oni-moono\sandbox\mods-manifest.json`, where the sandbox
+  has no grant;
+- at the end, logs each program added or changed and each mod enabled during the run:
+  `sandbox: while the game ran in the sandbox, the mods folder: added: Local\X\X.dll (it runs
+  without the sandbox: ...)`;
+- in the question before a looser level (and after a failed setup), lists what changed since the
+  last sandboxed start, and says these will run without the sandbox. A file in a Workshop item's
+  copy (`mods\Steam\ID\...`) that is the same as Steam's own download of it
+  (`steamapps\workshop\content\457140\ID\...`) is the original game's update, not listed;
+- checks Moono's own loader mod: a `MoonoLoader.dll` in the game's copy of Moono's Workshop item
+  that differs from Steam's download of the same version is put back from Steam's, at each
+  sandboxed start and end. A copy of an older version is the original game's to refresh and is
+  left, unless its loader changed since the last sandboxed start.
+
+The versioned install never installs Moono from a folder the game writes either (the game's
+Documents folder, its mods folder with the game's copy of the Workshop item among them, LocalLow's
+folder and the policy's read-write folders): only from Steam's download of the item or a folder a
+release's setup gives. An install whose recorded source is the game's copy moves to Steam's copy.
+
+## What the review found, and the fixes
+
+A red-team review of the sandbox (2026-12) found these, each confirmed by a benign probe
+(`tools/SandboxEscapeTestMod`, `scripts/sandbox-check-windows.sh escape`); each probe now fails:
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| The crash watcher loaded `mscordaccore.dll` from the folder of the `coreclr.dll` the game's loader list named, at medium integrity | Only from Moono's own folder, when the mapped runtime is that folder's | loaded the probe's DLL (integrity 0x2000, not in an app container); not loaded |
+| The watcher used the record's log path, text, save path, WER value and hidden folders | The launcher's values ([The crash watcher](#the-crash-watcher)) | appended the probe's line to a file outside; nothing appended, the text kept in the watcher's line |
+| A `SelectedLanguageCode` naming a path read any `.po` as the sandbox question's text | Codes only, from Moono's folder; English shown too | the question's text from the game's folder; English |
+| The container could make a server instance of the launcher's pipe | `0x12019b`, first instance | created; refused (error 5) |
+| A mod could leave programs in the mods folder for later runs outside the sandbox | Recorded and named ([Mods written in the sandbox](#mods-written-in-the-sandbox)) | not named; named |
+| The versioned install could install from the game's copy of the item | Never from a folder the game writes | (unit test) |
+| The game had the launcher's whole environment | Cut to what it needs | (unit test) |
+| `store.steampowered.com` and `steamcommunity.com` opened any page | Their buttons' paths only | (unit test) |
+| Explorer, opening a folder of the game's, read files the game wrote | Such folders refused | (unit test) |
+
+Measured from inside the sandbox (the escape check, and a survey from the test mod):
+
+- A junction, a symbolic link and a hard link from the mods folder to a folder outside are all
+  refused: Windows lets a sandboxed process make a junction only to a folder it can write, a
+  hard link only to a file it can write, and a symbolic link not at all. So the launcher's writes
+  and grants in the game's folders can't be sent outside through one made in the sandbox.
+- Of the machine's COM classes run out of process, three let the container's capabilities in by
+  their launch and access permissions: RuntimeBroker and the per-app RuntimeBroker (`lpacCom`),
+  and the media session manager, NPSMSvc (`lpacMedia`). No Windows Runtime class served out of
+  process lets them in (36 servers let in ALL APPLICATION PACKAGES, which an LPAC process isn't).
+  Of the named pipes and `\RPC Control` ALPC ports, those the container could open are listed in
+  [What still gets through](#what-still-gets-through) when they matter.
+
 ## How it's built
 
 ### The launcher
@@ -296,14 +383,27 @@ the game's folder, the installed version) and the settings, before the log opens
    sandbox says so and ends.
 2. Makes or reuses the AppContainer profile `OniMoono.Sandbox` (a test run's: one per run home).
 3. Resolves the real folders (Documents, LocalLow; a test run's run home), makes the game's two
-   folders and its PlayerPrefs key when missing.
+   folders and its PlayerPrefs key when missing. Either of the game's two folders that is a
+   junction or link is a setup failure: a mod could have made it in an earlier start, and the
+   grant would follow it.
 4. Revokes what the ledger (`%LOCALAPPDATA%\oni-moono\sandbox\grants.json`) lists that this
    start doesn't keep, writes the ledger again, then grants (below), each logged. A folder grant
    kept from an earlier start is checked, not made again. A grant that fails is a setup failure.
-5. Applies Auto HDR's registry entries for the game's executable (the game can't).
-6. Starts the Steam broker (see [Steam](#steam)), then serves its pipe (`\\.\pipe\oni-moono-sandbox-RANDOM`; read and write for the container's SID
-   and the user, low integrity may write; only the running game's process is answered).
-7. Starts the game: `OniMoono.exe` with the same arguments, suspended, in the container (LPAC:
+5. Records the mods folder and checks the loader mod's copy
+   ([Mods written in the sandbox](#mods-written-in-the-sandbox)). Applies Auto HDR's registry
+   entries for the game's executable (the game can't).
+6. Starts the Steam broker (see [Steam](#steam)), then serves its pipe
+   (`\\.\pipe\oni-moono-sandbox-RANDOM`). The container may read and write it (`0x12019b`: not
+   `FILE_APPEND_DATA`, which on a pipe is the right to make a server instance of it); the user
+   has full access; low integrity may write. The first instance is made with
+   `FILE_FLAG_FIRST_PIPE_INSTANCE`, and each next one before a connected one is handed over (the
+   Steam broker's lasting connections too), so the name is always the launcher's. Only the
+   running game's process is answered.
+7. Starts the game: `OniMoono.exe` with the same arguments and an environment of the
+   launcher's cut to what Windows, the runtime, Steam and Moono read (Windows' own variables,
+   `ONI_*`, `DOTNET_*`, `COMPlus_*`, Steam's for a game it starts but the account name, the
+   graphics drivers' and layers'; `SandboxEnvironment`), so a token in the player's shell stays
+   out. Suspended, in the container (LPAC:
    `PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY` opted out), with the capabilities
    `registryRead`, `lpacCom`, `lpacMedia`, `lpacServicesManagement` and `lpacAppExperience` (at Relaxed also
    `internetClient` and `lpacIdentityServices`), the child-process block,
@@ -314,8 +414,9 @@ the game's folder, the installed version) and the settings, before the log opens
    game runs.
 8. Waits. A game that said it is ending (an unhandled exception) and still runs 30 s later is
    ended. A game that asked to restart is started again (at most 20 times).
-9. Revokes the start's own grants (each checked: no entry of the container's left), keeps the
-   folder grants in the ledger, and appends its lines to Player.log.
+9. Records the mods folder again and logs what changed in it during the run, checks the loader
+   mod's copy again, revokes the start's own grants (each checked: no entry of the container's
+   left), keeps the folder grants in the ledger, and appends its lines to Player.log.
 
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
@@ -526,7 +627,12 @@ launcher (`folder`), which shows the folder in Explorer when:
   game's folder or the Workshop's downloads;
 - the path is plain (`GrantedPaths`, as for Steam above, and no comma: Explorer reads commas as
   its own separators), and no part of it below that folder is a junction or symbolic link;
-- it is a folder (for `/select`, the item is shown selected in its folder).
+- it is a folder (for `/select`, the item is shown selected in its folder);
+- in the game's Documents and LocalLow folders, which the game writes: it holds no file Explorer
+  reads to show it (`desktop.ini` there or in a folder in it, a shortcut `.lnk`, an Internet
+  shortcut `.url`, a shell command file `.scf`, a library `.library-ms` or a search connector
+  `.searchConnector-ms`). Their icon paths can point at a share or a WebDAV server, which
+  Explorer reaches as the player, outside the sandbox.
 
 The launcher then opens the folder (and the item) without sharing its deletion, so neither it nor
 a folder above it can be swapped for a file or a link while Explorer opens it, and checks that the
@@ -556,6 +662,36 @@ and the standard error pipe before the game starts; the game inherits them and a
 handle in the record. The watcher writes the crash record to Player.log, the dumps, and shows the
 crash window, whose upload runs from there too. The update check is fetched by the launcher
 (always allowed).
+
+The record is the game's to write, so in the sandbox the watcher trusts no path in it. The
+launcher gives the watcher its own values in a second mapping the game has no handle to
+(`moono_crash_child_trust`): Player.log's path (the dumps go beside it), the folder a save must
+be in, and the personal folders the log hides. The watcher:
+
+- appends to that Player.log only, and writes, prunes and lists dumps beside it only, opening
+  neither through a reparse point at the file; it also turns on Windows' redirection trust
+  (`ProcessRedirectionTrustPolicy`, where Windows has it), so it follows no junction a process
+  that isn't an administrator made;
+- takes the record's fault text up to its own size whatever its length field says, up to the
+  first NUL, with control characters and Unicode line separators made spaces, and puts each of
+  its lines after `[engine] native crash: `, so the game can't start a line of another kind;
+- takes the version, game build, GPU, language and module names cut to their fields, without
+  control characters;
+- zips or uploads a save only when it is a plain path to a `.sav` file under the game's
+  Documents folder, where it really is (its final path); the crash window's zip, upload, "show
+  in folder" and dragging use only these paths;
+- never deletes the Windows Error Reporting registry value the record names (the game can't
+  register one from the sandbox).
+
+Outside the sandbox the game can write anything the watcher can, so the record's paths are used
+as before; the text's cut and line rule hold there too.
+
+For a dump, the watcher reads the runtime's data with its data library, `mscordaccore.dll`. It
+loads it from its own folder (Moono's player) only, never from a path the game names (its loader
+list, which the game can rewrite), and only when the image the kernel has mapped where the game
+says its runtime is (`GetMappedFileName`, compared by volume and file id) is the `coreclr.dll` of
+that same folder. Otherwise the dump goes without the runtime's data. This holds in and out of
+the sandbox.
 
 A crashed game in the sandbox stayed alive for minutes: the runtime's fatal error goes to Windows
 Error Reporting, which can't do its work for an LPAC process and keeps it waiting. So the game
@@ -593,7 +729,10 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   program returns null, without a crash; a native crash in it is recorded by the watcher outside;
   App.Restart and `steam://rungameid/457140` start it again; a second start keeps the folder
   grants and makes again one changed in between; each case's own grants are revoked at its end, and
-  `--sandbox-revoke` leaves no grant and no test profile.
+  `--sandbox-revoke` leaves no grant and no test profile; the escapes above (`escape`): the crash
+  record pointed outside, the runtime's data library named by the loader list, a server
+  instance of the launcher's pipe, links out of the mods folder, a program left in the mods
+  folder (named at the end), and a language code naming a file of the game's.
   Steam goes through the broker there with the offline Steam double as the broker's library
   (runq stops a job whose game the user's Steam tracks), and the probe checks the Steam escapes:
   Valve's libraries not in the game, a Workshop download to the Desktop refused through the
