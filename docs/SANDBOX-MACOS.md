@@ -74,7 +74,11 @@ sandbox, as on Windows. It decides the level, then:
 4. Starts the same executable with the same arguments (`posix_spawn`, only standard input,
    output and error inherited), with the hand-over and the profile in its environment, its
    `TMPDIR` set to the game's temporary folder, and its responsibility disclaimed (see
-   [Privacy permissions](#privacy-permissions-tcc)).
+   [Privacy permissions](#privacy-permissions-tcc)). The rest of the environment is an allowlist
+   (`SandboxEnvironment.ForMac`): macOS's own (`HOME`, `PATH`, `LANG`, `LC_*`, ...), Moono's
+   and the runtime's (`ONI_*`, `DOTNET_*`), Steam's for a game it starts (`Steam*`, `STEAM_*`),
+   the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*`, tokens and keys
+   the shell holds, and Steam's account names stay out.
 5. Waits. Every process of the game's executable under the one it started, but the crash
    watcher (the one that has had a child), must run in a sandbox (`sandbox_check`) within 20 s,
    else the launcher ends it. Only a sandboxed process of
@@ -98,8 +102,18 @@ It never runs outside the sandbox it was started for.
 
 On macOS the crash watcher is the process the launcher starts: it starts the game and watches it
 (`crash_mac.c`). It runs native code only, before any of the game's, so it stays outside the
-sandbox, as the Windows launcher's watcher does. The game's own crash handling, its core dump and
-`createdump` work as outside the sandbox.
+sandbox, as the Windows launcher's watcher does.
+
+The record the two share is the game's to write, so in the sandbox the watcher takes no path from
+it. The launcher gives the watcher its own values in its environment (`ONI_MOONO_CRASH_TRUST_LOG`,
+`_SAVES`, `_HIDE`: Player.log, the folder a save must be under, the folders to hide), which the
+watcher takes out before it starts the game. In the sandbox the watcher appends to that
+Player.log (not through a link at it), writes the dumps beside it, puts each line of the record
+after `[engine] native crash: ` with control characters made spaces, and hands the crash window a
+save only as a `.sav` under the game's folder by its real path. It never runs `createdump` (its
+path is the game's to give): the dump is the game's own core. The crash window reads no file
+through a link or with a second name (a hard link), so the zip can't take another of the user's
+files.
 
 ## The profile
 
