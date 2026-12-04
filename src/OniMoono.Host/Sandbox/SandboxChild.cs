@@ -179,6 +179,8 @@ namespace OniMoono.Host.Sandbox
             SandboxBlocks.ModsFolder = OperatingSystem.IsLinux() ? Path.Combine(Given.LocalLow, "mods") : Path.Combine(Given.Documents, "Klei", "OxygenNotIncluded", "mods");
             SandboxBlocks.OwnFolders = [Path.GetFullPath(dataDir), AppContext.BaseDirectory, Path.GetDirectoryName(typeof(object).Assembly.Location)!];
             SandboxBlocks.WatchExceptions();
+            // A mod's own calls of Windows (its P/Invokes, its DLLs), refused without an exception.
+            if (OperatingSystem.IsWindows()) log(NativeBlocks.Install(SandboxBlocks.ModsFolder, Given.Level == SandboxLevels.Relaxed));
 
             var harmony = new Harmony("OniMoono.Host.Sandbox");
             // Relaxed: the container has the internet itself (internetClient); else every HTTP

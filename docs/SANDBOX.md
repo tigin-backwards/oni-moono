@@ -414,9 +414,11 @@ Every refusal the sandbox sees is told twice:
 
   `KIND` is `network`, `browser`, `folder`, `file`, `registry`, `process`, `com` or `steam`;
   `TARGET` the host, path, key, command line or class; `WHO` the mod whose code is first on the stack (its
-  title and Workshop ID from its folder under `mods`), "the game or Moono (no mod's code on the
-  stack)", or "unknown (no managed caller)" when the refusal came from native code. Under it, the
-  stack from the mod's first frame (8 frames), and on each kind's first line the block log's path.
+  title and Workshop ID from its folder under `mods`), or the mod whose DLL made the call (its
+  title, then the DLL's name), "the game or Moono (no mod's code on the stack)", or "unknown (no
+  managed caller)" when the refusal came from native code. Under it, the stack from the mod's
+  first frame (8 frames), or the DLL and the call's offset in it, and on each kind's first line
+  the block log's path.
   The log's path hiding applies, as to every line. At start, one line names the block log and
   what it holds.
 - **In the launcher's block log**, `%LOCALAPPDATA%\oni-moono\sandbox\blocked.jsonl`, one JSON
@@ -458,16 +460,72 @@ What is seen, and where:
 
 | Kind | Seen at |
 |---|---|
-| `network` | the broker (every request, every redirect); a raw socket's refusal (SocketException) |
+| `network` | the broker (every request, every redirect); a raw socket's refusal (SocketException); a mod's own `socket`, `WSASocketW` and `connect`, and at standard and strict its `WinHttpSendRequest`, `InternetOpenUrlW` and `HttpSendRequestW` (below) |
 | `browser` | the broker (pages not on `openHosts`) |
 | `folder` | the broker (folders to open in Explorer outside the game's folders, or through a junction or link) |
-| `file`, `registry` | .NET's exceptions as they are thrown (UnauthorizedAccessException, SecurityException) |
-| `process` | `Process.Start`, with its command line (pages, folders and restarts go to the launcher instead) |
-| `com` | .NET's COMException with access denied or a class refused (0x80070005, 0x80004015) |
+| `file`, `registry` | .NET's exceptions as they are thrown (UnauthorizedAccessException, SecurityException); a mod's own `CreateFileW`, `CreateFileA`, `RegOpenKeyExW` and `RegCreateKeyExW` (below) |
+| `process` | `Process.Start`, with its command line (pages, folders and restarts go to the launcher instead); a mod's own `CreateProcessW`, `CreateProcessA`, `WinExec`, `ShellExecuteExW` and `ShellExecuteW` (below) |
+| `com` | .NET's COMException with access denied or a class refused (0x80070005, 0x80004015); a mod's own `CoCreateInstance` (below) |
 | `steam` | the game: a Steam call the table refuses or the broker's check refuses (named by export, with the mod), a lookup of an interface that isn't public; the broker when Steam doesn't start |
 
-A refusal native code meets (a mod's own DLL calling Windows) raises no .NET exception and is
-not seen. Window messages and hooks across the integrity level fail without anything to catch.
+### Refusals in native code (Windows)
+
+A mod that calls Windows itself, with a P/Invoke of its own or from a DLL it ships, raises no
+.NET exception when the sandbox refuses it. On Windows the game watches a few of those calls:
+`CreateProcessW`, `CreateProcessA`, `WinExec`, `ShellExecuteExW`, `ShellExecuteW`, `CreateFileW`,
+`CreateFileA`, Winsock's `socket`, `WSASocketW` and `connect`, `CoCreateInstance`, `RegOpenKeyExW`, `RegCreateKeyExW`,
+`WinHttpSendRequest`, `InternetOpenUrlW` and `HttpSendRequestW`. A call refused by the sandbox
+(access denied, a child process blocked, `WSAEACCES`, `E_ACCESSDENIED`, or an HTTP call that couldn't connect at a level
+without the internet) is told as above. Its `detail` is the function and how it was called:
+
+```
+[engine] sandbox blocked: process cmd.exe /c calc by Evil Mod (Workshop 123456, EvilMod): CreateProcessW through a P/Invoke (error 367: The process creation has been blocked.)
+    at EvilMod.Native.Run (EvilMod)
+[engine] sandbox blocked: file C:\Users\…\Desktop\x.txt by Evil Mod (Workshop 123456, evil.dll): CreateFileW from native code (error 5: Access is denied.)
+    at evil.dll+0x1a2b (evil.dll)
+```
+
+How they are seen (`src/OniMoono.NativeHost/sandbox_blocks.c`, `Sandbox/NativeBlocks.cs`):
+
+- OniMoono.exe points the runtime's (coreclr.dll's) import of `GetProcAddress` and
+  `LoadLibraryEx` at its own functions. The runtime binds every P/Invoke through them, so a mod's
+  P/Invoke of one of the functions above is handed a stand-in that calls Windows' function.
+- When a DLL loads from the mods folder, its import table, and those of the DLLs it brought from
+  there, is pointed at the same stand-ins.
+- No code is patched and no trampoline made. The stand-ins are OniMoono.exe's own code. The
+  addresses of Windows' functions they call are kept in a page that is read-only, except for the
+  moment a newly loaded DLL's functions are added.
+
+Who called decides whether it is told:
+
+- A call from a DLL in the mods folder is that mod's.
+- A call from no module (compiled .NET code) is told only when the first managed frame is a mod
+  assembly's: the mod's own P/Invoke. .NET's own calls (`File`, `Socket`, `RegistryKey`) are
+  told once, as their exceptions are thrown.
+- A call from any other module is never told: the game's plugins, the runtime, and Windows' own
+  DLLs talking to their services (an RPC to a policy service, a KnownDlls lookup, a read of
+  another user's keys). Those refusals are Windows', not a mod's, and are noise.
+- Nothing is told on a thread that holds the loader lock (a DLL's `DllMain`, its thread attach
+  and detach), from inside a report, or after the game's runtime has ended.
+
+The stand-ins only look. Each calls Windows' function with the same arguments and returns its
+result unchanged, with the thread's last error (`GetLastError`, `WSAGetLastError`) as Windows
+left it. They allow nothing and refuse nothing. The refusal is the AppContainer's, enforced by
+Windows whether the stand-ins see it or not.
+
+Telling is best-effort. A mod's code runs in the game's process and can go around the stand-ins:
+call `ntdll` or the kernel directly, find a function's address without `GetProcAddress`, load a
+DLL from outside the mods folder, or undo the import tables. It then goes untold, still refused.
+Window messages and hooks across the integrity level fail without anything to catch. At
+relaxed, a failed HTTP call is a host that didn't answer as often as a refusal, so only the
+socket and connect refusals are told there. Linux and macOS have no stand-ins yet; Linux's watcher
+tells some native refusals itself.
+
+The cost: the install takes under 1 ms at start. A call through a stand-in that succeeds costs one
+extra jump: 20,000 opens of a file took the same time through the stand-in as through Windows'
+own `CreateFileW` (about 45 µs each in the sandbox). Only a refused call costs more: a lookup of
+the caller, and for a P/Invoke, a stack walk.
+
 The telling never changes what the refused call does: it fails as it would.
 
 ## Mods written in the sandbox

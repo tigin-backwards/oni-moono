@@ -2,11 +2,11 @@
 """Checks the Windows player's executable (src/OniMoono.NativeHost) from its PE file alone, so it
 runs anywhere: the GPU hint exports NvOptimusEnablement and AmdPowerXpressRequestHighPerformance
 are DWORDs of value 1 in a writable section (read at the export RVA's section offset, as the
-original OxygenNotIncluded.exe's were), the native crash records' exports, the GUI subsystem,
-the icon group 32512 that GlfwPlatform.SetClassIcon loads, the application manifest and the
-version information; the crash window's manifest (resource 3) and fonts, and that the exe imports
-nothing the game's process would not load anyway (the crash window loads its graphics and UI
-libraries itself, in the watcher).
+original OxygenNotIncluded.exe's were), the native crash records' exports, the sandbox block
+watch's export, the GUI subsystem, the icon group 32512 that GlfwPlatform.SetClassIcon loads, the
+application manifest and the version information; the crash window's manifest (resource 3) and
+fonts, and that the exe imports nothing the game's process would not load anyway (the crash window
+loads its graphics and UI libraries itself, in the watcher).
 
     scripts/check-windows-host.py out/win/host/OniMoono.exe [--like OTHER.exe]
 
@@ -30,6 +30,8 @@ CRASH_EXPORTS = (
     "moono_crash_child_watch",
     "moono_crash_child_trust",
 )
+# The sandbox's watch of mods' native calls (sandbox_blocks.c, Sandbox/NativeBlocks.cs).
+SANDBOX_EXPORTS = ("moono_sandbox_blocks_install",)
 RT_ICON, RT_RCDATA, RT_GROUP_ICON, RT_VERSION, RT_MANIFEST = 3, 10, 14, 16, 24
 CRASH_FONTS = (101, 102, 103, 104)  # host.rc: Gabarito 400, 500, 600 and Red Hat Mono 400
 # Libraries the crash window must load itself (in the watcher), never through the import table.
@@ -192,6 +194,8 @@ def main():
 
     crash = [name for name in CRASH_EXPORTS if name not in exports]
     check(not crash, f"crash record exports (NativeCrashes.cs): {'missing ' + ', '.join(crash) if crash else ', '.join(CRASH_EXPORTS)}")
+    sandbox = [name for name in SANDBOX_EXPORTS if name not in exports]
+    check(not sandbox, f"sandbox block exports (NativeBlocks.cs): {'missing ' + ', '.join(sandbox) if sandbox else ', '.join(SANDBOX_EXPORTS)}")
     check(
         pe.subsystem == 2, f"subsystem {pe.subsystem} ({'Windows GUI' if pe.subsystem == 2 else 'not GUI'}), DllCharacteristics {pe.dll_characteristics:#06x}"
     )

@@ -31,6 +31,7 @@ which `--crash-dialog-render` also draws to a PNG without showing it. A self-con
 #include "crash.h"
 #include "crash_dialog.h"
 #include "crash_window.h"
+#include "sandbox_blocks.h"
 
 /* NVIDIA Optimus and AMD PowerXpress: nonzero asks for the high-performance GPU, as the original
  * game's exe exports them. Nothing changes them at run time (GpuChoice). */
@@ -531,6 +532,7 @@ int wmain(int argc, wchar_t **argv)
     /* The app's exit code; or a hosting status (0x8000808x) with hostfxr's reasons when the
      * runtime itself could not start (the app writes its own errors to Player.log). */
     rc = run_app(context);
+    sandbox_blocks_stop();
     crash_exiting((DWORD)rc);
     close(context);
     if (versioned && rc == SWITCH_EXIT && take_switch(root)) return start_entry(root, !bootstrap);
