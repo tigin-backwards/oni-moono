@@ -1201,7 +1201,8 @@ static DWORD WINAPI hang_ender(void *unused)
 }
 
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
- * calling thread, `thread` on a new native thread, `stack-overflow` there too, `fastfail`, `heap`,
+ * calling thread, `thread` on a new native thread, `thread-async` there without waiting for it (the
+ * main thread goes on, as for a crash on a worker thread of the game's), `stack-overflow` there too, `fastfail`, `heap`,
  * `gs`, `abort`, `terminate`; `fastfail-reported` is `fastfail` with Windows Error Reporting on,
  * as in play (SEM_NOGPFAULTERRORBOX turns it off, and with it the helper), as are `gs` and
  * `abort`; `earlier-fault` a stack overflow a native thread handles (noted at first chance),
@@ -1224,6 +1225,12 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
     {
         HANDLE thread = CreateThread(NULL, 0, faulting_thread, (void *)(ULONG_PTR)(what[0] == L's'), 0, NULL);
         if (thread) WaitForSingleObject(thread, INFINITE);
+    }
+    else if (wcscmp(what, L"thread-async") == 0)
+    {
+        /* As a crash on a worker thread of the game's (SimDLL's): the main thread goes on. */
+        HANDLE thread = CreateThread(NULL, 0, faulting_thread, NULL, 0, NULL);
+        if (thread) CloseHandle(thread);
     }
     else if (wcscmp(what, L"recursion") == 0) recurse(0);
     else if (wcscmp(what, L"fastfail") == 0) __fastfail(7 /* FAST_FAIL_FATAL_APP_EXIT */);

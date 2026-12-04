@@ -513,10 +513,11 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
     clean crash
-    # The ends that skip the filter: the runtime's fatal errors (Environment.FailFast, a managed
-    # access violation) and a fast fail; recorded, with no hard-error box either. (No `thread`:
-    # by frame 300 SimDLL's unhandled-exception filter is the last one, and it waits for the
-    # main thread, which the test keeps waiting for the faulting thread, in or out of the sandbox.)
+    # The other ends: the runtime's fatal errors (Environment.FailFast, a managed access
+    # violation) and a fast fail; each recorded, with no hard-error box either. A fault on a
+    # native thread is left out: by frame 300 SimDLL's unhandled-exception filter is the last
+    # one, and it never lets the game end (`thread-async`, the main thread going on, ran until
+    # the timeout in and out of the sandbox).
     for kind in failfast managed-av fastfail; do
         since=$(win_now)
         play "crash-$kind" 300 --test-native-crash "$kind:300"
