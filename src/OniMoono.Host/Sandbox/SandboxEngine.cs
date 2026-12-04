@@ -9,10 +9,10 @@ namespace OniMoono.Host.Sandbox
     internal static class SandboxEngine
     {
         /// The systems with a sandbox (TweakInfo.OnlyOn).
-        public static readonly string[] Systems = ["windows", "macos"];
+        public static readonly string[] Systems = ["windows", "macos", "linux"];
 
         /// Each system's engine, for the docs: (system, name).
-        public static readonly (string System, string Name)[] All = [("Windows", "AppContainer"), ("macOS", "Seatbelt")];
+        public static readonly (string System, string Name)[] All = [("Windows", "AppContainer"), ("macOS", "Seatbelt"), ("Linux", "Landlock")];
 
         /// This system's engine.
         public static string Name => OperatingSystem.IsMacOS() ? "Seatbelt" : OperatingSystem.IsLinux() ? "Landlock" : "AppContainer";

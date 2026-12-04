@@ -1,7 +1,7 @@
 # The sandbox on Linux
 
-The Linux sandbox has the Windows one's levels, policy file, block log, Moono Tweaks row and
-`--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It
+The Linux sandbox has the Windows one's levels, policy file, block log, Moono Tweaks row ("Run in
+a sandbox (Landlock)" here) and `--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It
 is built from Linux's own tools: Landlock (which files the game may use), seccomp (which system
 calls it may make) and the game's crash watcher, which stays outside and answers the game's
 socket connections.

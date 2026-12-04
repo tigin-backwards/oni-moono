@@ -83,7 +83,7 @@ namespace OniMoono.Host.Launch
             (SandboxFailed,
                 "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
                 "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)",
-                "Windows question with Yes and No when the sandbox (Moono Tweaks' \"Run in a sandbox (AppContainer)\") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
+                "Question with Yes and No (Windows, Linux) when the sandbox (Moono Tweaks' \"Run in a sandbox\") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
             (SandboxNoPermissions,
                 "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive.",
                 "What failed, in SANDBOX_FAILED's question, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)"),
