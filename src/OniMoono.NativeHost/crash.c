@@ -127,6 +127,18 @@ typedef struct
     volatile LONG sandboxed;
 } shared_t;
 
+/* The sandbox's launcher's own values for the watcher (moono_crash_child_trust): in the sandbox
+ * the record above is the game's to write, so the watcher takes the paths it writes, deletes,
+ * zips or shows from here and never from the record (docs/SANDBOX.md, "The crash watcher"). A
+ * mapping the launcher makes and gives the watcher alone; the watcher keeps a copy. */
+typedef struct
+{
+    wchar_t log_path[PATH_MOST];     /* Player.log; the dumps go beside it */
+    wchar_t save_folder[PATH_MOST];  /* a save the crash zip may take is a .sav under it */
+    wchar_t prefix[PREFIX_MOST][PATH_MOST / 2];
+    wchar_t replacement[PREFIX_MOST][32];
+} trusted_t;
+
 /* ---- text into preallocated buffers ------------------------------------------------------- */
 
 typedef struct { char *at; DWORD length, most; } out_t;
@@ -173,18 +185,33 @@ static int same_char(wchar_t a, wchar_t b)
     return a == b;
 }
 
+/* The watcher's copy of the launcher's values (trusted_t), in the sandbox; NULL otherwise, when
+ * the record's own are used (the game outside the sandbox can write anything the watcher can). */
+static const trusted_t *trusted;
+static trusted_t trusted_copy;
+static shared_t *shared;   /* the record (defined with the game's state below) */
+
+/* Player.log's path: the launcher's in the sandbox, the record's otherwise. */
+static const wchar_t *log_path_of(void) { return trusted ? trusted->log_path : shared->log_path; }
+
+/* The personal folders to hide and their replacements: the launcher's in the sandbox. */
+static const wchar_t (*hide_prefix(const shared_t *s))[PATH_MOST / 2] { return trusted ? trusted->prefix : s->prefix; }
+static const wchar_t (*hide_replacement(const shared_t *s))[32] { return trusted ? trusted->replacement : s->replacement; }
+
 /* A path with the personal folders replaced, as the log's own lines have them. */
 static void put_path(out_t *o, const shared_t *s, const wchar_t *path)
 {
+    const wchar_t (*prefixes)[PATH_MOST / 2] = hide_prefix(s);
+    const wchar_t (*replacements)[32] = hide_replacement(s);
     for (int i = 0; i < PREFIX_MOST; i++)
     {
-        const wchar_t *prefix = s->prefix[i];
-        if (!prefix[0]) continue;
+        const wchar_t *prefix = prefixes[i];
+        if (!prefix[0] || wmemchr(prefix, 0, PATH_MOST / 2) == NULL) continue;
         size_t n = 0;
         while (prefix[n] && path[n] && same_char(prefix[n], path[n])) n++;
         if (prefix[n] == 0 && (path[n] == 0 || path[n] == L'\\' || path[n] == L'/'))
         {
-            put_wide(o, s->replacement[i]);
+            if (wmemchr(replacements[i], 0, 32)) put_wide(o, replacements[i]);
             put_wide(o, path + n);
             return;
         }
@@ -260,18 +287,23 @@ static get_thread_description_fn get_thread_description;
  * crash handler writes with it when no watcher runs. */
 static void write_log(const char *text, DWORD n)
 {
-    static char folders[PREFIX_MOST][PATH_MOST * 3 / 2], replacements[PREFIX_MOST][96];
+    static char folders[PREFIX_MOST][PATH_MOST * 3 / 2], replacements_8[PREFIX_MOST][96];
     static char scrubbed[64 * 1024];   /* the watcher's record (crash_watch) and room to grow */
     crash_hide hide = { 1, 0, { 0 }, { 0 } };
-    for (int i = 0; i < PREFIX_MOST && shared->prefix[i][0]; i++, hide.count++)
+    const wchar_t (*prefixes)[PATH_MOST / 2] = hide_prefix(shared);
+    const wchar_t (*replacements)[32] = hide_replacement(shared);
+    for (int i = 0; i < PREFIX_MOST && prefixes[i][0]; i++, hide.count++)
     {
-        if (WideCharToMultiByte(CP_UTF8, 0, shared->prefix[i], -1, folders[i], (int)sizeof folders[i], NULL, NULL) <= 0) folders[i][0] = 0;
-        if (WideCharToMultiByte(CP_UTF8, 0, shared->replacement[i], -1, replacements[i], (int)sizeof replacements[i], NULL, NULL) <= 0) replacements[i][0] = 0;
+        if (!wmemchr(prefixes[i], 0, PATH_MOST / 2) || WideCharToMultiByte(CP_UTF8, 0, prefixes[i], -1, folders[i], (int)sizeof folders[i], NULL, NULL) <= 0) folders[i][0] = 0;
+        if (!wmemchr(replacements[i], 0, 32) || WideCharToMultiByte(CP_UTF8, 0, replacements[i], -1, replacements_8[i], (int)sizeof replacements_8[i], NULL, NULL) <= 0) replacements_8[i][0] = 0;
         hide.path[i] = folders[i];
-        hide.replacement[i] = replacements[i];
+        hide.replacement[i] = replacements_8[i];
     }
     size_t length = crash_scrub(&hide, text, n, scrubbed, sizeof scrubbed);
-    HANDLE log = CreateFileW(shared->log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    /* Not through a reparse point at the log itself (the watcher's own process also follows no
+     * junction the sandbox could have made: watcher_protect). */
+    HANDLE log = CreateFileW(log_path_of(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL | (trusted ? FILE_FLAG_OPEN_REPARSE_POINT : 0), NULL);
     if (log == INVALID_HANDLE_VALUE) return;
     DWORD done;
     WriteFile(log, scrubbed, (DWORD)length, &done, NULL);
@@ -733,29 +765,71 @@ __declspec(dllexport) int moono_crash_child_prepare(HANDLE *inherit, wchar_t *en
     return child_pipe_write ? 4 : 3;
 }
 
+/* The launcher's own values for the watcher (trusted_t): Player.log's path, the folder a save
+ * the crash zip takes must be under, and the personal folders to hide as moono_crash_install
+ * takes them ("PATH\0REPLACEMENT\0...\0"). The watcher started next (moono_crash_child_watch)
+ * uses these, never the record's. */
+static trusted_t child_trusted;
+static int child_trusted_set;
+
+__declspec(dllexport) void moono_crash_child_trust(const wchar_t *log_path, const wchar_t *save_folder, const wchar_t *prefixes)
+{
+    memset(&child_trusted, 0, sizeof child_trusted);
+    wcsncpy_s(child_trusted.log_path, PATH_MOST, log_path, _TRUNCATE);
+    wcsncpy_s(child_trusted.save_folder, PATH_MOST, save_folder, _TRUNCATE);
+    for (int i = 0; prefixes && *prefixes && i < PREFIX_MOST; i++)
+    {
+        wcsncpy_s(child_trusted.prefix[i], PATH_MOST / 2, prefixes, _TRUNCATE);
+        prefixes += wcslen(prefixes) + 1;
+        wcsncpy_s(child_trusted.replacement[i], 32, prefixes, _TRUNCATE);
+        prefixes += wcslen(prefixes) + 1;
+    }
+    child_trusted_set = 1;
+}
+
 /* 1 when the watcher runs for `child`. Closes this process's copies whatever happens; call once
  * the child (suspended) exists, before it runs. */
 __declspec(dllexport) int moono_crash_child_watch(HANDLE child, const wchar_t *exe)
 {
     int ok = 0;
-    HANDLE game = NULL, err_copy = NULL;
+    HANDLE game = NULL, err_copy = NULL, trust = NULL;
+    /* The launcher's values in a mapping only the watcher gets (the game has no handle to it). */
+    if (child_trusted_set)
+    {
+        SECURITY_ATTRIBUTES inheritable = { sizeof inheritable, NULL, TRUE };
+        trust = CreateFileMappingW(INVALID_HANDLE_VALUE, &inheritable, PAGE_READWRITE, 0, sizeof(trusted_t), NULL);
+        trusted_t *view = trust ? (trusted_t *)MapViewOfFile(trust, FILE_MAP_WRITE, 0, 0, sizeof(trusted_t)) : NULL;
+        if (!view)
+        {
+            if (trust) CloseHandle(trust);
+            trust = NULL;
+        }
+        else
+        {
+            *view = child_trusted;
+            UnmapViewOfFile(view);
+        }
+    }
     DuplicateHandle(GetCurrentProcess(), child, GetCurrentProcess(), &game,
                     SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_SUSPEND_RESUME | PROCESS_DUP_HANDLE | PROCESS_TERMINATE, TRUE, 0);
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     DWORD type = err && err != INVALID_HANDLE_VALUE ? GetFileType(err) : FILE_TYPE_UNKNOWN;
     if (child_pipe_read && (type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK))
         DuplicateHandle(GetCurrentProcess(), err, GetCurrentProcess(), &err_copy, 0, TRUE, DUPLICATE_SAME_ACCESS);
-    if (game && child_map)
+    /* Asked for the launcher's values and they could not be passed: no watcher rather than one
+     * that trusts the record. */
+    if (game && child_map && (trust || !child_trusted_set))
     {
-        HANDLE list[6];
+        HANDLE list[7];
         int n = 0;
         list[n++] = child_map; list[n++] = game; list[n++] = child_wanted; list[n++] = child_written;
         if (child_pipe_read) list[n++] = child_pipe_read;
         if (err_copy) list[n++] = err_copy;
+        if (trust) list[n++] = trust;
         static wchar_t command[PATH_MOST * 2];
-        swprintf_s(command, _countof(command), L"\"%ls\" --crash-watch %llx %llx %llx %llx %llx %llx", exe,
+        swprintf_s(command, _countof(command), L"\"%ls\" --crash-watch %llx %llx %llx %llx %llx %llx %llx", exe,
                    (ULONG64)(ULONG_PTR)child_map, (ULONG64)(ULONG_PTR)game, (ULONG64)(ULONG_PTR)child_wanted, (ULONG64)(ULONG_PTR)child_written,
-                   (ULONG64)(ULONG_PTR)child_pipe_read, (ULONG64)(ULONG_PTR)err_copy);
+                   (ULONG64)(ULONG_PTR)child_pipe_read, (ULONG64)(ULONG_PTR)err_copy, (ULONG64)(ULONG_PTR)trust);
         SIZE_T size = 0;
         InitializeProcThreadAttributeList(NULL, 1, 0, &size);
         static BYTE attributes[256];
@@ -786,6 +860,7 @@ __declspec(dllexport) int moono_crash_child_watch(HANDLE child, const wchar_t *e
     }
     if (game) CloseHandle(game);
     if (err_copy) CloseHandle(err_copy);
+    if (trust) CloseHandle(trust);
     HANDLE *mine[5] = { &child_map, &child_wanted, &child_written, &child_pipe_read, &child_pipe_write };
     for (int i = 0; i < 5; i++)
         if (*mine[i]) { CloseHandle(*mine[i]); *mine[i] = NULL; }
@@ -1292,6 +1367,41 @@ static ULONG64 game_module(const wchar_t *name, wchar_t *path)
     return 0;
 }
 
+/* `name` in this process's own folder (the player's, as the executable's path names it) into
+ * `path`; 0 when it doesn't fit. */
+static int own_file(const wchar_t *name, wchar_t *path)
+{
+    DWORD n = GetModuleFileNameW(NULL, path, PATH_MOST);
+    if (!n || n >= PATH_MOST) return 0;
+    wchar_t *slash = wcsrchr(path, L'\\');
+    if (!slash || (size_t)(slash + 1 - path) + wcslen(name) + 1 >= PATH_MOST) return 0;
+    wcscpy_s(slash + 1, PATH_MOST - (slash + 1 - path), name);
+    return 1;
+}
+
+/* The file's identity (volume and file id), opened without following a reparse point at it. */
+static int file_identity(const wchar_t *path, FILE_ID_INFO *id)
+{
+    HANDLE h = CreateFileW(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    int ok = GetFileInformationByHandleEx(h, FileIdInfo, id, sizeof *id);
+    CloseHandle(h);
+    return ok;
+}
+
+/* Whether the image the kernel has mapped at `base` in the game is the file at `path` (the
+ * mapping's own file, which the game can't rename, compared by volume and file id). */
+static int mapped_is(ULONG64 base, const wchar_t *path)
+{
+    static wchar_t device[PATH_MOST], global[PATH_MOST + 32];
+    if (!K32GetMappedFileNameW(game, (LPVOID)(ULONG_PTR)base, device, PATH_MOST)) return 0;
+    swprintf_s(global, _countof(global), L"\\\\?\\GLOBALROOT%ls", device);
+    FILE_ID_INFO mapped, own;
+    return file_identity(global, &mapped) && file_identity(path, &own)
+        && mapped.VolumeSerialNumber == own.VolumeSerialNumber && memcmp(&mapped.FileId, &own.FileId, sizeof own.FileId) == 0;
+}
+
 static HRESULT STDMETHODCALLTYPE dac_locator_query(dac_locator *self, const GUID *iid, void **out)
 {
     if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_runtime_locator)) { *out = self; return S_OK; }
@@ -1448,12 +1558,15 @@ static void dac_memory(MINIDUMP_TYPE type)
 {
     dac_count = dac_next = 0;
     dac_bytes = 0;
-    dac_runtime_base = game_module(L"coreclr.dll", dac_runtime_path);
+    /* The runtime's data library is loaded from this watcher's own folder alone, never from a
+     * path the game names (its loader list, which the game can rewrite), and only when the
+     * runtime mapped in the game is this folder's coreclr.dll (mapped_is). */
+    dac_runtime_base = game_module(L"coreclr.dll", NULL);
     if (!dac_runtime_base) return;
-    wchar_t *slash = wcsrchr(dac_runtime_path, L'\\');
-    if (!slash || wcslen(dac_runtime_path) + 16 >= PATH_MOST) return;
-    wcscpy_s(slash + 1, PATH_MOST - (slash + 1 - dac_runtime_path), L"mscordaccore.dll");
-    HMODULE dac = LoadLibraryExW(dac_runtime_path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!own_file(L"coreclr.dll", dac_runtime_path) || !mapped_is(dac_runtime_base, dac_runtime_path)) return;
+    static wchar_t dac_path[PATH_MOST];
+    if (!own_file(L"mscordaccore.dll", dac_path)) return;
+    HMODULE dac = LoadLibraryExW(dac_path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dac) return;
     clr_data_create_instance_fn create = (clr_data_create_instance_fn)GetProcAddress(dac, "CLRDataCreateInstance");
     dac_enum *regions = NULL;
@@ -1601,7 +1714,7 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
         dbghelp = LoadLibraryW(dll);
     }
     mini_dump_write_dump_fn write = dbghelp ? (mini_dump_write_dump_fn)GetProcAddress(dbghelp, "MiniDumpWriteDump") : NULL;
-    wcscpy_s(path, PATH_MOST, shared->log_path);
+    wcsncpy_s(path, PATH_MOST, log_path_of(), _TRUNCATE);
     wchar_t *slash = wcsrchr(path, L'\\'), *other = wcsrchr(path, L'/');
     if (other > slash) slash = other;
     SYSTEMTIME now;
@@ -1614,7 +1727,7 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     swprintf_s(slash + 1, PATH_MOST - (slash + 1 - path), L"%ls-%04u%02u%02u-%02u%02u%02u.dmp", prefix,
                now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
     prune_dumps(folder, slash + 1, prefix);
-    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL | (trusted ? FILE_FLAG_OPEN_REPARSE_POINT : 0), NULL);
     if (file == INVALID_HANDLE_VALUE) { path[0] = 0; return; }
     LARGE_INTEGER frequency, from, to;
     QueryPerformanceFrequency(&frequency);
@@ -2039,6 +2152,12 @@ static ULONG64 evt_number(const EVT_VARIANT *v)
 /* The code of the __fastfail at `offset` in the module at `path`, or -1. */
 static LONG fast_fail_code(const wchar_t *path, ULONG64 offset)
 {
+    /* The module's path is as the game's process had it: only a plain path on a local drive
+     * (no share, which would reach the network, nor a device or \\?\ path). */
+    if (!((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) || path[1] != L':' || path[2] != L'\\') return -1;
+    wchar_t drive[4];
+    drive[0] = path[0]; drive[1] = L':'; drive[2] = L'\\'; drive[3] = 0;
+    if (GetDriveTypeW(drive) != DRIVE_FIXED) return -1;
     HMODULE image = LoadLibraryExW(path, NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE);
     if (!image) return -1;
     LONG code = -1;
@@ -2225,6 +2344,116 @@ static void gl_driver_events(out_t *o, DWORD pid, ULONG64 ended, DWORD age_ms)
     }
 }
 
+/* ---- what the watcher takes from the record ------------------------------------------------- */
+
+/* The record's strings as the watcher uses them, read once at the game's end: each cut to its
+ * field (the game may leave out the terminating NUL) and without control characters. */
+static wchar_t taken_version[64], taken_build[32], taken_language[16], taken_gpu[128], taken_module[64];
+/* The record's fault lines as the log gets them (take_text). */
+static char taken_text[TEXT_MOST + TEXT_MOST / 2];
+
+static void take_field(wchar_t *to, const wchar_t *from, size_t most)
+{
+    size_t i = 0;
+    for (; i + 1 < most; i++)
+    {
+        wchar_t c = from[i];
+        if (!c) break;
+        to[i] = c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0x2028 || c == 0x2029 ? L' ' : c;
+    }
+    to[i] = 0;
+}
+
+/* The fault lines: at most TEXT_MOST bytes whatever text_length says, up to the first NUL; each
+ * line one of the watcher's own kind ("[engine] native crash"), with no control character in it
+ * (crash_put_line), so the game's text can't start a line of another kind in the log. */
+static void take_text(void)
+{
+    static const char mark[] = "[engine] native crash";
+    static char raw[TEXT_MOST];
+    memcpy(raw, shared->text, TEXT_MOST);
+    size_t n = strnlen(raw, TEXT_MOST);
+    DWORD said = shared->text_length;
+    if (said && said < n) n = said;
+    crash_out o = { taken_text, 0, (uint32_t)sizeof taken_text };
+    taken_text[0] = 0;
+    for (size_t at = 0; at < n;)
+    {
+        const char *end = memchr(raw + at, '\n', n - at);
+        size_t length = end ? (size_t)(end - (raw + at)) : n - at;
+        size_t used = length;
+        while (used && raw[at + used - 1] == '\r') used--;
+        if (used)
+        {
+            if (used < sizeof mark - 1 || memcmp(raw + at, mark, sizeof mark - 1)) crash_put(&o, "[engine] native crash: ");
+            crash_put_line(&o, raw + at, used);
+            crash_put(&o, "\r\n");
+        }
+        at += length + 1;
+    }
+}
+
+static void take_strings(void)
+{
+    take_field(taken_version, shared->version, _countof(taken_version));
+    take_field(taken_build, shared->game_build, _countof(taken_build));
+    take_field(taken_language, shared->language, _countof(taken_language));
+    take_field(taken_gpu, shared->gpu, _countof(taken_gpu));
+    take_field(taken_module, shared->fault_module, _countof(taken_module));
+    take_text();
+}
+
+/* Whether `path` is plain: a full path on a drive letter, without `..`, a stream, a device or
+ * \\?\ prefix, or a short (8.3) name. */
+static int plain_path(const wchar_t *path)
+{
+    if (!((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) || path[1] != L':' || path[2] != L'\\') return 0;
+    for (const wchar_t *c = path + 2; *c; c++)
+    {
+        if (*c == L':' || *c == L'~' || *c == L'/' || *c < 0x20) return 0;
+        if (*c == L'.' && c[-1] == L'\\' && c[1] == L'.' && (c[2] == L'\\' || c[2] == 0)) return 0;
+    }
+    return 1;
+}
+
+/* The final path of `path` (opened without following a reparse point at it) into `out`, without
+ * its \\?\ prefix; 0 when it can't be opened, is a reparse point, or `directory` doesn't match. */
+static int final_path(const wchar_t *path, int directory, wchar_t *out, DWORD most)
+{
+    HANDLE h = CreateFileW(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    FILE_ATTRIBUTE_TAG_INFO tag;
+    DWORD n = 0;
+    if (GetFileInformationByHandleEx(h, FileAttributeTagInfo, &tag, sizeof tag)
+        && !(tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && ((tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == (directory != 0))
+        n = GetFinalPathNameByHandleW(h, out, most, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(h);
+    if (!n || n >= most) return 0;
+    if (wcsncmp(out, L"\\\\?\\UNC\\", 8) == 0) return 0;
+    if (wcsncmp(out, L"\\\\?\\", 4) == 0) memmove(out, out + 4, (n - 4 + 1) * sizeof(wchar_t));
+    return 1;
+}
+
+/* The save the crash zip may take, into `out` (empty: none). In the sandbox the record's path is
+ * the game's to write: only a plain path to a .sav file under the launcher's save folder, where
+ * it really is (its final path), is taken. */
+static void take_save(wchar_t *out, size_t most)
+{
+    static wchar_t asked[PATH_MOST], file[PATH_MOST], folder[PATH_MOST];
+    take_field(asked, shared->save_path, PATH_MOST);
+    out[0] = 0;
+    if (!asked[0]) return;
+    if (!trusted) { wcscpy_s(out, most, asked); return; }
+    size_t n = wcslen(asked);
+    if (!plain_path(asked) || n < 5 || _wcsicmp(asked + n - 4, L".sav") != 0 || !trusted->save_folder[0]) return;
+    if (!final_path(asked, 0, file, PATH_MOST) || !final_path(trusted->save_folder, 1, folder, PATH_MOST)) return;
+    size_t f = wcslen(folder);
+    while (f && folder[f - 1] == L'\\') folder[--f] = 0;
+    if (_wcsnicmp(file, folder, f) != 0 || file[f] != L'\\') return;
+    wcscpy_s(out, most, file);
+}
+
 /* The error line from the record: the fault and its module, the managed exception's type, method
  * and message, else the exit code with its name (an exit code alone: the window says so). */
 static void error_line(DWORD code, int used_fault, wchar_t *out, size_t most)
@@ -2246,7 +2475,7 @@ static void error_line(DWORD code, int used_fault, wchar_t *out, size_t most)
         if (fault) { strncpy_s(fault_name, sizeof fault_name, fault, _TRUNCATE); char *c = strchr(fault_name, ':'); if (c) *c = 0; }
         put_hex(&o, shared->seen_code, 8);
         if (fault_name[0]) { put(&o, " ("); put(&o, fault_name); put(&o, ")"); }
-        if (shared->fault_module[0]) { put(&o, " in "); put_wide(&o, shared->fault_module); }
+        if (taken_module[0]) { put(&o, " in "); put_wide(&o, taken_module); }
     }
     else if (wer_module[0])
     {
@@ -2277,12 +2506,12 @@ static void error_line(DWORD code, int used_fault, wchar_t *out, size_t most)
 static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int activate)
 {
     static crash_report_t r;
-    r.language = crash_language(shared->language);
+    r.language = crash_language(taken_language);
     error_line(code, used_fault, r.error, _countof(r.error));
     r.exit_code = code;
-    wcscpy_s(r.version, _countof(r.version), shared->version);
-    wcscpy_s(r.game_build, _countof(r.game_build), shared->game_build);
-    wcscpy_s(r.gpu, _countof(r.gpu), shared->gpu);
+    wcscpy_s(r.version, _countof(r.version), taken_version);
+    wcscpy_s(r.game_build, _countof(r.game_build), taken_build);
+    wcscpy_s(r.gpu, _countof(r.gpu), taken_gpu);
     r.mods = shared->mods;
     FILETIME created, ended, kernel, user;
     r.play_seconds = ~0ull;
@@ -2291,7 +2520,7 @@ static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int act
         ULONG64 from = ((ULONG64)created.dwHighDateTime << 32) | created.dwLowDateTime, to = ((ULONG64)ended.dwHighDateTime << 32) | ended.dwLowDateTime;
         if (to > from) r.play_seconds = (to - from) / 10000000;
     }
-    wcscpy_s(r.log_path, _countof(r.log_path), shared->log_path);
+    wcsncpy_s(r.log_path, _countof(r.log_path), log_path_of(), _TRUNCATE);
     wcscpy_s(r.dump_path, _countof(r.dump_path), dump_path);
     r.dump_size = dump_path[0] ? dump_size : 0;
     r.hang_dump_count = session_hang_count;
@@ -2300,11 +2529,23 @@ static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int act
         wcscpy_s(r.hang_dumps[i], _countof(r.hang_dumps[i]), session_hangs[i]);
         r.hang_dump_sizes[i] = session_hang_size(i);
     }
-    wcscpy_s(r.save_path, _countof(r.save_path), shared->save_path);
+    take_save(r.save_path, _countof(r.save_path));
     GetLocalTime(&r.crashed);
     r.monitor = *monitor;
     r.activate = activate;
     crash_dialog_show(&r);
+}
+
+/* In the sandbox: this process follows no junction or other redirection a process that isn't
+ * an administrator made (Windows' redirection trust, ProcessRedirectionTrustPolicy, where
+ * Windows has it), so a folder of the game's swapped for a junction can't send the watcher's
+ * writes, deletes or reads elsewhere. */
+static void watcher_protect(void)
+{
+    typedef BOOL (WINAPI *set_policy_fn)(int, PVOID, SIZE_T);
+    set_policy_fn set = (set_policy_fn)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessMitigationPolicy");
+    DWORD enforce = 1;   /* PROCESS_MITIGATION_REDIRECTION_TRUST_POLICY.EnforceRedirectionTrust */
+    if (set) set(16 /* ProcessRedirectionTrustPolicy */, &enforce, sizeof enforce);
 }
 
 static ULONG64 parse_handle(const wchar_t *text)
@@ -2322,6 +2563,20 @@ int crash_watch(int argc, wchar_t **argv)
     stderr_copy = (HANDLE)(ULONG_PTR)parse_handle(argv[7]);
     shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
     if (!shared) return 1;
+    /* The sandbox's: the launcher's own values (moono_crash_child_trust), a copy kept. */
+    if (argc >= 9 && parse_handle(argv[8]))
+    {
+        HANDLE given = (HANDLE)(ULONG_PTR)parse_handle(argv[8]);
+        const trusted_t *view = (const trusted_t *)MapViewOfFile(given, FILE_MAP_READ, 0, 0, sizeof(trusted_t));
+        if (!view) return 1;
+        trusted_copy = *view;
+        UnmapViewOfFile(view);
+        CloseHandle(given);
+        trusted_copy.log_path[PATH_MOST - 1] = trusted_copy.save_folder[PATH_MOST - 1] = 0;
+        for (int i = 0; i < PREFIX_MOST; i++) trusted_copy.prefix[i][PATH_MOST / 2 - 1] = trusted_copy.replacement[i][31] = 0;
+        trusted = &trusted_copy;
+        watcher_protect();
+    }
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     InitializeCriticalSection(&dump_lock);
     HANDLE reader = pipe ? CreateThread(NULL, 64 * 1024, pass_on, pipe, 0, NULL) : NULL;
@@ -2358,9 +2613,12 @@ int crash_watch(int argc, wchar_t **argv)
     ULONGLONG end = GetTickCount64();
     DWORD code = 0;
     GetExitCodeProcess(game, &code);
-    /* A test run's helper value, when its game added it (moono_crash_wer). */
-    if (shared->wer_added && shared->wer_test && shared->wer_dll[0]) wer_value_remove(shared->wer_dll);
+    /* A test run's helper value, when its game added it (moono_crash_wer); never in the sandbox,
+     * whose game can't add one (and could name any value in the record). */
+    if (!trusted && shared->wer_added && shared->wer_test && shared->wer_dll[0] && wmemchr(shared->wer_dll, 0, PATH_MOST))
+        wer_value_remove(shared->wer_dll);
     if (!shared->installed) return 0;
+    take_strings();
     if (shared->clean && shared->clean_code == code) return 0;
     /* The rest of the game's standard error (its children may still hold the pipe). */
     if (reader) WaitForSingleObject(reader, 2000);
@@ -2377,7 +2635,7 @@ int crash_watch(int argc, wchar_t **argv)
     int explained = seen == SEEN_UNHANDLED || (seen == SEEN_FIRST_CHANCE && shared->seen_code == code);
     if (explained)
     {
-        put(&o, shared->text);
+        put(&o, taken_text);
         if (seen == SEEN_FIRST_CHANCE && ago > 10000)
         {
             put(&o, "[engine] native crash: (seen ");
@@ -2385,14 +2643,14 @@ int crash_watch(int argc, wchar_t **argv)
             put(&o, " s before the end; native code may have handled it)\r\n");
         }
     }
-    else if (seen == SEEN_FIRST_CHANCE && shared->text[0])
+    else if (seen == SEEN_FIRST_CHANCE && taken_text[0])
     {
         put(&o, "[engine] native crash: an earlier fault, ");
         put_dec(&o, ago / 1000);
         put(&o, ".");
         put_dec(&o, ago % 1000 / 100);
         put(&o, " s before the end (native code may have handled it):\r\n");
-        put(&o, shared->text);
+        put(&o, taken_text);
     }
     if (runtime.length) put(&o, runtime.text);
     int unexplained = !explained && !runtime.length && !shared->clean;

@@ -28,6 +28,7 @@ CRASH_EXPORTS = (
     "moono_crash_describe",
     "moono_crash_child_prepare",
     "moono_crash_child_watch",
+    "moono_crash_child_trust",
 )
 RT_ICON, RT_RCDATA, RT_GROUP_ICON, RT_VERSION, RT_MANIFEST = 3, 10, 14, 16, 24
 CRASH_FONTS = (101, 102, 103, 104)  # host.rc: Gabarito 400, 500, 600 and Red Hat Mono 400

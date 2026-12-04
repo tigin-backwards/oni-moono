@@ -14,6 +14,22 @@ void crash_put_n(crash_out *o, const char *s, size_t n)
     if (o->most) o->at[o->length] = 0;
 }
 
+void crash_put_line(crash_out *o, const char *s, size_t n)
+{
+    for (size_t i = 0; i < n && s[i] && o->length + 1 < o->most; i++)
+    {
+        unsigned char c = (unsigned char)s[i];
+        size_t skip = 0;
+        if (c < 0x20 || c == 0x7F) skip = 1;
+        /* U+0080..U+009F (C1, NEL among them): C2 80..C2 9F; U+2028, U+2029: E2 80 A8, E2 80 A9. */
+        else if (c == 0xC2 && i + 1 < n && (unsigned char)s[i + 1] >= 0x80 && (unsigned char)s[i + 1] <= 0x9F) skip = 2;
+        else if (c == 0xE2 && i + 2 < n && (unsigned char)s[i + 1] == 0x80 && ((unsigned char)s[i + 2] == 0xA8 || (unsigned char)s[i + 2] == 0xA9)) skip = 3;
+        if (skip) { o->at[o->length++] = ' '; i += skip - 1; }
+        else o->at[o->length++] = (char)c;
+    }
+    if (o->most) o->at[o->length] = 0;
+}
+
 void crash_put_hex(crash_out *o, uint64_t v, int digits)
 {
     char b[20];
@@ -71,7 +87,7 @@ int crash_runtime_line(crash_runtime_text *r, const char *line, const char *cons
     {
         crash_out o = { r->text, r->length, CRASH_RUNTIME_TEXT_MOST };
         crash_put(&o, "[engine] native crash: runtime: ");
-        crash_put(&o, line);
+        crash_put_line(&o, line, line_length);
         crash_put(&o, r->eol ? r->eol : "\r\n");
         r->length = o.length;
         r->kept_lines++;

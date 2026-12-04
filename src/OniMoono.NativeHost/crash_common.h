@@ -20,6 +20,10 @@ typedef struct
 
 void crash_put(crash_out *o, const char *s);
 void crash_put_n(crash_out *o, const char *s, size_t n);
+/* `n` bytes of `s` (up to a NUL) as part of one line: control characters (C0, DEL, C1) and
+ * Unicode's line and paragraph separators become spaces, so text from the game can't start a
+ * line of its own. */
+void crash_put_line(crash_out *o, const char *s, size_t n);
 void crash_put_hex(crash_out *o, uint64_t v, int digits);   /* 0x, upper case, at least `digits` */
 void crash_put_dec(crash_out *o, uint64_t v);
 int crash_starts_with(const char *line, const char *prefix);
