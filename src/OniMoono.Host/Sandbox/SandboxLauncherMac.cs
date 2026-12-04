@@ -66,8 +66,9 @@ namespace OniMoono.Host.Sandbox
             else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
             {
                 var question = decision.Requested == SandboxLevel.Off
-                    ? StartText.Text(StartText.SandboxAskOff)
-                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                    ? StartText.TextWithEnglish(StartText.SandboxAskOff, [])
+                    : StartText.TextWithEnglish(StartText.SandboxAskLooser, [StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested)],
+                        [SandboxLevels.Name(policyLevel), SandboxLevels.Name(decision.Requested)]);
                 if (!quiet && Ask(question))
                 {
                     policy.Level = decision.Requested;
@@ -100,7 +101,7 @@ namespace OniMoono.Host.Sandbox
                 Console.Error.WriteLine("sandbox: could not be set up: " + e.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {e.Message}").Select(c.Scrub));
                 // Never a silent start without it: the player turned it on to be safe.
-                if (quiet || !Ask(StartText.Text(StartText.SandboxFailed, e.Message))) return 2;
+                if (quiet || !Ask(StartText.TextWithEnglish(StartText.SandboxFailed, [e.Message]))) return 2;
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
                 c.Settings.Sandbox = null;
