@@ -66,7 +66,7 @@ check launch --player "$host/OniMoono.app/Contents/MacOS/OniMoono" "${common[@]}
 # on (inactive), shown by the watcher become the window (the bundle's executable, SDL from the
 # player's folder), closed by SIGTERM, the watcher ending with the game's 139.
 mkdir -p "$work/crash/log"
-ONI_MOONO_CRASH_DIALOG=inactive ONI_MOONO_CRASH_WINDOW_AT=120,120 ONI_MOONO_CRASH_UPLOAD=off ONI_UPDATE_RELEASES_URL=none ONI_NO_CONTENT=1 \
+ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=inactive ONI_MOONO_CRASH_WINDOW_AT=120,120 ONI_MOONO_CRASH_UPLOAD=off ONI_UPDATE_RELEASES_URL=none ONI_NO_CONTENT=1 \
     "$host/OniMoono" --game "$game" --run-home "$work/crash" --log "$work/crash/log/Player.log" --headless --frames 300 --game-tweak none \
     --splash none --native-override "steam_api=$steam" --test-native-crash main > /dev/null 2> "$out/crash-window.err" < /dev/null &
 watcher=$!

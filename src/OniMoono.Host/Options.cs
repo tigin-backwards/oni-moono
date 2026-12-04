@@ -192,21 +192,21 @@ namespace OniMoono.Host
         /// The game's executable Steam's command names (`-- %command%`); null in the direct form.
         public string? GameExecutable;
 
-        /// --native-override is for test runs (a run home, scripts/contain.sh, runq, or
-        /// ONI_HOST_NO_DIALOG=1, as test runs set): elsewhere, a release player's, it is dropped.
-        /// The log's line when it was, else null.
+        /// --native-override is for test runs (scripts/contain.sh, runq, or ONI_HOST_NO_DIALOG=1,
+        /// as test runs set them; never the command line alone, which Steam's launch options and
+        /// a friend's join string can add to): elsewhere, a release player's, it is dropped. The
+        /// log's line when it was, else null.
         public string? NativeOverridesForTestsOnly(Func<string, string?> env)
         {
             if (NativeOverrides.Count == 0 || IsTestRun(env)) return null;
             var names = string.Join(", ", NativeOverrides.Keys);
             NativeOverrides.Clear();
-            return $"--native-override {names}: ignored, as it is for test runs only (--run-home, scripts/contain.sh, runq or ONI_HOST_NO_DIALOG=1)";
+            return $"--native-override {names}: ignored, as it is for test runs only (scripts/contain.sh, runq or ONI_HOST_NO_DIALOG=1 in the environment)";
         }
 
-        /// A test run's signals: a run home, scripts/contain.sh, a runq job, no dialogs.
-        public bool IsTestRun(Func<string, string?> env) =>
-            RunHome != null || env("ONI_CONTAINED") is { Length: > 0 } || env("RUNQ_JOB") is { Length: > 0 }
-            || env("ONI_HOST_NO_DIALOG") == "1";
+        /// A test run's signals in the environment: scripts/contain.sh, a runq job, no dialogs.
+        public static bool IsTestRun(Func<string, string?> env) =>
+            env("ONI_CONTAINED") is { Length: > 0 } || env("RUNQ_JOB") is { Length: > 0 } || env("ONI_HOST_NO_DIALOG") == "1";
 
         public static Options? Parse(string[] args)
         {
@@ -229,6 +229,12 @@ namespace OniMoono.Host
             return o;
         }
 
+        static string? GameDirOf(string arg)
+        {
+            try { return OniMoono.Engine.Platform.GameLayout.GameDirOfExecutable(arg); }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+        }
+
         static bool ParseInto(Options o, string[] args, ref int i)
         {
             // In the Steam form, the first argument after the game's executable: from there every
@@ -244,6 +250,18 @@ namespace OniMoono.Host
                 if (at >= gameFrom && args[i].StartsWith("--", StringComparison.Ordinal))
                 {
                     o.ArgumentNotes.Add($"{args[i]}: after the game's executable, so not read by this player (Moono's options go before --); passed to the game");
+                    continue;
+                }
+                // Launch options without `--` (`OniMoono %command%`): the game's executable starts
+                // the game's arguments just the same.
+                if (at < gameFrom && o.GameExecutable == null && !args[i].StartsWith('-') && GameDirOf(args[i]) is { } dir)
+                {
+                    o.GameDir = dir;
+                    o.GameDirGiven = true;
+                    o.GameExecutable = args[i];
+                    gameFrom = i + 1;
+                    o.GameArguments.AddRange(args[gameFrom..]);
+                    o.ArgumentNotes.Add($"{args[i]}: the game's executable, without -- before it; what follows is the game's, and Moono's options there are not read");
                     continue;
                 }
                 switch (args[i])

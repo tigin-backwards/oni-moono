@@ -130,9 +130,25 @@ namespace OniMoono.Tests
                 Assert.Null(o.NativeOverridesForTestsOnly(env));
                 Assert.Single(o.NativeOverrides);
             }
+            // A run home on the command line is no test signal: the command line is not the tester's alone.
             o = Options.Parse(["--run-home", "h", "--native-override", "steam_api64=x.dll", "--", Exe])!;
-            Assert.Null(o.NativeOverridesForTestsOnly(Env()));
-            Assert.Single(o.NativeOverrides);
+            Assert.Contains("ignored", o.NativeOverridesForTestsOnly(Env()));
+            Assert.Empty(o.NativeOverrides);
+        }
+
+        /// Launch options without `--` (`OniMoono %command%`): the game's executable still starts
+        /// the game's arguments, and Moono's options after it are not read.
+        [Fact]
+        public void WithoutDoubleDashTheExecutableStartsTheGamesArguments()
+        {
+            var o = Options.Parse(["--no-focus", Exe, "-screen-width", "800", "+connect_lobby", "1", "--sandbox", "off", "--native-override", "steam_api64=x.dll"])!;
+            Assert.True(o.NoFocus);
+            Assert.Equal(Exe, o.GameExecutable);
+            Assert.Equal(Path.GetDirectoryName(Exe), o.GameDir);
+            Assert.Equal(800, o.ScreenWidth);
+            Assert.Null(o.Sandbox);
+            Assert.Empty(o.NativeOverrides);
+            Assert.Equal(["-screen-width", "800", "+connect_lobby", "1", "--sandbox", "off", "--native-override", "steam_api64=x.dll"], o.GameArguments);
         }
 
         [Fact]
