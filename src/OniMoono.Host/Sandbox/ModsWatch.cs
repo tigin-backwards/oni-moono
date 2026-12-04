@@ -53,6 +53,45 @@ namespace OniMoono.Host.Sandbox
 
         public const int MostPending = 1000;
 
+        /// The part of a question that lowers the sandbox's level on what sandboxed runs changed and
+        /// will run without it: the pending changes, those since the last sandboxed start (the
+        /// record in `localAppData` against `modsFolder` now; `workshopFile` as for Changes), and
+        /// the game's Workshop subscriptions (SandboxSubscriptions); "" when none, each logged to
+        /// `log`. Every platform's launcher.
+        public static string Question(string localAppData, string modsFolder, Func<string, string?> workshopFile, List<string> log)
+        {
+            var changes = ReadPending(PendingPathIn(localAppData));
+            foreach (var change in changes) log.Add($"sandbox: during an earlier sandboxed run, the mods folder: {change}");
+            var (start, _) = Read(PathIn(localAppData));
+            if (start != null)
+                foreach (var change in Changes(start, Take(modsFolder, DateTime.UtcNow), workshopFile))
+                {
+                    if (changes.Contains(change)) continue;
+                    changes.Add(change);
+                    log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+                }
+            var subscribed = SandboxSubscriptions.Lines(SandboxSubscriptions.Read(SandboxSubscriptions.PathIn(localAppData))).ToList();
+            foreach (var line in subscribed) log.Add("sandbox: " + line);
+            changes.AddRange(subscribed);
+            if (changes.Count == 0) return "";
+            return "\n\n――――――――\n\nIn sandboxed runs, these programs, links and mods changed in the game's mods folder (not by Steam's Workshop), "
+                   + "or the game subscribed to them. They will run without the sandbox:" + Describe(changes);
+        }
+
+        /// The player said yes to lowering the level after the question listed what sandboxed runs
+        /// changed (Question): the pending changes and subscriptions are not listed again. Lines
+        /// for the log when a record could not be removed.
+        public static List<string> Seen(string localAppData)
+        {
+            var lines = new List<string>();
+            foreach (var path in new[] { SandboxSubscriptions.PathIn(localAppData), PendingPathIn(localAppData) })
+            {
+                try { File.Delete(path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines.Add($"sandbox: {path} could not be removed: {e.Message}"); }
+            }
+            return lines;
+        }
+
         /// The pending changes, oldest first (none when there is no file or it is damaged).
         public static List<string> ReadPending(string path)
         {

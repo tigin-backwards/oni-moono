@@ -73,10 +73,12 @@ namespace OniMoono.Host.Sandbox
                 {
                     var (trial, previous) = (policy.Level, policy.Previous);
                     // Only Yes goes back; No, a closed dialog, none shown and a test run keep the level.
-                    bool goBack = !quiet && dialog.Ask(previous == SandboxLevel.Off
+                    bool goBack = !quiet && dialog.Ask((previous == SandboxLevel.Off
                             ? StartText.TextWithEnglish(StartText.SandboxUnfinishedOff, [StartText.SandboxLevelName(trial)], [SandboxLevels.Name(trial)])
-                            : StartText.TextWithEnglish(StartText.SandboxUnfinished, [StartText.SandboxLevelName(trial), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(trial), SandboxLevels.Name(previous)]),
+                            : StartText.TextWithEnglish(StartText.SandboxUnfinished, [StartText.SandboxLevelName(trial), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(trial), SandboxLevels.Name(previous)]))
+                            + "\n\n" + StartText.TextWithEnglish(StartText.SandboxModCanAsk, []) + ModsChanged(localData, c.PersistentDataPath, c.GameDir),
                         warning: false, test: false) == true;
+                    if (goBack) LaunchStep.Log.AddRange(ModsManifest.Seen(localData));
                     SandboxProbation.AnswerUnfinished(policy, goBack);
                     changed = true;
                     if (goBack) back = previous;
@@ -117,6 +119,7 @@ namespace OniMoono.Host.Sandbox
                 bool yes = dialog.Ask(question, warning: false, test: false) == true;
                 if (yes)
                 {
+                    LaunchStep.Log.AddRange(ModsManifest.Seen(localData));
                     SandboxProbation.End(policy);
                     policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
@@ -165,20 +168,14 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// The changes to the mods folder since the last sandboxed start that will run without the
-        /// sandbox (ModsManifest.Changes), for a question before a looser level: "" when none (or
-        /// no sandboxed start was recorded), each logged.
-        static string ModsChanged(string localData, string persistentDataPath, string gameDir)
+        /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
+        /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
+        /// start's log by default).
+        static string ModsChanged(string localData, string persistentDataPath, string gameDir, List<string>? log = null)
         {
-            var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localData));
-            if (start == null) return "";
             var workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
-            var changes = ModsManifest.Changes(start, ModsManifest.Take(Path.Combine(Path.GetFullPath(persistentDataPath), "mods"), DateTime.UtcNow),
-                rel => Directory.Exists(workshop) ? Path.Combine(workshop, rel) : null);
-            foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
-            if (changes.Count == 0) return "";
-            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs and mods in its mods folder were added, changed or turned on, "
-                   + "and Steam's Workshop didn't bring them. They will run without the sandbox:" + ModsManifest.Describe(changes);
+            return ModsManifest.Question(localData, Path.Combine(Path.GetFullPath(persistentDataPath), "mods"),
+                rel => Directory.Exists(workshop) ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
         }
 
         static void WritePolicy(SandboxPolicy policy, string path)
@@ -366,9 +363,23 @@ namespace OniMoono.Host.Sandbox
                 WritePolicy(policy, policyPath);
                 lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that asks again at the next start");
                 var previous = policy.Previous;
-                trialQuestion = new TrialQuestion(() => quiet || new DesktopDialog().Ask(StartText.TextWithEnglish(StartText.SandboxKeep,
-                        [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(level), SandboxLevels.Name(previous)]),
-                        warning: false, test: false) != false, keep =>
+                // Shown 3 s after the menu; No asks again with what sandboxed runs changed and the
+                // warning, so lowering takes No then Yes (SandboxDialogs.Keep, the Windows one).
+                trialQuestion = new TrialQuestion(() =>
+                {
+                    if (quiet) return true;
+                    System.Threading.Thread.Sleep(3000);
+                    string[] names = [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], english = [SandboxLevels.Name(level), SandboxLevels.Name(previous)];
+                    var dialog = new DesktopDialog();
+                    if (dialog.Ask(StartText.TextWithEnglish(StartText.SandboxKeep, names, english), warning: false, test: false) != false) return true;
+                    var asked = new List<string>();
+                    var confirm = StartText.TextWithEnglish(StartText.SandboxKeepConfirm, names, english) + "\n\n" + StartText.TextWithEnglish(StartText.SandboxModCanAsk, [])
+                                  + ModsChanged(localData, c.PersistentDataPath, c.GameDir, asked);
+                    bool lower = dialog.Ask(confirm, warning: true, test: false) == true;
+                    lock (launcherLog) launcherLog.AddRange(asked);
+                    if (lower) lock (launcherLog) launcherLog.AddRange(ModsManifest.Seen(localData));
+                    return !lower;
+                }, keep =>
                 {
                     string line;
                     lock (policy)
@@ -423,8 +434,11 @@ namespace OniMoono.Host.Sandbox
                 var end = new List<string>(TakeLines(launcherLog));
                 end.AddRange(server.NativeBlocks());
                 var atEnd = ModsManifest.Take(modsFolder, DateTime.UtcNow);
-                foreach (var change in ModsManifest.Changes(modsAtStart, atEnd, rel => workshop != null ? Path.Combine(workshop, rel) : null))
+                var changes = ModsManifest.Changes(modsAtStart, atEnd, rel => workshop != null ? Path.Combine(workshop, rel) : null);
+                foreach (var change in changes)
                     end.Add($"sandbox: while the game ran in the sandbox, the mods folder: {change} (it runs without the sandbox: the original game, or Moono with the sandbox off)");
+                try { if (changes.Count > 0) ModsManifest.AddPending(ModsManifest.PendingPathIn(localData), changes); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's changes could not be kept: {e.Message}"); }
                 try { ModsManifest.Write(manifestPath, modsAtStart, atEnd); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's record could not be written: {e.Message}"); }
                 end.AddRange(LoaderCopy.Check(modsFolder, workshop, modsAtStart));

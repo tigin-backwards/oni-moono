@@ -201,43 +201,17 @@ namespace OniMoono.Host.Sandbox
         }
 
         /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
-        /// question before a looser level: the changes of every run since the player last said
-        /// yes (ModsManifest's pending ones), those since the last sandboxed start, and the game's
-        /// subscriptions; "" when none, each logged to `log` (the start's log by default).
+        /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
+        /// start's log by default).
         static string ModsChanged(Options o, string localAppData, string gameDir, List<string>? log = null)
         {
-            log ??= LaunchStep.Log;
-            var changes = ModsManifest.ReadPending(ModsManifest.PendingPathIn(localAppData));
-            foreach (var change in changes) log.Add($"sandbox: during an earlier sandboxed run, the mods folder: {change}");
-            var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localAppData));
-            if (start != null)
-            {
-                var workshop = WorkshopContent(gameDir);
-                foreach (var change in ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow), rel => workshop != null ? Path.Combine(workshop, rel) : null))
-                {
-                    if (changes.Contains(change)) continue;
-                    changes.Add(change);
-                    log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
-                }
-            }
-            var subscribed = SandboxSubscriptions.Lines(SandboxSubscriptions.Read(SandboxSubscriptions.PathIn(localAppData))).ToList();
-            foreach (var line in subscribed) log.Add("sandbox: " + line);
-            changes.AddRange(subscribed);
-            if (changes.Count == 0) return "";
-            return "\n\n――――――――\n\nIn sandboxed runs, these programs, links and mods changed in the game's mods folder (not by Steam's Workshop), "
-                   + "or the game subscribed to them. They will run without the sandbox:" + ModsManifest.Describe(changes);
+            var workshop = WorkshopContent(gameDir);
+            return ModsManifest.Question(localAppData, ModsFolder(o), rel => workshop != null ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
         }
 
-        /// The player said yes to a looser level (or to the sandbox off) after the question listed
-        /// what sandboxed runs changed: it is not listed again.
-        static void ChangesSeen(string localAppData)
-        {
-            foreach (var path in new[] { SandboxSubscriptions.PathIn(localAppData), ModsManifest.PendingPathIn(localAppData) })
-            {
-                try { File.Delete(path); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: {path} could not be removed: {e.Message}"); }
-            }
-        }
+        /// The player said yes to lowering the level after the question listed what sandboxed runs
+        /// changed: it is not listed again.
+        static void ChangesSeen(string localAppData) => LaunchStep.Log.AddRange(ModsManifest.Seen(localAppData));
 
         /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
         /// ledger, and the AppContainer profile. For turning the sandbox off, and
@@ -505,7 +479,7 @@ namespace OniMoono.Host.Sandbox
                     {
                         var asked = new List<string>();
                         bool keep = SandboxDialogs.Keep(level, previous, quiet, () => ModsChanged(c.Options, localAppData, c.GameDir, asked));
-                        if (!keep) ChangesSeen(localAppData);
+                        if (!keep) asked.AddRange(ModsManifest.Seen(localAppData));
                         lock (launcherLog) launcherLog.AddRange(asked);
                         return keep;
                     }, keep =>

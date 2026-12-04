@@ -1041,6 +1041,25 @@ namespace OniMoono.Tests
                 Assert.Equal(["added: Local\\a\\A.dll", "changed: Local\\b\\B.dll"], ModsManifest.ReadPending(path));
                 ModsManifest.AddPending(path, Enumerable.Range(0, ModsManifest.MostPending + 5).Select(i => $"added: {i}"));
                 Assert.Equal(ModsManifest.MostPending, ModsManifest.ReadPending(path).Count);
+
+                // The question lists the kept ones, those since the last start, and subscriptions,
+                // each once; a yes clears what was kept.
+                var local = Path.Combine(dir, "local");
+                var mods = Path.Combine(dir, "mods");
+                Directory.CreateDirectory(mods);
+                ModsManifest.Write(ModsManifest.PathIn(local), ModsManifest.Take(mods, DateTime.UtcNow), null);
+                ModsManifest.AddPending(ModsManifest.PendingPathIn(local), ["added: " + Path.Combine("Local", "old", "Old.dll")]);
+                Directory.CreateDirectory(Path.Combine(mods, "Local", "new"));
+                File.WriteAllText(Path.Combine(mods, "Local", "new", "New.dll"), "x");
+                SandboxSubscriptions.Add(SandboxSubscriptions.PathIn(local), [42UL]);
+                var log = new List<string>();
+                var question = ModsManifest.Question(local, mods, _ => null, log);
+                Assert.Contains("Old.dll", question);
+                Assert.Contains("New.dll", question);
+                Assert.Contains("Workshop item 42", question);
+                Assert.Equal(3, log.Count);
+                Assert.Empty(ModsManifest.Seen(local));
+                Assert.DoesNotContain("Old.dll", ModsManifest.Question(local, mods, _ => null, []));
             }
             finally { Directory.Delete(dir, true); }
         }
