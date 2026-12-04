@@ -76,7 +76,8 @@ export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_
 winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
 # The GPU preference for the staged executable (never the user's own entries), taken back at the end.
 gpu_key='HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
-trap 'winps "Remove-ItemProperty -LiteralPath '"'"'$gpu_key'"'"' -Name '"'"'$stage_win\host\OniMoono.exe'"'"' -ErrorAction SilentlyContinue" > /dev/null' EXIT
+gpu_back() { winps "Remove-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -ErrorAction SilentlyContinue" > /dev/null || true; }
+trap gpu_back EXIT
 
 # play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
 # in the sandbox at $level (standard unless set) and waited for; its exit status in $status, its
@@ -415,7 +416,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     # The provider empties and unregisters the sync root when asked to stop, and on its own
     # after 25 minutes.
     stop_provider() { touch "$stage/cloud-stop"; wait "$provider" 2>/dev/null || true; }
-    trap stop_provider EXIT
+    trap 'stop_provider; gpu_back' EXIT
     for _ in $(seq 1 120); do [ -f "$stage/cloud-ready" ] && break; sleep 0.5; done
     [ -f "$stage/cloud-ready" ] && pass "cloud: the sync root is registered and filled" || fail "cloud: the provider: $(tr -d '\r' < "$stage/cloud-provider.out" | tail -3 | tr '\n' ' ')"
     state() { "$stage/cloudsyncroot/CloudSyncRoot.exe" state "$home_win\\Documents" | tr -d '\r'; }
@@ -461,7 +462,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     clean cloud
     is "cloud: the revoke downloaded nothing" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
     stop_provider
-    trap - EXIT
+    trap gpu_back EXIT
     [ -z "${RUNQ_OUT:-}" ] || cp "$prov" "$RUNQ_OUT/cloud-provider.log" 2>/dev/null || true
     expect "cloud: the sync root unregistered" "$prov" 'CfUnregisterSyncRoot: 0x00000000'
     [ ! -e "$home/Documents" ] && pass "cloud: the sync root is gone" || fail "cloud: $home/Documents remains"
