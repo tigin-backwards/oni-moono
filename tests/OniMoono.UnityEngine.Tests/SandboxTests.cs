@@ -461,8 +461,8 @@ namespace OniMoono.Tests
         [InlineData("cmd.exe", null, "/c calc", "Blocked", "cmd.exe /c calc", false)]
         [InlineData("cmd.exe", "/c|exit", "", "Blocked", "cmd.exe /c exit", false)]
         [InlineData("C:\\evil.exe", null, "", "Blocked", "C:\\evil.exe", false)]
-        [InlineData("/home/a/oni-moono/player/Restarter", null, "/home/a/oni-moono/player/OniMoono", "Restart", "Restarter", false)]
         [InlineData("Restarter", null, "", "Blocked", "Restarter", false)]
+        [InlineData("/tmp/Restarter", null, "", "Blocked", "/tmp/Restarter", false)]
         [InlineData("xdg-open", null, "https://example.org/", "Page", "https://example.org/", false)]
         [InlineData("/usr/bin/xdg-open", "steam://rungameid/457140", "", "Restart", "steam://rungameid/457140", false)]
         [InlineData("xdg-open", null, "steam://rungameid/440", "Blocked", "xdg-open steam://rungameid/440", false)]
@@ -1338,6 +1338,15 @@ namespace OniMoono.Tests
                 ("SteamUser", "someone"), ("home", "lower")]);
             Assert.Equal(["DISPLAY", "HOME", "LC_ALL", "LD_LIBRARY_PATH", "MANGOHUD", "ONI_HOST_NO_DIALOG", "SteamAppId", "XDG_RUNTIME_DIR", "XMODIFIERS", "__NV_PRIME_RENDER_OFFLOAD"],
                 env.Keys.Order(StringComparer.Ordinal));
+        }
+
+        /// Linux: the Restarter beside the player is App.Restart's; no other.
+        [Fact]
+        public void LinuxRestartsOnlyThroughThePlayersRestarter()
+        {
+            const string restarter = "/home/a/oni-moono/player/Restarter";
+            Assert.Equal(StartRoute.Route.Restart, StartRoute.Of(restarter, null, "/home/a/oni-moono/player/OniMoono", _ => false, restarter).Kind);
+            Assert.Equal(StartRoute.Route.Blocked, StartRoute.Of("/home/a/.config/unity3d/Klei/Oxygen Not Included/mods/Restarter", null, "", _ => false, restarter).Kind);
         }
     }
 }

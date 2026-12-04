@@ -248,7 +248,8 @@ namespace OniMoono.Host.Sandbox
             var info = __instance.StartInfo;
             var file = info.FileName ?? "";
             var arguments = info.ArgumentList.Count > 0 ? info.ArgumentList.ToList() : null;
-            var route = StartRoute.Of(file, arguments, info.Arguments ?? "", path => Directory.Exists(path));
+            var route = StartRoute.Of(file, arguments, info.Arguments ?? "", path => Directory.Exists(path),
+                OperatingSystem.IsLinux() ? Path.Combine(Current!.Given.PlayerDir, "Restarter") : null);
             switch (route.Kind)
             {
                 case StartRoute.Route.Page:

@@ -20,7 +20,9 @@ namespace OniMoono.Host.Sandbox
         /// This game's Steam app: `steam://rungameid/457140` starts it again.
         public const string GameAppId = "457140";
 
-        public static Result Of(string file, IReadOnlyList<string>? argumentList, string arguments, Func<string, bool> isFolder)
+        /// `restarter`: Linux's, the Restarter script beside the player (App.Restart starts it); no
+        /// other program of that name is a restart.
+        public static Result Of(string file, IReadOnlyList<string>? argumentList, string arguments, Func<string, bool> isFolder, string? restarter = null)
         {
             var command = argumentList != null ? string.Join(" ", argumentList.Prepend(file)) : (file + " " + arguments).Trim();
             bool noArguments = argumentList == null ? arguments.Trim().Length == 0 : argumentList.Count == 0;
@@ -38,13 +40,13 @@ namespace OniMoono.Host.Sandbox
                 return new(Route.Restart, "Restarter");
             // Linux: the player's Restarter script (App.Restart), and the desktop's opener, which
             // Application.OpenURL starts with the page, link or folder (one argument).
-            if (FileName(file) == "Restarter" && IsPath(file)) return new(Route.Restart, "Restarter");
+            if (restarter != null && file == restarter) return new(Route.Restart, "Restarter");
             if (IsOpener(file))
             {
                 var words = argumentList?.ToList() ?? SplitArguments(arguments);
                 if (words.Count != 1 || words[0].Length == 0 || words[0].StartsWith('-'))
                     return new(Route.Blocked, command, Why: "the sandbox opens one page or folder at a time and starts no programs");
-                var opened = Of(words[0], null, "", isFolder);
+                var opened = Of(words[0], null, "", isFolder, restarter);
                 return opened.Kind is Route.Page or Route.Folder || opened.Kind == Route.Restart && words[0].StartsWith("steam:", StringComparison.OrdinalIgnoreCase) ? opened
                     : new(Route.Blocked, command, Why: opened.Kind == Route.Blocked && opened.Why.Length > 0 && words[0].StartsWith("steam:", StringComparison.OrdinalIgnoreCase)
                         ? opened.Why : "the sandbox opens web pages and the game's folders, and starts no programs");
@@ -83,9 +85,6 @@ namespace OniMoono.Host.Sandbox
 
         /// The file name, after a `\` or `/` (the same on any system, for the tests).
         static string FileName(string file) => file.Replace('/', '\\').Split('\\')[^1];
-
-        /// A path to a file (not a bare name the system's PATH would find).
-        static bool IsPath(string file) => file.Contains('/') || file.Contains('\\');
 
         /// The Linux desktop's opener (Application.OpenURL's): xdg-open, by name or path.
         static bool IsOpener(string file) => FileName(file) == "xdg-open";
