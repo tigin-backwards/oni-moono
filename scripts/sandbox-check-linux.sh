@@ -17,8 +17,10 @@
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   trial    a level chosen in Moono Tweaks is on trial and kept at the menu; a trial that ended
 #            before the answer is asked about again (kept in a test run); a No goes back
+#   overlay  Steam's overlay preloaded (ONI_SANDBOX_OVERLAY, default the snap Steam's): the game
+#            execs after the watcher's fork, then takes up the sandbox, and runs its frames
 #   revoke   --sandbox-revoke: nothing to take back on Linux
-#   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|trial|revoke|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
@@ -225,6 +227,17 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
     expect "revert: back as the player asked" "$log" 'back to off, as the player asked'
     expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
 fi
+
+# Steam's overlay preloaded, as Steam starts a game: the game starts again (exec) after the
+# watcher's fork, then takes up the sandbox; the overlay loads in it and the frames run.
+overlay="${ONI_SANDBOX_OVERLAY:-$HOME/snap/steam/common/.local/share/Steam/steamrt64/gameoverlayrenderer.so}"
+if { [ "$which" = overlay ] || [ "$which" = all ]; } && [ -f "$overlay" ]; then
+    LD_PRELOAD="$overlay" SteamAppId=457140 SteamGameId=457140 play overlay "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 600 --renderer opengl
+    expect "overlay: ran its frames" "$log" 'Exiting after 600 frames'
+    common overlay
+    expect "overlay: the overlay's library readable" "$log" 'sandbox: read .*gameoverlayrenderer\.so \(LD_PRELOAD\)'
+    refuse "overlay: no native crash" "$log" 'native crash:'
+elif [ "$which" = overlay ]; then echo "overlay: skipped, no $overlay"; fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then
     out=$("$player" --run-home "$work/revoke" --sandbox-revoke 2>&1)
