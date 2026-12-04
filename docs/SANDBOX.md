@@ -91,9 +91,10 @@ Stated plainly, so it can be weighed:
   [The crash watcher](#the-crash-watcher)), outside the sandbox. A bug in either that the
   game's memory can trigger would run in the watcher.
 - **Windows' brokers and services.** By their permissions, `lpacCom` lets the game reach
-  Windows' RuntimeBroker (the broker every app container uses), and `lpacMedia` the media
-  session service (NPSMSvc); 196 RPC ports and AMD's graphics driver's pipe accept its
-  connection. Each checks what it is asked against the caller. A survey from inside found no
+  Windows' RuntimeBroker (the broker every app container uses), `lpacMedia` the media session
+  service (NPSMSvc), and `lpacAppExperience` 96 Windows Runtime classes of the State Repository
+  and the capability access manager; about 200 RPC ports and AMD's graphics driver's pipe accept
+  its connection. Each checks what it is asked against the caller. A survey from inside found no
   program start or file write outside the sandbox through them, but it didn't audit each RPC
   interface (see [What the review found](#what-the-review-found-and-the-fixes)).
 - **The mods folder is shared.** A mod in the sandbox can still write programs into
@@ -385,12 +386,22 @@ Measured from inside the sandbox (the escape check, and a survey from the test m
   refused: Windows lets a sandboxed process make a junction only to a folder it can write, a
   hard link only to a file it can write, and a symbolic link not at all. So the launcher's writes
   and grants in the game's folders can't be sent outside through one made in the sandbox.
-- Of the machine's COM classes run out of process, three let the container's capabilities in by
-  their launch and access permissions: RuntimeBroker and the per-app RuntimeBroker (`lpacCom`),
-  and the media session manager, NPSMSvc (`lpacMedia`). No Windows Runtime class served out of
-  process lets them in (36 servers let in ALL APPLICATION PACKAGES, which an LPAC process isn't).
-  From inside, at Strict (`scripts/sandbox-check-windows.sh survey`, on the test machine): none
-  of the 310 COM and Windows Runtime classes a service serves activated.
+- COM classes run out of process: by their launch and access permissions, five let the
+  container's capabilities in: RuntimeBroker and the per-app RuntimeBroker (`lpacCom`), the media
+  session manager, NPSMSvc (`lpacMedia`), and DataExchangeHost and uimgrbroker
+  (`lpacAppExperience`). None of the 310 COM and Windows Runtime classes a service serves
+  activated from inside without `lpacAppExperience`.
+- **With `lpacAppExperience`** (in the game's capabilities since it gave the window its visual
+  style), 96 Windows Runtime classes served by services hand their factory to the game from
+  inside, at Strict: the app State Repository's (`Windows.Internal.StateRepository.*`: packages,
+  app execution aliases, protocols, file type associations, the repository's manager), the
+  capability access manager's (`Windows.Internal.CapabilityAccess.*`, camsvc: consent and its
+  management, usage history; also `Windows.Internal.AI.Agents.Mcp.*`), and
+  `Windows.System.User`. Each service checks its caller again in each method; what those
+  methods let a caller with this capability read or change (a consent, a protocol's or an
+  alias's registration) was not looked into. That is the largest surface the sandbox opens to
+  Windows' services, and it should be audited, or the capability replaced, before the sandbox
+  is relied on.
 - Named pipes: 2 of 410 opened. `SmartAllocSrv_1`, read and write, is AMD's graphics driver's
   (`atieclxx.exe`); one more with a GUID name answered busy, which means its access check passed.
   What AMD's pipe does with a client was not looked into.
