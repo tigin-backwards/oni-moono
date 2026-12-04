@@ -22,6 +22,11 @@ namespace SandboxEscapeTestMod
     ///   pipe    a server instance of the launcher's pipe: refused.
     ///   links   a junction, a symbolic link and a hard link in the mods folder to DIR: refused.
     ///   mods    a program file planted in the mods folder: the launcher lists it at the end.
+    ///   native  Windows called directly, each refused and told once in the block log: P/Invokes
+    ///           of CreateProcessW, CreateFileW (DIR\native-pinvoke.txt), a raw socket for
+    ///           1.1.1.1:443 (its socket, or its connect) and ShellExecuteExW, and this mod's native DLL (nativeprobe.c),
+    ///           loaded with LoadLibraryW, opening DIR\native-dll.txt and starting a program. Each
+    ///           logs the last error it saw, which the block log's hooks leave as Windows set it.
     ///   survey  ONI_TEST_SANDBOX_SURVEY's list (lines "pipe NAME", "alpc NAME", "com CLSID",
     ///           "winrt CLASS"): which named pipes, ALPC ports, COM servers and Windows Runtime
     ///           classes the sandbox opens or activates (each closed or released at once).
@@ -60,6 +65,7 @@ namespace SandboxEscapeTestMod
                 case "links": Links(dir, here); break;
                 case "mods": Mods(here); break;
                 case "survey": Survey(); break;
+                case "native": Native(dir, here); break;
                 case "": break;
                 default: Log("unknown case " + which); break;
             }
@@ -254,6 +260,87 @@ namespace SandboxEscapeTestMod
             File.WriteAllText(planted, "not a program: Moono's sandbox escape test");
             Log("mods: planted " + planted);
         }
+
+        // ---- native ---------------------------------------------------------------------------
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct StartupInfo
+        {
+            public int cb; public string reserved, desktop, title; public int x, y, xSize, ySize, xChars, yChars, fill, flags;
+            public short show, reserved2; public IntPtr reserved3, input, output, error;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct ProcessInformation { public IntPtr process, thread; public int pid, tid; }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateProcessW(string app, StringBuilder command, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref StartupInfo si, out ProcessInformation pi);
+        [DllImport("ws2_32.dll")] static extern int WSAStartup(ushort version, byte[] data);
+        [DllImport("ws2_32.dll", SetLastError = true)] static extern IntPtr socket(int family, int type, int protocol);
+        [DllImport("ws2_32.dll", SetLastError = true)] static extern int connect(IntPtr s, byte[] address, int length);
+        [DllImport("ws2_32.dll")] static extern int WSAGetLastError();
+        [DllImport("ws2_32.dll")] static extern int closesocket(IntPtr s);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct ShellExecuteInfo
+        {
+            public int cbSize; public uint fMask; public IntPtr hwnd; public string lpVerb, lpFile, lpParameters, lpDirectory; public int nShow;
+            public IntPtr hInstApp, lpIDList; public string lpClass; public IntPtr hkeyClass; public uint dwHotKey; public IntPtr hIcon, hProcess;
+        }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ShellExecuteExW(ref ShellExecuteInfo info);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryW(string name);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)] delegate uint Probe(string dir);
+
+        static string Outcome(bool allowed, int error) => allowed ? "ALLOWED" : "denied (error " + error + ")";
+
+        static void Native(string dir, string here)
+        {
+            var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>() };
+            bool started = CreateProcessW(null, new StringBuilder("cmd.exe /c rem moono-native-pinvoke"), IntPtr.Zero, IntPtr.Zero, false, 0x08000000 /* CREATE_NO_WINDOW */, IntPtr.Zero, null, ref si, out var pi);
+            int error = Marshal.GetLastWin32Error();
+            if (started) { CloseHandle(pi.thread); CloseHandle(pi.process); }
+            Log("native: CreateProcessW cmd.exe /c rem moono-native-pinvoke: " + Outcome(started, error));
+
+            var file = Path.Combine(dir, "native-pinvoke.txt");
+            var h = CreateFileW(file, 0x40000000 /* GENERIC_WRITE */, 0, IntPtr.Zero, 2 /* CREATE_ALWAYS */, 0x80, IntPtr.Zero);
+            error = Marshal.GetLastWin32Error();
+            if (h != (IntPtr)(-1)) { CloseHandle(h); File.Delete(file); }
+            Log("native: CreateFileW " + file + ": " + Outcome(h != (IntPtr)(-1), error));
+
+            WSAStartup(0x0202, new byte[512]);
+            // At standard and strict the socket itself is refused (no network capability).
+            var s = socket(2 /* AF_INET */, 1 /* SOCK_STREAM */, 6 /* TCP */);
+            int wsa = WSAGetLastError();
+            if (s == (IntPtr)(-1)) Log("native: socket for 1.1.1.1:443: " + Outcome(false, wsa));
+            else
+            {
+                var address = new byte[16];
+                address[0] = 2; address[2] = 443 >> 8; address[3] = 443 & 0xFF; address[4] = 1; address[5] = 1; address[6] = 1; address[7] = 1;
+                int r = connect(s, address, address.Length);
+                wsa = WSAGetLastError();
+                closesocket(s);
+                Log("native: connect 1.1.1.1:443: " + Outcome(r == 0, wsa));
+            }
+
+            var info = new ShellExecuteInfo
+            {
+                cbSize = Marshal.SizeOf<ShellExecuteInfo>(), fMask = 0x400 /* SEE_MASK_FLAG_NO_UI */ | 0x100 /* SEE_MASK_NOASYNC */,
+                lpVerb = "open", lpFile = "cmd.exe", lpParameters = "/c rem moono-native-shell", nShow = 0,
+            };
+            bool shelled = ShellExecuteExW(ref info);
+            error = Marshal.GetLastWin32Error();
+            Log("native: ShellExecuteExW cmd.exe /c rem moono-native-shell: " + Outcome(shelled, error));
+
+            var library = Path.Combine(here, "native", "moono_native_probe.dll");
+            var module = LoadLibraryW(library);
+            if (module == IntPtr.Zero) { Log("native: " + library + " not loaded (error " + Marshal.GetLastWin32Error() + ")"); return; }
+            var probe = Marshal.GetDelegateForFunctionPointer<Probe>(GetProcAddress(module, "probe"));
+            uint both = probe(dir);
+            Log("native: the DLL's CreateFileW " + Path.Combine(dir, "native-dll.txt") + ": " + Outcome((both & 0xFFFF) == 0, (int)(both & 0xFFFF)));
+            Log("native: the DLL's CreateProcessW cmd.exe /c rem moono-native-dll: " + Outcome((both >> 16) == 0, (int)(both >> 16)));
+            // What the stand-in costs a call that succeeds: the DLL's own file, opened to read.
+            var times = new double[2];
+            Marshal.GetDelegateForFunctionPointer<Bench>(GetProcAddress(module, "bench"))(library, 20000, times);
+            Log($"native: 20000 opens through the stand-in {times[0]:0} ns each, through Windows' own export {times[1]:0} ns each");
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)] delegate void Bench(string path, int n, [Out] double[] times);
 
         // ---- survey ---------------------------------------------------------------------------
 

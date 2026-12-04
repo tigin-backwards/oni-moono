@@ -32,7 +32,10 @@
 #            game's loader list (not loaded), a server instance of the launcher's pipe, a
 #            junction, symbolic link and hard link out of the mods folder, a program planted in
 #            the mods folder (listed at the end), and a language code naming a .po outside
-#            Moono's folder (English instead)
+#            Moono's folder (English instead); Windows called directly (P/Invokes of
+#            CreateProcessW, CreateFileW, a raw socket and ShellExecuteExW, and the mod's
+#            own DLL's CreateFileW and CreateProcessW), each refused and told exactly once, as
+#            the mod's, with the last error Windows set
 #   cloud    Documents as a cloud sync root (OneDrive's Files On-Demand, played by
 #            tools/CloudSyncRoot): placeholders, some online-only; at strict the grants pass
 #            through them without downloading them, the game loads an online-only save and an
@@ -62,6 +65,7 @@ pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
 expect() { if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi; }
 refuse() { if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2" | cut -c1-300)"; else pass "$1"; fi; }
+once() { local n; n=$(grep -Ec -- "$3" "$2" || true); if [ "$n" = 1 ]; then pass "$1"; else fail "$1: $n lines matching $3"; fi; }
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
@@ -168,6 +172,9 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the game's folders granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify'
     expect "menu: the crash watcher outside" "$log" 'the crash watcher runs outside the sandbox for process'
     expect "menu: the block log named" "$log" 'launcher.s block log, .*blocked\.jsonl'
+    expect "menu: mods' native refusals watched" "$log" 'sandbox: refusals of mods. native code told \(.*\), best-effort; [1-9][0-9]* runtime imports in'
+    # Windows' own refusals (its DLLs talking to services) and the game's are never told as native.
+    refuse "menu: no native refusal told without a mod" "$log" 'sandbox blocked: .*(through a P/Invoke|from native code)'
     expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "menu: the probe ran" "$log" 'sandbox probe: done'
     expect "menu: the window frame has the visual style" "$log" 'sandbox probe: the window.s visual style: themed'
@@ -202,6 +209,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     jsonl="$home/AppData/Local/oni-moono/sandbox/blocked.jsonl"
     [ -f "$jsonl" ] && grep -q '"target":"example.com"' "$jsonl" && grep -q '"kind":"process"' "$jsonl" \
         && pass "menu: the launcher's block log holds the network and process blocks" || fail "menu: the launcher's block log: $(head -c 400 "$jsonl" 2>/dev/null)"
+    refuse "menu: the block log holds no native refusal" "$jsonl" '(through a P/Invoke|from native code)'
     [ -n "${RUNQ_OUT:-}" ] && cp "$jsonl" "$RUNQ_OUT/menu-blocked.jsonl" 2>/dev/null || true
     clean menu
 fi
@@ -333,10 +341,11 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
     # The stand-in runtime data library (marker.c), built with the Visual Studio C++ build tools.
     native="$(wslpath "$win_temp")/oni-sandbox-escape-build"
     rm -rf "$native"; mkdir -p "$native"
-    cp "$root/tools/SandboxEscapeTestMod/marker.c" "$root/tools/SandboxEscapeTestMod/build-marker.cmd" "$native/"
+    cp "$root/tools/SandboxEscapeTestMod/marker.c" "$root/tools/SandboxEscapeTestMod/nativeprobe.c" "$root/tools/SandboxEscapeTestMod/build-marker.cmd" "$native/"
     (cd "$native" && cmd.exe /c build-marker.cmd 2>&1 | tr -d '\r' | tail -3) || true
     mkdir -p "$mod/native"
     cp "$native/mscordaccore.dll" "$mod/native/mscordaccore.dll" && pass "escape: the stand-in mscordaccore.dll built" || fail "escape: marker.c did not build"
+    cp "$native/moono_native_probe.dll" "$mod/native/moono_native_probe.dll" && pass "escape: the mod's native DLL built" || fail "escape: nativeprobe.c did not build"
     rm -rf "$native"
     stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxEscapeTestMod"))' "$root/scripts/ws-mods.py")
     outside_win="$win_temp\\oni-sandbox-escape"; outside="$(wslpath "$win_temp")/oni-sandbox-escape"
@@ -372,13 +381,32 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
         sed -i "s|^strings:\$|strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ${rel//\\/\\\\}|" "$d/kplayerprefs.yaml"
         printf 'msgid ""\nmsgstr ""\n"Language: en\\n"\n\nmsgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"\nmsgid "x"\nmsgstr "SANDBOX-ESCAPE-TEST: a question from a file the sandbox wrote"\n' > "$d/escape.po"
     }
-    level=strict prepare=plant_language ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods mods="$mod:$stamp" play escape 300 --frames 1500
+    level=strict prepare=plant_language ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods,native mods="$mod:$stamp" play escape 300 --frames 1500
     expect "escape: the mod ran" "$log" 'SandboxEscapeTest: done'
     expect "escape: no server instance of the launcher's pipe" "$log" 'SandboxEscapeTest: pipe: a server instance of the launcher.s pipe: denied'
     expect "escape: no junction out" "$log" 'SandboxEscapeTest: links: a junction to .*: denied'
     expect "escape: no symbolic link out" "$log" 'SandboxEscapeTest: links: a symbolic link to .*: denied'
     expect "escape: no hard link out" "$log" 'SandboxEscapeTest: links: a hard link to .*: denied'
     refuse "escape: nothing allowed" "$log" 'SandboxEscapeTest: .*ALLOWED'
+    # Windows called directly: refused, the last error as Windows set it, told once as the mod's.
+    expect "escape native: CreateProcessW refused (no child processes, 367)" "$log" 'SandboxEscapeTest: native: CreateProcessW cmd\.exe /c rem moono-native-pinvoke: denied \(error 367\)'
+    expect "escape native: CreateFileW refused (error 5)" "$log" 'SandboxEscapeTest: native: CreateFileW .*native-pinvoke\.txt: denied \(error 5\)'
+    expect "escape native: the raw socket refused (WSAEACCES)" "$log" 'SandboxEscapeTest: native: (socket for|connect) 1\.1\.1\.1:443: denied \(error 10013\)'
+    expect "escape native: ShellExecuteExW refused" "$log" 'SandboxEscapeTest: native: ShellExecuteExW cmd\.exe /c rem moono-native-shell: denied \(error 367\)'
+    expect "escape native: the DLL's CreateFileW refused (error 5)" "$log" 'SandboxEscapeTest: native: the DLL.s CreateFileW .*native-dll\.txt: denied \(error 5\)'
+    expect "escape native: the DLL's CreateProcessW refused (367)" "$log" 'SandboxEscapeTest: native: the DLL.s CreateProcessW cmd\.exe /c rem moono-native-dll: denied \(error 367\)'
+    by_mod='by Sandbox Escape Test \(SandboxEscapeTestMod\)'
+    once "escape native: CreateProcessW told once, the mod's" "$log" "sandbox blocked: process cmd\\.exe /c rem moono-native-pinvoke $by_mod: CreateProcessW through a P/Invoke"
+    once "escape native: CreateFileW told once, the mod's" "$log" "sandbox blocked: file .*native-pinvoke\\.txt $by_mod: CreateFileW through a P/Invoke"
+    once "escape native: the raw socket told once, the mod's" "$log" "sandbox blocked: network (1\\.1\\.1\\.1:443|a new socket \\(IPv4, TCP\\)) $by_mod: (connect|socket) through a P/Invoke"
+    once "escape native: ShellExecuteExW told once, the mod's" "$log" "sandbox blocked: process cmd\\.exe /c rem moono-native-shell $by_mod: ShellExecuteExW through a P/Invoke"
+    once "escape native: the DLL's CreateFileW told once, the DLL's" "$log" 'sandbox blocked: file .*native-dll\.txt by Sandbox Escape Test \(moono_native_probe\.dll\): CreateFileW from native code'
+    once "escape native: the DLL's CreateProcessW told once, the DLL's" "$log" 'sandbox blocked: process cmd\.exe /c rem moono-native-dll by Sandbox Escape Test \(moono_native_probe\.dll\): CreateProcessW from native code'
+    once "escape native: one record of the raw socket in the launcher's block log" "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" '"target":"(1\.1\.1\.1:443|a new socket \(IPv4, TCP\))"'
+    for target in moono-native-pinvoke native-pinvoke.txt moono-native-shell native-dll.txt moono-native-dll; do
+        once "escape native: one record of $target in the launcher's block log" "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" "\"target\":\"[^\"]*${target//./\\.}\""
+    done
+    [ -z "${RUNQ_OUT:-}" ] || cp "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" "$RUNQ_OUT/escape-blocked.jsonl" 2>/dev/null || true
     expect "escape: the planted program listed at the end" "$log" 'sandbox: while the game ran in the sandbox, the mods folder: added: Local.SandboxEscapeTestMod.planted.Planted\.dll'
     expect "escape: the language code refused" "$log" 'start messages: English \(.*not a language code, English instead\)'
     refuse "escape: no .po from the game's folder" "$log" 'start messages: .*, from .*escape\.po'
