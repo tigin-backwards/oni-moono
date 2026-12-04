@@ -28,7 +28,7 @@ A **General** section holds ten options of the player:
 - On Windows, presenting through Direct3D as the original does (on by default).
 - [Garbage collection](#garbage-collection) (fast by default).
 - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-- On Windows, [running in a sandbox](#the-sandbox) (off by default).
+- On Windows, [running in a sandbox](#the-sandbox): off (the default), relaxed, standard or strict.
 
 Using the screen:
 
@@ -241,10 +241,18 @@ unless the command line gives `--auto-hdr`.
 ## The sandbox
 
 **Run in a sandbox (AppContainer)** (Windows only, off by default) runs the game in a Windows
-sandbox, so mods can't start programs, use the internet directly, or read your files. Steam
-still works, and so does a mod made to misuse it. Mods that use the internet work only with the
-sites allowed in the sandbox's policy file. It applies from the next start; turning it off asks
-you to confirm at the next start. What it stops and what it doesn't: [SANDBOX.md](SANDBOX.md).
+sandbox, so mods can't start programs or read your files outside the game's folders. Its levels
+differ in the internet:
+
+- **Off** (the default): no sandbox.
+- **Relaxed**: mods reach any website.
+- **Standard**: mods reach the game's sites, common mod sites and the sites in the sandbox's
+  policy file.
+- **Strict**: the game's sites and the policy file's only.
+
+Steam still works, and so does a mod made to misuse it. A level applies from the next start; a
+looser one asks you to confirm at the next start. What it stops and what it doesn't:
+[SANDBOX.md](SANDBOX.md).
 
 ## When the game crashes
 
@@ -339,7 +347,7 @@ launch options:
   ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Repeats while no frame comes").
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
-- `--sandbox on|off`: Windows, [the sandbox](#the-sandbox) for this start, whatever the policy file says.
+- `--sandbox off|relaxed|standard|strict`: Windows, [the sandbox](#the-sandbox)'s level for this start, whatever the policy file says.
 - `--sandbox-revoke`: Windows, takes back everything of the sandbox's (before deleting Moono), then exits.
 - `--crash-dialog on|off`: Windows, the [crash window](#when-the-game-crashes).
 

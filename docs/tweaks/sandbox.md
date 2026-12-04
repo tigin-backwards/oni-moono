@@ -1,13 +1,17 @@
 # The sandbox
 
-`sandbox` (Moono Tweaks' "Run in a sandbox (AppContainer)", General; `--sandbox on|off`) runs
-the game in a Windows LPAC AppContainer, so mods can't start programs, use the internet directly,
-persist, or read the player's files. Windows only, off by default, from the next start. It is an
-option, not a `--game-tweak`: it changes nothing in the game's code.
+`sandbox` (Moono Tweaks' "Run in a sandbox (AppContainer)", General;
+`--sandbox off|relaxed|standard|strict`) runs the game in a Windows LPAC AppContainer, so mods
+can't start programs, persist, or read the player's files. Windows only, off by default, from the
+next start. It is an option, not a `--game-tweak`: it changes nothing in the game's code.
 
-Turning it on in the screen takes effect at the next start. Turning it off is a request: the
-screen runs in the game, where a mod can write its settings file too, so the launcher asks the
-player at the next start, outside the sandbox, before it turns the sandbox off.
+The levels differ in the internet: Relaxed lets the game reach it directly; Standard lets it reach
+the game's sites, common mod sites and the policy file's, through the launcher; Strict leaves out
+the mod sites.
 
-What it stops, what still gets through (Steam among them), what doesn't work in it, the policy
-file, the block log and how it is built: [SANDBOX.md](../SANDBOX.md).
+Choosing a tighter level in the screen takes effect at the next start. A looser one is a request:
+the screen runs in the game, where a mod can write its settings file too, so the launcher asks the
+player at the next start, outside the sandbox, before it loosens the sandbox.
+
+The levels, what each stops, what still gets through (Steam among them), what doesn't work in it,
+the policy file, the block log and how it is built: [SANDBOX.md](../SANDBOX.md).

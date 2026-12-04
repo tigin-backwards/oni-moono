@@ -1,8 +1,22 @@
 # The sandbox (Windows)
 
 Moono can run the game in a Windows sandbox: a less-privileged AppContainer (LPAC). It's off by
-default. Turn it on with Moono Tweaks' "Run in a sandbox (AppContainer)" (General), or for one
-start with the launch option `--sandbox on` (`--sandbox off` runs one start without it).
+default. Choose its level with Moono Tweaks' "Run in a sandbox (AppContainer)" (General), or for
+one start with the launch option `--sandbox off|relaxed|standard|strict`.
+
+## The levels
+
+| Level | Programs and your files | Internet |
+|---|---|---|
+| Off (default) | not sandboxed | everything |
+| Relaxed | sandboxed | everything, directly (the `internetClient` capability: raw sockets, websockets and UDP too); never the local machine or network |
+| Standard | sandboxed | the game's sites, [common mod sites](#common-mod-sites) and the policy file's, through the launcher |
+| Strict | sandboxed | the game's sites and the policy file's, through the launcher |
+
+At every sandboxed level the game opens only the allowed pages in the browser (Relaxed and
+Standard: the game's, the common mods' and the policy file's; Strict: the game's and the policy
+file's), and only folders in the game's own folders in Explorer (see
+[Opening folders](#opening-folders)). Everything else on this page holds at all three.
 
 The sandbox is for mods. A mod is code that runs in the game with the player's rights. The
 sandbox stops the commodity kind of malicious mod: one that starts a program, uses the internet
@@ -22,7 +36,10 @@ The game can:
 - read what every LPAC process reads: Program Files, Windows, the GPU drivers;
 - use Steam, through the launcher (see [Steam](#steam));
 - reach the hosts the policy allows, through the launcher (see [The network broker](#the-network-broker));
-- open the web pages the policy allows in the browser, through the launcher.
+  at Relaxed, the internet itself;
+- open the web pages the policy allows in the browser, and its own folders in Explorer, through
+  the launcher;
+- restart itself (App.Restart, and Steam's `steam://rungameid/457140`), through the launcher.
 
 The game can't (each measured from inside the sandbox):
 
@@ -30,7 +47,10 @@ The game can't (each measured from inside the sandbox):
   `Win32_Process.Create`, the Task Scheduler, the shell's windows (COM), the service manager;
 - write the Run key or any other registry key of the user's, or make new ones;
 - reach the internet or the local machine directly: DNS, TCP, UDP, loopback (Steam's local ports
-  too) are all refused, as AppContainers without the network capabilities are;
+  too) are all refused, as AppContainers without the network capabilities are (at Relaxed the
+  internet is reached; the local machine and network still aren't);
+- have Steam write a file outside its folders, or upload one from outside them, through the
+  Steamworks API (see [Steam](#steam));
 - read the user's files: Documents (but the game's folder), Desktop, Downloads, browser profiles,
   Discord, `.ssh`, Windows' Credential Manager, `%LOCALAPPDATA%\Steam\local.vdf`;
 - send messages or input to other programs' windows, or hook their messages
@@ -58,14 +78,26 @@ Stated plainly, so it can be weighed:
   measured (Windows' integrity design says it shouldn't).
 - **The clipboard.** The game can read the clipboard: the job limit that stops it
   (`JOB_OBJECT_UILIMIT_READCLIPBOARD`) also stops pasting into the game, so it is left off.
-- **Allowed hosts.** What the policy allows (Klei's login, items, metrics and news, by default)
-  any mod may reach too.
+- **Allowed hosts.** What the policy allows (Klei's login, items, metrics and news, by default;
+  the common mod sites at Standard) any mod may reach too. At Relaxed, any mod reaches the whole
+  internet: it can send what the game can read, and download what it likes into the game's
+  folders (it still can't run it).
+- **Steam's file calls, from below the API.** The calls that make Steam read or write a path the
+  game names (a Workshop download to a folder, an upload's content and previews, a screenshot)
+  are checked in steam_api64 (see [Steam](#steam)). This stops mods that use the Steamworks API
+  (Steamworks.NET or steam_api64's exports). A mod written specifically against steamclient's
+  internals, or one that calls Steam's interfaces through their function tables instead of
+  steam_api64's exports, can still bypass it: the same accepted category as the IClient*
+  launch options above. A folder in the game's folders swapped for a junction after the check
+  and before Steam writes is not caught either: Steam's download writes later, as the user.
 
 ## What doesn't work in it
 
-- Mods that use the internet, unless their sites are added to the policy (see below). A refused
-  request fails as an unreachable host does, and is logged.
-- Mods that open raw sockets (not HTTP through .NET): refused.
+- At Standard and Strict: mods that use the internet, unless their sites are allowed (the common
+  ones are at Standard; others go in the policy, see below). A refused request fails as an
+  unreachable host does, and is logged.
+- At Standard and Strict: mods that open raw sockets (not HTTP through .NET): refused. At Relaxed
+  they work.
 - The Steam overlay, Steam Input (controllers through Steam) and Remote Play. Their shared
   objects (`SteamController_*`, `SteamXInput_mem`, `SteamGameStream_PID_mem`, the overlay's
   `GameOverlay_*`, each with `-IPCWrapper`) are made by the game, and in the sandbox they land in
@@ -76,36 +108,41 @@ Stated plainly, so it can be weighed:
   overlay object (that test game was not started by Steam, which may matter for the overlay). So the
   overlay is off in the sandbox.
 - Programs the game or a mod starts (the game starts none in normal play; Moono's Restarter is
-  replaced, see [Restart](#restart)).
+  replaced, see [Restart](#restart)). A refused start returns as a start that started nothing
+  (`Process.Start` gives null, or false), never an exception into a mod that doesn't catch one.
 - Fast-fail crashes (`__fastfail`, /GS) get no dump through Windows Error Reporting's helper: the
   game can't register it from the sandbox. The crash watcher still records the exit.
 
 The Klei account, items, metrics, news and the game's own crash reports work: their hosts are on
 the default list.
 
-## Turning it on and off
+## Choosing the level
 
 The policy file decides (see below); the game's settings file only asks. Moono Tweaks runs in the
 game, where a mod can write the settings file too, so:
 
-- Turning it on in Moono Tweaks takes effect at the next start.
-- Turning it off asks at the next start, in a Windows question from the launcher, outside the
-  sandbox: "The game asked to turn off Moono's sandbox. A mod can ask for this too." Yes turns it
-  off; No keeps it on and sets the game's setting back. A mod can't answer it: the game isn't
-  running then, and from the sandbox it couldn't send input to the question anyway. Test runs
-  (`ONI_HOST_NO_DIALOG=1`) show no question and keep it on.
-- `--sandbox on|off` decides one start without changing the policy.
-- Once off (turned off in Moono Tweaks and confirmed, or `"enabled": false` in the policy file),
-  the next start takes back everything of the sandbox's: the folder grants kept between starts,
-  the ledger and the AppContainer profile.
+- A tighter level chosen in Moono Tweaks (toward Strict) takes effect at the next start.
+- A looser one (toward Off) asks at the next start, in a Windows question from the launcher,
+  outside the sandbox: "The game asked to change Moono's sandbox from strict to relaxed, which
+  lets mods do more. A mod can ask for this too." (for Off: "The game asked to turn off Moono's
+  sandbox."). Yes changes it; No keeps the level. A mod can't answer it: the game isn't running
+  then, and from the sandbox it couldn't send input to the question anyway. Test runs
+  (`ONI_HOST_NO_DIALOG=1`) show no question and keep the level.
+- The launcher answers the request either way and takes it out of the settings file; the screen
+  shows the level the game runs at.
+- `--sandbox LEVEL` decides one start without changing the policy.
+- Once off (chosen in Moono Tweaks and confirmed, or `"level": "off"` in the policy file), the
+  next start takes back everything of the sandbox's: the folder grants kept between starts, the
+  ledger and the AppContainer profile. Moving between the sandboxed levels keeps the folder
+  grants.
 - Before deleting Moono (uninstalling), run `OniMoono.exe --sandbox-revoke` (it takes everything
   back the same way, and refuses while the game runs in the sandbox), or turn the sandbox off and
   start once.
 
 When the sandbox can't be set up (a folder whose permissions Moono can't change, for example),
 the launcher says why and asks whether to turn it off and start the game without it. No starts
-nothing. It never falls back to an unsandboxed start by itself: the player turned the sandbox on
-to be safe, and a silent fallback would take that away.
+nothing. It never falls back to an unsandboxed start by itself: the player chose the sandbox to
+be safe, and a silent fallback would take that away.
 
 ## The policy file
 
@@ -120,7 +157,7 @@ needs a site works once its host is added here by hand.
 ```json
 {
   "version": 1,
-  "enabled": true,
+  "level": "standard",
   "useDefaults": true,
   "hosts": ["api.example.com", "https://example.org/files/", "*.cdn.example.net"],
   "openHosts": ["example.org"],
@@ -131,8 +168,10 @@ needs a site works once its host is added here by hand.
 }
 ```
 
-- `enabled`: the sandbox is on.
-- `useDefaults`: the built-in lists below apply too (false: only this file's).
+- `level`: `off`, `relaxed`, `standard` or `strict` ([The levels](#the-levels)). A file from
+  before the levels has `enabled` instead: `true` reads as `strict` (what it allowed), `false` as
+  `off`, and the launcher writes the file again with `level`.
+- `useDefaults`: the built-in lists below apply too (false: only this file's, at every level).
 - `hosts`: what the game may reach through the launcher. An entry is:
   - a host name, `api.example.com`: https and http on their usual ports;
   - a wildcard for one domain's subdomains, `*.cdn.example.net` (not the domain itself);
@@ -162,6 +201,23 @@ The default `openHosts`: `forums.kleientertainment.com`, `support.klei.com`,
 `store.steampowered.com`, `steamcommunity.com`, `store.epicgames.com`, `www.wegame.com.cn` (the
 pages the game's buttons open).
 
+### Common mod sites
+
+At Standard (and in Relaxed's browser list), from a scan of 2,860 Workshop mods:
+
+| `hosts` entry | What mods use it for |
+|---|---|
+| `https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json` (that file) | Sgt_Imalas's mods' check for newer versions |
+| `https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/` (paths under it) | mods that look up Workshop items: their own update checks, mod lists and collections |
+| `cdn.steamusercontent.com` | the Workshop files those lookups point to |
+| `images.steamusercontent.com` | the Workshop's preview pictures |
+
+| `openHosts` entry | What mods open |
+|---|---|
+| `github.com` | a mod's source and issue pages |
+| `discord.gg` | a mod's Discord invite |
+| `www.patreon.com` | a modder's Patreon page |
+
 ## The block log
 
 Every refusal the sandbox sees is told twice:
@@ -175,8 +231,8 @@ Every refusal the sandbox sees is told twice:
       (all blocks: C:\Users\…\AppData\Local\oni-moono\sandbox\blocked.jsonl)
   ```
 
-  `KIND` is `network`, `browser`, `file`, `registry`, `process`, `com` or `steam`; `TARGET` the
-  host, path, key, command line or class; `WHO` the mod whose code is first on the stack (its
+  `KIND` is `network`, `browser`, `folder`, `file`, `registry`, `process`, `com` or `steam`;
+  `TARGET` the host, path, key, command line or class; `WHO` the mod whose code is first on the stack (its
   title and Workshop ID from its folder under `mods`), "the game or Moono (no mod's code on the
   stack)", or "unknown (no managed caller)" when the refusal came from native code. Under it, the
   stack from the mod's first frame (8 frames), and on each kind's first line the block log's path.
@@ -207,10 +263,11 @@ What is seen, and where:
 |---|---|
 | `network` | the broker (every request, every redirect); a raw socket's refusal (SocketException) |
 | `browser` | the broker (pages not on `openHosts`) |
+| `folder` | the broker (folders to open in Explorer outside the game's folders, or through a junction or link) |
 | `file`, `registry` | .NET's exceptions as they are thrown (UnauthorizedAccessException, SecurityException) |
-| `process` | `Process.Start`, with its command line |
+| `process` | `Process.Start`, with its command line (pages, folders and restarts go to the launcher instead) |
 | `com` | .NET's COMException with access denied or a class refused (0x80070005, 0x80004015) |
-| `steam` | the launcher or the game when Steam can't be shared, prepared or reached |
+| `steam` | the launcher or the game when Steam can't be shared, prepared or reached; a path the game hands Steam outside its folders |
 
 A refusal native code meets (a mod's own DLL calling Windows) raises no .NET exception and is
 not seen. Window messages and hooks across the integrity level fail without anything to catch.
@@ -239,7 +296,8 @@ the game's folder, the installed version) and the settings, before the log opens
    and the user, low integrity may write; only the running game's process is answered).
 7. Starts the game: `OniMoono.exe` with the same arguments, suspended, in the container (LPAC:
    `PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY` opted out), with the capabilities
-   `registryRead`, `lpacCom`, `lpacMedia` and `lpacServicesManagement`, the child-process block,
+   `registryRead`, `lpacCom`, `lpacMedia` and `lpacServicesManagement` (at Relaxed also
+   `internetClient` and `lpacIdentityServices`), the child-process block,
    and only the crash watcher's handles (and its standard output, when that is a pipe or a file)
    to inherit. It joins a job that ends it when the launcher's handle closes (the launcher's end
    ends it), that sets no error dialog on an unhandled exception, and that has the UI limits
@@ -252,7 +310,9 @@ the game's folder, the installed version) and the settings, before the log opens
 
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
-change notices, without which FMOD doesn't start.
+change notices, without which FMOD doesn't start. At Relaxed, `internetClient` for the internet
+and `lpacIdentityServices` for TLS in the game (without it Windows' TLS, SChannel, doesn't load:
+"the requested security package does not exist").
 
 Why the UI limits are 0x61, not 0x63: `READCLIPBOARD` (0x2) also stops the game's own paste.
 
@@ -313,6 +373,23 @@ imports by name:
   options 0 and only the access masks Steam's client uses (`0x1F0003`, `GENERIC_READ`,
   `GENERIC_WRITE`).
 
+steam.exe acts on the paths the game hands it as the user, outside the sandbox: a Workshop file
+downloaded to a path (`UGCDownloadToLocation`) was written to the Desktop and the Startup folder
+in a test. So steam_api64's exports that hand Steam a path are replaced too, in its export table
+(what Steamworks.NET and any GetProcAddress caller find), before the game looks them up:
+
+| Export | Steam | Allowed paths | Refused |
+|---|---|---|---|
+| `ISteamRemoteStorage_UGCDownloadToLocation` | writes the download | the folders shared for writing: `Documents\Klei\OxygenNotIncluded`, LocalLow's, the policy's read-write folders | no call handle (`k_uAPICallInvalid`) |
+| `ISteamUGC_BInitWorkshopForGameServer` | writes a server's Workshop folder | as above | false |
+| `ISteamUGC_SetItemContent`, `SetItemPreview`, `AddItemPreviewFile`, `UpdateItemPreviewFile` | uploads the files | every folder shared with the sandbox | false |
+| `ISteamScreenshots_AddScreenshotToLibrary`, `AddVRScreenshotToLibrary` | uploads the pictures | as above | no screenshot (0) |
+
+A path is allowed only as written: a full path on this computer's drives, without `..`, short
+(8.3) names, a `\\?\` or UNC prefix or a stream, and no junction or symbolic link below the
+shared folder (`GrantedPaths`). A refusal is a `steam` block with the path and the mod's stack.
+When steam_api64 lacks one of these exports, Steam is left out of the sandbox (fail closed).
+
 The client's unqualified names (`Steam3Master_*`) resolve in the container's object folder, so
 the launcher puts links there to the session's objects. Nothing depends on a Steam build's
 addresses, but it relies on these undocumented names and calls. When Valve changes them, Steam
@@ -321,8 +398,9 @@ The log says so (`sandbox blocked: steam`).
 
 ### The network broker
 
-AppContainer networking is all or nothing, and loopback exemptions need an administrator. So the
-game has no network at all, and every HTTP request it makes through .NET is sent by the launcher
+At Standard and Strict (at Relaxed the game reaches the internet itself): AppContainer networking
+is all or nothing, and loopback exemptions need an administrator. So the game has no network at
+all, and every HTTP request it makes through .NET is sent by the launcher
 (`BrokerService`). In the game, `SocketsHttpHandler.SendAsync` and `Send` are replaced
 (`SandboxNet`): HttpClient, HttpWebRequest, WebClient and the engine's UnityWebRequest all end
 there. The request goes over the pipe with its method, URL, headers and body, and the caller
@@ -342,7 +420,29 @@ A refused request fails in the game as an unreachable host does (HttpRequestExce
 sockets fail: the sandbox has no network capability.
 
 Pages the game opens (`Process.Start` with an http or https URL: Application.OpenURL,
-App.OpenWebURL) go to the launcher too, which opens those `openHosts` allows in the browser.
+App.OpenWebURL) go to the launcher too, at every level, which opens those `openHosts` allows in
+the browser.
+
+### Opening folders
+
+The game's own buttons (the saves', the logs', a mod's folder on the mods screen) and mods' (PLib's
+"Manual config", in 593 of the scanned mods; Ony's and Sgt_Imalas's folder buttons) open a folder:
+`Application.OpenURL("file:///…")`, `Process.Start(folder)` or
+`Process.Start("explorer.exe", folder)` (also `/select,ITEM`). In the sandbox these go to the
+launcher (`folder`), which shows the folder in Explorer when:
+
+- it is in one of the game's own folders: `Documents\Klei\OxygenNotIncluded`, LocalLow's, the
+  game's folder or the Workshop's downloads;
+- the path is plain (`GrantedPaths`, as for Steam above, and no comma: Explorer reads commas as
+  its own separators), and no part of it below that folder is a junction or symbolic link;
+- it is a folder (for `/select`, the item is shown selected in its folder).
+
+The launcher then opens the folder (and the item) without sharing its deletion, so neither it nor
+a folder above it can be swapped for a file or a link while Explorer opens it, and checks that the
+handle's final path is still under the game's folder. Explorer gets the folder alone
+(`explorer.exe FOLDER`, never the shell's file associations), or `SHOpenFolderAndSelectItems` for
+an item. A file is never handed to the shell. Anything else is a `folder` block, and the start
+returns as one that started nothing.
 
 ### The game's side
 
@@ -378,17 +478,25 @@ the game tells the launcher first (`exiting`), which ends a game still running 3
 The game's restart (the mods screen, the language) starts `Restarter.exe`, which the sandbox
 refuses. In the sandbox, that `Process.Start` sends `restart` to the launcher instead, and the
 game quits as before; the launcher starts it again with the same arguments once it has exited.
+The DLC screen restarts through Steam (`Application.OpenURL("steam://rungameid/457140")`, then
+App.Quit): the same `restart`. Other `steam://` links are refused.
 
 ## Testing
 
 - Unit tests: `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
-  ledger and which grants a start keeps or revokes, the kept grant's check, the policy and the
-  allowlist, the broker with a stand-in network: an allowed host, a blocked host, a redirect to a
-  blocked host, the block log).
+  ledger and which grants a start keeps or revokes, the kept grant's check, the policy, its
+  levels and the migration from `enabled`, what each level fetches and opens, the question before
+  a looser level, the broker with a stand-in network: an allowed host, a blocked host, a redirect
+  to a blocked host, the block log; where each `Process.Start` goes, and the folder and Steam path
+  checks with folders and links of their own).
 - On Windows: `scripts/sandbox-check-windows.sh` (through runq, kind windows): the game in the
-  sandbox reaches the main menu and loads a save; a native crash in it is recorded by the
-  watcher outside; App.Restart starts it again; a second start keeps the folder grants and makes
-  again one changed in between; each case's own grants are revoked at its end, and
+  sandbox reaches the main menu and loads a save, its probe reaching the game's host and a common
+  mod host at Standard, only the game's at Strict, and at Relaxed any host directly but not the
+  local machine; a test mod's unguarded `Process.Start("explorer.exe", its mods folder)` opens
+  it through the launcher (checked, not shown: `ONI_MOONO_SANDBOX_NO_OPEN=1`) and its refused
+  program returns null, without a crash; a native crash in it is recorded by the watcher outside;
+  App.Restart and `steam://rungameid/457140` start it again; a second start keeps the folder
+  grants and makes again one changed in between; each case's own grants are revoked at its end, and
   `--sandbox-revoke` leaves no grant and no test profile.
   Steam is left out there (`ONI_MOONO_SANDBOX_NO_STEAM=1`): runq stops a job whose game Steam
   tracks. The Steam check and the escape probe ran apart from it, as the investigation did.
