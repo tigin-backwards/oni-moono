@@ -266,13 +266,6 @@ namespace OniMoono.Host.Sandbox
             plan.Rules.Add("game " + gameFolder);
             lines.Add($"sandbox: Landlock ABI {abi}; seccomp; the game's connect and bind answered by its watcher; {plan.Rules.Count} rules");
             lines.AddRange(plan.Log);
-            // X11 lets every client read the screen and the keys and type into other windows; its
-            // SECURITY extension's untrusted clients can't draw (no GLX, DRI3 or Present), so the
-            // sandbox can't close that (docs/SANDBOX-LINUX.md, "What still gets through").
-            if (SandboxLinuxPlan.DisplayNumber(Environment.GetEnvironmentVariable("DISPLAY")) != null)
-                lines.Add(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }
-                    ? "sandbox: the game draws through XWayland: a mod in it can read and type into the other X11 programs' windows (not Wayland ones)"
-                    : "sandbox: the game draws through X11: a mod in it can read the screen and keys and type into other programs' windows, which the sandbox can't stop (a Wayland session limits it to X11 programs)");
 
             var blockLog = new BlockLog(BlockLog.PathIn(localData));
             var launcherLog = new List<string>();

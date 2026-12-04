@@ -6,10 +6,6 @@ is built from Linux's own tools: Landlock (which files the game may use), seccom
 calls it may make) and the game's crash watcher, which stays outside and answers the game's
 socket connections.
 
-**On an X11 desktop the sandbox can't stop a mod from reading the screen and keys and typing
-into other programs' windows** (a terminal among them); see [What still gets through](#what-still-gets-through).
-Under Wayland that reaches only the other X11 programs.
-
 It needs Linux 5.13 or later with Landlock among its security modules (the kernel's `lsm=` list;
 Linux 6.7 or later for its network rules, 6.12 for its scopes), and Yama's `ptrace_scope` at 0 or
 1 (the default). The launcher checks; distributions differ in whether Landlock is on, and that was
@@ -67,11 +63,9 @@ The game can't (each measured from inside the sandbox, `scripts/sandbox-check-li
 
 Stated plainly, so it can be weighed:
 
-- **X11 is open to every client. This is an escape on an X11 desktop.** Any program the X server
-  accepts can read the screen, read the keyboard as you type into other programs (keylogging),
-  read the clipboard, and *send* keys and clicks to other programs' windows (the XTEST
-  extension): a mod can type a command into an open terminal, which then runs outside the
-  sandbox. The launcher says so in Player.log at every sandboxed start on X11.
+- **X11.** Any program the X server accepts can read the screen, read the keyboard as you type
+  into other programs, read the clipboard, and send keys and clicks to other programs' windows
+  (the XTEST extension), so a mod could type a command into an open terminal.
 
   The X server's `SECURITY` extension was measured as the fix and doesn't work for a game: an
   untrusted client (an authorization from `XSecurityGenerateAuthorization`, which the server
@@ -83,10 +77,8 @@ Stated plainly, so it can be weighed:
   those extensions to untrusted clients would take a change to the system's X server policy
   (`SecurityPolicy`), and XInput alone would hand back the keylogging.
 
-  **On Wayland** (GNOME, KDE Plasma's Wayland session) the compositor gives no client other
-  clients' input or pixels; the game, an XWayland program today, still sees the other XWayland
-  programs. A native Wayland window for the game would close this; the Wayland socket is already
-  shared.
+  On Wayland the compositor gives no client other clients' input or pixels; the game, an XWayland
+  program, still sees the other XWayland programs.
 - **The sound server.** The game connects to PulseAudio (or PipeWire's PulseAudio service) to
   play sound, and that connection can also record: the microphone, and what other programs play.
 - **Steam.** As on Windows: the game is connected to the user's Steam, and Steam's API (ISteamHTTP,
