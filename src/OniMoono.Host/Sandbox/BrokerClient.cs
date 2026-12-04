@@ -23,7 +23,10 @@ namespace OniMoono.Host.Sandbox
             return BrokerProtocol.Read(pipe, BrokerProtocol.MostResponseBody);
         }
 
-        /// Windows: the launcher's named pipe. macOS: its Unix socket (a full path).
+        /// A connection of its own to the launcher (the Steam stand-in's calls).
+        public static Stream Open() => Connect(PipeName ?? throw new IOException("not in the sandbox"));
+
+        /// Windows: the launcher's named pipe. macOS and Linux: its Unix socket (a full path).
         static Stream Connect(string name)
         {
             if (!name.StartsWith('/'))
@@ -32,6 +35,11 @@ namespace OniMoono.Host.Sandbox
                 pipe.Connect(10_000);
                 return pipe;
             }
+            return new System.Net.Sockets.NetworkStream(Socket(name), ownsSocket: true);
+        }
+
+        static System.Net.Sockets.Socket Socket(string name)
+        {
             var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
             try
             {
@@ -42,7 +50,24 @@ namespace OniMoono.Host.Sandbox
                 socket.Dispose();
                 throw new IOException($"the launcher's socket: {e.Message}", e);
             }
-            return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+            return socket;
+        }
+
+        /// The Steam broker's hand-over (`steam-hello`) and, on macOS and Linux, the descriptors
+        /// of its shared memory sent after the answer, the ring's and the reader page's (-1:
+        /// none). Windows' answer names handles the launcher put in this process.
+        public static (JsonObject Answer, (nint Ring, nint Reader) Fds) SteamHello(JsonObject request)
+        {
+            if (PipeName == null) throw new IOException("not in the sandbox");
+            if (!PipeName.StartsWith('/')) return (Call(request), (-1, -1));
+            using var socket = Socket(PipeName);
+            using var stream = new System.Net.Sockets.NetworkStream(socket, ownsSocket: false);
+            BrokerProtocol.Write(stream, request, ReadOnlySpan<byte>.Empty);
+            var (answer, _) = BrokerProtocol.Read(stream, BrokerProtocol.MostResponseBody);
+            if (answer["ok"]?.GetValue<bool>() != true || answer["fd"]?.GetValue<bool>() != true) return (answer, (-1, -1));
+            nint ring = Steam.UnixDescriptors.Receive(socket);
+            nint reader = Steam.UnixDescriptors.Receive(socket);
+            return (answer, (ring, reader));
         }
 
         public static JsonObject Call(JsonObject request) => Call(request, ReadOnlySpan<byte>.Empty).Header;

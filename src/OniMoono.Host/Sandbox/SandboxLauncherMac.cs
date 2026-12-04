@@ -283,20 +283,14 @@ namespace OniMoono.Host.Sandbox
             var userTemp = SandboxMac.RealPath(SandboxMac.UserTempDir());
             var bundleId = BundleId(exe);
 
-            // Steam: its app bundle in the user's Application Support (steamclient.dylib, the
-            // overlay), the Workshop's downloads beside the game's folder.
-            string? steamApp = null, steamRoot = null, workshop = null;
-            var steamRootGuess = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Steam");
-            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
-            else if (Directory.Exists(Path.Combine(steamRootGuess, "Steam.AppBundle")))
+            // The Workshop's downloads beside the game's folder (mods). Steam's client runs in the
+            // broker below, outside the sandbox: the profile has nothing of Steam's.
+            string? workshop = null;
             {
-                steamRoot = SandboxMac.RealPath(steamRootGuess);
-                steamApp = SandboxMac.RealPath(Path.Combine(steamRootGuess, "Steam.AppBundle"));
                 var common = gameDir.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(gameDir)! : gameDir;
                 var item = Path.GetFullPath(Path.Combine(common, "..", "..", "workshop", "content", "457140"));
                 if (Directory.Exists(item)) workshop = SandboxMac.RealPath(item);
             }
-            else lines.Add("sandbox: Steam isn't installed in ~/Library/Application Support/Steam; the game runs without Steam");
 
             // A test run's own folders: its run home (read, write), and the folders of
             // --native-override libraries (the offline Steam double).
@@ -319,10 +313,10 @@ namespace OniMoono.Host.Sandbox
             }
             var prefs = c.PrefsKey;
             var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, libraries, cache, userTemp, bundleId, prefs, level, socket,
-                steamApp, steamRoot, workshop, folders, extra);
+                workshop, folders, extra);
             var (profile, parameters) = MacProfile.Make(inputs);
             lines.Add($"sandbox: Seatbelt profile ({profile.Length} characters): player {playerDir}, game {gameDir}, read and write {data}, {logs}, {temp}"
-                      + (steamApp != null ? $"; Steam {steamApp}" + (workshop != null ? $", Workshop {workshop}" : "") : "; no Steam"));
+                      + (workshop != null ? $"; Workshop {workshop}" : ""));
             foreach (var f in folders) lines.Add($"sandbox: the policy's folder {f.Path} ({(f.Write ? "read, write" : "read")})");
 
             var blockLog = new BlockLog(BlockLog.PathIn(support));
@@ -345,13 +339,21 @@ namespace OniMoono.Host.Sandbox
                 : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(support)})");
             lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(support)}");
 
+            // Steam (docs/SANDBOX.md, "Steam"): Valve's library started here, in the broker; the
+            // game binds Moono's stand-in. Steam writes only into the game's folders, reads only
+            // from those shared with it.
+            var writable = new[] { data, logs, temp }.Concat(folders.Where(f => f.Write).Select(f => f.Path)).Concat(extra.Where(e => e.Item2).Select(e => e.Item1)).ToArray();
+            var readable = new[] { data, logs, temp, gameDir, playerDir }.Concat(workshop != null ? [workshop] : []).Concat(folders.Select(f => f.Path)).Concat(extra.Select(e => e.Item1)).ToArray();
+            Steam.SteamBroker? steam = null;
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
+            else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, writable, readable,
+                Path.Combine(SandboxPolicy.FolderIn(support), "steam-downloads"), lines, launcherLog, brokerFolder);
             var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
             server.Libraries = libraries;
+            server.SteamBroker = steam;
             server.Start();
             var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, BlockLog.PathIn(support), playerDir,
-                OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
-                new[] { data, logs, temp }.Concat(folders.Where(f => f.Write).Select(f => f.Path)).Concat(extra.Where(e => e.Item2).Select(e => e.Item1)).ToArray(),
-                new[] { data, logs, temp, gameDir, playerDir }.Concat(workshop != null ? [workshop] : []).Concat(folders.Select(f => f.Path)).Concat(extra.Select(e => e.Item1)).ToArray());
+                OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
             // The crash watcher's paths, from here: never from the record the game writes
             // (crash_mac.c, take_trust).
             var hidden = new StringBuilder();
@@ -417,6 +419,7 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 server.Dispose();
+                steam?.Dispose();
                 try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception d) when (d is IOException or UnauthorizedAccessException) { }
                 throw new SetupFailed($"{manifestPath} could not be written: {e.Message}");
             }
@@ -455,6 +458,7 @@ namespace OniMoono.Host.Sandbox
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
                 // The server first: its socket wakes its accept (UnixBrokerServer.Dispose).
                 server.Dispose();
+                steam?.Dispose();
                 try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
@@ -479,6 +483,9 @@ namespace OniMoono.Host.Sandbox
             env.Remove("ONI_MOONO_CRASH_PAGE");
             // The crash watcher's own values (it takes them out before it starts the game).
             foreach (var (name, value) in trust) env[name] = value;
+            // Steam's overlay (gameoverlayrenderer.dylib, inserted by Steam): Steam's app bundle is
+            // not in the profile, and the overlay has no Steam to talk to in the sandbox.
+            env.Remove("DYLD_INSERT_LIBRARIES");
             env[SandboxChild.Variable] = handover.ToJson();
             env[ProfileVariable] = new JsonObject { ["text"] = profile, ["parameters"] = new JsonArray(parameters.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) }.ToJsonString();
             // The game's own temporary folder (the runtime's sockets, Unity's cache, MonoMod's).
@@ -557,6 +564,8 @@ namespace OniMoono.Host.Sandbox
         public string? ExitingWhy;
         /// The game's process, once it has called.
         public volatile int GamePid;
+        /// The Steam broker (null: Steam left out).
+        public Steam.SteamBroker? SteamBroker;
 
         public UnixBrokerServer(string path, BrokerService service, BlockLog blocks, List<string> hello, string exe, Action<string> log)
         {
@@ -623,6 +632,23 @@ namespace OniMoono.Host.Sandbox
                 }
                 GamePid = pid;
                 var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                switch (request["op"]?.GetValue<string>())
+                {
+                    // Steam's calls: this connection carries them until the game closes it.
+                    case "steam":
+                        SteamBroker?.Serve(stream);
+                        return;
+                    // Steam's hand-over, then its shared memory's descriptor (SteamMemory).
+                    case "steam-hello":
+                        var hello = SteamBroker?.Hello(0, pid) ?? new JsonObject { ["ok"] = false, ["error"] = "no-steam", ["message"] = "Steam is left out of the sandbox" };
+                        BrokerProtocol.Write(stream, hello, []);
+                        if (SteamBroker != null)
+                        {
+                            Steam.UnixDescriptors.Send(connection, SteamBroker.SharedFds.Ring);
+                            Steam.UnixDescriptors.Send(connection, SteamBroker.SharedFds.Reader);
+                        }
+                        return;
+                }
                 var (answer, answerBody) = Handle(request, body);
                 BrokerProtocol.Write(stream, answer, answerBody);
             }

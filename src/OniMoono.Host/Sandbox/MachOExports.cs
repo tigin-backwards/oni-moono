@@ -6,9 +6,9 @@ using System.Text;
 namespace OniMoono.Host.Sandbox
 {
     /// A Mach-O image's exported symbols, as dyld finds them for dlsym: the export trie
-    /// (LC_DYLD_EXPORTS_TRIE, or LC_DYLD_INFO's export part), walked by name. Reading and
-    /// rewriting an export's address in place (SandboxSteamMac points steam_api's calls that take
-    /// a path at its checks).
+    /// (LC_DYLD_EXPORTS_TRIE, or LC_DYLD_INFO's export part), walked by name: the Steam version
+    /// gate's export list of the game's libsteam_api.dylib (SteamRecord), and the tests' check of
+    /// Moono's stand-in.
     /// Plain .NET over bytes: the tests run it on images of their own and on real dylibs.
     internal static class MachOExports
     {
@@ -76,25 +76,8 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// `value` written as ULEB128 in exactly `into.Length` bytes (padded with continuation
-        /// bytes, which dyld reads as the same value); false when it needs more.
-        public static bool WriteUleb(Span<byte> into, ulong value)
-        {
-            if (into.Length == 0) return false;
-            for (int k = 0; k < into.Length; k++)
-            {
-                byte b = (byte)(value & 0x7f);
-                value >>= 7;
-                into[k] = k < into.Length - 1 ? (byte)(b | 0x80) : b;
-            }
-            return value == 0;
-        }
-
-        /// The largest value a ULEB128 of `length` bytes holds.
-        public static ulong MostFor(int length) => length >= 9 ? ulong.MaxValue : (1UL << (7 * length)) - 1;
-
         /// An export: its flags, its address (from the image's start) and where that address's
-        /// ULEB128 is in the trie (start, length). Re-exports and resolvers have none to rewrite.
+        /// ULEB128 is in the trie (start, length). Re-exports and resolvers have no address.
         public readonly record struct Export(ulong Flags, ulong Address, int AddressAt, int AddressLength);
 
         /// `name`'s export in `trie`, or null.

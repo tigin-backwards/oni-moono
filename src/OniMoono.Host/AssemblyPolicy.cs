@@ -87,13 +87,18 @@ namespace OniMoono.Host
         /// The game's plugins, bound before the runtime's own probing (#74).
         static GamePlugins? plugins;
 
+        /// Whether Steam's plugin is preloaded: not in the sandbox (SandboxChild), where Steam's
+        /// is never Valve's (Sandbox.Steam.SteamStandIn binds Moono's stand-in).
+        public static bool PreloadSteam = true;
+
         /// macOS: the plugins the game loads first (LaunchInitializer: Steam's, then FMOD's), and
         /// the simulation's, loaded ahead on a worker (GamePlugins.Preload). For a player, not the
         /// check tools.
-        public static void PreloadPlugins() => plugins?.Preload("steam_api", "fmodstudio", "SimDLL");
-
-        /// The file DllImport `name` binds to (GamePlugins.PathOf), or null.
-        public static string? PluginPath(string name) => plugins?.PathOf(name);
+        public static void PreloadPlugins()
+        {
+            if (PreloadSteam) plugins?.Preload("steam_api", "fmodstudio", "SimDLL");
+            else plugins?.Preload("fmodstudio", "SimDLL");
+        }
 
         static bool IsEngineAssembly(string name) => File.Exists(Path.Combine(engineDir, name + ".dll"));
 

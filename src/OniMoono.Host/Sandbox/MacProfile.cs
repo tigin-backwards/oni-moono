@@ -9,8 +9,9 @@ namespace OniMoono.Host.Sandbox
 {
     /// What the macOS launcher found for one start (SandboxLauncherMac fills it with real paths,
     /// every link resolved, since the sandbox matches the resolved path; tests make it).
-    /// `Steam`: Steam's app bundle (~/Library/Application Support/Steam/Steam.AppBundle), null
-    /// when the game runs without Steam. `Extra`: a test run's own folders.
+    /// `WorkshopDir`: the Workshop's downloads of the game's items, null when there are none
+    /// (Steam's client runs outside the sandbox, in the launcher's broker: nothing of Steam's is
+    /// in the profile). `Extra`: a test run's own folders.
     internal sealed record MacProfileInputs(
         string Home,
         string PlayerDir,
@@ -25,8 +26,6 @@ namespace OniMoono.Host.Sandbox
         string PrefsDomain,
         SandboxLevel Level,
         string BrokerSocket,
-        string? SteamApp,
-        string? SteamRoot,
         string? WorkshopDir,
         IReadOnlyList<PolicyFolder> Folders,
         IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null);
@@ -40,9 +39,9 @@ namespace OniMoono.Host.Sandbox
     {
         /// The parameters the template reads, in order.
         public static readonly string[] ParameterNames =
-            ["HOME", "PLAYER", "GAME", "DATA", "LOGS", "TMP", "LIBS", "CACHE", "USER_TEMP", "BUNDLE", "PREFS", "LEVEL", "BROKER", "STEAM", "STEAM_APP", "STEAM_ROOT", "WORKSHOP"];
+            ["HOME", "PLAYER", "GAME", "DATA", "LOGS", "TMP", "LIBS", "CACHE", "USER_TEMP", "BUNDLE", "PREFS", "LEVEL", "BROKER", "WORKSHOP"];
 
-        /// No path at all (for Steam's when Steam is left out): matches nothing that exists.
+        /// No path at all (the Workshop's when there are no downloads): matches nothing that exists.
         public const string Nowhere = "/nonexistent/oni-moono-sandbox";
 
         public const string Template = """
@@ -197,20 +196,12 @@ namespace OniMoono.Host.Sandbox
                          (global-name "com.apple.SecurityServer"))
       (deny network-outbound (remote ip "localhost:*"))))
 
-; ----- Steam (STEAM 1): its client library, its IPC (a Mach service, shared memory and
-; semaphores, as steamclient.dylib names them), the Workshop's downloads -----
-(if (equal? (param "STEAM") "1")
+; ----- the Workshop's downloads (mods): read and loaded. Steam itself runs in the launcher's
+; broker, outside the sandbox: no Mach service, shared memory or file of Steam's here -----
+(if (not (equal? (param "WORKSHOP") "/nonexistent/oni-moono-sandbox"))
     (begin
-      (allow file-read* file-map-executable
-             (subpath (param "STEAM_APP"))
-             (subpath (param "WORKSHOP")))
-      (allow file-read*
-             (literal (string-append (param "STEAM_ROOT") "/registry.vdf"))
-             (path-ancestors (param "WORKSHOP")))
-      (allow mach-lookup (global-name "com.valvesoftware.steam.ipctool"))
-      (allow ipc-posix-shm-read* ipc-posix-shm-write-data ipc-posix-shm-write-create
-             (ipc-posix-name-prefix "/Shm/"))
-      (allow ipc-posix-sem (ipc-posix-name-prefix "/BSem/"))))
+      (allow file-read* file-map-executable (subpath (param "WORKSHOP")))
+      (allow file-read* (path-ancestors (param "WORKSHOP")))))
 
 """;
 
@@ -272,10 +263,7 @@ namespace OniMoono.Host.Sandbox
                 Absolute("HOME", i.Home), Absolute("PLAYER", i.PlayerDir), Absolute("GAME", i.GameDir), Absolute("DATA", i.DataDir),
                 Absolute("LOGS", i.LogsDir), Absolute("TMP", i.TempDir), Absolute("LIBS", i.LibrariesDir), Absolute("CACHE", i.CacheDir), Absolute("USER_TEMP", i.UserTempDir),
                 i.BundleId, i.PrefsDomain, SandboxLevels.Name(i.Level), Absolute("BROKER", i.BrokerSocket),
-                i.SteamApp != null ? "1" : "0",
-                i.SteamApp != null ? Absolute("STEAM_APP", i.SteamApp) : Nowhere,
-                i.SteamApp != null && i.SteamRoot != null ? Absolute("STEAM_ROOT", i.SteamRoot) : Nowhere,
-                i.SteamApp != null && i.WorkshopDir != null ? Absolute("WORKSHOP", i.WorkshopDir) : Nowhere,
+                i.WorkshopDir != null ? Absolute("WORKSHOP", i.WorkshopDir) : Nowhere,
             };
             if (i.Level == SandboxLevel.Off) throw new ArgumentException("no profile for the level off");
             if (i.BundleId.Length == 0 || i.PrefsDomain.Length == 0 || i.BundleId.Any(char.IsControl) || i.PrefsDomain.Any(char.IsControl))

@@ -586,35 +586,9 @@ namespace OniMoono.Host.Sandbox
                 lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); Steam doesn't start in the game");
                 return null;
             }
-            Steam.SteamLayout.Use();
             var dataDir = Directory.GetDirectories(gameDir, "*_Data").FirstOrDefault() ?? Path.Combine(gameDir, "OxygenNotIncluded_Data");
-            var library = c.Options.NativeOverrides.TryGetValue("steam_api64", out var double_) ? double_ : Steam.SteamRecord.GameLibrary(dataDir);
-            // The version gate: bindings whose signature changed since the stand-in was made.
-            IReadOnlyDictionary<string, string> changed = new Dictionary<string, string>();
-            try
-            {
-                var record = JsonNode.Parse(Steam.SteamRecord.Embedded()) as JsonObject ?? new JsonObject();
-                changed = Steam.SteamRecord.Changed(record, Steam.SteamRecord.Bindings(Steam.SteamRecord.GameBindings(dataDir)));
-                var (_, version) = Steam.SteamRecord.Library(Steam.SteamRecord.GameLibrary(dataDir));
-                var recorded = record["steamApi64"]?["version"]?.GetValue<string>();
-                if (version != recorded) lines.Add($"sandbox: the game's steam_api64 is {version}, the stand-in was made for {recorded}; each export is checked by name");
-            }
-            catch (Exception e) when (e is IOException or BadImageFormatException or InvalidOperationException or System.Text.Json.JsonException or UnauthorizedAccessException)
-            {
-                lines.Add($"sandbox: the game's Steamworks bindings could not be read ({e.Message}); the table applies as recorded");
-            }
-            var roots = GrantedPaths.Normalize(writable);
-            var checks = new Steam.SteamChecks
-            {
-                Writable = roots,
-                Readable = GrantedPaths.Normalize(readable),
-                WorkshopRoots = workshop != null ? GrantedPaths.Normalize([workshop]) : [],
-                OpenEntries = () => policy.OpenEntries(level),
-                PublicLobbies = policy.SteamPublicLobbies,
-                Staging = Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"),
-                Deliver = (from, to) => Steam.SteamDelivery.Deliver(from, to, roots),
-            };
-            return new Steam.SteamBroker(library, policy, checks, changed, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+            return Steam.SteamBroker.Start(c.Options.NativeOverrides, policy, level, dataDir, workshop, writable, readable,
+                Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"), lines, launcherLog);
         }
 
         /// Every LPAC process reads the folder and each folder in it: a Workshop item's folder can

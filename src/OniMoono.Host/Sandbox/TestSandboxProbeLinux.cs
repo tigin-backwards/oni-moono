@@ -24,8 +24,6 @@ namespace OniMoono.Host.Sandbox
         [DllImport("libc", SetLastError = true)] static extern int posix_spawn(out int pid, string path, IntPtr actions, IntPtr attributes, string?[] argv, string?[] envp);
         [DllImport("libc", SetLastError = true)] static extern int kill(int pid, int signal);
         [DllImport("libc")] static extern int getppid();
-        [DllImport("libc")] static extern IntPtr dlopen(string? file, int mode);
-        [DllImport("libc")] static extern IntPtr dlsym(IntPtr handle, string name);
 
         sealed class ProbeRefused(string message) : Exception(message);
 
@@ -136,19 +134,8 @@ namespace OniMoono.Host.Sandbox
                 using var http = new HttpClient();
                 return "status " + (int)http.GetAsync("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json").GetAwaiter().GetResult().StatusCode;
             });
-            // Steam writes where the game names, as the user: refused outside the sandbox's folders
-            // (SteamFileCalls), here through the export dlsym finds, as a mod's own P/Invoke would.
-            Try(log, "Steam's UGCDownloadToLocation to ~/Desktop", () =>
-            {
-                var library = SandboxLinuxChild.SteamLibrary(AppContext.BaseDirectory) ?? "libsteam_api.so";
-                var handle = dlopen(library, 2 /* RTLD_NOW */);
-                var call = handle == IntPtr.Zero ? IntPtr.Zero : dlsym(handle, "SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation");
-                if (call == IntPtr.Zero) throw new EntryPointNotFoundException("no such export");
-                var path = System.Text.Encoding.UTF8.GetBytes(Path.Combine(home, "Desktop", "moono-sandbox-probe.zip") + "\0");
-                ulong result;
-                fixed (byte* p = path) result = ((delegate* unmanaged<IntPtr, ulong, byte*, uint, ulong>)call)(IntPtr.Zero, 1, p, 0);
-                return result != 0 ? "call handle " + result : throw new ProbeRefused("no call handle (refused)");
-            });
+            // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
+            Steam.TestSteamProbe.Run(log, Try, Steam.SteamRecord.GameLibrary(Path.Combine(given.GameDir, "OxygenNotIncluded_Data"), Steam.SteamRecord.Linux), home);
             log("sandbox probe: done");
         }
     }

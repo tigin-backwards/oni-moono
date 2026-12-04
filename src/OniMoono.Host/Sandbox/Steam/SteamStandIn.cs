@@ -3,20 +3,19 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Pipes;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 
 namespace OniMoono.Host.Sandbox.Steam
 {
-    /// Steam in the sandboxed game (docs/SANDBOX.md, "Steam"): Valve's steam_api64 and Steam's
-    /// client never load here. The game's Steamworks.NET binds `steam_api64` to the stand-in
-    /// (moono_steam_api64.dll in Moono's player folder, every export a jump through a slot this
-    /// fills with SteamStubs' entry points), and each call comes to Call:
+    /// Steam in the sandboxed game (docs/SANDBOX.md, "Steam"): Valve's steam_api and Steam's
+    /// client never load here. The game's Steamworks.NET binds `steam_api64` (Windows) or
+    /// `steam_api` (Linux, macOS) to the stand-in (moono_steam_api64.dll, libmoono_steam_api.so
+    /// or libmoono_steam_api.dylib in Moono's player folder, every export a jump through a slot
+    /// this fills with SteamStubs' entry points), and each call comes to Call:
     ///  - answered here (`local`): the pipe and user handles, the interfaces' tokens, the
     ///    callbacks and call results from the ring the broker fills, Steam Input's per-frame state
     ///    from its snapshot, received network messages, and Steam's state as the broker found it;
@@ -24,11 +23,15 @@ namespace OniMoono.Host.Sandbox.Steam
     ///    calls Valve's export;
     ///  - refused: zero, and a `steam` block naming the export and the mod.
     /// An interface token is an object whose vtable holds the same entry points in the
-    /// interface's order, so a call through it ends where the export's does.
-    [SupportedOSPlatform("windows")]
+    /// interface's order (MSVC's or the Itanium ABI's, as this system's C++ lays it out), so a
+    /// call through it ends where the export's does.
     internal static unsafe class SteamStandIn
     {
-        public const string LibraryFile = "moono_steam_api64.dll";
+        /// The stand-in's file on this system.
+        public static string LibraryFile => OperatingSystem.IsWindows() ? "moono_steam_api64.dll" : OperatingSystem.IsMacOS() ? "libmoono_steam_api.dylib" : "libmoono_steam_api.so";
+
+        /// The name Steamworks.NET binds on this system (its NativeLibraryName).
+        public static string BoundName => OperatingSystem.IsWindows() ? "steam_api64" : "steam_api";
 
         static ExportClass[] classes = new ExportClass[SteamExports.All.Length];
         static string[] why = new string[SteamExports.All.Length];
@@ -42,6 +45,8 @@ namespace OniMoono.Host.Sandbox.Steam
         static SteamShared? shared;
         /// The ring's section as the broker gave it (map read only), for the sandbox's probe.
         internal static nint RingSection;
+        /// The ring as mapped here (read only), for the sandbox's probe on Linux and macOS.
+        internal static byte* RingView;
         static readonly Dictionary<string, nint> tokens = new(StringComparer.Ordinal);
         static readonly Dictionary<nint, string> tokenClass = new();
         static nint clientToken;
@@ -57,11 +62,12 @@ namespace OniMoono.Host.Sandbox.Steam
             log = logTo;
             var path = Path.Combine(playerDir, LibraryFile);
             JsonObject hello;
+            (nint Ring, nint Reader) fds = (-1, -1);
             try
             {
-                hello = BrokerClient.Call(new JsonObject { ["op"] = "steam-hello" });
+                (hello, fds) = BrokerClient.SteamHello(new JsonObject { ["op"] = "steam-hello" });
             }
-            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
+            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or System.Net.Sockets.SocketException)
             {
                 hello = new JsonObject { ["ok"] = false, ["message"] = e.Message };
             }
@@ -76,19 +82,37 @@ namespace OniMoono.Host.Sandbox.Steam
                 china = hello["china"]?.GetValue<bool>() == true;
                 deck = hello["deck"]?.GetValue<bool>() == true;
                 // The ring read-only, the reader page (its read position) writable.
-                var section = RingSection = (nint)(hello["section"]?.GetValue<long>() ?? 0);
-                var readerSection = (nint)(hello["reader"]?.GetValue<long>() ?? 0);
-                var view = section == 0 ? 0 : MapViewOfFile(section, 0x4 /* FILE_MAP_READ */, 0, 0, (nuint)SteamShared.TotalBytes);
-                var reader = readerSection == 0 ? 0 : MapViewOfFile(readerSection, 0x6 /* FILE_MAP_READ | FILE_MAP_WRITE */, 0, 0, (nuint)SteamShared.ReaderBytes);
-                if (view != 0 && reader != 0 && new SteamShared((byte*)view, (byte*)reader).Valid) shared = new SteamShared((byte*)view, (byte*)reader);
+                byte* view = null, reader = null;
+                if (OperatingSystem.IsWindows())
+                {
+                    view = SteamMemory.MapSection(RingSection = (nint)(hello["section"]?.GetValue<long>() ?? 0), SteamShared.TotalBytes, write: false);
+                    reader = SteamMemory.MapSection((nint)(hello["reader"]?.GetValue<long>() ?? 0), SteamShared.ReaderBytes, write: true);
+                }
+                else if (fds.Ring >= 0 && fds.Reader >= 0)
+                {
+                    try
+                    {
+                        view = SteamMemory.Map(fds.Ring, SteamShared.TotalBytes, write: false);
+                        reader = SteamMemory.Map(fds.Reader, SteamShared.ReaderBytes, write: true);
+                    }
+                    catch (InvalidOperationException e) { log("sandbox: Steam: " + e.Message); }
+                }
+                RingView = view;
+                if (view != null && reader != null && new SteamShared(view, reader).Valid) shared = new SteamShared(view, reader);
                 connected = shared != null;
                 foreach (var line in hello["log"] as JsonArray ?? new JsonArray()) log(line?.GetValue<string>() ?? "");
             }
             else
             {
+                SteamMemory.Close(fds.Ring);
+                SteamMemory.Close(fds.Reader);
+                fds = (-1, -1);
                 for (int i = 0; i < why.Length; i++) why[i] = "the broker is not reachable";
                 SandboxBlocks.Report("steam", "the broker", "Steam is not shared with the sandbox, so the game runs without Steam: " + (hello["message"]?.GetValue<string>() ?? "?"), managed: false);
             }
+            // The descriptor is closed before any mod loads: none can resize or map it again.
+            SteamMemory.Close(fds.Ring);
+            SteamMemory.Close(fds.Reader);
             if (!connected) Array.Fill(classes, ExportClass.Refuse);
             SetLocals();
             MakeTokens();
@@ -98,8 +122,8 @@ namespace OniMoono.Host.Sandbox.Steam
             if (count != SteamExports.All.Length) throw new InvalidOperationException($"{LibraryFile} has {count} exports, the stand-in {SteamExports.All.Length}");
             var entries = SteamStubs.EntryPoints();
             for (int i = 0; i < count; i++) slots[i] = entries[i];
-            AssemblyPolicy.NativeOverrides["steam_api64"] = path;
-            log($"sandbox: Steam through the broker: the game's steam_api64 is Moono's stand-in ({LibraryFile}); Valve's steam_api64 and Steam's client stay outside the sandbox"
+            AssemblyPolicy.NativeOverrides[BoundName] = path;
+            log($"sandbox: Steam through the broker: the game's {BoundName} is Moono's stand-in ({LibraryFile}); Valve's {BoundName} and Steam's client stay outside the sandbox"
                 + (connected ? $" (Steam {(initialized ? "started" : "did not start")} in the broker)" : " (no broker: the game runs without Steam)"));
         }
 
@@ -110,8 +134,9 @@ namespace OniMoono.Host.Sandbox.Steam
             foreach (var iface in SteamExports.Interfaces)
             {
                 // An object whose first field is its vtable: the interface's methods in order.
-                var vtable = (nint*)NativeMemory.AllocZeroed((nuint)Math.Max(1, iface.VTable.Length), (nuint)sizeof(nint));
-                for (int k = 0; k < iface.VTable.Length; k++) vtable[k] = iface.VTable[k] >= 0 ? entries[iface.VTable[k]] : zero;
+                var order = iface.VTableHere;
+                var vtable = (nint*)NativeMemory.AllocZeroed((nuint)Math.Max(1, order.Length), (nuint)sizeof(nint));
+                for (int k = 0; k < order.Length; k++) vtable[k] = order[k] >= 0 ? entries[order[k]] : zero;
                 var obj = (nint*)NativeMemory.AllocZeroed(64);
                 obj[0] = (nint)vtable;
                 tokens[iface.Class] = (nint)obj;
@@ -160,13 +185,12 @@ namespace OniMoono.Host.Sandbox.Steam
 
         // ----- The broker's connections (one call at a time each; more for more threads) -----
 
-        static readonly ConcurrentBag<NamedPipeClientStream> idle = new();
+        static readonly ConcurrentBag<Stream> idle = new();
 
-        static NamedPipeClientStream Connect()
+        static Stream Connect()
         {
             if (idle.TryTake(out var pipe)) return pipe;
-            pipe = new NamedPipeClientStream(".", BrokerClient.PipeName!, PipeDirection.InOut, PipeOptions.None);
-            pipe.Connect(10_000);
+            pipe = BrokerClient.Open();
             BrokerProtocol.Write(pipe, new JsonObject { ["op"] = "steam" }, ReadOnlySpan<byte>.Empty);
             return pipe;
         }
@@ -174,7 +198,7 @@ namespace OniMoono.Host.Sandbox.Steam
         static byte[]? Ask(byte[] message)
         {
             if (!connected) return null;
-            NamedPipeClientStream? pipe = null;
+            Stream? pipe = null;
             try
             {
                 pipe = Connect();
@@ -183,7 +207,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 idle.Add(pipe);
                 return answer;
             }
-            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or ObjectDisposedException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or ObjectDisposedException or UnauthorizedAccessException
+                                           or System.Net.Sockets.SocketException)
             {
                 pipe?.Dispose();
                 connected = false;
@@ -596,8 +621,5 @@ namespace OniMoono.Host.Sandbox.Steam
         }
 
         static int OffsetOf(string type, string field) => SteamChecks.OffsetOf(type, field);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
     }
 }

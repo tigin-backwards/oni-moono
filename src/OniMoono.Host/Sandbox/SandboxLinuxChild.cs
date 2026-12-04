@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -8,7 +7,7 @@ using System.Text;
 namespace OniMoono.Host.Sandbox
 {
     /// The game's side of the Linux sandbox, beyond SandboxChild's: what the native side applied
-    /// (sandbox_linux.c), and which Steam library to check.
+    /// (sandbox_linux.c).
     [SupportedOSPlatform("linux")]
     internal static unsafe class SandboxLinuxChild
     {
@@ -39,15 +38,6 @@ namespace OniMoono.Host.Sandbox
         {
             byte one;
             return ((delegate* unmanaged<byte*, int, int>)applied)(&one, 1) != 0;
-        }
-
-        /// The game's libsteam_api.so: a test run's --native-override, else the game's plugin.
-        public static string? SteamLibrary(string dataDir)
-        {
-            if (AssemblyPolicy.NativeOverrides.TryGetValue("steam_api", out var overridden)) return overridden;
-            foreach (var candidate in new[] { Path.Combine(dataDir, "Plugins", "x86_64", "libsteam_api.so"), Path.Combine(dataDir, "Plugins", "libsteam_api.so") })
-                if (File.Exists(candidate)) return candidate;
-            return null;
         }
     }
 }

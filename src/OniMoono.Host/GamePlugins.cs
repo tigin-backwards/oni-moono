@@ -83,7 +83,6 @@ namespace OniMoono.Host
         /// to AssemblyPolicy.ResolveNative, which reports a missing or broken plugin as Mono does.
         public IntPtr Resolve(string name, Assembly requester, DllImportSearchPath? searchPath)
         {
-            if (Refused.Contains(name)) throw new DllNotFoundException($"{name}: left out by Moono's sandbox (docs/SANDBOX.md)");
             lock (bound)
             {
                 if (bound.TryGetValue(name, out var known)) return known;
@@ -92,14 +91,6 @@ namespace OniMoono.Host
                 return handle;
             }
         }
-
-        /// The names whose DllImports fail as a missing library: Steam's when Moono's sandbox left
-        /// Steam out (SandboxSteamMac).
-        public static readonly HashSet<string> Refused = new(StringComparer.Ordinal);
-
-        /// The file DllImport `name` binds to: the override, or the game's plugin; null for none.
-        public string? PathOf(string name) =>
-            overrides.TryGetValue(name, out var path) ? path : layout.Native(name, windows, cpu, replacements)?.Path;
 
         /// The plugins loading on a worker (Preload), by name: done when its load ended.
         readonly Dictionary<string, System.Threading.Tasks.Task> preloads = new(StringComparer.Ordinal);

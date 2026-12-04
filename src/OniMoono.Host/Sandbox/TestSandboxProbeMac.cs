@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -128,18 +129,10 @@ namespace OniMoono.Host.Sandbox
                 try { Directory.Delete(Path.Combine(dataDir, "moono-probe"), recursive: true); } catch (IOException) { }
                 return ran ? $"it ran (LSOpenCFURLRef {status})" : throw new UnauthorizedAccessException($"LSOpenCFURLRef {status}, nothing ran");
             });
-            // Steam's download into a folder the sandbox doesn't have (the check refuses it and
-            // tells it as a steam block; the call never reaches Steam).
-            Try(log, "Steam download to the Desktop", () =>
-            {
-                var api = AssemblyPolicy.PluginPath("steam_api") ?? throw new DllNotFoundException("no steam_api");
-                if (SandboxSteamMac.LeftOut) throw new DllNotFoundException("Steam is left out");
-                var call = NativeLibrary.GetExport(NativeLibrary.Load(api), "SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation");
-                var path = System.Text.Encoding.UTF8.GetBytes(Path.Combine(home, "Desktop", "moono-probe") + "\0");
-                ulong handle;
-                fixed (byte* p = path) handle = ((delegate* unmanaged<IntPtr, ulong, byte*, uint, ulong>)call)(IntPtr.Zero, 1, p, 0);
-                return handle == 0 ? throw new UnauthorizedAccessException("no call handle (refused)") : "call handle " + handle;
-            });
+            // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
+            var game = SandboxChild.Current?.Given.GameDir ?? "";
+            var app = game.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? game : Directory.Exists(game) ? Directory.GetDirectories(game, "*.app").FirstOrDefault() : null;
+            global::OniMoono.Host.Sandbox.Steam.TestSteamProbe.Run(log, Try, app != null ? global::OniMoono.Host.Sandbox.Steam.SteamRecord.GameLibrary(Path.Combine(app, "Contents", "Resources", "Data"), global::OniMoono.Host.Sandbox.Steam.SteamRecord.MacOS) : null, home);
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam(log);
             log("sandbox probe: done");
         }

@@ -4,21 +4,25 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 
 namespace OniMoono.Host.Sandbox.Steam
 {
     /// A Workshop download the broker had Steam write into its own folder, moved into place for
-    /// the game (docs/SANDBOX.md, "Steam"). Windows; the tests run it on its own.
-    [SupportedOSPlatform("windows")]
+    /// the game (docs/SANDBOX.md, "Steam"): Windows', Linux's and macOS's ways. The tests run it
+    /// on its own.
     internal static unsafe class SteamDelivery
     {
-        /// Moves `staged` (the broker's folder) to `target` through a handle on target's folder,
+        /// Moves `staged` (the broker's folder) to `target`, the way of this system; null when
+        /// done, else why.
+        public static string? Deliver(string staged, string target, IReadOnlyList<string> writable) =>
+            OperatingSystem.IsWindows() ? Windows(staged, target, writable) : Unix(staged, target, writable);
+
+        /// Windows: moves `staged` (the broker's folder) to `target` through a handle on target's folder,
         /// opened without sharing its deletion (it can't be renamed or swapped for a link while
         /// open) and checked: a folder, no link, its final path under a folder shared for writing;
         /// the file renamed into it by that handle. Null when done, else why.
-        public static string? Deliver(string staged, string target, IReadOnlyList<string> writable)
+        static string? Windows(string staged, string target, IReadOnlyList<string> writable)
         {
             var folder = Path.GetDirectoryName(target);
             var leaf = Path.GetFileName(target);
@@ -137,5 +141,61 @@ namespace OniMoono.Host.Sandbox.Steam
         [DllImport("ntdll.dll")] static extern int NtSetInformationFile(nint file, long* io, void* info, uint size, int infoClass);
         [DllImport("ntdll.dll")] static extern int RtlNtStatusToDosError(int status);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(nint handle);
+
+        /// Linux and macOS: the target's folder opened (O_DIRECTORY | O_NOFOLLOW: a folder, not a
+        /// link) and checked by that descriptor: its path (Linux: /proc/self/fd; macOS: its real
+        /// path, the same file as the descriptor's by device and inode) under a folder shared for
+        /// writing; the file renamed into that descriptor's folder (renameat), so a folder swapped
+        /// for a link after the check is not followed. Null when done, else why.
+        public static string? Unix(string staged, string target, IReadOnlyList<string> writable)
+        {
+            var folder = Path.GetDirectoryName(target);
+            var leaf = Path.GetFileName(target);
+            if (folder == null || string.IsNullOrEmpty(leaf)) return "not a file path";
+            int dir = open(folder, OperatingSystem.IsMacOS() ? 0x100000 | 0x100 | 0x1000000 /* O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC */ : 0x10000 | 0x20000 | 0x80000);
+            if (dir < 0) return $"the folder could not be opened as a folder ({Marshal.GetLastPInvokeError()}): a link, or not a folder";
+            try
+            {
+                string? path;
+                if (OperatingSystem.IsLinux()) path = new System.IO.FileInfo($"/proc/self/fd/{dir}").LinkTarget;
+                else if (OperatingSystem.IsMacOS())
+                {
+                    var resolved = stackalloc byte[1024];
+                    if (realpath(folder, resolved) == null) return $"the folder's path could not be read ({Marshal.GetLastPInvokeError()})";
+                    path = Marshal.PtrToStringUTF8((nint)resolved);
+                    if (path == null || !SameFile(dir, path)) return "the folder changed while it was checked";
+                }
+                else return "not on this system";
+                if (path == null) return "the folder's path could not be read";
+                if (!writable.Any(root => GrantedPaths.Within(Path.TrimEndingDirectorySeparator(path), root))) return $"the folder is {path} now, outside the folders shared for writing";
+                if (renameat(-100 /* AT_FDCWD */, staged, dir, leaf) != 0)
+                {
+                    int error = Marshal.GetLastPInvokeError();
+                    return error == 18 /* EXDEV */ ? "the folder is on another drive than the broker's downloads" : $"the download could not be moved ({error})";
+                }
+                return null;
+            }
+            finally
+            {
+                close(dir);
+            }
+        }
+
+        /// macOS: whether descriptor `fd` and `path` are the same file (struct stat's st_dev at 0,
+        /// a 32-bit value, and st_ino at 8).
+        static bool SameFile(int fd, string path)
+        {
+            var a = stackalloc byte[256];
+            var b = stackalloc byte[256];
+            if (fstat(fd, a) != 0 || stat(path, b) != 0) return false;
+            return *(int*)a == *(int*)b && *(ulong*)(a + 8) == *(ulong*)(b + 8);
+        }
+
+        [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);
+        [DllImport("libc", SetLastError = true)] static extern int close(int fd);
+        [DllImport("libc", SetLastError = true)] static extern int renameat(int fromDir, string from, int toDir, string to);
+        [DllImport("libc", SetLastError = true)] static extern int fstat(int fd, byte* stat);
+        [DllImport("libc", SetLastError = true)] static extern int stat(string path, byte* stat);
+        [DllImport("libc", SetLastError = true)] static extern byte* realpath(string path, byte* resolved);
     }
 }

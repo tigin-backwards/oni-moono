@@ -61,6 +61,37 @@ namespace OniMoono.Tests
             Assert.Equal(record.Select(p => p.Key).Order(StringComparer.Ordinal), SteamExports.All.Select(e => e.Name).Order(StringComparer.Ordinal));
         }
 
+        /// The Linux and macOS stand-ins (an ELF shared object, a Mach-O dylib for arm64) export
+        /// the same names as the Windows one: every binding and the two of their own.
+        [Theory]
+        [InlineData("libmoono_steam_api.so")]
+        [InlineData("libmoono_steam_api.dylib")]
+        public void TheUnixStandInsExportEveryBinding(string file)
+        {
+            var (exports, _) = SteamRecord.Library(Path.Combine(SteamDir, file));
+            Assert.Equal(SteamExports.All.Select(e => e.Name).Append("MoonoSteam_Slots").Append("MoonoSteam_Count").Order(StringComparer.Ordinal), exports);
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+        static uint AppIdForTheTest(nint self) => 457140;
+
+        /// Linux: the stand-in loads (dlopen, no dependencies), counts its exports, and an export
+        /// jumps through its slot: zero while empty, the slot's function once filled.
+        [Fact]
+        public void TheLinuxStandInJumpsThroughItsSlots()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            var copy = Path.Combine(Directory.CreateTempSubdirectory("moono-standin-").FullName, "libmoono_steam_api.so");
+            File.Copy(Path.Combine(SteamDir, "libmoono_steam_api.so"), copy);
+            var lib = NativeLibrary.Load(copy);
+            Assert.Equal(SteamExports.All.Length, ((delegate* unmanaged<int>)NativeLibrary.GetExport(lib, "MoonoSteam_Count"))());
+            var slots = ((delegate* unmanaged<nint*>)NativeLibrary.GetExport(lib, "MoonoSteam_Slots"))();
+            var appId = (delegate* unmanaged<nint, uint>)NativeLibrary.GetExport(lib, "SteamAPI_ISteamUtils_GetAppID");
+            Assert.Equal(0u, appId(0));
+            slots[Index("SteamAPI_ISteamUtils_GetAppID")] = (nint)(delegate* unmanaged[Cdecl]<nint, uint>)&AppIdForTheTest;
+            Assert.Equal(457140u, appId(0));
+        }
+
         /// Every count names a value parameter; a forwarded export's pointers are all carried.
         [Fact]
         public void TheDescriptorsAreWhole()
@@ -89,6 +120,13 @@ namespace OniMoono.Tests
             Assert.Equal("ISteamRemoteStorage", storage.Class);
             Assert.Contains(Index("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation"), storage.VTable);
             Assert.Equal(Index("SteamAPI_ISteamRemoteStorage_FileWrite"), storage.VTable[0]);
+            Assert.Equal(Index("SteamAPI_ISteamRemoteStorage_FileWrite"), storage.VTableItanium[0]);
+            // Overloads: MSVC groups them in reverse, the Itanium ABI (Linux, macOS) keeps their order.
+            var stats = SteamExports.InterfaceFor("STEAMUSERSTATS_INTERFACE_VERSION012")!;
+            Assert.Equal([Index("SteamAPI_ISteamUserStats_GetStatFloat"), Index("SteamAPI_ISteamUserStats_GetStatInt32")], stats.VTable[1..3]);
+            Assert.Equal([Index("SteamAPI_ISteamUserStats_GetStatInt32"), Index("SteamAPI_ISteamUserStats_GetStatFloat")], stats.VTableItanium[1..3]);
+            Assert.Equal(stats.VTable.Order(), stats.VTableItanium.Order());
+            Assert.Same(OperatingSystem.IsWindows() ? stats.VTable : stats.VTableItanium, stats.VTableHere);
             Assert.NotNull(SteamExports.InterfaceFor(SteamExports.ClientVersion));
             Assert.Null(SteamExports.InterfaceFor("CLIENTENGINE_INTERFACE_VERSION005"));
             Assert.Null(SteamExports.InterfaceFor("SteamGameServer014"));
@@ -635,6 +673,94 @@ namespace OniMoono.Tests
                 Assert.True(shared.Take(out int k2, out var res));
                 Assert.Equal((SteamShared.KindCallResult, 4242UL, 3401), (k2, BitConverter.ToUInt64(res, 0), BitConverter.ToInt32(res, 8)));
                 Assert.False(shared.Take(out _, out _));
+            }
+        }
+
+        /// Linux and macOS: the broker's shared memory reaches the game as a descriptor over the
+        /// launcher's socket (SCM_RIGHTS), and both map the same block; on Linux it can't be
+        /// resized (sealed), so the game can't end the broker with SIGBUS.
+        [Fact]
+        public void TheSharedMemoryCrossesTheSocket()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var folder = Directory.CreateTempSubdirectory("moono-shm-").FullName;
+            try
+            {
+                var memory = SteamMemory.Create(SteamShared.TotalBytes, gameWrites: false, folder);
+                var readerPage = SteamMemory.Create(SteamShared.ReaderBytes, gameWrites: true, folder);
+                Assert.Empty(Directory.GetFiles(folder)); // macOS's files are deleted at once
+                var path = Path.Combine(folder, "s");
+                using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+                listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
+                listener.Listen(1);
+                using var client = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+                client.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
+                using var server = listener.Accept();
+                UnixDescriptors.Send(server, memory.GameHandle);
+                UnixDescriptors.Send(server, readerPage.GameHandle);
+                var ringFd = UnixDescriptors.Receive(client);
+                var readerFd = UnixDescriptors.Receive(client);
+                Assert.True(ringFd >= 0 && readerFd >= 0);
+                // The game can't map the ring writable (Linux: sealed; macOS: a read-only descriptor).
+                Assert.Throws<InvalidOperationException>(() => SteamMemory.Map(ringFd, SteamShared.TotalBytes, write: true));
+                var game = SteamMemory.Map(ringFd, SteamShared.TotalBytes, write: false);
+                var gameReader = SteamMemory.Map(readerFd, SteamShared.ReaderBytes, write: true);
+                SteamMemory.Close(ringFd);
+                SteamMemory.Close(readerFd);
+                var broker = new SteamShared(memory.View, readerPage.View);
+                broker.Init();
+                broker.Beat = 42;
+                Assert.True(new SteamShared(game, gameReader).Valid);
+                Assert.Equal(42, new SteamShared(game, gameReader).Beat);
+                // The broker's own mapping of the ring stays writable, and the reader page is shared.
+                *(long*)gameReader = 7;
+                Assert.Equal(7, *(long*)readerPage.View);
+                if (OperatingSystem.IsLinux()) Assert.NotEqual(0, ftruncate((int)memory.Handle, 0));
+                // A connection with no descriptor gives none.
+                server.Send([1]);
+                Assert.Equal(-1, UnixDescriptors.Receive(client));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [DllImport("libc", SetLastError = true)] static extern int ftruncate(int fd, long length);
+
+        /// Linux and macOS: a finished download moves into a folder shared for writing through a
+        /// descriptor of that folder; a folder that is a link, or outside those folders, is refused.
+        [Fact]
+        public void ADownloadMovesOnlyIntoAWritableFolder()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var top = Directory.CreateTempSubdirectory("moono-deliver-").FullName;
+            try
+            {
+                var game = Path.Combine(top, "Game");
+                var outside = Path.Combine(top, "Desktop");
+                var staging = Path.Combine(top, "Staging");
+                Directory.CreateDirectory(Path.Combine(game, "mods"));
+                Directory.CreateDirectory(outside);
+                Directory.CreateDirectory(staging);
+                var roots = GrantedPaths.Normalize([game]);
+                string Stage(string name)
+                {
+                    var f = Path.Combine(staging, name);
+                    File.WriteAllText(f, name);
+                    return f;
+                }
+                Assert.Null(SteamDelivery.Unix(Stage("a"), Path.Combine(game, "mods", "a.zip"), roots));
+                Assert.Equal("a", File.ReadAllText(Path.Combine(game, "mods", "a.zip")));
+                // The folder swapped for a link to the Desktop: not followed.
+                Directory.CreateSymbolicLink(Path.Combine(game, "swapped"), outside);
+                Assert.Contains("a link", SteamDelivery.Unix(Stage("b"), Path.Combine(game, "swapped", "b.zip"), roots));
+                Assert.Contains("outside", SteamDelivery.Unix(Stage("c"), Path.Combine(outside, "c.zip"), roots));
+                Assert.Empty(Directory.GetFiles(outside));
+            }
+            finally
+            {
+                Directory.Delete(top, true);
             }
         }
 

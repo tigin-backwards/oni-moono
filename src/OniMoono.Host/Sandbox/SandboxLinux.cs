@@ -246,23 +246,6 @@ namespace OniMoono.Host.Sandbox
             using (running) return Owned(c, policy, level, localData, lines, abi, quiet, fromPolicy);
         }
 
-        static string? SteamRoot(string home)
-        {
-            foreach (var link in new[] { ".steam/root", ".steam/steam" })
-            {
-                try
-                {
-                    var target = new DirectoryInfo(Path.Combine(home, link)).ResolveLinkTarget(returnFinalTarget: true);
-                    if (target != null && Directory.Exists(target.FullName)) return Path.TrimEndingDirectorySeparator(target.FullName);
-                    if (Directory.Exists(Path.Combine(home, link, "linux64"))) return Path.Combine(home, link);
-                }
-                catch (IOException) { }
-            }
-            foreach (var root in new[] { ".local/share/Steam", ".steam/debian-installation" })
-                if (Directory.Exists(Path.Combine(home, root, "linux64"))) return Path.Combine(home, root);
-            return null;
-        }
-
         /// The .NET this player runs on when it isn't self-contained (a development build).
         static string? DotnetRoot(string playerDir)
         {
@@ -306,10 +289,9 @@ namespace OniMoono.Host.Sandbox
             if (o.AudioWav != null) extra.Add((Path.GetFullPath(o.AudioWav), true, "--audio-wav's folder"));
             string? resolv = null;
             try { resolv = File.ReadAllText("/etc/resolv.conf"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            var steamRoot = SteamRoot(home);
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
                 Environment.GetEnvironmentVariable, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
-                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), steamRoot));
+                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir)));
             // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
             // which the C library finds none of the runtime's libraries; the time zone).
             foreach (var file in new[] { "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf", "/etc/machine-id", "/etc/hosts", "/etc/nsswitch.conf" })
@@ -344,7 +326,15 @@ namespace OniMoono.Host.Sandbox
                 service.Folders.Open = (folderPath, _, root) => { Checked(folderPath, root); lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {folderPath}"); };
                 lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
             }
-            using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines);
+            // Steam (docs/SANDBOX.md, "Steam"): Valve's library started here, in the broker; the
+            // game binds Moono's stand-in. Steam writes only into the game's folders, reads only
+            // from those shared with it.
+            Steam.SteamBroker? steam = null;
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
+            else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, plan.Writable.ToArray(), plan.Readable.ToArray(),
+                Path.Combine(SandboxPolicy.FolderIn(localData), "steam-downloads"), lines, launcherLog);
+            using var steamBroker = steam;
+            using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam };
             server.Start();
             lines.Add(level == SandboxLevel.Relaxed
                 ? $"sandbox: relaxed: the game reaches the internet itself, not the local machine or network; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localData)})"
@@ -352,8 +342,7 @@ namespace OniMoono.Host.Sandbox
             lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localData)}");
 
             var handover = new SandboxChild.Handover(brokerPath, gameDir, Path.Combine(home, "Documents"), home, gameFolder, "",
-                BlockLog.PathIn(localData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
-                SandboxLevels.Name(level), plan.Writable.ToArray(), plan.Readable.ToArray());
+                BlockLog.PathIn(localData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
             // The first start at a level just turned on or made stricter is its trial: kept once
             // the game reaches its menu and the player says so (SandboxProbation).
             var policyPath = SandboxPolicy.PathIn(localData);
@@ -469,6 +458,14 @@ namespace OniMoono.Host.Sandbox
             env["MONOMOD_HelperDropPath"] = temp;
             // No diagnostics socket or debugger pipes (the sandbox refuses the game's own sockets).
             env["DOTNET_EnableDiagnostics"] = "0";
+            // Steam's overlay out of LD_PRELOAD: it has no Steam to talk to in the sandbox (Steam
+            // runs in the launcher's broker), and its folder isn't the game's to read.
+            if (env.TryGetValue("LD_PRELOAD", out var preload) && preload != null)
+            {
+                var kept = SandboxLinuxPlan.Preloads(preload);
+                if (kept.Count == 0) env.Remove("LD_PRELOAD");
+                else env["LD_PRELOAD"] = string.Join(':', kept);
+            }
             if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
             Process game;
             try
@@ -561,6 +558,8 @@ namespace OniMoono.Host.Sandbox
         public volatile int GamePid;
         /// The game said hello: its rules were applied.
         public volatile bool Hello;
+        /// The Steam broker (null: Steam left out).
+        public Steam.SteamBroker? SteamBroker { get; init; }
         public LinuxBrokerServer(string path, BrokerService service, BlockLog blocks, List<string> hello)
         {
             this.path = path;
@@ -617,6 +616,25 @@ namespace OniMoono.Host.Sandbox
                     var (pid, uid) = Peer(connection);
                     if (pid == 0 || pid != child || uid != getuid()) return;
                     var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                    switch (request["op"]?.GetValue<string>())
+                    {
+                        // Steam's calls: this connection carries them until the game closes it.
+                        case "steam":
+                            SteamBroker?.Serve(stream);
+                            return;
+                        // Steam's hand-over, then its shared memory's descriptor (SteamMemory).
+                        // The peer is the game's watcher, a new one each start (a restart's
+                        // game starts clean).
+                        case "steam-hello":
+                            var hello = SteamBroker?.Hello(0, pid) ?? new JsonObject { ["ok"] = false, ["error"] = "no-steam", ["message"] = "Steam is left out of the sandbox" };
+                            BrokerProtocol.Write(stream, hello, []);
+                            if (SteamBroker != null)
+                            {
+                                Steam.UnixDescriptors.Send(connection, SteamBroker.SharedFds.Ring);
+                                Steam.UnixDescriptors.Send(connection, SteamBroker.SharedFds.Reader);
+                            }
+                            return;
+                    }
                     var (answer, answerBody) = Handle(request, body);
                     BrokerProtocol.Write(stream, answer, answerBody);
                 }

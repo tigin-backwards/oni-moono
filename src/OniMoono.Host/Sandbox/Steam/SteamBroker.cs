@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -12,19 +11,19 @@ using System.Threading;
 namespace OniMoono.Host.Sandbox.Steam
 {
     /// The Steam broker (docs/SANDBOX.md, "Steam"): in the launcher, outside the sandbox, Valve's
-    /// steam_api64 (the game's own copy) loaded and started as the game (app 457140), its
-    /// callbacks taken by manual dispatch, and the stand-in's calls answered over the launcher's
-    /// pipe (SteamBrokerCore: the table and the checks). What the game asks every frame comes
-    /// through shared memory the broker fills (SteamShared): callbacks and call results, the
-    /// messages received on the game's connections, Steam Input's state. The game never holds a
-    /// pointer, a handle or a path of Steam's: only the values the broker passes back.
-    [SupportedOSPlatform("windows")]
+    /// steam_api (the game's own copy: steam_api64.dll, libsteam_api.so or libsteam_api.dylib)
+    /// loaded and started as the game (app 457140), its callbacks taken by manual dispatch, and
+    /// the stand-in's calls answered over the launcher's pipe or socket (SteamBrokerCore: the
+    /// table and the checks). What the game asks every frame comes through shared memory the
+    /// broker fills (SteamShared, in SteamMemory): callbacks and call results, the messages
+    /// received on the game's connections, Steam Input's state. The game never holds a pointer,
+    /// a handle or a path of Steam's: only the values the broker passes back.
     internal sealed unsafe class SteamBroker : IDisposable, ISteamLive
     {
         readonly nint[] fns = new nint[SteamExports.All.Length];
         readonly Dictionary<string, nint> interfaces = new(StringComparer.Ordinal);
         readonly Action<string> log;
-        readonly nint section, readerSection;
+        readonly SteamMemory memory, reader;
         readonly SteamShared shared;
         readonly Thread? pump;
         readonly object pumping = new();
@@ -37,10 +36,11 @@ namespace OniMoono.Host.Sandbox.Steam
         readonly string language = "english";
         readonly bool china, deck;
 
-        /// Valve's library at `library` (the game's steam_api64, or a test run's double), the
+        /// Valve's library at `library` (the game's steam_api, or a test run's double), the
         /// table (with the policy's choices and the installed bindings' changes), the checks'
-        /// folders. Never throws: a broker that can't start Steam answers that it didn't.
-        public SteamBroker(string library, SandboxPolicy policy, SteamChecks checks, IReadOnlyDictionary<string, string> changed, Action<string> log)
+        /// folders; `privateFolder` the launcher's own (macOS: the shared memory's file, made
+        /// and deleted there). A broker that can't start Steam answers that it didn't.
+        public SteamBroker(string library, SandboxPolicy policy, SteamChecks checks, IReadOnlyDictionary<string, string> changed, Action<string> log, string? privateFolder = null)
         {
             this.log = log;
             checks.Live = this;
@@ -78,15 +78,12 @@ namespace OniMoono.Host.Sandbox.Steam
             checks.Log = log;
             hello.Add($"sandbox: Steam's table: {table.Count()} of {SteamExports.All.Length} exports{(policy.SteamUnknownForward ? " (steamUnknown: forward)" : "")}");
             foreach (var (name, why) in changed) hello.Add($"sandbox blocked: steam {name.Replace("SteamAPI_", "", StringComparison.Ordinal)}: signature changed since the broker was generated ({why}); refused");
-            if (missing.Count > 0) hello.Add($"sandbox: the game's steam_api64 lacks {missing.Count} of the bindings ({string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? ", …" : "")}); refused");
-            // Two sections: the ring and Steam's state, which the game maps read-only, and the
+            if (missing.Count > 0) hello.Add($"sandbox: the game's {SteamStandIn.BoundName} lacks {missing.Count} of the bindings ({string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? ", …" : "")}); refused");
+            // Two blocks: the ring and Steam's state, which the game maps read-only, and the
             // reader page, the one value the game writes (SteamShared).
-            section = PrivateSection(SteamShared.TotalBytes);
-            var view = section == 0 ? 0 : MapViewOfFile(section, 0x6, 0, 0, (nuint)SteamShared.TotalBytes);
-            readerSection = PrivateSection(SteamShared.ReaderBytes);
-            var reader = readerSection == 0 ? 0 : MapViewOfFile(readerSection, 0x6, 0, 0, (nuint)SteamShared.ReaderBytes);
-            if (view == 0 || reader == 0) throw new InvalidOperationException("the broker's shared memory could not be made: " + Marshal.GetLastPInvokeError());
-            shared = new SteamShared((byte*)view, (byte*)reader);
+            memory = SteamMemory.Create(SteamShared.TotalBytes, gameWrites: false, privateFolder);
+            reader = SteamMemory.Create(SteamShared.ReaderBytes, gameWrites: true, privateFolder);
+            shared = new SteamShared(memory.View, reader.View);
             shared.Init();
             if (Started)
             {
@@ -95,24 +92,45 @@ namespace OniMoono.Host.Sandbox.Steam
             }
         }
 
-        /// A section of `bytes` the game can't open with more access than the handle it is given:
-        /// named (a random name; an unnamed section has no security descriptor, so any handle to
-        /// it could be duplicated with write access) with a DACL for the user alone, no app
-        /// container, so DuplicateHandle in the game can't add SECTION_MAP_WRITE.
-        static nint PrivateSection(int bytes)
+        /// The broker for a launcher (each system's): Valve's library (the game's, or a test run's
+        /// `--native-override steam_api64=` or `steam_api=` double) started here, outside the
+        /// sandbox, with the table, the version gate's refusals (this system's record against the
+        /// installed bindings) and the checks' folders; `staging` where Steam's downloads land
+        /// before they are moved. Lines for the game's log in `lines`, the broker's own later in
+        /// `launcherLog`.
+        public static SteamBroker Start(IReadOnlyDictionary<string, string> nativeOverrides, SandboxPolicy policy, SandboxLevel level, string dataDir, string? workshop,
+            string[] writable, string[] readable, string staging, List<string> lines, List<string> launcherLog, string? privateFolder = null)
         {
-            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
-            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW($"D:P(A;;GA;;;{user})(A;;GA;;;SY)", 1, out var sd, 0)) return 0;
+            SteamLayout.Use();
+            var library = nativeOverrides.TryGetValue(SteamStandIn.BoundName, out var double_) ? double_ : SteamRecord.GameLibrary(dataDir);
+            // The version gate: bindings whose signature changed since the stand-in was made.
+            IReadOnlyDictionary<string, string> changed = new Dictionary<string, string>();
             try
             {
-                var attributes = stackalloc nint[3];
-                ((int*)attributes)[0] = 3 * sizeof(nint); // SECURITY_ATTRIBUTES: nLength, lpSecurityDescriptor, bInheritHandle
-                attributes[1] = sd;
-                attributes[2] = 0;
-                var name = @"Local\OniMoono.Steam." + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-                return CreateFileMappingW(-1, (nint)attributes, 0x04 /* PAGE_READWRITE */, 0, (uint)bytes, name);
+                var record = JsonNode.Parse(SteamRecord.Embedded()) as JsonObject ?? new JsonObject();
+                changed = SteamRecord.Changed(record, SteamRecord.Bindings(SteamRecord.GameBindings(dataDir)));
+                var (_, version) = SteamRecord.Library(SteamRecord.GameLibrary(dataDir));
+                var recorded = SteamRecord.LibraryOf(record)?["version"]?.GetValue<string>();
+                if (version != recorded)
+                    lines.Add($"sandbox: the game's {Path.GetFileName(SteamRecord.GameLibrary(dataDir))} is {version}, the stand-in was made for {recorded}; each export is checked by name");
             }
-            finally { LocalFree(sd); }
+            catch (Exception e) when (e is IOException or BadImageFormatException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException
+                                          or UnauthorizedAccessException or IndexOutOfRangeException or ArgumentException)
+            {
+                lines.Add($"sandbox: the game's Steamworks bindings could not be read ({e.Message}); the table applies as recorded");
+            }
+            var roots = GrantedPaths.Normalize(writable);
+            var checks = new SteamChecks
+            {
+                Writable = roots,
+                Readable = GrantedPaths.Normalize(readable),
+                WorkshopRoots = workshop != null ? GrantedPaths.Normalize([workshop]) : [],
+                OpenEntries = () => policy.OpenEntries(level),
+                PublicLobbies = policy.SteamPublicLobbies,
+                Staging = staging,
+                Deliver = (from, to) => SteamDelivery.Deliver(from, to, roots),
+            };
+            return new SteamBroker(library, policy, checks, changed, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); }, privateFolder);
         }
 
         // ----- Calling Valve's library -----
@@ -243,9 +261,14 @@ namespace OniMoono.Host.Sandbox.Steam
 
         // ----- The game's side: its hand-over and its calls -----
 
-        /// The game process `child` (pid `pid`) asks for Steam: the shared memory (a handle put in
-        /// it), the classes, Steam's state as found at start. A new game (a restart) starts
-        /// clean: the earlier one's handles forgotten, the ring emptied.
+        /// The shared memory's descriptors (Linux, macOS): the ring's (read only for the game)
+        /// and the reader page's, which the launcher's socket sends the game after Hello's answer.
+        public (nint Ring, nint Reader) SharedFds => (memory.GameHandle, reader.GameHandle);
+
+        /// The game process `child` (pid `pid`) asks for Steam: the shared memory (Windows: a
+        /// handle put in it; Linux and macOS: `fd`, the descriptor sent after this answer), the
+        /// classes, Steam's state as found at start. A new game (a restart) starts clean: the
+        /// earlier one's handles forgotten, the ring emptied.
         public JsonObject Hello(nint child, int pid)
         {
             if (pid != gamePid)
@@ -257,11 +280,16 @@ namespace OniMoono.Host.Sandbox.Steam
                 }
                 gamePid = pid;
             }
-            if (!DuplicateHandle(GetCurrentProcess(), section, child, out nint handle, 0x4 /* SECTION_MAP_READ */, false, 0)) handle = 0;
-            if (!DuplicateHandle(GetCurrentProcess(), readerSection, child, out nint reader, 0x6 /* SECTION_MAP_READ | SECTION_MAP_WRITE */, false, 0)) reader = 0;
+            nint handle = 0, readerHandle = 0;
+            if (OperatingSystem.IsWindows())
+            {
+                if (!DuplicateHandle(GetCurrentProcess(), memory.GameHandle, child, out handle, 0x4 /* SECTION_MAP_READ */, false, 0)) handle = 0;
+                if (!DuplicateHandle(GetCurrentProcess(), reader.GameHandle, child, out readerHandle, 0x6 /* SECTION_MAP_READ | SECTION_MAP_WRITE */, false, 0)) readerHandle = 0;
+            }
             var table = Core.Table;
             return new JsonObject
             {
+                ["fd"] = !OperatingSystem.IsWindows(),
                 ["ok"] = true,
                 ["init"] = Started,
                 ["appId"] = SteamChecks.OniApp,
@@ -269,7 +297,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 ["china"] = china,
                 ["deck"] = deck,
                 ["section"] = (long)handle,
-                ["reader"] = (long)reader,
+                ["reader"] = (long)readerHandle,
                 ["classes"] = Convert.ToBase64String(table.ClassBytes()),
                 ["why"] = new JsonArray(table.Why.Select(w => (JsonNode?)JsonValue.Create(w)).ToArray()),
                 ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()),
@@ -493,11 +521,7 @@ namespace OniMoono.Host.Sandbox.Steam
         }
 
 
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern nint CreateFileMappingW(nint file, nint attributes, uint protect, uint high, uint low, string? name);
-        [DllImport("kernel32.dll", SetLastError = true)] static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(nint sourceProcess, nint source, nint targetProcess, out nint target, uint access, bool inherit, uint options);
         [DllImport("kernel32.dll")] static extern nint GetCurrentProcess();
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, int revision, out nint sd, nint size);
-        [DllImport("kernel32.dll")] static extern nint LocalFree(nint memory);
     }
 }

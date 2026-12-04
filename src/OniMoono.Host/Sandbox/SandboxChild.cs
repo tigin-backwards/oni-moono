@@ -25,12 +25,9 @@ namespace OniMoono.Host.Sandbox
         /// reads (the run home's in a test run), the PlayerPrefs key, its block log, Moono's player
         /// folder, the sandbox's level (SandboxLevels: relaxed, standard or strict), and the user's
         /// fonts folder when it is shared (the container's LOCALAPPDATA is its own). Steam's state
-        /// comes from the broker (SteamStandIn) on Windows. macOS, whose Steam client runs in the
-        /// game, also hands over the folders shared for writing and for reading, which Steam's
-        /// calls that take a path are held to (SandboxSteamMac).
+        /// comes from the broker (SteamStandIn) on every system.
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string[]? Writable = null, string[]? Readable = null,
-            string? UserFonts = null)
+            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string? UserFonts = null)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -70,6 +67,7 @@ namespace OniMoono.Host.Sandbox
             // The engine's font lookup (SystemFonts) reads the user's fonts folder from here.
             if (given.UserFonts != null) AppContext.SetData("OniMoono.UserFontsFolder", given.UserFonts);
             BrokerClient.PipeName = given.Pipe;
+            AssemblyPolicy.PreloadSteam = false;
             OniMoono.Host.Install.VersionedStart.UpdatesFrom = given.UpdatesFrom;
             return Current = new SandboxChild(given);
         }
@@ -208,24 +206,12 @@ namespace OniMoono.Host.Sandbox
                 try { BrokerClient.Call(new JsonObject { ["op"] = "exiting", ["why"] = "an unhandled exception" }); }
                 catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { }
             };
-            if (OperatingSystem.IsWindows())
-            {
-                Steam.SteamLayout.Use();
-                Steam.SteamStandIn.Install(Given.PlayerDir, log);
-            }
-            if (OperatingSystem.IsMacOS())
-            {
-                SandboxSteamMac.Prepare(AssemblyPolicy.PluginPath("steam_api"), Given.Writable ?? [], Given.Readable ?? [], log);
-                if (SandboxSteamMac.LeftOut) GamePlugins.Refused.UnionWith(["steam_api", "steam_api64"]);
-            }
+            // Steam through the broker on every system: the game binds Moono's stand-in.
+            Steam.SteamLayout.Use();
+            Steam.SteamStandIn.Install(Given.PlayerDir, log);
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
             if (OperatingSystem.IsMacOS()) TestSandboxProbeMac.Start(Given.LocalLow, log);
-            if (OperatingSystem.IsLinux())
-            {
-                SandboxSteamLinux.Prepare(AssemblyPolicy.PluginPath("steam_api"), Given.Writable ?? [], Given.Readable ?? [], log);
-                if (SandboxSteamLinux.LeftOut) GamePlugins.Refused.UnionWith(["steam_api", "steam_api64"]);
-                TestSandboxProbeLinux.Start(log, Given);
-            }
+            if (OperatingSystem.IsLinux()) TestSandboxProbeLinux.Start(log, Given);
         }
 
         static Exception? RegistryFinalizer(object __instance, System.Reflection.MethodBase __originalMethod, object[] __args, Exception? __exception)

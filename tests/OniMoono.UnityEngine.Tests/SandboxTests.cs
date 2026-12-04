@@ -1411,7 +1411,7 @@ namespace OniMoono.Tests
             new(level, "/p/player", "/s/common/OxygenNotIncluded", "/s/workshop/content/457140", "/h/.config/unity3d/Klei/Oxygen Not Included",
                 "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp", "/run/user/1000/oni-moono-sandbox-x/broker", "/h",
                 name => env != null && env.TryGetValue(name, out var v) ? v : null, folders ?? [], [], path => !path.Contains("missing", StringComparison.Ordinal),
-                programs ?? (_ => null), resolvers ?? [], null, "/h/.local/share/Steam");
+                programs ?? (_ => null), resolvers ?? [], null);
 
         [Fact]
         public void TheLinuxPlanReadsTheGameAndWritesItsFolderOnly()
@@ -1420,6 +1420,7 @@ namespace OniMoono.Tests
             {
                 ["DISPLAY"] = ":1", ["XDG_RUNTIME_DIR"] = "/run/user/1000", ["WAYLAND_DISPLAY"] = "wayland-0",
                 ["LD_LIBRARY_PATH"] = "/h/.local/share/Steam/ubuntu12_32/steam-runtime/lib/x86_64-linux-gnu:/usr/lib:relative",
+                ["LD_PRELOAD"] = "/h/.local/share/Steam/ubuntu12_64/gameoverlayrenderer.so:/opt/mine/libpreload.so",
             }));
             Assert.Contains("ro /h/.local/share/Steam/ubuntu12_32/steam-runtime/lib/x86_64-linux-gnu", plan.Rules);
             Assert.DoesNotContain("ro relative", plan.Rules);
@@ -1428,7 +1429,12 @@ namespace OniMoono.Tests
             Assert.Contains("ro /s/common/OxygenNotIncluded", plan.Rules);
             Assert.Contains("ro /s/workshop/content/457140", plan.Rules);
             Assert.Contains("rw /h/.config/unity3d/Klei/Oxygen Not Included", plan.Rules);
-            Assert.Contains("ro /h/.local/share/Steam/linux64", plan.Rules);
+            // Nothing of Steam's: its client runs in the launcher's broker (no client library,
+            // shared memory, steam.pid or overlay); other preloads are read.
+            Assert.DoesNotContain(plan.Rules, r => r.Contains("/h/.local/share/Steam/linux64", StringComparison.Ordinal) || r.Contains(".steam/", StringComparison.Ordinal)
+                || r.Contains("gameoverlayrenderer", StringComparison.Ordinal) || r.Contains("/dev/shm", StringComparison.Ordinal));
+            Assert.Contains("ro /opt/mine/libpreload.so", plan.Rules);
+            Assert.Equal(["/opt/mine/libpreload.so"], SandboxLinuxPlan.Preloads("/x/ubuntu12_64/gameoverlayrenderer.so /opt/mine/libpreload.so:/y/ubuntu12_32/gameoverlayrenderer.so"));
             Assert.Contains("unix /tmp/.X11-unix/X1", plan.Rules);
             Assert.Contains("abstract /tmp/.X11-unix/X1", plan.Rules);
             Assert.Contains("unix /run/user/1000/wayland-0", plan.Rules);
@@ -1437,7 +1443,7 @@ namespace OniMoono.Tests
             // Nothing of the home folder but the game's and the few files libraries read.
             Assert.DoesNotContain(plan.Rules, r => r is "ro /h" or "rw /h" || r.StartsWith("rw /h/.config ", StringComparison.Ordinal) || r == "ro /h/.config");
             Assert.All(plan.Rules.Where(r => r.StartsWith("rw ", StringComparison.Ordinal)), r =>
-                Assert.True(r is "rw /proc/self" or "rw /dev/shm" || r.StartsWith("rw /h/.config/unity3d/Klei/Oxygen Not Included", StringComparison.Ordinal)
+                Assert.True(r is "rw /proc/self" || r.StartsWith("rw /h/.config/unity3d/Klei/Oxygen Not Included", StringComparison.Ordinal)
                     || r.StartsWith("rw /h/.local/share/oni-moono/sandbox-game/", StringComparison.Ordinal), r));
             // The session bus, the user's systemd, keyrings: no socket of theirs.
             Assert.DoesNotContain(plan.Rules, r => r.Contains("/bus", StringComparison.Ordinal) || r.Contains("systemd/private", StringComparison.Ordinal));

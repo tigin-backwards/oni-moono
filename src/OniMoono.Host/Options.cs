@@ -33,8 +33,9 @@ namespace OniMoono.Host
         /// without starting it (TweakCheckTool); `--tweak-listings DIR`: review's bodies to DIR.
         public string? CheckTweaks;
         public string? TweakListings;
-        /// `--check-steam check|write`: the build at --game's Steamworks (bindings, steam_api64)
-        /// against the sandbox's Steam stand-in's record (SteamRecord), or the record written.
+        /// `--check-steam check|write`: the build at --game's Steamworks (bindings, Valve's
+        /// library; a Windows, Linux or macOS build) against its system's record of the sandbox's
+        /// Steam stand-in (SteamRecord), or the record written.
         public string? CheckSteam;
         /// `--game-tweak` values, in order (GameTweaks, EffectiveOptions): when any is given, they
         /// alone choose the game tweaks, over the Moono Tweaks settings.

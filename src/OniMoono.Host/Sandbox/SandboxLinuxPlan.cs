@@ -12,7 +12,7 @@ namespace OniMoono.Host.Sandbox
     internal sealed record SandboxLinuxInputs(SandboxLevel Level, string PlayerDir, string GameDir, string? Workshop, string GameFolder,
         string GameCache, string GameTemp, string Broker, string Home, Func<string, string?> Env, IReadOnlyList<PolicyFolder> PolicyFolders,
         IReadOnlyList<(string Path, bool Write, string Why)> Extra, Func<string, bool> Exists, Func<string, string?> ProgramIn,
-        IReadOnlyList<string> Resolvers, string? DotnetRoot, string? SteamRoot);
+        IReadOnlyList<string> Resolvers, string? DotnetRoot);
 
     /// The Linux sandbox's rules (docs/SANDBOX.md, "Linux"), as lines of "KIND VALUE" for the
     /// native side (sandbox_linux.c), and what the launcher's log says of them. Plain .NET: the
@@ -25,9 +25,9 @@ namespace OniMoono.Host.Sandbox
     {
         public readonly List<string> Rules = new();
         public readonly List<string> Log = new();
-        /// The folders the game may write (Steam's downloads go only there: SteamFileCalls).
+        /// The folders the game may write (Steam's downloads go only there: the broker's checks).
         public readonly List<string> Writable = new();
-        /// Everything it may read, for Steam's uploads.
+        /// Everything it may read (Steam uploads only from there).
         public readonly List<string> Readable = new();
 
         /// The system's read-only folders: libraries, configuration, drivers, the kernel's views.
@@ -78,7 +78,6 @@ namespace OniMoono.Host.Sandbox
             // Thread names (/proc/self/task/N/comm): the game's own process only.
             p.Rules.Add("rw /proc/self");
             foreach (var device in Devices) if (i.Exists(device)) p.Rules.Add("dev " + device);
-            p.Add("rw", "/dev/shm", "shared memory: Steam's connection, the sound server's, the runtime's");
             p.Add("ro", i.PlayerDir, "Moono's player");
             p.Readable.Add(i.PlayerDir);
             p.Add("ro", i.GameDir, "the game's files");
@@ -99,23 +98,16 @@ namespace OniMoono.Host.Sandbox
             foreach (var folder in (i.Env("XCURSOR_PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
                 if (folder.StartsWith('/') && i.Exists(folder)) p.Rules.Add("ro " + folder);
             if (i.Env("MANGOHUD_CONFIGFILE") is { Length: > 0 } mangohud && mangohud.StartsWith('/') && i.Exists(mangohud)) p.Rules.Add("ro " + mangohud);
-            // Libraries Steam (its overlay) or the player preloads in every process, and the
-            // folders the libraries come from (Steam's runtime for native games, LD_LIBRARY_PATH).
-            foreach (var preload in (i.Env("LD_PRELOAD") ?? "").Split([' ', ':'], StringSplitOptions.RemoveEmptyEntries))
+            // Libraries the player preloads in every process (not Steam's overlay, which the
+            // launcher leaves out: it has no Steam to talk to in the sandbox), and the folders the
+            // libraries come from (Steam's runtime for native games, LD_LIBRARY_PATH).
+            foreach (var preload in Preloads(i.Env("LD_PRELOAD")))
                 if (preload.StartsWith('/') && i.Exists(preload)) p.Add("ro", preload, "LD_PRELOAD");
             foreach (var folder in (i.Env("LD_LIBRARY_PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal))
                 if (folder.StartsWith('/') && i.Exists(folder) && !SystemFolders.Any(f => folder == f || folder.StartsWith(f + "/", StringComparison.Ordinal)))
                     p.Add("ro", folder, "LD_LIBRARY_PATH");
-            // Steam: its client library, its process id and the overlay's libraries. Its
-            // configuration, logins and logs stay out.
-            if (i.SteamRoot != null)
-            {
-                foreach (var part in new[] { "linux64", "linux32", "ubuntu12_64", "ubuntu12_32" })
-                    if (i.Exists(Path.Combine(i.SteamRoot, part))) p.Rules.Add("ro " + Path.Combine(i.SteamRoot, part));
-                p.Log.Add($"sandbox: read Steam's client libraries in {i.SteamRoot} (linux64, ubuntu12_64 and their 32-bit twins)");
-            }
-            foreach (var file in new[] { ".steam/steam.pid", ".steam/registry.vdf", ".steam/sdk64", ".steam/sdk32", ".steam/bin64", ".steam/bin32" })
-                if (i.Exists(Path.Combine(i.Home, file))) p.Rules.Add("ro " + Path.Combine(i.Home, file));
+            // Nothing of Steam's: its client runs in the launcher's broker, outside the sandbox
+            // (docs/SANDBOX.md, "Steam"), so no client library, shared memory or steam.pid here.
             foreach (var (path, write, why) in i.Extra)
             {
                 p.Add(write ? "rw" : "ro", path, why);
@@ -169,6 +161,11 @@ namespace OniMoono.Host.Sandbox
             }
             return p;
         }
+
+        /// LD_PRELOAD's libraries but Steam's overlay (gameoverlayrenderer.so), for the game.
+        public static List<string> Preloads(string? preload) =>
+            (preload ?? "").Split([' ', ':'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(l => !Path.GetFileName(l).Equals("gameoverlayrenderer.so", StringComparison.Ordinal)).ToList();
 
         /// X11's display number from DISPLAY (":0", ":1.0", "unix:2"); null for a remote one.
         public static int? DisplayNumber(string? display)

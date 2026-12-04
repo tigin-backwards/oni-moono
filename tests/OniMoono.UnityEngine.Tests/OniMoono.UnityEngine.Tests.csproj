@@ -87,15 +87,17 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamDelivery.cs" Link="Host/Sandbox/Steam/SteamDelivery.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamBrokerCore.cs" Link="Host/Sandbox/Steam/SteamBrokerCore.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamRecord.cs" Link="Host/Sandbox/Steam/SteamRecord.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamMemory.cs" Link="Host/Sandbox/Steam/SteamMemory.cs" />
     <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
     <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
+    <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-record-linux.json" LogicalName="steam-record-linux.json" />
+    <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-record-macos.json" LogicalName="steam-record-macos.json" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/ModsWatch.cs" Link="Host/Sandbox/ModsWatch.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/StateRepositoryWatch.cs" Link="Host/Sandbox/StateRepositoryWatch.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxEnvironment.cs" Link="Host/Sandbox/SandboxEnvironment.cs" />
     <!-- macOS: the Seatbelt profile, the export trie, Steam's file calls, the socket's client (MacSandboxTests). -->
     <Compile Include="../../src/OniMoono.Host/Sandbox/MacProfile.cs" Link="Host/Sandbox/MacProfile.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/MachOExports.cs" Link="Host/Sandbox/MachOExports.cs" />
-    <Compile Include="../../src/OniMoono.Host/Sandbox/SteamFileCalls.cs" Link="Host/Sandbox/SteamFileCalls.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerClient.cs" Link="Host/Sandbox/BrokerClient.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxLinuxPlan.cs" Link="Host/Sandbox/SandboxLinuxPlan.cs" />
     <!-- The main menu's "Updated" badge: the last version run and its notes (UpdatedNoticeTests). -->

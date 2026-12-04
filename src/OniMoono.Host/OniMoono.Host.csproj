@@ -92,11 +92,18 @@
     <None Include="Restarter" CopyToOutputDirectory="PreserveNewest" />
     <!-- BRUTAL License §2.2 and §2.3: the logo on the main menu (BrutalCredit), NOTICE.txt beside the player. -->
     <EmbeddedResource Include="Branding/LOGO_BRUTAL_WHT.png" LogicalName="LOGO_BRUTAL_WHT.png" />
-    <!-- The sandbox's Steam table and version record (docs/SANDBOX.md, "Steam"), and the stand-in
-         library the sandboxed game binds steam_api64 to (tools/SteamBroker/gen.py). -->
+    <!-- The sandbox's Steam table and version records (docs/SANDBOX.md, "Steam"), and the stand-in
+         library the sandboxed game binds steam_api64 or steam_api to (tools/SteamBroker/gen.py),
+         each system's. -->
     <EmbeddedResource Include="Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
     <EmbeddedResource Include="Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
+    <EmbeddedResource Include="Sandbox/Steam/steam-record-linux.json" LogicalName="steam-record-linux.json" />
+    <EmbeddedResource Include="Sandbox/Steam/steam-record-macos.json" LogicalName="steam-record-macos.json" />
     <None Include="Sandbox/Steam/moono_steam_api64.dll" Link="moono_steam_api64.dll" CopyToOutputDirectory="PreserveNewest" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
+    <None Include="Sandbox/Steam/libmoono_steam_api.so" Link="libmoono_steam_api.so" CopyToOutputDirectory="PreserveNewest"
+          Condition="$(RuntimeIdentifier.StartsWith('linux')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))" />
+    <None Include="Sandbox/Steam/libmoono_steam_api.dylib" Link="libmoono_steam_api.dylib" CopyToOutputDirectory="PreserveNewest"
+          Condition="$(RuntimeIdentifier.StartsWith('osx')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))" />
     <None Include="../../NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Moono Tweaks screen's translations, in translations/ beside the player (TweakStrings). -->
     <None Include="../../translations/*.po" Link="translations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

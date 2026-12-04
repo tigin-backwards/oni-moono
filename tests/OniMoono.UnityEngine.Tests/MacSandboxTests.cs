@@ -14,13 +14,13 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// Moono's sandbox on macOS (docs/SANDBOX.md, "macOS"), its plain .NET parts: the Seatbelt
-    /// profile and its parameters (MacProfile), the export trie the Steam check rewrites
+    /// profile and its parameters (MacProfile), the export trie the Steam version gate reads
     /// (MachOExports), the policy's folders as macOS paths, and the game's side of the launcher's
     /// Unix socket (BrokerClient) against a stand-in launcher. What only a Mac can check (the
     /// profile applied, the game in it) is scripts/sandbox-check-mac.sh's.
     public class MacSandboxTests
     {
-        static MacProfileInputs Inputs(SandboxLevel level = SandboxLevel.Strict, bool steam = true, IReadOnlyList<PolicyFolder>? folders = null,
+        static MacProfileInputs Inputs(SandboxLevel level = SandboxLevel.Strict, bool workshop = true, IReadOnlyList<PolicyFolder>? folders = null,
             IReadOnlyList<(string, bool, string)>? extra = null) => new(
             Home: "/Users/ann",
             PlayerDir: "/Users/ann/Library/Application Support/oni-moono/versioned/player/2026.12.04.01",
@@ -35,9 +35,7 @@ namespace OniMoono.Tests
             PrefsDomain: "unity.Klei.Oxygen Not Included",
             Level: level,
             BrokerSocket: "/private/var/folders/ab/cd/T/oni-moono-broker-0011223344556677/s",
-            SteamApp: steam ? "/Users/ann/Library/Application Support/Steam/Steam.AppBundle" : null,
-            SteamRoot: steam ? "/Users/ann/Library/Application Support/Steam" : null,
-            WorkshopDir: steam ? "/Users/ann/Library/Application Support/Steam/steamapps/workshop/content/457140" : null,
+            WorkshopDir: workshop ? "/Users/ann/Library/Application Support/Steam/steamapps/workshop/content/457140" : null,
             Folders: folders ?? [],
             Extra: extra);
 
@@ -102,12 +100,10 @@ namespace OniMoono.Tests
             var p = Parameters(MacProfile.Make(Inputs()).Parameters);
             Assert.Equal("/Users/ann", p["HOME"]);
             Assert.Equal("strict", p["LEVEL"]);
-            Assert.Equal("1", p["STEAM"]);
-            Assert.Equal("/Users/ann/Library/Application Support/Steam/Steam.AppBundle", p["STEAM_APP"]);
+            Assert.Equal("/Users/ann/Library/Application Support/Steam/steamapps/workshop/content/457140", p["WORKSHOP"]);
             Assert.Equal("unity.Klei.Oxygen Not Included", p["PREFS"]);
-            var none = Parameters(MacProfile.Make(Inputs(steam: false)).Parameters);
-            Assert.Equal("0", none["STEAM"]);
-            Assert.Equal(MacProfile.Nowhere, none["STEAM_APP"]);
+            Assert.DoesNotContain(p.Keys, k => k.StartsWith("STEAM", StringComparison.Ordinal));
+            var none = Parameters(MacProfile.Make(Inputs(workshop: false)).Parameters);
             Assert.Equal(MacProfile.Nowhere, none["WORKSHOP"]);
             Assert.Equal("relaxed", Parameters(MacProfile.Make(Inputs(SandboxLevel.Relaxed)).Parameters)["LEVEL"]);
         }
@@ -139,7 +135,7 @@ namespace OniMoono.Tests
             var (text, _) = MacProfile.Make(Inputs());
             Assert.Contains("(allow network-outbound (remote unix-socket (path-literal (param \"BROKER\"))))", text);
             // The internet only inside the relaxed branch, and never this machine's own ports.
-            var relaxed = text[text.IndexOf("(if (equal? (param \"LEVEL\") \"relaxed\")", StringComparison.Ordinal)..text.IndexOf("; ----- Steam", StringComparison.Ordinal)];
+            var relaxed = text[text.IndexOf("(if (equal? (param \"LEVEL\") \"relaxed\")", StringComparison.Ordinal)..text.IndexOf("; ----- the Workshop", StringComparison.Ordinal)];
             Assert.Contains("(remote ip \"*:*\")", relaxed);
             Assert.Contains("(deny network-outbound (remote ip \"localhost:*\"))", relaxed);
             Assert.Single(Regex.Matches(text, Regex.Escape("(remote ip \"*:*\")")));
@@ -233,29 +229,44 @@ namespace OniMoono.Tests
             Assert.Equal(Sample.Select(s => s.Item1).OrderBy(n => n), MachOExports.Names(trie).OrderBy(n => n));
         }
 
+        /// Steam's client runs in the launcher's broker: the profile has none of Steam's Mach
+        /// service, shared memory, semaphores or app bundle (docs/SANDBOX-MACOS.md, "Steam").
         [Fact]
-        public void AnAddressIsRewrittenInItsOwnBytes()
+        public void TheProfileHasNothingOfSteams()
         {
-            var trie = MachOExports.Build(Sample, addressLength: 3);
-            var e = MachOExports.Find(trie, "_SteamAPI_ISteamUGC_SetItemContent")!.Value;
-            Assert.Equal(3, e.AddressLength);
-            Assert.Equal((1UL << 21) - 1, MachOExports.MostFor(3));
-            Assert.True(MachOExports.WriteUleb(trie.AsSpan(e.AddressAt, e.AddressLength), 0x1F_FF00));
-            Assert.Equal(0x1F_FF00UL, MachOExports.Find(trie, "_SteamAPI_ISteamUGC_SetItemContent")!.Value.Address);
-            // Its neighbours keep theirs; a value too large for the bytes is refused.
-            Assert.Equal(0x2345UL, MachOExports.Find(trie, "_SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation")!.Value.Address);
-            Assert.False(MachOExports.WriteUleb(new byte[3], 1UL << 21));
-            // A short value is padded (dyld reads continuation bytes as the same value).
-            var padded = new byte[4];
-            Assert.True(MachOExports.WriteUleb(padded, 5));
-            int at = 0;
-            Assert.Equal(5UL, MachOExports.ReadUleb(padded, ref at));
-            Assert.Equal(4, at);
+            var (text, _) = MacProfile.Make(Inputs());
+            foreach (var gone in new[] { "com.valvesoftware.steam.ipctool", "\"/Shm/\"", "\"/BSem/\"", "STEAM", "Steam.AppBundle", "registry.vdf" })
+                Assert.DoesNotContain(gone, text);
+            // The Workshop's downloads are still read (mods), and only when there are some.
+            Assert.Contains("(allow file-read* file-map-executable (subpath (param \"WORKSHOP\")))", text);
+        }
+
+        /// Moono's stand-in (tools/SteamBroker/gen.py): its trie finds every export Steamworks.NET
+        /// binds, and the two of its own, at addresses inside its code.
+        [Fact]
+        public void TheStandInsTrieFindsEveryExport()
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "OniMoono.Host", "Sandbox", "Steam", "libmoono_steam_api.dylib");
+            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && !File.Exists(path); d = d.Parent)
+                path = Path.Combine(d.FullName, "src", "OniMoono.Host", "Sandbox", "Steam", "libmoono_steam_api.dylib");
+            Assert.True(File.Exists(path), path);
+            var image = File.ReadAllBytes(path);
+            Assert.NotNull(MachOExports.Slice(image, MachOExports.CPU_TYPE_ARM64));
+            var (at, size) = MachOExports.TrieInFile(image)!.Value;
+            var trie = image.AsSpan((int)at, size);
+            foreach (var e in OniMoono.Host.Sandbox.Steam.SteamExports.All.Select(x => x.Name).Append("MoonoSteam_Slots").Append("MoonoSteam_Count"))
+            {
+                var found = MachOExports.Find(trie, "_" + e);
+                Assert.True(found is { Address: > 0 }, e);
+                Assert.InRange(found!.Value.Address, 32UL, 0x4000UL * 4);
+            }
+            Assert.Null(MachOExports.Find(trie, "_SteamAPI_Ini"));
+            Assert.Equal(OniMoono.Host.Sandbox.Steam.SteamExports.All.Length + 2, MachOExports.Names(trie).Count);
         }
 
         /// Steamworks' own libsteam_api.dylib (the build's cache of Steamworks.NET, or
-        /// ONI_MAC_STEAM_API naming the game's): its arm64 slice exports every call the sandbox
-        /// checks, each a plain export with an address to rewrite.
+        /// ONI_MAC_STEAM_API naming the game's): its arm64 slice's trie, as the version gate reads
+        /// it, has every call the broker checks a path of.
         [Fact]
         public void ARealSteamApiExportsEveryFileCall()
         {
@@ -275,12 +286,14 @@ namespace OniMoono.Tests
             var image = slice!.Value.Span;
             var (at, size) = MachOExports.TrieInFile(image)!.Value;
             var trie = image.Slice((int)at, size);
-            foreach (var (name, _) in SteamFileCalls.All)
+            foreach (var name in new[] { "SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation", "SteamAPI_ISteamUGC_SetItemContent", "SteamAPI_ISteamUGC_SetItemPreview",
+                         "SteamAPI_ISteamUGC_AddItemPreviewFile", "SteamAPI_ISteamScreenshots_AddScreenshotToLibrary" })
             {
                 var e = MachOExports.Find(trie, "_" + name);
                 Assert.True(e is { AddressLength: > 0 }, name);
                 Assert.InRange(e!.Value.Address, 1UL, (ulong)image.Length);
             }
+            Assert.Contains("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation", OniMoono.Host.Sandbox.Steam.SteamRecord.Library(path).Exports);
             // Its trie as the loaded image has it (the same bytes, at __LINKEDIT's address).
             Assert.NotNull(MachOExports.Trie(image));
         }
