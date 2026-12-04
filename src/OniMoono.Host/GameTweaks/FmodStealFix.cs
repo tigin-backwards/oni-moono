@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using HarmonyLib;
 using OniMoono.Engine;
 using OniMoono.Tweaks;
@@ -18,7 +17,8 @@ namespace OniMoono.Host.GameTweaks
     /// system valid: Initialize returns its first error even when a retry with no sound output
     /// then succeeded) and before the game has made any event instance (no thread can be in the
     /// patched code): FMOD's version (the core system's getVersion), the loaded library's
-    /// file (its SHA-256, one of FmodStealPatch.Known's) and the bytes expected must all be the
+    /// file (its hash, one of FmodStealPatch.Known's: on Windows the Authenticode image hash, so
+    /// a new signature alone changes nothing) and the bytes expected must all be the
     /// ones it was written for, and on Windows the system's unwind lookup must find the
     /// function's own entry for the helper call's return address; any difference (a game update
     /// shipping another FMOD, a modified file), and nothing is written, with one line saying
@@ -80,10 +80,8 @@ namespace OniMoono.Host.GameTweaks
                 return;
             }
             string platform = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux" : "other";
-            string sha;
-            using (var file = File.OpenRead(path))
-                sha = Convert.ToHexStringLower(SHA256.HashData(file));
-            var module = FmodStealPatch.Find(platform, Path.GetFileName(path), sha, out string? why);
+            string hash = FmodStealPatch.FileHash(platform, File.ReadAllBytes(path));
+            var module = FmodStealPatch.Find(platform, Path.GetFileName(path), hash, out string? why);
             why ??= FmodStealPatch.Check(module!, version, build, (offset, length) => new ReadOnlySpan<byte>(image + offset, length).ToArray());
             if (why != null)
             {

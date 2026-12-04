@@ -37,7 +37,7 @@ namespace OniMoono.Tests
         public void PatchesTheModuleItWasWrittenFor(int index)
         {
             var (m, image) = Image(index);
-            Assert.Same(m, FmodStealPatch.Find(m.Platform, m.File, m.Sha256, out var why));
+            Assert.Same(m, FmodStealPatch.Find(m.Platform, m.File, m.Hash, out var why));
             Assert.Null(why);
             Assert.Null(FmodStealPatch.Check(m, FmodStealPatch.Version, FmodStealPatch.Build, Reader(image)));
             foreach (var (offset, bytes) in FmodStealPatch.Writes(m)) bytes.CopyTo(image, offset);
@@ -51,10 +51,10 @@ namespace OniMoono.Tests
         {
             var m = FmodStealPatch.Known[0];
             Assert.Null(FmodStealPatch.Find(m.Platform, m.File, new string('0', 64), out var why));
-            Assert.Contains("SHA-256", why);
-            Assert.Null(FmodStealPatch.Find(m.Platform, "fmod.dll", m.Sha256, out why));
+            Assert.Contains("Authenticode image hash", why);
+            Assert.Null(FmodStealPatch.Find(m.Platform, "fmod.dll", m.Hash, out why));
             Assert.Contains("no patch", why);
-            Assert.Null(FmodStealPatch.Find("linux", "fmodstudio.dll", m.Sha256, out _));
+            Assert.Null(FmodStealPatch.Find("linux", "fmodstudio.dll", m.Hash, out _));
         }
 
         /// Any changed byte the patch relies on (the site's, past it, or a check's) leaves the
@@ -229,8 +229,9 @@ namespace OniMoono.Tests
             Assert.Null(FmodStealPatch.FromMaps(maps.Take(1)));
         }
 
-        /// Every frozen build's x86-64 FMOD Studio library is one listed, with the listed bytes
-        /// where they are expected.
+        /// Every frozen build's x86-64 FMOD Studio library is one listed (Windows by its
+        /// Authenticode image hash, the digest a signed file's signature stores), with the listed
+        /// bytes where they are expected; every Windows row matches a frozen build.
         [Fact]
         public void MatchesTheShippedFiles()
         {
@@ -239,6 +240,7 @@ namespace OniMoono.Tests
             var paths = Directory.GetDirectories(builds, "oni-*").SelectMany(dir => new[] { "OxygenNotIncluded_Data/Plugins", "OxygenNotIncluded_Data/Plugins/x86_64" }
                 .SelectMany(p => FmodStealPatch.Known.Select(k => (Dir: dir, Path: Path.Combine(dir, p, k.File)))));
             int seen = 0;
+            var rows = new HashSet<FmodStealModule>(ReferenceEqualityComparer.Instance);
             foreach (var (dir, path) in paths)
             {
                 if (!File.Exists(path)) continue;
@@ -246,9 +248,13 @@ namespace OniMoono.Tests
                 var platform = name.StartsWith("oni-win-") ? "windows" : name.StartsWith("oni-linux-") ? "linux" : null;
                 if (platform == null) continue;
                 var file = File.ReadAllBytes(path);
-                var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file));
-                var m = FmodStealPatch.Known.FirstOrDefault(k => k.Platform == platform && k.File == Path.GetFileName(path) && k.Sha256 == sha);
-                Assert.True(m != null, $"{path}: SHA-256 {sha} is not listed");
+                var hash = FmodStealPatch.FileHash(platform, file);
+                var m = FmodStealPatch.Known.FirstOrDefault(k => k.Platform == platform && k.File == Path.GetFileName(path) && k.Hash == hash);
+                Assert.True(m != null, $"{path}: {FmodStealPatch.HashName(platform)} {hash} is not listed");
+                // A signed file's image hash is the digest its signature stores.
+                if (platform == "windows" && PeImageHashTests.SignedDigest(file) is { } signed)
+                    Assert.Equal(signed, hash);
+                rows.Add(m);
                 Assert.Equal(m.Old, file.AsSpan(FileOffset(file, m.Platform, m.Site), m.Old.Length).ToArray());
                 foreach (var (offset, bytes) in m.Checks ?? [])
                     Assert.Equal(bytes, file.AsSpan(FileOffset(file, m.Platform, offset), bytes.Length).ToArray());
@@ -264,6 +270,9 @@ namespace OniMoono.Tests
                 seen++;
             }
             if (seen == 0) Assert.Skip($"no FMOD Studio library in the frozen builds at {builds}");
+            // Re-signed builds share a row: every Windows row matches a frozen build.
+            foreach (var k in FmodStealPatch.Known.Where(k => k.Platform == "windows"))
+                Assert.True(rows.Contains(k), $"{k.File} ({k.Game}) matches no frozen build");
         }
 
         /// The PE section whose pages hold `rva`, and whether it is past the section's own size.

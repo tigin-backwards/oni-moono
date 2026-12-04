@@ -48,11 +48,15 @@ FMOD Studio runs, before the game has made any instance, and only when all three
 
 - FMOD's version (2.03.12 build 160365, as the core library reports it to the core system's
   getVersion).
-- The SHA-256 of the loaded Studio library's file (U59's `fmodstudio.dll` and
-  `libfmodstudio.so`, which U60 763796, 764025, 764961 and 766087 ship too (764961's and
-  766087's `fmodstudio.dll` with an Authenticode signature appended, a new one each build, listed
-  by their own SHA-256), and the U60 betas' `fmodstudioL.dll` and `libfmodstudioL.so`, the same
-  from 761015 to 763612).
+- The hash of the loaded Studio library's file (U59's `fmodstudio.dll` and
+  `libfmodstudio.so`, which U60 763796, 764025, 764961 and 766087 ship too, and the U60 betas'
+  `fmodstudioL.dll` and `libfmodstudioL.so`, the same from 761015 to 763612). On Linux it is
+  the file's SHA-256. On Windows it is the Authenticode image hash: the SHA-256 of the file
+  without its signature, the header's checksum and the signature's directory entry, the digest
+  a signature itself stores. 764961 and 766087 ship the same `fmodstudio.dll` with an
+  Authenticode signature appended, a new one each build; a new signature leaves the image hash
+  as it is, so all five builds are one row, and a build that only re-signs the file needs no new
+  one. Any other changed byte, in the code, the data or the headers, gives another hash.
 - Every byte the patch relies on: the site and what follows it to the epilogue, and the
   destroy's code (on Windows also the slack still empty).
 

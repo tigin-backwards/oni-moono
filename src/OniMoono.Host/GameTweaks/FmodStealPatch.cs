@@ -5,15 +5,15 @@ using System.Collections.Generic;
 namespace OniMoono.Host.GameTweaks
 {
     /// One FMOD Studio library fmod-steal-fix knows how to patch (FmodStealPatch.Known): the file
-    /// as the game ships it (its name and SHA-256); the patch site (its offset from the module's
-    /// base, the bytes expected from there, which run past what is replaced, and the bytes
-    /// written); more bytes that must be as expected elsewhere (`Checks`); and, on Windows, two
-    /// call-free stubs in the slack at the end of the module's code section (`Cave`, the second
-    /// at `Post`), a counter in the slack at the end of its data section, the return address of
-    /// the helper's call in the site and in the original (`OldReturn`), and the start of the
-    /// function's unwind entry, which must cover both.
+    /// as the game ships it (its name and FmodStealPatch.FileHash); the patch site (its offset
+    /// from the module's base, the bytes expected from there, which run past what is replaced,
+    /// and the bytes written); more bytes that must be as expected elsewhere (`Checks`); and, on
+    /// Windows, two call-free stubs in the slack at the end of the module's code section (`Cave`,
+    /// the second at `Post`), a counter in the slack at the end of its data section, the return
+    /// address of the helper's call in the site and in the original (`OldReturn`), and the start
+    /// of the function's unwind entry, which must cover both.
     internal sealed record FmodStealModule(
-        string Platform, string File, string Sha256, string Game,
+        string Platform, string File, string Hash, string Game,
         int Site, byte[] Old, byte[] New,
         (int Offset, byte[] Bytes)[]? Checks = null,
         int Cave = 0, int Post = 0, byte[]? CaveCode = null, int CaveSpace = 0,
@@ -66,19 +66,20 @@ namespace OniMoono.Host.GameTweaks
     ///   instance as before (deferred) or count a destroy that happened (destroyed).
     ///
     /// It is applied only when FMOD's core reports 2.03.12 build 160365 (the core system's
-    /// getVersion), the module file's SHA-256 is one listed here, and every byte expected is (on
-    /// Windows also the cave and the counter still zero, the slack's fill). Anything else, it does
-    /// nothing but log.
+    /// getVersion), the module file's hash (FileHash) is one listed here, and every byte expected
+    /// is (on Windows also the cave and the counter still zero, the slack's fill). Anything else,
+    /// it does nothing but log.
     internal static class FmodStealPatch
     {
         public const uint Version = 0x00020312, Build = 160365;
 
-        /// U59's and U60 763796-764025's `fmodstudio.dll`. U60 764961 and 766087 ship the same file
-        /// with an Authenticode signature appended, a new one each build (its header's checksum and
-        /// certificate entry changed, the mapped sections the same bytes), so the same patch applies
-        /// there by other hashes.
-        static readonly FmodStealModule FmodStudioWindows =
-            new("windows", "fmodstudio.dll", "635b1f4836e8709a939245881020b31ef9aa91f93321bc0ef7917d63ee09eddb", "U59 744825, U60 763796 and 764025",
+        /// The known modules, by game build. Windows rows hold the Authenticode image hash: U59's
+        /// and U60 763796-764025's `fmodstudio.dll` is unsigned, and 764961 and 766087 ship the
+        /// same image with a signature appended, a new one each build (the header's checksum and
+        /// certificate entry changed, every other byte the same), all one row.
+        public static readonly FmodStealModule[] Known =
+        [
+            new("windows", "fmodstudio.dll", "8d46b6cb83e8a4d7b23348ec6dccb753f2df9a1b05b98019f80e982d51cdd7bc", "U59 744825, U60 763796, 764025, 764961 and 766087",
                 Site: 0x68A64,
                 // +0x68A64..+0x68A8A: the released test, the helper's call, the store, the epilogue.
                 Old: [0x8B, 0x83, 0xF8, 0x02, 0x00, 0x00, 0xC1, 0xE8, 0x03, 0xA8, 0x01, 0x74, 0x0C, 0x48, 0x8B, 0xCB, 0xE8, 0x17, 0x0D, 0x00, 0x00, 0x85, 0xC0, 0x75, 0x08, 0x89, 0xAB, 0xB0, 0x04, 0x00, 0x00, 0x33, 0xC0, 0x48, 0x8B, 0x7C, 0x24, 0x38],
@@ -104,21 +105,14 @@ namespace OniMoono.Host.GameTweaks
                     0xF0, 0xFF, 0x05, 0xAC, 0x1B, 0x0E, 0x00,           // lock inc dword [+0x336FF0]        destroyed: counted
                     0xE9, 0x3C, 0x36, 0xE1, 0xFF,                       // jmp +0x68A85                      eax is 0: returned
                 ],
-                CaveSpace: 0x80, Counter: 0x336FF0, Return: 0x68A71, OldReturn: 0x68A79, Function: 0x6894E);
-
-        /// The known modules, by game build.
-        public static readonly FmodStealModule[] Known =
-        [
-            FmodStudioWindows,
-            FmodStudioWindows with { Sha256 = "1986816ce6baf2ad330a150855e86c16b756ab3236d4c6ec0a2620d47c115608", Game = "U60 764961 (signed)" },
-            FmodStudioWindows with { Sha256 = "d7f02f0318d381fefff818231f012c68a4603395d463e38015d86cb16c01d04c", Game = "U60 766087 (signed)" },
+                CaveSpace: 0x80, Counter: 0x336FF0, Return: 0x68A71, OldReturn: 0x68A79, Function: 0x6894E),
             new("linux", "libfmodstudio.so", "a4eebdd6171fea7b308db6ecedd4e6db0db3840aed59b5dfbdc59570b58169db", "U59 744825, U60 763796, 764025, 764961 and 766087",
                 Site: 0x1303A5,
                 // test eax, eax; jne epilogue; the store; xor eax, eax; jmp epilogue
                 Old: [0x85, 0xC0, 0x0F, 0x85, 0xBA, 0xFE, 0xFF, 0xFF, 0xC7, 0x83, 0xB0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x31, 0xC0, 0xE9, 0xA9, 0xFE, 0xFF, 0xFF],
                 New: [0xE9, 0xBD, 0xFE, 0xFF, 0xFF, 0x0F, 0x1F, 0x00],   // jmp epilogue; nop
                 Checks: [(0x13036D, [0x8B, 0x83, 0xF8, 0x02, 0x00, 0x00, 0xA8, 0x08, 0x74, 0x36, 0x89, 0xC1, 0x83, 0xC9, 0x04, 0x89, 0x8B, 0xF8, 0x02, 0x00, 0x00, 0x84, 0xC0, 0x78, 0x27, 0x48, 0x8B, 0xBB, 0xE8, 0x02, 0x00, 0x00, 0x80, 0xBF, 0xA8, 0x07, 0x00, 0x00, 0x00, 0x75, 0x17, 0x48, 0x81, 0xC7, 0xE8, 0x03, 0x00, 0x00, 0x48, 0x89, 0xDE, 0xE8, 0x8B, 0xA0, 0x00, 0x00])]),   // the released test and the inlined destroy before it
-            new("windows", "fmodstudioL.dll", "f2c41bc120733a682846a344a04a49fe66e1a74979887f98a4647c25023fae71", "U60 761015-763612",
+            new("windows", "fmodstudioL.dll", "095a4cd78e239cad99c013a7bd4dc182f34bad271eb19b8cf35378c00886cd2c", "U60 761015-763612",
                 Site: 0xC1AA7,
                 // +0xC1AA7..+0xC1AE8: the released test, the helper's call, its error log, the store, the epilogue.
                 Old: [0x8B, 0x83, 0xF8, 0x02, 0x00, 0x00, 0xC1, 0xE8, 0x03, 0xA8, 0x01, 0x74, 0x26, 0x48, 0x8B, 0xCB, 0xE8, 0x14, 0x11, 0x00, 0x00, 0x8B, 0xF8, 0x85, 0xC0, 0x74, 0x18, 0x41, 0xB8, 0x3A, 0x02, 0x00, 0x00, 0x48, 0x8D, 0x15, 0x11, 0xB5, 0x27, 0x00, 0x8B, 0xCF, 0xE8, 0xEA, 0xA4, 0x1B, 0x00, 0x8B, 0xC7, 0xEB, 0x09, 0x44, 0x89, 0xB3, 0xB0, 0x04, 0x00, 0x00, 0x33, 0xC0, 0x4C, 0x8B, 0x74, 0x24, 0x48],
@@ -153,21 +147,30 @@ namespace OniMoono.Host.GameTweaks
                 Checks: [(0x1A4A04, [0x8B, 0x83, 0xF8, 0x02, 0x00, 0x00, 0xA8, 0x08, 0x74, 0x1F, 0x89, 0xC1, 0x83, 0xC9, 0x04, 0x89, 0x8B, 0xF8, 0x02, 0x00, 0x00, 0x84, 0xC0, 0x78, 0x10, 0x48, 0x8B, 0xBB, 0xE8, 0x02, 0x00, 0x00, 0x80, 0xBF, 0xA8, 0x07, 0x00, 0x00, 0x00, 0x74, 0x11, 0xC7, 0x83, 0xB0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x31, 0xED, 0xE9, 0x60, 0xFE, 0xFF, 0xFF, 0x48, 0x81, 0xC7, 0xE8, 0x03, 0x00, 0x00, 0x48, 0x89, 0xDE, 0xE8, 0x63, 0xFD, 0x00, 0x00])]),   // the released test, the store and the destroy's call
         ];
 
-        /// The known module for this platform, file name and hash, or why there is none.
-        public static FmodStealModule? Find(string platform, string file, string sha256, out string? why)
+        /// The hash a module is listed by: on Windows the PE file's Authenticode image hash
+        /// (PeImageHash), which a new signature leaves as it is and any other change does not;
+        /// elsewhere the file's SHA-256. InvalidDataException for a malformed PE file.
+        public static string FileHash(string platform, ReadOnlySpan<byte> file) =>
+            platform == "windows" ? PeImageHash.Compute(file) : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file));
+
+        /// What FileHash is called in a line.
+        public static string HashName(string platform) => platform == "windows" ? "Authenticode image hash" : "SHA-256";
+
+        /// The known module for this platform, file name and hash (FileHash), or why there is none.
+        public static FmodStealModule? Find(string platform, string file, string hash, out string? why)
         {
             bool named = false;
             foreach (var m in Known)
             {
                 if (m.Platform != platform || !string.Equals(m.File, file, StringComparison.OrdinalIgnoreCase)) continue;
                 named = true;
-                if (string.Equals(m.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(m.Hash, hash, StringComparison.OrdinalIgnoreCase))
                 {
                     why = null;
                     return m;
                 }
             }
-            why = named ? $"{file}'s SHA-256 {sha256} is not one it was written for" : $"no patch for {file} on {platform}";
+            why = named ? $"{file}'s {HashName(platform)} {hash} is not one it was written for" : $"no patch for {file} on {platform}";
             return null;
         }
 

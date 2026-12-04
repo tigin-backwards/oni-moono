@@ -44,8 +44,9 @@
     <Compile Include="../../src/OniMoono.Host/TweakRowState.cs" Link="Host/TweakRowState.cs" />
     <!-- Game plugins bound before the runtime's probing (GamePluginsTests, #74). -->
     <Compile Include="../../src/OniMoono.Host/GamePlugins.cs" Link="Host/GamePlugins.cs" />
-    <!-- fmod-steal-fix's checks and writes, on byte arrays (FmodStealPatchTests). -->
+    <!-- fmod-steal-fix's checks, writes and file hash, on byte arrays (FmodStealPatchTests, PeImageHashTests). -->
     <Compile Include="../../src/OniMoono.Host/GameTweaks/FmodStealPatch.cs" Link="Host/GameTweaks/FmodStealPatch.cs" />
+    <Compile Include="../../src/OniMoono.Host/GameTweaks/PeImageHash.cs" Link="Host/GameTweaks/PeImageHash.cs" />
     <!-- The GPU option's decisions and its native environment (GpuChoiceTests). -->
     <Compile Include="../../src/OniMoono.Host/GpuChoice.cs" Link="Host/GpuChoice.cs" />
     <Compile Include="../../src/OniMoono.Host/DxgiFaultOption.cs" Link="Host/DxgiFaultOption.cs" />

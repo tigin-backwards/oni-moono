@@ -127,8 +127,10 @@ don't read that one, tag it or add builds to it.
   saves).
 - [ ] **Engine surface:** what the new code relies on in the engine (coroutines, destruction
   timing, schedulers), checked against ours.
-- [ ] **Natives and FMOD:** `fmod-steal-fix` patches only libraries whose SHA-256 it knows;
-  `check-natives` (in check.sh) checks the plugins' entry points.
+- [ ] **Natives and FMOD:** `fmod-steal-fix` patches only libraries whose hash it knows (on
+  Windows the Authenticode image hash, so a build that only re-signs `fmodstudio.dll` needs no
+  new row; `FmodStealPatchTests.MatchesTheShippedFiles` says when one does); `check-natives` (in
+  check.sh) checks the plugins' entry points.
 - [ ] **Steamworks (the sandbox's Steam stand-in):** `scripts/check-steam.sh` (in check.sh)
   compares the new build's Steamworks.NET bindings and `steam_api64.dll` with the record the
   stand-in was made for. When Steamworks changed: run `tools/SteamBroker/gen.py` on the new
@@ -160,7 +162,7 @@ As in `13b5e5b9` and the commits after it (`u60-763023.md`, "Moono's commits for
   `saves/README.md`.
 - [ ] **Fingerprints:** `linux-BUILD` and `win-BUILD` in every accepted list in `src/` that names
   OLD (once the bodies are reviewed); `fmod-steal-fix`'s range and `docs/tweaks/fmod-steal-fix.md` when the FMOD
-  libraries are the same bytes.
+  libraries are the same bytes (on Windows, the same bytes but for the signature).
 - [ ] **CI refs:** `scripts/make-refs.sh ~/projects/oni-linux-BUILD BUILD <refs clone>`; commit
   and push the refs repository (its README and `saves/README.md` too); `ci/game-refs.json` (BUILD
   the default, OLD kept) with that commit. Check with `scripts/fetch-game-refs.py OUT`.
