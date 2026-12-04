@@ -284,7 +284,7 @@ namespace OniMoono.Host.Sandbox
                 : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(support)})");
             lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(support)}");
 
-            using var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
+            var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
             server.Libraries = libraries;
             server.Start();
             var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, 0, null, BlockLog.PathIn(support), playerDir,
@@ -308,6 +308,8 @@ namespace OniMoono.Host.Sandbox
             {
                 var end = new List<string>(TakeLines(launcherLog)) { $"sandbox: the game exited with {code}" };
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
+                // The server first: its socket wakes its accept (UnixBrokerServer.Dispose).
+                server.Dispose();
                 try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
