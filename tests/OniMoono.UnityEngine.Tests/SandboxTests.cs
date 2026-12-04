@@ -461,6 +461,15 @@ namespace OniMoono.Tests
         [InlineData("cmd.exe", null, "/c calc", "Blocked", "cmd.exe /c calc", false)]
         [InlineData("cmd.exe", "/c|exit", "", "Blocked", "cmd.exe /c exit", false)]
         [InlineData("C:\\evil.exe", null, "", "Blocked", "C:\\evil.exe", false)]
+        [InlineData("/home/a/oni-moono/player/Restarter", null, "/home/a/oni-moono/player/OniMoono", "Restart", "Restarter", false)]
+        [InlineData("Restarter", null, "", "Blocked", "Restarter", false)]
+        [InlineData("xdg-open", null, "https://example.org/", "Page", "https://example.org/", false)]
+        [InlineData("/usr/bin/xdg-open", "steam://rungameid/457140", "", "Restart", "steam://rungameid/457140", false)]
+        [InlineData("xdg-open", null, "steam://rungameid/440", "Blocked", "xdg-open steam://rungameid/440", false)]
+        [InlineData("xdg-open", null, "file:///home/a/.config/unity3d/Klei/Oxygen%20Not%20Included/mods", "Folder", "/home/a/.config/unity3d/Klei/Oxygen Not Included/mods", false)]
+        [InlineData("xdg-open", null, "/usr/bin/gnome-terminal", "Blocked", "xdg-open /usr/bin/gnome-terminal", false)]
+        [InlineData("xdg-open", "--help|x", "", "Blocked", "xdg-open --help x", false)]
+        [InlineData("xdg-open", "/home/a/Restarter", "", "Blocked", "xdg-open /home/a/Restarter", false)]
         public void ProcessStartsAreRouted(string file, string list, string arguments, string kind, string target, bool select)
         {
             var r = StartRoute.Of(file, list?.Split('|'), arguments, _ => false);
@@ -1218,5 +1227,98 @@ namespace OniMoono.Tests
             failing.Wait();
             Assert.True(kept);
         }
+
+        /// Linux: the policy's folders are full Linux paths there (Windows ones are refused at
+        /// Windows' own parse only on Windows).
+        [Fact]
+        public void APolicyNamesLinuxFolders()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var policy = SandboxPolicy.Parse("""{ "level": "standard", "folders": [ { "path": "/home/a/Music", "access": "read" } ] }""");
+            Assert.Equal("/home/a/Music", policy.Folders[0].Path);
+            Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "folders": [ { "path": "//server/x", "access": "read" } ] }"""));
+        }
+
+        /// Linux's paths compare with their case: `Game` and `game` are two folders.
+        [Fact]
+        public void LinuxPathsKeepTheirCase()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            using var f = new Folders();
+            Directory.CreateDirectory(Path.Combine(f.Top, "game"));
+            var roots = GrantedPaths.Normalize([f.Game]);
+            Assert.NotNull(GrantedPaths.Check(Path.Combine(f.Game, "a.zip"), roots).Full);
+            Assert.Null(GrantedPaths.Check(Path.Combine(f.Top, "game", "a.zip"), roots).Full);
+            Assert.False(GrantedPaths.Within(Path.Combine(f.Top, "GAME"), f.Game));
+        }
+
+        static SandboxLinuxInputs LinuxInputs(SandboxLevel level, Dictionary<string, string> env = null, IReadOnlyList<PolicyFolder> folders = null,
+            Func<string, string> programs = null, IReadOnlyList<string> resolvers = null) =>
+            new(level, "/p/player", "/s/common/OxygenNotIncluded", "/s/workshop/content/457140", "/h/.config/unity3d/Klei/Oxygen Not Included",
+                "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp", "/run/user/1000/oni-moono-sandbox-x/broker", "/h",
+                name => env != null && env.TryGetValue(name, out var v) ? v : null, folders ?? [], [], path => !path.Contains("missing", StringComparison.Ordinal),
+                programs ?? (_ => null), resolvers ?? [], null, "/h/.local/share/Steam");
+
+        [Fact]
+        public void TheLinuxPlanReadsTheGameAndWritesItsFolderOnly()
+        {
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["DISPLAY"] = ":1", ["XDG_RUNTIME_DIR"] = "/run/user/1000", ["WAYLAND_DISPLAY"] = "wayland-0" }));
+            Assert.Contains("level standard", plan.Rules);
+            Assert.Contains("ro /p/player", plan.Rules);
+            Assert.Contains("ro /s/common/OxygenNotIncluded", plan.Rules);
+            Assert.Contains("ro /s/workshop/content/457140", plan.Rules);
+            Assert.Contains("rw /h/.config/unity3d/Klei/Oxygen Not Included", plan.Rules);
+            Assert.Contains("ro /h/.local/share/Steam/linux64", plan.Rules);
+            Assert.Contains("unix /tmp/.X11-unix/X1", plan.Rules);
+            Assert.Contains("abstract /tmp/.X11-unix/X1", plan.Rules);
+            Assert.Contains("unix /run/user/1000/wayland-0", plan.Rules);
+            Assert.Contains("unix /run/user/1000/pulse/native", plan.Rules);
+            Assert.Contains("unix /run/user/1000/oni-moono-sandbox-x/broker", plan.Rules);
+            // Nothing of the home folder but the game's and the few files libraries read.
+            Assert.DoesNotContain(plan.Rules, r => r is "ro /h" or "rw /h" || r.StartsWith("rw /h/.config ", StringComparison.Ordinal) || r == "ro /h/.config");
+            Assert.All(plan.Rules.Where(r => r.StartsWith("rw ", StringComparison.Ordinal)), r =>
+                Assert.True(r is "rw /proc/self" or "rw /dev/shm" || r.StartsWith("rw /h/.config/unity3d/Klei/Oxygen Not Included", StringComparison.Ordinal)
+                    || r.StartsWith("rw /h/.local/share/oni-moono/sandbox-game/", StringComparison.Ordinal), r));
+            // The session bus, the user's systemd, keyrings: no socket of theirs.
+            Assert.DoesNotContain(plan.Rules, r => r.Contains("/bus", StringComparison.Ordinal) || r.Contains("systemd/private", StringComparison.Ordinal));
+            // Names at standard go through the launcher.
+            Assert.DoesNotContain(plan.Rules, r => r.StartsWith("dns ", StringComparison.Ordinal) || r.Contains("nscd", StringComparison.Ordinal));
+            Assert.Equal(["/h/.config/unity3d/Klei/Oxygen Not Included", "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp"], plan.Writable);
+        }
+
+        [Fact]
+        public void RelaxedOnLinuxReachesItsNameServers()
+        {
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Relaxed, resolvers: SandboxLinuxPlan.Resolvers("# x\nnameserver 127.0.0.53\nnameserver fe80::1%eth0\noptions edns0\n")));
+            Assert.Contains("level relaxed", plan.Rules);
+            Assert.Contains("dns 127.0.0.53", plan.Rules);
+            Assert.Contains("dns fe80::1", plan.Rules);
+            Assert.Contains("unix /run/systemd/resolve/io.systemd.Resolve", plan.Rules);
+        }
+
+        [Fact]
+        public void LinuxPolicyFoldersWithProgramsAreReadOnly()
+        {
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Strict,
+                folders: [new("/h/Music", true), new("/h/Tools", true), new("/h/Read", false), new(@"D:\\Music", true)],
+                programs: folder => folder == "/h/Tools" ? "/h/Tools/run.sh" : null));
+            Assert.Contains("rw /h/Music", plan.Rules);
+            Assert.Contains("ro /h/Tools", plan.Rules);
+            Assert.Contains("ro /h/Read", plan.Rules);
+            Assert.DoesNotContain(plan.Rules, r => r.Contains("Music", StringComparison.Ordinal) && r.Contains('\\'));
+            Assert.Contains(plan.Log, l => l.Contains("/h/Tools/run.sh", StringComparison.Ordinal));
+            Assert.Contains(plan.Log, l => l.Contains("not a full Linux path", StringComparison.Ordinal));
+            Assert.Contains("/h/Music", plan.Writable);
+            Assert.DoesNotContain("/h/Tools", plan.Writable);
+        }
+
+        [Theory]
+        [InlineData(":0", 0)]
+        [InlineData(":1.0", 1)]
+        [InlineData("unix:12", 12)]
+        [InlineData("localhost:10.0", null)]
+        [InlineData("", null)]
+        [InlineData(":x", null)]
+        public void TheDisplayNumber(string display, int? number) => Assert.Equal(number, SandboxLinuxPlan.DisplayNumber(display));
     }
 }

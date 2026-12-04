@@ -1,0 +1,537 @@
+#nullable enable
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+using OniMoono.Host.Launch;
+
+namespace OniMoono.Host.Sandbox
+{
+    /// The Linux launcher (docs/SANDBOX.md, "Linux"): this process, outside the sandbox, decides
+    /// the level as on Windows (the policy file, `--sandbox`, the Moono Tweaks request), serves the
+    /// broker on a Unix socket, and starts the game: OniMoono again, whose watcher (crash_linux.c)
+    /// stays outside and whose game applies the rules (sandbox_linux.c: Landlock and seccomp)
+    /// before its runtime starts. Nothing is granted on disk, so nothing is taken back: the rules
+    /// last as long as the game's process.
+    [SupportedOSPlatform("linux")]
+    internal static unsafe class SandboxLinux
+    {
+        /// The game's exit status when its rules could not be applied (SANDBOX_FAILED_STATUS).
+        public const int FailedStatus = 78;
+        static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(30);
+
+        /// Where the launcher keeps the policy and the block log: ~/.local/share/oni-moono/sandbox
+        /// (XDG_DATA_HOME's), or the run home's local/share in a test run.
+        public static string LocalData(string? runHome) =>
+            runHome != null ? Path.Combine(Path.GetFullPath(runHome), "local", "share") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        sealed class SetupFailed(string message) : Exception(message);
+        static bool started;
+
+        /// Null: go on in this process (no sandbox); else the exit code of the game it ran.
+        public static int? Run(LaunchContext c)
+        {
+            var o = c.Options;
+            string localData = LocalData(o.RunHome);
+            var policyPath = SandboxPolicy.PathIn(localData);
+            var policy = SandboxPolicy.Read(policyPath, out var policyProblem);
+            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read, so the sandbox is off: {policyProblem}");
+            string? notHere = o.Headless || o.BatchMode ? "a headless run"
+                : o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null || o.DumpScript != null || o.DeviceScenes != null ? "a check run"
+                : o.TestNativeCrash != null && o.TestNativeCrashFrame < 0 ? "a native crash test before the game"
+                : null;
+            var policyLevel = policyProblem == null ? policy.Level : SandboxLevel.Off;
+            if (policy.Migrated && policyProblem == null)
+            {
+                LaunchStep.Log.Add($"sandbox: {policyPath} had \"enabled\"; it now has \"level\": \"{SandboxLevels.Name(policy.Level)}\"");
+                WritePolicy(policy, policyPath);
+            }
+            var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
+            var dialog = new DesktopDialog();
+            bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
+            var level = decision.Level;
+            string why = decision.Why;
+            if (decision.PolicyChange == SandboxStart.Change.Tighten)
+            {
+                policy.Level = decision.Requested;
+                WritePolicy(policy, policyPath);
+            }
+            else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
+            {
+                var question = decision.Requested == SandboxLevel.Off
+                    ? StartText.Text(StartText.SandboxAskOff)
+                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                bool yes = dialog.Ask(question, warning: false, test: false) == true;
+                if (yes)
+                {
+                    policy.Level = decision.Requested;
+                    WritePolicy(policy, policyPath);
+                    level = decision.Requested;
+                    why = $"{SandboxLevels.Name(level)}, chosen in Moono Tweaks and confirmed";
+                }
+                else why = $"kept {SandboxLevels.Name(level)}: {SandboxLevels.Name(decision.Requested)} lets mods do more and needs a yes, "
+                           + (quiet ? $"and {DesktopDialog.NoDialogVariable}=1 shows no question" : "which was not given");
+            }
+            if (decision.TakesRequest && c.Settings.Sandbox != null)
+            {
+                c.Settings.Sandbox = null;
+                try { c.Settings.Write(c.SettingsPath); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+            }
+            if (level == SandboxLevel.Off)
+            {
+                LaunchStep.Log.Add($"sandbox: off ({why})");
+                return null;
+            }
+            var lines = new List<string>(LaunchStep.Log) { $"sandbox: {SandboxLevels.Name(level)} ({why}); the launcher is process {Environment.ProcessId}" };
+            try
+            {
+                try
+                {
+                    return Launch(c, policy, level, localData, lines, quiet);
+                }
+                catch (Exception e) when (e is not SetupFailed && !started)
+                {
+                    throw new SetupFailed($"{e.GetType().Name}: {e.Message}");
+                }
+            }
+            catch (SetupFailed failure) when (!started || failure.Message.StartsWith("the game's rules", StringComparison.Ordinal))
+            {
+                foreach (var line in lines) Console.Error.WriteLine(line);
+                Console.Error.WriteLine("sandbox: " + failure.Message);
+                AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
+                bool off = dialog.Ask(StartText.Text(StartText.SandboxFailed, failure.Message), warning: true, test: false) == true;
+                if (!off) return 2;
+                policy.Level = SandboxLevel.Off;
+                WritePolicy(policy, policyPath);
+                c.Settings.Sandbox = null;
+                try { c.Settings.Write(c.SettingsPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {failure.Message})");
+                return null;
+            }
+        }
+
+        static void WritePolicy(SandboxPolicy policy, string path)
+        {
+            try
+            {
+                policy.Write(path);
+                LaunchStep.Log.Add($"sandbox: {path}: level {SandboxLevels.Name(policy.Level)}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                LaunchStep.Log.Add($"sandbox: could not write {path}: {e.Message}");
+            }
+        }
+
+        static void AppendToLog(string path, IEnumerable<string> lines)
+        {
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + l + "\n")), new UTF8Encoding(false));
+                    return;
+                }
+                catch (IOException) { Thread.Sleep(200); }
+                catch (UnauthorizedAccessException) { return; }
+            }
+        }
+
+        static List<string> TakeLines(List<string> log)
+        {
+            lock (log)
+            {
+                var copy = log.ToList();
+                log.Clear();
+                return copy;
+            }
+        }
+
+        /// Why this system can't run the sandbox (OniMoono's moono_sandbox_support), or null.
+        static string? Unsupported(out int abi)
+        {
+            abi = 0;
+            if (!NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "moono_sandbox_support", out var support))
+                return "this OniMoono has no sandbox (it is the .NET SDK's apphost, not Moono's own executable)";
+            var text = new byte[512];
+            fixed (byte* t = text) abi = ((delegate* unmanaged<byte*, int, int>)support)(t, text.Length);
+            var why = Encoding.UTF8.GetString(text, 0, Math.Max(0, Array.IndexOf(text, (byte)0)));
+            return why.Length > 0 ? why : null;
+        }
+
+        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, bool quiet)
+        {
+            var o = c.Options;
+            if (Unsupported(out int abi) is { } unsupported) throw new SetupFailed(unsupported);
+            // One game in the sandbox at a time (a lock beside the policy, which the game can't reach).
+            var folder = SandboxPolicy.FolderIn(localData);
+            Directory.CreateDirectory(folder);
+            FileStream running;
+            try { running = new FileStream(Path.Combine(folder, "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException)
+            {
+                if (!quiet) new DesktopDialog().Tell(StartText.Text(StartText.SandboxRunning), error: false, test: false);
+                Console.Error.WriteLine("sandbox: Moono already runs in this sandbox");
+                return 2;
+            }
+            using (running) return Owned(c, policy, level, localData, lines, abi);
+        }
+
+        static string? SteamRoot(string home)
+        {
+            foreach (var link in new[] { ".steam/root", ".steam/steam" })
+            {
+                try
+                {
+                    var target = new DirectoryInfo(Path.Combine(home, link)).ResolveLinkTarget(returnFinalTarget: true);
+                    if (target != null && Directory.Exists(target.FullName)) return Path.TrimEndingDirectorySeparator(target.FullName);
+                    if (Directory.Exists(Path.Combine(home, link, "linux64"))) return Path.Combine(home, link);
+                }
+                catch (IOException) { }
+            }
+            foreach (var root in new[] { ".local/share/Steam", ".steam/debian-installation" })
+                if (Directory.Exists(Path.Combine(home, root, "linux64"))) return Path.Combine(home, root);
+            return null;
+        }
+
+        /// The .NET this player runs on when it isn't self-contained (a development build).
+        static string? DotnetRoot(string playerDir)
+        {
+            if (File.Exists(Path.Combine(playerDir, "libhostfxr.so"))) return null;
+            var core = Path.GetDirectoryName(typeof(object).Assembly.Location);
+            // shared/Microsoft.NETCore.App/VERSION → the installation's root.
+            var root = core != null ? Path.GetFullPath(Path.Combine(core, "..", "..", "..")) : null;
+            return root != null && Directory.Exists(Path.Combine(root, "host")) ? root : null;
+        }
+
+        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, int abi)
+        {
+            var o = c.Options;
+            var playerDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            var exe = Path.Combine(playerDir, "OniMoono");
+            if (!File.Exists(exe)) throw new SetupFailed($"{exe} is missing");
+            string home = Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } h ? h : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string gameDir = Path.GetFullPath(c.GameDir);
+            string gameFolder = Path.GetFullPath(c.PersistentDataPath);
+            Directory.CreateDirectory(gameFolder);
+            string? workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
+            if (!Directory.Exists(workshop)) workshop = null;
+            // The game's cache and temporary files: its own, beside the policy's folder (never in it).
+            var own = Path.Combine(localData, "oni-moono", "sandbox-game");
+            string cache = Path.Combine(own, "cache"), temp = Path.Combine(own, "tmp");
+            Directory.CreateDirectory(cache);
+            Directory.CreateDirectory(temp);
+            // The broker's socket, in a folder of the user's alone.
+            var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } r && Directory.Exists(r) ? r : Path.GetTempPath();
+            var brokerFolder = Path.Combine(runtime, "oni-moono-sandbox-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
+            Directory.CreateDirectory(brokerFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var brokerPath = Path.Combine(brokerFolder, "broker");
+
+            var extra = new List<(string, bool, string)>();
+            if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home"));
+            foreach (var (name, path) in o.NativeOverrides)
+                if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } overrideFolder && !extra.Any(e => e.Item1 == overrideFolder)) extra.Add((overrideFolder, false, $"--native-override {name}'s folder"));
+            if (o.AudioWav != null) extra.Add((Path.GetFullPath(o.AudioWav), true, "--audio-wav's folder"));
+            string? resolv = null;
+            try { resolv = File.ReadAllText("/etc/resolv.conf"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            var steamRoot = SteamRoot(home);
+            var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
+                Environment.GetEnvironmentVariable, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
+                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), steamRoot));
+            var failurePath = Path.Combine(brokerFolder, "failure");
+            plan.Rules.Add("failure " + failurePath);
+            // What the watcher trusts once the game has gone (not the game's own say).
+            plan.Rules.Add("log " + Path.GetFullPath(c.LogPath));
+            plan.Rules.Add("game " + gameFolder);
+            lines.Add($"sandbox: Landlock ABI {abi}; seccomp; the game's connect and bind answered by its watcher; {plan.Rules.Count} rules");
+            lines.AddRange(plan.Log);
+
+            var blockLog = new BlockLog(BlockLog.PathIn(localData));
+            var launcherLog = new List<string>();
+            var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
+                line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); })
+            {
+                OpenPage = url => Opener(url),
+                FolderOpener = "the file manager",
+                Folders = new FolderOpening(new[] { gameFolder, gameDir, workshop }.OfType<string>()) { Open = (folderPath, _, root) => OpenFolder(folderPath, root) },
+            };
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
+            {
+                service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
+                service.Folders.Open = (folderPath, _, root) => { Checked(folderPath, root); lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {folderPath}"); };
+                lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
+            }
+            using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines);
+            server.Start();
+            lines.Add(level == SandboxLevel.Relaxed
+                ? $"sandbox: relaxed: the game reaches the internet itself, not the local machine or network; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localData)})"
+                : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localData)})");
+            lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localData)}");
+
+            var handover = new SandboxChild.Handover(brokerPath, gameDir, Path.Combine(home, "Documents"), home, gameFolder, "",
+                0, null, BlockLog.PathIn(localData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
+                SandboxLevels.Name(level), plan.Writable.ToArray(), plan.Readable.ToArray());
+            int code = 1;
+            try
+            {
+                for (int start = 0; ; start++)
+                {
+                    code = RunOnce(exe, c.Args, playerDir, handover, plan, cache, temp, server, launcherLog, first: start == 0);
+                    if (code == FailedStatus && !server.Hello)
+                    {
+                        string? failure = null;
+                        try { failure = File.ReadAllText(failurePath).Trim(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                        throw new SetupFailed("the game's rules could not be applied: " + (failure is { Length: > 0 } ? failure : "its standard error says why"));
+                    }
+                    if (!server.RestartAsked || start >= SandboxLauncherShared.MostRestarts) break;
+                    server.RestartAsked = false;
+                    lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");
+                    AppendToLog(c.LogPath, TakeLines(launcherLog).Select(c.Scrub));
+                }
+                return code;
+            }
+            finally
+            {
+                var end = new List<string>(TakeLines(launcherLog));
+                end.AddRange(server.NativeBlocks());
+                end.Add($"sandbox: the game exited with {code}");
+                AppendToLog(c.LogPath, end.Select(c.Scrub));
+                try { Directory.Delete(brokerFolder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        static int RunOnce(string exe, string[] args, string playerDir, SandboxChild.Handover handover, SandboxLinuxPlan plan, string cache, string temp,
+            LinuxBrokerServer server, List<string> log, bool first)
+        {
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = playerDir };
+            foreach (var a in args) start.ArgumentList.Add(a);
+            var env = start.Environment;
+            env.Remove("ONI_MOONO_STDERR");
+            env[SandboxChild.Variable] = handover.ToJson();
+            env["ONI_MOONO_SANDBOX_RULES"] = plan.Text;
+            env["XDG_CACHE_HOME"] = cache;
+            env["TMPDIR"] = temp;
+            // Harmony's MonoMod writes a helper library to /tmp unless told where (its
+            // HelperDropPath switch): the game's own temporary folder.
+            env["MONOMOD_HelperDropPath"] = temp;
+            // No diagnostics socket or debugger pipes (the sandbox refuses the game's own sockets).
+            env["DOTNET_EnableDiagnostics"] = "0";
+            // Sockets the sandbox doesn't share anyway: no library tries them.
+            foreach (var name in new[] { "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "GNOME_KEYRING_CONTROL", "GPG_AGENT_INFO", "SESSION_MANAGER" }) env.Remove(name);
+            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
+            Process game;
+            try
+            {
+                game = Process.Start(start) ?? throw new SetupFailed("the game could not be started");
+            }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                throw new SetupFailed($"the game could not be started: {e.Message}");
+            }
+            using (game)
+            {
+                server.SetChild(game.Id);
+                started = true;
+                lock (log) log.Add($"sandbox: the game's watcher (process {game.Id}) runs outside the sandbox: it records crashes and answers the game's connects");
+                while (!game.WaitForExit(1000))
+                {
+                    if (server.ExitingSince is { } since && DateTime.UtcNow - since > ExitGrace)
+                    {
+                        lock (log) log.Add($"sandbox: the game said it was ending ({server.ExitingWhy}) and still ran {ExitGrace.TotalSeconds:0} s later; the launcher ended it");
+                        if (server.GamePid > 0) kill(server.GamePid, 9);
+                        game.WaitForExit(10_000);
+                        break;
+                    }
+                }
+                server.SetChild(0);
+                return game.HasExited ? game.ExitCode : 1;
+            }
+        }
+
+        [DllImport("libc", SetLastError = true)] static extern int kill(int pid, int signal);
+
+        /// A page in the browser: xdg-open with the URL, which the broker checked.
+        static void Opener(string url)
+        {
+            var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+            start.ArgumentList.Add(url);
+            using var p = Process.Start(start);
+        }
+
+        /// The folder, checked again just before: no link on the way from the root, still a folder.
+        static string Checked(string folder, string root)
+        {
+            var (full, _, why) = GrantedPaths.Check(folder, [root]);
+            if (full == null || !Directory.Exists(full)) throw new IOException(why ?? "no longer a folder");
+            return full;
+        }
+
+        /// A folder in the file manager: xdg-open with the path and a final slash, which names a
+        /// folder only (a file swapped in its place fails, never opens or runs).
+        static void OpenFolder(string folder, string root)
+        {
+            var full = Checked(folder, root);
+            var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+            start.ArgumentList.Add(full + "/");
+            using var p = Process.Start(start);
+        }
+    }
+
+    /// What both launchers share.
+    internal static class SandboxLauncherShared
+    {
+        public const int MostRestarts = 20;
+    }
+
+    /// The Linux launcher's broker: a Unix socket in a folder of the user's alone. The game's
+    /// connects are made by its watcher (sandbox_linux.c), so the peer is the watcher: only the
+    /// launcher's own child (SO_PEERCRED) is answered.
+    [SupportedOSPlatform("linux")]
+    internal sealed class LinuxBrokerServer : IDisposable
+    {
+        readonly string path;
+        readonly BrokerService service;
+        readonly BlockLog blocks;
+        readonly List<string> hello;
+        readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        readonly List<string> nativeBlocks = new();
+        volatile int child;
+        volatile bool stopping;
+        Thread? accepting;
+
+        public volatile bool RestartAsked;
+        public DateTime? ExitingSince;
+        public string? ExitingWhy;
+        /// The game's own process (its hello), for ending it.
+        public volatile int GamePid;
+        /// The game said hello: its rules were applied.
+        public volatile bool Hello;
+        public LinuxBrokerServer(string path, BrokerService service, BlockLog blocks, List<string> hello)
+        {
+            this.path = path;
+            this.service = service;
+            this.blocks = blocks;
+            this.hello = hello;
+        }
+
+        public void SetChild(int pid)
+        {
+            child = pid;
+            ExitingSince = null;
+            if (pid != 0) { GamePid = 0; Hello = false; }
+        }
+
+        public void Start()
+        {
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            listener.Listen(64);
+            accepting = new Thread(Accept) { IsBackground = true, Name = "Sandbox broker" };
+            accepting.Start();
+        }
+
+        void Accept()
+        {
+            while (!stopping)
+            {
+                Socket connection;
+                try { connection = listener.Accept(); }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException) { if (stopping) return; continue; }
+                ThreadPool.QueueUserWorkItem(_ => Serve(connection));
+            }
+        }
+
+        /// The peer's process and user (SO_PEERCRED).
+        static (int Pid, uint Uid) Peer(Socket s)
+        {
+            Span<byte> credentials = stackalloc byte[12];
+            int n = s.GetRawSocketOption(1 /* SOL_SOCKET */, 17 /* SO_PEERCRED */, credentials);
+            if (n < 12) return (0, uint.MaxValue);
+            return (BitConverter.ToInt32(credentials), BitConverter.ToUInt32(credentials[4..]));
+        }
+
+        [DllImport("libc")] static extern uint getuid();
+
+        void Serve(Socket connection)
+        {
+            using (connection)
+            using (var stream = new NetworkStream(connection, ownsSocket: false))
+            {
+                try
+                {
+                    var (pid, uid) = Peer(connection);
+                    if (pid == 0 || pid != child || uid != getuid()) return;
+                    var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                    var (answer, answerBody) = Handle(request, body);
+                    BrokerProtocol.Write(stream, answer, answerBody);
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or FormatException or ObjectDisposedException or SocketException)
+                {
+                }
+            }
+        }
+
+        static JsonObject Ok() => new() { ["ok"] = true };
+
+        (JsonObject, byte[]) Handle(JsonObject request, byte[] body)
+        {
+            switch (request["op"]?.GetValue<string>())
+            {
+                case "hello":
+                    GamePid = request["pid"]?.GetValue<int>() ?? 0;
+                    Hello = true;
+                    lock (hello) return (new JsonObject { ["ok"] = true, ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }, []);
+                case "http":
+                    return service.Http(request, body).GetAwaiter().GetResult();
+                case "open":
+                    return (service.Open(request), []);
+                case "folder":
+                    return (service.Folder(request), []);
+                case "restart":
+                    RestartAsked = true;
+                    return (Ok(), []);
+                case "exiting":
+                    ExitingWhy = request["why"]?.GetValue<string>() ?? "?";
+                    ExitingSince = DateTime.UtcNow;
+                    return (Ok(), []);
+                case "block":
+                    if (request["record"] is JsonObject record)
+                    {
+                        var copy = (JsonObject)record.DeepClone();
+                        // The watcher's own (a native connect refused): told at the game's end too.
+                        if (copy["native"]?.GetValue<bool>() == true && blocks.Add(copy))
+                            lock (nativeBlocks) nativeBlocks.Add(SandboxBlocks.Line(copy["kind"]?.GetValue<string>() ?? "?", copy["target"]?.GetValue<string>() ?? "?",
+                                copy["who"]?.GetValue<string>() ?? "?", copy["detail"]?.GetValue<string>() ?? "", null, []));
+                        else if (copy["native"]?.GetValue<bool>() != true) blocks.Add(copy);
+                    }
+                    return (Ok(), []);
+                default:
+                    return (new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "unknown op" }, []);
+            }
+        }
+
+        /// The refusals the watcher saw (native code's connects), for Player.log at the end.
+        public List<string> NativeBlocks()
+        {
+            lock (nativeBlocks) return nativeBlocks.ToList();
+        }
+
+        public void Dispose()
+        {
+            stopping = true;
+            try { listener.Dispose(); } catch (SocketException) { }
+            accepting?.Join(2000);
+            try { File.Delete(path); } catch (IOException) { }
+        }
+    }
+}

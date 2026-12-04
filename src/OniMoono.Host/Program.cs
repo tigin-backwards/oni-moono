@@ -18,7 +18,7 @@ namespace OniMoono.Host
             // can't look up known folders, so until RedirectFolders (once Harmony loads) the
             // folders read come from it.
             // On macOS the game enters its sandbox here, before anything else (SandboxChild).
-            var sandboxChild = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? Sandbox.SandboxChild.FromEnvironment() : null;
+            var sandboxChild = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux() ? Sandbox.SandboxChild.FromEnvironment() : null;
             if (OperatingSystem.IsWindows()) Sandbox.TestSandboxAudit.Load(sandboxChild != null);
             WindowsConsole.AttachToParent();
             var apartment = MainApartment.MakeSingleThreaded();
@@ -32,7 +32,12 @@ namespace OniMoono.Host
             }
             if (options.SandboxRevoke)
             {
-                if (!OperatingSystem.IsWindows()) return 0;
+                if (!OperatingSystem.IsWindows())
+                {
+                    // Linux grants nothing on disk: the rules end with the game's process.
+                    Console.WriteLine("sandbox: nothing to take back on this system: nothing of the sandbox's is left");
+                    return 0;
+                }
                 var revoked = new List<string>();
                 bool clean = Sandbox.SandboxLauncher.RevokeAll(options.RunHome, revoked);
                 foreach (var line in revoked) Console.WriteLine(line);
@@ -110,6 +115,13 @@ namespace OniMoono.Host
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int macSandboxExit)
                 return macSandboxExit;
+            // Linux (docs/SANDBOX.md, "Linux"): the same, with Landlock and seccomp.
+            if (OperatingSystem.IsLinux() && sandboxChild == null
+                && Sandbox.SandboxLinux.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
+                    "", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath, _ => null,
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int linuxSandboxExit)
+                return linuxSandboxExit;
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
@@ -254,6 +266,8 @@ namespace OniMoono.Host
             if (sandboxChild != null)
             {
                 if (OperatingSystem.IsWindows()) sandboxChild.RedirectFolders();
+                // Linux's folders are the user's own in the sandbox too (a test run's under its run home).
+                else if (OperatingSystem.IsLinux() && options.RunHome != null) RunHome.Install(options.RunHome);
                 sandboxChild.Install(dataDir, EngineLog.Engine);
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);

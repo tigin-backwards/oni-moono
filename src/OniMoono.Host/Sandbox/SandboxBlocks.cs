@@ -318,7 +318,12 @@ namespace OniMoono.Host.Sandbox
                     return ("file", target ?? "(path not given)", Name(u));
                 }
                 case System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AccessDenied } so:
+                {
+                    // Linux: a Unix socket's refusal names its path (or @name), a program's socket the sandbox doesn't share.
+                    int at = so.Message.IndexOf(" /", StringComparison.Ordinal) is int slash and >= 0 ? slash : so.Message.IndexOf(" @", StringComparison.Ordinal);
+                    if (at >= 0) return ("socket", so.Message[(at + 1)..], Name(so) + "; the sandbox shares only the display's, the sound server's and the launcher's sockets");
                     return ("network", "a socket", Name(so) + "; only HTTP through .NET's handlers reaches the network");
+                }
                 case System.Runtime.InteropServices.COMException c when (uint)c.HResult is 0x80070005 or 0x80004015:
                     return ("com", "a COM class", $"0x{(uint)c.HResult:x8}: {c.Message}");
                 default:

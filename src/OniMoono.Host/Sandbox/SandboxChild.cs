@@ -61,11 +61,12 @@ namespace OniMoono.Host.Sandbox
         /// it (exit 78), never a game outside the sandbox the launcher started it for.
         public static SandboxChild? FromEnvironment()
         {
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return null;
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return null;
             var given = Handover.Parse(Environment.GetEnvironmentVariable(Variable));
             if (given == null) return null;
             Environment.SetEnvironmentVariable(Variable, null);
             if (OperatingSystem.IsMacOS()) EnterMac();
+            if (OperatingSystem.IsLinux()) SandboxLinuxChild.Enforce();
             // The engine's font lookup (SystemFonts) reads the user's fonts folder from here.
             if (given.UserFonts != null) AppContext.SetData("OniMoono.UserFontsFolder", given.UserFonts);
             BrokerClient.PipeName = given.Pipe;
@@ -162,18 +163,20 @@ namespace OniMoono.Host.Sandbox
         {
             try
             {
-                var hello = BrokerClient.Call(new JsonObject { ["op"] = "hello" });
+                var hello = BrokerClient.Call(new JsonObject { ["op"] = "hello", ["pid"] = Environment.ProcessId });
                 foreach (var line in (hello["log"] as JsonArray ?? new JsonArray()).Select(n => n?.GetValue<string>() ?? "")) log(line);
             }
             catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
             {
                 log($"sandbox: the launcher could not be reached ({e.Message}); the game runs without the network, the browser and Steam");
             }
-            log($"sandbox: this game runs in Moono's sandbox ({(OperatingSystem.IsMacOS() ? "a Seatbelt profile" : "an LPAC AppContainer")}). Every refusal is a \"sandbox blocked:\" line here and a record in the launcher's block log, {Given.BlockLog}, one JSON object a line (kind, target, detail, error, who, mod, assembly, workshopId, stack, time)");
+            if (OperatingSystem.IsLinux()) log("sandbox: " + SandboxLinuxChild.Applied());
+            log($"sandbox: this game runs in Moono's sandbox ({(OperatingSystem.IsMacOS() ? "a Seatbelt profile" : OperatingSystem.IsLinux() ? "Landlock and seccomp" : "an LPAC AppContainer")}). Every refusal is a \"sandbox blocked:\" line here and a record in the launcher's block log, {Given.BlockLog}, one JSON object a line (kind, target, detail, error, who, mod, assembly, workshopId, stack, time)");
             SandboxBlocks.Log = log;
             SandboxBlocks.BlockLogPath = Given.BlockLog;
             SandboxBlocks.Send = record => BrokerClient.Post(new JsonObject { ["op"] = "block", ["record"] = record });
-            SandboxBlocks.ModsFolder = Path.Combine(Given.Documents, "Klei", "OxygenNotIncluded", "mods");
+            // The mods folder: the game's own folder's on Linux, else Documents'.
+            SandboxBlocks.ModsFolder = OperatingSystem.IsLinux() ? Path.Combine(Given.LocalLow, "mods") : Path.Combine(Given.Documents, "Klei", "OxygenNotIncluded", "mods");
             SandboxBlocks.OwnFolders = [Path.GetFullPath(dataDir), AppContext.BaseDirectory, Path.GetDirectoryName(typeof(object).Assembly.Location)!];
             SandboxBlocks.WatchExceptions();
 
@@ -215,6 +218,12 @@ namespace OniMoono.Host.Sandbox
             }
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
             if (OperatingSystem.IsMacOS()) TestSandboxProbeMac.Start(Given.LocalLow, log);
+            if (OperatingSystem.IsLinux())
+            {
+                SandboxSteamLinux.Prepare(AssemblyPolicy.PluginPath("steam_api"), Given.Writable ?? [], Given.Readable ?? [], log);
+                if (SandboxSteamLinux.LeftOut) GamePlugins.Refused.UnionWith(["steam_api", "steam_api64"]);
+                TestSandboxProbeLinux.Start(log, Given);
+            }
         }
 
         static Exception? RegistryFinalizer(object __instance, System.Reflection.MethodBase __originalMethod, object[] __args, Exception? __exception)

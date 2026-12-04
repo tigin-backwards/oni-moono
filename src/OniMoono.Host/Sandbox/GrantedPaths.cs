@@ -22,9 +22,11 @@ namespace OniMoono.Host.Sandbox
 
         static readonly System.Text.RegularExpressions.Regex Devices = new(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        /// Windows' paths compare without case; Linux's with it (`Game` and `game` are two folders).
+        public static StringComparison Comparison => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         public static IReadOnlyList<string> Normalize(IEnumerable<string> roots) =>
-            roots.Where(r => !string.IsNullOrEmpty(r)).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            roots.Where(r => !string.IsNullOrEmpty(r)).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r))).Distinct(StringComparer.FromComparison(Comparison)).ToList();
 
         /// The full path and the root it is under, or why not.
         public static (string? Full, string? Root, string? Why) Check(string? asked, IReadOnlyList<string> roots, Func<FileSystemInfo, bool>? isLink = null)
@@ -68,8 +70,8 @@ namespace OniMoono.Host.Sandbox
         }
 
         public static bool Within(string path, string root) =>
-            path.Equals(root, StringComparison.OrdinalIgnoreCase)
-            || path.Length > root.Length && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+            path.Equals(root, Comparison)
+            || path.Length > root.Length && path.StartsWith(root, Comparison)
                && (path[root.Length] == Path.DirectorySeparatorChar || path[root.Length] == Path.AltDirectorySeparatorChar);
     }
 }

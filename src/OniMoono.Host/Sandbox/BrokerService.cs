@@ -35,6 +35,9 @@ namespace OniMoono.Host.Sandbox
         /// The folders the game may open in Explorer (null: none).
         public FolderOpening? Folders;
 
+        /// What opens them, for the log: Explorer, or the Linux desktop's file manager.
+        public string FolderOpener = "Explorer";
+
         public BrokerService(HttpMessageHandler handler, Func<IEnumerable<string>> fetchEntries, Func<IEnumerable<string>> openEntries, BlockLog blocks, Action<string> log)
         {
             http = new HttpMessageInvoker(handler, disposeHandler: true);
@@ -204,7 +207,7 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 Folders.Open(ok.Folder, ok.Item, ok.Root);
-                log($"sandbox: opened {ok.Folder} in Explorer for the game{(ok.Item != null ? ", " + Path.GetFileName(ok.Item) + " selected" : "")}");
+                log($"sandbox: opened {ok.Folder} in {FolderOpener} for the game{(ok.Item != null ? ", " + Path.GetFileName(ok.Item) + " selected" : "")}");
                 return new JsonObject { ["ok"] = true };
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)

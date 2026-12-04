@@ -36,6 +36,19 @@ namespace OniMoono.Host.Sandbox
             // macOS: App.Restart's Restarter.exe is the app bundle's Contents/MacOS/Restarter.
             if (FileName(file) == "Restarter" && file.Replace('\\', '/').EndsWith(".app/Contents/MacOS/Restarter", StringComparison.Ordinal))
                 return new(Route.Restart, "Restarter");
+            // Linux: the player's Restarter script (App.Restart), and the desktop's opener, which
+            // Application.OpenURL starts with the page, link or folder (one argument).
+            if (FileName(file) == "Restarter" && IsPath(file)) return new(Route.Restart, "Restarter");
+            if (IsOpener(file))
+            {
+                var words = argumentList?.ToList() ?? SplitArguments(arguments);
+                if (words.Count != 1 || words[0].Length == 0 || words[0].StartsWith('-'))
+                    return new(Route.Blocked, command, Why: "the sandbox opens one page or folder at a time and starts no programs");
+                var opened = Of(words[0], null, "", isFolder);
+                return opened.Kind is Route.Page or Route.Folder || opened.Kind == Route.Restart && words[0].StartsWith("steam:", StringComparison.OrdinalIgnoreCase) ? opened
+                    : new(Route.Blocked, command, Why: opened.Kind == Route.Blocked && opened.Why.Length > 0 && words[0].StartsWith("steam:", StringComparison.OrdinalIgnoreCase)
+                        ? opened.Why : "the sandbox opens web pages and the game's folders, and starts no programs");
+            }
             if (IsExplorer(file))
             {
                 // Explorer splits its command line at commas, not spaces: an unquoted folder with
@@ -70,6 +83,12 @@ namespace OniMoono.Host.Sandbox
 
         /// The file name, after a `\` or `/` (the same on any system, for the tests).
         static string FileName(string file) => file.Replace('/', '\\').Split('\\')[^1];
+
+        /// A path to a file (not a bare name the system's PATH would find).
+        static bool IsPath(string file) => file.Contains('/') || file.Contains('\\');
+
+        /// The Linux desktop's opener (Application.OpenURL's): xdg-open, by name or path.
+        static bool IsOpener(string file) => FileName(file) == "xdg-open";
 
         static bool IsExplorer(string file)
         {

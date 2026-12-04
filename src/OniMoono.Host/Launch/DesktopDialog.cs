@@ -107,6 +107,31 @@ namespace OniMoono.Host.Launch
             return (false, null);
         }
 
+        /// A yes-or-no question (Moono's sandbox on Linux, outside it): true for yes, false for no
+        /// or a closed dialog, null when no dialog ran (quiet, no display, no zenity or kdialog).
+        /// Unlike Tell, also from a terminal: the answer must come from the player, not stdin.
+        public bool? Ask(string question, bool warning, bool test)
+        {
+            if (!Available(test)) return null;
+            if (Mac)
+            {
+                var script = AppleScript([$"display dialog (item 1 of argv) with title \"{Title}\" buttons {{\"No\", \"Yes\"}} default button 1 with icon {(warning ? "caution" : "note")}"], [question]);
+                var answer = Run("osascript", script);
+                return Shown(answer, "osascript") ? answer!.Value.Exit == 0 && answer.Value.Output.Contains("Yes", StringComparison.Ordinal) : null;
+            }
+            (string Tool, string[] Args)[] tools =
+            [
+                ("zenity", ["--question", "--title=" + Title, "--text=" + Escape(question), "--width=480", "--default-cancel", (warning ? "--icon-name=dialog-warning" : "--icon-name=dialog-question")]),
+                ("kdialog", ["--title", Title, warning ? "--warningyesno" : "--yesno", question]),
+            ];
+            foreach (var (tool, args) in tools)
+            {
+                var result = Run(tool, args);
+                if (Shown(result, tool)) return result!.Value.Exit == 0;
+            }
+            return null;
+        }
+
         /// The tool ran and the player saw it: 0 (OK, chosen; notify-send: sent) or 1 (closed,
         /// canceled). Other codes (zenity's 255, kdialog's 254, notify-send's 1 with no
         /// notification server) mean it failed: the next one is tried.
