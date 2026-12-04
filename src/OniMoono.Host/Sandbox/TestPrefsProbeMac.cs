@@ -39,7 +39,8 @@ namespace OniMoono.Host.Sandbox
             {
                 Thread.Sleep(15_000);
                 Run(log, set);
-            }) { IsBackground = true, Name = "Prefs probe" }.Start();
+            })
+            { IsBackground = true, Name = "Prefs probe" }.Start();
         }
 
         static void Line(Action<string> log, string name, Func<string?> read)

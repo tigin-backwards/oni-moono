@@ -24,7 +24,7 @@ stamp=$(date +%s)
 saved="$out/saved-prefs.txt"
 : > "$saved"
 keep() { # DOMAIN KEY
-    if v=$(defaults export "$1" - 2> /dev/null | plutil -extract "$2" raw -o - - 2> /dev/null); then echo "$1|$2|present" >> "$saved"; else echo "$1|$2|absent" >> "$saved"; fi
+    if defaults export "$1" - 2> /dev/null | plutil -extract "$2" raw -o - - > /dev/null 2>&1; then echo "$1|$2|present" >> "$saved"; else echo "$1|$2|absent" >> "$saved"; fi
     defaults export "$1" "$out/domain-$1.plist" 2> /dev/null
 }
 for k in AppleLanguages AppleLocale AppleInterfaceStyle AppleAccentColor AppleHighlightColor AppleFontSmoothing; do keep NSGlobalDomain "$k"; done

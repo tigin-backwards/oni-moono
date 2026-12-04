@@ -14,6 +14,8 @@
 #                  loaded in the sandboxed game, Shift+Tab captured on screen, then the game ended
 #                  and the launch option put back with Steam closed
 #   bash scripts/real-mac/steam-sandbox.sh PLAYER SAVE OUT [direct|launch-option|all]
+# SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
+# shellcheck disable=SC2015
 set -u
 player=$1 save=$2 out=$3 which=${4:-all}
 mkdir -p "$out"
