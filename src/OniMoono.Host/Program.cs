@@ -19,6 +19,7 @@ namespace OniMoono.Host
             // folders read come from it.
             // On macOS the game enters its sandbox here, before anything else (SandboxChild).
             var sandboxChild = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? Sandbox.SandboxChild.FromEnvironment() : null;
+            if (OperatingSystem.IsWindows()) Sandbox.TestSandboxAudit.Load(sandboxChild != null);
             WindowsConsole.AttachToParent();
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
