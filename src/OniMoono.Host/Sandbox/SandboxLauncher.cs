@@ -48,48 +48,59 @@ namespace OniMoono.Host.Sandbox
                 : o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null || o.DumpScript != null || o.DeviceScenes != null ? "a check run"
                 : o.TestNativeCrash != null && o.TestNativeCrashFrame < 0 ? "a native crash test before the game"
                 : null;
-            var decision = SandboxStart.Decide(true, o.Sandbox, policy.Enabled && policyProblem == null, c.Settings.Sandbox, notHere);
-            bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
-            bool sandboxed = decision.Sandboxed;
-            string why = decision.Why;
-            if (decision.PolicyChange == SandboxStart.Change.TurnOn)
+            var policyLevel = policyProblem == null ? policy.Level : SandboxLevel.Off;
+            if (policy.Migrated && policyProblem == null)
             {
-                policy.Enabled = true;
+                LaunchStep.Log.Add($"sandbox: {policyPath} had \"enabled\"; it now has \"level\": \"{SandboxLevels.Name(policy.Level)}\"");
                 WritePolicy(policy, policyPath);
             }
-            else if (decision.PolicyChange == SandboxStart.Change.AskToTurnOff)
+            var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
+            bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
+            var level = decision.Level;
+            string why = decision.Why;
+            if (decision.PolicyChange == SandboxStart.Change.Tighten)
             {
-                bool yes = !quiet && MessageBoxW(IntPtr.Zero, StartText.Text(StartText.SandboxAskOff), "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
+                policy.Level = decision.Requested;
+                WritePolicy(policy, policyPath);
+            }
+            else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
+            {
+                var question = decision.Requested == SandboxLevel.Off
+                    ? StartText.Text(StartText.SandboxAskOff)
+                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                bool yes = !quiet && MessageBoxW(IntPtr.Zero, question, "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
                 if (yes)
                 {
-                    policy.Enabled = false;
+                    policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
-                    sandboxed = false;
-                    why = "turned off in Moono Tweaks, confirmed";
+                    level = decision.Requested;
+                    why = $"{SandboxLevels.Name(level)}, chosen in Moono Tweaks and confirmed";
                 }
-                else why = quiet ? $"kept on: turning it off needs a yes, and {DesktopDialog.NoDialogVariable}=1 shows no question" : "kept on: turning it off was not confirmed";
+                else why = $"kept {SandboxLevels.Name(level)}: {SandboxLevels.Name(decision.Requested)} lets mods do more and needs a yes, "
+                           + (quiet ? $"and {DesktopDialog.NoDialogVariable}=1 shows no question" : "which was not given");
             }
-            // The game's request kept as the outcome, so its screen shows what runs.
-            if (o.Sandbox == null && decision.PolicyChange != SandboxStart.Change.None || c.Settings.Sandbox == true && !policy.Enabled && o.Sandbox == null)
+            // The game's request answered: taken out of its settings file (the screen shows the
+            // level the game runs at, from the hand-over).
+            if (decision.TakesRequest && c.Settings.Sandbox != null)
             {
-                c.Settings.Sandbox = policy.Enabled ? true : null;
+                c.Settings.Sandbox = null;
                 try { c.Settings.Write(c.SettingsPath); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
             }
-            if (!sandboxed)
+            if (level == SandboxLevel.Off)
             {
                 LaunchStep.Log.Add($"sandbox: off ({why})");
                 // Turned off (or the policy says off): the kept grants and the profile go, once.
-                if (!policy.Enabled && File.Exists(GrantLedger.PathIn(localAppData))) RevokeAll(o.RunHome, LaunchStep.Log);
+                if (policy.Level == SandboxLevel.Off && File.Exists(GrantLedger.PathIn(localAppData))) RevokeAll(o.RunHome, LaunchStep.Log);
                 return null;
             }
             // The launch step's lines (Steam, the version) go to the game's log with the launcher's.
-            var lines = new List<string>(LaunchStep.Log) { $"sandbox: on ({why}); the launcher is process {Environment.ProcessId}" };
+            var lines = new List<string>(LaunchStep.Log) { $"sandbox: {SandboxLevels.Name(level)} ({why}); the launcher is process {Environment.ProcessId}" };
             try
             {
                 try
                 {
-                    return Launch(c, policy, localAppData, lines, quiet);
+                    return Launch(c, policy, level, localAppData, lines, quiet);
                 }
                 catch (Exception e) when (e is not SetupFailed && !started)
                 {
@@ -103,7 +114,7 @@ namespace OniMoono.Host.Sandbox
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
                 bool off = !quiet && MessageBoxW(IntPtr.Zero, StartText.Text(StartText.SandboxFailed, failure.Message), "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
-                policy.Enabled = false;
+                policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
                 c.Settings.Sandbox = null;
                 try { c.Settings.Write(c.SettingsPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -166,7 +177,7 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 policy.Write(path);
-                LaunchStep.Log.Add($"sandbox: {path}: enabled {(policy.Enabled ? "true" : "false")}");
+                LaunchStep.Log.Add($"sandbox: {path}: level {SandboxLevels.Name(policy.Level)}");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -190,7 +201,7 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        static int Launch(LaunchContext c, SandboxPolicy policy, string localAppData, List<string> lines, bool quiet)
+        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, bool quiet)
         {
             var o = c.Options;
             string profileName = ProfileFor(o.RunHome);
@@ -206,7 +217,7 @@ namespace OniMoono.Host.Sandbox
             }
             try
             {
-                return Owned(c, policy, localAppData, lines, profileName);
+                return Owned(c, policy, level, localAppData, lines, profileName);
             }
             finally
             {
@@ -214,14 +225,15 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        static int Owned(LaunchContext c, SandboxPolicy policy, string localAppData, List<string> lines, string profileName)
+        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, string profileName)
         {
             var o = c.Options;
             string sid;
             try { sid = SandboxWindows.Profile(profileName, "Moono sandbox"); }
             catch (Win32Exception e) { throw new SetupFailed(e.Message); }
             var sidBytes = Sids.Parse(sid);
-            lines.Add($"sandbox: AppContainer {profileName}, {sid}, LPAC, capabilities {string.Join(", ", SandboxPlan.Capabilities)}, no child processes, job UI limits 0x{SandboxPlan.UiLimits:x}");
+            var capabilities = SandboxPlan.CapabilitiesFor(level);
+            lines.Add($"sandbox: AppContainer {profileName}, {sid}, LPAC, capabilities {string.Join(", ", capabilities)}, no child processes, job UI limits 0x{SandboxPlan.UiLimits:x}");
 
             var ledgerPath = GrantLedger.PathIn(localAppData);
             var earlier = GrantLedger.Read(ledgerPath);
@@ -321,15 +333,28 @@ namespace OniMoono.Host.Sandbox
                 }
                 // Auto HDR's registry entries, which the game can't write from the sandbox.
                 if (c.AutoHdrFor(exe) is { } autoHdr) lines.Add(autoHdr + " (by the launcher)");
-                var caps = SandboxPlan.Capabilities.Select(SandboxWindows.CapabilitySid).ToList();
-                var service = new BrokerService(BrokerService.NetworkHandler(), policy.FetchEntries, policy.OpenEntries, blockLog, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+                var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
+                var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
+                    line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+                // "Open folder": the game's own folders, in Explorer (FolderOpening).
+                service.Folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>()) { Open = SandboxExplorer.Open };
+                if (!SandboxExplorer.Shown)
+                {
+                    service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
+                    lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
+                }
                 server = new BrokerServer(sid, service, blockLog, lines, steamProcess);
                 server.Start();
-                lines.Add($"sandbox: the game reaches {string.Join(", ", policy.FetchEntries())} through the launcher; opens {string.Join(", ", policy.OpenEntries())} in the browser (policy {SandboxPolicy.PathIn(localAppData)})");
+                lines.Add(level == SandboxLevel.Relaxed
+                    ? $"sandbox: relaxed: the game reaches the internet itself (internetClient); opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localAppData)})"
+                    : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localAppData)})");
                 lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localAppData)}");
 
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
-                    steamPid, steamPid != 0 ? steamClient : null, BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom);
+                    steamPid, steamPid != 0 ? steamClient : null, BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
+                    SandboxLevels.Name(level),
+                    plan.Grants.Where(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.Modify).Select(g => g.Target).ToArray(),
+                    plan.Grants.Where(g => g.Kind == GrantKind.Folder).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray());
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
                 for (int start = 0; ; start++)
                 {
@@ -430,7 +455,7 @@ namespace OniMoono.Host.Sandbox
             env["ONI_MOONO_LOCALLOW"] = handover.LocalLow;
             // A restart test's (TestAppRestart) for the first start only, as the Restarter's start
             // goes without it.
-            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.At.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
 
             // The crash watcher's record and pipes, made here for the game (crash.c).
             var main = NativeLibrary.GetMainProgramHandle();
@@ -606,6 +631,8 @@ namespace OniMoono.Host.Sandbox
                     return service.Http(request, body).GetAwaiter().GetResult();
                 case "open":
                     return (service.Open(request), []);
+                case "folder":
+                    return (service.Folder(request), []);
                 case "restart":
                     RestartAsked = true;
                     return (Ok(), []);

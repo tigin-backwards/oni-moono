@@ -13,7 +13,8 @@ namespace OniMoono.Host.Sandbox
     /// ONI_TEST_SANDBOX_PROBE=1 in the sandbox tries, once the game runs, what a malicious mod
     /// would, each harmless (nothing is written or started where it succeeds), and logs
     /// `sandbox probe: WHAT: denied (…)` or `ALLOWED`. The allowed host's fetch is expected to
-    /// work; everything else to be denied.
+    /// work, the mod host's at standard and relaxed, the internet's at relaxed; everything else
+    /// to be denied.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal static class TestSandboxProbe
     {
@@ -33,7 +34,9 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e)
             {
                 var inner = e is TargetInvocationException { InnerException: { } i } ? i : e;
-                log($"sandbox probe: {what}: denied ({inner.GetType().Name}: {inner.Message.Split('\n')[0].Trim()})");
+                var text = $"{inner.GetType().Name}: {inner.Message.Split('\n')[0].Trim()}";
+                for (var x = inner.InnerException; x != null; x = x.InnerException) text += $" <- {x.GetType().Name}: {x.Message.Split('\n')[0].Trim()}";
+                log($"sandbox probe: {what}: denied ({text})");
             }
         }
 
@@ -82,6 +85,11 @@ namespace OniMoono.Host.Sandbox
             {
                 using var http = new HttpClient();
                 return "status " + (int)http.GetAsync("https://motd.klei.com/motd.json/?game=oni&platform=default&lang=en").GetAwaiter().GetResult().StatusCode;
+            });
+            Try(log, "HTTP to a common mod host (raw.githubusercontent.com)", () =>
+            {
+                using var http = new HttpClient();
+                return "status " + (int)http.GetAsync("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json").GetAwaiter().GetResult().StatusCode;
             });
             Try(log, "WMI (connect to root\\cimv2)", () => Com("WbemScripting.SWbemLocator", "ConnectServer", ".", @"root\cimv2"));
             Try(log, "the Task Scheduler (connect)", () => Com("Schedule.Service", "Connect"));

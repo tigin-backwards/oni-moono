@@ -24,7 +24,7 @@ namespace OniMoono.Host.Launch
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING",
-            SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxRunning = "SANDBOX_RUNNING";
+            SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -87,6 +87,10 @@ namespace OniMoono.Host.Launch
                 "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\n" +
                 "Turn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)",
                 "Windows question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks"),
+            (SandboxAskLooser,
+                "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\n" +
+                "Change it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)",
+                "Windows question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
             (SandboxRunning,
                 "Moono is already running in its sandbox. Close it before starting it again.",
                 "Windows message box when the game is started a second time while it runs in the sandbox"),
@@ -107,6 +111,13 @@ namespace OniMoono.Host.Launch
             var text = strings != null && strings.TryGetValue(Prefix + name, out var t) && !string.IsNullOrEmpty(t)
                 && Placeholders(t).SequenceEqual(Placeholders(english)) ? t : english;
             return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
+
+        /// A sandbox level's name as the Moono Tweaks row shows it (its choice's translation).
+        public static string SandboxLevelName(OniMoono.Host.Sandbox.SandboxLevel level)
+        {
+            var name = OniMoono.Host.Sandbox.SandboxLevels.Name(level);
+            return translated != null && translated.TryGetValue("STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX." + name.ToUpperInvariant(), out var t) && !string.IsNullOrEmpty(t) ? t : name;
         }
 
         static readonly Regex placeholder = new(@"\{[^{}]*\}|<[^<>]*>", RegexOptions.CultureInvariant);

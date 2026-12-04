@@ -236,21 +236,26 @@ namespace OniMoono.Tests
         public void PolicyRoundTripsAndRefusesBadEntries()
         {
             var policy = SandboxPolicy.Parse("""
-                { "version": 1, "enabled": true, "hosts": ["api.example.com", "https://example.org/files/", "*.cdn.example.net"],
+                { "version": 1, "level": "standard", "hosts": ["api.example.com", "https://example.org/files/", "*.cdn.example.net"],
                   "openHosts": ["example.org"], "folders": [ { "path": "D:\\Music", "access": "read-write" } ] }
                 """);
-            Assert.True(policy.Enabled);
+            Assert.Equal(SandboxLevel.Standard, policy.Level);
+            Assert.False(policy.Migrated);
             Assert.True(policy.UseDefaults);
             Assert.Equal(3, policy.Hosts.Count);
             Assert.Equal(new PolicyFolder(@"D:\Music", true), policy.Folders.Single());
             var again = SandboxPolicy.Parse(policy.ToJson());
             Assert.Equal(policy.Hosts, again.Hosts);
             Assert.Equal(policy.Folders, again.Folders);
+            Assert.Equal(SandboxLevel.Standard, again.Level);
+            Assert.Contains("\"level\": \"standard\"", policy.ToJson());
+            Assert.DoesNotContain("enabled", policy.ToJson());
+            Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "level": "on" }"""));
             Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "hosts": ["ex*ample.com"] }"""));
             Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "hosts": ["ftp://example.com/"] }"""));
             Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "folders": [ { "path": "relative", "access": "read" } ] }"""));
             Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "version": 99 }"""));
-            Assert.False(new SandboxPolicy().Enabled);
+            Assert.Equal(SandboxLevel.Off, new SandboxPolicy().Level);
         }
 
         [Theory]
@@ -272,32 +277,254 @@ namespace OniMoono.Tests
         public void TheAllowlistMatches(string url, bool allowed)
         {
             var policy = SandboxPolicy.Parse("""{ "hosts": ["https://example.org/files", "*.cdn.example.net"] }""");
-            Assert.Equal(allowed, Allowlist.Match(new Uri(url), policy.FetchEntries()) != null);
+            Assert.Equal(allowed, Allowlist.Match(new Uri(url), policy.FetchEntries(SandboxLevel.Strict)) != null);
         }
 
         [Fact]
         public void WithoutDefaultsKleiIsBlocked()
         {
             var policy = SandboxPolicy.Parse("""{ "useDefaults": false }""");
-            Assert.Null(Allowlist.Match(new Uri("https://login.kleientertainment.com/"), policy.FetchEntries()));
-            Assert.Empty(policy.OpenEntries());
+            Assert.Null(Allowlist.Match(new Uri("https://login.kleientertainment.com/"), policy.FetchEntries(SandboxLevel.Standard)));
+            Assert.Null(Allowlist.Match(new Uri("https://cdn.steamusercontent.com/ugc/1/2/"), policy.FetchEntries(SandboxLevel.Standard)));
+            Assert.Empty(policy.OpenEntries(SandboxLevel.Standard));
+        }
+
+        /// A file from before the levels: enabled true is strict (what it allowed), false off;
+        /// the launcher writes it back with level.
+        [Fact]
+        public void APolicyWithEnabledIsMigrated()
+        {
+            var on = SandboxPolicy.Parse("""{ "version": 1, "enabled": true, "hosts": ["api.example.com"] }""");
+            Assert.Equal((SandboxLevel.Strict, true), (on.Level, on.Migrated));
+            var off = SandboxPolicy.Parse("""{ "enabled": false }""");
+            Assert.Equal((SandboxLevel.Off, true), (off.Level, off.Migrated));
+            var written = SandboxPolicy.Parse(on.ToJson());
+            Assert.Equal((SandboxLevel.Strict, false), (written.Level, written.Migrated));
+            Assert.Equal(["api.example.com"], written.Hosts);
+            // level wins over a stale enabled.
+            Assert.Equal(SandboxLevel.Relaxed, SandboxPolicy.Parse("""{ "level": "relaxed", "enabled": false }""").Level);
         }
 
         [Theory]
-        [InlineData(null, false, null, false, "None")]
-        [InlineData(null, true, null, true, "None")]
-        [InlineData("on", false, null, true, "None")]
-        [InlineData("off", true, null, false, "None")]
-        [InlineData(null, false, true, true, "TurnOn")]
-        [InlineData(null, true, false, true, "AskToTurnOff")]
-        [InlineData(null, true, true, true, "None")]
-        [InlineData(null, false, false, false, "None")]
-        public void TheGameOnlyAsks(string commandLine, bool policy, bool? requested, bool sandboxed, string change)
+        // Strict: the game's sites and the policy's; standard adds the mods' list; relaxed fetches
+        // nothing through the launcher (it has the internet) but opens what standard opens.
+        [InlineData("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json", false, true)]
+        [InlineData("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/Other.json", false, false)]
+        [InlineData("https://raw.githubusercontent.com/someone/else/master/ModVersionData.json", false, false)]
+        [InlineData("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", false, true)]
+        [InlineData("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/", false, false)]
+        [InlineData("https://cdn.steamusercontent.com/ugc/123/456/", false, true)]
+        [InlineData("https://images.steamusercontent.com/ugc/123/", false, true)]
+        [InlineData("https://motd.klei.com/motd.json", true, true)]
+        [InlineData("https://api.example.com/x", true, true)]
+        [InlineData("https://evil.example/", false, false)]
+        public void EachLevelFetchesItsList(string url, bool strict, bool standard)
         {
-            var d = SandboxStart.Decide(true, commandLine, policy, requested, null);
-            Assert.Equal((sandboxed, change), (d.Sandboxed, d.PolicyChange.ToString()));
-            Assert.False(SandboxStart.Decide(false, "on", true, true, null).Sandboxed);
-            Assert.False(SandboxStart.Decide(true, "on", true, true, "a check run").Sandboxed);
+            var policy = SandboxPolicy.Parse("""{ "hosts": ["api.example.com"] }""");
+            Assert.Equal(strict, Allowlist.Match(new Uri(url), policy.FetchEntries(SandboxLevel.Strict)) != null);
+            Assert.Equal(standard, Allowlist.Match(new Uri(url), policy.FetchEntries(SandboxLevel.Standard)) != null);
+        }
+
+        [Theory]
+        [InlineData("https://github.com/someone/mod", false, true)]
+        [InlineData("https://discord.gg/invite", false, true)]
+        [InlineData("https://www.patreon.com/someone", false, true)]
+        [InlineData("https://forums.kleientertainment.com/", true, true)]
+        [InlineData("https://evil.example/", false, false)]
+        public void EachLevelOpensItsList(string url, bool strict, bool standard)
+        {
+            var policy = new SandboxPolicy();
+            Assert.Equal(strict, Allowlist.Match(new Uri(url), policy.OpenEntries(SandboxLevel.Strict)) != null);
+            Assert.Equal(standard, Allowlist.Match(new Uri(url), policy.OpenEntries(SandboxLevel.Standard)) != null);
+            Assert.Equal(standard, Allowlist.Match(new Uri(url), policy.OpenEntries(SandboxLevel.Relaxed)) != null);
+        }
+
+        [Fact]
+        public void RelaxedAloneHasTheInternet()
+        {
+            Assert.Contains("internetClient", SandboxPlan.CapabilitiesFor(SandboxLevel.Relaxed));
+            Assert.DoesNotContain("internetClient", SandboxPlan.CapabilitiesFor(SandboxLevel.Standard));
+            Assert.DoesNotContain("internetClient", SandboxPlan.CapabilitiesFor(SandboxLevel.Strict));
+            Assert.Equal(SandboxPlan.Capabilities, SandboxPlan.CapabilitiesFor(SandboxLevel.Strict));
+        }
+
+        [Theory]
+        // commandLine, policy, requested → level this start, change, request taken
+        [InlineData(null, "off", null, "off", "None", false)]
+        [InlineData(null, "standard", null, "standard", "None", false)]
+        [InlineData("strict", "off", "relaxed", "strict", "None", false)]
+        [InlineData("off", "strict", null, "off", "None", false)]
+        [InlineData(null, "off", "strict", "strict", "Tighten", true)]
+        [InlineData(null, "relaxed", "standard", "standard", "Tighten", true)]
+        [InlineData(null, "standard", "strict", "strict", "Tighten", true)]
+        [InlineData(null, "strict", "standard", "strict", "AskToLoosen", true)]
+        [InlineData(null, "strict", "relaxed", "strict", "AskToLoosen", true)]
+        [InlineData(null, "standard", "off", "standard", "AskToLoosen", true)]
+        [InlineData(null, "relaxed", "off", "relaxed", "AskToLoosen", true)]
+        [InlineData(null, "standard", "standard", "standard", "None", true)]
+        [InlineData(null, "off", "off", "off", "None", true)]
+        public void TheGameOnlyAsks(string commandLine, string policy, string requested, string level, string change, bool takes)
+        {
+            var d = SandboxStart.Decide(true, commandLine, SandboxLevels.Parse(policy)!.Value, requested, null);
+            Assert.Equal((level, change, takes), (SandboxLevels.Name(d.Level), d.PolicyChange.ToString(), d.TakesRequest));
+            Assert.Equal(level != "off", d.Sandboxed);
+            if (d.PolicyChange != SandboxStart.Change.None) Assert.Equal(requested, SandboxLevels.Name(d.Requested));
+            Assert.False(SandboxStart.Decide(false, "strict", SandboxLevel.Strict, "strict", null).Sandboxed);
+            Assert.False(SandboxStart.Decide(true, "strict", SandboxLevel.Strict, "strict", "a check run").Sandboxed);
+            Assert.False(SandboxStart.Decide(true, null, SandboxLevel.Strict, "off", "a check run").TakesRequest);
+        }
+
+        /// The game's settings file holds a request: a level, or from before the levels true
+        /// (strict, what that was) or false (off). Choosing the level the game runs at takes a
+        /// request back.
+        [Fact]
+        public void TheSettingsFileAsksForALevel()
+        {
+            Assert.Equal("strict", OniMoono.Host.PlayerSettings.Parse("""{ "sandbox": true }""").Sandbox);
+            Assert.Equal("off", OniMoono.Host.PlayerSettings.Parse("""{ "sandbox": false }""").Sandbox);
+            Assert.Equal("relaxed", OniMoono.Host.PlayerSettings.Parse("""{ "sandbox": "relaxed" }""").Sandbox);
+            Assert.ThrowsAny<Exception>(() => OniMoono.Host.PlayerSettings.Parse("""{ "sandbox": "on" }"""));
+            var none = new OniMoono.Host.PlayerSettings();
+            var empty = new Dictionary<string, bool>();
+            Assert.Equal("relaxed", OniMoono.Host.EffectiveOptions.Apply(none, [], empty, null, null, sandbox: "relaxed", runningSandbox: "strict").Sandbox);
+            Assert.Null(OniMoono.Host.EffectiveOptions.Apply(none, [], empty, null, null, sandbox: "strict", runningSandbox: "strict").Sandbox);
+            var asked = OniMoono.Host.PlayerSettings.Parse("""{ "sandbox": "off" }""");
+            Assert.Null(OniMoono.Host.EffectiveOptions.Apply(asked, [], empty, null, null, sandbox: "standard", runningSandbox: "standard").Sandbox);
+            Assert.Equal("off", OniMoono.Host.EffectiveOptions.Apply(asked, [], empty, null, null).Sandbox);
+            Assert.Contains("\"sandbox\": \"relaxed\"", OniMoono.Host.EffectiveOptions.Apply(none, [], empty, null, null, sandbox: "relaxed").ToJson());
+        }
+
+        [Fact]
+        public void LooserIsTowardOff()
+        {
+            Assert.True(SandboxLevels.Looser(SandboxLevel.Relaxed, SandboxLevel.Standard));
+            Assert.True(SandboxLevels.Looser(SandboxLevel.Off, SandboxLevel.Relaxed));
+            Assert.False(SandboxLevels.Looser(SandboxLevel.Strict, SandboxLevel.Standard));
+            Assert.False(SandboxLevels.Looser(SandboxLevel.Standard, SandboxLevel.Standard));
+            Assert.Equal(["off", "relaxed", "standard", "strict"], SandboxLevels.Names);
+        }
+
+        [Theory]
+        [InlineData("https://example.org/", null, "", "Page", "https://example.org/", false)]
+        [InlineData("steam://rungameid/457140", null, "", "Restart", "steam://rungameid/457140", false)]
+        [InlineData("steam://run/457140/", null, "", "Restart", "steam://run/457140/", false)]
+        [InlineData("steam://rungameid/440", null, "", "Blocked", "steam://rungameid/440", false)]
+        [InlineData("steam://openurl/https://evil.example/", null, "", "Blocked", "steam://openurl/https://evil.example/", false)]
+        [InlineData("C:\\Steam\\Restarter.exe", null, "", "Restart", "Restarter.exe", false)]
+        [InlineData("explorer.exe", null, "C:\\Users\\a\\Documents\\Klei\\OxygenNotIncluded\\mods", "Folder", "C:\\Users\\a\\Documents\\Klei\\OxygenNotIncluded\\mods", false)]
+        [InlineData("C:\\Windows\\explorer.exe", null, "\"C:\\a folder\\mods\"", "Folder", "C:\\a folder\\mods", false)]
+        [InlineData("explorer", null, "/select,\"C:\\a\\save.sav\"", "Folder", "C:\\a\\save.sav", true)]
+        [InlineData("explorer.exe", "C:\\a|C:\\b", "", "Blocked", "explorer.exe C:\\a C:\\b", false)]
+        [InlineData("explorer.exe", null, "", "Blocked", "explorer.exe", false)]
+        [InlineData("cmd.exe", null, "/c calc", "Blocked", "cmd.exe /c calc", false)]
+        [InlineData("cmd.exe", "/c|exit", "", "Blocked", "cmd.exe /c exit", false)]
+        [InlineData("C:\\evil.exe", null, "", "Blocked", "C:\\evil.exe", false)]
+        public void ProcessStartsAreRouted(string file, string list, string arguments, string kind, string target, bool select)
+        {
+            var r = StartRoute.Of(file, list?.Split('|'), arguments, _ => false);
+            Assert.Equal((kind, target, select), (r.Kind.ToString(), r.Target, r.Select));
+        }
+
+        [Fact]
+        public void FileUrlsAndFoldersOpenAsFolders()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-route-").FullName;
+            try
+            {
+                var url = new Uri(dir).AbsoluteUri;
+                Assert.Equal((StartRoute.Route.Folder, dir), (StartRoute.Of(url, null, "", Directory.Exists).Kind, StartRoute.Of(url, null, "", Directory.Exists).Target.TrimEnd('/')));
+                Assert.Equal(StartRoute.Route.Folder, StartRoute.Of(dir, null, "", Directory.Exists).Kind);
+                // A file is no folder: refused, never shell-executed.
+                var file = Path.Combine(dir, "a.exe");
+                File.WriteAllText(file, "");
+                Assert.Equal(StartRoute.Route.Blocked, StartRoute.Of(file, null, "", Directory.Exists).Kind);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        /// A game's folder, a mods folder in it, a file, a link out and a folder outside.
+        sealed class Folders : IDisposable
+        {
+            public readonly string Top = Directory.CreateTempSubdirectory("moono-folders-").FullName;
+            public string Game => Path.Combine(Top, "Game");
+            public string Mods => Path.Combine(Game, "mods");
+            public string Outside => Path.Combine(Top, "Outside");
+            public string Link => Path.Combine(Game, "link");
+            public Folders()
+            {
+                Directory.CreateDirectory(Mods);
+                Directory.CreateDirectory(Path.Combine(Outside, "deep"));
+                File.WriteAllText(Path.Combine(Mods, "a.sav"), "");
+                Directory.CreateSymbolicLink(Link, Outside);
+            }
+            public void Dispose() => Directory.Delete(Top, true);
+        }
+
+        [Fact]
+        public void FoldersOpenOnlyInTheGamesFolders()
+        {
+            using var f = new Folders();
+            var opening = new FolderOpening([f.Game]);
+            Assert.Equal(f.Mods, opening.Check(f.Mods, false).Ok!.Folder);
+            Assert.Equal(f.Game, opening.Check(f.Game + Path.DirectorySeparatorChar, false).Ok!.Folder);
+            var item = opening.Check(Path.Combine(f.Mods, "a.sav"), true).Ok!;
+            Assert.Equal((f.Mods, Path.Combine(f.Mods, "a.sav")), (item.Folder, item.Item));
+            Assert.Contains("outside", opening.Check(f.Outside, false).Why);
+            Assert.Contains("outside", opening.Check(f.Top, false).Why);
+            Assert.Contains("outside", opening.Check(f.Game + "x", false).Why);
+            Assert.Contains("..", opening.Check(Path.Combine(f.Mods, "..", "..", "Outside"), false).Why);
+            Assert.Contains("junction or link", opening.Check(f.Link, false).Why);
+            Assert.Contains("junction or link", opening.Check(Path.Combine(f.Link, "deep"), false).Why);
+            Assert.Contains("a file, not a folder", opening.Check(Path.Combine(f.Mods, "a.sav"), false).Why);
+            Assert.Contains("no such folder", opening.Check(Path.Combine(f.Mods, "none"), false).Why);
+            Assert.Contains("comma", opening.Check(Path.Combine(f.Mods, "a,b"), false).Why);
+            Assert.Contains("full path", opening.Check("mods", false).Why);
+            Assert.NotNull(opening.Check(@"\\server\share\x", false).Why);
+            Assert.NotNull(opening.Check(@"\\?\C:\x", false).Why);
+            Assert.NotNull(opening.Check(@"C:\x\file.txt:stream", false).Why);
+            Assert.Contains("8.3", opening.Check(Path.Combine(f.Game, "MODS~1"), false).Why);
+            Assert.NotNull(opening.Check(Path.Combine(f.Mods, "*"), false).Why);
+        }
+
+        [Fact]
+        public void TheBrokerOpensOnlyCheckedFolders()
+        {
+            using var f = new Folders();
+            var (broker, _, _, log) = Broker(r => new HttpResponseMessage(HttpStatusCode.OK));
+            var opened = new List<(string, string)>();
+            broker.Folders = new FolderOpening([f.Game]) { Open = (folder, item, _) => opened.Add((folder, item)) };
+            Assert.True(broker.Folder(new JsonObject { ["path"] = f.Mods })["ok"]!.GetValue<bool>());
+            Assert.True(broker.Folder(new JsonObject { ["path"] = Path.Combine(f.Mods, "a.sav"), ["select"] = true })["ok"]!.GetValue<bool>());
+            var refused = broker.Folder(new JsonObject { ["path"] = f.Link, ["caller"] = new JsonObject { ["who"] = "Some Mod" } });
+            Assert.Equal("blocked", refused["error"]!.GetValue<string>());
+            Assert.Equal([(f.Mods, (string)null), (f.Mods, Path.Combine(f.Mods, "a.sav"))], opened);
+            Assert.Contains(log, l => l.StartsWith("sandbox blocked: folder " + f.Link + " by Some Mod", StringComparison.Ordinal));
+        }
+
+        /// What steam.exe may write to (a download) or read from (an upload) for the game.
+        [Fact]
+        public void SteamWritesOnlyIntoTheSandboxsFolders()
+        {
+            using var f = new Folders();
+            var roots = GrantedPaths.Normalize([f.Game]);
+            Assert.NotNull(GrantedPaths.Check(Path.Combine(f.Mods, "123.zip"), roots).Full);
+            Assert.NotNull(GrantedPaths.Check(Path.Combine(f.Mods, "new", "deeper", "123.zip"), roots).Full);
+            Assert.Null(GrantedPaths.Check(Path.Combine(f.Outside, "x.exe"), roots).Full);
+            Assert.Contains("..", GrantedPaths.Check(Path.Combine(f.Mods, "..", "..", "Outside", "x.exe"), roots).Why);
+            Assert.Contains("junction or link", GrantedPaths.Check(Path.Combine(f.Link, "x.exe"), roots).Why);
+            Assert.Contains("junction or link", GrantedPaths.Check(Path.Combine(f.Link, "deep", "x.exe"), roots).Why);
+            Assert.Contains("8.3", GrantedPaths.Check(Path.Combine(f.Game, "STARTU~1", "x.exe"), roots).Why);
+            Assert.NotNull(GrantedPaths.Check(@"\\?\C:\Users\a\Desktop\x.exe", roots).Why);
+            Assert.NotNull(GrantedPaths.Check(@"\\host\share\x.exe", roots).Why);
+            Assert.NotNull(GrantedPaths.Check("", roots).Why);
+            Assert.NotNull(GrantedPaths.Check("relative.zip", roots).Why);
+            // A root's own name as a prefix of another folder's is not that root.
+            Assert.Null(GrantedPaths.Check(f.Game + "2" + Path.DirectorySeparatorChar + "x", roots).Full);
+            // A name with a tilde that is not a short name is fine.
+            Assert.NotNull(GrantedPaths.Check(Path.Combine(f.Mods, "~backup", "x.zip"), roots).Full);
         }
 
         [Fact]
@@ -416,7 +643,7 @@ namespace OniMoono.Tests
             var network = new Network(answer);
             var log = new List<string>();
             var blocks = new BlockLog(null);
-            return (new BrokerService(network, policy.FetchEntries, policy.OpenEntries, blocks, log.Add), network, blocks, log);
+            return (new BrokerService(network, () => policy.FetchEntries(SandboxLevel.Standard), () => policy.OpenEntries(SandboxLevel.Standard), blocks, log.Add), network, blocks, log);
         }
 
         static JsonObject Get(string url, bool redirects = true) => new()

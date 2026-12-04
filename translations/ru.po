@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Не даёт модам скачивать и запускать программы или читать ваши файлы за пределами папок игры."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "Действует со следующего запуска. Моды могут обращаться только к сайтам из файла правил песочницы. Отключение нужно будет подтвердить при следующем запуске."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "Действует со следующего запуска. В мягком режиме моды могут обращаться к любым сайтам. В стандартном — к сайтам игры, распространённым сайтам модов и сайтам из файла правил песочницы. Строгий режим исключает сайты модов. Более мягкий выбор нужно будет подтвердить при следующем запуске."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "выкл."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "мягкий"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "стандартный"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "строгий"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono не удалось запустить игру в песочни�
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "Игра попросила отключить песочницу Moono. Мод тоже может об этом попросить.\n\nОтключить песочницу?\n\n(Да: с этого момента игра работает вне песочницы. Нет: песочница остаётся включённой.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "Игра попросила перевести песочницу Moono из режима «{0}» в режим «{1}», который даёт модам больше. Мод тоже может об этом попросить.\n\nПеревести в режим «{1}»?\n\n(Да: с этого момента песочница в режиме «{1}». Нет: она остаётся в режиме «{0}».)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

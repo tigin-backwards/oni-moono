@@ -392,7 +392,27 @@ msgstr ""
 
 #. Tooltip: how it works (sandbox)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
 msgstr ""
 
 #. Row title (gc)
@@ -1333,6 +1353,11 @@ msgstr ""
 #. Windows question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
+msgstr ""
+
+#. Windows question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
 msgstr ""
 
 #. Windows message box when the game is started a second time while it runs in the sandbox

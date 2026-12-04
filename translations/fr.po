@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Empêche les mods de télécharger et d'exécuter des programmes ou de lire vos fichiers en dehors des dossiers du jeu."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "S'applique au prochain démarrage. Les mods n'accèdent qu'aux sites web listés dans le fichier de règles du bac à sable. Le désactiver demande une confirmation au prochain démarrage."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "S'applique au prochain démarrage. Souple laisse les mods accéder à tous les sites web. Standard leur laisse les sites du jeu, des sites de mods courants et ceux du fichier de règles du bac à sable. Strict retire les sites de mods. Un choix plus souple demande une confirmation au prochain démarrage."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "désactivé"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "souple"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "standard"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "strict"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono n'a pas pu lancer le jeu dans son bac à sable :\n{0}\n\nDésactiv
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "Le jeu a demandé de désactiver le bac à sable de Moono. Un mod peut aussi le demander.\n\nDésactiver le bac à sable ?\n\n(Oui : le jeu s'exécute désormais hors du bac à sable. Non : le bac à sable reste activé.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "Le jeu a demandé de passer le bac à sable de Moono de {0} à {1}, ce qui permet plus de choses aux mods. Un mod peut aussi le demander.\n\nPasser à {1} ?\n\n(Oui : le bac à sable est désormais {1}. Non : il reste {0}.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

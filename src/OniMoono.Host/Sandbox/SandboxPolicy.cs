@@ -12,22 +12,51 @@ namespace OniMoono.Host.Sandbox
     /// A folder the policy shares with the sandbox beyond the game's own (SandboxPlan).
     internal sealed record PolicyFolder(string Path, bool Write);
 
-    /// The sandbox's policy (docs/SANDBOX.md, "The policy file"): whether the game runs in the
-    /// sandbox, the hosts it may reach through the launcher and open in the browser, and extra
-    /// folders. It lives in `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`, a folder the sandbox
-    /// is never granted, so only what runs outside it (the launcher, the player, a text editor)
-    /// changes it. The game's own settings file (PlayerSettings) is the game's to write, and
-    /// so only asks: SandboxStart decides.
+    /// How much the sandbox lets the game do (docs/SANDBOX.md, "The levels"), loosest first:
+    /// off (no sandbox), relaxed (sandboxed, the internet open), standard (sandboxed, the game's
+    /// sites, common mod sites and the policy's) and strict (sandboxed, the game's sites and the
+    /// policy's).
+    internal enum SandboxLevel { Off, Relaxed, Standard, Strict }
+
+    internal static class SandboxLevels
+    {
+        public const string Off = "off", Relaxed = "relaxed", Standard = "standard", Strict = "strict";
+        /// The names, loosest first (the Moono Tweaks row's choices, `--sandbox`, the policy's `level`).
+        public static readonly string[] Names = [Off, Relaxed, Standard, Strict];
+
+        public static string Name(SandboxLevel level) => Names[(int)level];
+
+        public static SandboxLevel? Parse(string? name) => Array.IndexOf(Names, name) is int i and >= 0 ? (SandboxLevel)i : null;
+
+        public static bool IsName(string? name) => Parse(name) != null;
+
+        /// `to` lets the game do more than `from`: it needs the player's yes, outside the sandbox.
+        public static bool Looser(SandboxLevel to, SandboxLevel from) => to < from;
+    }
+
+    /// The sandbox's policy (docs/SANDBOX.md, "The policy file"): the sandbox's level, the hosts
+    /// the game may reach through the launcher and open in the browser, and extra folders. It
+    /// lives in `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`, a folder the sandbox is never
+    /// granted, so only what runs outside it (the launcher, the player, a text editor) changes it.
+    /// The game's own settings file (PlayerSettings) is the game's to write, and so only asks:
+    /// SandboxStart decides.
     ///
-    ///     { "version": 1, "enabled": true, "useDefaults": true,
+    ///     { "version": 1, "level": "standard", "useDefaults": true,
     ///       "hosts": [ "api.example.com", "https://example.org/files/" ],
     ///       "openHosts": [ "example.org" ],
     ///       "folders": [ { "path": "D:\\Music", "access": "read" } ] }
+    ///
+    /// A file from before the levels has `"enabled": true|false` in place of `level`: true reads
+    /// as strict (what it allowed: the game's sites and the policy's), false as off, and the
+    /// launcher writes it back with `level` (Migrated).
     internal sealed class SandboxPolicy
     {
         public const int FormatVersion = 1;
-        public bool Enabled;
-        /// The built-in list (Allowlist.DefaultFetch, DefaultOpen) applies too.
+        public SandboxLevel Level;
+        /// Read from a file with `enabled` in place of `level`: the launcher writes it again.
+        public bool Migrated;
+        /// The built-in lists (Allowlist.DefaultFetch, DefaultOpen and, at standard and relaxed,
+        /// ModFetch, ModOpen) apply too.
         public bool UseDefaults = true;
         public readonly List<string> Hosts = new();
         public readonly List<string> OpenHosts = new();
@@ -61,7 +90,16 @@ namespace OniMoono.Host.Sandbox
             var policy = new SandboxPolicy();
             if (root["version"] is JsonNode version && version.GetValue<int>() > FormatVersion)
                 throw new FormatException($"the policy's version {version.GetValue<int>()} is newer than this Moono's ({FormatVersion})");
-            if (root["enabled"] is JsonNode enabled) policy.Enabled = enabled.GetValue<bool>();
+            if (root["level"] is JsonNode level)
+            {
+                var name = level.GetValue<string>();
+                policy.Level = SandboxLevels.Parse(name) ?? throw new FormatException($"level \"{name}\" is not one of: {string.Join(", ", SandboxLevels.Names)}");
+            }
+            else if (root["enabled"] is JsonNode enabled)
+            {
+                policy.Level = enabled.GetValue<bool>() ? SandboxLevel.Strict : SandboxLevel.Off;
+                policy.Migrated = true;
+            }
             if (root["useDefaults"] is JsonNode useDefaults) policy.UseDefaults = useDefaults.GetValue<bool>();
             foreach (var (key, list) in new[] { ("hosts", policy.Hosts), ("openHosts", policy.OpenHosts) })
                 if (root[key] is JsonArray array)
@@ -90,7 +128,7 @@ namespace OniMoono.Host.Sandbox
 
         public string ToJson()
         {
-            var root = new JsonObject { ["version"] = FormatVersion, ["enabled"] = Enabled, ["useDefaults"] = UseDefaults };
+            var root = new JsonObject { ["version"] = FormatVersion, ["level"] = SandboxLevels.Name(Level), ["useDefaults"] = UseDefaults };
             root["hosts"] = new JsonArray(Hosts.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
             root["openHosts"] = new JsonArray(OpenHosts.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
             root["folders"] = new JsonArray(Folders.Select(f => (JsonNode?)new JsonObject { ["path"] = f.Path, ["access"] = f.Write ? "read-write" : "read" }).ToArray());
@@ -105,11 +143,15 @@ namespace OniMoono.Host.Sandbox
             File.Move(path + ".tmp", path, overwrite: true);
         }
 
-        /// The entries the launcher fetches for the game: the built-in ones, then the policy's.
-        public IEnumerable<string> FetchEntries() => Allowlist.BuiltInFetch.Concat(UseDefaults ? Allowlist.DefaultFetch : []).Concat(Hosts);
+        /// The entries the launcher fetches for the game at `level`: the built-in ones, the
+        /// defaults (the game's sites; at standard and relaxed the mods' too), then the policy's.
+        /// (At relaxed the game reaches the internet itself: these go unused.)
+        public IEnumerable<string> FetchEntries(SandboxLevel level) =>
+            Allowlist.BuiltInFetch.Concat(UseDefaults ? Allowlist.DefaultFetch.Concat(level is SandboxLevel.Standard or SandboxLevel.Relaxed ? Allowlist.ModFetch : []) : []).Concat(Hosts);
 
-        /// The entries the launcher opens in the browser for the game.
-        public IEnumerable<string> OpenEntries() => (UseDefaults ? Allowlist.DefaultOpen : []).Concat(OpenHosts);
+        /// The entries the launcher opens in the browser for the game at `level`.
+        public IEnumerable<string> OpenEntries(SandboxLevel level) =>
+            (UseDefaults ? Allowlist.DefaultOpen.Concat(level is SandboxLevel.Standard or SandboxLevel.Relaxed ? Allowlist.ModOpen : []) : []).Concat(OpenHosts);
     }
 
     /// Which URLs the sandboxed game may reach through the launcher (SandboxBroker), and open in
@@ -150,6 +192,22 @@ namespace OniMoono.Host.Sandbox
             "store.epicgames.com",
             "www.wegame.com.cn",
         ];
+
+        /// What common mods reach (from a scan of 2,860 Workshop mods, 2026-12): at standard and
+        /// relaxed. Sgt_Imalas's mods' version check (that one file), the Workshop's item details
+        /// (mods that check for their own updates or list a collection), and the Workshop's
+        /// pictures and downloads.
+        public static readonly string[] ModFetch =
+        [
+            "https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json",
+            "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/",
+            "cdn.steamusercontent.com",
+            "images.steamusercontent.com",
+        ];
+
+        /// The pages common mods open in the browser (their source, their Discord, their
+        /// Patreon), at standard and relaxed.
+        public static readonly string[] ModOpen = ["github.com", "discord.gg", "www.patreon.com"];
 
         /// Why an entry can't be used; null when it can.
         public static string? EntryProblem(string entry)

@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "모드가 프로그램을 내려받아 실행하거나 게임 폴더 밖에 있는 내 파일을 읽지 못하게 합니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "다음 실행부터 적용됩니다. 모드는 샌드박스 정책 파일에 있는 웹사이트에만 접속할 수 있습니다. 끄면 다음 실행 때 확인을 요청합니다."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "다음 실행부터 적용됩니다. 느슨함에서는 모드가 모든 웹사이트에 접속할 수 있습니다. 표준에서는 게임 사이트, 자주 쓰이는 모드 사이트, 샌드박스 정책 파일에 있는 사이트에 접속할 수 있습니다. 엄격은 모드 사이트를 뺍니다. 더 느슨한 쪽을 고르면 다음 실행 때 확인을 요청합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "꺼짐"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "느슨함"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "표준"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "엄격"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono가 샌드박스에서 게임을 시작하지 못했습니다:\n{0}
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "게임이 Moono의 샌드박스를 끄도록 요청했습니다. 모드도 이렇게 요청할 수 있습니다.\n\n샌드박스를 끌까요?\n\n(예: 이제부터 게임이 샌드박스 밖에서 실행됩니다. 아니요: 샌드박스가 켜진 상태로 유지됩니다.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "게임이 Moono의 샌드박스를 {0}에서 {1}(으)로 바꾸도록 요청했습니다. 모드가 더 많은 일을 할 수 있게 됩니다. 모드도 이렇게 요청할 수 있습니다.\n\n{1}(으)로 바꿀까요?\n\n(예: 이제부터 샌드박스가 {1}입니다. 아니요: {0} 상태로 유지됩니다.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

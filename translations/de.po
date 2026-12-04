@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Verhindert, dass Mods Programme herunterladen und ausführen oder deine Dateien außerhalb der Spielordner lesen."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "Gilt ab dem nächsten Start. Mods erreichen nur Websites, die in der Richtliniendatei der Sandbox stehen. Wenn du sie ausschaltest, musst du das beim nächsten Start bestätigen."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "Gilt ab dem nächsten Start. Bei „locker“ erreichen Mods jede Website. Bei „Standard“ erreichen sie die Seiten des Spiels, gängige Mod-Seiten und die in der Richtliniendatei der Sandbox. „Streng“ lässt die Mod-Seiten weg. Eine lockerere Wahl musst du beim nächsten Start bestätigen."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "aus"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "locker"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "Standard"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "streng"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono konnte das Spiel nicht in seiner Sandbox starten:\n{0}\n\nSandbox 
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "Das Spiel hat darum gebeten, Moonos Sandbox auszuschalten. Auch ein Mod kann darum bitten.\n\nSandbox ausschalten?\n\n(Ja: Das Spiel läuft ab jetzt außerhalb der Sandbox. Nein: Die Sandbox bleibt an.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "Das Spiel hat darum gebeten, Moonos Sandbox von {0} auf {1} zu stellen, womit Mods mehr dürfen. Auch ein Mod kann darum bitten.\n\nAuf {1} stellen?\n\n(Ja: Die Sandbox ist ab jetzt {1}. Nein: Sie bleibt {0}.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

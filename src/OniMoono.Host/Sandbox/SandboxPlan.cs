@@ -60,6 +60,12 @@ namespace OniMoono.Host.Sandbox
         /// FMOD doesn't start).
         public static readonly string[] Capabilities = ["registryRead", "lpacCom", "lpacMedia", "lpacServicesManagement"];
 
+        /// The capabilities at a level: relaxed adds internetClient (the internet, not the local
+        /// machine or network: AppContainers never reach loopback without an exemption) and
+        /// lpacIdentityServices (without it SChannel doesn't load in the game: "the requested
+        /// security package does not exist", so no TLS; measured).
+        public static string[] CapabilitiesFor(SandboxLevel level) => level == SandboxLevel.Relaxed ? [.. Capabilities, "internetClient", "lpacIdentityServices"] : Capabilities;
+
         /// The job's UI limits: other processes' window handles (HANDLES 0x1), the global atom
         /// table (GLOBALATOMS 0x20) and desktops (DESKTOP 0x40). Not READCLIPBOARD (0x2): it
         /// takes pasting away.

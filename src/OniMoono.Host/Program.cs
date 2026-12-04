@@ -90,7 +90,11 @@ namespace OniMoono.Host
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
-                commandLineAutoHdr: options.AutoHdr, commandLineSandbox: sandboxChild != null ? "on" : options.Sandbox);
+                commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox);
+            // In the sandbox, the screen shows the level it runs at (a request in the settings
+            // file was answered by the launcher, which cleared it).
+            if (sandboxChild != null && effective.SandboxSource != OptionSource.CommandLine)
+                (effective.Sandbox, effective.SandboxSource) = (sandboxChild.Given.Level, OptionSource.SettingsFile);
             // The garbage collection asked for (GcMode): under the SDK's apphost (macOS, a Linux
             // player built without a C compiler) a runtime started with the other one starts
             // again in place, before the log opens (which keeps the previous run's log as

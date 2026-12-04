@@ -32,6 +32,9 @@ namespace OniMoono.Host.Sandbox
         /// Opens a page in the browser (outside the sandbox).
         public Action<string> OpenPage = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
+        /// The folders the game may open in Explorer (null: none).
+        public FolderOpening? Folders;
+
         public BrokerService(HttpMessageHandler handler, Func<IEnumerable<string>> fetchEntries, Func<IEnumerable<string>> openEntries, BlockLog blocks, Action<string> log)
         {
             http = new HttpMessageInvoker(handler, disposeHandler: true);
@@ -56,15 +59,17 @@ namespace OniMoono.Host.Sandbox
 
         /// A refusal: the launcher's record of it (with the caller the game sent: `who`, `mod`,
         /// `stack`…), and the answer the game reports.
-        JsonObject Block(string kind, Uri url, string why, JsonObject? caller)
+        JsonObject Block(string kind, Uri url, string why, JsonObject? caller) =>
+            Block(kind, url.IsAbsoluteUri ? url.Host : url.ToString(), url.IsAbsoluteUri ? url.GetLeftPart(UriPartial.Path) : null, why, caller);
+
+        JsonObject Block(string kind, string host, string? url, string why, JsonObject? caller)
         {
-            var host = url.IsAbsoluteUri ? url.Host : url.ToString();
             var record = caller?.DeepClone() as JsonObject ?? new JsonObject();
             record["kind"] = kind;
             record["target"] = host;
-            record["url"] = url.IsAbsoluteUri ? url.GetLeftPart(UriPartial.Path) : host;
+            if (url != null) record["url"] = url;
             record["detail"] = why;
-            if (blocks.Add(record)) log($"sandbox blocked: {kind} {record["url"]} by {caller?["who"]?.GetValue<string>() ?? "unknown"}: {why}");
+            if (blocks.Add(record)) log($"sandbox blocked: {kind} {url ?? host} by {caller?["who"]?.GetValue<string>() ?? "unknown"}: {why}");
             var answer = Error("blocked", $"Moono's sandbox refused {host}: {why}");
             answer["host"] = host;
             answer["why"] = why;
@@ -183,6 +188,28 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
                 return Error("open", e.Message);
+            }
+        }
+
+        /// A folder for Explorer (`path`, or with `select` the item to show in its folder):
+        /// opened when FolderOpening allows it, refused and recorded otherwise.
+        public JsonObject Folder(JsonObject request)
+        {
+            var asked = request["path"]?.GetValue<string>() ?? "";
+            bool select = request["select"]?.GetValue<bool>() ?? false;
+            var caller = request["caller"] as JsonObject;
+            if (Folders == null) return Block("folder", asked, null, "the sandbox opens no folders here", caller);
+            var (ok, why) = Folders.Check(asked, select);
+            if (ok == null) return Block("folder", asked, null, why!, caller);
+            try
+            {
+                Folders.Open(ok.Folder, ok.Item, ok.Root);
+                log($"sandbox: opened {ok.Folder} in Explorer for the game{(ok.Item != null ? ", " + Path.GetFileName(ok.Item) + " selected" : "")}");
+                return new JsonObject { ["ok"] = true };
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return Block("folder", asked, null, e.Message, caller);
             }
         }
     }

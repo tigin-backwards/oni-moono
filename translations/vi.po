@@ -314,8 +314,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Ngăn mod tải xuống và chạy chương trình hoặc đọc các tệp của bạn nằm ngoài các thư mục của trò chơi."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "Có hiệu lực từ lần khởi động tiếp theo. Mod chỉ truy cập được các trang web có trong tệp chính sách của hộp cát. Khi tắt, bạn sẽ được hỏi xác nhận ở lần khởi động tiếp theo."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "Có hiệu lực từ lần khởi động tiếp theo. Nới lỏng cho mod truy cập mọi trang web. Tiêu chuẩn cho mod truy cập các trang của trò chơi, các trang mod phổ biến và các trang có trong tệp chính sách của hộp cát. Nghiêm ngặt bỏ các trang mod. Khi chọn mức lỏng hơn, bạn sẽ được hỏi xác nhận ở lần khởi động tiếp theo."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "tắt"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "nới lỏng"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "tiêu chuẩn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "nghiêm ngặt"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1068,6 +1084,10 @@ msgstr "Moono không thể mở trò chơi trong hộp cát của nó:\n{0}\n\nT
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "Trò chơi đã yêu cầu tắt hộp cát của Moono. Một mod cũng có thể yêu cầu điều này.\n\nTắt hộp cát?\n\n(Có: từ giờ trò chơi chạy bên ngoài hộp cát. Không: hộp cát vẫn bật.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "Trò chơi đã yêu cầu đổi hộp cát của Moono từ {0} sang {1}, cho phép mod làm nhiều hơn. Một mod cũng có thể yêu cầu điều này.\n\nĐổi sang {1}?\n\n(Có: từ giờ hộp cát ở mức {1}. Không: vẫn ở mức {0}.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

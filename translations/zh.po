@@ -651,8 +651,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "阻止模组下载并运行程序，或读取游戏文件夹以外的你的文件。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "从下次启动起生效。模组只能访问沙盒策略文件中列出的网站。关闭时，下次启动会请你确认。"
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "从下次启动起生效。宽松：模组可以访问任何网站。标准：模组可以访问游戏的网站、常见的模组网站以及沙盒策略文件中列出的网站。严格：不包括模组网站。选择更宽松的级别时，下次启动会请你确认。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "关"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "宽松"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "标准"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "严格"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono 无法在沙盒中启动游戏：\n{0}\n\n要关闭沙盒并在没
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "游戏请求关闭 Moono 的沙盒。模组也可以发出这种请求。\n\n要关闭沙盒吗？\n\n（是：从现在起游戏在沙盒外运行。否：沙盒保持开启。）"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "游戏请求把 Moono 的沙盒从“{0}”改为“{1}”，这会让模组能做更多事。模组也可以发出这种请求。\n\n要改为“{1}”吗？\n\n（是：从现在起沙盒为“{1}”。否：保持“{0}”。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

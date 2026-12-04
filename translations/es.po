@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Impide que los mods descarguen y ejecuten programas o lean tus archivos fuera de las carpetas del juego."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "Se aplica desde el próximo inicio. Los mods solo acceden a los sitios web del archivo de directivas del entorno aislado. Si lo desactivas, se te pedirá confirmación en el próximo inicio."
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "Se aplica desde el próximo inicio. Flexible permite a los mods acceder a cualquier sitio web. Estándar les permite acceder a los sitios del juego, a sitios habituales de mods y a los del archivo de directivas del entorno aislado. Estricto deja fuera los sitios de mods. Si eliges una opción menos estricta, se te pedirá confirmación en el próximo inicio."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "desactivado"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "flexible"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "estándar"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "estricto"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono no pudo iniciar el juego en su entorno aislado:\n{0}\n\n¿Desactiv
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "El juego pidió desactivar el entorno aislado de Moono. Un mod también puede pedirlo.\n\n¿Desactivar el entorno aislado?\n\n(Sí: a partir de ahora el juego se ejecuta fuera del entorno aislado. No: el entorno aislado sigue activado.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "El juego pidió cambiar el entorno aislado de Moono de {0} a {1}, lo que permite más a los mods. Un mod también puede pedirlo.\n\n¿Cambiarlo a {1}?\n\n(Sí: a partir de ahora el entorno aislado está en {1}. No: sigue en {0}.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."

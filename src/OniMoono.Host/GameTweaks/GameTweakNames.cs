@@ -49,7 +49,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),
             GameTweakNames.AutoHdrRow => "--auto-hdr " + string.Join("|", Choices!),
-            GameTweakNames.SandboxRow => "--sandbox on|off",
+            GameTweakNames.SandboxRow => "--sandbox " + string.Join("|", Choices!),
             _ => "--game-tweak " + Id,
         };
     }
@@ -139,8 +139,8 @@ namespace OniMoono.Host.GameTweaks
             new(AutoHdrRow, General, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
             new(SandboxRow, General, "Run in a sandbox (AppContainer)", "Stops mods from downloading and running programs or reading your files outside the game's folders.",
-                "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start.",
-                IsTweak: false, WindowsOnly: true),
+                "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start.",
+                IsTweak: false, Choices: OniMoono.Host.Sandbox.SandboxLevels.Names, WindowsOnly: true),
             new(GcRow, General, "Garbage collection", "How the game frees memory. Needs a restart.",
                 "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower.", IsTweak: false, Choices: [OniMoono.Host.GcMode.Fast, OniMoono.Host.GcMode.LowMemory]),
             new("fast-load-screen", General, "Faster Load screen", "The Load screen opens faster with many saves.", "", LoadScreenGain),

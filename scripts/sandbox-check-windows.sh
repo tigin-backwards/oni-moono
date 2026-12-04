@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Moono's sandbox on Windows (docs/SANDBOX.md): out/win/host (scripts/build-windows.sh) started
-# with --sandbox on, in a run home of its own each case, on the offline Steam double, Steam left
-# out of the sandbox (ONI_MOONO_SANDBOX_NO_STEAM=1: runq stops a job whose game Steam tracks).
+# with --sandbox standard (or the level a case names), in a run home of its own each case, on the
+# offline Steam double, Steam left out of the sandbox (ONI_MOONO_SANDBOX_NO_STEAM=1: runq stops a
+# job whose game Steam tracks); pages and folders checked, never shown
+# (ONI_MOONO_SANDBOX_NO_OPEN=1).
 #   menu     the game reaches the menu and resumes a fixture save; the escape probe
-#            (ONI_TEST_SANDBOX_PROBE) is denied everything but the allowed host
+#            (ONI_TEST_SANDBOX_PROBE) is denied everything but the allowed hosts (the game's,
+#            a common mod host's)
+#   strict   the probe at strict: the mod host refused too
+#   relaxed  the probe at relaxed: the internet reached directly, the local machine not
+#   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
+#            through the launcher, and a refused program returns null: no crash
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's
 #            record and the dump
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
+#   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   kept     a second start keeps the folder grants, and makes again one changed in between
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|crash|restart|kept|all|baseline]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|all|baseline]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -38,20 +46,22 @@ game="${ONI_WIN_GAME_DIR:-C:\\Program Files (x86)\\Steam\\steamapps\\common\\Oxy
 save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
-export ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX_NO_STEAM=1 ONI_MOONO_CRASH_UPLOAD=off
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_SANDBOX_NO_STEAM:ONI_MOONO_CRASH_UPLOAD:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
+export ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX_NO_STEAM=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_SANDBOX_NO_STEAM:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
 winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
 
-# play CASE TIMEOUT ARGS...: the case's run home made, the game started in the sandbox and waited
-# for; its exit status in $status, its log in $log.
+# play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
+# in the sandbox at $level (standard unless set) and waited for; its exit status in $status, its
+# log in $log.
 play() {
     local name=$1 limit=$2; shift 2
     home_win="$homes_win\\$name"; home="$(wslpath "$homes_win")/$name"
     mkdir -p "$(dirname "$home")"
-    bash "$root/scripts/windows-run-home.sh" "$home" "$save"
+    # shellcheck disable=SC2086  # $mods: none or more MOD_DIR:STAMP words
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${mods:-}
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
     set +e
-    timeout "$limit" "$stage/host/OniMoono.exe" --sandbox on --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+    timeout "$limit" "$stage/host/OniMoono.exe" --sandbox "${level:-standard}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
     status=$?
     set -e
@@ -75,7 +85,7 @@ clean() {
     grep -q '"kept"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && ! grep -q '"run": \[ *{' "$home/AppData/Local/oni-moono/sandbox/grants.json" \
         && pass "$name: the ledger keeps the folders, no run grant" || fail "$name: the ledger: $(tr -d '\n' < "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | cut -c1-300)"
     local revoked
-    revoked=$("$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke 2>&1 | tr -d '\r')
+    revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke 2>&1 | tr -d '\r')
     [ -n "${RUNQ_OUT:-}" ] && echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
     echo "$revoked" | grep -q "nothing of the sandbox's is left" && pass "$name: --sandbox-revoke took everything back" || fail "$name: --sandbox-revoke: $(echo "$revoked" | tail -3 | tr '\n' ' ')"
     echo "$revoked" | grep -qE 'AppContainer profile OniMoono\.Sandbox\.Test\.[0-9A-F]+ deleted' && pass "$name: --sandbox-revoke deleted the test profile" || fail "$name: the test profile not deleted"
@@ -101,8 +111,10 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     # exits with 1 (baseline): the end that counts is its frames run out.
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
-    expect "menu: in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, no child processes, job UI limits 0x61'
+    expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
+    expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start cmd\.exe /c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: the game's folders granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify'
     expect "menu: the crash watcher outside" "$log" 'the crash watcher runs outside the sandbox for process'
     expect "menu: the block log named" "$log" 'launcher.s block log, .*blocked\.jsonl'
@@ -119,6 +131,45 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     clean menu
 fi
 
+# Strict: the mod host is refused as well.
+if [ "$which" = strict ] || [ "$which" = all ]; then
+    level=strict ONI_TEST_SANDBOX_PROBE=1 play strict 300 --frames 1500
+    expect "strict: in the sandbox" "$log" 'sandbox: strict \(--sandbox strict\)'
+    expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
+    expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
+    expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'
+    refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|HTTP to a common|WMI|the Task|the shell).*: ALLOWED'
+    clean strict
+fi
+
+# Relaxed: the internet directly (internetClient), never the local machine; the rest as at standard.
+if [ "$which" = relaxed ] || [ "$which" = all ]; then
+    level=relaxed ONI_TEST_SANDBOX_PROBE=1 play relaxed 300 --frames 1500
+    expect "relaxed: in the sandbox" "$log" 'sandbox: relaxed \(--sandbox relaxed\)'
+    expect "relaxed: internetClient" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, internetClient, '
+    expect "relaxed: an arbitrary host answered" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
+    expect "relaxed: DNS" "$log" 'sandbox probe: resolve example\.com: ALLOWED'
+    expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
+    expect "relaxed: not the local machine" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|open|make|list|read|WMI|the Task|the shell).*: ALLOWED'
+    clean relaxed
+fi
+
+# Open folder: the test mod's Process.Start("explorer.exe", its mods folder), nothing to catch.
+if [ "$which" = open ] || [ "$which" = all ]; then
+    mod="$root/out/bin/SandboxOpenTestMod/release"
+    [ -f "$mod/SandboxOpenTestMod.dll" ] || dotnet build "$root/tools/SandboxOpenTestMod" -c Release -v q -nologo > /dev/null
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxOpenTestMod"))' "$root/scripts/ws-mods.py")
+    mods="$mod:$stamp" play open 300 --frames 1500
+    expect "open: ran its frames (no crash)" "$log" 'Exiting after 1500 frames'
+    expect "open: the mod ran" "$log" 'SandboxOpenTest: done'
+    expect "open: explorer.exe returned quietly" "$log" 'SandboxOpenTest: explorer\.exe .*mods: null'
+    expect "open: the launcher opened the mods folder" "$log" 'sandbox: opened .*OxygenNotIncluded.mods in Explorer for the game'
+    expect "open: a program returned null" "$log" 'SandboxOpenTest: cmd\.exe: null'
+    expect "open: the program's refusal names the mod" "$log" 'sandbox blocked: process cmd\.exe /c exit by Sandbox Open Test'
+    clean open
+fi
+
 # Kept folder grants: a second start in the same run home keeps them, and makes again the one
 # changed since (the LocalLow folder's entry removed here).
 if [ "$which" = kept ] || [ "$which" = all ]; then
@@ -127,7 +178,7 @@ if [ "$which" = kept ] || [ "$which" = all ]; then
     sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" | head -1)
     winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q" > /dev/null
     set +e
-    timeout 300 "$stage/host/OniMoono.exe" --sandbox on --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+    timeout 300 "$stage/host/OniMoono.exe" --sandbox standard --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 300 > "$home.out2" 2>&1
     set -e
     [ -n "${RUNQ_OUT:-}" ] && cp "$log" "$RUNQ_OUT/kept2-Player.log"
@@ -139,7 +190,7 @@ fi
 
 # The same run outside the sandbox, for comparison (not in all).
 if [ "$which" = baseline ]; then
-    play baseline 300 --frames 2400 --sandbox off
+    level=off play baseline 300 --frames 2400
     echo "baseline: exit $status; errors: $(grep -c '\[ERROR\]' "$log")"
     grep -m5 '\[ERROR\]' "$log" | cut -c1-200
 fi
@@ -147,7 +198,7 @@ fi
 if [ "$which" = crash ] || [ "$which" = all ]; then
     play crash 300 --test-native-crash main:300
     [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
-    expect "crash: in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    expect "crash: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "crash: the watcher's fault line" "$log" 'native crash: 0xC0000005 .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+'
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
     expect "crash: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
@@ -161,11 +212,22 @@ if [ "$which" = restart ] || [ "$which" = all ]; then
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     [ $status -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
     first="$(dirname "$log")/Player-prev.log"
-    expect "restart: the game asked" "$first" 'the game asked to restart; the launcher starts it again'
+    expect "restart: the game asked" "$first" 'the game asked to restart \(Restarter\.exe\); the launcher starts it again'
     expect "restart: the launcher started it again" "$first" 'asked to restart; starting it again'
-    expect "restart: the second start ran in the sandbox" "$log" 'sandbox: on \(--sandbox on\)'
+    expect "restart: the second start ran in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     refuse "restart: the second start did not restart again" "$log" 'ONI_TEST_APP_RESTART: App.Restart'
     clean restart
+fi
+
+# Steam's restart (the DLC screen's): steam://rungameid/457140, then App.Quit.
+if [ "$which" = steam ] || [ "$which" = all ]; then
+    ONI_TEST_APP_RESTART=steam:200 play steam 420 --frames 1500
+    expect "steam: the second start ran its frames" "$log" 'Exiting after 1500 frames'
+    first="$(dirname "$log")/Player-prev.log"
+    expect "steam: the game asked through Steam's link" "$first" 'the game asked to restart \(steam://rungameid/457140\)'
+    expect "steam: the launcher started it again" "$first" 'asked to restart; starting it again'
+    refuse "steam: nothing went to Steam" "$first" 'sandbox blocked: process steam://'
+    clean steam
 fi
 
 echo "sandbox-check-windows: $ok passed, $bad failed"

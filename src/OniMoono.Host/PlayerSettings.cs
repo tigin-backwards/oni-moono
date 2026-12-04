@@ -21,7 +21,7 @@ namespace OniMoono.Host
     ///
     ///     { "gameTweaks": { "brain-rate": true, "fast-jobs": false }, "splash": "moo", "frameStats": true, "logPaths": "full", "gpu": "discrete", "renderer": "opengl",
     ///       "dxgi": false, "stallRepeats": false, "updateCheck": false, "gc": "low-memory",
-    ///       "autoHdr": "on", "sandbox": true }
+    ///       "autoHdr": "on", "sandbox": "strict" }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
     internal sealed class PlayerSettings
@@ -48,9 +48,11 @@ namespace OniMoono.Host
         public string? Gc;
         /// Windows: "follow", "on" or "off" (AutoHdr); null when not chosen.
         public string? AutoHdr;
-        /// Windows: the game asks to run in Moono's sandbox, or not (Sandbox.SandboxStart: the
-        /// launcher's policy decides); null when not asked.
-        public bool? Sandbox;
+        /// Windows: the sandbox's level the game asks for, "off", "relaxed", "standard" or
+        /// "strict" (Sandbox.SandboxStart: the launcher's policy decides, and clears the request
+        /// once it answered it); null when not asked. A file from before the levels has true
+        /// (read as strict, what that was) or false (off).
+        public string? Sandbox;
 
         public static string PathIn(string persistentDataPath) => Path.Combine(persistentDataPath, "oni-moono", "settings.json");
         /// Where players from before the Moono name (oni-brutal) kept the file.
@@ -140,7 +142,16 @@ namespace OniMoono.Host
                 settings.AutoHdr = OniMoono.Host.AutoHdr.IsChoice(value) ? value
                     : throw new FormatException($"autoHdr \"{value}\" is not one of: {string.Join(", ", OniMoono.Host.AutoHdr.Choices)}");
             }
-            if (root["sandbox"] is JsonNode sandbox) settings.Sandbox = sandbox.GetValue<bool>();
+            if (root["sandbox"] is JsonNode sandbox)
+            {
+                if (sandbox.GetValueKind() is JsonValueKind.True or JsonValueKind.False) settings.Sandbox = sandbox.GetValue<bool>() ? OniMoono.Host.Sandbox.SandboxLevels.Strict : OniMoono.Host.Sandbox.SandboxLevels.Off;
+                else
+                {
+                    var value = sandbox.GetValue<string>();
+                    settings.Sandbox = OniMoono.Host.Sandbox.SandboxLevels.IsName(value) ? value
+                        : throw new FormatException($"sandbox \"{value}\" is not one of: {string.Join(", ", OniMoono.Host.Sandbox.SandboxLevels.Names)}");
+                }
+            }
             return settings;
         }
 
@@ -236,9 +247,11 @@ namespace OniMoono.Host
         public const string DefaultAutoHdr = OniMoono.Host.AutoHdr.Default;
         public string AutoHdr = DefaultAutoHdr;
         public OptionSource AutoHdrSource;
-        /// Windows: the game in Moono's sandbox: as the settings file asks (the launcher keeps it
-        /// as it decided), or the command line's `--sandbox`; off by default.
-        public bool Sandbox;
+        /// Windows: the sandbox's level (Sandbox.SandboxLevels): the command line's `--sandbox`,
+        /// else in the sandbox the level it runs at (Program sets it from the launcher's
+        /// hand-over), else a request the settings file holds; off by default.
+        public const string DefaultSandbox = OniMoono.Host.Sandbox.SandboxLevels.Off;
+        public string Sandbox = DefaultSandbox;
         public OptionSource SandboxSource;
         /// The command line's `--game-tweak` values, in order (empty when it names none).
         public readonly IReadOnlyList<string> CommandLineTweaks;
@@ -297,8 +310,8 @@ namespace OniMoono.Host
             else if (file.Gc != null) (options.Gc, options.GcSource) = (file.Gc, OptionSource.SettingsFile);
             if (commandLineAutoHdr != null) (options.AutoHdr, options.AutoHdrSource) = (commandLineAutoHdr, OptionSource.CommandLine);
             else if (file.AutoHdr != null) (options.AutoHdr, options.AutoHdrSource) = (file.AutoHdr, OptionSource.SettingsFile);
-            if (commandLineSandbox != null) (options.Sandbox, options.SandboxSource) = (commandLineSandbox == "on", OptionSource.CommandLine);
-            else if (file.Sandbox != null) (options.Sandbox, options.SandboxSource) = (file.Sandbox.Value, OptionSource.SettingsFile);
+            if (commandLineSandbox != null) (options.Sandbox, options.SandboxSource) = (commandLineSandbox, OptionSource.CommandLine);
+            else if (file.Sandbox != null) (options.Sandbox, options.SandboxSource) = (file.Sandbox, OptionSource.SettingsFile);
             return options;
         }
 
@@ -309,7 +322,8 @@ namespace OniMoono.Host
         /// set, shown but not changeable) keep what the file had.
         public static PlayerSettings Apply(PlayerSettings file, IReadOnlyCollection<string> offByDefault,
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
-            bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, bool? sandbox = null)
+            bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
+            string runningSandbox = DefaultSandbox)
         {
             var result = new PlayerSettings
             {
@@ -333,9 +347,9 @@ namespace OniMoono.Host
             if (updateCheck != null) result.UpdateCheck = updateCheck == DefaultUpdateCheck ? null : updateCheck;
             if (gc != null) result.Gc = gc == DefaultGc ? null : gc;
             if (autoHdr != null) result.AutoHdr = autoHdr == DefaultAutoHdr ? null : autoHdr;
-            // On is recorded; off only where the file had a choice (the launcher records on while
-            // the sandbox is on), which the launcher reads as a request to turn it off.
-            if (sandbox != null) result.Sandbox = sandbox.Value ? true : file.Sandbox != null ? false : null;
+            // A request to the launcher: a level other than the one this run has; choosing that one
+            // again takes the request back.
+            if (sandbox != null) result.Sandbox = sandbox == runningSandbox ? null : sandbox;
             return result;
         }
 
@@ -370,7 +384,7 @@ namespace OniMoono.Host
             yield return $"update check {(UpdateCheck ? "on" : "off")} ({From(UpdateCheckSource)})";
             yield return $"gc {Gc} ({From(GcSource)})";
             yield return $"auto hdr {AutoHdr} ({From(AutoHdrSource)})";
-            if (OperatingSystem.IsWindows()) yield return $"sandbox {(Sandbox ? "on" : "off")} ({From(SandboxSource)})";
+            if (OperatingSystem.IsWindows()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
         }
 
         /// Where the renderer choice came from, for the log's renderer line.

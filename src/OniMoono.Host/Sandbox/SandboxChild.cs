@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -21,9 +22,11 @@ namespace OniMoono.Host.Sandbox
 
         /// What the launcher hands over: the pipe, the game's folder, the user's folders the game
         /// reads (the run home's in a test run), the PlayerPrefs key, Steam's process and client,
-        /// and its block log.
+        /// its block log, the sandbox's level (SandboxLevels: relaxed, standard or strict), and
+        /// the folders shared with it for writing and for reading (what Steam may write to or
+        /// upload from for the game: SandboxSteam).
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            int SteamPid, string? SteamClient, string BlockLog, string PlayerDir, string? UpdatesFrom)
+            int SteamPid, string? SteamClient, string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string[] Writable, string[] Readable)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -35,6 +38,9 @@ namespace OniMoono.Host.Sandbox
         }
 
         public static SandboxChild? Current { get; private set; }
+
+        /// The level this game runs at (SandboxLevels): off outside the sandbox.
+        public static string RunningLevel => Current?.Given.Level ?? SandboxLevels.Off;
         public readonly Handover Given;
         /// The container's own folder (LOCALAPPDATA in the sandbox).
         readonly string containerLocal;
@@ -115,7 +121,10 @@ namespace OniMoono.Host.Sandbox
             SandboxBlocks.WatchExceptions();
 
             var harmony = new Harmony("OniMoono.Host.Sandbox");
-            SandboxNet.Install(harmony);
+            // Relaxed: the container has the internet itself (internetClient); else every HTTP
+            // request goes through the launcher.
+            if (Given.Level == SandboxLevels.Relaxed) log("sandbox: relaxed: the game reaches the internet itself (not the local machine or network)");
+            else SandboxNet.Install(harmony);
             harmony.Patch(AccessTools.Method(typeof(Process), nameof(Process.Start), Type.EmptyTypes), prefix: new HarmonyMethod(typeof(SandboxChild), nameof(StartPrefix)));
             // A registry refusal names no key (SecurityException): told at the call, with its key.
             if (OperatingSystem.IsWindows())
@@ -137,7 +146,7 @@ namespace OniMoono.Host.Sandbox
                 try { BrokerClient.Call(new JsonObject { ["op"] = "exiting", ["why"] = "an unhandled exception" }); }
                 catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { }
             };
-            if (OperatingSystem.IsWindows()) SandboxSteam.Prepare(Path.Combine(dataDir, "Plugins", "x86_64", "steam_api64.dll"), Given.SteamClient, Given.SteamPid, log);
+            if (OperatingSystem.IsWindows()) SandboxSteam.Prepare(Path.Combine(dataDir, "Plugins", "x86_64", "steam_api64.dll"), Given.SteamClient, Given.SteamPid, Given.Writable, Given.Readable, log);
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
         }
 
@@ -149,46 +158,68 @@ namespace OniMoono.Host.Sandbox
             return __exception;
         }
 
-        /// Process.Start in the sandbox: a web page goes to the launcher (the browser, when the
-        /// policy allows the page); the Restarter (App.Restart) asks the launcher to start the game
-        /// again once it exits; anything else is told and then fails as the sandbox makes it.
+        /// Process.Start in the sandbox (every overload ends in the instance Start this replaces),
+        /// as StartRoute sorts it: a web page goes to the launcher (the browser, when the policy
+        /// allows the page); a folder in the game's folders opens in Explorer through the launcher;
+        /// the Restarter (App.Restart) and Steam's start of this game (`steam://rungameid/457140`,
+        /// the DLC screen's) ask the launcher to start the game again once it exits. Anything else
+        /// is told, and then fails quietly, as a start that started nothing: the instance Start
+        /// returns false and the static ones null, never an exception into a mod that doesn't
+        /// catch one.
         static bool StartPrefix(Process __instance, ref bool __result)
         {
+            __result = false;
             var info = __instance.StartInfo;
             var file = info.FileName ?? "";
-            if (Uri.TryCreate(file, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+            var arguments = info.ArgumentList.Count > 0 ? info.ArgumentList.ToList() : null;
+            var route = StartRoute.Of(file, arguments, info.Arguments ?? "", path => Directory.Exists(path));
+            switch (route.Kind)
             {
-                var caller = SandboxBlocks.Caller(1).Record;
-                try
+                case StartRoute.Route.Page:
                 {
-                    var answer = BrokerClient.Call(new JsonObject { ["op"] = "open", ["url"] = url.AbsoluteUri, ["caller"] = caller });
-                    if (answer["error"]?.GetValue<string>() == "blocked")
-                        SandboxBlocks.Report("browser", url.Host, answer["why"]?.GetValue<string>() ?? "", toLauncher: false, caller: caller);
+                    var caller = SandboxBlocks.Caller(1).Record;
+                    try
+                    {
+                        var answer = BrokerClient.Call(new JsonObject { ["op"] = "open", ["url"] = route.Target, ["caller"] = caller });
+                        if (answer["error"]?.GetValue<string>() == "blocked")
+                            SandboxBlocks.Report("browser", new Uri(route.Target).Host, answer["why"]?.GetValue<string>() ?? "", toLauncher: false, caller: caller);
+                    }
+                    catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
+                    {
+                        SandboxBlocks.Report("browser", route.Target, "the launcher could not be reached", error: e.Message);
+                    }
+                    return false;
                 }
-                catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
+                case StartRoute.Route.Folder:
                 {
-                    SandboxBlocks.Report("browser", url.Host, "the launcher could not be reached", error: e.Message);
+                    var caller = SandboxBlocks.Caller(1).Record;
+                    try
+                    {
+                        var answer = BrokerClient.Call(new JsonObject { ["op"] = "folder", ["path"] = route.Target, ["select"] = route.Select, ["caller"] = caller });
+                        if (answer["error"]?.GetValue<string>() == "blocked")
+                            SandboxBlocks.Report("folder", route.Target, answer["why"]?.GetValue<string>() ?? "", toLauncher: false, caller: caller);
+                    }
+                    catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
+                    {
+                        SandboxBlocks.Report("folder", route.Target, "the launcher could not be reached", error: e.Message);
+                    }
+                    return false;
                 }
-                __result = false;
-                return false;
+                case StartRoute.Route.Restart:
+                    try
+                    {
+                        BrokerClient.Call(new JsonObject { ["op"] = "restart" });
+                        SandboxBlocks.Log($"sandbox: the game asked to restart ({route.Target}); the launcher starts it again once it exits");
+                    }
+                    catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
+                    {
+                        SandboxBlocks.Log($"sandbox: the restart could not be asked for ({e.Message}); start the game again yourself");
+                    }
+                    return false;
+                default:
+                    SandboxBlocks.Report("process", route.Target, route.Why);
+                    return false;
             }
-            if (Path.GetFileName(file).Equals("Restarter.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    BrokerClient.Call(new JsonObject { ["op"] = "restart" });
-                    SandboxBlocks.Log("sandbox: the game asked to restart; the launcher starts it again once it exits");
-                }
-                catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException)
-                {
-                    SandboxBlocks.Log($"sandbox: the restart could not be asked for ({e.Message}); start the game again yourself");
-                }
-                __result = false;
-                return false;
-            }
-            var command = info.ArgumentList.Count > 0 ? string.Join(" ", info.ArgumentList.Prepend(file)) : (file + " " + info.Arguments).Trim();
-            SandboxBlocks.Report("process", command, "the sandbox starts no programs");
-            return true;
         }
     }
 }

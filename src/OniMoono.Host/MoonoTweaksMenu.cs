@@ -61,8 +61,8 @@ namespace OniMoono.Host
             Func<string[], int[], string?> save = (ids, values) =>
             {
                 var tweaks = new Dictionary<string, bool>(StringComparer.Ordinal);
-                bool? splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null, sandbox = null;
-                string? gpu = null, renderer = null, gc = null, autoHdr = null;
+                bool? splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null;
+                string? gpu = null, renderer = null, gc = null, autoHdr = null, sandbox = null;
                 for (int i = 0; i < ids.Length; i++)
                 {
                     if (ids[i] == GameTweakNames.SplashRow) splash = values[i] != 0;
@@ -74,11 +74,11 @@ namespace OniMoono.Host
                     else if (ids[i] == GameTweakNames.StallRepeatsRow) stallRepeats = values[i] != 0;
                     else if (ids[i] == GameTweakNames.UpdateCheckRow) updateCheck = values[i] != 0;
                     else if (ids[i] == GameTweakNames.GcRow) gc = rows.First(r => r.Id == GameTweakNames.GcRow).Choices![values[i]];
-                    else if (ids[i] == GameTweakNames.SandboxRow) sandbox = effective.SandboxSource == OptionSource.CommandLine ? null : values[i] != 0;
+                    else if (ids[i] == GameTweakNames.SandboxRow) sandbox = effective.SandboxSource == OptionSource.CommandLine ? null : rows.First(r => r.Id == GameTweakNames.SandboxRow).Choices![values[i]];
                     else if (ids[i] == GameTweakNames.AutoHdrRow) autoHdr = rows.First(r => r.Id == GameTweakNames.AutoHdrRow).Choices![values[i]];
                     else tweaks[ids[i]] = values[i] != 0;
                 }
-                var next = EffectiveOptions.Apply(saved, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc, stallRepeats, autoHdr, sandbox);
+                var next = EffectiveOptions.Apply(saved, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc, stallRepeats, autoHdr, sandbox, Sandbox.SandboxChild.RunningLevel);
                 try
                 {
                     next.Write(settingsPath);

@@ -315,8 +315,24 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Mod がプログラムをダウンロードして実行したり、ゲームのフォルダー以外にあるあなたのファイルを読んだりするのを防ぎます。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Mods only reach websites listed in the sandbox's policy file. Turning it off asks you to confirm at the next start."
-msgstr "次回の起動から有効になります。Mod がアクセスできるのは、サンドボックスのポリシーファイルに記載されたウェブサイトだけです。オフにすると、次回の起動時に確認を求めます。"
+msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
+msgstr "次回の起動から有効になります。「緩め」では Mod はどのウェブサイトにもアクセスできます。「標準」ではゲームのサイト、よく使われる Mod のサイト、サンドボックスのポリシーファイルに記載されたサイトにアクセスできます。「厳格」では Mod のサイトを除きます。より緩い設定を選ぶと、次回の起動時に確認を求めます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr "オフ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr "緩め"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr "標準"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr "厳格"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -1069,6 +1085,10 @@ msgstr "Moono はサンドボックスでゲームを起動できませんでし
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr "ゲームが Moono のサンドボックスをオフにするよう求めました。Mod も同じことを求めることができます。\n\nサンドボックスをオフにしますか？\n\n（はい：今後ゲームはサンドボックスの外で実行されます。いいえ：サンドボックスはオンのままです。）"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
+msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
+msgstr "ゲームが Moono のサンドボックスを「{0}」から「{1}」に変えるよう求めました。Mod にできることが増えます。Mod も同じことを求めることができます。\n\n「{1}」に変えますか？\n\n（はい：今後サンドボックスは「{1}」になります。いいえ：「{0}」のままです。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
