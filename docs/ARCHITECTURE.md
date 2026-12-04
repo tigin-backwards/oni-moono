@@ -4988,6 +4988,14 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
   `MiniDumpWithoutAuxiliaryState` so dbghelp doesn't ask too. A full dump has that memory
   already. `ONI_MOONO_DUMP_DAC=off` leaves it out and `=system` leaves it to dbghelp, for
   comparing.
+- **The runtime's statics.** A small dump also holds `coreclr.dll`'s writable sections whole
+  (`.data` with its zero-filled tail, where a `.bss` would be), so a debugger with the
+  runtime's symbols reads its globals: the server GC's join state (`SVR::gc_t_join`), its heap
+  count data and history. #174's dump of a GC deadlock in `change_heap_count` had none of
+  them. The watcher reads the sections from the image's headers in the game (left out when they
+  don't add up) and adds them through the memory callback, at most 8 MB: 88 KB in three
+  sections, about 10 ms more of the pause. A full dump has every module's data sections
+  already.
 - **Reading it.** `dotnet-dump analyze DUMP` then `clrthreads` and `clrstack -all` on Windows
   (the data access library is Windows code). Frames in ReadyToRun code need the build's own
   DLLs (`setsymbolserver -directory FOLDER`), which give the method names and source lines.

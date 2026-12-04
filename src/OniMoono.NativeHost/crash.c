@@ -1519,6 +1519,23 @@ static const dac_target_vtbl dac_target_v = {
 };
 static dac_target dac_target_object = { &dac_target_v };
 
+/* Appends a region to dac_found (the dump's added memory, the runtime's); 0 when it is full. */
+static int add_region(ULONG64 at, ULONG size)
+{
+    if (dac_count == dac_most)
+    {
+        int most = dac_most ? dac_most * 2 : 4096;
+        if (most > DAC_REGIONS_MOST) return 0;
+        void *grown = realloc(dac_found, (size_t)most * sizeof *dac_found);
+        if (!grown) return 0;
+        dac_found = grown;
+        dac_most = most;
+    }
+    dac_found[dac_count].at = at;
+    dac_found[dac_count++].size = size;
+    return 1;
+}
+
 static HRESULT STDMETHODCALLTYPE dac_regions_query(dac_regions *self, const GUID *iid, void **out)
 {
     if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_regions_callback)) { *out = self; return S_OK; }
@@ -1530,17 +1547,7 @@ static HRESULT STDMETHODCALLTYPE dac_region(dac_regions *self, CLRDATA_ADDRESS a
 {
     (void)self;
     if (!size || dac_bytes + size > DAC_BYTES_MOST) return E_FAIL;
-    if (dac_count == dac_most)
-    {
-        int most = dac_most ? dac_most * 2 : 4096;
-        if (most > DAC_REGIONS_MOST) return E_OUTOFMEMORY;
-        void *grown = realloc(dac_found, (size_t)most * sizeof *dac_found);
-        if (!grown) return E_OUTOFMEMORY;
-        dac_found = grown;
-        dac_most = most;
-    }
-    dac_found[dac_count].at = at;
-    dac_found[dac_count++].size = size;
+    if (!add_region(at, size)) return E_OUTOFMEMORY;
     dac_bytes += size;
     return S_OK;
 }
@@ -1561,8 +1568,8 @@ static const wchar_t *dac_mode(void)
     return value;
 }
 
-/* The runtime's regions for a minidump of type `type` into dac_found (sorted, overlaps merged),
- * the game suspended; nothing when the game has no runtime yet or its library will not load. */
+/* The runtime's regions for a minidump of type `type` into dac_found (merge_regions sorts and
+ * merges them), the game suspended; nothing when the game has no runtime yet or its library will not load. */
 static void dac_memory(MINIDUMP_TYPE type)
 {
     dac_count = dac_next = 0;
@@ -1592,6 +1599,48 @@ static void dac_memory(MINIDUMP_TYPE type)
         /* Keep what it named before it failed. */
     }
     FreeLibrary(dac);
+}
+
+/* coreclr.dll's writable sections in the game (.data with its zero-filled tail, which holds what
+ * a .bss would): the runtime's statics, the server GC's among them (its joins' state, the heap
+ * count's data and history, which #174's dump of a deadlock in change_heap_count lacked). From
+ * the image's headers as mapped in the game, read defensively: nothing when they do not add up,
+ * at most RUNTIME_DATA_MOST bytes. The game suspended. */
+#define RUNTIME_DATA_MOST (8u << 20)
+static void runtime_data_memory(void)
+{
+    ULONG64 base = game_module(L"coreclr.dll", NULL);
+    if (!base) return;
+    IMAGE_DOS_HEADER dos;
+    IMAGE_NT_HEADERS64 nt;
+    static IMAGE_SECTION_HEADER sections[96];
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(game, (void *)(ULONG_PTR)base, &dos, sizeof dos, &got) || got != sizeof dos
+        || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < (LONG)sizeof dos || dos.e_lfanew > 0x10000) return;
+    if (!ReadProcessMemory(game, (void *)(ULONG_PTR)(base + (ULONG)dos.e_lfanew), &nt, sizeof nt, &got) || got != sizeof nt
+        || nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return;
+    ULONG count = nt.FileHeader.NumberOfSections, image = nt.OptionalHeader.SizeOfImage;
+    if (!count || count > _countof(sections) || nt.FileHeader.SizeOfOptionalHeader < sizeof nt.OptionalHeader) return;
+    ULONG64 table = (ULONG)dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    if (table + count * sizeof *sections > image) return;
+    if (!ReadProcessMemory(game, (void *)(ULONG_PTR)(base + table), sections, count * sizeof *sections, &got)
+        || got != count * sizeof *sections) return;
+    ULONG64 added = 0;
+    for (ULONG i = 0; i < count; i++)
+    {
+        const IMAGE_SECTION_HEADER *s = &sections[i];
+        if (!(s->Characteristics & IMAGE_SCN_MEM_WRITE)) continue;
+        ULONG64 at = s->VirtualAddress, size = s->Misc.VirtualSize ? s->Misc.VirtualSize : s->SizeOfRawData;
+        if (!size || at >= image || size > image - at) continue;
+        if (size > RUNTIME_DATA_MOST - added) size = RUNTIME_DATA_MOST - added;
+        if (!size || !add_region(base + at, (ULONG)size)) break;
+        added += size;
+    }
+}
+
+/* dac_found sorted, overlaps merged. */
+static void merge_regions(void)
+{
     if (!dac_count) return;
     qsort(dac_found, (size_t)dac_count, sizeof *dac_found, region_order);
     int kept = 0;
@@ -1772,6 +1821,10 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
         type |= MiniDumpWithoutAuxiliaryState;
         if (wcscmp(dac, L"off")) dac_memory(type);
     }
+    /* A full dump has the modules' data sections (MiniDumpWithDataSegs); a small one gets the
+     * runtime's. */
+    if (!full) runtime_data_memory();
+    merge_regions();
     MINIDUMP_CALLBACK_INFORMATION callback = { dump_callback, NULL };
     MINIDUMP_USER_STREAM stream = { CommentStreamW, 0, (PVOID)comment };
     MINIDUMP_USER_STREAM_INFORMATION streams = { 1, &stream };

@@ -113,6 +113,48 @@ print('record and block' if at(u64(record + 24)) is not None else 'record withou
 PY
 }
 
+# A small dump holds coreclr.dll's writable sections whole (.data with its zero-filled tail: the
+# runtime's statics, the server GC's join state among them, #174): "coreclr data N KB in K
+# sections", else what is missing. The sections' layout from the module's file (its path in the
+# dump's module list, through wslpath).
+dump_runtime_data() {
+    python3 -I - "$1" <<'PY'
+import struct, subprocess, sys
+d = open(sys.argv[1], 'rb').read()
+if d[:4] != b'MDMP': print('not a minidump'); sys.exit()
+u32 = lambda o: struct.unpack_from('<I', d, o)[0]
+u64 = lambda o: struct.unpack_from('<Q', d, o)[0]
+streams = {}
+for i in range(u32(8)):
+    kind, size, at = struct.unpack_from('<III', d, u32(12) + 12 * i)
+    streams.setdefault(kind, at)
+if 4 not in streams or 5 not in streams: print('no module or memory list'); sys.exit()
+base = path = None
+for i in range(u32(streams[4])):
+    m = streams[4] + 4 + 108 * i
+    name = d[u32(m + 20) + 4:u32(m + 20) + 4 + u32(u32(m + 20))].decode('utf-16-le')
+    if name.lower().endswith('\\coreclr.dll'): base, path = u64(m), name
+if base is None: print('no coreclr.dll module'); sys.exit()
+pe = open(subprocess.run(['wslpath', '-u', path], capture_output=True, text=True, check=True).stdout.strip(), 'rb').read()
+nt = struct.unpack_from('<I', pe, 0x3C)[0]
+count, optional = struct.unpack_from('<H12xH', pe, nt + 6)
+mem = sorted((u64(streams[5] + 4 + 16 * i), u32(streams[5] + 12 + 16 * i)) for i in range(u32(streams[5])))
+def held(a, end):
+    for s, z in mem:
+        if s <= a < s + z: a = s + z
+    return a >= end
+total = sections = 0
+for i in range(count):
+    sh = nt + 24 + optional + 40 * i
+    vsize, va, raw = struct.unpack_from('<III', pe, sh + 8)
+    if not struct.unpack_from('<I', pe, sh + 36)[0] & 0x80000000: continue
+    size = vsize or raw
+    if not held(base + va, base + va + size): print('missing %s (0x%X, %d bytes)' % (pe[sh:sh + 8].rstrip(b'\0').decode(), base + va, size)); sys.exit()
+    total += size; sections += 1
+print('coreclr data %d KB in %d sections' % ((total + 1023) // 1024, sections) if sections else 'no writable section')
+PY
+}
+
 if [ "$which" = linux ] || [ "$which" = both ]; then
     player="$root/out/bin/OniMoono.Host/debug/OniMoono"
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1100,7 +1142,8 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         # shellcheck disable=SC1003,SC2001  # backslashes in a regex, not quote escapes; sed escapes each one
         run main && { crashed main 0xC0000005 ' \(main\)'; expect "windows main: runtime text" "$log" 'native crash: runtime:    at OniMoono.Host.NativeCrashes.Fault'
             expect "windows main: paths hidden" "$log" 'in OniMoono.exe\+0x[0-9A-F]+ \([0-9.]+, %USERPROFILE%\\'
-            refuse "windows main: no profile path" "$log" "$(sed 's/[\\.]/\\&/g' <<< "$profile")"; }
+            refuse "windows main: no profile path" "$log" "$(sed 's/[\\.]/\\&/g' <<< "$profile")"
+            [ -n "$dump" ] && { data=$(dump_runtime_data "$dump"); [[ "$data" == coreclr\ data* ]] && pass "windows main: dump holds the runtime's statics ($data)" || fail "windows main: dump: $data"; }; }
         run worker && { crashed worker 0xC0000005 ' "Test worker"'; expect "windows worker: runtime text" "$log" 'native crash: runtime: Fatal error\.'; }
         run thread && crashed thread 0xC0000005 '[[:space:]]*$'
         run stack-overflow && crashed stack-overflow 0xC00000FD
@@ -1213,6 +1256,8 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                 [ "$code" = none ] && pass "windows $1: hang dump, no exception ($(du -k "$hdump" | cut -f1) KB)" || fail "windows $1: hang dump exception $code"
                 [[ "$comment" =~ ^hang:\ the\ window\ has\ not\ answered\ Windows\ for\ 5\ s\;\ main\ thread\ [0-9]+ ]] \
                     && pass "windows $1: hang dump comment" || fail "windows $1: hang dump comment: $comment"
+                local data; data=$(dump_runtime_data "$hdump")
+                [[ "$data" == coreclr\ data* ]] && pass "windows $1: hang dump holds the runtime's statics ($data)" || fail "windows $1: hang dump: $data"
             else fail "windows $1: no hang dump"; fi
         }
         run hang && { expect "windows hang: record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); a dump was written [0-9]+ s in \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
