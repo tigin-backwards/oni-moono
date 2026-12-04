@@ -198,6 +198,8 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'
     refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|HTTP to a common|WMI|the Task|the shell).*: ALLOWED'
+    expect "strict: the State Repository recorded" "$log" 'sandbox: State Repository: [0-9]+ app execution aliases and [0-9]+ secondary tiles recorded in [0-9]+ ms'
+    expect "strict: the State Repository checked" "$log" 'sandbox: State Repository: [0-9]+ app execution aliases and [0-9]+ secondary tiles, none added or changed while the game ran'
     clean strict
 fi
 
