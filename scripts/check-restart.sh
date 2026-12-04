@@ -140,14 +140,14 @@ quitting() {
     local name="$1" base="$2" player="$3" exe="$4" a="$2/home-quit-a" b="$2/home-quit-b"
     mkdir -p "$a/config" "$a/cache" "$b/config" "$b/cache"
     local la="$a/config/unity3d/Klei/Oxygen Not Included" lb="$b/config/unity3d/Klei/Oxygen Not Included"
-    local common=(ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off ONI_MOONO_STEAM_ROOTS="$base/steam" ONI_MOONO_SINGLE_INSTANCE="check-quit-$$")
-    (cd "$base" && timeout 600 env "${common[@]}" XDG_CONFIG_HOME="$a/config" XDG_CACHE_HOME="$a/cache" ONI_TEST_QUIT_DELAY_MS=8000 \
+    local quit_env=(ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off ONI_MOONO_STEAM_ROOTS="$base/steam" ONI_MOONO_SINGLE_INSTANCE="check-quit-$$")
+    (cd "$base" && timeout 600 env "${quit_env[@]}" XDG_CONFIG_HOME="$a/config" XDG_CACHE_HOME="$a/cache" ONI_TEST_QUIT_DELAY_MS=8000 \
         "$player" --game-tweak none --splash none --log-paths full --headless --frames 300 -- "$exe" > "$a/out" 2>&1; echo "exit $?" >> "$a/out") &
     local first=$!
     for _ in $(seq 600); do grep -q 'single instance: quitting' "$la/Player.log" 2> /dev/null && break; sleep 0.5; done
     expect "$name slow quit: the game marked itself quitting" "$la/Player.log" 'single instance: quitting'
     local status=0
-    (cd "$base" && timeout 600 env "${common[@]}" XDG_CONFIG_HOME="$b/config" XDG_CACHE_HOME="$b/cache" \
+    (cd "$base" && timeout 600 env "${quit_env[@]}" XDG_CONFIG_HOME="$b/config" XDG_CACHE_HOME="$b/cache" \
         "$player" --game-tweak none --splash none --log-paths full --headless --frames 300 -- "$exe" > "$b/out" 2>&1) || status=$?
     wait "$first" 2> /dev/null || true
     [ $status -eq 0 ] && pass "$name slow quit: the second start exit 0" || fail "$name slow quit: the second start exit $status ($(tail -3 "$b/out" | tr '\n' ' '))"
