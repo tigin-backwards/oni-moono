@@ -138,6 +138,55 @@ namespace OniMoono.Tests
             Assert.False(PeImageHash.IsPe(new byte[16]));
         }
 
+        /// scripts/build-diff.py hashes the same: its --image-hash gives each of these files'
+        /// image hash, and refuses the files Compute refuses.
+        [Theory]
+        [MemberData(nameof(Images))]
+        public void PythonAgrees(string path, int extra)
+        {
+            var file = Unsigned(path, extra);
+            var signed = Sign(file, [1, 2, 3], 0x12345678);
+            var flipped = signed.ToArray();
+            flipped[^2] ^= 0x01;   // inside the certificate table: same hash
+            var changed = signed.ToArray();
+            changed[0x02] ^= 0x01;
+            byte[] after = [.. signed, 0, 0, 0, 0, 0, 0, 0, 0];
+            byte[][] files = [file, signed, Sign(file, [.. Enumerable.Range(0, 999).Select(i => (byte)i)], 0), flipped, changed, after];
+
+            var dir = Path.Combine(Path.GetTempPath(), "pe-image-hash-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var paths = files.Select((f, i) => Path.Combine(dir, $"file {i}.dll")).ToArray();
+                for (int i = 0; i < files.Length; i++) File.WriteAllBytes(paths[i], files[i]);
+                var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true, UseShellExecute = false };
+                foreach (var a in (string[])["-I", Path.Combine(RepoRoot(), "scripts", "build-diff.py"), "--image-hash", .. paths]) start.ArgumentList.Add(a);
+                System.Diagnostics.Process python;
+                try { python = System.Diagnostics.Process.Start(start)!; }
+                catch (System.ComponentModel.Win32Exception) { Assert.Skip("python3 not found"); return; }
+                string output;
+                using (python)
+                {
+                    output = python.StandardOutput.ReadToEnd();
+                    python.WaitForExit();
+                    Assert.Equal(0, python.ExitCode);
+                }
+                var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                Assert.Equal(files.Length, lines.Length);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string expected;
+                    try { expected = PeImageHash.Compute(files[i]); }
+                    catch (InvalidDataException) { expected = "refused"; }
+                    Assert.EndsWith(paths[i], lines[i]);
+                    Assert.Equal(expected, lines[i].Split(' ')[0]);
+                }
+            }
+            finally { System.IO.Directory.Delete(dir, true); }
+        }
+
+        static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
         /// The SHA-256 image digest a signed file's signature stores (in its
         /// SpcIndirectDataContent), or null when it has none: the first SHA-256 OCTET STRING after
         /// the SPC_INDIRECT_DATA_OBJID content type.

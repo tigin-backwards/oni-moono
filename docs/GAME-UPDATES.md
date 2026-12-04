@@ -99,10 +99,23 @@ don't read that one, tag it or add builds to it.
   gate fails it stops before pushing: tell the user rather than editing oni-archives. No
   `E:\Development\U60-BUILD` decompile folders: a tool that needs a build's DLLs gets its
   `Managed\` from `py tools\archive.py materialize TAG DEST`.
-- [ ] **Changed files**, OLD against BUILD: for Windows, the two builds'
-  `builds/manifests/<TAG>.json` (sha256 per path); for Linux, the MD5 of every file of the two
-  frozen folders (`.DepotDownloader` left out; mind file names with spaces), since the archive
-  has no Linux depot. What changed and what did not (firstpass, Unity, BCL, FMOD, SimDLL).
+- [ ] **Changed files**, OLD against BUILD: `python3 -I scripts/build-diff.py` on the two
+  frozen folders of each platform (`/mnt/e/oni-builds/oni-win-OLD oni-win-BUILD`, then
+  `oni-linux-OLD oni-linux-BUILD`; `--json OUT` for the lists). It compares every file by
+  SHA-256 (`.DepotDownloader` left out) and sorts a changed binary further:
+  - **re-signed only:** a PE file (.exe, .dll) whose Authenticode image hash is the same, as
+    `PeImageHash.cs` computes it: only the signature changed. Klei re-signs its Windows
+    binaries in some builds (59 in 766087).
+  - **rebuilt, same code:** a PE or ELF file that is the same once the build's noise is zeroed:
+    time stamps, CheckSum, signature, the PDB's GUID, age and path, the ELF build ID, the
+    version resource's file and product versions, and the two build numbers (as ASCII,
+    UTF-16 and a 32-bit integer; taken from the folder names, or `--builds OLD BUILD`).
+    `SimDLL.dll` was, in 766087.
+  - **changed:** "data/layout changed, code same" when `.text` is the same, else "code
+    changed"; each with the differing bytes per section.
+
+  Re-signed-only and rebuilt-same-code files count as unchanged. Then what changed and what did
+  not (firstpass, Unity, BCL, FMOD, SimDLL).
 - [ ] **Changed code:** `changed_members OLD BUILD` (MCP, or `py tools\archive.py changed`):
   every member added, removed or changed, bodies included.
 - [ ] **Serialized data:** a UnityPy listing of `globalgamemanagers`, `level0`,
