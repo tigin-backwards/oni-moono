@@ -1093,3 +1093,17 @@ msgstr "Das Spiel hat darum gebeten, Moonos Sandbox von {0} auf {1} zu stellen, 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono läuft bereits in seiner Sandbox. Schließe es, bevor du es erneut startest."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
+msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
+msgstr "Moono läuft in der Sandbox ({0}). Beibehalten?\n\n(Ja: beibehalten. Nein: beim nächsten Start zurück zu {1}.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
+msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
+msgstr "Die Sandbox ist beim letzten Mal nicht richtig gestartet und wurde deshalb auf {0} zurückgestellt. Um es erneut zu versuchen, schalte sie in Moono Tweaks ein."
+
+
+
+
+
+

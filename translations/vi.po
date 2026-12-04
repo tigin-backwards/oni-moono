@@ -1092,3 +1092,17 @@ msgstr "Trò chơi đã yêu cầu đổi hộp cát của Moono từ {0} sang {
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono đang chạy trong hộp cát của nó. Hãy đóng nó trước khi mở lại."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
+msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
+msgstr "Moono đang chạy trong hộp cát ({0}). Giữ nguyên?\n\n(Có: giữ nguyên. Không: quay lại {1} ở lần mở sau.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
+msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
+msgstr "Lần trước hộp cát không khởi động đúng, nên đã được chuyển lại về {0}. Để thử lại, hãy bật nó trong Moono Tweaks."
+
+
+
+
+
+

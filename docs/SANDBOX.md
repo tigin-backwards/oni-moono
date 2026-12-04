@@ -168,6 +168,26 @@ game, where a mod can write the settings file too, so:
   back the same way, and refuses while the game runs in the sandbox), or turn the sandbox off and
   start once.
 
+### Probation
+
+Turning the sandbox on, or choosing a stricter level in Moono Tweaks, puts the
+new level on trial. The policy file keeps the level it came from and the trial's state
+(`"probation": {"state": "pending", "previous": "off"}`), where only the launcher writes:
+
+- The first start at the new level is the trial. Once the game reaches its main menu, it tells
+  the launcher (`menu` over the pipe), and the launcher asks, outside the sandbox: "Moono is
+  running in the sandbox (strict). Keep it? (Yes: keep it. No: go back to off at the next
+  start.)" A mod can make the game send `menu` too; all it can get is the question, and keeping
+  the stricter level gives a mod nothing.
+- A trial start that crashes, hangs or is closed before the answer goes back to the earlier
+  level at the next start. The launcher says so in its own window: "The sandbox didn't start
+  properly last time, so it was switched back to off. To try again, turn it on in Moono Tweaks."
+  The log says so too.
+- Once the level is kept, nothing goes back by itself: a later crash changes nothing.
+- A looser level needs the question at the next start (above), not a trial. `--sandbox LEVEL`
+  starts no trial and ends none.
+- Test runs (`ONI_HOST_NO_DIALOG=1`) keep the level when the menu is reached and show no notice.
+
 When the sandbox can't be set up (a folder whose permissions Moono can't change, for example),
 the launcher says why and asks whether to turn it off and start the game without it. No starts
 nothing. It never falls back to an unsandboxed start by itself: the player chose the sandbox to
@@ -696,8 +716,8 @@ be in, and the personal folders the log hides. The watcher:
 
 The watcher reads the record's text and strings once, after the game's process has ended, into
 copies of its own. No other process of the game's can hold the record then: the sandbox starts
-none, and the one handle the launcher passes on for the game (`dup`) goes into steam.exe only.
-Even a writer left over couldn't change a path the watcher uses, as none comes from the record.
+none, and the launcher passes none of the game's handles to another process. Even a writer left
+over couldn't change a path the watcher uses, as none comes from the record.
 
 Outside the sandbox the game can write anything the watcher can, so the record's paths are used
 as before; the text's cut and line rule hold there too.

@@ -1093,3 +1093,17 @@ msgstr "El juego pidió cambiar el entorno aislado de Moono de {0} a {1}, lo que
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono ya se está ejecutando en su entorno aislado. Ciérralo antes de iniciarlo de nuevo."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
+msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
+msgstr "Moono se ejecuta en el entorno aislado ({0}). ¿Mantenerlo?\n\n(Sí: mantenerlo. No: volver a {1} en el próximo inicio.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
+msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
+msgstr "El entorno aislado no se inició bien la última vez, así que volvió a {0}. Para intentarlo de nuevo, actívalo en Moono Tweaks."
+
+
+
+
+
+

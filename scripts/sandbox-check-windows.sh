@@ -30,6 +30,9 @@
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
+#   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
+#            that crashes before the menu goes back at the next start, with the notice logged; a start that reaches the menu keeps it, and a later crash goes back to
+#            nothing
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
@@ -76,7 +79,9 @@ play() {
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
     [ -z "${prepare:-}" ] || "$prepare"
     set +e
-    timeout "$limit" "$stage/host/OniMoono.exe" --sandbox "${level:-standard}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+    local sandbox=(--sandbox "${level:-standard}")
+    [ "${level:-}" != none ] || sandbox=()
+    timeout "$limit" "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
     status=$?
     set -e
@@ -219,6 +224,40 @@ if [ "$which" = kept ] || [ "$which" = all ]; then
     expect "kept: the second start made the changed one again" "$log" 'sandbox: grant folder .*LocalLow.Klei.Oxygen Not Included: modify .*\(kept from now on\)'
     expect "kept: the counts" "$log" 'sandbox: [0-9]+ grants made in [0-9]+ ms, [1-9][0-9]* kept from an earlier start'
     clean kept
+fi
+
+# again NAME LIMIT ARGS...: the case's game again in the same run home, the level from its policy.
+again() {
+    local name=$1 limit=$2; shift 2
+    set +e
+    timeout "$limit" "$stage/host/OniMoono.exe" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.$name.out" 2>&1
+    status=$?
+    set -e
+    echo "== $name: exit $status"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
+}
+
+# Moono Tweaks' request for strict (the settings file the game writes).
+ask_strict() { mkdir -p "$(dirname "$log")/oni-moono"; printf '{"sandbox": "strict"}\n' > "$(dirname "$log")/oni-moono/settings.json"; }
+
+# A stricter level on trial (docs/SANDBOX.md, "Probation").
+if [ "$which" = trial ] || [ "$which" = all ]; then
+    level=none prepare=ask_strict play trial 300 --test-native-crash main:5
+    expect "trial: strict on trial" "$log" 'sandbox: strict is on trial: kept once the game reaches its menu'
+    expect "trial: the crash before the menu" "$log" 'native crash: the process ended with'
+    again trial-2 300 --frames 300
+    expect "trial: back to off at the next start" "$log" "the sandbox didn't start properly last time .*switched back to off"
+    expect "trial: that start outside the sandbox" "$log" 'sandbox: off \(off\)'
+    ask_strict
+    again trial-3 300 --frames 2400
+    expect "trial: on trial again" "$log" 'sandbox: strict is on trial'
+    expect "trial: kept at the menu" "$log" 'sandbox: strict kept \(ONI_HOST_NO_DIALOG=1: kept\)'
+    again trial-4 300 --test-native-crash main:5
+    again trial-5 300 --frames 300
+    refuse "trial: kept, a crash goes back to nothing" "$log" 'switched back'
+    expect "trial: still strict" "$log" 'sandbox: strict \(strict in the policy file\)'
+    clean trial
 fi
 
 # The escapes a review found (docs/SANDBOX.md, "What the fixes stop"), each tried by the test mod.

@@ -67,6 +67,9 @@ namespace OniMoono.Host.Sandbox
         /// Public Steam lobbies (anyone may find and join them): off by default, when a lobby a
         /// mod makes public is made friends-only (`"steamPublicLobbies": true` allows them).
         public bool SteamPublicLobbies;
+        /// A tighter level on trial (SandboxProbation): its state and the level it came from.
+        public ProbationState Probation;
+        public SandboxLevel Previous;
 
         public static string FolderIn(string localAppData) => Path.Combine(localAppData, "oni-moono", "sandbox");
         public static string PathIn(string localAppData) => Path.Combine(FolderIn(localAppData), "policy.json");
@@ -107,6 +110,14 @@ namespace OniMoono.Host.Sandbox
                 policy.Migrated = true;
             }
             if (root["useDefaults"] is JsonNode useDefaults) policy.UseDefaults = useDefaults.GetValue<bool>();
+            if (root["probation"] is JsonObject probation)
+            {
+                var state = probation["state"]?.GetValue<string>();
+                policy.Probation = Array.IndexOf(SandboxProbation.StateNames, state) is int i and > 0 ? (ProbationState)i
+                    : throw new FormatException($"probation: state \"{state}\" is not one of: {string.Join(", ", SandboxProbation.StateNames.Skip(1))}");
+                var previous = probation["previous"]?.GetValue<string>();
+                policy.Previous = SandboxLevels.Parse(previous) ?? throw new FormatException($"probation: previous \"{previous}\" is not a level");
+            }
             foreach (var (key, list) in new[] { ("hosts", policy.Hosts), ("openHosts", policy.OpenHosts) })
                 if (root[key] is JsonArray array)
                     foreach (var item in array)
@@ -151,6 +162,8 @@ namespace OniMoono.Host.Sandbox
             root["folders"] = new JsonArray(Folders.Select(f => (JsonNode?)new JsonObject { ["path"] = f.Path, ["access"] = f.Write ? "read-write" : "read" }).ToArray());
             if (SteamUnknownForward) root["steamUnknown"] = "forward";
             if (SteamPublicLobbies) root["steamPublicLobbies"] = true;
+            if (Probation != ProbationState.None)
+                root["probation"] = new JsonObject { ["state"] = SandboxProbation.StateNames[(int)Probation], ["previous"] = SandboxLevels.Name(Previous) };
             return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         }
 

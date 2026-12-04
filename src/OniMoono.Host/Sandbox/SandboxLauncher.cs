@@ -55,12 +55,26 @@ namespace OniMoono.Host.Sandbox
                 LaunchStep.Log.Add($"sandbox: {policyPath} had \"enabled\"; it now has \"level\": \"{SandboxLevels.Name(policy.Level)}\"");
                 WritePolicy(policy, policyPath);
             }
-            var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
             bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
+            string? commandLine = o.Sandbox;
+            // A level on trial that was never kept goes back (SandboxProbation).
+            if (commandLine == null && notHere == null && policyProblem == null && policy.Probation != ProbationState.Pending && SandboxProbation.RevertAtStart(policy) is { } back)
+            {
+                WritePolicy(policy, policyPath);
+                policyLevel = policy.Level;
+                if (back.Asked) LaunchStep.Log.Add($"sandbox: back to {SandboxLevels.Name(back.To)}, as the player asked when the game reached its menu last time");
+                else
+                {
+                    LaunchStep.Log.Add($"sandbox: the sandbox didn't start properly last time (the game ended before its level was kept), so it was switched back to {SandboxLevels.Name(back.To)}");
+                    SandboxDialogs.Tell(StartText.TextWithEnglish(StartText.SandboxReverted, [StartText.SandboxLevelName(back.To)], [SandboxLevels.Name(back.To)]), quiet);
+                }
+            }
+            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere);
             var level = decision.Level;
             string why = decision.Why;
             if (decision.PolicyChange == SandboxStart.Change.Tighten)
             {
+                SandboxProbation.Begin(policy, policyLevel);
                 policy.Level = decision.Requested;
                 WritePolicy(policy, policyPath);
             }
@@ -74,6 +88,7 @@ namespace OniMoono.Host.Sandbox
                 bool yes = !quiet && MessageBoxW(IntPtr.Zero, question, "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
                 if (yes)
                 {
+                    SandboxProbation.End(policy);
                     policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
                     level = decision.Requested;
@@ -103,7 +118,7 @@ namespace OniMoono.Host.Sandbox
             {
                 try
                 {
-                    return Launch(c, policy, level, localAppData, lines, quiet);
+                    return Launch(c, policy, level, localAppData, lines, quiet, fromPolicy: commandLine == null);
                 }
                 catch (Exception e) when (e is not SetupFailed && !started)
                 {
@@ -235,7 +250,7 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, bool quiet)
+        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, bool quiet, bool fromPolicy)
         {
             var o = c.Options;
             string profileName = ProfileFor(o.RunHome);
@@ -251,7 +266,7 @@ namespace OniMoono.Host.Sandbox
             }
             try
             {
-                return Owned(c, policy, level, localAppData, lines, profileName);
+                return Owned(c, policy, level, localAppData, lines, profileName, quiet, fromPolicy);
             }
             finally
             {
@@ -259,7 +274,7 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, string profileName)
+        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, string profileName, bool quiet, bool fromPolicy)
         {
             var o = c.Options;
             string sid;
@@ -388,6 +403,26 @@ namespace OniMoono.Host.Sandbox
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
                     BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
+                // The first start at a level just turned on or made stricter is its trial: kept
+                // once the game reaches its menu and the player says so (SandboxProbation).
+                var policyPath = SandboxPolicy.PathIn(localAppData);
+                if (fromPolicy && SandboxProbation.Starting(policy, level))
+                {
+                    WritePolicy(policy, policyPath);
+                    lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that goes back to {SandboxLevels.Name(policy.Previous)} at the next start");
+                    server.OnMenu = () =>
+                    {
+                        bool keep = SandboxDialogs.Keep(level, policy.Previous, quiet);
+                        string line;
+                        lock (policy)
+                        {
+                            SandboxProbation.Answer(policy, keep);
+                            try { policy.Write(policyPath); line = keep ? $"sandbox: {SandboxLevels.Name(level)} kept{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}" : $"sandbox: {SandboxLevels.Name(level)} not kept; back to {SandboxLevels.Name(policy.Previous)} at the next start"; }
+                            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { line = $"sandbox: could not write {policyPath}: {e.Message}"; }
+                        }
+                        lock (launcherLog) launcherLog.Add(line);
+                    };
+                }
                 for (int start = 0; ; start++)
                 {
                     try
@@ -632,6 +667,10 @@ namespace OniMoono.Host.Sandbox
         Thread? accepting;
 
         public volatile bool RestartAsked;
+        /// The game reached its main menu (`menu`), and what the launcher does then once (a level
+        /// on trial, SandboxProbation).
+        public volatile bool MenuReached;
+        public Action? OnMenu;
         public DateTime? ExitingSince;
         public string? ExitingWhy;
 
@@ -747,6 +786,13 @@ namespace OniMoono.Host.Sandbox
                     return (service.Folder(request), []);
                 case "restart":
                     RestartAsked = true;
+                    return (Ok(), []);
+                case "menu":
+                    if (!MenuReached)
+                    {
+                        MenuReached = true;
+                        if (OnMenu is { } onMenu) new Thread(() => onMenu()) { IsBackground = true, Name = "Sandbox trial" }.Start();
+                    }
                     return (Ok(), []);
                 case "exiting":
                     ExitingWhy = request["why"]?.GetValue<string>() ?? "?";

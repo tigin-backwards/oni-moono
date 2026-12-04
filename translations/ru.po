@@ -1093,3 +1093,17 @@ msgstr "Игра попросила перевести песочницу Moono 
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono уже запущен в песочнице. Закройте его, прежде чем запускать снова."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
+msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
+msgstr "Moono работает в песочнице (режим «{0}»). Оставить?\n\n(Да: оставить. Нет: при следующем запуске вернуть режим «{1}».)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
+msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
+msgstr "В прошлый раз песочница не запустилась как следует, поэтому она возвращена в режим «{0}». Чтобы попробовать снова, включите её в Moono Tweaks."
+
+
+
+
+
+

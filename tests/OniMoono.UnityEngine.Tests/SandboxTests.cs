@@ -935,5 +935,45 @@ namespace OniMoono.Tests
                 Assert.Null(Allowlist.Match(new Uri(url), open));
             Assert.All(open, e => Assert.Null(Allowlist.EntryProblem(e)));
         }
+
+        /// A stricter level is on trial until the game reaches its menu and the player keeps it: a
+        /// start that ends before goes back at the next start; once kept, nothing goes back.
+        [Fact]
+        public void AStricterLevelIsOnTrialUntilKept()
+        {
+            var policy = new SandboxPolicy { Level = SandboxLevel.Off };
+            SandboxProbation.Begin(policy, policy.Level);
+            policy.Level = SandboxLevel.Strict;
+            policy = SandboxPolicy.Parse(policy.ToJson());
+            Assert.Equal((ProbationState.Pending, SandboxLevel.Off), (policy.Probation, policy.Previous));
+            Assert.Null(SandboxProbation.RevertAtStart(policy));                 // not started yet
+            Assert.True(SandboxProbation.Starting(policy, SandboxLevel.Strict));
+            Assert.False(SandboxProbation.Starting(policy, SandboxLevel.Strict)); // once
+            // Crashed before the menu: the next start goes back, with the notice.
+            Assert.Equal((SandboxLevel.Off, false), SandboxProbation.RevertAtStart(SandboxPolicy.Parse(policy.ToJson())));
+            // Kept: nothing goes back, whatever the next start does.
+            Assert.True(SandboxProbation.Answer(policy, keep: true));
+            policy = SandboxPolicy.Parse(policy.ToJson());
+            Assert.Equal(ProbationState.None, policy.Probation);
+            Assert.Null(SandboxProbation.RevertAtStart(policy));
+            Assert.False(SandboxProbation.Answer(policy, keep: false));            // no trial: a late answer changes nothing
+            Assert.Equal(SandboxLevel.Strict, policy.Level);
+            // Not kept: back at the next start, without the notice.
+            SandboxProbation.Begin(policy, SandboxLevel.Strict);
+            policy.Level = SandboxLevel.Strict;
+            Assert.False(SandboxProbation.Starting(policy, SandboxLevel.Standard)); // --sandbox standard: not the trial
+            Assert.True(SandboxProbation.Starting(policy, SandboxLevel.Strict));
+            Assert.True(SandboxProbation.Answer(policy, keep: false));
+            Assert.Equal((SandboxLevel.Strict, true), SandboxProbation.RevertAtStart(policy));
+            // A trial under way keeps the level it came from; a looser level ends it.
+            policy = new SandboxPolicy { Level = SandboxLevel.Relaxed };
+            SandboxProbation.Begin(policy, SandboxLevel.Relaxed);
+            policy.Level = SandboxLevel.Standard;
+            SandboxProbation.Begin(policy, SandboxLevel.Standard);
+            Assert.Equal(SandboxLevel.Relaxed, policy.Previous);
+            SandboxProbation.End(policy);
+            Assert.Equal(ProbationState.None, policy.Probation);
+            Assert.Throws<FormatException>(() => SandboxPolicy.Parse("{\"probation\": {\"state\": \"maybe\", \"previous\": \"off\"}}"));
+        }
     }
 }

@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -133,6 +134,22 @@ namespace OniMoono.Host.Sandbox
                 default:
                     return true;
             }
+        }
+
+        /// Once the game's types load: tells the launcher when the main menu is up (`menu`), for a
+        /// level on trial (SandboxProbation) and the hint after a start that ended before it.
+        public static void WatchMenu()
+        {
+            var mainMenu = AccessTools.TypeByName("MainMenu");
+            var spawn = mainMenu != null ? AccessTools.Method(mainMenu, "OnSpawn") : null;
+            if (spawn != null) new Harmony("OniMoono.Host.Sandbox.Menu").Patch(spawn, postfix: new HarmonyMethod(typeof(SandboxChild), nameof(MenuReached)));
+        }
+
+        static int menuTold;
+
+        static void MenuReached()
+        {
+            if (Interlocked.Exchange(ref menuTold, 1) == 0) BrokerClient.Post(new JsonObject { ["op"] = "menu" });
         }
 
         /// Once the log is open: the launcher's lines, the block reports, and the routes through
