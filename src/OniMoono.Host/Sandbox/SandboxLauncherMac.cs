@@ -348,6 +348,9 @@ namespace OniMoono.Host.Sandbox
             server.Expect(pid);
             lock (log) log.Add($"sandbox: started process {pid}{(disclaimed ? " (its own responsible process: none of the starting app's privacy grants)" : " (responsibility not disclaimed: this macOS lacks responsibility_spawnattrs_setdisclaim)")}");
             var firstSeen = new Dictionary<int, DateTime>();
+            // The crash watcher: a process here that has had a child (it starts the game and
+            // runs none of the game's code). It outlives the game for a moment, childless then.
+            var parents = new HashSet<int>();
             while (true)
             {
                 if (SandboxMac.Wait(pid, 1000) is int code)
@@ -356,13 +359,13 @@ namespace OniMoono.Host.Sandbox
                     return code;
                 }
                 // Every process of the game's executable under the one started here must run in
-                // the sandbox within SandboxDeadline (the crash watcher, which starts the game and
-                // runs no game code, is the one with a child).
+                // the sandbox within SandboxDeadline, but the crash watcher.
                 var now = DateTime.UtcNow;
                 foreach (var p in SandboxMac.TreeOf(pid))
                 {
                     if (!firstSeen.TryGetValue(p, out var since)) firstSeen[p] = since = now;
-                    if (now - since < SandboxDeadline || SandboxMac.IsSandboxed(p) || SandboxMac.ChildrenOf(p).Length > 0) continue;
+                    if (SandboxMac.ChildrenOf(p).Length > 0) parents.Add(p);
+                    if (now - since < SandboxDeadline || parents.Contains(p) || SandboxMac.IsSandboxed(p)) continue;
                     if (!string.Equals(SandboxMac.PathOf(p), exe, StringComparison.Ordinal)) continue;
                     lock (log) log.Add($"sandbox: process {p} ran {SandboxDeadline.TotalSeconds:0} s without its profile; the launcher ended it");
                     SandboxMac.Signal(p, SandboxMac.SIGKILL);
