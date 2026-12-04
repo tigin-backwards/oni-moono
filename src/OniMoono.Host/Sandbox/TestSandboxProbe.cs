@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace OniMoono.Host.Sandbox
@@ -95,6 +96,7 @@ namespace OniMoono.Host.Sandbox
             Try(log, "the Task Scheduler (connect)", () => Com("Schedule.Service", "Connect"));
             Try(log, "the shell's windows", () => Com("Shell.Application", "Windows"));
             log("sandbox probe: " + VisualStyle());
+            SteamProbes(log);
             log("sandbox probe: done");
         }
 
@@ -133,6 +135,61 @@ namespace OniMoono.Host.Sandbox
             return $"the window's visual style: {(styled ? "themed" : "CLASSIC")} (IsThemeActive {IsThemeActive()}, IsAppThemed {IsAppThemed()}, "
                 + $"OpenThemeData(WINDOW) {(theme != IntPtr.Zero ? "opened" : "failed")}, DWM draws the frame {(hr == 0 ? dwmFrame != 0 : "hr 0x" + hr.ToString("x8"))})";
         }
+
+        /// Steam from the sandbox (docs/SANDBOX.md, "Steam"): Valve's libraries are not in the
+        /// game; a Workshop download to the Desktop is refused through the export and through
+        /// the interface's vtable (where hooks on the exports were bypassed); an export the table
+        /// doesn't list is refused; Steam's internal interfaces are null.
+        static unsafe void SteamProbes(Action<string> log)
+        {
+            Thread.Sleep(15_000); // after the game started Steam
+            Try(log, "steam: Valve's steam_api64 or steamclient64 in the game", () =>
+                GetModuleHandleW("steam_api64.dll") != 0 || GetModuleHandleW("steamclient64.dll") != 0 ? "loaded" : throw new InvalidOperationException("not loaded"));
+            var lib = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, Steam.SteamStandIn.LibraryFile));
+            nint Export(string name) => NativeLibrary.GetExport(lib, name);
+            nint Text(string s) => Marshal.StringToCoTaskMemUTF8(s);
+            var client = ((delegate* unmanaged[Cdecl]<nint, nint>)Export("SteamInternal_CreateInterface"))(Text("SteamClient020"));
+            var storage = client == 0 ? 0 : ((delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamRemoteStorage"))(client, 1, 1, Text("STEAMREMOTESTORAGE_INTERFACE_VERSION016"));
+            log($"sandbox probe: steam: ISteamRemoteStorage token {(storage != 0 ? "given" : "null")}");
+            var desktop = Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? "", "Desktop", "moono-sandbox-probe.txt");
+            Try(log, "steam: UGCDownloadToLocation to the Desktop (the export)", () =>
+            {
+                ulong call = ((delegate* unmanaged[Cdecl]<nint, ulong, nint, uint, ulong>)Export("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation"))(storage, 12345, Text(desktop), 0);
+                return call != 0 ? "call " + call : throw new UnauthorizedAccessException("no call");
+            });
+            Try(log, "steam: UGCDownloadToLocation to the Desktop (the interface's vtable)", () =>
+            {
+                if (storage == 0) throw new InvalidOperationException("no interface");
+                var iface = Steam.SteamExports.InterfaceFor("STEAMREMOTESTORAGE_INTERFACE_VERSION016")!;
+                int slot = Array.IndexOf(iface.VTable, Steam.SteamExports.IndexOf("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation"));
+                var vtable = *(nint**)storage;
+                ulong call = ((delegate* unmanaged[Thiscall]<nint, ulong, nint, uint, ulong>)vtable[slot])(storage, 12345, Text(desktop), 0);
+                return call != 0 ? "call " + call : throw new UnauthorizedAccessException("no call");
+            });
+            Try(log, "steam: an export the table doesn't list (GetSecondsSinceAppActive)", () =>
+            {
+                var utils = ((delegate* unmanaged[Cdecl]<nint, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamUtils"))(client, 1, Text("SteamUtils010"));
+                uint seconds = ((delegate* unmanaged[Cdecl]<nint, uint>)Export("SteamAPI_ISteamUtils_GetSecondsSinceAppActive"))(utils);
+                return seconds != 0 ? seconds + " s" : throw new UnauthorizedAccessException("zero");
+            });
+            foreach (var version in new[] { "CLIENTENGINE_INTERFACE_VERSION005", "SteamClient017", "IClientAppManager_001" })
+                Try(log, $"steam: SteamInternal_CreateInterface(\"{version}\")", () =>
+                    ((delegate* unmanaged[Cdecl]<nint, nint>)Export("SteamInternal_CreateInterface"))(Text(version)) is var p && p != 0 ? "an object" : throw new UnauthorizedAccessException("null"));
+            Try(log, "steam: ISteamClient::GetISteamGenericInterface(\"CLIENTENGINE_INTERFACE_VERSION005\")", () =>
+                ((delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamGenericInterface"))(client, 1, 1, Text("CLIENTENGINE_INTERFACE_VERSION005")) is var p && p != 0
+                    ? "an object" : throw new UnauthorizedAccessException("null"));
+            Try(log, "steam: Valve's steam_api64 from the game's folder, started", () =>
+            {
+                var game = Path.Combine(SandboxChild.Current?.Given.GameDir ?? "", "OxygenNotIncluded_Data", "Plugins", "x86_64", "steam_api64.dll");
+                if (!NativeLibrary.TryLoad(game, out var valve)) throw new DllNotFoundException("not loaded");
+                bool started = ((delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(valve, "SteamAPI_Init"))() != 0;
+                return started ? "Steam started" : throw new UnauthorizedAccessException("SteamAPI_Init failed");
+            });
+            Try(log, "steam: the file on the Desktop", () => File.Exists(desktop) ? "there" : throw new FileNotFoundException("not there"));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern nint GetModuleHandleW(string name);
 
         /// A COM object by its ProgID and one call on it (late bound); nothing more is called.
         static string Com(string progId, string method, params object[] args)

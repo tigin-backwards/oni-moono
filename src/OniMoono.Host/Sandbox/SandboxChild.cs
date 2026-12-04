@@ -15,18 +15,17 @@ namespace OniMoono.Host.Sandbox
     /// AppContainer when ONI_MOONO_SANDBOX holds the launcher's hand-over (Handover). It skips
     /// the launch step the launcher did, takes its folders from the hand-over (the container can't
     /// look up known folders), sends its HTTP, its browser pages and its restart through the
-    /// launcher, connects Steam through it, and tells each refusal (SandboxBlocks).
+    /// launcher, has Steam answered by the broker (SteamStandIn), and tells each refusal (SandboxBlocks).
     internal sealed class SandboxChild
     {
         public const string Variable = "ONI_MOONO_SANDBOX";
 
         /// What the launcher hands over: the pipe, the game's folder, the user's folders the game
-        /// reads (the run home's in a test run), the PlayerPrefs key, Steam's process and client,
-        /// its block log, the sandbox's level (SandboxLevels: relaxed, standard or strict), and
-        /// the folders shared with it for writing and for reading (what Steam may write to or
-        /// upload from for the game: SandboxSteam).
+        /// reads (the run home's in a test run), the PlayerPrefs key, its block log, Moono's player
+        /// folder, and the sandbox's level (SandboxLevels: relaxed, standard or strict). Steam's
+        /// state comes from the broker (SteamStandIn).
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            int SteamPid, string? SteamClient, string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string[] Writable, string[] Readable)
+            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -146,7 +145,11 @@ namespace OniMoono.Host.Sandbox
                 try { BrokerClient.Call(new JsonObject { ["op"] = "exiting", ["why"] = "an unhandled exception" }); }
                 catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException) { }
             };
-            if (OperatingSystem.IsWindows()) SandboxSteam.Prepare(Path.Combine(dataDir, "Plugins", "x86_64", "steam_api64.dll"), Given.SteamClient, Given.SteamPid, Given.Writable, Given.Readable, log);
+            if (OperatingSystem.IsWindows())
+            {
+                Steam.SteamLayout.Use();
+                Steam.SteamStandIn.Install(Given.PlayerDir, log);
+            }
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
         }
 

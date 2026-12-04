@@ -61,6 +61,12 @@ namespace OniMoono.Host.Sandbox
         public readonly List<string> Hosts = new();
         public readonly List<string> OpenHosts = new();
         public readonly List<PolicyFolder> Folders = new();
+        /// Steam exports the table (steam-exports.json) doesn't list: refused (false, the
+        /// default) or forwarded when the stand-in can carry them (`"steamUnknown": "forward"`).
+        public bool SteamUnknownForward;
+        /// Public Steam lobbies (anyone may find and join them): off by default, when a lobby a
+        /// mod makes public is made friends-only (`"steamPublicLobbies": true` allows them).
+        public bool SteamPublicLobbies;
 
         public static string FolderIn(string localAppData) => Path.Combine(localAppData, "oni-moono", "sandbox");
         public static string PathIn(string localAppData) => Path.Combine(FolderIn(localAppData), "policy.json");
@@ -109,6 +115,17 @@ namespace OniMoono.Host.Sandbox
                         if (Allowlist.EntryProblem(entry) is { } why) throw new FormatException($"{key}: \"{entry}\": {why}");
                         list.Add(entry);
                     }
+            if (root["steamUnknown"] is JsonNode unknown)
+            {
+                var name = unknown.GetValue<string>();
+                policy.SteamUnknownForward = name switch
+                {
+                    "refuse" => false,
+                    "forward" => true,
+                    _ => throw new FormatException($"steamUnknown \"{name}\" is not refuse or forward"),
+                };
+            }
+            if (root["steamPublicLobbies"] is JsonNode lobbies) policy.SteamPublicLobbies = lobbies.GetValue<bool>();
             if (root["folders"] is JsonArray folders)
                 foreach (var item in folders)
                 {
@@ -132,6 +149,8 @@ namespace OniMoono.Host.Sandbox
             root["hosts"] = new JsonArray(Hosts.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
             root["openHosts"] = new JsonArray(OpenHosts.Select(h => (JsonNode?)JsonValue.Create(h)).ToArray());
             root["folders"] = new JsonArray(Folders.Select(f => (JsonNode?)new JsonObject { ["path"] = f.Path, ["access"] = f.Write ? "read-write" : "read" }).ToArray());
+            if (SteamUnknownForward) root["steamUnknown"] = "forward";
+            if (SteamPublicLobbies) root["steamPublicLobbies"] = true;
             return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         }
 

@@ -128,6 +128,10 @@ grep -A8 '^FAIL ' <<< "$types" || true
 # on each build every tweak's install), skipped with a note when none are here.
 tweaks=$("$root/scripts/check-tweaks.sh") || failed+=(check-tweaks)
 grep -E '^check-tweaks .*(installs|tweaks pass|Tweaks menu|skipped:|failed)|^  ' <<< "$tweaks" | grep -v ', skipped, this Moono build is for' || true
+# The Steamworks version gate: every frozen Windows build against the sandbox's Steam stand-in's
+# record, and the stand-in against its generator.
+steamcheck=$("$root/scripts/check-steam.sh" 2>&1) || failed+=(check-steam)
+grep -vE '^check-steam oni-win-[0-9a-z-]+: Steamworks matches' <<< "$steamcheck" || true
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-assets --log "$root/out/check-assets.log" | grep -v '^\[engine\]'
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-bind --log "$root/out/check-bind.log" | grep -v '^\[engine\]'
 natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-natives --log "$root/out/check-natives.log") || failed+=(check-natives)

@@ -92,6 +92,11 @@
     <None Include="Restarter" CopyToOutputDirectory="PreserveNewest" />
     <!-- BRUTAL License §2.2 and §2.3: the logo on the main menu (BrutalCredit), NOTICE.txt beside the player. -->
     <EmbeddedResource Include="Branding/LOGO_BRUTAL_WHT.png" LogicalName="LOGO_BRUTAL_WHT.png" />
+    <!-- The sandbox's Steam table and version record (docs/SANDBOX.md, "Steam"), and the stand-in
+         library the sandboxed game binds steam_api64 to (tools/SteamBroker/gen.py). -->
+    <EmbeddedResource Include="Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
+    <EmbeddedResource Include="Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
+    <None Include="Sandbox/Steam/moono_steam_api64.dll" Link="moono_steam_api64.dll" CopyToOutputDirectory="PreserveNewest" Condition="$(RuntimeIdentifier.StartsWith('win'))" />
     <None Include="../../NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Moono Tweaks screen's translations, in translations/ beside the player (TweakStrings). -->
     <None Include="../../translations/*.po" Link="translations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

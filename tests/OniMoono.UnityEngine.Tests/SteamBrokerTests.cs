@@ -1,0 +1,588 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using OniMoono.Host.Sandbox;
+using OniMoono.Host.Sandbox.Steam;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The sandbox's Steam broker (src/OniMoono.Host/Sandbox/Steam, its plain .NET parts compiled
+    /// in here): the generated stand-in, the table and its defaults, the wire, the checks (paths
+    /// with folders and links of their own, handles, lobbies), the callbacks' filter and the ring.
+    public unsafe class SteamBrokerTests
+    {
+        static readonly string Repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        static string SteamDir => Path.Combine(Repo, "src", "OniMoono.Host", "Sandbox", "Steam");
+
+        // Steamworks.NET's sizes and offsets on Windows (8-byte packing), for the structs the tests use.
+        static readonly Dictionary<string, int> Sizes = new()
+        {
+            ["SteamUGCDetails_t"] = 9784, ["SteamNetworkingIdentity"] = 136, ["SteamNetConnectionInfo_t"] = 696, ["SteamNetworkingConfigValue_t"] = 16,
+            ["FriendGameInfo_t"] = 24, ["CallbackMsg_t"] = 24, ["SteamNetConnectionRealTimeStatus_t"] = 120, ["SteamNetConnectionRealTimeLaneStatus_t"] = 64,
+        };
+        static readonly Dictionary<(string, string), int> Offsets = new()
+        {
+            [("SteamUGCDetails_t", "m_hFile")] = 9744, [("SteamUGCDetails_t", "m_hPreviewFile")] = 9752,
+            [("LobbyEnter_t", "m_ulSteamIDLobby")] = 0, [("LobbyEnter_t", "m_EChatRoomEnterResponse")] = 16,
+            [("LobbyCreated_t", "m_eResult")] = 0, [("LobbyCreated_t", "m_ulSteamIDLobby")] = 8, [("LobbyKicked_t", "m_ulSteamIDLobby")] = 0,
+            [("RemoteStorageDownloadUGCResult_t", "m_eResult")] = 0, [("RemoteStorageDownloadUGCResult_t", "m_hFile")] = 8,
+            [("SteamNetConnectionStatusChangedCallback_t", "m_hConn")] = 0, [("SteamNetConnectionStatusChangedCallback_t", "m_info")] = 8,
+            [("SteamNetConnectionInfo_t", "m_hListenSocket")] = 144,
+        };
+
+        static SteamBrokerTests()
+        {
+            SteamExports.SizeOf = name => Sizes.TryGetValue(name, out var n) ? n : 8;
+            SteamChecks.OffsetOf = (t, f) => Offsets[(t, f)];
+        }
+
+        static int Index(string name)
+        {
+            int i = SteamExports.IndexOf(name);
+            Assert.True(i >= 0, name);
+            return i;
+        }
+
+        // ----- The generator's output -----
+
+        [Fact]
+        public void TheStandInExportsEveryBindingOfTheGame()
+        {
+            Assert.Equal(930, SteamExports.All.Length);
+            Assert.Equal(SteamExports.All.Length, SteamExports.All.Select(e => e.Name).Distinct().Count());
+            var (exports, _) = SteamRecord.Library(Path.Combine(SteamDir, "moono_steam_api64.dll"));
+            Assert.Equal(SteamExports.All.Select(e => e.Name).Append("MoonoSteam_Slots").Append("MoonoSteam_Count").Order(StringComparer.Ordinal), exports);
+            var record = JsonNode.Parse(File.ReadAllText(Path.Combine(SteamDir, "steam-record.json")))!["bindings"]!.AsObject();
+            Assert.Equal(record.Select(p => p.Key).Order(StringComparer.Ordinal), SteamExports.All.Select(e => e.Name).Order(StringComparer.Ordinal));
+        }
+
+        /// Every count names a value parameter; a forwarded export's pointers are all carried.
+        [Fact]
+        public void TheDescriptorsAreWhole()
+        {
+            foreach (var e in SteamExports.All)
+                foreach (var p in e.Params.Where(p => p.Counted && p.Fixed == 0))
+                {
+                    Assert.InRange(p.Count, 0, e.Params.Length - 1);
+                    Assert.Equal(ParamKind.Value, e.Params[p.Count].Kind);
+                }
+            var e1 = SteamExports.All[Index("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation")];
+            Assert.Equal([ParamKind.Self, ParamKind.Value, ParamKind.InString, ParamKind.Value], e1.Params.Select(p => p.Kind));
+            Assert.Equal("RemoteStorageDownloadUGCResult_t", e1.CallResult);
+            var e2 = SteamExports.All[Index("SteamAPI_ISteamUGC_GetItemInstallInfo")];
+            Assert.Equal(ParamKind.OutString, e2.Params[3].Kind);
+            Assert.Equal(4, e2.Params[3].Count);
+            // A delegate into the game never goes to the broker.
+            Assert.False(SteamExports.All[Index("SteamAPI_ISteamClient_SetWarningMessageHook")].Carried);
+        }
+
+        /// The interfaces' vtables, in the SDK's order: a call through one lands on the export.
+        [Fact]
+        public void TheTokensVtablesFollowTheInterfaces()
+        {
+            var storage = SteamExports.InterfaceFor("STEAMREMOTESTORAGE_INTERFACE_VERSION016")!;
+            Assert.Equal("ISteamRemoteStorage", storage.Class);
+            Assert.Contains(Index("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation"), storage.VTable);
+            Assert.Equal(Index("SteamAPI_ISteamRemoteStorage_FileWrite"), storage.VTable[0]);
+            Assert.NotNull(SteamExports.InterfaceFor(SteamExports.ClientVersion));
+            Assert.Null(SteamExports.InterfaceFor("CLIENTENGINE_INTERFACE_VERSION005"));
+            Assert.Null(SteamExports.InterfaceFor("SteamGameServer014"));
+        }
+
+        // ----- The table -----
+
+        static SteamTable Table(bool forward = false, Dictionary<string, string> changed = null, HashSet<string> missing = null) =>
+            SteamTable.Make(File.ReadAllText(Path.Combine(SteamDir, "steam-exports.json")), forward, changed, missing, SteamExports.Answers);
+
+        [Fact]
+        public void TheTableRefusesWhatItDoesNotList()
+        {
+            var t = Table();
+            int unlisted = Index("SteamAPI_ISteamUtils_GetSecondsSinceAppActive");
+            Assert.Equal(ExportClass.Refuse, t.Classes[unlisted]);
+            Assert.Contains("not in the table", t.Why[unlisted]);
+            // The policy's steamUnknown forward: forwarded, when carried.
+            var f = Table(forward: true);
+            Assert.Equal(ExportClass.Forward, f.Classes[unlisted]);
+            Assert.Equal(ExportClass.Refuse, f.Classes[Index("SteamAPI_ISteamUtils_SetWarningMessageHook")]);
+            // Never, whatever the policy: HTTP, the HTML surface, ISteamClient's internals, a reset.
+            foreach (var name in SteamExports.All.Select(e => e.Name).Where(n => n.StartsWith("SteamAPI_ISteamHTTP_") || n.StartsWith("SteamAPI_ISteamHTMLSurface_")))
+                Assert.Equal(ExportClass.Refuse, f.Classes[Index(name)]);
+            foreach (var name in new[] { "SteamAPI_ISteamClient_GetISteamGenericInterface", "SteamAPI_ISteamClient_CreateSteamPipe", "SteamAPI_ISteamClient_ConnectToGlobalUser",
+                         "SteamAPI_ISteamUserStats_ResetAllStats", "SteamAPI_ISteamUGC_BInitWorkshopForGameServer", "SteamInternal_GameServer_Init" })
+                Assert.Equal(ExportClass.Refuse, f.Classes[Index(name)]);
+        }
+
+        /// A refused call returns what means "no" for it, never a success that happens to be zero.
+        [Fact]
+        public void RefusalsReturnNo()
+        {
+            Assert.Equal(1UL, SteamExports.RefusedValue(Index("SteamAPI_ISteamUser_UserHasLicenseForApp")));
+            Assert.Equal(1UL, SteamExports.RefusedValue(Index("SteamAPI_ISteamUser_BeginAuthSession")));
+            Assert.Equal(ulong.MaxValue, SteamExports.RefusedValue(Index("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest")));
+            Assert.Equal(0UL, SteamExports.RefusedValue(Index("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation")));
+        }
+
+        [Fact]
+        public void EveryRowCanBeDone()
+        {
+            var rows = SteamTable.Rows(File.ReadAllText(Path.Combine(SteamDir, "steam-exports.json")), out var callbacks);
+            foreach (var (name, (cls, _)) in rows)
+            {
+                Assert.True(SteamExports.IndexOf(name) >= 0, $"{name}: not a binding");
+                var e = SteamExports.All[SteamExports.IndexOf(name)];
+                if (cls == ExportClass.Check) Assert.True(SteamChecks.Has(name), $"{name}: checked, but no check");
+                if (cls == ExportClass.Local) Assert.True(SteamExports.Answers(SteamExports.IndexOf(name)), $"{name}: local, but not answered");
+                if (cls is ExportClass.Forward or ExportClass.Check) Assert.True(e.Carried, $"{name}: forwarded, but not carried");
+            }
+            foreach (var name in SteamChecks.Checked) Assert.True(rows.TryGetValue(name, out var r) && r.Class == ExportClass.Check, $"{name}: a check for a row that isn't checked");
+            Assert.Contains(703, callbacks);
+            Assert.DoesNotContain(2101, callbacks); // HTTPRequestCompleted_t
+            Assert.DoesNotContain(739, callbacks);
+        }
+
+        /// The version gate: a changed signature or a binding Valve's library lacks is refused.
+        [Fact]
+        public void ChangedSignaturesAreRefused()
+        {
+            var record = new JsonObject { ["bindings"] = new JsonObject { ["SteamAPI_ISteamUGC_GetItemState"] = "UInt32 SteamAPI_ISteamUGC_GetItemState(IntPtr, Steamworks.PublishedFileId_t) CallingConventionCDecl" } };
+            var installed = new Dictionary<string, string>
+            {
+                ["SteamAPI_ISteamUGC_GetItemState"] = "UInt32 SteamAPI_ISteamUGC_GetItemState(IntPtr, UInt64) CallingConventionCDecl",
+                ["SteamAPI_ISteamUGC_Brand_New"] = "Void SteamAPI_ISteamUGC_Brand_New() CallingConventionCDecl",
+            };
+            var changed = SteamRecord.Changed(record, installed);
+            Assert.Contains("was ", changed["SteamAPI_ISteamUGC_GetItemState"]);
+            Assert.Contains("new", changed["SteamAPI_ISteamUGC_Brand_New"]);
+            var t = Table(changed: changed, missing: ["SteamAPI_ISteamUGC_GetNumSubscribedItems"]);
+            Assert.Equal(ExportClass.Refuse, t.Classes[Index("SteamAPI_ISteamUGC_GetItemState")]);
+            Assert.StartsWith("signature changed since the broker was generated", t.Why[Index("SteamAPI_ISteamUGC_GetItemState")]);
+            Assert.Equal(ExportClass.Refuse, t.Classes[Index("SteamAPI_ISteamUGC_GetNumSubscribedItems")]);
+            Assert.Equal(ExportClass.Forward, t.Classes[Index("SteamAPI_ISteamFriends_GetPersonaName")]);
+        }
+
+        // ----- The wire and the broker's decisions -----
+
+        sealed class Live : ISteamLive
+        {
+            public ulong Me => 1;
+            public Dictionary<ulong, List<ulong>> Lobbies = new();
+            public ulong Owner = 1;
+            public uint State = 1;
+            public IReadOnlyList<ulong> LobbyMembers(ulong lobby) => Lobbies.TryGetValue(lobby, out var m) ? m : [];
+            public ulong LobbyOwner(ulong lobby) => Owner;
+            public bool IsFriend(ulong user) => user == 7;
+            public uint ItemState(ulong item) => State;
+            public (uint Width, uint Height)? ImageSize(int image) => (184, 184);
+            public IReadOnlyCollection<string> Achievements() => ["ACH_ONE"];
+            public IReadOnlyCollection<uint> Apps() => [457140, 1452490];
+            public ulong ConnectionPeer(uint connection) => 9;
+            public uint ConnectionListenSocket(uint connection) => 33;
+        }
+
+        sealed class Broker : IDisposable
+        {
+            public readonly Live Live = new();
+            public readonly SteamChecks Checks = new();
+            public readonly SteamBrokerCore Core;
+            public readonly List<string> Called = new();
+            public Func<SteamWire.Call, SteamReturn> Valve = _ => new SteamReturn { Value = 1 };
+            public readonly List<string> Log = new();
+
+            public Broker(bool forward = false)
+            {
+                Checks.Live = Live;
+                Checks.Log = Log.Add;
+                Core = new SteamBrokerCore(Table(forward), Checks, call => { Called.Add(call.Def.Name); return Valve(call); }, cls => 0x1000);
+            }
+
+            /// The game's call of `name` with the slots `a`: its answer, as the game reads it.
+            public (string Reason, SteamReturn Ret) Call(string name, ulong[] a)
+            {
+                int i = Index(name);
+                fixed (ulong* p = a)
+                {
+                    var request = SteamWire.Request(i, p, out var why);
+                    if (request == null) return (why, default);
+                    var answer = Core.Handle(request);
+                    SteamReturn r;
+                    var reason = SteamWire.Answer(i, answer, p, &r, out _, out _, out _);
+                    return (reason, r);
+                }
+            }
+
+            public void Dispose() { }
+        }
+
+        static readonly List<IntPtr> allocated = new();
+
+        static ulong Utf8(string s)
+        {
+            var bytes = Encoding.UTF8.GetBytes(s + "\0");
+            var p = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, p, bytes.Length);
+            lock (allocated) allocated.Add(p);
+            return (ulong)p;
+        }
+
+        [Fact]
+        public void AnOutStringComesBackIntoTheGamesBuffer()
+        {
+            using var b = new Broker();
+            b.Valve = call =>
+            {
+                // GetItemInstallInfo(self, item, out size, folder, cch, out stamp)
+                Assert.Equal(0x1000UL, call.A[0]); // the broker's interface, not the game's token
+                var folder = Encoding.UTF8.GetBytes(@"C:\Steam\steamapps\workshop\content\457140\42" + "\0");
+                Assert.Equal(260, call.Size(3));
+                folder.CopyTo(new Span<byte>(call.Pointer(3), folder.Length));
+                *(ulong*)call.Pointer(2) = 1234;
+                return new SteamReturn { Value = 1 };
+            };
+            var buffer = new byte[260];
+            ulong size = 0;
+            uint stamp = 0;
+            fixed (byte* f = buffer)
+            {
+                var (reason, r) = b.Call("SteamAPI_ISteamUGC_GetItemInstallInfo", [0xBAD, 42, (ulong)&size, (ulong)f, 260, (ulong)&stamp]);
+                Assert.Null(reason);
+                Assert.Equal(1UL, r.Value);
+            }
+            Assert.Equal(1234UL, size);
+            Assert.StartsWith(@"C:\Steam\steamapps\workshop", Encoding.UTF8.GetString(buffer).TrimEnd('\0'));
+        }
+
+        /// The broker counts an array again from the values: a game that claims more than it sends
+        /// is refused before Valve's library sees it.
+        [Fact]
+        public void ACountThatDoesNotMatchIsRefused()
+        {
+            int i = Index("SteamAPI_ISteamNetworking_SendP2PPacket");
+            var w = new SteamWire.Writer();
+            w.U16((ushort)i);
+            w.U64(0); w.U64(5); w.U8(1); w.Blob(new byte[4]); w.U64(4000); w.U64(2); w.U64(0);
+            using var b = new Broker();
+            var answer = b.Core.Handle(w.ToArray());
+            Assert.Equal(SteamWire.Failed, answer[0]);
+            Assert.Empty(b.Called);
+        }
+
+        [Fact]
+        public void RefusedAndLocalExportsNeverReachValve()
+        {
+            using var b = new Broker();
+            Assert.NotNull(b.Call("SteamAPI_ISteamRemoteStorage_FileWrite", [0, Utf8("x"), 0, 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamUserStats_ResetAllStats", [0, 1]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamUtils_GetAppID", [0]).Reason);
+            Assert.Empty(b.Called);
+            Assert.Null(b.Call("SteamAPI_ISteamUGC_GetItemState", [0, 5]).Reason);
+            Assert.Equal(["SteamAPI_ISteamUGC_GetItemState"], b.Called);
+        }
+
+        // ----- The checks -----
+
+        /// UGCDownloadToLocation: only into a folder shared for writing, by a plain path with no
+        /// link below the folder; Steam downloads into the broker's own folder, and the file is
+        /// moved once the download is done and the path checked again.
+        [Fact]
+        public void DownloadsGoOnlyIntoTheSandboxsFolders()
+        {
+            var top = Directory.CreateTempSubdirectory("moono-steam-").FullName;
+            try
+            {
+                var game = Path.Combine(top, "Game");
+                var outside = Path.Combine(top, "Desktop");
+                var staging = Path.Combine(top, "Staging");
+                Directory.CreateDirectory(Path.Combine(game, "mods"));
+                Directory.CreateDirectory(outside);
+                Directory.CreateSymbolicLink(Path.Combine(game, "link"), outside);
+                using var b = new Broker();
+                b.Checks.Writable = GrantedPaths.Normalize([game]);
+                b.Checks.Staging = staging;
+                b.Checks.UgcFiles.Add(77);
+                string Down(string path, ulong file = 77) => b.Call("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation", [0, file, Utf8(path), 0]).Reason;
+                Assert.Contains("outside", Down(Path.Combine(outside, "evil.exe")));
+                Assert.Contains("..", Down(Path.Combine(game, "mods", "..", "..", "Desktop", "evil.exe")));
+                Assert.Contains("junction or link", Down(Path.Combine(game, "link", "evil.exe")));
+                Assert.Contains("junction or link", Down(Path.Combine(game, "link", "deeper", "evil.exe")));
+                Assert.NotNull(Down(Path.Combine(game, "mods", "NUL")));
+                Assert.NotNull(Down(Path.Combine(game, "mods", "COM1.txt")));
+                Assert.NotNull(Down(@"\\server\share\evil.exe"));
+                Assert.NotNull(Down(@"\\?\C:\Users\p\Desktop\evil.exe"));
+                if (OperatingSystem.IsWindows()) Assert.NotNull(Down(Path.Combine(game, "mods", "a.zip:stream")));
+                Assert.Contains("not a file of an item", Down(Path.Combine(game, "mods", "a.zip"), file: 78));
+                Assert.Empty(b.Called);
+
+                // Allowed: Steam is given the broker's file, and the result moves it into place.
+                string given = null;
+                b.Valve = call => { given = call.String(2); File.WriteAllText(given, "zip"); return new SteamReturn { Value = 555 }; };
+                var target = Path.Combine(game, "mods", "a.zip");
+                Assert.Null(Down(target));
+                Assert.StartsWith(staging, given);
+                Assert.False(File.Exists(target));
+                b.Checks.CallResults.Add(555);
+                var result = new byte[24];
+                BitConverter.TryWriteBytes(result, 1);
+                var ring = new byte[SteamShared.TotalBytes];
+                fixed (byte* r = ring)
+                {
+                    var shared = new SteamShared(r);
+                    shared.Init();
+                    Assert.True(b.Core.CallResult(shared, 555, 1317, false, result));
+                }
+                Assert.Equal("zip", File.ReadAllText(target));
+                Assert.False(File.Exists(given));
+
+                // A folder swapped for a link after the call: the finished download is refused.
+                b.Valve = call => { given = call.String(2); File.WriteAllText(given, "zip2"); return new SteamReturn { Value = 556 }; };
+                var later = Path.Combine(game, "mods", "later");
+                Directory.CreateDirectory(later);
+                Assert.Null(Down(Path.Combine(later, "b.zip")));
+                Directory.Delete(later);
+                Directory.CreateSymbolicLink(later, outside);
+                b.Checks.CallResults.Add(556);
+                fixed (byte* r = ring)
+                {
+                    var shared = new SteamShared(r);
+                    Assert.True(b.Core.CallResult(shared, 556, 1317, false, result));
+                    Assert.True(shared.Take(out _, out _));
+                    Assert.True(shared.Take(out _, out var refused));
+                    Assert.Equal(15, BitConverter.ToInt32(refused, 16)); // k_EResultAccessDenied
+                }
+                Assert.False(File.Exists(Path.Combine(outside, "b.zip")));
+                Assert.Contains(b.Log, l => l.Contains("sandbox blocked: steam UGCDownloadToLocation"));
+            }
+            finally
+            {
+                Directory.Delete(top, true);
+            }
+        }
+
+        [Fact]
+        public void UploadsComeOnlyFromTheSandboxsFolders()
+        {
+            var top = Directory.CreateTempSubdirectory("moono-steam-").FullName;
+            try
+            {
+                var game = Path.Combine(top, "Game");
+                Directory.CreateDirectory(game);
+                using var b = new Broker();
+                b.Checks.Readable = GrantedPaths.Normalize([game]);
+                Assert.Null(b.Call("SteamAPI_ISteamUGC_SetItemContent", [0, 1, Utf8(Path.Combine(game, "mod"))]).Reason);
+                Assert.Contains("outside", b.Call("SteamAPI_ISteamUGC_SetItemPreview", [0, 1, Utf8(Path.Combine(top, "secret.png"))]).Reason);
+                Assert.NotNull(b.Call("SteamAPI_ISteamScreenshots_AddScreenshotToLibrary", [0, Utf8(Path.Combine(game, "a.jpg")), Utf8(Path.Combine(top, "b.jpg")), 1, 1]).Reason);
+            }
+            finally
+            {
+                Directory.Delete(top, true);
+            }
+        }
+
+        [Fact]
+        public void QueriesAreTheGamesOwn()
+        {
+            using var b = new Broker();
+            b.Valve = call => new SteamReturn { Value = 9 };
+            Assert.Contains("not a query the game made", b.Call("SteamAPI_ISteamUGC_SendQueryUGCRequest", [0, 9]).Reason);
+            var ids = new ulong[] { 1, 2, 3 };
+            fixed (ulong* p = ids) Assert.Null(b.Call("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest", [0, (ulong)p, 3]).Reason);
+            Assert.Null(b.Call("SteamAPI_ISteamUGC_SendQueryUGCRequest", [0, 9]).Reason);
+            Assert.Contains(9UL, b.Checks.CallResults); // the call's result will pass
+            Assert.Null(b.Call("SteamAPI_ISteamUGC_ReleaseQueryUGCRequest", [0, 9]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamUGC_SendQueryUGCRequest", [0, 9]).Reason);
+            var many = new ulong[2000];
+            fixed (ulong* p = many) Assert.Contains("items in one query", b.Call("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest", [0, (ulong)p, 2000]).Reason);
+            Assert.Contains("not a file", b.Call("SteamAPI_ISteamRemoteStorage_UGCDownload", [0, 123, 0]).Reason);
+        }
+
+        [Fact]
+        public void PeersMustBeLobbyMembers()
+        {
+            using var b = new Broker();
+            var data = new byte[100];
+            fixed (byte* d = data)
+            {
+                ulong at = (ulong)d;
+                string Send(ulong to, uint size = 100, int type = 2, int channel = 0) => b.Call("SteamAPI_ISteamNetworking_SendP2PPacket", [0, to, at, size, (ulong)type, (ulong)channel]).Reason;
+                Assert.Contains("not a member", Send(5));
+                b.Live.Lobbies[1000] = [1, 5];
+                Assert.Contains("not a member", Send(5)); // not a lobby the game is in yet
+                var enter = new byte[24];
+                BitConverter.TryWriteBytes(enter, 1000UL);
+                BitConverter.TryWriteBytes(enter.AsSpan(16), 1u);
+                Assert.True(b.Checks.Seen(504, enter));
+                Assert.Null(Send(5));
+                Assert.Contains("not a member", Send(6));
+                Assert.Contains("not a member", Send(1)); // the player's own ID
+                Assert.Contains("channel", Send(5, channel: 1000));
+            }
+            var big = new byte[2000];
+            fixed (byte* d = big) Assert.Contains("unreliable", b.Call("SteamAPI_ISteamNetworking_SendP2PPacket", [0, 5, (ulong)d, 2000, 0, 0]).Reason);
+            var identity = new byte[136];
+            BitConverter.TryWriteBytes(identity, 16);
+            BitConverter.TryWriteBytes(identity.AsSpan(8), 6UL);
+            fixed (byte* id = identity) Assert.Contains("not a member", b.Call("SteamAPI_ISteamNetworkingSockets_ConnectP2P", [0, (ulong)id, 0, 0, 0]).Reason);
+            BitConverter.TryWriteBytes(identity.AsSpan(8), 5UL);
+            b.Valve = _ => new SteamReturn { Value = 77 };
+            fixed (byte* id = identity) Assert.Null(b.Call("SteamAPI_ISteamNetworkingSockets_ConnectP2P", [0, (ulong)id, 0, 0, 0]).Reason);
+            Assert.Contains(77u, b.Checks.Connections);
+            // A callback option (a function pointer) is never passed.
+            var option = new byte[16];
+            BitConverter.TryWriteBytes(option, 201);
+            BitConverter.TryWriteBytes(option.AsSpan(4), 5);
+            fixed (byte* id = identity)
+            fixed (byte* o = option)
+                Assert.Contains("connection option 201", b.Call("SteamAPI_ISteamNetworkingSockets_ConnectP2P", [0, (ulong)id, 0, 1, (ulong)o]).Reason);
+            Assert.Contains("not one of the game's", b.Call("SteamAPI_ISteamNetworkingSockets_SendMessageToConnection", [0, 78, 0, 0, 8, 0]).Reason);
+            Assert.Contains("relay", b.Call("SteamAPI_ISteamNetworking_AllowP2PPacketRelay", [0, 0]).Reason);
+        }
+
+        [Fact]
+        public void LobbiesStayFriendsOnlyAndTheirOwnersRuleThem()
+        {
+            using var b = new Broker();
+            int type = -1;
+            b.Valve = call => { if (call.Def.Name.EndsWith("CreateLobby")) type = call.Int(1); return new SteamReturn { Value = 1 }; };
+            Assert.Null(b.Call("SteamAPI_ISteamMatchmaking_CreateLobby", [0, 2, 4]).Reason);
+            Assert.Equal(1, type);
+            Assert.Contains(b.Log, l => l.Contains("friends-only"));
+            Assert.NotNull(b.Call("SteamAPI_ISteamMatchmaking_CreateLobby", [0, 1, 5000]).Reason);
+            Assert.Contains("not a lobby the game is in", b.Call("SteamAPI_ISteamMatchmaking_SetLobbyData", [0, 1000, Utf8("k"), Utf8("v")]).Reason);
+            var created = new byte[16];
+            BitConverter.TryWriteBytes(created, 1);
+            BitConverter.TryWriteBytes(created.AsSpan(8), 1000UL);
+            b.Checks.Seen(513, created);
+            Assert.Null(b.Call("SteamAPI_ISteamMatchmaking_SetLobbyData", [0, 1000, Utf8("k"), Utf8("v")]).Reason);
+            Assert.Contains("a key longer", b.Call("SteamAPI_ISteamMatchmaking_SetLobbyData", [0, 1000, Utf8(new string('k', 300)), Utf8("v")]).Reason);
+            b.Live.Owner = 2;
+            Assert.Contains("owns", b.Call("SteamAPI_ISteamMatchmaking_SetLobbyJoinable", [0, 1000, 1]).Reason);
+            Assert.Contains("friend", b.Call("SteamAPI_ISteamMatchmaking_InviteUserToLobby", [0, 1000, 8]).Reason);
+            Assert.Null(b.Call("SteamAPI_ISteamMatchmaking_InviteUserToLobby", [0, 1000, 7]).Reason);
+            Assert.Null(b.Call("SteamAPI_ISteamMatchmaking_LeaveLobby", [0, 1000]).Reason);
+            Assert.DoesNotContain(1000UL, b.Checks.Lobbies);
+        }
+
+        [Fact]
+        public void AppsAchievementsAndPagesAreChecked()
+        {
+            using var b = new Broker();
+            Assert.Null(b.Call("SteamAPI_ISteamApps_BIsSubscribedApp", [0, 1452490]).Reason);
+            Assert.Contains("not the game", b.Call("SteamAPI_ISteamApps_BIsSubscribedApp", [0, 570]).Reason);
+            Assert.Contains("not the game", b.Call("SteamAPI_ISteamUser_UserHasLicenseForApp", [0, 5, 570]).Reason);
+            Assert.Null(b.Call("SteamAPI_ISteamUserStats_SetAchievement", [0, Utf8("ACH_ONE")]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamUserStats_SetAchievement", [0, Utf8("NOPE")]).Reason);
+            b.Checks.OpenEntries = () => ["steamcommunity.com"];
+            Assert.Null(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/app/457140"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://evil.example/"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("steam://run/570"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlay", [0, Utf8("steam://launch")]).Reason);
+            Assert.Null(b.Call("SteamAPI_ISteamApps_MarkContentCorrupt", [0, 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamApps_MarkContentCorrupt", [0, 0]).Reason);
+        }
+
+        [Fact]
+        public void SubscriptionsAreRateLimitedAndLogged()
+        {
+            using var b = new Broker();
+            var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+            b.Checks.Now = () => now;
+            for (int i = 0; i < 10; i++) Assert.Null(b.Call("SteamAPI_ISteamUGC_SubscribeItem", [0, (ulong)i]).Reason);
+            Assert.Contains("more than 10", b.Call("SteamAPI_ISteamUGC_SubscribeItem", [0, 99]).Reason);
+            now = now.AddMinutes(2);
+            Assert.Null(b.Call("SteamAPI_ISteamUGC_SubscribeItem", [0, 99]).Reason);
+            Assert.Contains(b.Log, l => l.Contains("subscribes to Workshop item 3"));
+            b.Live.State = 0;
+            Assert.Contains("not an item", b.Call("SteamAPI_ISteamUGC_UnsubscribeItem", [0, 5]).Reason);
+        }
+
+        // ----- Callbacks and the ring -----
+
+        [Fact]
+        public void OnlyListedCallbacksAndTheGamesResultsPass()
+        {
+            using var b = new Broker();
+            var memory = new byte[SteamShared.TotalBytes];
+            fixed (byte* m = memory)
+            {
+                var shared = new SteamShared(m);
+                shared.Init();
+                Assert.True(b.Core.Callback(shared, 1101, new byte[24])); // UserStatsReceived_t
+                Assert.False(b.Core.Callback(shared, 2101, new byte[24])); // HTTPRequestCompleted_t
+                Assert.False(b.Core.Callback(shared, 1040011, new byte[8])); // Steam's internal
+                Assert.False(b.Core.Callback(shared, 739, new byte[8]));
+                Assert.False(b.Core.Callback(shared, 703, new byte[16])); // made by the stand-in, never passed
+                Assert.False(b.Core.CallResult(shared, 4242, 3401, false, new byte[8])); // not the game's call
+                b.Checks.CallResults.Add(4242);
+                Assert.True(b.Core.CallResult(shared, 4242, 3401, false, new byte[8]));
+                // A connection callback for a connection that isn't the game's: dropped.
+                Assert.False(b.Core.Callback(shared, 1221, new byte[800]));
+                Assert.True(shared.Take(out int k1, out var cb));
+                Assert.Equal((SteamShared.KindCallback, 1101), (k1, BitConverter.ToInt32(cb, 0)));
+                Assert.True(shared.Take(out int k2, out var res));
+                Assert.Equal((SteamShared.KindCallResult, 4242UL, 3401), (k2, BitConverter.ToUInt64(res, 0), BitConverter.ToInt32(res, 8)));
+                Assert.False(shared.Take(out _, out _));
+            }
+        }
+
+        [Fact]
+        public void TheRingWrapsInOrderAndDropsWhenFull()
+        {
+            var memory = new byte[SteamShared.TotalBytes];
+            fixed (byte* m = memory)
+            {
+                var ring = new SteamShared(m);
+                ring.Init();
+                var body = new byte[1 << 20];
+                int put = 0, taken = 0;
+                // Fill past the end several times, taking as it goes: order kept across the wrap.
+                for (int round = 0; round < 40; round++)
+                {
+                    body[0] = (byte)round;
+                    Assert.True(ring.Put(SteamShared.KindCallback, BitConverter.GetBytes(round), body.AsSpan(0, 700_000 + round)));
+                    put++;
+                    if (round % 2 == 1)
+                        while (ring.Take(out _, out var got))
+                        {
+                            Assert.Equal(taken, BitConverter.ToInt32(got, 0));
+                            Assert.Equal(700_000 + taken + 4, got.Length);
+                            taken++;
+                        }
+                }
+                Assert.Equal(put, taken);
+                // Unread: the ring fills and drops, counted.
+                int ok = 0;
+                for (int i = 0; i < 20; i++) ok += ring.Put(SteamShared.KindCallback, [], body.AsSpan(0, 1 << 20)) ? 1 : 0;
+                Assert.InRange(ok, 6, 8);
+                Assert.True(ring.Dropped > 0);
+                // A read position the broker never wrote (the game's memory scribbled): nothing written.
+                *(long*)(m + 16) = -5;
+                int before = ring.Dropped;
+                Assert.False(ring.Put(SteamShared.KindCallback, [], [1]));
+                Assert.Equal(before + 1, ring.Dropped);
+            }
+        }
+
+        [Fact]
+        public void TheControllerSnapshotRoundTrips()
+        {
+            var memory = new byte[SteamShared.TotalBytes];
+            fixed (byte* m = memory)
+            {
+                var s = new SteamShared(m);
+                s.Init();
+                s.WriteControllers([11UL, 12UL], [3, 4], [new SteamShared.ActionState { Controller = 11, Action = 5, State = 1, Active = 1 }, new SteamShared.ActionState { Controller = 12, Action = 6, Analog = 1, X = 0.5f, Y = -1 }]);
+                s.ReadControllers(out var handles, out var types, out var actions);
+                Assert.Equal([11UL, 12UL], handles);
+                Assert.Equal([3, 4], types);
+                Assert.Equal(2, actions.Length);
+                Assert.Equal(0.5f, actions[1].X);
+                Assert.Equal((byte)1, actions[0].State);
+            }
+        }
+    }
+}

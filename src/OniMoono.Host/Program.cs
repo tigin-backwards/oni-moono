@@ -31,6 +31,10 @@ namespace OniMoono.Host
                 foreach (var line in revoked) Console.WriteLine(line);
                 return clean ? 0 : 1;
             }
+            if (options.CheckSteam != null)
+            {
+                return Sandbox.Steam.SteamRecord.Tool(options.GameDir, options.CheckSteam);
+            }
             foreach (var (name, path) in options.NativeOverrides) AssemblyPolicy.NativeOverrides[name] = path;
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.

@@ -254,19 +254,6 @@ namespace OniMoono.Host.Sandbox
             string? workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
             if (!Directory.Exists(workshop)) workshop = null;
 
-            // Steam: its process, when it runs (else the game runs without it).
-            int steamPid = 0;
-            string? steamClient = null;
-            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
-            else if (int.TryParse(SandboxWindows.ReadValue(@"Software\Valve\Steam\ActiveProcess", "pid"), out int pid) && pid != 0
-                     && SandboxWindows.ImageOf(pid) is { } image && Path.GetFileName(image).Equals("steam.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                steamPid = pid;
-                steamClient = SandboxWindows.ReadValue(@"Software\Valve\Steam\ActiveProcess", "SteamClientDll64");
-                if (steamClient == null || !File.Exists(steamClient)) { steamPid = 0; steamClient = null; lines.Add("sandbox: Steam's client library was not found; the game runs without Steam"); }
-            }
-            else lines.Add("sandbox: Steam isn't running; the game runs without Steam");
-
             // A test run's own folders: its run home (the audio capture, logs, captures), and the
             // folders of --native-override libraries (the offline Steam double).
             var extra = new List<(string, bool, string)>();
@@ -274,7 +261,7 @@ namespace OniMoono.Host.Sandbox
             foreach (var (name, path) in o.NativeOverrides)
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && !extra.Any(e => e.Item1 == folder)) extra.Add((folder, false, $"--native-override {name}'s folder (read)"));
             int session = SandboxWindows.Session();
-            var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, steamPid, session,
+            var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, session,
                 policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra));
             // What an earlier start left that this one doesn't keep: a run's grants (its launcher
             // died before its revoke), kept folders the plan no longer has.
@@ -284,8 +271,7 @@ namespace OniMoono.Host.Sandbox
             new GrantLedger(sid, kept, plan.Grants.Where(g => !g.Kept).ToList()).Write(ledgerPath);
             var made = new List<Grant>();
             int keptAlready = 0, granted = 0;
-            var linkHandles = new List<IntPtr>();
-            IntPtr steamProcess = IntPtr.Zero;
+            Steam.SteamBroker? steam = null;
             var blockLog = new BlockLog(BlockLog.PathIn(localAppData));
             BrokerServer? server = null;
             var launcherLog = new List<string>();
@@ -312,25 +298,12 @@ namespace OniMoono.Host.Sandbox
                     }
                     catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException or FormatException)
                     {
-                        if (!g.Steam) throw new SetupFailed($"{g.Kind.ToString().ToLowerInvariant()} {(g.Kind == GrantKind.Key ? @"HKEY_CURRENT_USER\" : "")}{g.Target} could not be shared with the sandbox: {e.Message}");
-                        lines.Add($"sandbox blocked: steam {g.Target}: could not be shared ({e.Message}); the game runs without Steam");
-                        steamPid = 0;
+                        throw new SetupFailed($"{g.Kind.ToString().ToLowerInvariant()} {(g.Kind == GrantKind.Key ? @"HKEY_CURRENT_USER\" : "")}{g.Target} could not be shared with the sandbox: {e.Message}");
                     }
                 }
-                if (steamPid == 0)
-                    foreach (var g in made.Where(g => g.Steam).ToList()) { lines.Add("sandbox: took back " + Revoke(g, sidBytes)); made.Remove(g); }
                 foreach (var r in plan.AlreadyReadable) lines.Add($"sandbox: no grant needed: {r} (every LPAC process may read it)");
                 foreach (var r in plan.Refused) lines.Add("sandbox: refused: " + r);
                 lines.Add($"sandbox: {granted} grants made in {timer.ElapsedMilliseconds} ms, {keptAlready} kept from an earlier start");
-                if (steamPid != 0)
-                {
-                    steamProcess = SandboxWindows.OpenProcess(0x40 /* PROCESS_DUP_HANDLE */, false, steamPid);
-                    if (steamProcess == IntPtr.Zero)
-                    {
-                        lines.Add($"sandbox blocked: steam steam.exe: the launcher could not open it ({Marshal.GetLastPInvokeError()}); the game runs without Steam");
-                        steamPid = 0;
-                    }
-                }
                 // Auto HDR's registry entries, which the game can't write from the sandbox.
                 if (c.AutoHdrFor(exe) is { } autoHdr) lines.Add(autoHdr + " (by the launcher)");
                 var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
@@ -343,7 +316,10 @@ namespace OniMoono.Host.Sandbox
                     service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
                     lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
                 }
-                server = new BrokerServer(sid, service, blockLog, lines, steamProcess);
+                var writable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.Modify).Select(g => g.Target).ToArray();
+                var readable = plan.Grants.Where(g => g.Kind == GrantKind.Folder).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray();
+                steam = StartSteam(c, policy, level, gameDir, workshop, writable, readable, localAppData, lines, launcherLog);
+                server = new BrokerServer(sid, service, blockLog, lines, steam);
                 server.Start();
                 lines.Add(level == SandboxLevel.Relaxed
                     ? $"sandbox: relaxed: the game reaches the internet itself (internetClient); opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localAppData)})"
@@ -351,16 +327,13 @@ namespace OniMoono.Host.Sandbox
                 lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localAppData)}");
 
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
-                    steamPid, steamPid != 0 ? steamClient : null, BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
-                    SandboxLevels.Name(level),
-                    plan.Grants.Where(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.Modify).Select(g => g.Target).ToArray(),
-                    plan.Grants.Where(g => g.Kind == GrantKind.Folder).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray());
+                    BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
                 for (int start = 0; ; start++)
                 {
                     try
                     {
-                        code = RunOnce(exe, commandLine, playerDir, sid, caps, handover, plan, session, server, steamPid, linkHandles, launcherLog, first: start == 0);
+                        code = RunOnce(exe, commandLine, playerDir, sid, caps, handover, server, launcherLog, first: start == 0);
                     }
                     catch (SetupFailed e) when (start > 0)
                     {
@@ -377,8 +350,7 @@ namespace OniMoono.Host.Sandbox
             finally
             {
                 server?.Dispose();
-                foreach (var h in linkHandles) SandboxWindows.CloseHandle(h);
-                if (steamProcess != IntPtr.Zero) SandboxWindows.CloseHandle(steamProcess);
+                steam?.Dispose();
                 var end = new List<string>(TakeLines(launcherLog));
                 var timer = Stopwatch.StartNew();
                 bool clean = true;
@@ -396,6 +368,49 @@ namespace OniMoono.Host.Sandbox
                 end.Add($"sandbox: {made.Count} grants revoked in {timer.ElapsedMilliseconds} ms{(clean ? "" : "; some remain, and the next start revokes them again")}, {kept.Count} folder grants kept for the next start; the game exited with {code}");
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
             }
+        }
+
+        /// The Steam broker (docs/SANDBOX.md, "Steam"): Valve's steam_api64 (the game's; a test
+        /// run's --native-override double) started here, outside the sandbox, with the table, the
+        /// version gate's refusals and the checks' folders. Null when left out
+        /// (ONI_MOONO_SANDBOX_NO_STEAM=1): Steam then doesn't start in the game.
+        static Steam.SteamBroker? StartSteam(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string gameDir, string? workshop, string[] writable, string[] readable,
+            string localAppData, List<string> lines, List<string> launcherLog)
+        {
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1")
+            {
+                lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); Steam doesn't start in the game");
+                return null;
+            }
+            Steam.SteamLayout.Use();
+            var dataDir = Directory.GetDirectories(gameDir, "*_Data").FirstOrDefault() ?? Path.Combine(gameDir, "OxygenNotIncluded_Data");
+            var library = c.Options.NativeOverrides.TryGetValue("steam_api64", out var double_) ? double_ : Steam.SteamRecord.GameLibrary(dataDir);
+            // The version gate: bindings whose signature changed since the stand-in was made.
+            IReadOnlyDictionary<string, string> changed = new Dictionary<string, string>();
+            try
+            {
+                var record = JsonNode.Parse(Steam.SteamRecord.Embedded()) as JsonObject ?? new JsonObject();
+                changed = Steam.SteamRecord.Changed(record, Steam.SteamRecord.Bindings(Steam.SteamRecord.GameBindings(dataDir)));
+                var (_, version) = Steam.SteamRecord.Library(Steam.SteamRecord.GameLibrary(dataDir));
+                var recorded = record["steamApi64"]?["version"]?.GetValue<string>();
+                if (version != recorded) lines.Add($"sandbox: the game's steam_api64 is {version}, the stand-in was made for {recorded}; each export is checked by name");
+            }
+            catch (Exception e) when (e is IOException or BadImageFormatException or InvalidOperationException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                lines.Add($"sandbox: the game's Steamworks bindings could not be read ({e.Message}); the table applies as recorded");
+            }
+            var roots = GrantedPaths.Normalize(writable);
+            var checks = new Steam.SteamChecks
+            {
+                Writable = roots,
+                Readable = GrantedPaths.Normalize(readable),
+                WorkshopRoots = workshop != null ? GrantedPaths.Normalize([workshop]) : [],
+                OpenEntries = () => policy.OpenEntries(level),
+                PublicLobbies = policy.SteamPublicLobbies,
+                Staging = Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"),
+                Deliver = (from, to) => Steam.SteamBroker.Deliver(from, to, roots),
+            };
+            return new Steam.SteamBroker(library, policy, checks, changed, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
         }
 
         /// Every LPAC process reads the folder and each folder in it: a Workshop item's folder can
@@ -445,8 +460,8 @@ namespace OniMoono.Host.Sandbox
         delegate int ChildPrepare(IntPtr* inherit, char* env, int most);
         delegate int ChildWatch(IntPtr child, char* exe);
 
-        static int RunOnce(string exe, string commandLine, string playerDir, string sid, List<byte[]> caps, SandboxChild.Handover handover, SandboxPlan plan,
-            int session, BrokerServer server, int steamPid, List<IntPtr> linkHandles, List<string> log, bool first)
+        static int RunOnce(string exe, string commandLine, string playerDir, string sid, List<byte[]> caps, SandboxChild.Handover handover,
+            BrokerServer server, List<string> log, bool first)
         {
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (DictionaryEntry e in Environment.GetEnvironmentVariables()) env[(string)e.Key] = (string)e.Value!;
@@ -483,13 +498,6 @@ namespace OniMoono.Host.Sandbox
             }
             try
             {
-                foreach (var h in linkHandles) SandboxWindows.CloseHandle(h);
-                linkHandles.Clear();
-                foreach (var link in plan.Links.Where(_ => steamPid != 0))
-                {
-                    try { linkHandles.Add(SandboxWindows.Link(session, sid, link.Name, link.Target)); }
-                    catch (Win32Exception e) { lock (log) log.Add($"sandbox blocked: steam {link.Name}: {e.Message}; Steam may not connect"); }
-                }
                 bool watching = false;
                 if (watcher)
                     fixed (char* e = exe + "\0")
@@ -543,7 +551,7 @@ namespace OniMoono.Host.Sandbox
         readonly BrokerService service;
         readonly BlockLog blocks;
         readonly List<string> hello;
-        readonly IntPtr steamProcess;
+        readonly Steam.SteamBroker? steam;
         IntPtr child;
         int childPid;
         volatile bool stopping;
@@ -553,7 +561,7 @@ namespace OniMoono.Host.Sandbox
         public DateTime? ExitingSince;
         public string? ExitingWhy;
 
-        public BrokerServer(string containerSid, BrokerService service, BlockLog blocks, List<string> hello, IntPtr steamProcess)
+        public BrokerServer(string containerSid, BrokerService service, BlockLog blocks, List<string> hello, Steam.SteamBroker? steam)
         {
             var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
             // Read and write for the container (FILE_GENERIC_READ | FILE_GENERIC_WRITE); its low
@@ -562,7 +570,7 @@ namespace OniMoono.Host.Sandbox
             this.service = service;
             this.blocks = blocks;
             this.hello = hello;
-            this.steamProcess = steamProcess;
+            this.steam = steam;
         }
 
         public void SetChild(IntPtr process, int pid)
@@ -610,6 +618,12 @@ namespace OniMoono.Host.Sandbox
             {
                 if (!GetNamedPipeClientProcessId(handle, out int pid) || pid != childPid || childPid == 0) return;
                 var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                // Steam's calls: this connection carries them until the game closes it.
+                if (request["op"]?.GetValue<string>() == "steam")
+                {
+                    steam?.Serve(stream);
+                    return;
+                }
                 var (answer, answerBody) = Handle(request, body);
                 BrokerProtocol.Write(stream, answer, answerBody);
             }
@@ -643,31 +657,11 @@ namespace OniMoono.Host.Sandbox
                 case "block":
                     if (request["record"] is JsonObject record) blocks.Add((JsonObject)record.DeepClone());
                     return (Ok(), []);
-                case "dup":
-                    return (Dup(request), []);
+                case "steam-hello":
+                    return (steam?.Hello(child, childPid) ?? Error("no-steam", "Steam is left out of the sandbox"), []);
                 default:
                     return (Error("bad-request", "unknown op"), []);
             }
-        }
-
-        /// One of the game's handles into Steam, for Steam's client (SandboxSteam): only from the
-        /// game, only into steam.exe, only with the access Steam's client asks for.
-        JsonObject Dup(JsonObject request)
-        {
-            if (steamProcess == IntPtr.Zero) return Error("no-steam", "Steam is not shared with the sandbox");
-            uint access = request["access"]?.GetValue<uint>() ?? 0;
-            uint options = request["options"]?.GetValue<uint>() ?? 0;
-            if (options != 0 || Array.IndexOf(SandboxSteam.DupAccess, access) < 0) return Error("refused", $"access 0x{access:x}, options {options}: not what Steam's client asks for");
-            var source = (IntPtr)(request["handle"]?.GetValue<long>() ?? 0);
-            if (!SandboxWindows.DuplicateHandle(child, source, steamProcess, out var target, access, false, 0))
-            {
-                var answer = Error("dup", "DuplicateHandle failed");
-                answer["error-code"] = Marshal.GetLastPInvokeError();
-                return answer;
-            }
-            var ok = Ok();
-            ok["handle"] = target.ToInt64();
-            return ok;
         }
 
         public void Dispose()

@@ -9,7 +9,7 @@ namespace OniMoono.Host.Sandbox
     /// Whether a path a sandboxed caller names for something outside the sandbox to act on (the
     /// launcher's Explorer, steam.exe's download or upload) lies in one of the sandbox's own
     /// folders (`roots`), in plain words: a full path on this computer's drives, without `..`,
-    /// short (8.3) names, `\\?\` or UNC prefixes, alternate data streams or wildcards, under a
+    /// short (8.3) names, `\\?\` or UNC prefixes, alternate data streams, devices' names or wildcards, under a
     /// root at a `\`, and with no junction or symbolic link below the root (every part of it that
     /// exists checked). Plain .NET: the tests check it with folders and links of their own.
     internal static class GrantedPaths
@@ -19,6 +19,9 @@ namespace OniMoono.Host.Sandbox
         public static bool IsLink(FileSystemInfo info) => info.LinkTarget != null;
 
         static readonly System.Text.RegularExpressions.Regex ShortName = new(@"~[0-9]+(\.|$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        static readonly System.Text.RegularExpressions.Regex Devices = new(@"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         public static IReadOnlyList<string> Normalize(IEnumerable<string> roots) =>
             roots.Where(r => !string.IsNullOrEmpty(r)).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -38,6 +41,8 @@ namespace OniMoono.Host.Sandbox
             // A short name (PROGRA~1): it can name a folder other than the one it reads as.
             if (parts.Any(p => ShortName.IsMatch(p))) return (null, null, "a short (8.3) name");
             if (parts.Any(p => p.EndsWith('.') || p.EndsWith(' '))) return (null, null, "a name ending in a dot or space");
+            // A device's name (NUL, CON, COM1…, with any extension) names the device, not a file.
+            if (parts.Any(p => Devices.IsMatch(p))) return (null, null, "a device's name");
             if (!Path.IsPathFullyQualified(asked)) return (null, null, "not a full path");
             string full;
             try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(asked)); }

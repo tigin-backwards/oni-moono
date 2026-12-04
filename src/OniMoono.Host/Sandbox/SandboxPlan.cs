@@ -15,9 +15,8 @@ namespace OniMoono.Host.Sandbox
     internal enum GrantKind { Folder, Key, Process, Section, Event }
 
     /// One allow entry for the container's SID: on what, with which rights, inherited by what
-    /// the folder holds or not, and why (for the log). `Steam`: one of the grants on Steam's live
-    /// objects, dropped when they fail (the game then runs without Steam).
-    internal sealed record Grant(GrantKind Kind, string Target, uint Access, bool Inherit, string Why, bool Steam = false)
+    /// the folder holds or not, and why (for the log).
+    internal sealed record Grant(GrantKind Kind, string Target, uint Access, bool Inherit, string Why)
     {
         /// Kept between starts (folders: their grant and revoke pass through every file in them,
         /// seconds for a large game folder); the rest is granted and revoked each start.
@@ -30,10 +29,6 @@ namespace OniMoono.Host.Sandbox
         public string Describe() => $"{Kind.ToString().ToLowerInvariant()} {Target}: {SandboxPlan.AccessName(Kind, Access)}{(Inherit ? " (and what it holds)" : "")}, {Why}";
     }
 
-    /// A link in the container's object folder to a named object of the session: the game's
-    /// unqualified name `Name` reaches `Target`.
-    internal sealed record ObjectLink(string Name, string Target);
-
     /// What the launcher needs from this machine to plan (SandboxLauncher fills it; tests make it).
     internal sealed record SandboxInputs(
         string PlayerDir,
@@ -42,7 +37,6 @@ namespace OniMoono.Host.Sandbox
         string GameDocuments,
         string GameLocalLow,
         string PrefsKey,
-        int SteamPid,
         int Session,
         IReadOnlyList<PolicyFolder> Folders,
         Func<string, bool> ReadableByEveryLpac,
@@ -72,18 +66,9 @@ namespace OniMoono.Host.Sandbox
         /// takes pasting away.
         public const uint UiLimits = 0x1 | 0x20 | 0x40;
 
-        /// The names Steam's client connects through, each a link to the session's object.
-        public static readonly (string Name, GrantKind Kind, uint Access, string Why)[] SteamObjects =
-        [
-            ("Steam3Master_SharedMemFile", GrantKind.Section, 0x2, "Steam's connection block (map for writing)"),
-            ("Steam3Master_SharedMemLock", GrantKind.Event, 0x100000, "Steam's connection lock (wait)"),
-            ("Steam3Master_SharedMemConnect", GrantKind.Event, 0x2, "Steam's connection signal (set)"),
-        ];
-
-        public const uint ReadExecute = 0x1200A9, Modify = 0x1301BF, ReadControl = 0x20000, KeyRead = 0x20019, KeyAll = 0xF003F, SteamProcess = 0x101000;
+        public const uint ReadExecute = 0x1200A9, Modify = 0x1301BF, ReadControl = 0x20000, KeyRead = 0x20019, KeyAll = 0xF003F;
 
         public readonly List<Grant> Grants = new();
-        public readonly List<ObjectLink> Links = new();
         /// Folders not shared, with why (for the log and the start message).
         public readonly List<string> Refused = new();
         /// Folders every LPAC process already reads (no grant needed).
@@ -121,18 +106,6 @@ namespace OniMoono.Host.Sandbox
             // Opening anything under HKEY_CURRENT_USER opens its root first.
             plan.Grants.Add(new Grant(GrantKind.Key, "", ReadControl, false, "HKEY_CURRENT_USER itself (open)"));
             plan.Grants.Add(new Grant(GrantKind.Key, i.PrefsKey, KeyAll, false, "the game's PlayerPrefs (read, write)"));
-            if (i.SteamPid != 0)
-            {
-                plan.Grants.Add(new Grant(GrantKind.Key, @"Software\Valve\Steam\ActiveProcess", KeyRead, false, "where Steam runs (read)", Steam: true));
-                plan.Grants.Add(new Grant(GrantKind.Process, i.SteamPid.ToString(System.Globalization.CultureInfo.InvariantCulture), SteamProcess, false,
-                    "steam.exe (wait, query)", Steam: true));
-                foreach (var (name, kind, access, why) in SteamObjects)
-                {
-                    var target = $@"\Sessions\{i.Session}\BaseNamedObjects\{name}";
-                    plan.Grants.Add(new Grant(kind, target, access, false, why, Steam: true));
-                    plan.Links.Add(new ObjectLink(name, target));
-                }
-            }
             return plan;
         }
 
@@ -143,7 +116,6 @@ namespace OniMoono.Host.Sandbox
             (GrantKind.Key, ReadControl) => "read its permissions",
             (GrantKind.Key, KeyRead) => "read",
             (GrantKind.Key, KeyAll) => "full",
-            (GrantKind.Process, SteamProcess) => "wait and query",
             _ => $"0x{access:x}",
         };
 
@@ -151,7 +123,6 @@ namespace OniMoono.Host.Sandbox
         public IEnumerable<string> Describe()
         {
             foreach (var g in Grants) yield return "grant " + g.Describe();
-            foreach (var l in Links) yield return $"link {l.Name} -> {l.Target}";
             foreach (var r in AlreadyReadable) yield return $"no grant needed: {r} (every LPAC process reads it)";
             foreach (var r in Refused) yield return "refused: " + r;
         }

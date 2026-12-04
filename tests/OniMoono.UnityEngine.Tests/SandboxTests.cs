@@ -100,15 +100,16 @@ namespace OniMoono.Tests
             Assert.False(acl.Allows(arap, SandboxPlan.Modify));
         }
 
-        static SandboxInputs Inputs(int steamPid = 4242, IReadOnlyList<PolicyFolder> folders = null, Func<string, bool> readable = null, Func<string, string> programs = null) =>
+        static SandboxInputs Inputs(IReadOnlyList<PolicyFolder> folders = null, Func<string, bool> readable = null, Func<string, string> programs = null) =>
             new(@"C:\Users\p\AppData\Local\oni-moono\versioned\player\2026.12.01.01", @"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded",
                 @"C:\Program Files (x86)\Steam\steamapps\workshop\content\457140", @"C:\Users\p\Documents\Klei\OxygenNotIncluded",
-                @"C:\Users\p\AppData\LocalLow\Klei\Oxygen Not Included", @"Software\Klei\Oxygen Not Included", steamPid, 1, folders ?? [],
+                @"C:\Users\p\AppData\LocalLow\Klei\Oxygen Not Included", @"Software\Klei\Oxygen Not Included", 1, folders ?? [],
                 readable ?? (d => d.StartsWith(@"C:\Program Files", StringComparison.Ordinal)), programs ?? (_ => null));
 
-        /// The grant list as shipped (docs/SANDBOX.md's table).
+        /// The grant list as shipped (docs/SANDBOX.md's table): nothing of Steam's (the broker
+        /// outside the sandbox talks to Steam).
         [Fact]
-        public void PlanGrantsTheGameItsFoldersAndSteamItsObjects()
+        public void PlanGrantsTheGameItsFoldersAndNothingOfSteams()
         {
             var plan = SandboxPlan.Make(Inputs());
             var list = plan.Grants.Select(g => (g.Kind, g.Target, g.Access, g.Inherit)).ToList();
@@ -119,24 +120,8 @@ namespace OniMoono.Tests
                 (GrantKind.Folder, @"C:\Users\p\AppData\LocalLow\Klei\Oxygen Not Included", SandboxPlan.Modify, true),
                 (GrantKind.Key, "", SandboxPlan.ReadControl, false),
                 (GrantKind.Key, @"Software\Klei\Oxygen Not Included", SandboxPlan.KeyAll, false),
-                (GrantKind.Key, @"Software\Valve\Steam\ActiveProcess", SandboxPlan.KeyRead, false),
-                (GrantKind.Process, "4242", SandboxPlan.SteamProcess, false),
-                (GrantKind.Section, @"\Sessions\1\BaseNamedObjects\Steam3Master_SharedMemFile", 0x2u, false),
-                (GrantKind.Event, @"\Sessions\1\BaseNamedObjects\Steam3Master_SharedMemLock", 0x100000u, false),
-                (GrantKind.Event, @"\Sessions\1\BaseNamedObjects\Steam3Master_SharedMemConnect", 0x2u, false),
             ], list);
             Assert.Equal(2, plan.AlreadyReadable.Count);
-            Assert.Equal(3, plan.Links.Count);
-            Assert.All(plan.Links, l => Assert.Equal(@"\Sessions\1\BaseNamedObjects\" + l.Name, l.Target));
-            Assert.All(plan.Grants.Skip(5), g => Assert.True(g.Steam));
-        }
-
-        [Fact]
-        public void WithoutSteamNothingOfSteamsIsGranted()
-        {
-            var plan = SandboxPlan.Make(Inputs(steamPid: 0));
-            Assert.DoesNotContain(plan.Grants, g => g.Steam);
-            Assert.Empty(plan.Links);
         }
 
         /// A folder of the policy's is shared to read; to write only when it holds no program.
@@ -188,13 +173,12 @@ namespace OniMoono.Tests
             Assert.Empty(older.Kept);
         }
 
-        /// Folders are kept between starts; keys, Steam's process and objects are a run's.
+        /// Folders are kept between starts; keys are a run's.
         [Fact]
         public void OnlyFoldersAreKept()
         {
             var plan = SandboxPlan.Make(Inputs());
             Assert.All(plan.Grants, g => Assert.Equal(g.Kind == GrantKind.Folder, g.Kept));
-            Assert.All(plan.Grants.Where(g => g.Steam), g => Assert.False(g.Kept));
         }
 
         /// A start revokes the run's grants an earlier launcher left, and the kept folders its
@@ -206,7 +190,8 @@ namespace OniMoono.Tests
             var keptFolder = plan.First(g => g.Kept);
             var gone = new Grant(GrantKind.Folder, @"D:\Removed", SandboxPlan.ReadExecute, true, "");
             var changed = keptFolder with { Access = SandboxPlan.Modify };
-            var leftRun = new Grant(GrantKind.Process, "1234", SandboxPlan.SteamProcess, false, "");
+            // An earlier version's grant on Steam's process: still revoked.
+            var leftRun = new Grant(GrantKind.Process, "1234", 0x101000, false, "");
             var earlier = new GrantLedger(Container, [keptFolder with { Target = keptFolder.Target.ToUpperInvariant() }, gone], [leftRun]);
             var stale = GrantLedger.Stale(earlier, Container, plan);
             Assert.Equal([leftRun.Target, gone.Target], stale.Select(s => s.Grant.Target));

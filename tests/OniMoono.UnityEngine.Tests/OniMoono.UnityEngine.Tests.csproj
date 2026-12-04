@@ -73,6 +73,17 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/GrantedPaths.cs" Link="Host/Sandbox/GrantedPaths.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/FolderOpening.cs" Link="Host/Sandbox/FolderOpening.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/StartRoute.cs" Link="Host/Sandbox/StartRoute.cs" />
+    <!-- The Steam broker's plain parts: the generated descriptors, the table, the wire, the checks, the ring and the version record (SteamBrokerTests). -->
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamExports.g.cs" Link="Host/Sandbox/Steam/SteamExports.g.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamDescriptors.cs" Link="Host/Sandbox/Steam/SteamDescriptors.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamTable.cs" Link="Host/Sandbox/Steam/SteamTable.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamWire.cs" Link="Host/Sandbox/Steam/SteamWire.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamChecks.cs" Link="Host/Sandbox/Steam/SteamChecks.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamRing.cs" Link="Host/Sandbox/Steam/SteamRing.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamBrokerCore.cs" Link="Host/Sandbox/Steam/SteamBrokerCore.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamRecord.cs" Link="Host/Sandbox/Steam/SteamRecord.cs" />
+    <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
+    <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
     <!-- The main menu's "Updated" badge: the last version run and its notes (UpdatedNoticeTests). -->
     <Compile Include="../../src/OniMoono.Host/UpdatedNotice.cs" Link="Host/UpdatedNotice.cs" />
     <!-- Unity's player arguments, read or ignored (UnityArgumentsTests). -->

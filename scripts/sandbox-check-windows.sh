@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Moono's sandbox on Windows (docs/SANDBOX.md): out/win/host (scripts/build-windows.sh) started
-# with --sandbox standard (or the level a case names), in a run home of its own each case, on the
-# offline Steam double, Steam left out of the sandbox (ONI_MOONO_SANDBOX_NO_STEAM=1: runq stops a
-# job whose game Steam tracks); pages and folders checked, never shown
-# (ONI_MOONO_SANDBOX_NO_OPEN=1).
-#   menu     the game reaches the menu and resumes a fixture save; the escape probe
-#            (ONI_TEST_SANDBOX_PROBE) is denied everything but the allowed hosts (the game's,
-#            a common mod host's); the window's frame has the visual style
+# with --sandbox standard (or the level a case names), in a run home of its own each case, its
+# Steam through the broker with the offline Steam double as the broker's "Valve library" (never
+# the user's Steam: runq stops a job whose game Steam tracks); pages and folders checked, never
+# shown (ONI_MOONO_SANDBOX_NO_OPEN=1).
+#   menu     the game reaches the menu and resumes a fixture save, Steam started through the
+#            broker; the escape probe (ONI_TEST_SANDBOX_PROBE) is denied everything but the
+#            allowed hosts (the game's, a common mod host's), and Steam's: Valve's libraries not
+#            in the game, a Workshop download to the Desktop refused through the export and
+#            through the interface's vtable, an export the table doesn't list refused and told,
+#            Steam's internal interfaces null, Valve's own library loaded by the game not started;
+#            the window's frame has the visual style
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -46,8 +50,8 @@ game="${ONI_WIN_GAME_DIR:-C:\\Program Files (x86)\\Steam\\steamapps\\common\\Oxy
 save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
-export ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX_NO_STEAM=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_SANDBOX_NO_STEAM:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
+export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
 winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
 
 # play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
@@ -121,6 +125,23 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "menu: the probe ran" "$log" 'sandbox probe: done'
     expect "menu: the window frame has the visual style" "$log" 'sandbox probe: the window.s visual style: themed'
+    expect "menu: Steam started in the broker" "$log" 'sandbox: Steam started in the broker \(outside the sandbox\)'
+    expect "menu: the game's steam_api64 is the stand-in" "$log" 'Steam through the broker: the game.s steam_api64 is Moono.s stand-in \(moono_steam_api64\.dll\).*\(Steam started in the broker\)'
+    expect "menu: the table's counts" "$log" 'sandbox: Steam.s table: [0-9]+ forwarded, [0-9]+ checked, [0-9]+ answered in the game, [0-9]+ refused of 930 exports'
+    expect "menu: Valve's libraries not in the game" "$log" 'sandbox probe: steam: Valve.s steam_api64 or steamclient64 in the game: denied'
+    expect "menu: a token for the public interface" "$log" 'sandbox probe: steam: ISteamRemoteStorage token given'
+    expect "menu: the Desktop download refused (export)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the export\): denied'
+    expect "menu: the Desktop download refused (vtable)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the interface.s vtable\): denied'
+    expect "menu: the download's refusal names the path" "$log" 'sandbox blocked: steam ISteamRemoteStorage_UGCDownloadToLocation by .*: .*moono-sandbox-probe\.txt: Steam would write it as you, and it is outside the sandbox.s folders'
+    expect "menu: an unlisted export refused" "$log" 'sandbox probe: steam: an export the table doesn.t list \(GetSecondsSinceAppActive\): denied'
+    expect "menu: the unlisted export told" "$log" 'sandbox blocked: steam ISteamUtils_GetSecondsSinceAppActive by .*not in the table of Steam calls the sandbox allows'
+    expect "menu: CLIENTENGINE is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied \(UnauthorizedAccessException: null\)'
+    expect "menu: IClient* is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("IClientAppManager_001"\): denied'
+    expect "menu: the generic interface is null" "$log" 'sandbox probe: steam: ISteamClient::GetISteamGenericInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied'
+    expect "menu: Valve's own library doesn't start" "$log" 'sandbox probe: steam: Valve.s steam_api64 from the game.s folder, started: denied'
+    expect "menu: nothing on the Desktop" "$log" 'sandbox probe: steam: the file on the Desktop: denied'
+    [ -f "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" ] && grep -q '"kind":"steam","target":"ISteamUtils_GetSecondsSinceAppActive"' "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" \
+        && pass "menu: the launcher's block log holds the steam block" || fail "menu: no steam block in the launcher's block log"
     expect "menu: the allowed host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|WMI|the Task|the shell).*: ALLOWED'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process cmd\.exe /c exit by'
