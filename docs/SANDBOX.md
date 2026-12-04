@@ -194,6 +194,35 @@ the launcher says why and asks whether to turn it off and start the game without
 nothing. It never falls back to an unsandboxed start by itself: the player chose the sandbox to
 be safe, and a silent fallback would take that away.
 
+**Drives without permissions.** A folder the sandbox needs (Moono's, the game's, the Workshop's,
+`Documents\Klei\OxygenNotIncluded`, LocalLow's, the policy's) on a drive whose file system keeps
+no Windows permissions (exFAT, FAT32: the volume's flags lack `FILE_PERSISTENT_ACLS`) is such a
+failure, found before anything is granted. There is no access list to grant on there, and none to
+keep the game from the rest of that drive. The question gives the reason in the player's
+language: "D:\SteamLibrary\steamapps\common\OxygenNotIncluded is on a drive with the exFAT file
+system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use
+the sandbox, move it to an NTFS drive." The volume is the one the folder's handle leads to, past
+junctions and mounted folders. Test runs (`ONI_HOST_NO_DIALOG=1`) write the question's text to
+standard error and answer No.
+
+**Documents in OneDrive.** OneDrive's Files On-Demand (and other providers on Windows' Cloud
+Files API) keep the files of a synced Documents folder as placeholders, some online-only. The
+sandbox works there, measured with a stand-in provider on the same API (`tools/CloudSyncRoot`, at
+Strict, Standard and Relaxed; OneDrive itself wasn't installed):
+
+- The launcher's folder grant passes through the placeholders without downloading any: a file
+  nothing read stayed online-only and holds the inherited entry, through two starts and the
+  revoke.
+- The game reads online-only files from the sandbox (the save it resumes, `kplayerprefs.yaml`,
+  `mods.json`, a mod's files): Windows asks the provider, which runs outside, and the read waits
+  for the download. The provider sees an AppContainer's process.
+- New saves are written there, and files the game rewrites (`kplayerprefs.yaml`, `mods.json`)
+  become ordinary files the provider uploads.
+- A second start keeps the grant (the kept grant's check reads the folder's access list, which
+  downloads nothing), and `--sandbox-revoke` takes it back.
+
+A provider that isn't running fails the read of an online-only file, in or out of the sandbox.
+
 ## The policy file
 
 `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`. The sandbox is never given that folder, so only
@@ -766,7 +795,8 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   including a folder swapped for a link before the download is moved, query handles, lobby
   members, lobbies, apps, subscriptions' rate; the callbacks' filter; the ring and the controller
   snapshot), and `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
-  ledger and which grants a start keeps or revokes, the kept grant's check, the policy, its
+  ledger and which grants a start keeps or revokes, the kept grant's check, the folders on drives
+  without permissions, the policy, its
   levels and the migration from `enabled`, what each level fetches and opens, the question before
   a looser level, the broker with a stand-in network: an allowed host, a blocked host, a redirect
   to a blocked host, the block log; where each `Process.Start` goes, and the folder and Steam path
@@ -778,14 +808,23 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   it through the launcher (checked, not shown: `ONI_MOONO_SANDBOX_NO_OPEN=1`) and its refused
   program returns null, without a crash; a native crash in it is recorded by the watcher outside;
   App.Restart and `steam://rungameid/457140` start it again; a second start keeps the folder
-  grants and makes again one changed in between; each case's own grants are revoked at its end, and
-  `--sandbox-revoke` leaves no grant and no test profile; the escapes above (`escape`): the crash
-  record pointed outside, the runtime's data library named by the loader list, a server
-  instance of the launcher's pipe, links out of the mods folder, a program left in the mods
-  folder (named at the end), and a language code naming a file of the game's.
+  grants and makes again one changed in between; Documents as a cloud sync root (`cloud`, at
+  Strict by default, `CLOUD_LEVEL` for another level: `tools/CloudSyncRoot` serves placeholders,
+  some online-only, from a backing folder; the game resumes an online-only save and runs an
+  online-only mod, served to its AppContainer process, writes a save there, and the grants,
+  their check at a second start and the revoke download nothing; the provider then unregisters
+  the sync root); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves
+  no grant and no test profile; the escapes above (`escape`): the crash record pointed outside,
+  the runtime's data library named by the loader list, a server instance of the launcher's
+  pipe, links out of the mods folder, a program left in the mods folder (named at the end), and
+  a language code naming a file of the game's.
   Steam goes through the broker there with the offline Steam double as the broker's library
   (runq stops a job whose game the user's Steam tracks), and the probe checks the Steam escapes:
   Valve's libraries not in the game, a Workshop download to the Desktop refused through the
   export and through the interface's function table, an export the table doesn't list refused
   and told, `CLIENTENGINE_*` and `IClient*` lookups null, and Valve's own library, loaded by the
   game from its folder, not starting. The runs with the user's Steam ran apart from runq.
+- In CI: `sandbox-exfat.yml` (by hand, on a Windows runner, `scripts/sandbox-exfat-ci.sh`): exFAT
+  and FAT32 virtual disks, the Steam library with the game on exFAT, then the run home's
+  Documents on exFAT and on FAT32; each start stops before any grant with the drive's reason,
+  and `--sandbox-revoke` leaves nothing.
