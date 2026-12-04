@@ -1061,6 +1061,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             # shellcheck disable=SC2016  # PowerShell's $env, written literally
             [ -n "${wer_off:-}" ] && env="\$env:ONI_MOONO_WER_HELPER = 'off';"
             [ -n "${positional:-}" ] && env="$env \$env:ONI_TEST_WER_POSITIONAL = '1';"
+            [ -n "${no_read:-}" ] && env="$env \$env:ONI_TEST_DUMP_NO_READ = '1';"
             # shellcheck disable=SC2016  # PowerShell's $false and $psi, written literally
             [ -n "${2:-}" ] && { shell='$false'; redirect="\$psi.RedirectStandardError = \$true;"; }
             (cd /mnt/c && timeout 300 powershell.exe -NoProfile -Command "
@@ -1221,7 +1222,14 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             # The dump came before the end: written N s in, the end M s in, N <= M.
             times=$(sed -nE 's/.*stopped answering Windows ([0-9]+) s before the end.*written ([0-9]+) s in.*/\2 \1/p' "$log" | head -1)
             [ -n "$times" ] && [ "${times% *}" -le "${times#* }" ] && pass "windows hang: dump before the end ($times)" || fail "windows hang: dump and end times: ${times:-none}"
+            refuse "windows hang: the dump read the game's memory" "$log" "reading the game's memory failed|memory could not be read"
             hang_dump_checks hang; }
+        # A hang dump that cannot read the game's memory (oni-moono-crashes#2's had no stacks):
+        # ONI_TEST_DUMP_NO_READ writes it through a handle without PROCESS_VM_READ, and the record
+        # says the main thread's stack could not be read (ERROR_ACCESS_DENIED).
+        no_read=1 name=hang-noread run hang && { expect "windows hang (memory unreadable): record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); a dump was written [0-9]+ s in \([0-9]+ KB; the game paused [0-9]+ ms for it\); the game.s memory could not be read \(the main thread.s stack: error 5\), so it holds no stacks'
+            expect "windows hang (memory unreadable): end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+            [ -n "$hdump" ] && [ "$(dump_exception "$hdump")" = none ] && pass "windows hang (memory unreadable): a hang dump ($(du -k "$hdump" | cut -f1) KB)" || fail "windows hang (memory unreadable): no hang dump"; }
         run hang-recover && { expect "windows hang-recover: logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
             refuse "windows hang-recover: no crash record" "$log" '\[engine\] native crash:'
             hang_dump_checks hang-recover; }

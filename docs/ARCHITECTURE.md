@@ -4898,6 +4898,17 @@ with the game.
     `--crash-dumps full`, as a full one would suspend a colony for a long time. Its comment
     stream names the main thread and the frame. One per episode (an episode ends after two
     ticks not hung), at most 3 a session, the two newest kept apart from the crash dumps.
+  - **Unreadable memory.** dbghelp leaves out memory it cannot read without a word: one hang
+    dump in oni-moono-crashes#2 had the threads' registers and stack ranges but no stacks. So
+    the watcher reads the top of the main thread's stack itself after the write, and counts
+    the reads dbghelp reports failed (`ReadMemoryFailureCallback`, the dump still written).
+    The hang lines then end in "; the game's memory could not be read (the main thread's
+    stack: error N), so it holds no stacks" or "; reading the game's memory failed N times
+    (first 0x…), so it holds less of it". `ONI_TEST_DUMP_NO_READ` writes through a handle
+    without `PROCESS_VM_READ` for `check-native-crash.sh`. Measured on Windows 11: the game
+    cannot end while the watcher holds it suspended (`TerminateProcess` from inside the write
+    left it running for 5 s), and a handle without `PROCESS_VM_READ` gives a 57 KB dump without
+    stack ranges or thread names, unlike that one, whose cause is still open.
   - **The game answers again.** The watcher may not write the log while the game runs, so it
     leaves the line in the shared page and the game logs it after its next frame (one load a
     frame):

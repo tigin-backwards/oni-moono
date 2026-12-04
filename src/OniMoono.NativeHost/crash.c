@@ -1229,6 +1229,15 @@ static int dumped;
 static DWORD dump_thread;   /* the dump's faulting thread while one is written, for the runtime's data */
 static wchar_t dump_path[PATH_MOST];
 static ULONG64 dump_size;
+/* The last dump_file's write: the reads of the game's memory dbghelp reported failed (it leaves
+ * that memory out and goes on) and the first one's status; and the error of our own read of the
+ * main thread's stack after it (0: read), as dbghelp reports no failure reading the stacks, which
+ * it leaves out without a word (oni-moono-crashes#2's dump had none of them). ONI_TEST_DUMP_NO_READ
+ * writes and reads through a handle without PROCESS_VM_READ, as security software that strips
+ * that right would leave us. */
+static ULONG dump_read_failures;
+static HRESULT dump_read_status;
+static DWORD dump_stack_error;
 /* The hang dumps this watcher wrote (this session's), oldest first: pruning keeps them, and the
  * crash window's zip takes them (crash_dialog.h's CRASH_HANG_DUMPS_MOST, HANG_DUMPS_MOST below). */
 static wchar_t session_hangs[CRASH_HANG_DUMPS_MOST][PATH_MOST];
@@ -1608,6 +1617,10 @@ static BOOL CALLBACK dump_callback(void *context, PMINIDUMP_CALLBACK_INPUT in, P
     {
     case IncludeModuleCallback: case IncludeThreadCallback: case ModuleCallback: case ThreadCallback: case ThreadExCallback:
         return TRUE;
+    case ReadMemoryFailureCallback:
+        if (!dump_read_failures++) dump_read_status = in->ReadMemoryFailure.FailureStatus;
+        out->Status = S_OK;
+        return TRUE;
     case MemoryCallback:
         if (extra_next < extra_count)
         {
@@ -1763,7 +1776,29 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     MINIDUMP_USER_STREAM stream = { CommentStreamW, 0, (PVOID)comment };
     MINIDUMP_USER_STREAM_INFORMATION streams = { 1, &stream };
     if (comment) stream.BufferSize = (ULONG)((wcslen(comment) + 1) * sizeof(wchar_t));
-    BOOL ok = write(game, GetProcessId(game), file, type, fault_at ? &fault : NULL, comment ? &streams : NULL, &callback);
+    dump_read_failures = 0;
+    dump_read_status = S_OK;
+    HANDLE target = game, unreadable = NULL;
+    if (GetEnvironmentVariableW(L"ONI_TEST_DUMP_NO_READ", NULL, 0)
+        && DuplicateHandle(GetCurrentProcess(), game, GetCurrentProcess(), &unreadable,
+                           SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_SUSPEND_RESUME, FALSE, 0))
+        target = unreadable;
+    BOOL ok = write(target, GetProcessId(game), file, type, fault_at ? &fault : NULL, comment ? &streams : NULL, &callback);
+    dump_stack_error = 0;
+#if defined(_M_X64)
+    HANDLE main = shared->main_thread ? OpenThread(THREAD_GET_CONTEXT, FALSE, shared->main_thread) : NULL;
+    if (main)
+    {
+        CONTEXT context = { 0 };
+        context.ContextFlags = CONTEXT_CONTROL;
+        BYTE top[64];
+        SIZE_T read = 0;
+        if (GetThreadContext(main, &context) && !ReadProcessMemory(target, (void *)context.Rsp, top, sizeof top, &read))
+            dump_stack_error = GetLastError() ? GetLastError() : ERROR_PARTIAL_COPY;
+        CloseHandle(main);
+    }
+#endif
+    if (unreadable) CloseHandle(unreadable);
     dump_thread = 0;
     if (resume) resume(game);
     QueryPerformanceCounter(&to);
@@ -1880,6 +1915,9 @@ static struct
     wchar_t path[PATH_MOST];
     ULONG64 size;
     double paused;                   /* ms the game was suspended for the dump */
+    ULONG read_failures;             /* the dump's failed reads of the game's memory */
+    HRESULT read_status;             /* the first one's */
+    DWORD stack_error;               /* our read of the main thread's stack after it: its error */
 } hang;
 
 /* The game's window is there, its own, shown, not being debugged, and Windows calls it hung. */
@@ -1926,6 +1964,20 @@ static void put_hang_dump(out_t *o, int with_path)
         put(o, " KB; the game paused ");
         put_dec(o, (ULONG64)(hang.paused + 0.5));
         put(o, " ms for it)");
+        if (hang.stack_error)
+        {
+            put(o, "; the game's memory could not be read (the main thread's stack: error ");
+            put_dec(o, hang.stack_error);
+            put(o, "), so it holds no stacks");
+        }
+        else if (hang.read_failures)
+        {
+            put(o, "; reading the game's memory failed ");
+            put_dec(o, hang.read_failures);
+            put(o, hang.read_failures == 1 ? " time (" : " times (first ");
+            put_hex(o, (ULONG)hang.read_status, 8);
+            put(o, "), so it holds less of it");
+        }
     }
     else if (hang.no_dump)
     {
@@ -1951,6 +2003,8 @@ static void hang_tick(void)
         hang.path[0] = 0;
         hang.size = 0;
         hang.paused = 0;
+        hang.read_failures = 0;
+        hang.stack_error = 0;
         hang.no_dump = NULL;
         SYSTEMTIME local;
         FILETIME at;
@@ -1978,6 +2032,9 @@ static void hang_tick(void)
             if (hang.path[0])
             {
                 hang.dump_at = GetTickCount64();
+                hang.read_failures = dump_read_failures;
+                hang.read_status = dump_read_status;
+                hang.stack_error = dump_stack_error;
                 if (session_hang_count < CRASH_HANG_DUMPS_MOST) wcscpy_s(session_hangs[session_hang_count++], PATH_MOST, hang.path);
             }
             else hang.no_dump = "it could not be written";
