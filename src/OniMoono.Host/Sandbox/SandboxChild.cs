@@ -187,6 +187,7 @@ namespace OniMoono.Host.Sandbox
                 if (SandboxSteamMac.LeftOut) GamePlugins.Refused.UnionWith(["steam_api", "steam_api64"]);
             }
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
+            if (OperatingSystem.IsMacOS()) TestSandboxProbeMac.Start(Given.LocalLow, log);
         }
 
         static Exception? RegistryFinalizer(object __instance, System.Reflection.MethodBase __originalMethod, object[] __args, Exception? __exception)
