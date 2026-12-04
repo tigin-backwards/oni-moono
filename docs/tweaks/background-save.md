@@ -21,3 +21,11 @@ file's bytes are the same.
   colony summary is written on the main thread (...)`).
 - **Verify.** With `ONI_TWEAK_VERIFY=1` the JSON is made on the main thread too and its bytes
   compared (`background-save: verify: the colony summary's JSON identical`).
+
+## Saves a mod asks for
+
+The save file itself is written in the background only for the game's own saves (autosaves, the
+pause menu, the Save screen). When a mod calls `SaveLoader.Save`, the file is complete before
+the call returns, as in the game, since the mod may read it straight away: Oxygen Not Alone's
+host reads the save it just made and sends it to joining players. `Player.log` has a line for
+each (`background-save: NAME.sav written before the save returned, as MOD asked for it`).

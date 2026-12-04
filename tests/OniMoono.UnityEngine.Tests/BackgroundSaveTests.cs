@@ -116,6 +116,36 @@ namespace OniMoono.Tests
             AssertSaved(manual, Header("manual"), manualBody);
         }
 
+        /// A save a mod asks for (SaveLoader.Save called from outside the game's assemblies, here
+        /// this test's) is whole on disk when Save returns: Oxygen Not Alone's host reads it at
+        /// once to send it to joining players (tigin-backwards/oni-moono-crashes#20).
+        [Fact]
+        public void AModsSaveIsWholeWhenSaveReturns()
+        {
+            BackgroundSave.fast = true;
+            string path = Path.Combine(dir, "host-snapshot.sav");
+            byte[] body = Body(5);
+            BackgroundSave.SavePrefix();
+            using (var writer = new BinaryWriter(File.Open(path, FileMode.Create)))
+            {
+                writer.Write(Header("snapshot"));
+                Assert.False(BackgroundSave.Compress(writer, body, body.Length));
+            }
+            AssertSaved(path, Header("snapshot"), body);
+            // The next save without the prefix (the game's) goes to the writer again.
+            string next = Path.Combine(dir, "Colony.sav");
+            Save(next, Header("next"), body);
+            BackgroundSave.WaitAll();
+            AssertSaved(next, Header("next"), body);
+        }
+
+        [Fact]
+        public void TheGamesAssembliesAreNoModCaller()
+        {
+            Assert.Equal(typeof(BackgroundSaveTests).Assembly.GetName().Name, BackgroundSave.ModCaller(new System.Diagnostics.StackTrace(0, false).GetFrames()));
+            Assert.Equal("an unknown caller", BackgroundSave.ModCaller([]));
+        }
+
         [NeedsGameAssembly("Ionic.Zip")]
         [Fact]
         public void TheSameFileSavedTwiceInARowHoldsTheSecondSave()

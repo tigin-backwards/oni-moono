@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.IO;
 using System.Threading;
@@ -24,6 +25,12 @@ namespace OniMoono.Host.GameTweaks
     /// A failed write is logged; the game's failure dialog does not appear for it. A run that
     /// ends by an unhandled exception waits for the write too.
     ///
+    /// Only the game's own saves (SaveLoader.Save called from the game's assemblies: autosaves,
+    /// the pause menu, the Save screen) are written in the background. A save a mod asks for is
+    /// compressed into the file before Save returns, as the game does, since the mod may read the
+    /// file at once: Oxygen Not Alone's host reads the save it just made and sends it to joining
+    /// players, who got its header alone (tigin-backwards/oni-moono-crashes#20).
+    ///
     /// The colony summary file a save rewrites first is made on the same writer, ahead of the
     /// save's write (OniMoono.GameTweaks.ColonySummaryWrite, built against the game's types).
     [GameMember(GameUse.Prefix, "System.Void LoadScreen::CheckCloudLocalOverlap()")]
@@ -41,6 +48,9 @@ namespace OniMoono.Host.GameTweaks
 
         static readonly object gate = new();
         static Task pending = Task.CompletedTask;
+        /// The save under way was asked for by a mod: CompressContents writes in place.
+        [ThreadStatic] static string? inPlaceFor;
+        static readonly System.Reflection.Assembly HarmonyAssembly = typeof(Harmony).Assembly;
         /// Compress with .NET's zlib (fast-save-compression) rather than Ionic.Zlib, as the game
         /// does. Internal, as Compress is, for BackgroundSaveTests.
         internal static bool fast;
@@ -60,7 +70,7 @@ namespace OniMoono.Host.GameTweaks
             // Mods' prefixes run first (Better Save takes the body itself).
             harmony.Patch(AccessTools.Method("SaveLoader:CompressContents"), prefix: new HarmonyMethod(typeof(BackgroundSave), nameof(Compress)) { priority = Priority.Last });
             var wait = new HarmonyMethod(typeof(BackgroundSave), nameof(WaitPrefix));
-            harmony.Patch(AccessTools.Method("SaveLoader:Save", [typeof(string), typeof(bool), typeof(bool)]), prefix: wait);
+            harmony.Patch(AccessTools.Method("SaveLoader:Save", [typeof(string), typeof(bool), typeof(bool)]), prefix: new HarmonyMethod(typeof(BackgroundSave), nameof(SavePrefix)));
             harmony.Patch(AccessTools.Method("SaveLoader:Load", [typeof(string)]), prefix: wait);
             // The load screen's file operations on saves: deleting, the cloud/local migration's
             // hash comparison (FileMatch), its copies (MigrateFile, waited for in its callers
@@ -72,6 +82,31 @@ namespace OniMoono.Host.GameTweaks
         }
 
         static void WaitPrefix() => WaitAll();
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static void SavePrefix()
+        {
+            WaitAll();
+            inPlaceFor = ModCaller(new System.Diagnostics.StackTrace(1, false).GetFrames());
+        }
+
+        /// The assembly of the method that called SaveLoader.Save, unless it is the game's: the
+        /// first frame past Harmony's replacements (owned by 0Harmony, or dynamic methods) and
+        /// CoreLib's reflection. A caller that cannot be told is taken for a mod's.
+        internal static string? ModCaller(System.Diagnostics.StackFrame[] frames)
+        {
+            foreach (var frame in frames)
+            {
+                var method = frame.GetMethod();
+                if (method == null || method is System.Reflection.Emit.DynamicMethod) continue;
+                var assembly = method.Module.Assembly;
+                if (assembly == HarmonyAssembly) continue;
+                if (assembly == typeof(object).Assembly && (method.DeclaringType?.Namespace == "System.Reflection" || method.DeclaringType == typeof(RuntimeMethodHandle))) continue;
+                string name = assembly.GetName().Name ?? "";
+                return name is "Assembly-CSharp" or "Assembly-CSharp-firstpass" ? null : name;
+            }
+            return "an unknown caller";
+        }
 
         /// Blocks until every save in flight is on disk.
         public static void WaitAll() => InFlight().Wait();
@@ -114,6 +149,13 @@ namespace OniMoono.Host.GameTweaks
             if (fileWriter.BaseStream is not FileStream file) return true;
             fileWriter.Flush();
             string path = file.Name;
+            if (inPlaceFor is { } caller)
+            {
+                inPlaceFor = null;
+                CompressInto(file, uncompressed, length);
+                EngineLog.Engine($"{Name}: {Path.GetFileName(path)} written before the save returned, as {caller} asked for it");
+                return false;
+            }
             var header = new byte[file.Position];
             file.Position = 0;
             file.ReadExactly(header);
@@ -137,17 +179,7 @@ namespace OniMoono.Host.GameTweaks
             {
                 using var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
                 output.Write(header);
-                if (fast)
-                {
-                    using var zlib = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true);
-                    zlib.Write(body, 0, length);
-                }
-                else
-                {
-                    using var zlib = new Ionic.Zlib.ZlibStream(output, Ionic.Zlib.CompressionMode.Compress, Ionic.Zlib.CompressionLevel.BestSpeed, leaveOpen: true);
-                    zlib.Write(body, 0, length);
-                    zlib.Flush();
-                }
+                CompressInto(output, body, length);
             }
             catch (Exception e)
             {
@@ -161,6 +193,21 @@ namespace OniMoono.Host.GameTweaks
             // client, the game closing its handle on the header) is waited out, then copied over.
             if (Replace(temporary, path)) EngineLog.Engine($"background save written: {path}");
             else UnityEngine.Debug.LogError($"Background save of {path} could not replace the save file, which another program keeps open; the complete save is in {temporary}");
+        }
+
+        static void CompressInto(Stream output, byte[] body, int length)
+        {
+            if (fast)
+            {
+                using var zlib = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true);
+                zlib.Write(body, 0, length);
+            }
+            else
+            {
+                using var zlib = new Ionic.Zlib.ZlibStream(output, Ionic.Zlib.CompressionMode.Compress, Ionic.Zlib.CompressionLevel.BestSpeed, leaveOpen: true);
+                zlib.Write(body, 0, length);
+                zlib.Flush();
+            }
         }
 
         /// Moves the finished temporary file onto the save: retried for about 30 s (20 ms at first,
