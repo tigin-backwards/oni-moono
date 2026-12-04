@@ -248,6 +248,17 @@ namespace OniMoono.Host.Sandbox
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
                 Environment.GetEnvironmentVariable, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
                 SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), steamRoot));
+            // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
+            // which the C library finds none of the runtime's libraries; the time zone).
+            foreach (var file in new[] { "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf", "/etc/machine-id", "/etc/hosts", "/etc/nsswitch.conf" })
+            {
+                try
+                {
+                    if (new FileInfo(file).ResolveLinkTarget(returnFinalTarget: true) is { Exists: true } target && !target.FullName.StartsWith("/etc/", StringComparison.Ordinal))
+                        plan.Rules.Add("ro " + target.FullName);
+                }
+                catch (IOException) { }
+            }
             var failurePath = Path.Combine(brokerFolder, "failure");
             plan.Rules.Add("failure " + failurePath);
             // What the watcher trusts once the game has gone (not the game's own say).

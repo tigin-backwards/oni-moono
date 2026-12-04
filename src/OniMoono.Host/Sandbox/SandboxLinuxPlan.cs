@@ -36,7 +36,7 @@ namespace OniMoono.Host.Sandbox
         public static readonly string[] SystemFolders =
         [
             "/usr", "/lib", "/lib64", "/lib32", "/bin", "/sbin", "/etc", "/opt", "/sys", "/proc", "/nix/store", "/gnu/store",
-            "/run/host", "/run/pressure-vessel", "/run/opengl-driver", "/run/opengl-driver-32", "/run/current-system", "/run/udev",
+            "/run/host", "/run/pressure-vessel", "/var/pressure-vessel", "/run/opengl-driver", "/run/opengl-driver-32", "/run/current-system", "/run/udev",
             "/run/systemd/resolve", "/var/cache/fontconfig", "/var/cache/libx11", "/var/lib/alsa", "/var/lib/dbus/machine-id",
         ];
 
@@ -50,13 +50,16 @@ namespace OniMoono.Host.Sandbox
             "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidia2", "/dev/nvidia3", "/dev/snd", "/dev/input",
         ];
 
-        /// The user's own files the game's libraries read: the X server's key and settings, the
-        /// compose table, the sound server's key, ALSA's and Mesa's settings, Vulkan's layers
-        /// (Steam's overlay, MangoHud) and drivers.
+        /// The user's own files the game's libraries read, each read only (the game can't change
+        /// them, so a mod can't use one to reach another program): the X server's key and
+        /// settings, the compose table, the sound server's key and client settings, ALSA's and
+        /// Mesa's settings, Vulkan's layers and drivers (how the Steam overlay's and MangoHud's
+        /// layers load), MangoHud's settings, NVIDIA's application profiles, and cursor themes.
         public static readonly string[] HomeFiles =
         [
             ".Xauthority", ".Xdefaults", ".Xresources", ".XCompose", ".compose-cache", ".drirc", ".asoundrc", ".config/alsa",
-            ".config/pulse/cookie", ".pulse-cookie", ".config/vulkan", ".local/share/vulkan",
+            ".config/pulse", ".pulse-cookie", ".config/vulkan", ".local/share/vulkan", ".config/MangoHud",
+            ".nv/nvidia-application-profiles-rc", ".nv/nvidia-application-profiles-rc.d", ".icons", ".local/share/icons",
         ];
 
         void Add(string kind, string path, string why)
@@ -92,6 +95,10 @@ namespace OniMoono.Host.Sandbox
                 if (i.Exists(path)) p.Rules.Add("ro " + path);
             }
             if (i.Env("XAUTHORITY") is { Length: > 0 } xauthority && i.Exists(xauthority)) p.Rules.Add("ro " + xauthority);
+            // Cursor themes named elsewhere, MangoHud's own settings file.
+            foreach (var folder in (i.Env("XCURSOR_PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
+                if (folder.StartsWith('/') && i.Exists(folder)) p.Rules.Add("ro " + folder);
+            if (i.Env("MANGOHUD_CONFIGFILE") is { Length: > 0 } mangohud && mangohud.StartsWith('/') && i.Exists(mangohud)) p.Rules.Add("ro " + mangohud);
             // Libraries Steam (its overlay) or the player preloads in every process, and the
             // folders the libraries come from (Steam's runtime for native games, LD_LIBRARY_PATH).
             foreach (var preload in (i.Env("LD_PRELOAD") ?? "").Split([' ', ':'], StringSplitOptions.RemoveEmptyEntries))

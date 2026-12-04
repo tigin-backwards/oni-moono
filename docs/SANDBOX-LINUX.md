@@ -95,12 +95,39 @@ Stated plainly, so it can be weighed:
 
 - At Standard and Strict: mods that use the internet unless their sites are allowed, and raw
   sockets, as on Windows.
-- Input methods that talk over D-Bus (IBus, Fcitx) can't reach the game: the session bus isn't
-  shared. XIM (the X server's own) still works.
+- GameMode, obs-vkcapture's in-game capture, and anything else that needs the session bus or a
+  socket of its own (see [Preferences and integrations](#preferences-and-integrations)).
 - Programs the game or a mod starts, as on Windows. Moono's Restarter is replaced (see
   [Restart](#restart)).
 - The Steam overlay (preloaded by Steam, `gameoverlayrenderer.so`): its library is readable, but
   it was not measured with a real Steam (see [What was not measured](#what-was-not-measured)).
+
+## Preferences and integrations
+
+What of the desktop the game still sees in the sandbox. Every refusal during start-up, the menu, a
+load and play was found by tracing the unsandboxed game's file and socket calls (a seccomp
+tracer, the same run as the test's) and checking each path against the rules: the game itself
+meets none but the ones listed here as wanted. "Measured" is in the test runs (Xvfb, no sound
+server, no input method, no overlay installed); the rest is by design and needs a real desktop
+session to confirm.
+
+| What | In the sandbox | How, and why it's safe |
+|---|---|---|
+| Language and locale | as outside | `LANG`/`LC_*` pass through; `/usr/lib/locale` is read; the game's choice is in its own folder |
+| PlayerPrefs, Moono's settings | kept between starts (measured: the restart's second start) | `kplayerprefs.yaml` and `oni-moono/settings.json` are in the game's folder |
+| Text scaling, X resources | as outside | the X server's `Xft.dpi` and XSETTINGS come over the display's socket; `~/.Xresources` and `~/.Xdefaults` are read only |
+| Dark mode, GTK and Qt themes, fonts | not used by the game | the game draws its own UI with its own fonts; no fontconfig, no GTK or Qt is loaded (traced). Moono's dialogs (zenity, kdialog) run outside the sandbox with the desktop's theme |
+| Cursor theme and size | as outside | `~/.icons`, `~/.local/share/icons`, `XCURSOR_PATH` and `/usr/share/icons` read only; `XCURSOR_THEME`/`XCURSOR_SIZE` pass through |
+| Input methods (IBus, Fcitx) | through XIM: works | GLFW takes text through the X server's XIM, which IBus's and Fcitx's XIM front ends answer over the display; `XMODIFIERS` passes through. Their D-Bus front ends (`GTK_IM_MODULE`) aren't used by the game, and the session bus isn't shared. The candidate window is the input method's own, outside. Not measured: no input method on the test machine |
+| GPU choice, driver settings | as outside | `DRI_PRIME`, `__NV_PRIME_RENDER_OFFLOAD`, `MESA_VK_DEVICE_SELECT` pass through; `/etc/drirc`, `~/.drirc`, NVIDIA's `~/.nv/nvidia-application-profiles-rc` read only; the shader caches go to the game's own cache folder |
+| Vulkan layers | load | `/usr/share/vulkan`, `/etc/vulkan`, `~/.config/vulkan`, `~/.local/share/vulkan` read only (measured: Mesa's device-select layer) |
+| MangoHud | draws; no logging or `exec` | its layer and `~/.config/MangoHud` (or `MANGOHUD_CONFIGFILE`) read only; its log folder isn't writable, its media info (D-Bus) and `exec` items are refused |
+| The Steam overlay | its libraries load | `gameoverlayrenderer.so` (`LD_PRELOAD`) and Steam's `ubuntu12_64` read only, `/dev/shm` shared; whether it draws and talks to Steam needs a real Steam |
+| OBS | capture from outside works; the in-game layer doesn't | obs-vkcapture's layer talks to OBS over an abstract socket the sandbox doesn't share (OBS would take what the game sends it). OBS's own window or screen capture (XComposite, PipeWire) runs outside and is unaffected |
+| GameMode | off | `gamemoderun` asks gamemoded over D-Bus, which the sandbox doesn't share: the session bus also reaches systemd (`StartTransientUnit` starts any program) and the portal (opens files and URIs), so it stays closed |
+| Sound | as outside | PulseAudio's or PipeWire's socket, `~/.config/pulse` (the cookie, client settings) read only; the default sink is the server's to change. Not measured with a sound server (the tests are silent) |
+| Controllers | as outside | `/dev/input` (GLFW's joysticks, Steam Input's virtual pads) read, write and ioctl; `/dev/hidraw*` not shared (writing to a HID device can reach its firmware) |
+| Accessibility (AT-SPI) | not used by the game | the AT-SPI bus is reached through the session bus; the crash window, which speaks to screen readers, runs outside the sandbox |
 
 ## The policy file
 
@@ -236,11 +263,12 @@ Measured on Linux 6.18 (Landlock ABI 7, Yama 1):
 | A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts |
 | Snap Steam (`snap run --shell steam`) | the rules apply and the watcher answers connects (a native probe: files, programs, sockets, internet refused; the display allowed). That machine (WSL) enforces no AppArmor or seccomp of snapd's, so a desktop's snap confinement was not part of it |
 | A Docker container (its default seccomp profile; the Steam Runtime's sniper image) | the rules apply, but the profile refuses `pidfd_getfd`, so the watcher can't answer connects: the launcher's check says so and the sandbox doesn't start there |
-| Native Steam, Steam Linux Runtime (pressure-vessel), Flatpak Steam | not measured: no Steam session, no runtime container, no Flatpak on the test machine |
+| pressure-vessel (the Steam client's own `steamrt3c` runtime, its `run` script) | the rules apply and the watcher answers connects (the native probe; the launcher's check passes; the runtime's overridden libraries, links into `/run/host`, stay readable). The game itself was not run there: that runtime is the client's and lacks the C++ and other libraries .NET needs; the games' runtime (sniper) was not installed |
+| Native Steam, Flatpak Steam | not measured: no Steam session, no Flatpak on the test machine |
 
-What should hold there, by design: pressure-vessel adds no seccomp filter of its own and keeps
-the host's kernel, and its sockets are named in `DISPLAY` and `PULSE_SERVER`, which the plan
-reads; `/run/host` and `/run/pressure-vessel` are readable. Flatpak's own seccomp filter is the
+What should hold for the games' runtime, by design: pressure-vessel adds no seccomp filter of its
+own and keeps the host's kernel (measured above), and its sockets are named in `DISPLAY` and
+`PULSE_SERVER`, which the plan reads; `/run/host` and `/run/pressure-vessel` are readable. Flatpak's own seccomp filter is the
 open question: if it refuses `pidfd_getfd` or `process_vm_readv` as Docker's does, the launcher's
 check stops the sandbox there with that reason. (The watcher could then make the socket itself
 and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address through

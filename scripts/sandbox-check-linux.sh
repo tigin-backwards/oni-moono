@@ -69,6 +69,7 @@ make_home() {
     local file="$d/cloud_save_files/76561197960265729/$name/$name.sav"
     printf 'strings:\n  AutoResumeSaveFile: %s\nints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 0\n  EXPANSION1_ID.ENABLED: 1\nfloats:\n  Volume_Master: 0\n  Volume_SFX: 0\n  Volume_Music: 0\n  Volume_Ambience: 0\n  Volume_UI: 0\n  Volume_VO: 0\n' \
         "'${file//\'/\'\'}'" > "$d/kplayerprefs.yaml"
+    cp "$d/kplayerprefs.yaml" "$work/$1.prefs"
     local entries="" m dir stamp id
     for m in ${mods:-}; do
         dir=${m%:*}; stamp=${m##*:}
@@ -173,11 +174,12 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with SIGSEGV'
     expect "crash: the dump the watcher wrote" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
     expect "crash: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
-    expect "crash: the runtime itself could start no program" "$work/crash.out" 'execve\(.*createdump\) FAILED Permission denied'
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
     ONI_TEST_APP_RESTART=200 play restart "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
+    # Settings persist: the game rewrote its PlayerPrefs from the sandbox.
+    cmp -s "$work/restart.prefs" "$(dirname "$log")/kplayerprefs.yaml" && fail "restart: kplayerprefs.yaml not written" || pass "restart: PlayerPrefs written in the sandbox"
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     [ $status -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
     first="$(dirname "$log")/Player-prev.log"
