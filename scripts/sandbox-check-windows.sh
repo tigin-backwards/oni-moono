@@ -105,7 +105,7 @@ clean() {
     grep -q '"kept"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && ! grep -q '"run": \[ *{' "$home/AppData/Local/oni-moono/sandbox/grants.json" \
         && pass "$name: the ledger keeps the folders, no run grant" || fail "$name: the ledger: $(tr -d '\n' < "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | cut -c1-300)"
     local revoked
-    revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke 2>&1 | tr -d '\r')
+    revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke --no-focus -monitor 2 2>&1 | tr -d '\r')
     [ -n "${RUNQ_OUT:-}" ] && echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
     echo "$revoked" | grep -q "nothing of the sandbox's is left" && pass "$name: --sandbox-revoke took everything back" || fail "$name: --sandbox-revoke: $(echo "$revoked" | tail -3 | tr '\n' ' ')"
     echo "$revoked" | grep -qE 'AppContainer profile OniMoono\.Sandbox\.Test\.[0-9A-F]+ deleted' && pass "$name: --sandbox-revoke deleted the test profile" || fail "$name: the test profile not deleted"
