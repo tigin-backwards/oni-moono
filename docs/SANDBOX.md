@@ -138,6 +138,61 @@ objects, so there is nothing in the game for such a mod to call.
 The Klei account, items, metrics, news and the game's own crash reports work: their hosts are on
 the default list.
 
+## Preferences and integrations
+
+What of Windows' settings and other programs' integrations still reaches the game in the sandbox.
+Each row was measured from inside the game, outside the sandbox and in it at Standard with the
+same settings (`scripts/sandbox-audit-windows.sh`: a test GPU preference and compatibility layer
+for the staged executable, never the user's own entries; the trace of every refused open, below),
+Windows 11 25H2 with an NVIDIA and an AMD GPU, December 2026.
+
+| Setting or integration | In the sandbox | How |
+|---|---|---|
+| Per-program GPU preference (Settings > Display > Graphics: `UserGpuPreferences`) | works | DXGI reads it in the game; the key's entry for `registryRead` lets it. `GpuPreference=1` picked the AMD GPU and `2` the NVIDIA one, as outside |
+| Auto HDR (Moono's option) | fixed | Direct3D reads the executable's `BufferUpgrade` behaviors from `HKCU\Software\Microsoft\Direct3D\OniMoono` in the game, which was refused; now shared to read, with `Direct3D` itself |
+| Compatibility layers (Properties > Compatibility: fullscreen optimizations off, DPI override) | works | Windows hands them to the game in its environment (`__COMPAT_LAYER`) when the launcher starts it: `DPIUNAWARE` made the game DPI unaware, as outside. DirectX's database helper can't read the Layers key itself (no entry for the sandbox); whether fullscreen optimizations end up off was not measured on its own |
+| Windows' theme, light or dark | fixed | `lpacAppExperience` ([The grants](#the-grants)) |
+| Text Services Framework (IMEs, the language bar) | fixed | the same `lpacAppExperience`: without it the game reached no TSF server (`msctf.serverDefault1` refused) and saw 1 input profile of the 30 |
+| A CJK IME's composition | not verified | no CJK IME is installed on the test machine, and typing needs the focus. Activating Microsoft Pinyin (not in the user's languages) for a thread of the game failed in the sandbox (E_FAIL) and was accepted outside; `lpacIME` changed nothing. The IMEs' own settings keys (`HKCU\Software\Microsoft\IME`, `Input\Settings`) carry an entry only for Windows' `imeSystem` capability, which the sandbox doesn't get |
+| Keyboard layouts | works | the same layouts as outside |
+| High contrast, cursor size and scheme, text and pointer settings | works | from Windows itself (`SystemParametersInfo`, the cursors Windows loaded); `Control Panel` keys are readable through `registryRead`. The arrow cursor's bitmap was the same |
+| Text scaling (Accessibility > Text size) | works | readable (`registryRead`); the game doesn't use it |
+| Fonts installed for the user (`%LOCALAPPDATA%\Microsoft\Windows\Fonts`) | fixed | the folder had no entry for the sandbox, and the game looked in the container's own LOCALAPPDATA: Moono's font lookup and DirectWrite didn't see them (GDI did). Now shared to read, and handed to the game's font lookup |
+| NVIDIA driver profiles (NVIDIA Control Panel, NVIDIA App) | partly fixed | the drivers in the game read `ProgramData\NVIDIA Corporation\Drs` and map NVIDIA's settings section (`Global\{52813408-…}`): both refused. Now the folder and a read-only map of the section are shared, and the Vulkan driver (the default renderer) maps it as outside. The drivers' read-write opens of `nvdrssel.bin` and `nvAppTimestamps`, and the Direct3D driver's open of the section for writing, stay refused. Whether a profile's setting takes effect was not measured (it needs a test profile in the user's driver database) |
+| NVIDIA's Direct3D shader cache (`LocalLow\NVIDIA\DXCache`) | not supported | written by the driver for every program; sharing it for writing would let a mod plant cache files other games load. Only the Direct3D 11 renderer uses it |
+| AMD driver hotkeys (`HKCU\Software\AMD\HKIDs`) | not supported | the driver writes the key; nothing measured depends on it |
+| Audio: the output list, the default device and its changes, spatial sound, exclusive mode | works | the same devices, default and communications devices; device-change notices register; Windows Sonic and exclusive mode answer as outside. The default device was not switched during a run |
+| Communications ducking, Game Mode, Game Bar and its recording | not affected | Windows applies them outside the game (the audio service, the Game Bar's own process). The game can't read their keys (`GameConfigStore`, `GameBar`), and nothing in it tried |
+| HDR and color: the display's color space and luminance | works | DXGI reports the same for each output |
+| The monitor's color profile (`GetICMProfile`) | not supported | fails in the sandbox; the game doesn't use it, and Windows' own color management happens outside the game |
+| Controllers through XInput | not verified | no controller was connected. XInput loads Windows' input host, whose broker connection (`CoreMessagingRegistrar`) was refused before `lpacAppExperience` and not after |
+| Controllers through DirectInput (other gamepads, joysticks) | not supported | every HID device's open is refused (22 of 22); DirectInput listed 2 devices of 17. No grant or capability for them was found: the devices' own access lists decide, and Windows gives AppContainers devices through its device broker, for packaged apps |
+| Steam overlay, Remote Play | not supported | see [What doesn't work in it](#what-doesnt-work-in-it); Steam Input runs in the Steam broker |
+| RivaTuner Statistics Server (RTSS, MSI Afterburner's OSD) | not supported | its Vulkan layer (in Program Files) loads in the game, but its shared memory (`RTSSSharedMemoryV2`) has no entry for the sandbox. Sharing it would hand a mod RTSS's own memory, which RTSS reads and its hooks write: RTSS's attack surface |
+| NVIDIA overlay and in-game capture (ShadowPlay) | not supported | its capture library (`nvspcap64.dll`, System32) loads; its log and shared objects are refused or not found. Recording the desktop or the window from outside works |
+| OBS game capture | not supported (not measured) | OBS loads its hook from `ProgramData\obs-studio-hook`, which gives no entry to LPAC processes (from OBS's source; not installed here). OBS's window and display capture need nothing in the game |
+| Discord overlay | not affected (not measured) | the current overlay is a window of Discord's own over the game; the old one injected a DLL from Discord's folder, which the sandbox can't read |
+
+A program outside that wants the game to open one of its objects has to give the sandbox an entry
+on it: a stand-in section with the default access list was refused (unqualified and by its full
+name), and one with entries for `ALL APPLICATION PACKAGES` and `ALL RESTRICTED APPLICATION
+PACKAGES` opened. The sandbox gives no such entries on other programs' objects, but NVIDIA's settings
+section to read (above): each is that program's attack surface.
+
+**The trace.** `ONI_TEST_SANDBOX_AUDIT` loads `tools/SandboxAudit` into the game (test runs
+only): it patches ntdll's system calls that open registry keys, files and named objects, and logs
+each refused open with the modules on the caller's stack. What the sandboxed game is still refused
+(start-up, the menu, loading a save, play), by component, beside the rows above:
+
+- Windows Defender's scan of loaded code (amsi): its policy keys and service; the scan still runs.
+- The NVIDIA OpenGL and Vulkan driver: the event log's keys, devices' `Device Parameters`,
+  `\\.\NvAdminDevice`, `umdlogs`; the Direct3D driver: `NVIDIA/Ansel` (not found, as outside).
+- Windows Error Reporting's helper key (see [What doesn't work in it](#what-doesnt-work-in-it)).
+- The shell's counters (`windows_shell_global_counters`), the certificate store's MUI cache,
+  `ECCParameters`, the LSA's lookup (`lsapolicylookup`, `LSARPC_ENDPOINT`): nothing measured
+  depends on them.
+- DirectInput's own keys (`HKCU\Software\Microsoft\DirectInput`).
+
 ## Choosing the level
 
 The policy file decides (see below); the game's settings file only asks. Moono Tweaks runs in the
@@ -462,10 +517,12 @@ the game's folder, the installed version) and the settings, before the log opens
    grant would follow it.
 4. Revokes what the ledger (`%LOCALAPPDATA%\oni-moono\sandbox\grants.json`) lists that this
    start doesn't keep, writes the ledger again, then grants (below), each logged. A folder grant
-   kept from an earlier start is checked, not made again. A grant that fails is a setup failure.
+   kept from an earlier start is checked, not made again. A grant that fails is a setup failure,
+   but a preference's, which is logged and left out. Before that it applies Auto HDR's registry
+   entries for the game's executable (the game can't), as the grants are planned after them:
+   they share the Direct3D key those entries make.
 5. Records the mods folder and checks the loader mod's copy
-   ([Mods written in the sandbox](#mods-written-in-the-sandbox)). Applies Auto HDR's registry
-   entries for the game's executable (the game can't).
+   ([Mods written in the sandbox](#mods-written-in-the-sandbox)).
 6. Starts the Steam broker (see [Steam](#steam)), then serves its pipe
    (`\\.\pipe\oni-moono-sandbox-RANDOM`). The container may read and write it (`0x12019b`: not
    `FILE_APPEND_DATA`, which on a pipe is the right to make a server instance of it); the user
@@ -495,7 +552,7 @@ the game's folder, the installed version) and the settings, before the log opens
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
 change notices, without which FMOD doesn't start; `lpacAppExperience` for the window's visual
-style (below). At Relaxed, `internetClient` for the internet
+style (below), which also lets the game reach Text Services Framework (IMEs). At Relaxed, `internetClient` for the internet
 and `lpacIdentityServices` for TLS in the game (without it Windows' TLS, SChannel, doesn't load:
 "the requested security package does not exist").
 
@@ -517,8 +574,18 @@ rest are made at each start and taken back when the game ends.
 | `HKEY_CURRENT_USER` itself | read its permissions | opening any key under it opens it first |
 | `HKCU\Software\Klei\Oxygen Not Included` (made first) | full | PlayerPrefs |
 | the session's theme sections | map for reading, through the `lpacAppExperience` capability (no entry made) | the window's visual style (below) |
+| `HKCU\Software\Microsoft\Direct3D`, and its `OniMoono` key | read, when they exist | Direct3D's per-program behaviors: Auto HDR's ([Preferences and integrations](#preferences-and-integrations)) |
+| `%LOCALAPPDATA%\Microsoft\Windows\Fonts` | read and run, inherited, when it exists | the fonts installed for the user |
+| `ProgramData\NVIDIA Corporation\Drs` | read and run, inherited, when it exists | NVIDIA's driver profiles |
+| NVIDIA's settings section (`\BaseNamedObjects\{52813408-3561-4705-820a-2b3b78be92ba}`) | map for reading | the driver's profiles in memory |
 
-Nothing of Steam's is granted: the broker, outside the sandbox, talks to Steam.
+Nothing of Steam's is granted: the broker, outside the sandbox, talks to Steam. The last four
+rows are the preferences': each is left out when what it names doesn't exist, and one that can't
+be granted is logged (`sandbox: not shared:`) and the game starts without it. None of them is a
+folder Steam may upload from or write to. What a mod gains from them: the Direct3D behaviors
+Windows and Moono set for programs (other programs' names among them), the user's font files,
+and NVIDIA's profile settings, all to read. NVIDIA's folder and section give everyone full
+control already; the sandbox gets read only, so it can't change a profile another program loads.
 
 **The visual style.** Windows keeps the current theme in sections in the session's namespace
 (`\Sessions\N\Windows\ThemeSection`, and `Theme<number>` for each theme loaded), which every
@@ -824,6 +891,15 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   export and through the interface's function table, an export the table doesn't list refused
   and told, `CLIENTENGINE_*` and `IClient*` lookups null, and Valve's own library, loaded by the
   game from its folder, not starting. The runs with the user's Steam ran apart from runq.
+  The menu case also sets a GPU preference for the staged executable (`GpuPreference=2`, taken
+  back at the end) and checks that DXGI's first adapter is the high-performance one in the game,
+  that Text Services Framework offers its text services, and that Direct3D's key and the user's
+  fonts are shared.
+- The preferences' audit: `scripts/sandbox-audit-windows.sh` (through runq, kind windows, about
+  10 minutes), the game with `tools/SandboxAudit` outside the sandbox and in it, with the test
+  settings of [Preferences and integrations](#preferences-and-integrations); its job folder holds
+  the trace and the probe's lines of both, and their difference. Every setting it makes is taken
+  back, and it compares both keys' values with their state before.
 - In CI: `sandbox-exfat.yml` (by hand, on a Windows runner, `scripts/sandbox-exfat-ci.sh`): exFAT
   and FAT32 virtual disks, the Steam library with the game on exFAT, then the run home's
   Documents on exFAT and on FAT32; each start stops before any grant with the drive's reason,
