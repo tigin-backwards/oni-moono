@@ -12,7 +12,10 @@
 #   restart   App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   crash     a native crash in the sandbox is recorded by the crash watcher, outside it
 #   spoof     the game started with a hand-over but no profile ends (exit 78), never unsandboxed
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|all]
+#   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
+#             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
+#             and on trial again; the player's No at the menu goes back at the next start
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|trial|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -128,6 +131,50 @@ if [ "$which" = spoof ] || [ "$which" = all ]; then
     status=$?
     [ $status -eq 78 ] && pass "spoof: ended with 78" || fail "spoof: exit $status"
     expect "spoof: it says why" "$home.out" 'could not enter it'
+fi
+
+# trial_play NAME PREPARE SECONDS ARGS...: the player in a fresh run home, its level from the
+# policy file and Moono Tweaks' request (no --sandbox), after PREPARE writes them; $log, $status.
+trial_play() {
+    local name=$1 prepare=$2 limit=$3
+    shift 3
+    home=$(home_for "$name")
+    log="$home/Player.log"
+    "$prepare"
+    ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
+        timeout "$limit" "$player" --game "$game" --run-home "$home" --log "$log" --native-override "steam_api=$steam" \
+        --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
+        > "$home.out" 2>&1 < /dev/null
+    status=$?
+    echo "== $name: exit $status"
+}
+
+policy_dir() { echo "$home/Library/Application Support/oni-moono/sandbox"; }
+# Moono Tweaks' request for standard (the settings file the game writes).
+moono_settings() {
+    local settings="$home/Library/Application Support/unity.Klei.Oxygen Not Included/oni-moono/settings.json"
+    mkdir -p "$(dirname "$settings")"
+    echo '{ "sandbox": "standard" }' > "$settings"
+}
+unfinished_trial() { mkdir -p "$(policy_dir)"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$(policy_dir)/policy.json"; }
+refused_trial() { mkdir -p "$(policy_dir)"; echo '{ "version": 1, "level": "standard", "probation": { "state": "revert", "previous": "off" } }' > "$(policy_dir)/policy.json"; }
+
+if [ "$which" = trial ] || [ "$which" = all ]; then
+    trial_play trial moono_settings 300 --frames 1500
+    expect "trial: standard from Moono Tweaks" "$log" 'sandbox: standard \(standard, chosen in Moono Tweaks\)'
+    expect "trial: on trial" "$log" 'standard is on trial: kept once the game reaches its menu'
+    expect "trial: kept at the menu" "$log" 'sandbox: standard kept \(ONI_HOST_NO_DIALOG=1: kept\)'
+    policy_file="$(policy_dir)/policy.json"
+    grep -q '"level": "standard"' "$policy_file" && ! grep -q probation "$policy_file" && pass "trial: the policy keeps standard, no trial left" || fail "trial: policy $(tr -d '\n' < "$policy_file")"
+    # A trial that ended before the answer: asked again at the next start, and only a Yes goes
+    # back (a test run shows no question and keeps the level).
+    trial_play unfinished unfinished_trial 300 --frames 900
+    expect "unfinished: kept and on trial again" "$log" "didn't reach the main menu in the sandbox last time; standard kept and on trial again"
+    expect "unfinished: still in the sandbox" "$log" 'sandbox: standard \(standard in the policy file\)'
+    # The player's No at the menu: back at the next start.
+    trial_play revert refused_trial 300 --frames 300
+    expect "revert: back as the player asked" "$log" 'back to off, as the player asked'
+    expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
 fi
 
 echo "sandbox-check-mac: $ok passed, $bad failed"

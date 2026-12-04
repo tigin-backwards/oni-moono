@@ -60,6 +60,12 @@ namespace OniMoono.Host.Install
                 var policy = Sandbox.SandboxPolicy.Read(Sandbox.SandboxPolicy.PathIn(localData), out _);
                 folders.AddRange(policy.Folders.Where(f => f.Write && Sandbox.SandboxPolicy.IsUnixFullPath(f.Path)).Select(f => f.Path));
             }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var support = Path.Combine(runHome != null ? Path.GetFullPath(runHome) : home, "Library", "Application Support");
+                var policy = Sandbox.SandboxPolicy.Read(Sandbox.SandboxPolicy.PathIn(support), out _);
+                folders.AddRange(policy.Folders.Where(f => f.Write && Sandbox.SandboxPolicy.IsUnixFullPath(f.Path)).Select(f => f.Path));
+            }
             return folders;
         }
 

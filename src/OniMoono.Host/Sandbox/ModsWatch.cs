@@ -120,7 +120,8 @@ namespace OniMoono.Host.Sandbox
             File.Move(temp, path, overwrite: true);
         }
 
-        /// The folder as it is now: its program files (ProgramFiles.IsProgram), its junctions and
+        /// The folder as it is now: its program files (ProgramFiles.IsProgram; on macOS also
+        /// MacProfile.IsProgram: libraries, scripts, bundles' files, executables), its junctions and
         /// links (recorded, not followed), and mods.json's enabled mods.
         public static ModsManifest Take(string modsFolder, DateTime now)
         {
@@ -146,7 +147,7 @@ namespace OniMoono.Host.Sandbox
                             continue;
                         }
                         if (entry is DirectoryInfo folder) folders.Push(folder);
-                        else if (ProgramFiles.IsProgram(entry.FullName))
+                        else if (ProgramFiles.IsProgram(entry.FullName) || OperatingSystem.IsMacOS() && MacProfile.IsProgram(entry.FullName))
                         {
                             if (m.Programs.Count >= MostPrograms) { m.Partial = true; break; }
                             if (Record((FileInfo)entry) is { } e) m.Programs[rel] = e;
