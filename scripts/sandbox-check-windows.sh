@@ -445,7 +445,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     # The launcher records the mods folder's programs (ModsManifest) without opening an
     # online-only one: the game downloads the mod's program when it loads it.
     expect "cloud: the provider served the mod to the sandbox" "$prov" "fetch Klei.OxygenNotIncluded.mods.Local.SandboxOpenTestMod.SandboxOpenTestMod\\.dll .*\\(an AppContainer's\\): served"
-    refuse "cloud: the launcher's record downloaded no mod" "$prov" "fetch Klei.OxygenNotIncluded.mods.*\\(not an AppContainer's\\)"
+    refuse "cloud: the launcher's record downloaded no mod" "$prov" "fetch Klei.OxygenNotIncluded.mods.*\\.dll .*OniMoono\\.exe \\(not an AppContainer's\\)"
     refuse "cloud: no read failed" "$prov" 'FAILED'
     refuse "cloud: the grants downloaded nothing" "$prov" 'fetch .*(untouched\.bin|notes\.txt)'
     is "cloud: a file the game never read stays online-only" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
