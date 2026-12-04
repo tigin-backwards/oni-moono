@@ -58,6 +58,7 @@
 #include "crash_linux.h"
 #include "crash_report.h"
 #include "crash_window.h"
+#include "sandbox_linux.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #define TEXT_MOST 12288
@@ -98,6 +99,7 @@ typedef struct
 } shared_t;
 
 static shared_t *shared;
+static volatile int sandboxed_game;   /* the game runs in Moono's sandbox (sandbox_linux.c) */
 
 static uint64_t monotonic_ms(void)
 {
@@ -515,6 +517,8 @@ static void handler(int sig, siginfo_t *info, void *context)
                 if (poll(&done, 1, 5000) == 1 && read(format_done, &v, sizeof v) < 0) { /* timed out or failed: the note stands */ }
             }
         }
+        /* In Moono's sandbox the runtime could not start createdump: the watcher writes the dump. */
+        if (sandboxed_game && !shared->user_dumps) sandbox_dump(tid, sig);
         __sync_synchronize();
         shared->seen = SEEN_SIGNAL;
     }
@@ -596,6 +600,8 @@ static void find_oom_events(void)
 }
 
 static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int argc, char **argv);
+static int sandbox_watching;
+static char trusted_dump_dir[PATH_MOST];
 
 static void install_handlers(void)
 {
@@ -617,13 +623,20 @@ void crash_start(const char *exe, int argc, char **argv)
     {
         int fd = atoi(page);
         unsetenv("ONI_MOONO_CRASH_PAGE");
+        int sandboxed_exec = sandbox_after_exec();
         void *map = fd > 2 ? mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
         if (fd > 2) close(fd);
-        if (map == MAP_FAILED) return;
+        if (map == MAP_FAILED)
+        {
+            if (sandboxed_exec) sandbox_failed("the watcher's record after the exec", errno);
+            return;
+        }
         shared = (shared_t *)map;
         watched = 1;
         main_tid = (int)getpid();
         install_handlers();
+        /* Moono's sandbox, handed through the exec: applied here, before the runtime loads. */
+        if (sandboxed_exec) { sandbox_in_game(); sandboxed_game = 1; }
         return;
     }
     /* Standard error as this process was started with it: a player that App.Restart started
@@ -647,13 +660,17 @@ void crash_start(const char *exe, int argc, char **argv)
             dup2(fd, 2);
     }
     unsetenv("ONI_MOONO_STDERR");
-    if (env_is("ONI_MOONO_CRASH_WATCH", "off")) return;
+    /* Moono's sandbox (sandbox_linux.c): the watcher is its supervisor, so it forks always, and
+     * the game never runs without the sandbox it was started for. */
+    int sandboxed = sandbox_wanted();
+    if (env_is("ONI_MOONO_CRASH_WATCH", "off") && !sandboxed) return;
 
     /* The shared page: a memory file, so that the game keeps it through its exec (below). */
     int page_fd = memfd_create("oni-moono-crash-page", MFD_CLOEXEC);
     if (page_fd >= 0 && ftruncate(page_fd, (off_t)sizeof(shared_t)) != 0) { close(page_fd); page_fd = -1; }
     shared = (shared_t *)mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, page_fd >= 0 ? MAP_SHARED : MAP_SHARED | MAP_ANONYMOUS, page_fd, 0);
-    if (shared == MAP_FAILED) { shared = NULL; if (page_fd >= 0) close(page_fd); return; }
+    if (shared == MAP_FAILED) { shared = NULL; if (page_fd >= 0) close(page_fd); if (sandboxed) sandbox_failed("the watcher's record", errno); return; }
+    if (sandboxed && !sandbox_before_fork()) sandbox_failed("the channel to the watcher", errno);
     shared->mods = -1;
     shared->started = (int64_t)time(NULL);
 
@@ -681,6 +698,7 @@ void crash_start(const char *exe, int argc, char **argv)
 
     fflush(NULL);
     pid_t game = fork();
+    if (game < 0 && sandboxed) sandbox_failed("the watcher (fork)", errno);
     if (game < 0)
     {
         /* No watcher: the game runs as before, unrecorded. */
@@ -695,6 +713,12 @@ void crash_start(const char *exe, int argc, char **argv)
     {
         if (fds[1] >= 0) close(fds[1]);
         if (page_fd >= 0) close(page_fd);
+        if (sandboxed)
+        {
+            sandbox_watching = 1;
+            snprintf(trusted_dump_dir, sizeof trusted_dump_dir, "%s", shared->dump_dir);
+            sandbox_in_watcher(game, shared->user_dumps ? NULL : shared->dump_dir, shared->dumps);
+        }
         watch(game, fds[0], err_copy, exe, argc, argv);
         _exit(1);   /* not reached */
     }
@@ -747,17 +771,20 @@ void crash_start(const char *exe, int argc, char **argv)
      * (gameoverlayrenderer.so), finding the fork at the first frame presented, tears down its
      * input channel and makes it again on the presenting thread, while the main thread's event
      * poll (its XPending hook) may be using it: a crash reading address 0. Without the exec the
-     * game goes on in this image. */
+     * game goes on in this image. Moono's sandbox is applied after the exec (sandbox_after_exec),
+     * since it refuses programs: its descriptors and rules go through the exec. */
     if (page_fd >= 0 && fcntl(page_fd, F_SETFD, 0) == 0)
     {
         char value[16];
         snprintf(value, sizeof value, "%d", page_fd);
         setenv("ONI_MOONO_CRASH_PAGE", value, 1);
+        if (sandboxed) sandbox_before_exec();
         execv(exe, argv);
         unsetenv("ONI_MOONO_CRASH_PAGE");
     }
     if (page_fd >= 0) close(page_fd);
     install_handlers();
+    if (sandboxed) { sandbox_in_game(); sandboxed_game = 1; }
 }
 
 void crash_exiting(int code)
@@ -1153,6 +1180,43 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
     execv(exe, args);
 }
 
+/* Moono's sandbox (sandbox_linux.c): the record is shared with a game whose code may be a
+ * malicious mod's. Once the game has gone (it can't fork, so no process of its own still maps
+ * the record), its texts are cut to their buffers, and the paths this process acts on are its
+ * own: Player.log and the dumps' folder as the launcher and this process named them before the
+ * game ran, and the save for the crash zip only when it is in the game's folder. */
+static void terminate(char *text, size_t size) { text[size - 1] = 0; }
+
+static void distrust_record(void)
+{
+    terminate(shared->text, sizeof shared->text);
+    if (shared->text_length >= TEXT_MOST) shared->text_length = TEXT_MOST - 1;
+    if (shared->stack_length > STACK_COPY) shared->stack_length = STACK_COPY;
+    terminate(shared->fault_module, sizeof shared->fault_module);
+    terminate(shared->version, sizeof shared->version);
+    terminate(shared->game_build, sizeof shared->game_build);
+    terminate(shared->language, sizeof shared->language);
+    terminate(shared->gpu, sizeof shared->gpu);
+    for (int i = 0; i < PREFIX_MOST; i++)
+    {
+        terminate(shared->prefix[i], sizeof shared->prefix[i]);
+        terminate(shared->replacement[i], sizeof shared->replacement[i]);
+    }
+    const char *log = sandbox_rule("log");
+    snprintf(shared->log_path, sizeof shared->log_path, "%s", log ? log : "");
+    if (!log) shared->installed = 0;
+    snprintf(shared->dump_dir, sizeof shared->dump_dir, "%s", trusted_dump_dir);
+    /* The save, as the file it names (no link out of the game's folder). */
+    terminate(shared->save_path, sizeof shared->save_path);
+    const char *game = sandbox_rule("game");
+    char real_save[PATH_MAX], real_game[PATH_MAX];
+    size_t n;
+    if (!game || !realpath(shared->save_path, real_save) || !realpath(game, real_game) || (n = strlen(real_game)) == 0
+        || strncmp(real_save, real_game, n) != 0 || real_save[n] != '/')
+        shared->save_path[0] = 0;
+    else snprintf(shared->save_path, sizeof shared->save_path, "%s", real_save);
+}
+
 static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int argc, char **argv)
 {
     static char exe_copy[PATH_MAX];
@@ -1181,6 +1245,7 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
     int status = 0;
     while (waitpid(game, &status, 0) < 0 && errno == EINTR) { }
     watched_game = 0;
+    if (sandbox_watching) distrust_record();
     int sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
     int code = sig ? 128 + sig : WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     __sync_synchronize();
