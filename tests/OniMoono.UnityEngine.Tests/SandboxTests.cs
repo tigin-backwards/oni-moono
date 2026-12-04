@@ -1062,6 +1062,33 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        /// The State Repository backstop: an alias or a tile added while the game ran is to be
+        /// deleted, one changed or removed is told; an app's update registering its alias again
+        /// (a new row, the same name and user) is no change.
+        [Fact]
+        public void StateRepositoryRowsAddedInTheSandboxAreFound()
+        {
+            StateRepositoryWatch.Snapshot Snap(StateRepositoryWatch.Alias[] aliases, StateRepositoryWatch.Tile[] tiles) =>
+                new(aliases.ToDictionary(a => a.Id), tiles.ToDictionary(t => t.Id), null);
+            var before = Snap([new(1, 7, 100, "wt.exe", 1), new(2, 7, 101, "python.exe", 1), new(3, 7, 102, "gone.exe", 1)],
+                [new(1, "Pinned", "a"), new(2, "Other", "b"), new(3, "Gone", "c")]);
+            var after = Snap([new(4, 7, 100, "WT.exe", 1), new(5, 7, 999, "python.exe", 1), new(6, 7, 103, "evil.exe", 1)],
+                [new(1, "Pinned", "a"), new(2, "Other", "cmd /c evil\u2028"), new(4, "New", "x")]);
+            var (added, changed, removed) = StateRepositoryWatch.Compare(before, after);
+            Assert.Equal(["evil.exe"], added.Aliases.Select(a => a.Name));
+            Assert.Equal(["New"], added.Tiles.Select(t => t.TileId));
+            Assert.Equal(2, changed.Count);
+            Assert.Contains("python.exe changed (app 101 → 999", changed[0]);
+            Assert.Contains("Other changed", changed[1]);
+            Assert.DoesNotContain('\u2028', changed[1]);
+            Assert.Equal(["app execution alias gone.exe removed", "secondary tile Gone removed"], removed);
+            var same = StateRepositoryWatch.Compare(before, before);
+            Assert.Empty(same.Added.Aliases);
+            Assert.Empty(same.Added.Tiles);
+            Assert.Empty(same.Changed);
+            Assert.Empty(same.Removed);
+        }
+
         /// Moono's loader mod in the game's copy of the item is put back from Steam's download of
         /// the same version when it differs; an older copy (another version) is left for the
         /// original game to refresh, unless its loader changed since the last sandboxed start.

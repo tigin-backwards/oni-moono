@@ -96,6 +96,9 @@ Stated plainly, so it can be weighed:
   dbghelp and the runtime's own data library (mscordaccore.dll, from Moono's folder, see
   [The crash watcher](#the-crash-watcher)), outside the sandbox. A bug in either that the
   game's memory can trigger would run in the watcher.
+- **The State Repository.** `lpacAppExperience` lets the game add app execution aliases and
+  Start tiles of the user's; the launcher checks for them after the game ([The State
+  Repository](#the-state-repository)).
 - **Windows' brokers and services.** By their permissions, `lpacCom` lets the game reach
   Windows' RuntimeBroker (the broker every app container uses), `lpacMedia` the media session
   service (NPSMSvc), and `lpacAppExperience` 96 Windows Runtime classes of the State Repository
@@ -477,6 +480,35 @@ The versioned install never installs Moono from a folder the game writes either 
 Documents folder, its mods folder with the game's copy of the Workshop item among them, LocalLow's
 folder and the policy's read-write folders): only from Steam's download of the item or a folder a
 release's setup gives. An install whose recorded source is the game's copy moves to Steam's copy.
+
+## The State Repository
+
+`lpacAppExperience` (every level: the window frame's visual style and text input need it) also
+lets the game write some of Windows' State Repository tables, among them the user's app
+execution aliases (`AppExecutionAliasUser`: a command name, such as `wt.exe`, that starts an
+installed app) and secondary tiles (`SecondaryTile`: a pinned Start tile that starts an app with
+its arguments). A mod could add one there that the player later runs outside the sandbox.
+
+As a backstop the launcher records both tables before the game starts and again once it ended
+(about 20 ms each), and logs what changed:
+
+- an alias added while the game ran (a name the user didn't have) is deleted: `sandbox: State
+  Repository: app execution alias NAME (app ID) added while the game ran: deleted`;
+- a tile added while the game ran is deleted when the State Repository lets the launcher; it
+  refuses that to the user too (access denied, measured on Windows 11 25H2), so in practice the
+  line says it could not be deleted and to check Start's tiles;
+- an alias or tile changed or removed is logged, not put back.
+
+Its limits:
+
+- It runs after the game: what a mod adds exists while the game runs, and stays when the launcher
+  is ended before it can check (a crash of the launcher, a power cut).
+- It finds additions by comparing, so an app installed while the game runs loses its new alias
+  (reinstalling or repairing the app brings it back), and a tile pinned meanwhile is reported.
+- It goes through the State Repository's internal Windows Runtime classes, as the game reaches
+  them. Their interfaces are checked by ID first; on a Windows build where they differ, nothing is
+  called and the log says the State Repository is not checked.
+- Other State Repository tables `lpacAppExperience` reaches are not watched.
 
 ## What the review found, and the fixes
 

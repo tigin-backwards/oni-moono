@@ -397,6 +397,7 @@ namespace OniMoono.Host.Sandbox
             var blockLog = new BlockLog(BlockLog.PathIn(localAppData));
             BrokerServer? server = null;
             TrialQuestion? trialQuestion = null;
+            StateRepositoryWatch.Snapshot? repositoryAtStart = null;
             var launcherLog = new List<string>();
             int code = 1;
             try
@@ -499,6 +500,13 @@ namespace OniMoono.Host.Sandbox
                     });
                     server.OnMenu = trialQuestion.Start;
                 }
+                // What lpacAppExperience lets the game write in the State Repository (app execution
+                // aliases, secondary tiles): recorded now, checked once the game ended.
+                var timerRepository = Stopwatch.StartNew();
+                repositoryAtStart = StateRepositoryWatch.Take();
+                lines.Add(repositoryAtStart.Why != null
+                    ? "sandbox: State Repository: " + repositoryAtStart.Why
+                    : $"sandbox: State Repository: {repositoryAtStart.Aliases.Count} app execution aliases and {repositoryAtStart.Tiles.Count} secondary tiles recorded in {timerRepository.ElapsedMilliseconds} ms");
                 for (int start = 0; ; start++)
                 {
                     try
@@ -540,6 +548,7 @@ namespace OniMoono.Host.Sandbox
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the subscriptions could not be recorded: {e.Message}"); }
                 }
+                if (repositoryAtStart != null) end.AddRange(StateRepositoryWatch.Check(repositoryAtStart));
                 if (modsAtStart != null)
                 {
                     var modsFolder = Path.Combine(gameDocuments, "mods");

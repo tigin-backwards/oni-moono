@@ -90,6 +90,7 @@
     <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
     <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/ModsWatch.cs" Link="Host/Sandbox/ModsWatch.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/StateRepositoryWatch.cs" Link="Host/Sandbox/StateRepositoryWatch.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxEnvironment.cs" Link="Host/Sandbox/SandboxEnvironment.cs" />
     <!-- macOS: the Seatbelt profile, the export trie, Steam's file calls, the socket's client (MacSandboxTests). -->
     <Compile Include="../../src/OniMoono.Host/Sandbox/MacProfile.cs" Link="Host/Sandbox/MacProfile.cs" />
