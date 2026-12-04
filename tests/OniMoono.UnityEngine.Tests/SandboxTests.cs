@@ -1262,7 +1262,13 @@ namespace OniMoono.Tests
         [Fact]
         public void TheLinuxPlanReadsTheGameAndWritesItsFolderOnly()
         {
-            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["DISPLAY"] = ":1", ["XDG_RUNTIME_DIR"] = "/run/user/1000", ["WAYLAND_DISPLAY"] = "wayland-0" }));
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new()
+            {
+                ["DISPLAY"] = ":1", ["XDG_RUNTIME_DIR"] = "/run/user/1000", ["WAYLAND_DISPLAY"] = "wayland-0",
+                ["LD_LIBRARY_PATH"] = "/h/.local/share/Steam/ubuntu12_32/steam-runtime/lib/x86_64-linux-gnu:/usr/lib:relative",
+            }));
+            Assert.Contains("ro /h/.local/share/Steam/ubuntu12_32/steam-runtime/lib/x86_64-linux-gnu", plan.Rules);
+            Assert.DoesNotContain("ro relative", plan.Rules);
             Assert.Contains("level standard", plan.Rules);
             Assert.Contains("ro /p/player", plan.Rules);
             Assert.Contains("ro /s/common/OxygenNotIncluded", plan.Rules);

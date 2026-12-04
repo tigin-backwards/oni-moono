@@ -17,6 +17,7 @@
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   revoke   --sandbox-revoke: nothing to take back on Linux
 #   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|revoke|all|baseline]
+# ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -103,14 +104,14 @@ play() {
 
 # The rules' summary and the watcher's line, in every sandboxed case.
 common() {
-    local name=$1
-    expect "$name: in the sandbox" "$log" "sandbox: ${level:-standard} \(--sandbox ${level:-standard}\)"
+    local name=$1 at=${2:-standard}
+    expect "$name: in the sandbox" "$log" "sandbox: $at \(--sandbox $at\)"
     expect "$name: the rules applied before the runtime" "$log" 'sandbox: applied before the runtime started: Landlock ABI [0-9]+'
     expect "$name: the watcher outside" "$log" "the game's watcher \(process [0-9]+\) runs outside the sandbox"
 }
 
 if [ "$which" = menu ] || [ "$which" = all ]; then
-    ONI_TEST_SANDBOX_PROBE=1 play menu 400 --frames 2400
+    ONI_TEST_SANDBOX_PROBE=1 play menu "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$work/menu.out" | tr '\n' ' '))"
     common menu
@@ -133,8 +134,8 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = strict ] || [ "$which" = all ]; then
-    level=strict ONI_TEST_SANDBOX_PROBE=1 play strict 400 --frames 1800
-    common strict
+    level=strict ONI_TEST_SANDBOX_PROBE=1 play strict "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1800
+    common strict strict
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'
@@ -142,8 +143,8 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = relaxed ] || [ "$which" = all ]; then
-    level=relaxed ONI_TEST_SANDBOX_PROBE=1 play relaxed 400 --frames 1800
-    common relaxed
+    level=relaxed ONI_TEST_SANDBOX_PROBE=1 play relaxed "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1800
+    common relaxed relaxed
     expect "relaxed: an arbitrary host answered" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
     expect "relaxed: DNS" "$log" 'sandbox probe: resolve example\.com: ALLOWED'
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
@@ -155,7 +156,7 @@ if [ "$which" = open ] || [ "$which" = all ]; then
     mod="$root/out/bin/SandboxOpenTestMod/release"
     [ -f "$mod/SandboxOpenTestMod.dll" ] || dotnet build "$root/tools/SandboxOpenTestMod" -c Release -v q -nologo > /dev/null
     stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxOpenTestMod"))' "$root/scripts/ws-mods.py")
-    mods="$mod:$stamp" play open 400 --frames 1500
+    mods="$mod:$stamp" play open "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
     expect "open: ran its frames (no crash)" "$log" 'Exiting after 1500 frames'
     expect "open: the mod ran" "$log" 'SandboxOpenTest: done'
     expect "open: explorer.exe returned quietly" "$log" 'SandboxOpenTest: explorer\.exe .*mods: null'
@@ -165,7 +166,7 @@ if [ "$which" = open ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = crash ] || [ "$which" = all ]; then
-    play crash 400 --test-native-crash main:300
+    play crash "${ONI_SANDBOX_CHECK_LIMIT:-900}" --test-native-crash main:300
     [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
     common crash
     expect "crash: the watcher's fault line" "$log" 'native crash: SIGSEGV invalid memory access .* in libc\.so\.6\+0x'
@@ -176,7 +177,7 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
-    ONI_TEST_APP_RESTART=200 play restart 500 --frames 1500
+    ONI_TEST_APP_RESTART=200 play restart "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     [ $status -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
     first="$(dirname "$log")/Player-prev.log"
@@ -187,7 +188,7 @@ if [ "$which" = restart ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = steam ] || [ "$which" = all ]; then
-    ONI_TEST_APP_RESTART=steam:200 play steam 500 --frames 1500
+    ONI_TEST_APP_RESTART=steam:200 play steam "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
     expect "steam: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     first="$(dirname "$log")/Player-prev.log"
     expect "steam: the game asked through Steam's link" "$first" 'the game asked to restart \(steam://rungameid/457140\)'

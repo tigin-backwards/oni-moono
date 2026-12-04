@@ -92,9 +92,13 @@ namespace OniMoono.Host.Sandbox
                 if (i.Exists(path)) p.Rules.Add("ro " + path);
             }
             if (i.Env("XAUTHORITY") is { Length: > 0 } xauthority && i.Exists(xauthority)) p.Rules.Add("ro " + xauthority);
-            // Libraries Steam (its overlay) or the player preloads in every process.
+            // Libraries Steam (its overlay) or the player preloads in every process, and the
+            // folders the libraries come from (Steam's runtime for native games, LD_LIBRARY_PATH).
             foreach (var preload in (i.Env("LD_PRELOAD") ?? "").Split([' ', ':'], StringSplitOptions.RemoveEmptyEntries))
                 if (preload.StartsWith('/') && i.Exists(preload)) p.Add("ro", preload, "LD_PRELOAD");
+            foreach (var folder in (i.Env("LD_LIBRARY_PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal))
+                if (folder.StartsWith('/') && i.Exists(folder) && !SystemFolders.Any(f => folder == f || folder.StartsWith(f + "/", StringComparison.Ordinal)))
+                    p.Add("ro", folder, "LD_LIBRARY_PATH");
             // Steam: its client library, its process id and the overlay's libraries. Its
             // configuration, logins and logs stay out.
             if (i.SteamRoot != null)
