@@ -1,0 +1,21 @@
+# A native fault on a mod's own thread during play (tools/SimFaultTestMod): once the colony has run
+# 10 s at speed 3, the mod starts a native thread (CreateThread on Windows, pthread_create on
+# Linux) at the C library's strlen with the address 8, an access violation in native code while
+# the main thread goes on. Ours records it and ends: the fault line, the end and a dump, with
+# SimDLL's own unhandled-exception filter set aside on Windows (ARCHITECTURE §7, "Ours stays the
+# top-level filter"). The original differs on purpose: SimDLL's filter writes its own dump, Klei's
+# crash screen opens and the game runs on behind it until the player quits (runq j0015062).
+#
+# Ours only: scripts/e2e.py --player ours tests/e2e/native-fault-mod-thread.yaml.
+from: early-base
+test_mods: [SimFaultTestMod]
+allowed_signatures: ['.*']
+expect_log: ['SimFault: fired \(thread\)']
+steps:
+  - expect_exit: {seconds: 240, code: null}
+  # The watcher's record, in Player.log once the game has gone (createdump can take 20 s).
+  - wait_state:
+      state:
+        "file:Player.log": [{contains: "[engine] native crash: "}, {contains: " on thread "},
+                            {contains: "[engine] native crash: the process ended with "}, {contains: "[engine] native crash dump: "}]
+      seconds: 120
