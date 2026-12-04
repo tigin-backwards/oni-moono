@@ -24,7 +24,10 @@ namespace OniMoono.Host
     /// Ours, on Windows and Linux, for the user and session: a mutex `Local\OniMoono.Running`
     /// on Windows, a lock on oni-moono.lock in the user's runtime folder on Linux. A second start
     /// brings the running game's window to the front (Windows, as the original's) and ends with
-    /// exit code 0, before its log opens, so the running game's log stays as it is.
+    /// exit code 0, before its log opens, so the running game's log stays as it is. A game whose
+    /// quit is agreed marks itself quitting, and a start that meets it waits for it to exit (up
+    /// to 15 s) and goes on: a restart through Steam (the DLC screen's steam://rungameid) may come
+    /// while our quit still runs. A start that meets a game that is not quitting ends at once.
     /// The check belongs to the game: the process the player starts takes it, and so does the
     /// sandbox's launcher for the game it runs, which then skips it (SandboxChild). The crash
     /// watcher and the crash window are the native host's (crash.c) and never get here. A
@@ -83,9 +86,17 @@ namespace OniMoono.Host
             return Path.Combine(Path.GetTempPath(), $"{name}.{Environment.UserName}.lock");
         }
 
+        /// How long a start waits for a game that is quitting (a restart through Steam, such as the
+        /// DLC screen's, which Steam may start while our quit still runs: seconds, with saves).
+        public static readonly TimeSpan QuittingWait = TimeSpan.FromSeconds(15);
+
+        public const string QuitDelayVariable = "ONI_TEST_QUIT_DELAY_MS";
+
         /// Makes the check: null to go on (this process holds it from now on, or skips it), else
-        /// the exit code for this start, which ends (another game runs). Lines go to `log` (the
-        /// launch step's, written once the log opens) and, for a start that ends, to stderr.
+        /// the exit code for this start, which ends (another game runs). A game that holds it
+        /// and is quitting (it marks that once its quit is agreed) is waited for, up to
+        /// QuittingWait; any other ends this start at once. Lines go to `log` (the launch step's,
+        /// written once the log opens) and, for a start that ends, to stderr.
         public static int? Take(Options o, bool sandboxChild, List<string> log)
         {
             Func<string, string?> env = Environment.GetEnvironmentVariable;
@@ -97,11 +108,13 @@ namespace OniMoono.Host
             var name = Name(env(TestVariable));
             try
             {
-                var (taken, other) = OperatingSystem.IsWindows() ? TakeWindows(name) : TakeLinux(LockPath(name, env));
+                var waited = Stopwatch.StartNew();
+                var (taken, other) = OperatingSystem.IsWindows() ? TakeWindows(name, QuittingWait) : TakeLinux(LockPath(name, env), QuittingWait);
                 if (taken != null)
                 {
                     held = taken;
-                    log.Add($"single instance: this is the only Moono game running ({name}); --allow-multiple starts another");
+                    PlayerLoopQuit.Watch(taken, env(QuitDelayVariable));
+                    log.Add($"single instance: this is the only Moono game running ({name}){(waited.Elapsed.TotalSeconds >= 0.5 ? $", after waiting {waited.Elapsed.TotalSeconds:0.0} s for the one before to quit" : "")}; --allow-multiple starts another");
                     return null;
                 }
                 var focus = OperatingSystem.IsWindows() && other > 0 ? (o.NoFocus ? "its window left as it is (--no-focus)" : FocusWindowOf(other)) : "";
@@ -116,55 +129,99 @@ namespace OniMoono.Host
             }
         }
 
-        /// Windows: the mutex owned by this process, and beside it the owner's process id in a
-        /// named mapping, for a second start to find its window: what this process holds from
-        /// now on, else the running one's process id (0 when unknown).
+        /// What this process holds; it marks the game as quitting.
+        internal interface IHeld : IDisposable
+        {
+            void MarkQuitting();
+        }
+
+        /// Marks the held check as quitting once the game's quit is agreed (PlayerLoop.QuitAgreed),
+        /// so a start that meets it waits instead of ending. ONI_TEST_QUIT_DELAY_MS: the quit then
+        /// takes that much longer (a slow quit, for scripts/check-restart.sh).
+        static class PlayerLoopQuit
+        {
+            public static void Watch(IHeld taken, string? delay)
+            {
+                int ms = int.TryParse(delay, out int d) && d > 0 ? d : 0;
+                OniMoono.Engine.PlayerLoop.QuitAgreed += () =>
+                {
+                    taken.MarkQuitting();
+                    OniMoono.Engine.EngineLog.Engine($"single instance: quitting; a start meanwhile waits for this game to exit{(ms > 0 ? $" ({QuitDelayVariable}: {ms} ms more)" : "")}");
+                    if (ms > 0) Thread.Sleep(ms);
+                };
+            }
+        }
+
+        /// Windows: the mutex owned by this process, and beside it a named mapping with the
+        /// owner's process id (for a second start to find its window) and whether it is quitting.
+        /// What this process holds from now on, else the running one's process id (0 when
+        /// unknown). A quitting owner is waited for, up to `wait`.
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-        static (IDisposable? Taken, int Other) TakeWindows(string name)
+        static (IHeld? Taken, int Other) TakeWindows(string name, TimeSpan wait)
         {
             var mutex = new Mutex(false, @"Local\" + name);
             bool owned;
             try { owned = mutex.WaitOne(0); }
             catch (AbandonedMutexException) { owned = true; }
-            if (owned)
+            int other = 0;
+            if (!owned)
             {
-                var owner = MemoryMappedFile.CreateOrOpen(@"Local\" + name + ".Owner", 4);
-                using (var view = owner.CreateViewAccessor(0, 4)) view.Write(0, Environment.ProcessId);
-                return (new Held(mutex, owner), 0);
+                bool quitting = false;
+                try
+                {
+                    using var mapping = MemoryMappedFile.OpenExisting(@"Local\" + name + ".Owner", MemoryMappedFileRights.Read);
+                    using var view = mapping.CreateViewAccessor(0, 8, MemoryMappedFileAccess.Read);
+                    other = view.ReadInt32(0);
+                    quitting = view.ReadInt32(4) != 0;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                if (quitting)
+                {
+                    try { owned = mutex.WaitOne(wait); }
+                    catch (AbandonedMutexException) { owned = true; }
+                }
             }
-            mutex.Dispose();
-            try
+            if (!owned)
             {
-                using var owner = MemoryMappedFile.OpenExisting(@"Local\" + name + ".Owner", MemoryMappedFileRights.Read);
-                using var view = owner.CreateViewAccessor(0, 4, MemoryMappedFileAccess.Read);
-                return (null, view.ReadInt32(0));
+                mutex.Dispose();
+                return (null, other);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            var owner = MemoryMappedFile.CreateOrOpen(@"Local\" + name + ".Owner", 8);
+            using (var view = owner.CreateViewAccessor(0, 8))
             {
-                return (null, 0);
+                view.Write(0, Environment.ProcessId);
+                view.Write(4, 0);
             }
+            return (new WindowsHeld(mutex, owner), 0);
         }
 
         /// Linux: the lock on `path` (.NET's FileShare.None takes flock's exclusive lock, which
-        /// ends with the process), with this process's id in the file, as Unity's unity.lock: the
-        /// file this process holds from now on, else (null, 0).
-        internal static (IDisposable? Taken, int Other) TakeLinux(string path)
+        /// ends with the process), with this process's id in the file, as Unity's unity.lock; a
+        /// quitting holder marks it with PATH.quitting. The file this process holds from now on,
+        /// else (null, 0). A quitting holder is waited for, up to `wait`.
+        internal static (IHeld? Taken, int Other) TakeLinux(string path, TimeSpan wait)
         {
-            FileStream file;
-            try
+            var marker = path + ".quitting";
+            var waited = Stopwatch.StartNew();
+            while (true)
             {
-                file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                try
+                {
+                    var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                    file.SetLength(0);
+                    file.Write(Encoding.ASCII.GetBytes(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"));
+                    file.Flush();
+                    // A mark left by a holder that ended mid-quit.
+                    File.Delete(marker);
+                    return (new LinuxHeld(file, marker), 0);
+                }
+                catch (IOException) when (File.Exists(path))
+                {
+                    // Its id can't be read back: .NET's read takes flock's shared lock, refused too.
+                    if (!File.Exists(marker) || waited.Elapsed >= wait) return (null, 0);
+                    Thread.Sleep(100);
+                }
             }
-            catch (IOException) when (File.Exists(path))
-            {
-                // Its id can't be read back: .NET's read takes flock's shared lock, refused too.
-                return (null, 0);
-            }
-            file.SetLength(0);
-            var bytes = Encoding.ASCII.GetBytes(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n");
-            file.Write(bytes);
-            file.Flush();
-            return (file, 0);
         }
 
         /// Brings the running game's window to the front, as the original's second start does:
@@ -207,13 +264,30 @@ namespace OniMoono.Host
             }
         }
 
-        sealed class Held(Mutex mutex, MemoryMappedFile owner) : IDisposable
+        sealed class WindowsHeld(Mutex mutex, MemoryMappedFile owner) : IHeld
         {
+            public void MarkQuitting()
+            {
+                using var view = owner.CreateViewAccessor(4, 4);
+                view.Write(0, 1);
+            }
+
             public void Dispose()
             {
                 owner.Dispose();
                 mutex.Dispose();
             }
+        }
+
+        sealed class LinuxHeld(FileStream file, string marker) : IHeld
+        {
+            public void MarkQuitting()
+            {
+                try { File.WriteAllText(marker, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+
+            public void Dispose() => file.Dispose();
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

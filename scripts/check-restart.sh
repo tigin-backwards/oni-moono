@@ -124,11 +124,37 @@ second() {
     expect "$name second start: the game holds the check" "$log" 'single instance: this is the only Moono game running'
     local status=0 began=$SECONDS
     (cd "$tmp" && "$@" > "$out" 2>&1) || status=$?
-    [ $status -eq 0 ] && pass "$name second start: exit 0 in $((SECONDS - began)) s" || fail "$name second start: exit $status ($(tail -3 "$out" | tr -d '\r' | tr '\n' ' '))"
+    local took=$((SECONDS - began))
+    [ $status -eq 0 ] && pass "$name second start: exit 0 in $took s" || fail "$name second start: exit $status ($(tail -3 "$out" | tr -d '\r' | tr '\n' ' '))"
+    [ $took -le 5 ] && pass "$name second start: at once (the game is not quitting)" || fail "$name second start: took $took s"
     expect "$name second start: told why" "$out" 'Moono is already running'
     kill -0 "$first" 2> /dev/null && pass "$name second start: the game runs on" || fail "$name second start: the game ended"
     local n; n=$(grep -c 'Moono starting' "$log" 2> /dev/null || true)
     [ "${n:-0}" -eq 1 ] && pass "$name second start: the game's log is its own" || fail "$name second start: the game's log has ${n:-0} starts"
+}
+
+# quitting NAME TMP PLAYER EXE: a game that ends by itself and then takes 8 s more to quit
+# (ONI_TEST_QUIT_DELAY_MS); a second start once it marked itself quitting waits for it to exit
+# and plays on, as the game.
+quitting() {
+    local name="$1" base="$2" player="$3" exe="$4" a="$2/home-quit-a" b="$2/home-quit-b"
+    mkdir -p "$a/config" "$a/cache" "$b/config" "$b/cache"
+    local la="$a/config/unity3d/Klei/Oxygen Not Included" lb="$b/config/unity3d/Klei/Oxygen Not Included"
+    local common=(ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off ONI_MOONO_STEAM_ROOTS="$base/steam" ONI_MOONO_SINGLE_INSTANCE="check-quit-$$")
+    (cd "$base" && timeout 600 env "${common[@]}" XDG_CONFIG_HOME="$a/config" XDG_CACHE_HOME="$a/cache" ONI_TEST_QUIT_DELAY_MS=8000 \
+        "$player" --game-tweak none --splash none --log-paths full --headless --frames 300 -- "$exe" > "$a/out" 2>&1; echo "exit $?" >> "$a/out") &
+    local first=$!
+    for _ in $(seq 600); do grep -q 'single instance: quitting' "$la/Player.log" 2> /dev/null && break; sleep 0.5; done
+    expect "$name slow quit: the game marked itself quitting" "$la/Player.log" 'single instance: quitting'
+    local status=0
+    (cd "$base" && timeout 600 env "${common[@]}" XDG_CONFIG_HOME="$b/config" XDG_CACHE_HOME="$b/cache" \
+        "$player" --game-tweak none --splash none --log-paths full --headless --frames 300 -- "$exe" > "$b/out" 2>&1) || status=$?
+    wait "$first" 2> /dev/null || true
+    [ $status -eq 0 ] && pass "$name slow quit: the second start exit 0" || fail "$name slow quit: the second start exit $status ($(tail -3 "$b/out" | tr '\n' ' '))"
+    refuse "$name slow quit: the second start did not end at once" "$b/out" 'Moono is already running'
+    expect "$name slow quit: the second start waited, then played" "$lb/Player.log" 'for the one before to quit'
+    expect "$name slow quit: and quit by itself" "$lb/Player.log" 'OnApplicationQuit'
+    expect "$name slow quit: the first ended by itself" "$a/out" 'exit 0'
 }
 
 if [ "$which" = linux ]; then
@@ -187,6 +213,9 @@ if [ "$which" = linux ]; then
         ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_MOONO_SINGLE_INSTANCE="check-second-$$" \
         "$tmp/player/OniMoono" --game-tweak none --splash none --log-paths full --headless --frames 3000 -- "$exe"
     wait "$first" 2> /dev/null || true
+    # A second start while the game quits slowly (a restart through Steam, as the DLC screen's):
+    # it waits for the game to exit, then plays.
+    quitting "linux" "$tmp" "$tmp/player/OniMoono" "$exe"
 fi
 
 if [ "$which" = windows ]; then

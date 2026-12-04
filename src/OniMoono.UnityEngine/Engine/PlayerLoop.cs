@@ -44,6 +44,11 @@ namespace OniMoono.Engine
         /// Whether Application.wantsToQuit agreed to the quit requested.
         static bool quitAgreed;
 
+        /// Raised once a quit is agreed (Application.wantsToQuit let it go ahead), before
+        /// OnApplicationQuit and the rest of the shutdown: the host's single-instance check marks
+        /// this game as on its way out (SingleInstance).
+        public static event Action QuitAgreed;
+
         /// Forgets a quit that went ahead (tests, which go on running frames after one).
         internal static void ForgetQuit()
         {
@@ -302,7 +307,12 @@ namespace OniMoono.Engine
             // WaitForEndOfFrame (UnityProbe's quitevents); a refusal cancels it.
             if (QuitRequested && !quitAgreed)
             {
-                if (Application.WantsToQuit()) quitAgreed = true;
+                if (Application.WantsToQuit())
+                {
+                    quitAgreed = true;
+                    try { QuitAgreed?.Invoke(); }
+                    catch (Exception e) { Debug.LogException(e); }
+                }
                 else QuitRequested = false;
             }
             Mark(3);

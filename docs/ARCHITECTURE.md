@@ -4445,7 +4445,12 @@ its log opens, so the running game's log stays as it is.
   the sandbox ([SANDBOX.md](SANDBOX.md)) its launcher holds it for the game it runs, which skips
   it. The crash watcher and the crash window are the native host's and never reach it.
 - **Restarts.** The Restarter starts the game again only after this process exits, and the system
-  lets go of the mutex or the lock at exit, so a restart passes it.
+  lets go of the mutex or the lock at exit, so a restart passes it. Steam may start the game
+  while our quit still runs (seconds, saves among them), as after the DLC screen's
+  `steam://rungameid` restart. So a game whose quit is agreed marks itself quitting
+  (`PlayerLoop.QuitAgreed`: a flag beside the mutex on Windows, `OniMoono.Running.lock.quitting`
+  on Linux). A start that meets a quitting game waits for it to exit, up to 15 s, and then
+  plays. A start that meets a game that is not quitting ends at once, as Unity's.
 - **Test and tool runs skip it,** as they run several players at once: a run home (`--run-home`),
   a process of `scripts/contain.sh` or of runq, made-up Steam installs (`ONI_MOONO_STEAM_ROOTS`),
   headless or batch mode, a check or dump, and a run that ends by itself (`--frames`). The log
@@ -4456,7 +4461,8 @@ its log opens, so the running game's log stays as it is.
   player layout calls `App.Restart` three times in a row (`ONI_TEST_APP_RESTART=FRAMEx3`). The
   check then counts the starts (`ONI_TEST_APP_RESTART_STARTS`): the first and one more, which
   passed the check. A second start while a game runs must end at once with exit 0, leaving the
-  running game and its log as they are.
+  running game and its log as they are. A start while a game quits slowly
+  (`ONI_TEST_QUIT_DELAY_MS`, Linux) must wait for it and play.
 
 **The game's command line (#53).** In the original player `Environment.GetCommandLineArgs()`
 gives the game's executable (its full path) followed by every argument the player was started

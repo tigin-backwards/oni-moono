@@ -93,20 +93,51 @@ namespace OniMoono.Tests
         {
             if (!OperatingSystem.IsLinux()) Assert.Skip("the Linux lock");
             var path = Path.Combine(dir, "OniMoono.Running.lock");
-            var (first, none) = SingleInstance.TakeLinux(path);
+            var (first, none) = SingleInstance.TakeLinux(path, TimeSpan.Zero);
             Assert.NotNull(first);
             Assert.Equal(0, none);
             // flock's lock is the open file's: a second open, even in this process, is refused.
-            var (second, other) = SingleInstance.TakeLinux(path);
+            var (second, other) = SingleInstance.TakeLinux(path, TimeSpan.Zero);
             Assert.Null(second);
             Assert.Equal(0, other);
             // Let go (as at exit): the file names the holder, as Unity's unity.lock, and the next
             // start takes it.
             first!.Dispose();
             Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(path).Trim());
-            var (third, _) = SingleInstance.TakeLinux(path);
+            var (third, _) = SingleInstance.TakeLinux(path, TimeSpan.Zero);
             Assert.NotNull(third);
             third!.Dispose();
+        }
+
+        [Fact]
+        public void ALinuxStartWaitsForAHolderThatIsQuittingOnly()
+        {
+            if (!OperatingSystem.IsLinux()) Assert.Skip("the Linux lock");
+            var path = Path.Combine(dir, "OniMoono.Running.lock");
+            var (first, _) = SingleInstance.TakeLinux(path, TimeSpan.Zero);
+            Assert.NotNull(first);
+            // Not quitting: refused at once, however long the wait allowed.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(SingleInstance.TakeLinux(path, TimeSpan.FromSeconds(10)).Taken);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
+            // Quitting, and gone 0.5 s later: taken once it is.
+            first!.MarkQuitting();
+            Assert.True(File.Exists(path + ".quitting"));
+            var release = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(500); first.Dispose(); });
+            release.Start();
+            clock.Restart();
+            var (second, _) = SingleInstance.TakeLinux(path, TimeSpan.FromSeconds(10));
+            Assert.NotNull(second);
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0.3, 5);
+            // The holder's quitting mark goes with the new holder.
+            Assert.False(File.Exists(path + ".quitting"));
+            // Quitting but never gone: given up after the wait.
+            second!.MarkQuitting();
+            clock.Restart();
+            Assert.Null(SingleInstance.TakeLinux(path, TimeSpan.FromSeconds(1)).Taken);
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0.9, 5);
+            second.Dispose();
+            release.Join();
         }
 
         /// A stand-in for the game's App: Restart starts a Restarter (counted) and quits.
