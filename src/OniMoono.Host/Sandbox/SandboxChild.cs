@@ -23,12 +23,14 @@ namespace OniMoono.Host.Sandbox
 
         /// What the launcher hands over: the pipe, the game's folder, the user's folders the game
         /// reads (the run home's in a test run), the PlayerPrefs key, its block log, Moono's player
-        /// folder, and the sandbox's level (SandboxLevels: relaxed, standard or strict). Steam's
-        /// state comes from the broker (SteamStandIn) on Windows. macOS, whose Steam client runs in
-        /// the game, also hands over the folders shared for writing and for reading, which
-        /// Steam's calls that take a path are held to (SandboxSteamMac).
+        /// folder, the sandbox's level (SandboxLevels: relaxed, standard or strict), and the user's
+        /// fonts folder when it is shared (the container's LOCALAPPDATA is its own). Steam's state
+        /// comes from the broker (SteamStandIn) on Windows. macOS, whose Steam client runs in the
+        /// game, also hands over the folders shared for writing and for reading, which Steam's
+        /// calls that take a path are held to (SandboxSteamMac).
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string[]? Writable = null, string[]? Readable = null)
+            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string[]? Writable = null, string[]? Readable = null,
+            string? UserFonts = null)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -64,6 +66,8 @@ namespace OniMoono.Host.Sandbox
             if (given == null) return null;
             Environment.SetEnvironmentVariable(Variable, null);
             if (OperatingSystem.IsMacOS()) EnterMac();
+            // The engine's font lookup (SystemFonts) reads the user's fonts folder from here.
+            if (given.UserFonts != null) AppContext.SetData("OniMoono.UserFontsFolder", given.UserFonts);
             BrokerClient.PipeName = given.Pipe;
             OniMoono.Host.Install.VersionedStart.UpdatesFrom = given.UpdatesFrom;
             return Current = new SandboxChild(given);

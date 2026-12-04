@@ -144,6 +144,29 @@ namespace OniMoono.Tests
             Assert.Equal((@"E:\Music", "exFAT"), policy.WithoutPermissions(d => d.StartsWith(@"E:\", StringComparison.Ordinal) ? (exfat, "exFAT") : (ntfs, "NTFS")));
         }
 
+        /// The preferences' grants (docs/SANDBOX.md, "Preferences and integrations"): each to read
+        /// only, optional, left out when missing, and never a folder Steam may upload from.
+        [Fact]
+        public void PreferencesAreReadOnlyOptionalAndLeftOutWhenMissing()
+        {
+            var keys = new HashSet<string> { @"Software\Microsoft\Direct3D", @"Software\Microsoft\Direct3D\OniMoono" };
+            var all = SandboxPlan.Preferences(@"C:\m\OniMoono.exe", keys.Contains, @"C:\Users\p\AppData\Local\Microsoft\Windows\Fonts", @"C:\ProgramData\NVIDIA Corporation\Drs", nvidiaSection: true);
+            Assert.Equal(
+            [
+                (GrantKind.Key, @"Software\Microsoft\Direct3D", SandboxPlan.KeyRead, false),
+                (GrantKind.Key, @"Software\Microsoft\Direct3D\OniMoono", SandboxPlan.KeyRead, false),
+                (GrantKind.Folder, @"C:\Users\p\AppData\Local\Microsoft\Windows\Fonts", SandboxPlan.ReadExecute, true),
+                (GrantKind.Folder, @"C:\ProgramData\NVIDIA Corporation\Drs", SandboxPlan.ReadExecute, true),
+                (GrantKind.Section, SandboxPlan.NvidiaSettingsSection, SandboxPlan.MapRead, false),
+            ], all.Select(g => (g.Kind, g.Target, g.Access, g.Inherit)).ToList());
+            Assert.All(all, g => Assert.True(g.Optional));
+            Assert.Empty(SandboxPlan.Preferences(@"C:\m\OniMoono.exe", _ => false, null, null, nvidiaSection: false));
+            Assert.Single(SandboxPlan.Preferences(@"C:\m\OniMoono.exe", k => k == @"Software\Microsoft\Direct3D", null, null, nvidiaSection: false));
+            var plan = SandboxPlan.Make(Inputs() with { Preferences = all });
+            Assert.Equal(5, plan.Grants.Count(g => g.Optional));
+            Assert.Equal(2, plan.Grants.Count(g => g.Optional && g.Kept));
+        }
+
         /// A folder of the policy's is shared to read; to write only when it holds no program.
         [Fact]
         public void APolicyFolderWithProgramsIsNotSharedForWriting()

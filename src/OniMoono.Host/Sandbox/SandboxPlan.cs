@@ -15,8 +15,9 @@ namespace OniMoono.Host.Sandbox
     internal enum GrantKind { Folder, Key, Process, Section, Event }
 
     /// One allow entry for the container's SID: on what, with which rights, inherited by what
-    /// the folder holds or not, and why (for the log).
-    internal sealed record Grant(GrantKind Kind, string Target, uint Access, bool Inherit, string Why)
+    /// the folder holds or not, and why (for the log). `Optional`: a preference's or
+    /// integration's (SandboxPlan.Preferences), left out when it fails.
+    internal sealed record Grant(GrantKind Kind, string Target, uint Access, bool Inherit, string Why, bool Optional = false)
     {
         /// Kept between starts (folders: their grant and revoke pass through every file in them,
         /// seconds for a large game folder); the rest is granted and revoked each start.
@@ -41,7 +42,8 @@ namespace OniMoono.Host.Sandbox
         IReadOnlyList<PolicyFolder> Folders,
         Func<string, bool> ReadableByEveryLpac,
         Func<string, string?> HoldsPrograms,
-        IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null);
+        IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null,
+        IReadOnlyList<Grant>? Preferences = null);
 
     /// The sandbox for one start (docs/SANDBOX.md, "How it's built"): an LPAC AppContainer with
     /// the capabilities and job limits below, and the grants to its SID alone, all revoked when
@@ -66,7 +68,37 @@ namespace OniMoono.Host.Sandbox
         /// takes pasting away.
         public const uint UiLimits = 0x1 | 0x20 | 0x40;
 
-        public const uint ReadExecute = 0x1200A9, Modify = 0x1301BF, ReadControl = 0x20000, KeyRead = 0x20019, KeyAll = 0xF003F;
+        public const uint ReadExecute = 0x1200A9, Modify = 0x1301BF, ReadControl = 0x20000, KeyRead = 0x20019, KeyAll = 0xF003F, MapRead = 0x4;
+
+        /// NVIDIA's driver settings in memory (the driver's profiles, as NvMemMapStorage serves
+        /// them): its Vulkan and OpenGL driver maps it to read.
+        public const string NvidiaSettingsSection = @"\BaseNamedObjects\{52813408-3561-4705-820a-2b3b78be92ba}";
+
+        /// The preferences and integrations the game reads that the sandbox refuses unless shared
+        /// (docs/SANDBOX.md, "Preferences and integrations"), each to read only, and each left out
+        /// when it doesn't exist or can't be shared:
+        /// - `Software\Microsoft\Direct3D` and its key for the executable (Auto HDR's
+        ///   BufferUpgrade behaviors, which Direct3D reads in the game);
+        /// - the per-user fonts folder (`%LOCALAPPDATA%\Microsoft\Windows\Fonts`);
+        /// - NVIDIA's driver profiles: `ProgramData\NVIDIA Corporation\Drs` and the driver's
+        ///   settings section (map to read; the Direct3D driver asks to write it too, which stays
+        ///   refused).
+        public static List<Grant> Preferences(string exe, Func<string, bool> keyExists, string? userFonts, string? nvidiaDrs, bool nvidiaSection)
+        {
+            var list = new List<Grant>();
+            const string direct3d = @"Software\Microsoft\Direct3D";
+            if (keyExists(direct3d))
+            {
+                list.Add(new Grant(GrantKind.Key, direct3d, KeyRead, false, "Direct3D's per-program behaviors (read)", Optional: true));
+                var name = exe[(exe.LastIndexOfAny(['\\', '/']) + 1)..];
+                var own = direct3d + "\\" + (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name);
+                if (keyExists(own)) list.Add(new Grant(GrantKind.Key, own, KeyRead, false, "Auto HDR's Direct3D behaviors for the game (read)", Optional: true));
+            }
+            if (userFonts != null) list.Add(new Grant(GrantKind.Folder, userFonts, ReadExecute, true, "the fonts installed for this user (read)", Optional: true));
+            if (nvidiaDrs != null) list.Add(new Grant(GrantKind.Folder, nvidiaDrs, ReadExecute, true, "NVIDIA's driver profiles (read)", Optional: true));
+            if (nvidiaSection) list.Add(new Grant(GrantKind.Section, NvidiaSettingsSection, MapRead, false, "NVIDIA's driver settings in memory (map to read)", Optional: true));
+            return list;
+        }
 
         public readonly List<Grant> Grants = new();
         /// Folders not shared, with why (for the log and the start message).
@@ -103,6 +135,7 @@ namespace OniMoono.Host.Sandbox
                 }
                 plan.Grants.Add(new Grant(GrantKind.Folder, folder.Path, folder.Write ? Modify : ReadExecute, true, $"the policy's folder ({(folder.Write ? "read, write" : "read")})"));
             }
+            plan.Grants.AddRange(i.Preferences ?? []);
             // Opening anything under HKEY_CURRENT_USER opens its root first.
             plan.Grants.Add(new Grant(GrantKind.Key, "", ReadControl, false, "HKEY_CURRENT_USER itself (open)"));
             plan.Grants.Add(new Grant(GrantKind.Key, i.PrefsKey, KeyAll, false, "the game's PlayerPrefs (read, write)"));
@@ -131,6 +164,7 @@ namespace OniMoono.Host.Sandbox
             (GrantKind.Key, ReadControl) => "read its permissions",
             (GrantKind.Key, KeyRead) => "read",
             (GrantKind.Key, KeyAll) => "full",
+            (GrantKind.Section, MapRead) => "map to read",
             _ => $"0x{access:x}",
         };
 

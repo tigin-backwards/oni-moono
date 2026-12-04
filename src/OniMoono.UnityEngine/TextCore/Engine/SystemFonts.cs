@@ -19,7 +19,10 @@ namespace OniMoono.Engine.Text
             if (OperatingSystem.IsWindows())
             {
                 yield return Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-                yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+                // In Moono's sandbox the container's LOCALAPPDATA is its own: the launcher hands
+                // over the user's folder (OniMoono.Host's SandboxChild).
+                yield return AppContext.GetData("OniMoono.UserFontsFolder") as string
+                    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
                 yield break;
             }
             if (OperatingSystem.IsMacOS())

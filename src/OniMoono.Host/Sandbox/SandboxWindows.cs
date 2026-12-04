@@ -156,7 +156,8 @@ namespace OniMoono.Host.Sandbox
                 }
                 default:
                 {
-                    var name = target[(target.LastIndexOf('\\') + 1)..];
+                    // A session's object by its name; one in the global folder through Global\.
+                    var name = (target.StartsWith(@"\BaseNamedObjects\", StringComparison.OrdinalIgnoreCase) ? @"Global\" : "") + target[(target.LastIndexOf('\\') + 1)..];
                     var handle = kind switch
                     {
                         GrantKind.Process => OpenProcess(ReadControl | WriteDac, false, int.Parse(target, System.Globalization.CultureInfo.InvariantCulture)),
@@ -253,6 +254,14 @@ namespace OniMoono.Host.Sandbox
             int rc = RegCreateKeyExW(CurrentUser, sub, 0, null, 0, 0x20019 | 0x100, IntPtr.Zero, out var key, out _);
             if (rc != 0) throw new Win32Exception(rc, $"HKEY_CURRENT_USER\\{sub} could not be made");
             RegCloseKey(key);
+        }
+
+        /// Whether HKEY_CURRENT_USER\`sub` exists.
+        public static bool KeyExists(string sub)
+        {
+            if (RegOpenKeyExW(CurrentUser, sub, 0, 0x20019 | 0x100, out var key) != 0) return false;
+            RegCloseKey(key);
+            return true;
         }
 
         /// A value of a key under HKEY_CURRENT_USER: a DWORD as its number's text, a string as is.

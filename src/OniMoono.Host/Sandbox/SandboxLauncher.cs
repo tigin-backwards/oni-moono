@@ -337,8 +337,15 @@ namespace OniMoono.Host.Sandbox
             foreach (var (name, path) in o.NativeOverrides)
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && !extra.Any(e => e.Item1 == folder)) extra.Add((folder, false, $"--native-override {name}'s folder (read)"));
             int session = SandboxWindows.Session();
+            // Auto HDR's registry entries, which the game can't write from the sandbox; before the
+            // plan, which shares the Direct3D key they make.
+            var autoHdr = c.AutoHdrFor(exe);
+            var userFonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts");
+            var nvidiaDrs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NVIDIA Corporation", "Drs");
+            var preferences = SandboxPlan.Preferences(exe, SandboxWindows.KeyExists, Directory.Exists(userFonts) ? userFonts : null,
+                Directory.Exists(nvidiaDrs) ? nvidiaDrs : null, nvidiaSection: Directory.Exists(nvidiaDrs));
             var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, session,
-                policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra));
+                policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra, preferences));
             // exFAT, FAT32: no permissions to grant, and none to keep the game from the rest of
             // the drive.
             if (plan.WithoutPermissions(SandboxWindows.Volume) is { } bare)
@@ -380,6 +387,11 @@ namespace OniMoono.Host.Sandbox
                     }
                     catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException or FormatException)
                     {
+                        if (g.Optional)
+                        {
+                            lines.Add($"sandbox: not shared: {g.Describe()} ({e.Message})");
+                            continue;
+                        }
                         throw new SetupFailed($"{g.Kind.ToString().ToLowerInvariant()} {(g.Kind == GrantKind.Key ? @"HKEY_CURRENT_USER\" : "")}{g.Target} could not be shared with the sandbox: {e.Message}");
                     }
                 }
@@ -405,8 +417,7 @@ namespace OniMoono.Host.Sandbox
                         hidden.Append(path).Append('\0').Append(replacement).Append('\0');
                 hidden.Append('\0');
                 var trust = (Path.GetFullPath(c.LogPath), gameDocuments, hidden.ToString());
-                // Auto HDR's registry entries, which the game can't write from the sandbox.
-                if (c.AutoHdrFor(exe) is { } autoHdr) lines.Add(autoHdr + " (by the launcher)");
+                if (autoHdr != null) lines.Add(autoHdr + " (by the launcher)");
                 var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
                 var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                     line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
@@ -418,7 +429,7 @@ namespace OniMoono.Host.Sandbox
                     lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
                 }
                 var writable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.Modify).Select(g => g.Target).ToArray();
-                var readable = plan.Grants.Where(g => g.Kind == GrantKind.Folder).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray();
+                var readable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && !g.Optional).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray();
                 steam = StartSteam(c, policy, level, gameDir, workshop, writable, readable, localAppData, lines, launcherLog);
                 server = new BrokerServer(sid, service, blockLog, lines, steam);
                 server.Start();
@@ -428,7 +439,8 @@ namespace OniMoono.Host.Sandbox
                 lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localAppData)}");
 
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
-                    BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
+                    BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
+                    UserFonts: preferences.Any(g => g.Target == userFonts) ? userFonts : null);
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
                 // The first start at a level just turned on or made stricter is its trial: kept
                 // once the game reaches its menu and the player says so (SandboxProbation).
