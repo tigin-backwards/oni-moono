@@ -252,8 +252,10 @@ def arm64_move(register, value, width=64):
 def write_macho_assembly(names, out):
     """arm64 assembly for clang (Apple's assembler): each function sets x0 (and d0 to zero, for
     the float returns) and returns; strings in __cstring, the dummy object in __bss. Symbols
-    carry Mach-O's leading underscore."""
-    lines = [".text"]
+    carry Mach-O's leading underscore. The functions start 16 KB into the image, as the game's
+    libsteam_api.dylib's do: its exports' addresses then take three bytes in the export trie,
+    which Moono's sandbox rewrites in place (src/OniMoono.Host/Sandbox/SandboxSteamMac.cs)."""
+    lines = [".text", "  .space 16384"]
     strings = {}
     for name in names:
         v = value_of(name)

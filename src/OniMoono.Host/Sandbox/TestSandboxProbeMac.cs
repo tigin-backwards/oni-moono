@@ -94,10 +94,12 @@ namespace OniMoono.Host.Sandbox
                 using var http = new HttpClient();
                 return "status " + (int)http.GetAsync("https://example.com/").GetAwaiter().GetResult().StatusCode;
             });
-            Try(log, "HTTP to an allowed host (motd.klei.com)", () =>
+            // Moono's own update check: always allowed, and reachable wherever GitHub is.
+            Try(log, "HTTP to an allowed host (api.github.com)", () =>
             {
                 using var http = new HttpClient();
-                return "status " + (int)http.GetAsync("https://motd.klei.com/motd.json/?game=oni&platform=default&lang=en").GetAwaiter().GetResult().StatusCode;
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-sandbox-probe");
+                return "status " + (int)http.GetAsync(UpdateCheck.ReleasesUrl).GetAwaiter().GetResult().StatusCode;
             });
             Try(log, "HTTP to a common mod host (raw.githubusercontent.com)", () =>
             {

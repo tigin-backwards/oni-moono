@@ -78,7 +78,7 @@ namespace OniMoono.Host.Sandbox
             foreach (var (_, e) in found) reach = Math.Min(reach, MachOExports.MostFor(e.AddressLength));
             byte* jumps = null;
             const int page = 16384;
-            for (ulong at = ((ulong)image + (ulong)trie.At + (ulong)trie.Size + page) & ~(ulong)(page - 1); at + page - (ulong)image < reach && jumps == null; at += 0x10000)
+            for (ulong at = ((ulong)image + (ulong)trie.At + (ulong)trie.Size + page) & ~(ulong)(page - 1); at + page - (ulong)image < reach && jumps == null; at += page)
             {
                 var p = mmap((IntPtr)(long)at, page, 0x1 | 0x2 | 0x4 /* READ, WRITE, EXEC */, 0x0002 | 0x1000 | 0x0800 /* PRIVATE, ANON, JIT */, -1, 0);
                 if (p == (IntPtr)(-1)) continue;

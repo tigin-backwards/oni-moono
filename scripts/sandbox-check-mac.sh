@@ -66,7 +66,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "strict: the probe ran" "$log" 'sandbox probe: done'
     expect "strict: the game's folder is the game's" "$log" "sandbox probe: make a file in the game's folder \(expected\): ALLOWED"
-    expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
+    expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(api\.github\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: no internet" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: denied'
     expect "strict: no DNS" "$log" 'sandbox probe: resolve example\.com: denied'
