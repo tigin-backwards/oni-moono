@@ -1098,9 +1098,13 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono가 샌드박스({0})에서 실행 중입니다. 유지할까요?\n\n(예: 유지합니다. 아니요: 다음 시작 때 {1}(으)로 돌아갑니다.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
+msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
+msgstr "지난번에 게임이 샌드박스에서 메인 메뉴까지 가지 못했습니다. 샌드박스 없이 시작할까요?\n\n(예: 샌드박스를 끄고 게임을 시작합니다. 아니요: 샌드박스는 {0}(으)로 유지되며, 이번 시작에서 다시 시도합니다.)"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
-msgstr "지난번에 샌드박스 시험 실행이 끝나지 않았습니다. 샌드박스({0})를 유지할까요?\n\n(예: 유지합니다. 아니요: {1}(으)로 돌아갑니다.)"
+msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
+msgstr "지난번에 게임이 샌드박스에서 메인 메뉴까지 가지 못했습니다. 대신 샌드박스를 {1}(으)로 해서 시작할까요?\n\n(예: 샌드박스를 {1}(으)로 되돌리고 게임을 시작합니다. 아니요: {0}(으)로 유지되며, 이번 시작에서 다시 시도합니다.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

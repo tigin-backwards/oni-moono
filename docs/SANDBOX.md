@@ -255,9 +255,12 @@ new level on trial. The policy file keeps the level it came from and the trial's
   the stricter level gives a mod nothing. The question stays when the game ends: the launcher
   waits for the answer before it exits, and a question that fails keeps the level.
 - A trial that ends before the answer (a crash, a hang, a quit, the launcher ended) never goes
-  back by itself, as a mod could end the game on purpose to lower the level. The next start
-  asks: "The sandbox trial didn't finish last time. Keep the sandbox (strict) on? (Yes: keep it.
-  No: go back to off.)" Only No goes back. The log says which.
+  back by itself, as a mod could end the game on purpose to lower the level. Before the next
+  start the launcher asks: "The game didn't reach the main menu in the sandbox last time. Start
+  without the sandbox? (Yes: the sandbox goes off and the game starts. No: the sandbox stays
+  strict, and this start tries it again.)" (from a looser level than off: "Start with the sandbox
+  at standard instead?"). Only Yes goes back; No, or a question that can't be shown, keeps the
+  level, and that start is a new trial. The log says which.
 - Once the level is kept, nothing goes back by itself: a later crash changes nothing.
 - A looser level needs the question at the next start (above), not a trial. `--sandbox LEVEL`
   starts no trial and ends none.

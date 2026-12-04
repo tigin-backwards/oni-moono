@@ -45,8 +45,8 @@ namespace OniMoono.Host.Sandbox
     /// the new level is its trial: once the game reaches its main menu the launcher asks whether
     /// to keep it, and waits for the answer even when the game has ended (no answer keeps it). A
     /// trial that ended before the answer (a crash, a hang, a quit, the launcher ended) never
-    /// goes back by itself: the next start asks again, and only the player's No goes back. Once
-    /// kept, nothing goes back. A looser level is the player's yes already (SandboxStart's
+    /// goes back by itself: the next start asks whether to start without it, and only the
+    /// player's Yes goes back; otherwise that start is a new trial. Once kept, nothing goes back. A looser level is the player's yes already (SandboxStart's
     /// question): no trial. The state lives in the policy file, which only the launcher and the
     /// player write. Plain .NET, shared by every platform's launcher.
     internal static class SandboxProbation
@@ -75,18 +75,22 @@ namespace OniMoono.Host.Sandbox
             return policy.Previous;
         }
 
-        /// A trial started earlier that ended before the player's answer: the start asks again
+        /// A trial started earlier that ended before the player's answer: the start asks
         /// (AnswerUnfinished) and never goes back by itself.
         public static bool Unfinished(SandboxPolicy policy) => policy.Probation == ProbationState.Started;
 
-        /// The answer to the question after an unfinished trial: keep (Yes, or the question closed)
-        /// ends the trial at its level; No goes back to the level it came from. Changes `policy`;
-        /// the caller writes it.
-        public static void AnswerUnfinished(SandboxPolicy policy, bool keep)
+        /// The answer to the question after an unfinished trial: going back (Yes) ends the trial at
+        /// the level it came from; anything else (No, the question closed) keeps the level, and
+        /// this start is a new trial. Changes `policy`; the caller writes it.
+        public static void AnswerUnfinished(SandboxPolicy policy, bool goBack)
         {
             if (policy.Probation != ProbationState.Started) return;
-            if (!keep) policy.Level = policy.Previous;
-            policy.Probation = ProbationState.None;
+            if (goBack)
+            {
+                policy.Level = policy.Previous;
+                policy.Probation = ProbationState.None;
+            }
+            else policy.Probation = ProbationState.Pending;
         }
 
         /// A start at the policy's level: true when it is the trial's (the state moves to

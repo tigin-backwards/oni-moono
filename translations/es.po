@@ -1098,9 +1098,13 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono se ejecuta en el entorno aislado ({0}). ¿Mantenerlo?\n\n(Sí: mantenerlo. No: volver a {1} en el próximo inicio.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
+msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
+msgstr "La última vez, el juego no llegó al menú principal en el entorno aislado. ¿Iniciar sin el entorno aislado?\n\n(Sí: el entorno aislado se desactiva y el juego se inicia. No: el entorno aislado sigue en {0} y este inicio lo vuelve a probar.)"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
-msgstr "La prueba del entorno aislado no terminó la última vez. ¿Mantener el entorno aislado ({0})?\n\n(Sí: mantenerlo. No: volver a {1}.)"
+msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
+msgstr "La última vez, el juego no llegó al menú principal en el entorno aislado. ¿Iniciar con el entorno aislado en {1}?\n\n(Sí: el entorno aislado vuelve a {1} y el juego se inicia. No: sigue en {0} y este inicio lo vuelve a probar.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

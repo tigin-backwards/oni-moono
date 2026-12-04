@@ -1098,9 +1098,13 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono はサンドボックス（{0}）で実行中です。このままにしますか？\n\n（はい：このままにします。いいえ：次回の起動時に「{1}」に戻します。）"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
+msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
+msgstr "前回、ゲームはサンドボックス内でメインメニューまで進みませんでした。サンドボックスなしで起動しますか？\n\n（はい：サンドボックスをオフにしてゲームを起動します。いいえ：サンドボックスは「{0}」のままで、今回の起動でもう一度試します。）"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
-msgstr "前回、サンドボックスの試用が終わりませんでした。サンドボックス（{0}）をこのままにしますか？\n\n（はい：このままにします。いいえ：「{1}」に戻します。）"
+msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
+msgstr "前回、ゲームはサンドボックス内でメインメニューまで進みませんでした。代わりにサンドボックスを「{1}」にして起動しますか？\n\n（はい：サンドボックスを「{1}」に戻してゲームを起動します。いいえ：「{0}」のままで、今回の起動でもう一度試します。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

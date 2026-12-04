@@ -1138,8 +1138,8 @@ namespace OniMoono.Tests
         }
 
         /// A stricter level is on trial until the game reaches its menu and the player keeps it. A
-        /// trial that ended before the answer never goes back by itself: the next start asks, and
-        /// only a No goes back. Once kept, nothing goes back.
+        /// trial that ended before the answer never goes back by itself: the next start asks, only
+        /// a Yes goes back, and otherwise that start is a new trial. Once kept, nothing goes back.
         [Fact]
         public void AStricterLevelIsOnTrialUntilKept()
         {
@@ -1157,16 +1157,17 @@ namespace OniMoono.Tests
             Assert.Null(SandboxProbation.RevertAtStart(crashed));
             Assert.Equal(SandboxLevel.Strict, crashed.Level);
             Assert.True(SandboxProbation.Unfinished(crashed));
-            // Its Yes (or the question closed) keeps it ...
+            // Its Yes ("start without the sandbox") goes back ...
             var yes = SandboxPolicy.Parse(crashed.ToJson());
-            SandboxProbation.AnswerUnfinished(yes, keep: true);
-            Assert.Equal((SandboxLevel.Strict, ProbationState.None), (yes.Level, yes.Probation));
-            // ... its No goes back.
+            SandboxProbation.AnswerUnfinished(yes, goBack: true);
+            Assert.Equal((SandboxLevel.Off, ProbationState.None), (yes.Level, yes.Probation));
+            SandboxProbation.AnswerUnfinished(yes, goBack: false);                // no trial: a late answer changes nothing
+            Assert.Equal((SandboxLevel.Off, ProbationState.None), (yes.Level, yes.Probation));
+            // ... its No (or the question closed) keeps the level, and the start is a new trial.
             var no = SandboxPolicy.Parse(crashed.ToJson());
-            SandboxProbation.AnswerUnfinished(no, keep: false);
-            Assert.Equal((SandboxLevel.Off, ProbationState.None), (no.Level, no.Probation));
-            SandboxProbation.AnswerUnfinished(no, keep: true);                  // no trial: a late answer changes nothing
-            Assert.Equal(SandboxLevel.Off, no.Level);
+            SandboxProbation.AnswerUnfinished(no, goBack: false);
+            Assert.Equal((SandboxLevel.Strict, ProbationState.Pending, SandboxLevel.Off), (no.Level, no.Probation, no.Previous));
+            Assert.True(SandboxProbation.Starting(no, SandboxLevel.Strict));
             // Kept at the menu: nothing goes back, whatever the next start does.
             Assert.True(SandboxProbation.Answer(policy, keep: true));
             policy = SandboxPolicy.Parse(policy.ToJson());

@@ -1098,9 +1098,13 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "O Moono está rodando na sandbox ({0}). Manter?\n\n(Sim: manter. Não: voltar para {1} no próximo início.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
+msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
+msgstr "Da última vez, o jogo não chegou ao menu principal na sandbox. Iniciar sem a sandbox?\n\n(Sim: a sandbox é desligada e o jogo inicia. Não: a sandbox continua em {0}, e este início tenta de novo.)"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
-msgstr "O teste da sandbox não terminou da última vez. Manter a sandbox ({0})?\n\n(Sim: manter. Não: voltar para {1}.)"
+msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
+msgstr "Da última vez, o jogo não chegou ao menu principal na sandbox. Iniciar com a sandbox em {1}?\n\n(Sim: a sandbox volta para {1} e o jogo inicia. Não: ela continua em {0}, e este início tenta de novo.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

@@ -1098,9 +1098,13 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono работает в песочнице (режим «{0}»). Оставить?\n\n(Да: оставить. Нет: при следующем запуске вернуть режим «{1}».)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
+msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
+msgstr "В прошлый раз игра не дошла до главного меню в песочнице. Запустить без песочницы?\n\n(Да: песочница выключится, и игра запустится. Нет: песочница останется в режиме «{0}», и этот запуск попробует снова.)"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
-msgstr "В прошлый раз проверка песочницы не завершилась. Оставить песочницу (режим «{0}»)?\n\n(Да: оставить. Нет: вернуть режим «{1}».)"
+msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
+msgstr "В прошлый раз игра не дошла до главного меню в песочнице. Запустить с песочницей в режиме «{1}»?\n\n(Да: песочница вернётся в режим «{1}», и игра запустится. Нет: останется режим «{0}», и этот запуск попробует снова.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

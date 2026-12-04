@@ -72,13 +72,13 @@ namespace OniMoono.Host.Sandbox
                 else if (SandboxProbation.Unfinished(policy))
                 {
                     var (trial, previous) = (policy.Level, policy.Previous);
-                    bool keep = SandboxDialogs.KeepUnfinished(trial, previous, quiet);
-                    SandboxProbation.AnswerUnfinished(policy, keep);
+                    bool goBack = SandboxDialogs.GoBackAfterUnfinished(trial, previous, quiet);
+                    SandboxProbation.AnswerUnfinished(policy, goBack);
                     changed = true;
-                    if (!keep) back = previous;
-                    LaunchStep.Log.Add(keep
-                        ? $"sandbox: the sandbox trial didn't finish last time (the game ended before its level was kept); {SandboxLevels.Name(trial)} kept{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : ", as the player said")}"
-                        : $"sandbox: the sandbox trial didn't finish last time; back to {SandboxLevels.Name(previous)}, as the player said");
+                    if (goBack) back = previous;
+                    LaunchStep.Log.Add(goBack
+                        ? $"sandbox: the game didn't reach the main menu in the sandbox last time; back to {SandboxLevels.Name(previous)}, as the player said"
+                        : $"sandbox: the game didn't reach the main menu in the sandbox last time; {SandboxLevels.Name(trial)} kept and on trial again{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}");
                 }
                 if (changed)
                 {
