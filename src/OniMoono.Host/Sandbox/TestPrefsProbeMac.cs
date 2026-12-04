@@ -19,7 +19,6 @@ namespace OniMoono.Host.Sandbox
     {
         const string ObjC = "/usr/lib/libobjc.A.dylib";
         const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-        const string Carbon = "/System/Library/Frameworks/Carbon.framework/Carbon";
 
         [DllImport(ObjC)] static extern IntPtr objc_getClass(string name);
         [DllImport(ObjC)] static extern IntPtr sel_registerName(string name);
@@ -29,10 +28,6 @@ namespace OniMoono.Host.Sandbox
         [DllImport(CoreFoundation)] static extern IntPtr CFStringCreateWithCString(IntPtr allocator, string text, uint encoding);
         [DllImport(CoreFoundation)] static extern IntPtr CFPreferencesCopyAppValue(IntPtr key, IntPtr application);
         [DllImport(CoreFoundation)] static extern void CFRelease(IntPtr o);
-        [DllImport(CoreFoundation)] static extern long CFArrayGetCount(IntPtr array);
-        [DllImport(Carbon)] static extern IntPtr TISCopyCurrentKeyboardInputSource();
-        [DllImport(Carbon)] static extern IntPtr TISGetInputSourceProperty(IntPtr source, IntPtr key);
-        [DllImport(Carbon)] static extern IntPtr TISCreateInputSourceList(IntPtr properties, byte includeAllInstalled);
 
         public static void Start(Action<string> log)
         {
@@ -105,24 +100,9 @@ namespace OniMoono.Host.Sandbox
             foreach (var s in new[] { "accessibilityDisplayShouldReduceMotion", "accessibilityDisplayShouldIncreaseContrast", "accessibilityDisplayShouldReduceTransparency", "accessibilityDisplayShouldDifferentiateWithoutColor" })
                 Line(log, "NSWorkspace " + s, () => SendBool(workspace, sel_registerName(s)) != 0 ? "yes" : "no");
             Line(log, "NSScreen colorSpace", () => Describe(Call("NSScreen", "mainScreen", "colorSpace", "localizedName")));
-            Line(log, "input source current", () =>
-            {
-                var carbon = NativeLibrary.Load(Carbon);
-                var idKey = *(IntPtr*)NativeLibrary.GetExport(carbon, "kTISPropertyInputSourceID");
-                var source = TISCopyCurrentKeyboardInputSource();
-                if (source == IntPtr.Zero) return null;
-                var id = Describe(TISGetInputSourceProperty(source, idKey));
-                CFRelease(source);
-                return id;
-            });
-            Line(log, "input sources enabled", () =>
-            {
-                var list = TISCreateInputSourceList(IntPtr.Zero, 0);
-                if (list == IntPtr.Zero) return null;
-                var n = CFArrayGetCount(list);
-                CFRelease(list);
-                return n.ToString(CultureInfo.InvariantCulture);
-            });
+            // Input sources from HIToolbox's preferences (its TIS calls must run on the main thread).
+            Line(log, "input sources selected", () => Pref("com.apple.HIToolbox", "AppleSelectedInputSources"));
+            Line(log, "input sources enabled", () => Pref("com.apple.HIToolbox", "AppleEnabledInputSources"));
             Line(log, "PlayerPrefs MoonoPrefsProbe (before)", () => UnityEngine.PlayerPrefs.GetString("MoonoPrefsProbe", "(unset)"));
             if (set != null)
                 Line(log, "PlayerPrefs MoonoPrefsProbe set", () =>

@@ -53,7 +53,7 @@ done
 # The save to resume.
 mkdir -p "$data/cloud_save_files/76561197960265729/prefs-sweep"
 cp "$save" "$data/cloud_save_files/76561197960265729/prefs-sweep/prefs-sweep.sav"
-printf 'strings:\n  AutoResumeSaveFile: %s\nfloats:\n  Volume_Master: 0\n' "'$data/cloud_save_files/76561197960265729/prefs-sweep/prefs-sweep.sav'" > "$data/kplayerprefs.yaml"
+printf 'strings:\n  AutoResumeSaveFile: %s\nints:\n  FullScreen: 1\nfloats:\n  Volume_Master: 0\n' "'$data/cloud_save_files/76561197960265729/prefs-sweep/prefs-sweep.sav'" > "$data/kplayerprefs.yaml"
 
 # run NAME SANDBOX SET
 run() {
@@ -67,7 +67,7 @@ run() {
     /usr/bin/log stream --style compact --predicate 'process == "gamepolicyd"' > "$out/$name-gamemode.txt" 2>&1 &
     streams+=($!)
     sleep 2
-    ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
+    env ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
         ONI_TEST_PREFS_PROBE=1 ${set:+ONI_TEST_PREFS_PROBE_SET=$set} \
         timeout 420 "$player" --sandbox "$sandbox" --game "$game" --native-override "steam_api=$steam" --splash none --log-paths full --no-tweaks-menu \
         --frames "$frames" -screen-width 1920 -screen-height 1080 -screen-fullscreen 1 > "$out/$name.out" 2>&1 < /dev/null
