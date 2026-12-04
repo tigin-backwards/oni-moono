@@ -9,7 +9,7 @@
 # Each start asks for strict and must end before anything is granted: the question (not shown,
 # ONI_HOST_NO_DIALOG=1, answered No) names the folder and the file system, exit 2, the log says
 # why; then --sandbox-revoke leaves nothing. First the drives' own facts: the volume flags, and
-# icacls refusing a grant there.
+# a grant icacls reports as made that the drive doesn't keep.
 #   scripts/sandbox-exfat-ci.sh PLAYER GAME
 # PLAYER: the Windows host's build folder (OniMoono.exe); GAME: the stripped game, on NTFS.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
@@ -54,7 +54,9 @@ echo "$fsutil_x" | grep -q 'exFAT' && ! echo "$fsutil_x" | grep -q 'Persistent A
 mkdir -p /x/probe
 icacls_x=$(icacls 'X:\probe' /grant '*S-1-15-2-2:(OI)(CI)(RX)' 2>&1 | tr -d '\r' || true)
 echo "icacls on X: $icacls_x"
-echo "$icacls_x" | grep -q 'Successfully processed 0 files' && pass "icacls can't grant on exFAT" || fail "icacls on exFAT: $icacls_x"
+sddl_x=$(powershell -NoProfile -Command "(Get-Acl -LiteralPath 'X:\\probe').Sddl" 2>&1 | tr -d '\r' || true)
+echo "X:\\probe's access list after it: $sddl_x"
+case "$sddl_x" in *S-1-15-2-2*) fail "exFAT kept icacls' grant: $sddl_x" ;; *) pass "exFAT keeps no grant (icacls says it made one)" ;; esac
 
 # The Steam library on X:, with the game and the Workshop's folder.
 library='X:\SteamLibrary'
