@@ -238,14 +238,38 @@ again() {
     [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
 }
 
+# early NAME: the case's game again in the same run home, ended before its main menu: once the
+# game has written the launcher's lines (the launcher's process id among them), that launcher is
+# ended by its pid (with it the game, its job's), as a hang or a quit before the menu would end it.
+early() {
+    local name=$1 pid="" tries=0
+    rm -f "$log"
+    "$stage/host/OniMoono.exe" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 2400 > "$home.$name.out" 2>&1 &
+    local started=$!
+    while [ -z "$pid" ] && [ $tries -lt 120 ]; do
+        sleep 0.5
+        tries=$((tries + 1))
+        pid=$(grep -aoE 'the launcher is process [0-9]+' "$log" 2>/dev/null | head -1 | grep -oE '[0-9]+$' || true)
+    done
+    [ -n "$pid" ] && taskkill.exe /PID "$pid" /T /F > /dev/null 2>&1 || true
+    wait "$started" || true
+    echo "== $name: launcher ${pid:-not seen} ended"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
+}
+
 # Moono Tweaks' request for strict (the settings file the game writes).
 ask_strict() { mkdir -p "$(dirname "$log")/oni-moono"; printf '{"sandbox": "strict"}\n' > "$(dirname "$log")/oni-moono/settings.json"; }
 
 # A stricter level on trial (docs/SANDBOX.md, "Probation").
 if [ "$which" = trial ] || [ "$which" = all ]; then
-    # Ended before its menu: the launcher (and with it the game) stopped 8 s in, as a hang or a
-    # quit would end it.
-    level=none prepare=ask_strict play trial 8 --frames 2400
+    # The run home and its request, then a start ended before its menu.
+    home_win="$homes_win\\trial"; home="$(wslpath "$homes_win")/trial"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save"
+    log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
+    ask_strict
+    early trial
     expect "trial: strict on trial" "$log" 'sandbox: strict is on trial: kept once the game reaches its menu'
     refuse "trial: not kept, ended before the menu" "$log" 'sandbox: strict kept'
     again trial-2 300 --frames 300
@@ -255,7 +279,7 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
     again trial-3 300 --frames 2400
     expect "trial: on trial again" "$log" 'sandbox: strict is on trial'
     expect "trial: kept at the menu" "$log" 'sandbox: strict kept \(ONI_HOST_NO_DIALOG=1: kept\)'
-    again trial-4 8 --frames 2400
+    early trial-4
     again trial-5 300 --frames 300
     refuse "trial: kept, an early end goes back to nothing" "$log" 'switched back'
     expect "trial: still strict" "$log" 'sandbox: strict \(strict in the policy file\)'
