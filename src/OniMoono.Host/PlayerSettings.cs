@@ -384,7 +384,7 @@ namespace OniMoono.Host
             yield return $"update check {(UpdateCheck ? "on" : "off")} ({From(UpdateCheckSource)})";
             yield return $"gc {Gc} ({From(GcSource)})";
             yield return $"auto hdr {AutoHdr} ({From(AutoHdrSource)})";
-            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
+            if (OperatingSystem.IsWindows()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
         }
 
         /// Where the renderer choice came from, for the log's renderer line.
