@@ -1184,7 +1184,8 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
  * malicious mod's. Once the game has gone (it can't fork, so no process of its own still maps
  * the record), its texts are cut to their buffers, and the paths this process acts on are its
  * own: Player.log and the dumps' folder as the launcher and this process named them before the
- * game ran, and the save for the crash zip only when it is in the game's folder. */
+ * game ran (the log opened without following a link), and the save for the crash zip only when
+ * it is a .sav in the game's folder by its final path (as Windows' watcher does, crash.c). */
 static void terminate(char *text, size_t size) { text[size - 1] = 0; }
 
 static void distrust_record(void)
@@ -1212,7 +1213,7 @@ static void distrust_record(void)
     char real_save[PATH_MAX], real_game[PATH_MAX];
     size_t n;
     if (!game || !realpath(shared->save_path, real_save) || !realpath(game, real_game) || (n = strlen(real_game)) == 0
-        || strncmp(real_save, real_game, n) != 0 || real_save[n] != '/')
+        || strncmp(real_save, real_game, n) != 0 || real_save[n] != '/' || strlen(real_save) < 5 || strcmp(real_save + strlen(real_save) - 4, ".sav") != 0)
         shared->save_path[0] = 0;
     else snprintf(shared->save_path, sizeof shared->save_path, "%s", real_save);
 }
@@ -1360,7 +1361,8 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
         hide.replacement[i] = shared->replacement[i];
     }
     size_t length = crash_scrub(&hide, text, o.length, scrubbed, sizeof scrubbed);
-    int log = open(shared->log_path, O_WRONLY | O_APPEND | O_CLOEXEC);
+    /* In the sandbox the game could have put a link where its log was: never followed. */
+    int log = open(shared->log_path, O_WRONLY | O_APPEND | O_CLOEXEC | (sandbox_watching ? O_NOFOLLOW : 0));
     if (log >= 0)
     {
         if (write(log, scrubbed, length) < 0) { /* nowhere to write it */ }
