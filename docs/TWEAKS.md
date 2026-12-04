@@ -28,7 +28,7 @@ A **General** section holds ten options of the player:
 - On Windows, presenting through Direct3D as the original does (on by default).
 - [Garbage collection](#garbage-collection) (fast by default).
 - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-- On Windows, macOS and Linux, [running in a sandbox](#the-sandbox): off (the default), relaxed, standard or strict.
+- On Windows and macOS, [running in a sandbox](#the-sandbox): off (the default), relaxed, standard or strict.
 
 Using the screen:
 
@@ -242,8 +242,8 @@ unless the command line gives `--auto-hdr`.
 
 **Run in a sandbox** (off by default) runs the game in a sandbox, so mods can't start programs
 or read your files outside the game's folders: on Windows "Run in a sandbox (AppContainer)", on
-macOS "Run in a sandbox (Seatbelt)", on Linux "Run in a sandbox (Landlock)", named after each
-system's sandbox to tell it apart from the game's own Sandbox mode. Its levels
+macOS "Run in a sandbox (Seatbelt)", named after each system's sandbox to tell it apart from the
+game's own Sandbox mode. On Linux ("Landlock") it is in testing and not shown yet. Its levels
 differ in the internet:
 
 - **Off** (the default): no sandbox.

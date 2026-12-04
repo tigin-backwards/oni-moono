@@ -1,5 +1,9 @@
 # The sandbox on Linux
 
+**In testing:** Moono Tweaks doesn't show the sandbox's row on Linux yet. It works through the
+policy file's `level` and the launch option `--sandbox off|relaxed|standard|strict`, which the
+tests and the checks with a real Steam use.
+
 The Linux sandbox has the Windows one's levels, policy file, block log, Moono Tweaks row ("Run in
 a sandbox (Landlock)" here) and `--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It
 is built from Linux's own tools: Landlock (which files the game may use), seccomp (which system

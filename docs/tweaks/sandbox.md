@@ -6,7 +6,8 @@
 Seatbelt profile ([SANDBOX-MACOS.md](../SANDBOX-MACOS.md)), or on Linux under Landlock and seccomp
 ([SANDBOX-LINUX.md](../SANDBOX-LINUX.md)),
 so mods can't start programs, persist, or read the player's files. Off by default, from the next
-start. It is an option, not a `--game-tweak`: it changes nothing in the game's code.
+start. It is an option, not a `--game-tweak`: it changes nothing in the game's code. On Linux it is
+in testing: the row isn't shown there yet, and the policy file and `--sandbox` reach it.
 
 The levels differ in the internet: Relaxed lets the game reach it directly; Standard lets it reach
 the game's sites, common mod sites and the policy file's, through the launcher; Strict leaves out
