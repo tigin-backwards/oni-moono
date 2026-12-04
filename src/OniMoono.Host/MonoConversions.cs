@@ -78,7 +78,8 @@ namespace OniMoono.Host
 
         /// A game assembly's image with its conversions of floats calling the helpers, or null when
         /// it has none. Rewriting Assembly-CSharp takes about two seconds, so the result is kept in
-        /// the player's cache folder, under the image's hash and this host build's.
+        /// the player's cache folder, under the image's hash and this host build's (CachePrune
+        /// deletes the entries no longer used).
         internal static byte[]? AdjustGame(byte[] image, string path)
         {
             if (!MayConvertFloats(image) && !MonoDirectoryListing.MayList(image) && !MonoModHelperDrop.MayDrop(image) && !MonoModSpanPointers.MayHaveSpans(image) && !MonoThreadAbort.MayAbort(image)
@@ -90,7 +91,7 @@ namespace OniMoono.Host
             try
             {
                 var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image))[..32]
-                          + typeof(MonoConversions).Module.ModuleVersionId.ToString("N")[..16]
+                          + CachePrune.HostBuild
                           // compact-nav-links rewrites the image too.
                           + (NavGridLinksRewrite.Enabled ? "-links" : "")
                           // paged-path-grids too.
@@ -103,6 +104,7 @@ namespace OniMoono.Host
                 if (File.Exists(cached))
                 {
                     var bytes = File.ReadAllBytes(cached);
+                    CachePrune.Used(cached);
                     return bytes.Length == 0 ? null : bytes;  // empty: nothing to rewrite
                 }
             }
@@ -128,25 +130,13 @@ namespace OniMoono.Host
                     var temporary = cached + "." + Environment.ProcessId + ".tmp";
                     File.WriteAllBytes(temporary, result ?? []);
                     File.Move(temporary, cached, overwrite: true);
-                    DeleteOldCache();
+                    CachePrune.Used(cached);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // Not kept: the next start rewrites it again.
                 }
             return result;
-        }
-
-        static bool oldCacheDeleted;
-
-        /// The cache folder of players from before the Moono name: its images name an older
-        /// host build, so none of them is read again.
-        static void DeleteOldCache()
-        {
-            if (oldCacheDeleted) return;
-            oldCacheDeleted = true;
-            try { Directory.Delete(Path.Combine(EngineConfig.TemporaryCachePath, "OniBrutal", "conversions"), recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
         static byte[]? Rewrite(byte[] image, ref byte[]? symbols, string path, string what = "mod conversions")

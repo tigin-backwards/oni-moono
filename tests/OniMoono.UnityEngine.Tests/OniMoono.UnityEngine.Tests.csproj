@@ -39,6 +39,8 @@
     <ProjectReference Include="../../src/OniMoono.Analyzers/OniMoono.Analyzers.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The caches' prune: age, cap, entries in use and other builds' (CachePruneTests). -->
+    <Compile Include="../../src/OniMoono.Host/CachePrune.cs" Link="Host/CachePrune.cs" />
     <!-- The host's settings precedence and file (PlayerSettingsTests): plain .NET, compiled in. -->
     <Compile Include="../../src/OniMoono.Host/PlayerSettings.cs" Link="Host/PlayerSettings.cs" />
     <Compile Include="../../src/OniMoono.Host/TweakRowState.cs" Link="Host/TweakRowState.cs" />

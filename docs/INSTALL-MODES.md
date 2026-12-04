@@ -377,6 +377,10 @@ download.
   above). On Windows, Moono also leaves one registry value naming its crash helper,
   `...\OniMoonoWer.dll` under `HKCU\Software\Microsoft\Windows\Windows Error
   Reporting\RuntimeExceptionHelperModules`; Windows ignores it once the file is gone.
+- **Caches:** Moono keeps rewritten game files in `%TEMP%\Klei\Oxygen Not Included\oni-moono`
+  (Linux: `~/.cache/Klei/Oxygen Not Included/oni-moono`) so later starts are faster. It deletes
+  entries it no longer uses and keeps the folder under about 2 GB. Deleting the folder is safe;
+  the next start rebuilds what it needs.
 
 ### Where updates come from
 

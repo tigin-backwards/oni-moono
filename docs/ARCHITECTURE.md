@@ -678,7 +678,8 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   the cache folder (`oni-moono/mod-type-probes`) under a key naming its inputs: the image's
   hash, the runtime's and the host's builds, and each loaded assembly the image's references
   reach (outside the runtime's folder) by name, module version id and file size and time; a
-  later start with the same mods probes nothing. `--check-types`
+  later start with the same mods probes nothing. The file's name starts with the host build,
+  so the prune (§6) deletes other builds' verdicts. `--check-types`
   loads a mod built against an older shape of an interface, whose new method takes one of the
   game's own types (Trashcans), and calls the method it lacks; it then completes the image again
   from the cache and checks the bytes and each kept verdict against a fresh probe.
@@ -866,7 +867,7 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   (another session loaded the machine between runs; the spread between runs of one build is
   wider than any difference); rewriting the game's assemblies at load takes 2.4 s, so the
   images are kept in the player's cache folder (`oni-moono/conversions`, by the image's hash
-  and the host build) and later starts read them. A Harmony transpiler sees the call where the
+  and the host build; pruned as §6 describes) and later starts read them. A Harmony transpiler sees the call where the
   IL had the conversion: no mod assembly in the catalog names an unchecked `OpCodes.Conv_*`
   field (`Conv_I4` and the rest), and none of our transpilers does. Not covered: our own UI packages and the
   engine's other code (compiled for .NET; `Mathf` aside), and an arm64 original (not measured;
@@ -4316,6 +4317,23 @@ formatting (D2).
   `systemMemorySize` `hw.memsize`; `operatingSystem` = `Mac OS X 15.7.2`. System fonts come
   from `~/Library/Fonts`, `/Library/Fonts` and `/System/Library/Fonts`. All of it to verify
   against the original on a Mac; CI runs it headless on macos-latest (§9).
+- **Moono's caches** are under `temporaryCachePath`, in `oni-moono` (Linux
+  `~/.cache/Klei/Oxygen Not Included/oni-moono`, Windows `%TEMP%\Klei\Oxygen Not Included\oni-moono`,
+  or the sandbox's own temporary folder): `conversions` (the game's rewritten images, D29, keyed by
+  the image's hash and the host build), `mod-type-probes` (mods' probe verdicts,
+  D22, keyed by their inputs and led by the host build), the Vulkan pipeline cache and the start-up guards and checkpoints (one file
+  each). A host build reads only its own entries, so each update, mod update and game build adds
+  entries that later builds never read (a development machine's `conversions` reached 130 GB, about
+  190 MB per host build: each build's images of up to 23 game builds). `CachePrune` prunes the two keyed folders once
+  start-up reaches the menu, on a background thread: entries of a name format no build reads
+  (probe verdicts from before the host build led the name) at once, another host build's entries
+  unused for a day (a player's previous version, the day after the update; development checkouts
+  side by side keep theirs), this build's entries unused for 30 days, then the least recently used
+  over a cap (2 GB for `conversions`, 100 MB on disk for `mod-type-probes`), and unfinished writes
+  an hour old. An entry used this session, or written since it started, is never deleted. Use
+  costs no I/O on the load path: a hit or write records the entry's name, and the prune sets
+  that entry's time to now, so an entry's time is its last use. One `cache: pruned ...` line
+  in Player.log says what went.
 - **PlayerPrefs** live where Unity's player keeps them, so ours and the original read and write
   the same values (`PlayerPrefsStores`, measured in the original with a probe mod):
   - Windows: the registry key `HKCU\Software\<company>\<product>`. Each value is named

@@ -66,12 +66,17 @@ namespace OniMoono.Host
             if (file != null && Read(file) is { } cached)
             {
                 CacheHits++;
+                CachePrune.Used(file);
                 return cached;
             }
             ProbesRun++;
             var missing = Probe(image, out var probe);
             Collect(probe);
-            if (file != null) Write(file, missing);
+            if (file != null)
+            {
+                Write(file, missing);
+                CachePrune.Used(file);
+            }
             return missing;
         }
 
@@ -136,7 +141,8 @@ namespace OniMoono.Host
                .Append(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture).Append('\n');
             foreach (var line in lines) key.Append(line).Append('\n');
             var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key.ToString())));
-            return Path.Combine(folder, hash + ".json");
+            // The host build leads the name, so the prune tells another build's verdicts apart.
+            return Path.Combine(folder, CachePrune.HostBuild + "-" + hash + ".json");
         }
 
         static readonly Dictionary<Assembly, string?> identities = new();
