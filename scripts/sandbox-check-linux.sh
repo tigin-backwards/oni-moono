@@ -15,8 +15,9 @@
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's record
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
+#   trial    a level chosen in Moono Tweaks is on trial and kept at the menu; one never kept goes back
 #   revoke   --sandbox-revoke: nothing to take back on Linux
-#   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|revoke|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|trial|revoke|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
@@ -90,7 +91,10 @@ play() {
     local name=$1 limit=$2; shift 2
     make_home "$name"
     set +e
-    timeout "$limit" "$player" --sandbox "${level:-standard}" --game "$game" --run-home "$home" --game-tweak none --splash none --log-paths full \
+    local choose=(--sandbox "${level:-standard}")
+    [ "${level:-}" = policy ] && choose=()
+    [ -n "${prepare:-}" ] && "$prepare"
+    timeout "$limit" "$player" "${choose[@]}" --game "$game" --run-home "$home" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api=$stub" "$@" > "$work/$name.out" 2>&1
     status=$?
     set -e
@@ -196,6 +200,22 @@ if [ "$which" = steam ] || [ "$which" = all ]; then
     expect "steam: the game asked through Steam's link" "$first" 'the game asked to restart \(steam://rungameid/457140\)'
     expect "steam: the launcher started it again" "$first" 'asked to restart; starting it again'
     refuse "steam: nothing went to Steam" "$first" 'sandbox blocked: process .*steam://'
+fi
+
+# Probation: a level chosen in Moono Tweaks (the settings file's request) is on trial until the
+# game reaches its menu and the player keeps it (a test run keeps it); a trial never kept goes back.
+moono_settings() { mkdir -p "$home/config/unity3d/Klei/Oxygen Not Included/oni-moono"; echo '{ "sandbox": "standard" }' > "$home/config/unity3d/Klei/Oxygen Not Included/oni-moono/settings.json"; }
+unkept_trial() { mkdir -p "$home/local/share/oni-moono/sandbox"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$home/local/share/oni-moono/sandbox/policy.json"; }
+if [ "$which" = trial ] || [ "$which" = all ]; then
+    level=policy prepare=moono_settings play trial "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
+    expect "trial: standard from Moono Tweaks" "$log" 'sandbox: standard \(standard, chosen in Moono Tweaks\)'
+    expect "trial: on trial" "$log" 'standard is on trial: kept once the game reaches its menu'
+    expect "trial: kept at the menu" "$log" 'sandbox: standard kept \(ONI_HOST_NO_DIALOG=1: kept\)'
+    policy_file="$home/local/share/oni-moono/sandbox/policy.json"
+    grep -q '"level": "standard"' "$policy_file" && ! grep -q probation "$policy_file" && pass "trial: the policy keeps standard, no trial left" || fail "trial: policy $(tr -d '\n' < "$policy_file")"
+    level=policy prepare=unkept_trial play revert 300 --frames 300
+    expect "revert: a trial never kept goes back" "$log" 'switched back to off'
+    expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
 fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then
