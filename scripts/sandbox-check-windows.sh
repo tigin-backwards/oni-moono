@@ -19,7 +19,8 @@
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
 #            through the launcher, and a refused program returns null: no crash
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's
-#            record and the dump
+#            record and the dump; the game ends itself, with no hard-error box (the System log's
+#            Application Popup events), for the runtime's fatal errors and a fast fail too
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   kept     a second start keeps the folder grants, and makes again one changed in between
@@ -81,6 +82,15 @@ gpu_key='HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 gpu_back() { winps "Remove-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -ErrorAction SilentlyContinue" > /dev/null || true; }
 trap gpu_back EXIT
 
+# No Windows hard-error box for a crash in the sandbox: the System log's Application Popup events
+# (id 26) for OniMoono.exe since SINCE (the case's start, Windows' clock).
+win_now() { winps "(Get-Date).ToString('o')"; }
+no_popup() {
+    local name=$1 since=$2 seen
+    seen=$(winps "@(Get-WinEvent -FilterHashtable @{LogName='System'; Id=26; StartTime=[datetime]'$since'} -ErrorAction SilentlyContinue | Where-Object { \$_.Message -match 'OniMoono\.exe' }).Count")
+    [ "$seen" = 0 ] && pass "$name: no hard-error box on the desktop" || fail "$name: $seen Application Popup event(s) for OniMoono.exe since $since"
+}
+
 # play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
 # in the sandbox at $level (standard unless set) and waited for; its exit status in $status, its
 # log in $log.
@@ -121,7 +131,8 @@ clean() {
     grep -q '"kept"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && ! grep -q '"run": \[ *{' "$home/AppData/Local/oni-moono/sandbox/grants.json" \
         && pass "$name: the ledger keeps the folders, no run grant" || fail "$name: the ledger: $(tr -d '\n' < "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | cut -c1-300)"
     local revoked
-    revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke --no-focus -monitor 2 2>&1 | tr -d '\r')
+    # A failed revoke is a FAIL with its lines, never the end of the script (set -e).
+    revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke --no-focus -monitor 2 2>&1 | tr -d '\r' || true)
     [ -z "${RUNQ_OUT:-}" ] || echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
     echo "$revoked" | grep -q "nothing of the sandbox's is left" && pass "$name: --sandbox-revoke took everything back" || fail "$name: --sandbox-revoke: $(echo "$revoked" | tail -3 | tr '\n' ' ')"
     echo "$revoked" | grep -qE 'AppContainer profile OniMoono\.Sandbox\.Test\.[0-9A-F]+ deleted' && pass "$name: --sandbox-revoke deleted the test profile" || fail "$name: the test profile not deleted"
@@ -343,7 +354,9 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
 
     # The runtime's data library from the game's loader list: not loaded; the dump still written.
     fresh
+    since=$(win_now)
     ONI_TEST_SANDBOX_ESCAPE=dac mods="$mod:$stamp" play escape-dac 300 --frames 6000
+    no_popup escape-dac "$since"
     expect "escape dac: the mod renamed coreclr.dll" "$log" 'SandboxEscapeTest: dac: coreclr.dll renamed in the loader list to .*: True'
     [ ! -e "$outside/dac-loaded.txt" ] && pass "escape dac: the watcher loaded no library the game named" || fail "escape dac: $(cat "$outside/dac-loaded.txt")"
     expect "escape dac: the dump written" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
@@ -488,7 +501,10 @@ if [ "$which" = baseline ]; then
 fi
 
 if [ "$which" = crash ] || [ "$which" = all ]; then
+    since=$(win_now)
     play crash 300 --test-native-crash main:300
+    no_popup crash "$since"
+    refuse "crash: the game ended itself" "$log" 'still running 20 s after its fatal error'
     [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
     expect "crash: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "crash: the watcher's fault line" "$log" 'native crash: 0xC0000005 .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+'
@@ -497,6 +513,19 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
     clean crash
+    # The other ends: a native thread's fault (the unhandled-exception filter), the runtime's
+    # fatal errors (Environment.FailFast, a managed access violation) and a fast fail; recorded,
+    # with no hard-error box either.
+    for kind in thread failfast managed-av fastfail; do
+        since=$(win_now)
+        play "crash-$kind" 300 --test-native-crash "$kind:300"
+        [ $status -ne 0 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit 0"
+        # A fast fail in the sandbox leaves no watcher record yet (open).
+        [ "$kind" = fastfail ] || expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with '
+        refuse "crash-$kind: the game ended itself" "$log" 'still running 20 s after its fatal error'
+        no_popup "crash-$kind" "$since"
+        clean "crash-$kind"
+    done
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then

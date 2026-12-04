@@ -125,6 +125,9 @@ typedef struct
      * DYING_GRACE old and it still runs: from the sandbox, Windows Error Reporting kept such a
      * game alive for minutes. Set by the launcher. */
     volatile LONG sandboxed;
+    /* The sandbox's game asks for the dump from the runtime's RaiseFailFastException (fail_fast):
+     * the dump is of the runtime's fault (runtime_fault), not of a noted one. */
+    volatile LONG fail_fast;
 } shared_t;
 
 /* The sandbox's launcher's own values for the watcher (moono_crash_child_trust): in the sandbox
@@ -553,6 +556,54 @@ static LONG WINAPI unhandled(EXCEPTION_POINTERS *e)
     return runtime_filter ? runtime_filter(e) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* The runtime's fatal errors in the sandbox (its "Fatal error." for a fault reaching managed code,
+ * Environment.FailFast, a stack overflow) end in RaiseFailFastException. From an LPAC process
+ * Windows Error Reporting can't take it, and Windows shows its hard-error box instead ("Exception
+ * Processing Message 0xc0000005"), whatever the error mode, with the game waiting behind it. So
+ * the runtime's import of it is ours there: the watcher writes the dump first (the game would end
+ * at once without the box), then the real one with FAIL_FAST_NO_HARD_ERROR_DLG. */
+typedef VOID (WINAPI *raise_fail_fast_fn)(PEXCEPTION_RECORD, PCONTEXT, DWORD);
+static raise_fail_fast_fn real_fail_fast;
+
+static VOID WINAPI fail_fast(PEXCEPTION_RECORD record, PCONTEXT context, DWORD flags)
+{
+    if (watcher && shared->dumps)
+    {
+        HANDLE waits[2] = { dump_written, watcher };
+        InterlockedExchange(&shared->fail_fast, 1);
+        SetEvent(dump_wanted);
+        WaitForMultipleObjects(2, waits, FALSE, 60000);
+    }
+    real_fail_fast(record, context, flags | FAIL_FAST_NO_HARD_ERROR_DLG);
+}
+
+/* `module`'s import of `name` (from any library) pointed at `to`; the old target, or NULL. */
+static void *patch_import(HMODULE module, const char *name, void *to)
+{
+    BYTE *base = (BYTE *)module;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress) return NULL;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); d->Name; d++)
+    {
+        if (!d->OriginalFirstThunk) continue;
+        IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
+        IMAGE_THUNK_DATA *slots = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; names++, slots++)
+        {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            if (strcmp((const char *)((IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData))->Name, name) != 0) continue;
+            DWORD old;
+            if (!VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, PAGE_READWRITE, &old)) return NULL;
+            void *was = (void *)(ULONG_PTR)slots->u1.Function;
+            slots->u1.Function = (ULONG_PTR)to;
+            VirtualProtect(&slots->u1.Function, sizeof slots->u1.Function, old, &old);
+            return was;
+        }
+    }
+    return NULL;
+}
+
 /* ONI_MOONO_CRASH_WATCH=off: no watcher (for debugging the host). */
 static int watcher_refused(void)
 {
@@ -905,6 +956,11 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     if (shared->dumps) AddVectoredExceptionHandler(1, first_of_all);
     AddVectoredExceptionHandler(0, first_chance);
     runtime_filter = SetUnhandledExceptionFilter(unhandled);
+    if (shared->sandboxed && !real_fail_fast)
+    {
+        HMODULE runtime = GetModuleHandleW(L"coreclr.dll");
+        if (runtime) real_fail_fast = (raise_fail_fast_fn)patch_import(runtime, "RaiseFailFastException", (void *)fail_fast);
+    }
     InterlockedExchange(&shared->installed, 1);
     return watcher != NULL;
 }
@@ -2703,8 +2759,14 @@ int crash_watch(int argc, wchar_t **argv)
             {
                 if (write_dump(shared->pointers_in_game, shared->wer.thread) && dump_path[0]) dump_via_wer = 1;
             }
+            else if (shared->fail_fast)
+            {
+                DWORD thread;
+                ULONG64 fault_at = runtime_fault(&thread);
+                write_dump(fault_at, thread);
+            }
             else write_dump(shared->pointers_in_game, shared->seen_thread);
-            if (shared->seen == SEEN_UNHANDLED && !dying_since) dying_since = GetTickCount64();
+            if ((shared->seen == SEEN_UNHANDLED || shared->fail_fast) && !dying_since) dying_since = GetTickCount64();
             SetEvent(written);
         }
         else if (woke == WAIT_TIMEOUT)
