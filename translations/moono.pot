@@ -1375,7 +1375,7 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr ""
 
-#. Windows message box before the game starts, when the first start at a new sandbox level crashed or was closed before it was kept; {0}: the level it went back to, as the Moono Tweaks row names it
-msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
-msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
+#. Windows question with Yes and No before the game starts, when the first start at a new sandbox level ended (a crash, or closed) before the player kept it; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
+msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
 msgstr ""

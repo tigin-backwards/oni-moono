@@ -1098,9 +1098,9 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono 正在沙盒（“{0}”）中运行。要保持吗？\n\n（是：保持。否：下次启动时改回“{1}”。）"
 
-msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
-msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
-msgstr "上次沙盒没有正常启动，所以已改回“{0}”。要再试一次，请在 Moono Tweaks 中开启。"
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
+msgid "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)"
+msgstr "上次沙盒试用没有完成。要保持沙盒（“{0}”）吗？\n\n（是：保持。否：改回“{1}”。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

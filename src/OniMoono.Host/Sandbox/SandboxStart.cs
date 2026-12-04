@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Threading;
 
 namespace OniMoono.Host.Sandbox
 {
@@ -42,11 +43,12 @@ namespace OniMoono.Host.Sandbox
     /// A tighter level on trial (docs/SANDBOX.md, "Probation"). Turning the sandbox on or
     /// choosing a stricter level keeps the level it came from in the policy. The first start at
     /// the new level is its trial: once the game reaches its main menu the launcher asks whether
-    /// to keep it. A start that crashed, hung or was quit before the answer goes back to the
-    /// earlier level at the next start, and the player is told. Once kept, nothing goes back by
-    /// itself. A looser level is the player's yes already (SandboxStart's question): no trial.
-    /// The state lives in the policy file, which only the launcher and the player write. Plain
-    /// .NET, shared by every platform's launcher.
+    /// to keep it, and waits for the answer even when the game has ended (no answer keeps it). A
+    /// trial that ended before the answer (a crash, a hang, a quit, the launcher ended) never
+    /// goes back by itself: the next start asks again, and only the player's No goes back. Once
+    /// kept, nothing goes back. A looser level is the player's yes already (SandboxStart's
+    /// question): no trial. The state lives in the policy file, which only the launcher and the
+    /// player write. Plain .NET, shared by every platform's launcher.
     internal static class SandboxProbation
     {
         public static readonly string[] StateNames = ["none", "pending", "started", "revert"];
@@ -62,16 +64,29 @@ namespace OniMoono.Host.Sandbox
         /// A looser level confirmed, or the sandbox turned off: no trial.
         public static void End(SandboxPolicy policy) => policy.Probation = ProbationState.None;
 
-        /// At a start that takes its level from the policy: a trial started earlier and never
-        /// kept goes back to the level it came from. Returns that level and whether the player
-        /// asked for it (no notice then), or null. Changes `policy`; the caller writes it.
-        public static (SandboxLevel To, bool Asked)? RevertAtStart(SandboxPolicy policy)
+        /// At a start that takes its level from the policy: a trial the player said No to at the
+        /// menu goes back to the level it came from. Returns that level, or null. Changes
+        /// `policy`; the caller writes it.
+        public static SandboxLevel? RevertAtStart(SandboxPolicy policy)
         {
-            if (policy.Probation is not (ProbationState.Started or ProbationState.RevertAsked)) return null;
-            bool asked = policy.Probation == ProbationState.RevertAsked;
+            if (policy.Probation != ProbationState.RevertAsked) return null;
             policy.Level = policy.Previous;
             policy.Probation = ProbationState.None;
-            return (policy.Previous, asked);
+            return policy.Previous;
+        }
+
+        /// A trial started earlier that ended before the player's answer: the start asks again
+        /// (AnswerUnfinished) and never goes back by itself.
+        public static bool Unfinished(SandboxPolicy policy) => policy.Probation == ProbationState.Started;
+
+        /// The answer to the question after an unfinished trial: keep (Yes, or the question closed)
+        /// ends the trial at its level; No goes back to the level it came from. Changes `policy`;
+        /// the caller writes it.
+        public static void AnswerUnfinished(SandboxPolicy policy, bool keep)
+        {
+            if (policy.Probation != ProbationState.Started) return;
+            if (!keep) policy.Level = policy.Previous;
+            policy.Probation = ProbationState.None;
         }
 
         /// A start at the policy's level: true when it is the trial's (the state moves to
@@ -91,5 +106,33 @@ namespace OniMoono.Host.Sandbox
             policy.Probation = keep ? ProbationState.None : ProbationState.RevertAsked;
             return true;
         }
+    }
+
+    /// The question that keeps a level on trial, asked on a thread of its own once the game reaches
+    /// its menu (the game goes on meanwhile). The launcher waits for it before it ends, so the
+    /// question doesn't go when the game does. `ask` gives the answer: true to keep, false to go
+    /// back; one that fails keeps. Plain .NET.
+    internal sealed class TrialQuestion(Func<bool> ask, Action<bool> answered)
+    {
+        Thread? thread;
+
+        /// Asked (once).
+        public bool Asking => thread != null && thread.IsAlive;
+
+        public void Start()
+        {
+            if (thread != null) return;
+            thread = new Thread(() =>
+            {
+                bool keep;
+                try { keep = ask(); }
+                catch (Exception e) when (e is not OutOfMemoryException) { keep = true; }
+                answered(keep);
+            }) { Name = "Sandbox trial question" };
+            thread.Start();
+        }
+
+        /// Until the player answered (at once when the question wasn't asked).
+        public void Wait() => thread?.Join();
     }
 }

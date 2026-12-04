@@ -25,7 +25,7 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING",
             SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING",
-            SandboxKeep = "SANDBOX_KEEP", SandboxReverted = "SANDBOX_REVERTED", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS";
+            SandboxKeep = "SANDBOX_KEEP", SandboxUnfinished = "SANDBOX_UNFINISHED", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -101,9 +101,9 @@ namespace OniMoono.Host.Launch
             (SandboxKeep,
                 "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)",
                 "Windows question with Yes and No, shown once the game reaches its main menu after the sandbox was turned on or made stricter; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
-            (SandboxReverted,
-                "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks.",
-                "Windows message box before the game starts, when the first start at a new sandbox level crashed or was closed before it was kept; {0}: the level it went back to, as the Moono Tweaks row names it"),
+            (SandboxUnfinished,
+                "The sandbox trial didn't finish last time. Keep the sandbox ({0}) on?\n\n(Yes: keep it. No: go back to {1}.)",
+                "Windows question with Yes and No before the game starts, when the first start at a new sandbox level ended (a crash, or closed) before the player kept it; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

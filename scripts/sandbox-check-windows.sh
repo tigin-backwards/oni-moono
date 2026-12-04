@@ -37,8 +37,9 @@
 #            launcher, which records the mods folder first), writes a save, and a second
 #            start keeps the grants
 #   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
-#            that ends before the menu goes back at the next start, with the notice logged; a
-#            start that reaches the menu keeps it, and a later early end goes back to nothing
+#            that ends before the menu doesn't go back, the next start asks (kept without a
+#            dialog); a new trial that reaches the menu keeps it, and a later early end changes
+#            nothing
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
@@ -296,15 +297,18 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
     expect "trial: strict on trial" "$log" 'sandbox: strict is on trial: kept once the game reaches its menu'
     refuse "trial: not kept, ended before the menu" "$log" 'sandbox: strict kept'
     again trial-2 300 --frames 300
-    expect "trial: back to off at the next start" "$log" "the sandbox didn't start properly last time .*switched back to off"
-    expect "trial: that start outside the sandbox" "$log" 'sandbox: off \(off\)'
+    expect "trial: the next start asks, and keeps without a dialog" "$log" "the sandbox trial didn't finish last time .*strict kept \(ONI_HOST_NO_DIALOG=1: kept\)"
+    refuse "trial: nothing goes back by itself" "$log" 'sandbox: off \(off\)'
+    expect "trial: that start at strict" "$log" 'sandbox: strict \(strict in the policy file\)'
+    # A new trial, from off again (the policy file as the player would set it).
+    printf '{"level": "off"}\n' > "$home/AppData/Local/oni-moono/sandbox/policy.json"
     ask_strict
     again trial-3 300 --frames 2400
     expect "trial: on trial again" "$log" 'sandbox: strict is on trial'
     expect "trial: kept at the menu" "$log" 'sandbox: strict kept \(ONI_HOST_NO_DIALOG=1: kept\)'
     early trial-4
     again trial-5 300 --frames 300
-    refuse "trial: kept, an early end goes back to nothing" "$log" 'switched back'
+    refuse "trial: kept, an early end asks nothing" "$log" "trial didn't finish"
     expect "trial: still strict" "$log" 'sandbox: strict \(strict in the policy file\)'
     clean trial
 fi
