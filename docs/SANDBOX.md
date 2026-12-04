@@ -101,6 +101,12 @@ Stated plainly, so it can be weighed:
 - **The State Repository.** `lpacAppExperience` lets the game add app execution aliases and
   Start tiles of the user's; the launcher checks for them after the game ([The State
   Repository](#the-state-repository)).
+- **Windows' text input server.** `lpacAppExperience` also lets the game connect to ctfmon's
+  server (`msctf.serverDefault1`), which every window with text input in the session shares.
+  IMEs need it: without it Pinyin turns on but types plain letters, and no other capability or
+  grant a launcher can make opens it. In 2019 that protocol let one client act on another's
+  window (CVE-2019-1162, since fixed); a new bug in it would lead out of the sandbox. No escape
+  through it was found.
 - **Windows' brokers and services.** By their permissions, `lpacCom` lets the game reach
   Windows' RuntimeBroker (the broker every app container uses), `lpacMedia` the media session
   service (NPSMSvc), and `lpacAppExperience` 96 Windows Runtime classes of the State Repository
