@@ -72,7 +72,8 @@ namespace OniMoono.Host.Sandbox
                 else if (SandboxProbation.Unfinished(policy))
                 {
                     var (trial, previous) = (policy.Level, policy.Previous);
-                    bool goBack = SandboxDialogs.GoBackAfterUnfinished(trial, previous, quiet);
+                    bool goBack = SandboxDialogs.GoBackAfterUnfinished(trial, previous, quiet, () => ModsChanged(o, localAppData, c.GameDir));
+                    if (goBack) ChangesSeen(localAppData);
                     SandboxProbation.AnswerUnfinished(policy, goBack);
                     changed = true;
                     if (goBack) back = previous;
@@ -113,7 +114,7 @@ namespace OniMoono.Host.Sandbox
                 bool yes = !quiet && MessageBoxW(IntPtr.Zero, question, "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
                 if (yes)
                 {
-                    SubscriptionsSeen(localAppData);
+                    ChangesSeen(localAppData);
                     SandboxProbation.End(policy);
                     policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
@@ -166,7 +167,7 @@ namespace OniMoono.Host.Sandbox
                 bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(o, localAppData, c.GameDir),
                     "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
-                SubscriptionsSeen(localAppData);
+                ChangesSeen(localAppData);
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
                 c.Settings.Sandbox = null;
@@ -199,34 +200,43 @@ namespace OniMoono.Host.Sandbox
             return Directory.Exists(folder) ? folder : null;
         }
 
-        /// The changes to the mods folder since the last sandboxed start that will run without the
-        /// sandbox (ModsManifest.Changes), for a question before a looser level: "" when none (or
-        /// no sandboxed start was recorded), each logged.
-        static string ModsChanged(Options o, string localAppData, string gameDir)
+        /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
+        /// question before a looser level: the changes of every run since the player last said
+        /// yes (ModsManifest's pending ones), those since the last sandboxed start, and the game's
+        /// subscriptions; "" when none, each logged to `log` (the start's log by default).
+        static string ModsChanged(Options o, string localAppData, string gameDir, List<string>? log = null)
         {
+            log ??= LaunchStep.Log;
+            var changes = ModsManifest.ReadPending(ModsManifest.PendingPathIn(localAppData));
+            foreach (var change in changes) log.Add($"sandbox: during an earlier sandboxed run, the mods folder: {change}");
             var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localAppData));
-            var changes = new List<string>();
             if (start != null)
             {
                 var workshop = WorkshopContent(gameDir);
-                changes.AddRange(ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow),
-                    rel => workshop != null ? Path.Combine(workshop, rel) : null));
-                foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+                foreach (var change in ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow), rel => workshop != null ? Path.Combine(workshop, rel) : null))
+                {
+                    if (changes.Contains(change)) continue;
+                    changes.Add(change);
+                    log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+                }
             }
             var subscribed = SandboxSubscriptions.Lines(SandboxSubscriptions.Read(SandboxSubscriptions.PathIn(localAppData))).ToList();
-            foreach (var line in subscribed) LaunchStep.Log.Add("sandbox: " + line);
+            foreach (var line in subscribed) log.Add("sandbox: " + line);
             changes.AddRange(subscribed);
             if (changes.Count == 0) return "";
-            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs, links and mods changed in its mods folder (not by Steam's Workshop), "
-                   + "or the game subscribed to them in the sandbox. They will run without the sandbox:" + ModsManifest.Describe(changes);
+            return "\n\n――――――――\n\nIn sandboxed runs, these programs, links and mods changed in the game's mods folder (not by Steam's Workshop), "
+                   + "or the game subscribed to them. They will run without the sandbox:" + ModsManifest.Describe(changes);
         }
 
         /// The player said yes to a looser level (or to the sandbox off) after the question listed
-        /// the subscriptions: they are not listed again.
-        static void SubscriptionsSeen(string localAppData)
+        /// what sandboxed runs changed: it is not listed again.
+        static void ChangesSeen(string localAppData)
         {
-            try { File.Delete(SandboxSubscriptions.PathIn(localAppData)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: the subscriptions' record could not be removed: {e.Message}"); }
+            foreach (var path in new[] { SandboxSubscriptions.PathIn(localAppData), ModsManifest.PendingPathIn(localAppData) })
+            {
+                try { File.Delete(path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: {path} could not be removed: {e.Message}"); }
+            }
         }
 
         /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
@@ -261,9 +271,11 @@ namespace OniMoono.Host.Sandbox
                     }
                     if (clean) File.Delete(ledgerPath);
                 }
-                // A run home never sandboxed has no sandbox folder (File.Delete throws for a
-                // missing folder, not for a missing file).
-                if (clean && File.Exists(ModsManifest.PathIn(localAppData))) File.Delete(ModsManifest.PathIn(localAppData));
+                // The sandbox's records (a run home never sandboxed has no folder for them, and
+                // File.Delete throws for a missing folder, not for a missing file).
+                if (clean)
+                    foreach (var record in new[] { ModsManifest.PathIn(localAppData), ModsManifest.PendingPathIn(localAppData), SandboxSubscriptions.PathIn(localAppData) })
+                        if (File.Exists(record)) File.Delete(record);
                 int hr = SandboxWindows.DeleteProfile(profileName);
                 lines.Add(hr == 0 ? $"sandbox: AppContainer profile {profileName} deleted" : $"sandbox: AppContainer profile {profileName}: 0x{hr:x8}");
                 lines.Add(clean ? "sandbox: nothing of the sandbox's is left" : "sandbox: some grants could not be revoked; the ledger keeps them for the next try");
@@ -489,7 +501,14 @@ namespace OniMoono.Host.Sandbox
                     WritePolicy(policy, policyPath);
                     lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that asks again at the next start");
                     var previous = policy.Previous;
-                    trialQuestion = new TrialQuestion(() => SandboxDialogs.Keep(level, previous, quiet), keep =>
+                    trialQuestion = new TrialQuestion(() =>
+                    {
+                        var asked = new List<string>();
+                        bool keep = SandboxDialogs.Keep(level, previous, quiet, () => ModsChanged(c.Options, localAppData, c.GameDir, asked));
+                        if (!keep) ChangesSeen(localAppData);
+                        lock (launcherLog) launcherLog.AddRange(asked);
+                        return keep;
+                    }, keep =>
                     {
                         string line;
                         lock (policy)
@@ -557,6 +576,8 @@ namespace OniMoono.Host.Sandbox
                     var atEnd = ModsManifest.Take(modsFolder, DateTime.UtcNow);
                     var changes = ModsManifest.Changes(modsAtStart, atEnd, rel => workshop != null ? Path.Combine(workshop, rel) : null);
                     foreach (var change in changes) end.Add($"sandbox: while the game ran in the sandbox, the mods folder: {change} (it runs without the sandbox: the original game, or Moono with the sandbox off)");
+                    try { if (changes.Count > 0) ModsManifest.AddPending(ModsManifest.PendingPathIn(localAppData), changes); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's changes could not be kept: {e.Message}"); }
                     try { ModsManifest.Write(ModsManifest.PathIn(localAppData), modsAtStart, atEnd); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's record could not be written: {e.Message}"); }
                     end.AddRange(LoaderCopy.Check(modsFolder, workshop, modsAtStart));

@@ -1098,6 +1098,14 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono s'exécute dans le bac à sable ({0}). Le garder ?\n\n(Oui : le garder. Non : revenir à {1} au prochain lancement.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr "Revenir à {1} au prochain lancement ?\n\n(Oui : revenir à {1}. Non : garder le bac à sable ({0}).)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr "Un mod peut faire planter ou quitter le jeu avant ta réponse, pour faire assouplir le bac à sable. Réponds Oui seulement si tu le veux."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr "La dernière fois, le jeu n'a pas atteint le menu principal dans le bac à sable. Lancer sans le bac à sable ?\n\n(Oui : le bac à sable est désactivé et le jeu se lance. Non : le bac à sable reste sur {0}, et ce lancement le réessaie.)"

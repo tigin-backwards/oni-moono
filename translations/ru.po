@@ -1098,6 +1098,14 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono работает в песочнице (режим «{0}»). Оставить?\n\n(Да: оставить. Нет: при следующем запуске вернуть режим «{1}».)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr "При следующем запуске вернуть режим «{1}»?\n\n(Да: вернуть режим «{1}». Нет: оставить песочницу (режим «{0}»).)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr "Мод может вызвать сбой или выход игры до вашего ответа, чтобы песочницу ослабили. Выбирайте «Да», только если вы этого хотите."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr "В прошлый раз игра не дошла до главного меню в песочнице. Запустить без песочницы?\n\n(Да: песочница выключится, и игра запустится. Нет: песочница останется в режиме «{0}», и этот запуск попробует снова.)"

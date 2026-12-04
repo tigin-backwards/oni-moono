@@ -1098,6 +1098,14 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono 正在沙盒（“{0}”）中运行。要保持吗？\n\n（是：保持。否：下次启动时改回“{1}”。）"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr "下次启动时改回“{1}”吗？\n\n（是：改回“{1}”。否：保持沙盒（“{0}”）。）"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr "模组可以让游戏在你回答前崩溃或退出，以便让沙盒被放宽。只有你确实想这样时才选“是”。"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr "上次游戏在沙盒中没有进入主菜单。要不使用沙盒启动吗？\n\n（是：关闭沙盒并启动游戏。否：沙盒保持“{0}”，本次启动再试一次。）"

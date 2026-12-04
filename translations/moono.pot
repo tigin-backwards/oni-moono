@@ -1375,6 +1375,16 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr ""
 
+#. Windows question with Yes (go back) and No (the default), shown after No to SANDBOX_KEEP; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr ""
+
+#. A warning under the sandbox questions that lower its level (SANDBOX_KEEP_CONFIRM, SANDBOX_UNFINISHED, SANDBOX_UNFINISHED_OFF)
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr ""
+
 #. Windows question with Yes and No before the game starts, when the first start after the sandbox was turned on ended (a crash, or closed) before the player kept it; {0}: the level, as the Moono Tweaks row names it (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"

@@ -21,9 +21,11 @@ namespace OniMoono.Host.Sandbox
     internal sealed class ModsManifest
     {
         /// A program file as recorded: its size, the SHA-256 (hex) of its first MostHashed bytes
-        /// ("" for an online-only cloud file, not read), its file ID (0 where unknown) and its
-        /// last write time (UTC ticks).
-        public readonly record struct Entry(long Size, string Hash, ulong Id, long Written);
+        /// ("" for an online-only cloud file, not read), its file ID (0 where unknown), its last
+        /// write time (UTC ticks) and its update sequence number in the volume's change journal
+        /// (NTFS; 0 where unknown), which changes with every write and, unlike the write and
+        /// change times, can't be set back.
+        public readonly record struct Entry(long Size, string Hash, ulong Id, long Written, long Usn = 0);
 
         /// The program files, by their paths relative to the mods folder.
         public readonly Dictionary<string, Entry> Programs = new(StringComparer.OrdinalIgnoreCase);
@@ -44,6 +46,40 @@ namespace OniMoono.Host.Sandbox
         const FileAttributes OnlineOnly = (FileAttributes)0x1000 | (FileAttributes)0x40000 | (FileAttributes)0x400000;
 
         public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "mods-manifest.json");
+
+        /// The changes sandboxed runs made (Changes, one line each), kept until the player says
+        /// yes to a looser level: each run's are added, none is lost to the next run's record.
+        public static string PendingPathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "mods-pending.json");
+
+        public const int MostPending = 1000;
+
+        /// The pending changes, oldest first (none when there is no file or it is damaged).
+        public static List<string> ReadPending(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return [];
+                return (JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8))?["changes"] as JsonArray ?? [])
+                    .Select(n => n is JsonValue v && v.TryGetValue<string>(out var line) ? line : null).OfType<string>().ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+            {
+                return [];
+            }
+        }
+
+        /// `changes` added to the pending ones (once each; the newest MostPending kept).
+        public static void AddPending(string path, IEnumerable<string> changes)
+        {
+            var all = ReadPending(path);
+            foreach (var line in changes) if (!all.Contains(line)) all.Add(line);
+            if (all.Count > MostPending) all.RemoveRange(0, all.Count - MostPending);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, new JsonObject { ["version"] = 1, ["changes"] = new JsonArray(all.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }
+                .ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            File.Move(temp, path, overwrite: true);
+        }
 
         /// The folder as it is now: its program files (ProgramFiles.IsProgram), its junctions and
         /// links (recorded, not followed), and mods.json's enabled mods.
@@ -107,7 +143,7 @@ namespace OniMoono.Host.Sandbox
                     sha.AppendData(buffer, 0, n);
                     left -= n;
                 }
-                return new Entry(s.Length, Convert.ToHexString(sha.GetHashAndReset()), FileId(s.SafeFileHandle), file.LastWriteTimeUtc.Ticks);
+                return new Entry(s.Length, Convert.ToHexString(sha.GetHashAndReset()), FileId(s.SafeFileHandle), file.LastWriteTimeUtc.Ticks, Usn(s.SafeFileHandle));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -135,6 +171,20 @@ namespace OniMoono.Host.Sandbox
             return GetFileInformationByHandle(handle, out var info) ? (ulong)info.IndexHigh << 32 | info.IndexLow : 0;
         }
 
+        /// The file's USN (FSCTL_READ_FILE_USN_DATA), 0 where there is none (no change journal, not
+        /// NTFS, not Windows).
+        static unsafe long Usn(Microsoft.Win32.SafeHandles.SafeFileHandle handle)
+        {
+            if (!OperatingSystem.IsWindows()) return 0;
+            var record = stackalloc byte[512];
+            if (!DeviceIoControl(handle, 0x000900eb, null, 0, record, 512, out _, 0)) return 0;
+            ushort major = *(ushort*)(record + 4);
+            return major == 2 ? *(long*)(record + 24) : major == 3 ? *(long*)(record + 40) : 0;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern unsafe bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, void* input, uint inputSize, void* output, uint outputSize, out uint returned, nint overlapped);
+
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct FileInformation
         {
@@ -147,14 +197,15 @@ namespace OniMoono.Host.Sandbox
         static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileInformation info);
 
         /// The same program: the same size and, for both read, the same bytes (beyond MostHashed
-        /// the same file ID and write time too); with one online-only, the same write time and
-        /// file ID.
-        static bool Same(Entry a, Entry b)
+        /// the same file ID, write time and USN too); with one online-only, the same write time
+        /// and file ID (reading it in changes its USN).
+        internal static bool Same(Entry a, Entry b)
         {
             if (a.Size != b.Size) return false;
             bool idsDiffer = a.Id != 0 && b.Id != 0 && a.Id != b.Id;
+            bool usnsDiffer = a.Usn != 0 && b.Usn != 0 && a.Usn != b.Usn;
             if (a.Hash.Length > 0 && b.Hash.Length > 0)
-                return a.Hash == b.Hash && (a.Size <= MostHashed || !idsDiffer && a.Written == b.Written);
+                return a.Hash == b.Hash && (a.Size <= MostHashed || !idsDiffer && !usnsDiffer && a.Written == b.Written);
             return !idsDiffer && a.Written == b.Written;
         }
 
@@ -200,7 +251,7 @@ namespace OniMoono.Host.Sandbox
         {
             var programs = new JsonObject();
             foreach (var (path, e) in Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
-                programs[path] = new JsonObject { ["size"] = e.Size, ["sha256"] = e.Hash, ["id"] = e.Id, ["written"] = e.Written };
+                programs[path] = new JsonObject { ["size"] = e.Size, ["sha256"] = e.Hash, ["id"] = e.Id, ["written"] = e.Written, ["usn"] = e.Usn };
             var links = new JsonObject();
             foreach (var (path, target) in Links.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)) links[path] = target;
             var enabled = new JsonObject();
@@ -215,7 +266,7 @@ namespace OniMoono.Host.Sandbox
             if (DateTime.TryParse(Text(o["taken"]), null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)) m.Taken = taken;
             foreach (var (path, value) in programs)
                 if (value is JsonObject p && p["sha256"] is JsonValue h && p["size"] is JsonValue s)
-                    m.Programs[path] = new Entry(s.GetValue<long>(), h.GetValue<string>(), p["id"]?.GetValue<ulong>() ?? 0, p["written"]?.GetValue<long>() ?? 0);
+                    m.Programs[path] = new Entry(s.GetValue<long>(), h.GetValue<string>(), p["id"]?.GetValue<ulong>() ?? 0, p["written"]?.GetValue<long>() ?? 0, p["usn"]?.GetValue<long>() ?? 0);
             if (o["links"] is JsonObject links)
                 foreach (var (path, target) in links) m.Links[path] = Text(target);
             if (o["enabled"] is JsonObject enabled)

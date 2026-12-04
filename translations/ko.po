@@ -1098,6 +1098,14 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono가 샌드박스({0})에서 실행 중입니다. 유지할까요?\n\n(예: 유지합니다. 아니요: 다음 시작 때 {1}(으)로 돌아갑니다.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr "다음 시작 때 {1}(으)로 돌아갈까요?\n\n(예: {1}(으)로 돌아갑니다. 아니요: 샌드박스({0})를 유지합니다.)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr "모드는 샌드박스를 낮추게 하려고, 답하기 전에 게임을 충돌시키거나 종료할 수 있습니다. 원할 때만 예를 선택하세요."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr "지난번에 게임이 샌드박스에서 메인 메뉴까지 가지 못했습니다. 샌드박스 없이 시작할까요?\n\n(예: 샌드박스를 끄고 게임을 시작합니다. 아니요: 샌드박스는 {0}(으)로 유지되며, 이번 시작에서 다시 시도합니다.)"

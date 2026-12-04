@@ -253,16 +253,20 @@ new level on trial. The policy file keeps the level it came from and the trial's
 - The first start at the new level is the trial. Once the game reaches its main menu, it tells
   the launcher (`menu` over the pipe), and the launcher asks, outside the sandbox: "Moono is
   running in the sandbox (strict). Keep it? (Yes: keep it. No: go back to off at the next
-  start.)" A mod can make the game send `menu` too; all it can get is the question, and keeping
-  the stricter level gives a mod nothing. The question stays when the game ends: the launcher
-  waits for the answer before it exits, and a question that fails keeps the level.
+  start.)" It shows 3 seconds after `menu`, with Keep (Yes) the default. No asks again: "Go back
+  to off at the next start?", with the warning that a mod can make the game crash or quit to get
+  the sandbox lowered and the list of what sandboxed runs changed in the mods folder (below), and
+  No (keep) the default there. Lowering so takes No and then Yes, in two boxes and at two
+  places on the screen, so one click or key press the game times (a mod can make the game send
+  `menu`) can't do it. The question stays when the game ends: the launcher waits for the answer
+  before it exits, and a question that fails keeps the level.
 - A trial that ends before the answer (a crash, a hang, a quit, the launcher ended) never goes
   back by itself, as a mod could end the game on purpose to lower the level. Before the next
   start the launcher asks: "The game didn't reach the main menu in the sandbox last time. Start
   without the sandbox? (Yes: the sandbox goes off and the game starts. No: the sandbox stays
   strict, and this start tries it again.)" (from a looser level than off: "Start with the sandbox
-  at standard instead?"). Only Yes goes back; No, or a question that can't be shown, keeps the
-  level, and that start is a new trial. The log says which.
+  at standard instead?"), with the same warning and list. Only Yes goes back; No, or a question
+  that can't be shown, keeps the level, and that start is a new trial. The log says which.
 - Once the level is kept, nothing goes back by itself: a later crash changes nothing.
 - A looser level needs the question at the next start (above), not a trial. `--sandbox LEVEL`
   starts no trial and ends none.
@@ -458,19 +462,23 @@ sandbox can leave a program there (a new mod's DLL, a changed one, the loader mo
 enable a mod in `mods.json`, and it runs without the sandbox later. The launcher:
 
 - at each sandboxed start and end, records the folder's program files (their paths, sizes, file
-  IDs, write times and the SHA-256 of their first 16 MB; programs as for the policy's folders:
+  IDs, write times, NTFS update sequence numbers and the SHA-256 of their first 16 MB; programs as for the policy's folders:
   `.dll`, `.exe`, scripts, shortcuts), its junctions and links (their targets, not followed) and
   the mods `mods.json` enables, in `%LOCALAPPDATA%\oni-moono\sandbox\mods-manifest.json`, where
   the sandbox has no grant. A cloud file that is online-only (OneDrive's Files On-Demand) is
   recorded by its size, ID and time without being opened, so the record downloads nothing; the
   game downloads it when it loads it. A file over 16 MB counts as changed when its first 16 MB,
-  its size, its ID or its write time changed;
+  its size, its ID, its write time or its update sequence number changed (a write time, and the
+  change time, can be set back; the update sequence number can't);
 - at the end, logs each program added, changed or removed, each junction or link added, changed
   or removed, and each mod enabled during the run: `sandbox: while the game ran in the sandbox,
-  the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`;
-- in the question before a looser level (and after a failed setup), lists what changed since the
-  last sandboxed start and the Workshop items the game subscribed to in the sandbox, and says
-  these will run without the sandbox. Mod titles and paths there
+  the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`, and keeps the run's
+  changes in `%LOCALAPPDATA%\oni-moono\sandbox\mods-pending.json` until the player says yes to
+  a looser level: each run's are added, so a later run's record doesn't hide them;
+- in each question that lowers the level (a looser level, the trial's questions, after a failed
+  setup), lists the changes kept from sandboxed runs, what changed since the last sandboxed
+  start, and the Workshop items the game subscribed to in the sandbox, and says these will run
+  without the sandbox. Mod titles and paths there
   lose control, bidirectional and line separator characters and are cut to 80 and 160
   characters, so a title can't fake the question's text. A file in a Workshop item's copy
   (`mods\Steam\ID\...`) that is the same as Steam's own download of it
@@ -712,7 +720,7 @@ export is one of four, from a reviewed table, `src/OniMoono.Host/Sandbox/Steam/s
 | `forward` | the broker calls Valve's export: read-only lookups, lobby reads, rich presence cleared… | 58 |
 | `check` | the broker checks the call first (below), then calls it | 57 |
 | `local` | answered in the game: the pipe and user handles, interface lookups, callbacks, Steam Input's per-frame state, received network messages, Steam's state at start | 57 |
-| `refuse` | never called: zero (false, null, no handle), and a `steam` block naming the export and the mod | 169 listed, and every export not listed: 758 in all |
+| `refuse` | never called: zero (false, null, no handle), and a `steam` block naming the export and the mod | 179 listed, and every export not listed: 758 in all |
 
 The table, one line an export:
 
@@ -744,8 +752,20 @@ game:
 - invites carrying a connect string, which a friend's game starts with:
   `ActivateGameOverlayInviteDialogConnectString`, `InviteUserToGame`, and Remote Play Together's
   `BSendRemotePlayTogetherInvite`;
-- `SetInputActionManifestFilePath`, a path Steam reads outside the sandbox, and
-  `StartVoiceRecording`, the microphone.
+- `SetInputActionManifestFilePath` and `CheckFileSignature`, paths Steam reads outside the
+  sandbox, and `StartVoiceRecording`, the microphone;
+- connections and sockets around the broker's peer checks: `ConnectByIPAddress`,
+  `CreateListenSocketIP`, `ConnectToHostedDedicatedServer`,
+  `CreateHostedDedicatedServerListenSocket`, `CreateListenSocketP2PFakeIP`;
+- `SubscribePublishedFile` (a subscription around the rate limit), `CreateBeacon` (a public party
+  beacon with a connect string), `RequestStoreAuthURL` (a URL that signs the player in to the
+  store) and `ActivateGameOverlayToUser` (overlay dialogs that chat with, add or remove a user).
+
+Connection options (`SteamNetworkingConfigValue_t`, which can hold callbacks: a function pointer
+Valve's library would call in the launcher) are carried as counted arrays and pass only through
+the broker's option check (`ConnectP2P`, `CreateListenSocketP2P`: a short list of plain values);
+an export that takes them is never forwarded unchecked. No other forwarded or checked export
+takes a function pointer or a callback: the stand-in can't carry one, so they are refused.
 
 What `"forward"` still opens, for a player who sets it: everything else the table doesn't list,
 such as lobby chat (`SendLobbyChatMsg`), voice (`GetVoice`), Steam Cloud's other calls
@@ -755,8 +775,10 @@ networking interfaces, and inventory. Leave it at `"refuse"` unless a mod needs 
 Rich presence's `connect` key passes only clearing it or a lobby's `+connect_lobby ID`: Steam puts
 `connect` after the game's executable when a friend joins, and the game itself never sets it.
 Moono doesn't read its own options after the game's executable either (only Unity's, but for
-`-logFile`), and `--native-override` works only in a test run (a run home, `scripts/contain.sh`,
-runq, or `ONI_HOST_NO_DIALOG=1`): a release player ignores it and logs that it did.
+`-logFile`), with `--` before it or without (`OniMoono %command%`), and `--native-override`
+works only in a test run, told by the environment (`scripts/contain.sh`, runq, or
+`ONI_HOST_NO_DIALOG=1`; not `--run-home`, since the command line isn't the tester's alone): a
+release player ignores it and logs that it did.
 
 **The checks**, in the broker, where the game can't reach them:
 
@@ -798,7 +820,7 @@ string (Steam's internal `CLIENTENGINE_*`, `IClient*`) gets null and a `steam` b
 `GetISteamGenericInterface` is refused.
 
 **What the game asks every frame** comes from memory the broker shares with the game (a section
-it maps, duplicated into the game read-only): a ring of callbacks and call results, the messages
+whose handle the game gets with map-read access only): a ring of callbacks and call results, the messages
 received on the game's connections and peer-to-peer channels (handed to the game as the
 stand-in's own `SteamNetworkingMessage_t`, released by the stand-in), and Steam Input's
 controllers and action states. The broker pumps Steam every 5 ms. The one value the game writes,
@@ -808,6 +830,11 @@ publishes them and never reads them back. Before each record it checks the read 
 against its own write position (at most the ring's size behind it); a position outside that drops
 the record, so nothing the game writes becomes an offset or a length in the launcher. Offsets
 come from the broker's own position, masked to the ring's power-of-two size.
+
+Both sections are named (a random name) with a security descriptor that grants the user alone,
+no app container. An unnamed section has none, so the game could duplicate its own read handle
+with write access (measured); with the descriptor that upgrade is refused, as are a writable
+view and an open by name (the sandbox's probe tries the first two).
 
 **The version gate.** The stand-in and the table were made for the game's Steamworks.NET 20.1.0
 (Steamworks SDK 1.53a) and its `steam_api64.dll` 6.91.21.57: a record of each binding's
@@ -868,18 +895,19 @@ launcher (`folder`), which shows the folder in Explorer when:
 - the path is plain (`GrantedPaths`, as for Steam above, and no comma: Explorer reads commas as
   its own separators), and no part of it below that folder is a junction or symbolic link;
 - it is a folder (for `/select`, the item is shown selected in its folder);
-- in the game's Documents and LocalLow folders, which the game writes: it holds no file Explorer
-  reads to show it (`desktop.ini` there or in a folder in it, a shortcut `.lnk`, an Internet
-  shortcut `.url`, a shell command file `.scf`, a library `.library-ms`, a search connector
-  `.searchConnector-ms`, a pinned site `.website` or a program information file `.pif`). Their
+- in the game's Documents and LocalLow folders, which the game writes: it holds, at any depth, no
+  file Explorer reads to show it (`desktop.ini`, a shortcut `.lnk`, an Internet shortcut `.url`, a
+  shell command file `.scf`, a library `.library-ms`, a search connector `.searchConnector-ms`,
+  a pinned site `.website`, a program information file `.pif`, or a theme `.theme`,
+  `.themepack`, `.deskthemepack`). Their
   icon paths can point at a share or a WebDAV server, which Explorer reaches as the player,
   outside the sandbox;
 - in the Workshop's downloads: none of those files at any depth (an item can ship one, and Steam
   can update an item while it is shown).
 
 The check runs again just before Explorer starts, once the folder is held (below). A file a mod
-writes into the folder after that, while Explorer opens it, is not caught: the window is the
-second or so Explorer takes to read the folder.
+writes into the folder after that is not caught, and Explorer keeps reading the folder for as
+long as its window is open (it shows what is added), so the game can add one then.
 
 The launcher then opens the folder (and the item) without sharing its deletion, so neither it nor
 a folder above it can be swapped for a file or a link while Explorer opens it, and checks that the

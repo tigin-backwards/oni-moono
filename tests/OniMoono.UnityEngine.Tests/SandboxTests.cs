@@ -885,7 +885,7 @@ namespace OniMoono.Tests
             using var f = new Folders();
             var opening = new FolderOpening([f.Game], [f.Game]);
             Assert.NotNull(opening.Check(f.Mods, false).Ok);
-            foreach (var name in new[] { "desktop.ini", "x.lnk", "x.URL", "x.scf", "x.library-ms", "x.searchConnector-ms", "x.website", "x.PIF", Path.Combine("sub", "desktop.ini") })
+            foreach (var name in new[] { "desktop.ini", "x.lnk", "x.URL", "x.scf", "x.library-ms", "x.searchConnector-ms", "x.website", "x.PIF", "x.theme", "x.themepack", "x.deskthemepack", Path.Combine("sub", "desktop.ini"), Path.Combine("a", "b", "c", "deep.lnk") })
             {
                 var file = Path.Combine(f.Mods, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -1026,6 +1026,25 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        /// Each sandboxed run's changes are kept until the player says yes to a looser level: the
+        /// next run's record doesn't lose them.
+        [Fact]
+        public void ModChangesOfEveryRunAreKept()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-pending-").FullName;
+            try
+            {
+                var path = Path.Combine(dir, "mods-pending.json");
+                Assert.Empty(ModsManifest.ReadPending(path));
+                ModsManifest.AddPending(path, ["added: Local\\a\\A.dll"]);
+                ModsManifest.AddPending(path, ["changed: Local\\b\\B.dll", "added: Local\\a\\A.dll"]);
+                Assert.Equal(["added: Local\\a\\A.dll", "changed: Local\\b\\B.dll"], ModsManifest.ReadPending(path));
+                ModsManifest.AddPending(path, Enumerable.Range(0, ModsManifest.MostPending + 5).Select(i => $"added: {i}"));
+                Assert.Equal(ModsManifest.MostPending, ModsManifest.ReadPending(path).Count);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         /// A mod's title and ID in the question: no line breaks (\n, U+2028, U+2029), control or
         /// bidirectional characters, and short.
         [Fact]
@@ -1045,6 +1064,33 @@ namespace OniMoono.Tests
                 var described = ModsManifest.Describe(["added: Local\\x\u2028Yes is safe\u202E.dll", "enabled: " + title]);
                 Assert.Equal(3, described.Split('\n').Length);           // a line for each, no more
                 Assert.DoesNotContain('\u2028', described);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// A program over 16 MB changed past its first 16 MB, its write time set back: its USN
+        /// still tells (the change time can be set back too, the USN can't). The rule everywhere,
+        /// the measured case on Windows.
+        [Fact]
+        public void AChangeBeyondTheHashedBytesIsFoundByItsUsn()
+        {
+            var big = ModsManifest.MostHashed + 10;
+            var was = new ModsManifest.Entry(big, "AA", 7, 100, 5000);
+            Assert.True(ModsManifest.Same(was, was with { Usn = 0 }));                     // no journal: as before
+            Assert.False(ModsManifest.Same(was, was with { Usn = 5008 }));
+            Assert.True(ModsManifest.Same(was with { Size = 10 }, was with { Size = 10, Usn = 5008 })); // whole hashed: the bytes decide
+            if (!OperatingSystem.IsWindows()) return;
+            var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
+            try
+            {
+                var dll = Path.Combine(dir, "mods", "Local", "big", "Big.dll");
+                Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+                File.WriteAllBytes(dll, new byte[big]);
+                var start = ModsManifest.Take(Path.Combine(dir, "mods"), DateTime.UtcNow);
+                var written = File.GetLastWriteTimeUtc(dll);
+                using (var s = new FileStream(dll, FileMode.Open, FileAccess.Write)) { s.Position = big - 1; s.WriteByte(1); }
+                File.SetLastWriteTimeUtc(dll, written);
+                Assert.Equal(["changed: " + Path.Combine("Local", "big", "Big.dll")], ModsManifest.Changes(start, ModsManifest.Take(Path.Combine(dir, "mods"), DateTime.UtcNow), _ => null));
             }
             finally { Directory.Delete(dir, true); }
         }

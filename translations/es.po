@@ -1098,6 +1098,14 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr "Moono se ejecuta en el entorno aislado ({0}). ¿Mantenerlo?\n\n(Sí: mantenerlo. No: volver a {1} en el próximo inicio.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
+msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
+msgstr "¿Volver a {1} en el próximo inicio?\n\n(Sí: volver a {1}. No: mantener el entorno aislado ({0}).)"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
+msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
+msgstr "Un mod puede hacer que el juego falle o se cierre antes de que respondas, para que se reduzca el entorno aislado. Elige Sí solo si quieres eso."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr "La última vez, el juego no llegó al menú principal en el entorno aislado. ¿Iniciar sin el entorno aislado?\n\n(Sí: el entorno aislado se desactiva y el juego se inicia. No: el entorno aislado sigue en {0} y este inicio lo vuelve a probar.)"

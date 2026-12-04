@@ -14,23 +14,33 @@ namespace OniMoono.Host.Sandbox
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
 
-        const uint Topmost = 0x40000, Question = 0x20, YesNo = 0x4;
+        const uint Topmost = 0x40000, Question = 0x20, Warning = 0x30, YesNo = 0x4, SecondDefault = 0x100;
         const int Yes = 6, No = 7;
 
-        /// Keep the level on trial? Yes keeps it, and so does anything but No (a failed box); a
-        /// test run (quiet) keeps it.
-        public static bool Keep(SandboxLevel level, SandboxLevel previous, bool quiet) =>
-            quiet || MessageBoxW(IntPtr.Zero, StartText.TextWithEnglish(StartText.SandboxKeep,
-                [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(level), SandboxLevels.Name(previous)]),
-                "Moono", YesNo | Question | Topmost) != No;
+        /// Keep the level on trial? Shown a few seconds after the game said its menu is up, Keep
+        /// (Yes) the default. No asks again, with what sandboxed runs changed (`changes`, read
+        /// then) and the warning that a mod can ask for this, and No the default there: lowering
+        /// takes No then Yes, two buttons apart, so one click or key the game times can't do it.
+        /// Anything else, a failed box among it, keeps the level; a test run (quiet) keeps it.
+        public static bool Keep(SandboxLevel level, SandboxLevel previous, bool quiet, Func<string> changes)
+        {
+            if (quiet) return true;
+            System.Threading.Thread.Sleep(3000);
+            string[] names = [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], english = [SandboxLevels.Name(level), SandboxLevels.Name(previous)];
+            if (MessageBoxW(IntPtr.Zero, StartText.TextWithEnglish(StartText.SandboxKeep, names, english), "Moono", YesNo | Question | Topmost) != No) return true;
+            var confirm = StartText.TextWithEnglish(StartText.SandboxKeepConfirm, names, english) + "\n\n" + StartText.TextWithEnglish(StartText.SandboxModCanAsk, []) + changes();
+            return MessageBoxW(IntPtr.Zero, confirm, "Moono", YesNo | Warning | Topmost | SecondDefault) != Yes;
+        }
 
         /// A trial that ended before the answer, at the next start: start without the sandbox (or at
-        /// the earlier level)? Only Yes goes back; No, a closed or failed box and a test run
+        /// the earlier level)? With the warning that a mod can cause it and what sandboxed runs
+        /// changed (`changes`). Only Yes goes back; No, a closed or failed box and a test run
         /// (quiet) keep the level.
-        public static bool GoBackAfterUnfinished(SandboxLevel level, SandboxLevel previous, bool quiet) =>
-            !quiet && MessageBoxW(IntPtr.Zero, previous == SandboxLevel.Off
+        public static bool GoBackAfterUnfinished(SandboxLevel level, SandboxLevel previous, bool quiet, Func<string> changes) =>
+            !quiet && MessageBoxW(IntPtr.Zero, (previous == SandboxLevel.Off
                     ? StartText.TextWithEnglish(StartText.SandboxUnfinishedOff, [StartText.SandboxLevelName(level)], [SandboxLevels.Name(level)])
-                    : StartText.TextWithEnglish(StartText.SandboxUnfinished, [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(level), SandboxLevels.Name(previous)]),
+                    : StartText.TextWithEnglish(StartText.SandboxUnfinished, [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(level), SandboxLevels.Name(previous)]))
+                    + "\n\n" + StartText.TextWithEnglish(StartText.SandboxModCanAsk, []) + changes(),
                 "Moono", YesNo | Question | Topmost) == Yes;
     }
 }
