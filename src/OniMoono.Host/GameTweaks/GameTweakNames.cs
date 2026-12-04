@@ -32,10 +32,15 @@ namespace OniMoono.Host.GameTweaks
     /// fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll,
     /// partitioner-slot-quarantine).
     /// `WindowsOnly`: a player's option the screen shows on Windows only (Auto HDR); its strings
-    /// are in the catalog on every OS.
+    /// are in the catalog on every OS. `OnlyOn`: the systems ("windows", "macos", "linux") whose
+    /// screen shows the row, in place of WindowsOnly (the sandbox).
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
-        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false)
+        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false,
+        string[]? OnlyOn = null)
     {
+        /// The screen shows the row on this system.
+        public bool ShownHere => OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows();
+
         /// The launch option that sets this row (shown in its tooltip); "" for none (update checks).
         public string LaunchOption => Id switch
         {
@@ -138,9 +143,9 @@ namespace OniMoono.Host.GameTweaks
                 "Windows only.", IsTweak: false),
             new(AutoHdrRow, General, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
-            new(SandboxRow, General, "Run in a sandbox (AppContainer)", "Stops mods from downloading and running programs or reading your files outside the game's folders.",
+            new(SandboxRow, General, "Run in a sandbox ({0})", "Stops mods from downloading and running programs or reading your files outside the game's folders.",
                 "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start.",
-                IsTweak: false, Choices: OniMoono.Host.Sandbox.SandboxLevels.Names, WindowsOnly: true),
+                IsTweak: false, Choices: OniMoono.Host.Sandbox.SandboxLevels.Names, OnlyOn: OniMoono.Host.Sandbox.SandboxEngine.Systems),
             new(GcRow, General, "Garbage collection", "How the game frees memory. Needs a restart.",
                 "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower.", IsTweak: false, Choices: [OniMoono.Host.GcMode.Fast, OniMoono.Host.GcMode.LowMemory]),
             new("fast-load-screen", General, "Faster Load screen", "The Load screen opens faster with many saves.", "", LoadScreenGain),
@@ -320,7 +325,8 @@ namespace OniMoono.Host.GameTweaks
                     md.Append(own.Length == 0 ? $"All {rows.Length} together" : $"All but {string.Join(", ", own)} together").Append($": {Gain(group.Gain)}.\n\n");
                 foreach (var r in rows)
                 {
-                    md.Append(hasNotes?.Invoke(r.Id) == true ? $"- **[{r.Title}](tweaks/{r.Id}.md)**" : $"- **{r.Title}**").Append($" (`{r.Id}`): {r.Effect}");
+                    var title = r.Id == SandboxRow ? r.Title.Replace("{0}", string.Join(", ", OniMoono.Host.Sandbox.SandboxEngine.All.Select(e => $"{e.Name} on {e.System}")), StringComparison.Ordinal) : r.Title;
+                    md.Append(hasNotes?.Invoke(r.Id) == true ? $"- **[{title}](tweaks/{r.Id}.md)**" : $"- **{title}**").Append($" (`{r.Id}`): {r.Effect}");
                     if (r.Detail.Length > 0) md.Append(' ').Append(r.Detail);
                     if (r.Gain != null) md.Append($" *Measured: {Gain(r.Gain)}.*");
                     if (r.ChangesBehaviour && !group.ChangesGameplay && !r.OnByDefault) md.Append(" *Off by default.*");

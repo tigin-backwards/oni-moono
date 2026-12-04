@@ -1,0 +1,20 @@
+#nullable enable
+using System;
+
+namespace OniMoono.Host.Sandbox
+{
+    /// The sandbox's engine on each system, by its technical name, as the Moono Tweaks row
+    /// names it ("Run in a sandbox ({0})"): it tells the row apart from the game's own Sandbox
+    /// mode. Plain .NET (the catalog's tests compile it in).
+    internal static class SandboxEngine
+    {
+        /// The systems with a sandbox (TweakInfo.OnlyOn).
+        public static readonly string[] Systems = ["windows", "macos"];
+
+        /// Each system's engine, for the docs: (system, name).
+        public static readonly (string System, string Name)[] All = [("Windows", "AppContainer"), ("macOS", "Seatbelt")];
+
+        /// This system's engine.
+        public static string Name => OperatingSystem.IsMacOS() ? "Seatbelt" : OperatingSystem.IsLinux() ? "Landlock" : "AppContainer";
+    }
+}

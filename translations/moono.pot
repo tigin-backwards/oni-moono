@@ -380,9 +380,9 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr ""
 
-#. Row title (sandbox)
+#. Row title (sandbox); {0}: the sandbox's technical name, kept as is (AppContainer, Seatbelt or Landlock), which tells it apart from the game's Sandbox mode
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
-msgid "Run in a sandbox (AppContainer)"
+msgid "Run in a sandbox ({0})"
 msgstr ""
 
 #. The line under the title (sandbox)

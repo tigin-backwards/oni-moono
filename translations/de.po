@@ -307,8 +307,8 @@ msgid "off"
 msgstr "aus"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
-msgid "Run in a sandbox (AppContainer)"
-msgstr "In einer Sandbox ausführen (AppContainer)"
+msgid "Run in a sandbox ({0})"
+msgstr "In einer Sandbox ausführen ({0})"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
 msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."

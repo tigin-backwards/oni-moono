@@ -42,7 +42,7 @@ namespace OniMoono.Host
         {
             // The rows, their sections and copy from the one catalog (GameTweakNames.Rows).
             // Windows' options (Auto HDR) only on Windows.
-            var rows = GameTweakNames.Rows.Where(r => !r.WindowsOnly || OperatingSystem.IsWindows()).ToArray();
+            var rows = GameTweakNames.Rows.Where(r => r.ShownHere).ToArray();
             (int Value, bool Locked, int Default) State(TweakInfo row) => TweakRowState.Of(row, effective, file);
             // A tweak this game version can't run (GameTweaks.Unavailable): shown off, grayed out
             // and not changeable, its setting left as the file has it.
@@ -54,7 +54,8 @@ namespace OniMoono.Host
             // beside the player, English where it has none. The launch options stay as they are.
             static string GainKey(TweakInfo row) => GameTweakNames.GainText(row) is { } gain ? TweakStrings.GainKey(gain.Gain) : "";
             static string DetailKey(TweakInfo row) => row.Detail.Length > 0 ? TweakStrings.RowKey(row, "DETAIL") : "";
-            Func<Dictionary<string, string>, string[]> resolve = po => TweakStrings.Resolve(po);
+            // The sandbox row's title names this system's sandbox ("Run in a sandbox ({0})").
+            Func<Dictionary<string, string>, string[]> resolve = po => TweakStrings.Filled(TweakStrings.Resolve(po));
             string translations = Path.Combine(AppContext.BaseDirectory, "translations");
 
             var saved = file;
@@ -112,7 +113,7 @@ namespace OniMoono.Host
                 rows.Select(r => r.Choices?.Select(c => TweakStrings.ChoiceKey(r, c)).ToArray()).ToArray(),
                 states.Select(s => s.Value).ToArray(), states.Select(s => s.Default).ToArray(), states.Select(s => s.Locked).ToArray(), off,
                 settingsPath, save,
-                TweakStrings.All.Select(t => t.Key).ToArray(), TweakStrings.All.Select(t => t.English).ToArray(), resolve, translations, version]);
+                TweakStrings.All.Select(t => t.Key).ToArray(), TweakStrings.Filled(TweakStrings.All.Select(t => t.English).ToArray()), resolve, translations, version]);
         }
 
         static void InstallBeside(EffectiveOptions effective)

@@ -66,6 +66,7 @@
     <!-- Moono's sandbox: its access lists, plan, levels, policy, broker, block log, folder and path checks and Process.Start's routes (SandboxTests). -->
     <Compile Include="../../src/OniMoono.Host/Sandbox/Acl.cs" Link="Host/Sandbox/Acl.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxPolicy.cs" Link="Host/Sandbox/SandboxPolicy.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxEngine.cs" Link="Host/Sandbox/SandboxEngine.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxPlan.cs" Link="Host/Sandbox/SandboxPlan.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxStart.cs" Link="Host/Sandbox/SandboxStart.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxBlocks.cs" Link="Host/Sandbox/SandboxBlocks.cs" />

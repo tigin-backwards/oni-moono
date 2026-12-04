@@ -1,9 +1,9 @@
 # The sandbox
 
-`sandbox` (Moono Tweaks' "Run in a sandbox (AppContainer)", General;
-`--sandbox off|relaxed|standard|strict`) runs the game in a Windows LPAC AppContainer, so mods
-can't start programs, persist, or read the player's files. Windows only, off by default, from the
-next start. It is an option, not a `--game-tweak`: it changes nothing in the game's code.
+`sandbox` (Moono Tweaks' "Run in a sandbox (AppContainer)" on Windows, "Run in a sandbox
+(Seatbelt)" on macOS, General; `--sandbox off|relaxed|standard|strict`) runs the game in a Windows
+LPAC AppContainer or a macOS Seatbelt profile ([SANDBOX-MACOS.md](../SANDBOX-MACOS.md)), so mods
+can't start programs, persist, or read the player's files. Off by default, from the next start. It is an option, not a `--game-tweak`: it changes nothing in the game's code.
 
 The levels differ in the internet: Relaxed lets the game reach it directly; Standard lets it reach
 the game's sites, common mod sites and the policy file's, through the launcher; Strict leaves out

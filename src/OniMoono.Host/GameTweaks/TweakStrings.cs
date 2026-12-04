@@ -94,7 +94,9 @@ namespace OniMoono.Host.GameTweaks
                 all.Add(new(GroupKey(group), group.Title, "Section heading (shown in capitals)"));
                 foreach (var row in GameTweakNames.Rows.Where(r => r.Group == group))
                 {
-                    all.Add(new(RowKey(row, "TITLE"), row.Title, $"Row title ({row.Id})"));
+                    all.Add(new(RowKey(row, "TITLE"), row.Title, row.Id == GameTweakNames.SandboxRow
+                        ? $"Row title ({row.Id}); {{0}}: the sandbox's technical name, kept as is (AppContainer, Seatbelt or Landlock), which tells it apart from the game's Sandbox mode"
+                        : $"Row title ({row.Id})"));
                     all.Add(new(RowKey(row, "EFFECT"), row.Effect, $"The line under the title ({row.Id})"));
                     if (row.Detail.Length > 0) all.Add(new(RowKey(row, "DETAIL"), row.Detail, $"Tooltip: how it works ({row.Id})"));
                     foreach (var choice in row.CatalogChoices ?? row.Choices ?? [])
@@ -115,6 +117,17 @@ namespace OniMoono.Host.GameTweaks
         /// Each of All's strings in a language: `translated` (key → text, as the game's
         /// Localization.LoadStringsFile reads a .po) where it has the key with a text that keeps
         /// the English's placeholders and tags (SameMarkup), else the English.
+        /// The texts (All's order) with the sandbox row's title filled in for this system: its
+        /// sandbox's technical name (SandboxEngine.Name), which tells the row apart from the
+        /// game's own Sandbox mode.
+        public static string[] Filled(string[] texts)
+        {
+            var key = RowKey(GameTweakNames.Rows.First(r => r.Id == GameTweakNames.SandboxRow), "TITLE");
+            int at = Array.FindIndex(All.ToArray(), s => s.Key == key);
+            if (at >= 0 && at < texts.Length) texts[at] = texts[at].Replace("{0}", OniMoono.Host.Sandbox.SandboxEngine.Name, StringComparison.Ordinal);
+            return texts;
+        }
+
         public static string[] Resolve(IReadOnlyDictionary<string, string>? translated) =>
             All.Select(s => translated != null && translated.TryGetValue(s.Key, out var text) && !string.IsNullOrEmpty(text)
                 && SameMarkup(s.English, text) ? text : s.English).ToArray();
