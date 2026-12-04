@@ -165,7 +165,13 @@ namespace OniMoono.Host.Sandbox.Steam
                     for (int k = 0; k < e.Params.Length; k++)
                     {
                         var p = e.Params[k];
-                        if (p.Kind is ParamKind.Value or ParamKind.Self || !pending[k].Present) continue;
+                        if (p.Kind is ParamKind.Value or ParamKind.Self) continue;
+                        if (!pending[k].Present)
+                        {
+                            // A null array with a count: Valve's library would read or write it.
+                            if (p.Count >= 0 && p.Fixed <= 0 && CountOf(e, k, call.A) != 0) throw new InvalidDataException($"{p.Name}: no buffer for a count of {CountOf(e, k, call.A)}");
+                            continue;
+                        }
                         long bytes;
                         if (p.Kind == ParamKind.InString) bytes = pending[k].Length + 1;
                         else

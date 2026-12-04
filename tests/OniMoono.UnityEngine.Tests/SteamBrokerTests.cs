@@ -272,6 +272,28 @@ namespace OniMoono.Tests
             Assert.Empty(b.Called);
         }
 
+        /// A null array with a nonzero count: refused before Valve's library would read it (in the
+        /// launcher); a null one with a count of zero passes.
+        [Fact]
+        public void ANullArrayWithACountIsRefused()
+        {
+            int i = Index("SteamAPI_ISteamNetworking_SendP2PPacket");
+            byte[] Request(ulong count)
+            {
+                var w = new SteamWire.Writer();
+                w.U16((ushort)i);
+                w.U64(0); w.U64(5); w.U8(0); w.U64(count); w.U64(2); w.U64(0);
+                return w.ToArray();
+            }
+            using var b = new Broker();
+            var answer = b.Core.Handle(Request(4000));
+            Assert.Equal(SteamWire.Failed, answer[0]);
+            Assert.Contains("no buffer", Encoding.UTF8.GetString(answer));
+            Assert.Equal(SteamWire.Failed, b.Core.Handle(Request(unchecked((ulong)-1)))[0]);
+            Assert.Empty(b.Called);
+            Assert.NotEqual(SteamWire.Failed, b.Core.Handle(Request(0))[0]);
+        }
+
         [Fact]
         public void RefusedAndLocalExportsNeverReachValve()
         {
