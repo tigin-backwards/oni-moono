@@ -17,7 +17,8 @@ namespace OniMoono.Host.Sandbox
     {
         public readonly IReadOnlyList<string> Roots = GrantedPaths.Normalize(roots);
         /// The roots the game writes (its Documents and LocalLow folders): a folder there may hold
-        /// what a mod put there for Explorer (ShellFile).
+        /// what a mod put there for Explorer (ShellFile), at any depth (Explorer reads what its
+        /// window shows, and the player can go deeper in it).
         public readonly IReadOnlyList<string> Writable = GrantedPaths.Normalize(writable ?? []);
         /// The Workshop's downloads: any item can ship such files, and Steam can update an item
         /// while its folder is shown, so a folder there is refused with one at any depth.
@@ -25,9 +26,9 @@ namespace OniMoono.Host.Sandbox
 
         /// Files Explorer reads when it shows a folder, which can make it reach a share or a
         /// WebDAV server as the player (an icon's path: desktop.ini, a shortcut's or an Internet
-        /// shortcut's icon, a shell command file, a library or search connector, a website or a
-        /// program information file).
-        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".website", ".pif"];
+        /// shortcut's icon, a shell command file, a library or search connector, a website, a
+        /// program information file, a theme).
+        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".website", ".pif", ".theme", ".themepack", ".deskthemepack"];
 
         static bool IsShellFile(string name) =>
             name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) || Array.Exists(ShellExtensions, e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
@@ -65,7 +66,7 @@ namespace OniMoono.Host.Sandbox
         {
             if (Workshop.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder, 20_000, deep: true) is { } deep)
                 return $"it holds {deep}, which Explorer would read (a Workshop item can ship it)";
-            if (Writable.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder) is { } shell)
+            if (Writable.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder, 20_000, deep: true) is { } shell)
                 return $"it holds {shell}, which Explorer would read (a mod could have put it there)";
             return null;
         }
