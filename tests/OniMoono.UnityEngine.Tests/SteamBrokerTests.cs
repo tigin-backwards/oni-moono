@@ -563,9 +563,21 @@ namespace OniMoono.Tests
                 Assert.NotNull(b.Call("SteamAPI_ISteamFriends_InviteUserToGame", [0, 7, Utf8("--sandbox off")]).Reason);
                 foreach (var name in new[] { "SteamAPI_ISteamFriends_ReplyToFriendMessage", "SteamAPI_ISteamFriends_SendClanChatMessage", "SteamAPI_ISteamUGC_DeleteItem",
                              "SteamAPI_ISteamRemoteStorage_DeletePublishedFile", "SteamAPI_ISteamUGC_CreateItem", "SteamAPI_ISteamUGC_StartItemUpdate",
-                             "SteamAPI_ISteamUGC_SubmitItemUpdate", "SteamAPI_ISteamInput_SetInputActionManifestFilePath" })
+                             "SteamAPI_ISteamUGC_SubmitItemUpdate", "SteamAPI_ISteamInput_SetInputActionManifestFilePath",
+                             "SteamAPI_ISteamNetworkingSockets_ConnectByIPAddress", "SteamAPI_ISteamNetworkingSockets_CreateListenSocketIP",
+                             "SteamAPI_ISteamNetworkingSockets_ConnectToHostedDedicatedServer", "SteamAPI_ISteamNetworkingSockets_CreateHostedDedicatedServerListenSocket",
+                             "SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2PFakeIP", "SteamAPI_ISteamRemoteStorage_SubscribePublishedFile",
+                             "SteamAPI_ISteamParties_CreateBeacon", "SteamAPI_ISteamUser_RequestStoreAuthURL", "SteamAPI_ISteamUtils_CheckFileSignature",
+                             "SteamAPI_ISteamFriends_ActivateGameOverlayToUser" })
                     Assert.Equal(ExportClass.Refuse, b.Core.Table.Classes[Index(name)]);
                 Assert.Equal(["SteamAPI_ISteamFriends_SetRichPresence", "SteamAPI_ISteamFriends_SetRichPresence", "SteamAPI_ISteamFriends_SetRichPresence"], b.Called);
+                // Connection options (which can hold callbacks) are carried as counted arrays and
+                // pass only through a check: no export that takes them is forwarded as it is.
+                foreach (var e in SteamExports.All.Where(e => e.Params.Any(p => p.Type == "SteamNetworkingConfigValue_t")))
+                {
+                    Assert.All(e.Params.Where(p => p.Type == "SteamNetworkingConfigValue_t"), p => Assert.True(p.Kind == ParamKind.InArray || !e.Carried, e.Name));
+                    Assert.NotEqual(ExportClass.Forward, b.Core.Table.Classes[Index(e.Name)]);
+                }
             }
         }
 

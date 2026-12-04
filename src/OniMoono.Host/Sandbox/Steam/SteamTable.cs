@@ -84,6 +84,8 @@ namespace OniMoono.Host.Sandbox.Steam
                     (classes[i], why[i]) = (ExportClass.Refuse, "the stand-in can't carry its pointers to the broker");
                 else if (classes[i] is ExportClass.Forward or ExportClass.Check && missing != null && missing.Contains(e.Name))
                     (classes[i], why[i]) = (ExportClass.Refuse, "the game's steam_api64 doesn't have it");
+                else if (classes[i] == ExportClass.Forward && Array.Exists(e.Params, p => p.Type == "SteamNetworkingConfigValue_t"))
+                    (classes[i], why[i]) = (ExportClass.Refuse, "connection options, which can hold callbacks, pass only through the broker's checks");
                 else if (classes[i] == ExportClass.Check && !SteamChecks.Has(e.Name))
                     (classes[i], why[i]) = (ExportClass.Refuse, "listed as checked, but the broker has no check for it");
                 else if (classes[i] == ExportClass.Local && answeredInGame != null && !answeredInGame(i))
