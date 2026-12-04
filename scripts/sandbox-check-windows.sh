@@ -31,8 +31,8 @@
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
 #   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
-#            that crashes before the menu goes back at the next start, with the notice logged; a start that reaches the menu keeps it, and a later crash goes back to
-#            nothing
+#            that ends before the menu goes back at the next start, with the notice logged; a
+#            start that reaches the menu keeps it, and a later early end goes back to nothing
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
@@ -243,9 +243,11 @@ ask_strict() { mkdir -p "$(dirname "$log")/oni-moono"; printf '{"sandbox": "stri
 
 # A stricter level on trial (docs/SANDBOX.md, "Probation").
 if [ "$which" = trial ] || [ "$which" = all ]; then
-    level=none prepare=ask_strict play trial 300 --test-native-crash main:5
+    # Ended before its menu: the launcher (and with it the game) stopped 8 s in, as a hang or a
+    # quit would end it.
+    level=none prepare=ask_strict play trial 8 --frames 2400
     expect "trial: strict on trial" "$log" 'sandbox: strict is on trial: kept once the game reaches its menu'
-    expect "trial: the crash before the menu" "$log" 'native crash: the process ended with'
+    refuse "trial: not kept, ended before the menu" "$log" 'sandbox: strict kept'
     again trial-2 300 --frames 300
     expect "trial: back to off at the next start" "$log" "the sandbox didn't start properly last time .*switched back to off"
     expect "trial: that start outside the sandbox" "$log" 'sandbox: off \(off\)'
@@ -253,9 +255,9 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
     again trial-3 300 --frames 2400
     expect "trial: on trial again" "$log" 'sandbox: strict is on trial'
     expect "trial: kept at the menu" "$log" 'sandbox: strict kept \(ONI_HOST_NO_DIALOG=1: kept\)'
-    again trial-4 300 --test-native-crash main:5
+    again trial-4 8 --frames 2400
     again trial-5 300 --frames 300
-    refuse "trial: kept, a crash goes back to nothing" "$log" 'switched back'
+    refuse "trial: kept, an early end goes back to nothing" "$log" 'switched back'
     expect "trial: still strict" "$log" 'sandbox: strict \(strict in the policy file\)'
     clean trial
 fi

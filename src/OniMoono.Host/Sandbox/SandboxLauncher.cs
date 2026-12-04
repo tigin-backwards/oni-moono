@@ -62,6 +62,14 @@ namespace OniMoono.Host.Sandbox
             {
                 WritePolicy(policy, policyPath);
                 policyLevel = policy.Level;
+                // The settings file's request (the game writes its level back there) would only
+                // turn the trial on again: taken out.
+                if (c.Settings.Sandbox != null)
+                {
+                    c.Settings.Sandbox = null;
+                    try { c.Settings.Write(c.SettingsPath); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+                }
                 if (back.Asked) LaunchStep.Log.Add($"sandbox: back to {SandboxLevels.Name(back.To)}, as the player asked when the game reached its menu last time");
                 else
                 {
