@@ -27,9 +27,14 @@ namespace OniMoono.Host.Sandbox
         public const int MostKeys = 2_000;
         /// A key's length kept (a target can be a long URL or command line).
         public const int MostKeyLength = 512;
+        /// Kinds counted together past MostKeys (`KIND (more targets)`); past them, one count.
+        public const int MostKinds = 32;
 
         sealed class Seen { public int Count; public int Untold; public DateTime LastTold; }
         readonly Dictionary<string, Seen> seen = new(StringComparer.Ordinal);
+
+        /// The kinds and targets told apart so far (at most MostKeys + MostKinds + 1).
+        internal int Keys { get { lock (seen) return seen.Count; } }
 
         /// What to do with one more refusal of `key` ("KIND TARGET"), and for Count how many went
         /// untold.
@@ -44,6 +49,8 @@ namespace OniMoono.Host.Sandbox
                     {
                         int space = key.IndexOf(' ');
                         key = (space > 0 ? key[..space] : key) + " (more targets)";
+                        // Past MostKinds of those, every new kind's too: the list stops growing.
+                        if (!seen.ContainsKey(key) && seen.Count >= MostKeys + MostKinds) key = "(more kinds and targets)";
                         if (!seen.TryGetValue(key, out s)) seen[key] = s = new Seen();
                     }
                     else seen[key] = s = new Seen();
@@ -79,10 +86,63 @@ namespace OniMoono.Host.Sandbox
 
         public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "blocked.jsonl");
 
-        /// A record (kind and target needed); false when the limiter kept it out.
+        /// The kinds a record may name (SandboxBlocks' and the launchers'); any other is `other`.
+        public static readonly string[] Kinds = ["network", "browser", "folder", "file", "registry", "process", "com", "steam", "socket"];
+        /// The text fields a record keeps, each at most this many characters.
+        static readonly (string Name, int Most)[] TextFields =
+            [("target", 512), ("url", 1024), ("detail", 512), ("error", 512), ("who", 256), ("mod", 256), ("assembly", 256)];
+        public const int MostStackLine = 512;
+
+        /// A record as the launcher keeps it. What the game sends is untrusted (a mod in the game
+        /// can send anything over the pipe): only the known fields are kept, the kind one of Kinds,
+        /// each text cut to its length with control and direction characters replaced (Clean),
+        /// the stack at most SandboxBlocks.Frames lines, the Workshop ID only digits, `native` (the
+        /// Linux watcher's) a boolean. Nothing else of the record is kept, so a record is at most a
+        /// few KB, one line, and can't name a field the launcher would act on.
+        public static JsonObject Sanitize(JsonObject sent)
+        {
+            static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+            var kind = Text(sent["kind"]);
+            var clean = new JsonObject { ["kind"] = kind != null && Array.IndexOf(Kinds, kind) >= 0 ? kind : "other" };
+            foreach (var (name, most) in TextFields)
+                if (sent.ContainsKey(name)) clean[name] = Text(sent[name]) is { } text ? Clean(text, most) : null;
+            if (Text(sent["workshopId"]) is { } workshop && workshop.Length is > 0 and <= 20 && workshop.All(char.IsAsciiDigit)) clean["workshopId"] = workshop;
+            else if (sent.ContainsKey("workshopId")) clean["workshopId"] = null;
+            if (sent["stack"] is JsonArray stack)
+                clean["stack"] = new JsonArray(stack.Take(SandboxBlocks.Frames).Select(n => (JsonNode?)JsonValue.Create(Clean(Text(n) ?? "", MostStackLine))).ToArray());
+            if (sent["native"] is JsonValue native && native.TryGetValue<bool>(out var isNative)) clean["native"] = isNative;
+            return clean;
+        }
+
+        /// `text` cut to `most` characters (never half a surrogate pair), its control characters
+        /// (line breaks among them), Unicode's line and paragraph separators, direction marks and
+        /// overrides, and lone surrogates each replaced by `?`: one line, read as written.
+        public static string Clean(string text, int most)
+        {
+            if (text.Length > most) text = text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
+            StringBuilder? b = null;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                bool pair = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+                bool bad = char.IsControl(c) || c is '\u2028' or '\u2029' or '\u200E' or '\u200F' or '\u061C' || c is >= '\u202A' and <= '\u202E' || c is >= '\u2066' and <= '\u2069'
+                    || (char.IsSurrogate(c) && !pair);
+                if (bad) (b ??= new StringBuilder(text, 0, i, text.Length)).Append('?');
+                else
+                {
+                    b?.Append(c);
+                    if (pair) { i++; b?.Append(text[i]); }
+                }
+            }
+            return b?.ToString() ?? text;
+        }
+
+        /// A record (kind and target needed); false when the limiter kept it out. Sanitized first,
+        /// the game's as the launcher's own.
         public bool Add(JsonObject record)
         {
-            var kind = record["kind"]?.GetValue<string>() ?? "?";
+            record = Sanitize(record);
+            var kind = record["kind"]!.GetValue<string>();
             var target = record["target"]?.GetValue<string>() ?? "?";
             var (how, untold) = limiter.Decide(kind + " " + target, Now());
             if (how == BlockLimiter.Telling.Quiet) return false;
@@ -278,12 +338,14 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        /// The Player.log line: each part one line of its own (a target or a name with a line
+        /// break in it can't start a line), as the launcher's block log keeps it (BlockLog.Clean).
         internal static string Line(string kind, string target, string who, string detail, string? error, IEnumerable<string> trace)
         {
-            var line = new StringBuilder($"sandbox blocked: {kind} {target} by {who}");
-            if (detail.Length > 0) line.Append(": ").Append(detail);
-            if (error != null) line.Append(" (").Append(error).Append(')');
-            foreach (var t in trace) line.Append("\n    ").Append(t);
+            var line = new StringBuilder($"sandbox blocked: {BlockLog.Clean(kind, 32)} {BlockLog.Clean(target, 1024)} by {BlockLog.Clean(who, 256)}");
+            if (detail.Length > 0) line.Append(": ").Append(BlockLog.Clean(detail, 512));
+            if (error != null) line.Append(" (").Append(BlockLog.Clean(error, 512)).Append(')');
+            foreach (var t in trace) line.Append("\n    ").Append(BlockLog.Clean(t, BlockLog.MostStackLine));
             return line.ToString();
         }
 

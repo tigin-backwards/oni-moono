@@ -434,10 +434,20 @@ Every refusal the sandbox sees is told twice:
   the others come from the game over the launcher's pipe. A record with `repeated` in place of the
   rest counts the refusals of that kind and target left out since the last line.
 
+  What the game sends is untrusted: a mod in the game can send anything over the pipe. The
+  launcher keeps only the fields above, writes it as a record of its own, and does nothing else
+  with it. `kind` must be one of the kinds above, else it is `other`. Each text is cut (`target`
+  and `detail` to 512 characters, `url` to 1,024, `who` to 256), and its control characters,
+  line breaks, Unicode line separators and direction marks are replaced by `?`. `stack` keeps
+  8 lines at most, and `workshopId` digits only. A record is a few KB at most and always one
+  line, in this file and in the launcher's lines in Player.log. `time` and `repeated` are always
+  the launcher's.
+
 Each kind and target is told in full 5 times, then counted: one line with the count at most every
 10 minutes, in each log. The limiter tells 2,000 kinds and targets apart (each cut to 512
-characters); past them, new targets of a kind are counted together as `KIND (more targets)`. So a
-mod that loops, over one target or new ones, can't fill either log or grow the launcher's memory.
+characters). Past them, new targets of a kind are counted together as `KIND (more targets)`, and
+past 32 of those, everything new as one count. So a mod that loops, over one target or new ones,
+or sends records of its own over the pipe, can't fill either log or grow the launcher's memory.
 At 1 MB the block log becomes `blocked.jsonl.1` (one kept).
 
 The mod a record names is who the game says it was: the mod whose code is first on the stack,

@@ -656,7 +656,7 @@ namespace OniMoono.Host.Sandbox
                     }
                     return (Ok(), []);
                 case "exiting":
-                    ExitingWhy = request["why"]?.GetValue<string>() ?? "?";
+                    ExitingWhy = BlockLog.Clean(request["why"] is System.Text.Json.Nodes.JsonValue why && why.TryGetValue<string>(out var w) ? w : "?", 200);
                     ExitingSince = DateTime.UtcNow;
                     return (Ok(), []);
                 case "block":

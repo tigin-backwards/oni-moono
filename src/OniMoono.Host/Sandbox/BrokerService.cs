@@ -67,12 +67,13 @@ namespace OniMoono.Host.Sandbox
 
         JsonObject Block(string kind, string host, string? url, string why, JsonObject? caller)
         {
-            var record = caller?.DeepClone() as JsonObject ?? new JsonObject();
+            // The caller is the game's to name (untrusted): sanitized as the block log keeps it.
+            var record = caller != null ? BlockLog.Sanitize(caller) : new JsonObject();
             record["kind"] = kind;
             record["target"] = host;
             if (url != null) record["url"] = url;
             record["detail"] = why;
-            if (blocks.Add(record)) log($"sandbox blocked: {kind} {url ?? host} by {caller?["who"]?.GetValue<string>() ?? "unknown"}: {why}");
+            if (blocks.Add(record)) log(BlockLog.Clean($"sandbox blocked: {kind} {url ?? host} by {record["who"]?.GetValue<string>() ?? "unknown"}: {why}", 2048));
             var answer = Error("blocked", $"Moono's sandbox refused {host}: {why}");
             answer["host"] = host;
             answer["why"] = why;

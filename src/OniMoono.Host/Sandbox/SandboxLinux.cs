@@ -646,7 +646,7 @@ namespace OniMoono.Host.Sandbox
                     RestartAsked = true;
                     return (Ok(), []);
                 case "exiting":
-                    ExitingWhy = request["why"]?.GetValue<string>() ?? "?";
+                    ExitingWhy = BlockLog.Clean(request["why"] is System.Text.Json.Nodes.JsonValue why && why.TryGetValue<string>(out var w) ? w : "?", 200);
                     ExitingSince = DateTime.UtcNow;
                     return (Ok(), []);
                 case "menu":
@@ -659,7 +659,7 @@ namespace OniMoono.Host.Sandbox
                 case "block":
                     if (request["record"] is JsonObject record)
                     {
-                        var copy = (JsonObject)record.DeepClone();
+                        var copy = BlockLog.Sanitize(record);
                         // The watcher's own (a native connect refused): told at the game's end too.
                         if (copy["native"]?.GetValue<bool>() == true && blocks.Add(copy))
                             lock (nativeBlocks) nativeBlocks.Add(SandboxBlocks.Line(copy["kind"]?.GetValue<string>() ?? "?", copy["target"]?.GetValue<string>() ?? "?",

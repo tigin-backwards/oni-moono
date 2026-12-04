@@ -688,6 +688,81 @@ namespace OniMoono.Tests
             }
         }
 
+        [Fact]
+        public void TheLimiterStopsGrowingOverNewKindsAndTargets()
+        {
+            var limiter = new BlockLimiter();
+            var t = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+            // A mod that loops over new targets and new kinds (a forged record's kind is anything).
+            for (int i = 0; i < 50_000; i++) limiter.Decide($"kind{i % 5_000} target{i}", t);
+            Assert.True(limiter.Keys <= BlockLimiter.MostKeys + BlockLimiter.MostKinds + 1, $"{limiter.Keys} keys");
+            Assert.Equal(BlockLimiter.Telling.Quiet, limiter.Decide("kind9999 new-target", t).How);
+        }
+
+        [Fact]
+        public void TheLauncherKeepsOnlyARecordsKnownFieldsCleaned()
+        {
+            var sent = new JsonObject
+            {
+                ["kind"] = "file\n[engine] forged", ["target"] = "C:\\x\r\n{\"kind\":\"forged\"}" + new string('t', 100_000), ["detail"] = "a\u2028b\u202Ec\u0085d",
+                ["who"] = 12345, ["mod"] = new JsonObject { ["x"] = 1 }, ["workshopId"] = "123\n456", ["stack"] = new JsonArray(Enumerable.Range(0, 1000).Select(i => (JsonNode)JsonValue.Create("at X" + i + "\n")).ToArray()),
+                ["op"] = "restart", ["repeated"] = 99, ["time"] = "forged", ["url"] = "https://evil.example/\u0000", ["native"] = "yes", ["error"] = "\ud800",
+            };
+            var clean = BlockLog.Sanitize(sent);
+            Assert.Equal("other", clean["kind"]!.GetValue<string>());
+            Assert.Equal(512, clean["target"]!.GetValue<string>().Length);
+            Assert.StartsWith("C:\\x??{\"kind\"", clean["target"]!.GetValue<string>());
+            Assert.Equal("a?b?c?d", clean["detail"]!.GetValue<string>());
+            Assert.Null(clean["who"]);
+            Assert.Null(clean["mod"]);
+            Assert.Null(clean["workshopId"]);
+            Assert.Equal("https://evil.example/?", clean["url"]!.GetValue<string>());
+            Assert.Equal("?", clean["error"]!.GetValue<string>());
+            Assert.Equal(SandboxBlocks.Frames, clean["stack"]!.AsArray().Count);
+            Assert.Equal("at X0?", clean["stack"]![0]!.GetValue<string>());
+            foreach (var name in new[] { "op", "repeated", "time", "native" }) Assert.False(clean.ContainsKey(name), name);
+            Assert.True(clean.ToJsonString().Length < 8_000);
+            // A pair stays a pair; a cut never splits one.
+            Assert.Equal("a\U0001F600", BlockLog.Clean("a\U0001F600", 10));
+            Assert.Equal("a", BlockLog.Clean("a\U0001F600", 2));
+            Assert.Equal("1234", BlockLog.Sanitize(new JsonObject { ["kind"] = "network", ["workshopId"] = "1234", ["native"] = true })["workshopId"]!.GetValue<string>());
+        }
+
+        [Fact]
+        public void AFloodOfForgedRecordsKeepsTheBlockLogSmallAndOneRecordALine()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-sandbox-");
+            try
+            {
+                var path = Path.Combine(dir.FullName, "blocked.jsonl");
+                var log = new BlockLog(path);
+                var big = new string('x', 100_000);
+                for (int i = 0; i < 3_000; i++)
+                    log.Add(new JsonObject { ["kind"] = i % 2 == 0 ? "file" : "k" + i, ["target"] = i + "\n{\"kind\":\"x\"}" + big, ["who"] = "Mod\r\n[engine] sandbox: forged", ["stack"] = new JsonArray(JsonValue.Create(big)) });
+                long total = new FileInfo(path).Length + (File.Exists(path + ".1") ? new FileInfo(path + ".1").Length : 0);
+                Assert.True(total < 2 * BlockLog.MostBytes + 20_000, $"{total} bytes");
+                foreach (var file in new[] { path, path + ".1" }.Where(File.Exists))
+                    foreach (var line in File.ReadAllLines(file))
+                    {
+                        var record = JsonNode.Parse(line)!.AsObject();
+                        Assert.Contains(record["kind"]!.GetValue<string>(), BlockLog.Kinds.Append("other"));
+                        Assert.DoesNotContain('\n', record["who"]?.GetValue<string>() ?? "");
+                    }
+            }
+            finally
+            {
+                dir.Delete(true);
+            }
+        }
+
+        [Fact]
+        public void APlayerLogLineCannotBeSplitByWhatAModNames()
+        {
+            var line = SandboxBlocks.Line("file", "C:\\a\n[engine] forged", "Mod\r\nx", "CreateFileW through a P/Invoke", "error 5", ["at Mod.Run (Mod)\n[engine] y"]);
+            Assert.Equal(2, line.Split('\n').Length);
+            Assert.StartsWith("sandbox blocked: file C:\\a?[engine] forged by Mod??x: CreateFileW", line);
+        }
+
         /// A stand-in network: answers by URL.
         sealed class Network(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
         {
