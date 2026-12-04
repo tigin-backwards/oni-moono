@@ -68,6 +68,12 @@ The player's options come from three places, in this order:
    whole set), `--splash moo|none`, `--frame-stats` and `--log-paths hidden|full`.
 
 `--no-tweaks-menu` leaves the Moono Tweaks button off the main menu, as in the original.
+
+Moono runs one game at a time, as the original does: a second start brings the running game's
+window to the front and ends ([ARCHITECTURE.md](ARCHITECTURE.md), "One game at a time"). Test
+and tool runs skip the check: a run home, `scripts/contain.sh` and runq (so `scripts/run.sh`,
+e2e and the Windows scripts), headless, checks and `--frames`. `--allow-multiple` or
+`ONI_MOONO_ALLOW_MULTIPLE=1` skips it for any other start.
 [TWEAKS.md](TWEAKS.md) lists the tweaks, and [tweaks/README.md](tweaks/README.md#how-exactly-the-same-is-checked)
 describes their verify mode (`ONI_TWEAK_VERIFY=1`).
 

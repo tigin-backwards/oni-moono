@@ -60,6 +60,9 @@ namespace OniMoono.Host
             TestAppRestart.Take();
             var restartEntry = Install.RestartEntry.Record();
             Launch.LaunchStep.Log.Add($"restart: starts {(restartEntry != null ? "the entry point " + restartEntry : "this executable")}, arguments {Environment.GetEnvironmentVariable("ONI_MOONO_RESTART_ARGV")}");
+            // One Moono game at a time, as the original's player (SingleInstance): a second start
+            // ends here, before its log opens. The sandbox's launcher holds it for its game.
+            if (SingleInstance.Take(options, sandboxChild != null, Launch.LaunchStep.Log) is int runningExit) return runningExit;
 
             // The install's layout: OxygenNotIncluded_Data beside the game (Linux, Windows) or the
             // macOS bundle OxygenNotIncluded.app, told from the files (GameLayout).
@@ -309,6 +312,8 @@ namespace OniMoono.Host
                 if (!options.NoTweaksMenu) MoonoTweaksMenu.Install(effective, settings, settingsPath);
                 StateMachineSaveNames.Install(dataDir, AppContext.BaseDirectory);
                 NativeCrashes.DescribeGame();
+                // App.Restart starts the game again once, however often it is called.
+                RestartOnce.Install();
                 StartupStats.Mark("host patches installed");
             });
         }

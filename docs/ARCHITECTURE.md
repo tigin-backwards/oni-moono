@@ -4371,6 +4371,13 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   ending in a backslash does not survive), on Windows and Linux. Klei's 761654 `Restarter.exe`,
   measured, starts the executable with them at once (no wait for the old process), in the
   executable's folder, with .NET's quoting (`ArgumentList`).
+- **Once per process.** However often `App.Restart` is called, only the first call starts a
+  Restarter; later ones only quit (`RestartOnce`, a prefix on `App.Restart`; a call whose
+  Restarter failed to start counts for nothing). Ours waits for the player to exit, so each call
+  used to leave one more game to start: ONI Together asks for a restart after each Steam mod KMod
+  installs (its postfix of `KMod.Manager.Install`), so a start that installed 30 subscriptions
+  started 30 games at once, each of which installed them again and asked again. In the original,
+  Klei's Restarter starts each at once and the single-instance check (below) ends all but one.
 - **Ours takes `EXECUTABLE [ARGUMENT...]`.** The recorded arguments win, and the command line's
   are used without them (`RestartCommand`, quoting as Klei's does). It keeps the player's
   working folder, so a relative `--game` still resolves.
@@ -4400,6 +4407,38 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   them (`-- GAME_EXE GAME_ARGS`, the executable under a `Program Files (x86)` path, game
   arguments with a space, a quote and a trailing backslash), and checks from both runs' logs
   that the second run started from the right executable with exactly the same arguments.
+
+**One game at a time.** The game's PlayerSettings have `forceSingleInstance` on (U60, Windows and
+Linux builds alike), and Unity's players act on it:
+- **Windows.** A named mutex, per session, for the player's executable. A second start finds the
+  first one's window, restores it when minimized, brings it to the front and ends. When it
+  cannot, it ends with a fatal error ("Another instance is already running").
+- **Linux.** A write lock on `unity.lock` beside the executable, holding the first one's process
+  id. A second start ends at once ("Player is already running").
+- **macOS.** No check of the player's: Launch Services brings a running app bundle to the front
+  when the Finder or Steam starts it again.
+
+Ours (`SingleInstance`) does the same on Windows and Linux, for the user and session: the mutex
+`Local\OniMoono.Running`, or a lock on `OniMoono.Running.lock` in `XDG_RUNTIME_DIR`. A second
+start brings the running game's window to the front (Windows) and ends with exit code 0, before
+its log opens, so the running game's log stays as it is.
+- **Who takes it.** The process the player starts, after the launch step (a Steam hand-off or a
+  versioned install's Linux entry point has ended or started the version's player by then). In
+  the sandbox ([SANDBOX.md](SANDBOX.md)) its launcher holds it for the game it runs, which skips
+  it. The crash watcher and the crash window are the native host's and never reach it.
+- **Restarts.** The Restarter starts the game again only after this process exits, and the system
+  lets go of the mutex or the lock at exit, so a restart passes it.
+- **Test and tool runs skip it,** as they run several players at once: a run home (`--run-home`),
+  a process of `scripts/contain.sh` or of runq, made-up Steam installs (`ONI_MOONO_STEAM_ROOTS`),
+  headless or batch mode, a check or dump, and a run that ends by itself (`--frames`). The log
+  says which (`single instance: not checked (...)`).
+- **`--allow-multiple`** (or `ONI_MOONO_ALLOW_MULTIPLE=1`) skips it for any start.
+- **Tested** by `scripts/check-restart.sh linux|windows`. `ONI_MOONO_SINGLE_INSTANCE=NAME` turns
+  it on in a test run, as a check of its own named NAME that never meets the player's game. The
+  player layout calls `App.Restart` three times in a row (`ONI_TEST_APP_RESTART=FRAMEx3`). The
+  check then counts the starts (`ONI_TEST_APP_RESTART_STARTS`): the first and one more, which
+  passed the check. A second start while a game runs must end at once with exit 0, leaving the
+  running game and its log as they are.
 
 **The game's command line (#53).** In the original player `Environment.GetCommandLineArgs()`
 gives the game's executable (its full path) followed by every argument the player was started

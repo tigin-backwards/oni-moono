@@ -1,0 +1,156 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using OniMoono.Host;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// One Moono game at a time (src/OniMoono.Host/SingleInstance.cs, compiled in here): which
+    /// starts make the check, its names, the Linux lock; and App.Restart starting the game again
+    /// once however often it is called (RestartOnce), on a stand-in for the game's App.
+    public sealed class SingleInstanceTests : IDisposable
+    {
+        readonly string dir = Path.Combine(Path.GetTempPath(), "oni-moono-single-" + Guid.NewGuid().ToString("N"));
+        readonly Dictionary<string, string> env = new();
+
+        public SingleInstanceTests() => Directory.CreateDirectory(dir);
+
+        public void Dispose() => Directory.Delete(dir, true);
+
+        string? Why(bool sandboxChild = false, bool windows = false, bool linux = true, params string[] args) =>
+            SingleInstance.WhyOff(Options.Parse(["--game", "/g", .. args])!, sandboxChild, name => env.TryGetValue(name, out var v) ? v : null, windows, linux);
+
+        [Fact]
+        public void APlayersStartChecksOnWindowsAndLinux()
+        {
+            Assert.Null(Why());
+            Assert.Null(Why(windows: true, linux: false));
+            Assert.Null(Why(args: ["--no-focus", "-screen-width", "1280", "--", "/g/OxygenNotIncluded", "-moddev"]));
+            Assert.Equal("macOS (the original's player makes no such check there)", Why(windows: false, linux: false));
+            Assert.Equal("the game in the sandbox (its launcher made the check)", Why(sandboxChild: true, windows: true, linux: false));
+        }
+
+        [Fact]
+        public void TestAndToolRunsSkipTheCheck()
+        {
+            Assert.Equal("a test run: --run-home", Why(args: ["--run-home", Path.Combine(dir, "home")]));
+            Assert.Equal("a headless run", Why(args: ["--headless"]));
+            Assert.Equal("a headless run", Why(args: ["--batchmode"]));
+            Assert.Equal("a run that ends by itself (--frames)", Why(args: ["--frames", "600"]));
+            Assert.Equal("a check run", Why(args: ["--check-types"]));
+            Assert.Equal("a check run", Why(args: ["--test-native-crash", "exit"]));
+            env["ONI_CONTAINED"] = "1";
+            Assert.Equal("a test run: scripts/contain.sh", Why());
+            env.Clear();
+            env["RUNQ_JOB"] = "42";
+            Assert.Equal("a test run: runq", Why());
+            env.Clear();
+            env["ONI_MOONO_STEAM_ROOTS"] = "";
+            Assert.Equal("a test run: ONI_MOONO_STEAM_ROOTS", Why());
+        }
+
+        [Fact]
+        public void AllowMultipleWinsOverEverything()
+        {
+            Assert.Equal("--allow-multiple", Why(args: ["--allow-multiple"]));
+            env[SingleInstance.AllowVariable] = "1";
+            Assert.Equal("ONI_MOONO_ALLOW_MULTIPLE=1", Why());
+            env[SingleInstance.TestVariable] = "check";
+            Assert.Equal("ONI_MOONO_ALLOW_MULTIPLE=1", Why());
+            env.Remove(SingleInstance.AllowVariable);
+            Assert.Equal("--allow-multiple", Why(args: ["--allow-multiple"]));
+        }
+
+        [Fact]
+        public void ATestsOwnNameTurnsItOnInATestRun()
+        {
+            env[SingleInstance.TestVariable] = "check-restart-1234";
+            env["ONI_CONTAINED"] = "1";
+            Assert.Null(Why(args: ["--run-home", Path.Combine(dir, "home"), "--headless", "--frames", "600"]));
+            Assert.Equal("the game in the sandbox (its launcher made the check)", Why(sandboxChild: true));
+            Assert.Equal("OniMoono.Running", SingleInstance.Name(null));
+            Assert.Equal("OniMoono.Running", SingleInstance.Name(""));
+            var named = SingleInstance.Name("check-restart-1234");
+            Assert.StartsWith("OniMoono.Running.Test.", named);
+            Assert.Matches("^[A-Za-z0-9.]+$", named);
+            Assert.NotEqual(named, SingleInstance.Name("check-restart-1235"));
+        }
+
+        [Fact]
+        public void TheLinuxLockIsInTheUsersRuntimeFolder()
+        {
+            env["XDG_RUNTIME_DIR"] = dir;
+            Assert.Equal(Path.Combine(dir, "OniMoono.Running.lock"), SingleInstance.LockPath("OniMoono.Running", name => env.TryGetValue(name, out var v) ? v : null));
+            env["XDG_RUNTIME_DIR"] = Path.Combine(dir, "missing");
+            Assert.Equal(Path.Combine(Path.GetTempPath(), $"OniMoono.Running.{Environment.UserName}.lock"),
+                SingleInstance.LockPath("OniMoono.Running", name => env.TryGetValue(name, out var v) ? v : null));
+        }
+
+        [Fact]
+        public void TheLinuxLockLetsOneHolderInAndNamesItToTheNext()
+        {
+            if (!OperatingSystem.IsLinux()) Assert.Skip("the Linux lock");
+            var path = Path.Combine(dir, "OniMoono.Running.lock");
+            var (first, none) = SingleInstance.TakeLinux(path);
+            Assert.NotNull(first);
+            Assert.Equal(0, none);
+            // flock's lock is the open file's: a second open, even in this process, is refused.
+            var (second, other) = SingleInstance.TakeLinux(path);
+            Assert.Null(second);
+            Assert.Equal(0, other);
+            // Let go (as at exit): the file names the holder, as Unity's unity.lock, and the next
+            // start takes it.
+            first!.Dispose();
+            Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(path).Trim());
+            var (third, _) = SingleInstance.TakeLinux(path);
+            Assert.NotNull(third);
+            third!.Dispose();
+        }
+
+        /// A stand-in for the game's App: Restart starts a Restarter (counted) and quits.
+        public sealed class StandInApp
+        {
+            public static int Restarters, Quits;
+            public static bool FailNext;
+
+            public void Restart()
+            {
+                if (FailNext)
+                {
+                    FailNext = false;
+                    throw new System.ComponentModel.Win32Exception("The system cannot find the file specified");
+                }
+                Restarters++;
+                Quit();
+            }
+
+            public static void Quit() => Quits++;
+        }
+
+        [Fact]
+        public void AppRestartStartsOneRestarterHoweverOftenItIsCalled()
+        {
+            RestartOnce.Reset();
+            Assert.True(RestartOnce.Patch(typeof(StandInApp)));
+            try
+            {
+                var app = new StandInApp();
+                // A failed start counts for nothing: the next call tries again.
+                StandInApp.FailNext = true;
+                Assert.Throws<System.ComponentModel.Win32Exception>(app.Restart);
+                Assert.Equal(0, StandInApp.Restarters);
+                // ONI Together's: one call for each Steam mod installed.
+                for (int i = 0; i < 30; i++) app.Restart();
+                Assert.Equal(1, StandInApp.Restarters);
+                Assert.Equal(30, StandInApp.Quits);
+            }
+            finally
+            {
+                new HarmonyLib.Harmony("OniMoono.Host.RestartOnce").UnpatchAll("OniMoono.Host.RestartOnce");
+                RestartOnce.Reset();
+            }
+        }
+    }
+}

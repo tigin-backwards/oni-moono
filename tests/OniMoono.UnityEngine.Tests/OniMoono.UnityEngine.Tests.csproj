@@ -99,6 +99,9 @@
     <!-- The player's options and the game's command line (GameCommandLineTests). -->
     <Compile Include="../../src/OniMoono.Host/Options.cs" Link="Host/Options.cs" />
     <Compile Include="../../src/OniMoono.Host/GameCommandLine.cs" Link="Host/GameCommandLine.cs" />
+    <!-- One game at a time, and App.Restart once (SingleInstanceTests). -->
+    <Compile Include="../../src/OniMoono.Host/SingleInstance.cs" Link="Host/SingleInstance.cs" />
+    <Compile Include="../../src/OniMoono.Host/RestartOnce.cs" Link="Host/RestartOnce.cs" />
     <Compile Include="../../src/OniMoono.Host/ScriptedInput.cs" Link="Host/ScriptedInput.cs" />
     <Compile Include="../../src/OniMoono.Host/UiTargets.cs" Link="Host/UiTargets.cs" />
     <!-- What the Windows Restarter starts again, and its command line (RestartCommandTests). -->

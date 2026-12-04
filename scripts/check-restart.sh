@@ -12,6 +12,11 @@
 # App.Restart's Restarter started the entry point (versioned) or the player (player) again, and
 # the second run had the same arguments and game arguments, chose its version again (versioned)
 # and ended by itself (--frames). Windows also: Restarter.exe went in beside the entry point.
+# The player layout also checks the single-instance check (SingleInstance), turned on under a
+# name of the check's own (ONI_MOONO_SINGLE_INSTANCE): App.Restart called 3 times in a row
+# (ONI_TEST_APP_RESTART=FRAMEx3, as ONI Together asks once per Steam mod installed) starts
+# exactly one game after the first exits, which passes the check; and a second start while a
+# game runs ends at once (exit 0, "Moono is already running"), leaving the running one's log.
 #   scripts/check-restart.sh linux     the Linux build (out/bin/OniMoono.Host/debug), headless
 #   scripts/check-restart.sh windows   out/win/host (scripts/build-windows.sh) on the frozen
 #                                      build in E:\oni-builds (ONI_WIN_GAME_DIR names another)
@@ -98,6 +103,34 @@ checks() {
     expect "$name second: quit by itself" "$second" 'OnApplicationQuit'
 }
 
+# once NAME FIRST SECOND STARTS: App.Restart called 3 times started one game, which the
+# single-instance check let through: STARTS holds the first's process id and one more.
+once() {
+    local name="$1" first="$2" second="$3" starts="$4"
+    expect "$name first: App.Restart 3 times" "$first" ', 3 times'
+    expect "$name first: the later calls only quit" "$first" 'restart once: App.Restart again'
+    expect "$name first: the single-instance check held" "$first" 'single instance: this is the only Moono game running'
+    expect "$name second: the single-instance check passed" "$second" 'single instance: this is the only Moono game running'
+    local n; n=$(grep -c . "$starts" 2> /dev/null || true)
+    [ "${n:-0}" -eq 2 ] && pass "$name: one game started again ($(tr '\n' ' ' < "$starts"))" \
+        || fail "$name: ${n:-0} starts, not 2 ($(tr '\n' ' ' < "$starts" 2> /dev/null))"
+}
+# second NAME LOG FIRST_PID OUT COMMAND...: once the game FIRST_PID logged the check it holds, a
+# second start (COMMAND, its output in OUT) ends by itself, with exit 0 and its message, while the
+# game runs on and its log stays its own.
+second() {
+    local name="$1" log="$2" first="$3" out="$4"; shift 4
+    for _ in $(seq 600); do grep -q 'single instance: this is the only' "$log" 2> /dev/null && break; sleep 0.5; done
+    expect "$name second start: the game holds the check" "$log" 'single instance: this is the only Moono game running'
+    local status=0 began=$SECONDS
+    (cd "$tmp" && "$@" > "$out" 2>&1) || status=$?
+    [ $status -eq 0 ] && pass "$name second start: exit 0 in $((SECONDS - began)) s" || fail "$name second start: exit $status ($(tail -3 "$out" | tr -d '\r' | tr '\n' ' '))"
+    expect "$name second start: told why" "$out" 'Moono is already running'
+    kill -0 "$first" 2> /dev/null && pass "$name second start: the game runs on" || fail "$name second start: the game ended"
+    local n; n=$(grep -c 'Moono starting' "$log" 2> /dev/null || true)
+    [ "${n:-0}" -eq 1 ] && pass "$name second start: the game's log is its own" || fail "$name second start: the game's log has ${n:-0} starts"
+}
+
 if [ "$which" = linux ]; then
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
     common="$tmp/Program Files (x86)/Steam/steamapps/common"
@@ -111,7 +144,8 @@ if [ "$which" = linux ]; then
         args=(--game-tweak none --splash none --log-paths full --headless --frames "$frames" -- "$exe" "${game_args[@]}")
         local status=0
         (cd "$tmp" && XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off \
-            ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_TEST_APP_RESTART=1 timeout 600 "$2" "${args[@]}" > "$home/first.out" 2>&1) || status=$?
+            ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_TEST_APP_RESTART="${restart:-1}" ONI_MOONO_SINGLE_INSTANCE="${single:-}" \
+            ONI_TEST_APP_RESTART_STARTS="$home/starts" timeout 600 "$2" "${args[@]}" > "$home/first.out" 2>&1) || status=$?
         [ $status -eq 0 ] && pass "linux $1: first run exit 0" || fail "linux $1: first run exit $status ($(tail -3 "$home/first.out" | tr '\n' ' '))"
         wait_runs "$logs"
     }
@@ -138,8 +172,21 @@ if [ "$which" = linux ]; then
         echo "linux versioned (native entry point): skipped, the build's OniMoono is the SDK's apphost"
     fi
     cp -al "$root/out/bin/OniMoono.Host/debug" "$tmp/player"
-    run player "$tmp/player/OniMoono"
+    restart=1x3 single="check-restart-$$" run player "$tmp/player/OniMoono"
     checks "linux player" "$logs/Player-prev.log" "$logs/Player.log" "this executable" "$tmp/player/OniMoono" "$tmp/player" "${args[@]}"
+    once "linux player" "$logs/Player-prev.log" "$logs/Player.log" "$tmp/home-player/starts"
+    # A second start while the game runs.
+    home="$tmp/home-second"; mkdir -p "$home/config" "$home/cache"
+    logs="$home/config/unity3d/Klei/Oxygen Not Included"
+    (cd "$tmp" && XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off \
+        ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_MOONO_SINGLE_INSTANCE="check-second-$$" \
+        timeout 600 "$tmp/player/OniMoono" --game-tweak none --splash none --log-paths full --headless --frames 3000 -- "$exe" > "$home/first.out" 2>&1) &
+    first=$!
+    second "linux" "$logs/Player.log" "$first" "$home/second.out" \
+        timeout 120 env XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" ONI_UPDATE_RELEASES_URL=none ONI_MOONO_CRASH_DIALOG=off \
+        ONI_MOONO_STEAM_ROOTS="$tmp/steam" ONI_MOONO_SINGLE_INSTANCE="check-second-$$" \
+        "$tmp/player/OniMoono" --game-tweak none --splash none --log-paths full --headless --frames 3000 -- "$exe"
+    wait "$first" 2> /dev/null || true
 fi
 
 if [ "$which" = windows ]; then
@@ -159,17 +206,12 @@ if [ "$which" = windows ]; then
     exe="$wcommon\\OxygenNotIncluded\\OxygenNotIncluded.exe"
     python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$tmp/stub/steam_api64.dll" > /dev/null
     export ONI_MOONO_STEAM_ROOTS="$wtmp\\steam" ONI_TEST_APP_RESTART=1 ONI_HOST_NO_DIALOG=1 ONI_UPDATE_RELEASES_URL=none
-    export WSLENV="${WSLENV:+$WSLENV:}ONI_MOONO_STEAM_ROOTS:ONI_TEST_APP_RESTART:ONI_HOST_NO_DIALOG:ONI_UPDATE_RELEASES_URL"
-    run() { # run LAYOUT START: from a run home of its own; its logs' folder in $logs
-        local whome="$wtmp\\home-$1"
-        mkdir -p "$(wslpath "$whome")"
-        python3 -I "$root/scripts/runqlib/winenv.py" mute "$(wslpath "$whome")" 2> /dev/null || true
-        logs="$(wslpath "$whome")/AppData/LocalLow/Klei/Oxygen Not Included"
-        args=(--run-home "$whome" --audio-wav "$whome" --game-tweak none --splash none --log-paths full
-            --native-override "steam_api64=$wtmp\\stub\\steam_api64.dll" --no-focus --frames "$frames"
-            -- "$exe" -screen-fullscreen 0 -monitor 2 "${game_args[@]}")
-        # The command line as Windows splits it back into exactly these arguments (the C
-        # runtime's rules, as Steam's and .NET's quoting give them), started without a shell.
+    export WSLENV="${WSLENV:+$WSLENV:}ONI_MOONO_STEAM_ROOTS:ONI_TEST_APP_RESTART:ONI_HOST_NO_DIALOG:ONI_UPDATE_RELEASES_URL:ONI_MOONO_SINGLE_INSTANCE:ONI_TEST_APP_RESTART_STARTS"
+    # winrun EXE OUT ARG...: EXE started with exactly these arguments, as Windows splits the
+    # command line back (the C runtime's rules, as Steam's and .NET's quoting give them), without
+    # a shell; until it exits, with its exit code.
+    winrun() {
+        local exe="$1" out="$2"; shift 2
         local line; line=$(python3 -I -c '
 import sys
 def q(a):
@@ -179,15 +221,26 @@ def q(a):
         if c == "\\": bs += 1; continue
         out += "\\" * (bs * 2 + 1 if c == "\"" else bs) + c; bs = 0
     return out + "\\" * (bs * 2) + "\""
-print(" ".join(q(a) for a in sys.argv[1:]).replace("'"'"'", "'"''"'"))' "${args[@]}")
-        local status=0
+print(" ".join(q(a) for a in sys.argv[1:]).replace("'"'"'", "'"''"'"))' "$@")
         (cd /mnt/c && timeout 600 powershell.exe -NoProfile -Command "
             \$psi = New-Object System.Diagnostics.ProcessStartInfo
-            \$psi.FileName = '$2'
+            \$psi.FileName = '$exe'
             \$psi.Arguments = '$line'
             \$psi.UseShellExecute = \$false
             \$p = [System.Diagnostics.Process]::Start(\$psi)
-            \$p.WaitForExit(); exit \$p.ExitCode" > "$tmp/first-$1.out" 2>&1) || status=$?
+            \$p.WaitForExit(); exit \$p.ExitCode" > "$out" 2>&1)
+    }
+    run() { # run LAYOUT START: from a run home of its own; its logs' folder in $logs
+        local whome="$wtmp\\home-$1"
+        mkdir -p "$(wslpath "$whome")"
+        python3 -I "$root/scripts/runqlib/winenv.py" mute "$(wslpath "$whome")" 2> /dev/null || true
+        logs="$(wslpath "$whome")/AppData/LocalLow/Klei/Oxygen Not Included"
+        export ONI_TEST_APP_RESTART="${restart:-1}" ONI_MOONO_SINGLE_INSTANCE="${single:-}" ONI_TEST_APP_RESTART_STARTS="$whome\\starts"
+        args=(--run-home "$whome" --audio-wav "$whome" --game-tweak none --splash none --log-paths full
+            --native-override "steam_api64=$wtmp\\stub\\steam_api64.dll" --no-focus --frames "$frames"
+            -- "$exe" -screen-fullscreen 0 -monitor 2 "${game_args[@]}")
+        local status=0
+        winrun "$2" "$tmp/first-$1.out" "${args[@]}" || status=$?
         [ $status -eq 0 ] && pass "windows $1: first run exit 0" || fail "windows $1: first run exit $status ($(tail -3 "$tmp/first-$1.out" | tr -d '\r' | tr '\n' ' '))"
         wait_runs "$logs"
     }
@@ -203,8 +256,20 @@ print(" ".join(q(a) for a in sys.argv[1:]).replace("'"'"'", "'"''"'"))' "${args[
     cmp -s "$vroot/Restarter.exe" "$host/OniMoono.exe" && pass "windows versioned: Restarter.exe beside the entry point is the native host" \
         || fail "windows versioned: no Restarter.exe beside the entry point ($(ls "$vroot" | tr '\n' ' '))"
     cp -r "$host" "$tmp/player"
-    run player "$wtmp\\player\\OniMoono.exe"
+    restart=1x3 single="check-restart-$$" run player "$wtmp\\player\\OniMoono.exe"
     checks "windows player" "$logs/Player-prev.log" "$logs/Player.log" "this executable" "$wtmp\\player\\OniMoono.exe" "$wtmp\\player" "${args[@]}"
+    once "windows player" "$logs/Player-prev.log" "$logs/Player.log" "$tmp/home-player/starts"
+    # A second start while the game runs (--no-focus: it leaves the game's window as it is).
+    whome="$wtmp\\home-second"; mkdir -p "$(wslpath "$whome")"
+    python3 -I "$root/scripts/runqlib/winenv.py" mute "$(wslpath "$whome")" 2> /dev/null || true
+    logs="$(wslpath "$whome")/AppData/LocalLow/Klei/Oxygen Not Included"
+    export ONI_TEST_APP_RESTART='' ONI_MOONO_SINGLE_INSTANCE="check-second-$$" ONI_TEST_APP_RESTART_STARTS=''
+    args=(--run-home "$whome" --audio-wav "$whome" --game-tweak none --splash none --log-paths full
+        --native-override "steam_api64=$wtmp\\stub\\steam_api64.dll" --no-focus --frames 3000 -- "$exe" -screen-fullscreen 0 -monitor 2)
+    winrun "$wtmp\\player\\OniMoono.exe" "$tmp/first-second.out" "${args[@]}" &
+    first=$!
+    second "windows" "$logs/Player.log" "$first" "$tmp/second.out" winrun "$wtmp\\player\\OniMoono.exe" "$tmp/second.out" "${args[@]}"
+    wait "$first" 2> /dev/null || true
 fi
 
 if [ "$which" = mac ]; then
