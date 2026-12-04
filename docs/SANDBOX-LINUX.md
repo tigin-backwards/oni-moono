@@ -197,8 +197,12 @@ was ending (an unhandled exception) if it still runs, and appends its lines to P
 
 ### The rules
 
-The game's `OniMoono` forks its crash watcher first, as every start does (crash_linux.c). Then,
-in the game, before the .NET runtime loads (`sandbox_linux.c`):
+The game's `OniMoono` forks its crash watcher first, as every start does (crash_linux.c), and the
+forked game starts the executable again (exec, the same process: Steam's overlay, preloaded into
+both, then starts afresh). The sandbox's descriptors and rules go through that exec
+(`ONI_MOONO_SANDBOX_FDS`, `ONI_MOONO_SANDBOX_RULES`), and the new image applies them before the
+.NET runtime loads (`sandbox_linux.c`), so the rules' own refusal of programs never meets the
+exec:
 
 - **Landlock**: read for `ro` folders and files, read and write for `rw` ones (no links: a
   link in the game's folder could point a program outside the sandbox at the user's files), and
