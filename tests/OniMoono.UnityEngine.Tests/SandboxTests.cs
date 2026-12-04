@@ -876,7 +876,7 @@ namespace OniMoono.Tests
             using var f = new Folders();
             var opening = new FolderOpening([f.Game], [f.Game]);
             Assert.NotNull(opening.Check(f.Mods, false).Ok);
-            foreach (var name in new[] { "desktop.ini", "x.lnk", "x.URL", "x.scf", "x.library-ms", "x.searchConnector-ms", Path.Combine("sub", "desktop.ini") })
+            foreach (var name in new[] { "desktop.ini", "x.lnk", "x.URL", "x.scf", "x.library-ms", "x.searchConnector-ms", "x.website", "x.PIF", Path.Combine("sub", "desktop.ini") })
             {
                 var file = Path.Combine(f.Mods, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -889,6 +889,27 @@ namespace OniMoono.Tests
             // Not in a folder the game writes (the game's own install): opened as before.
             File.WriteAllText(Path.Combine(f.Mods, "desktop.ini"), "");
             Assert.NotNull(new FolderOpening([f.Game]).Check(f.Mods, false).Ok);
+        }
+
+        /// A Workshop item's folder is refused with a file Explorer reads at any depth (an item
+        /// can ship one, and Steam can update it while it is shown); the check runs again just
+        /// before Explorer starts.
+        [Fact]
+        public void WorkshopFoldersWithExplorersFilesAreNotOpened()
+        {
+            using var f = new Folders();
+            var opening = new FolderOpening([f.Game], [], [f.Game]);
+            var item = Path.Combine(f.Mods, "123");
+            Directory.CreateDirectory(Path.Combine(item, "a", "b"));
+            Assert.NotNull(opening.Check(item, false).Ok);
+            Assert.Null(opening.Again(item));
+            var lnk = Path.Combine(item, "a", "b", "readme.lnk");
+            File.WriteAllText(lnk, "");
+            Assert.Contains("Explorer would read", opening.Check(item, false).Why);
+            Assert.Contains("readme.lnk", opening.Check(f.Mods, false).Why);
+            Assert.Contains("Explorer would read", opening.Again(item));
+            File.Delete(lnk);
+            Assert.NotNull(opening.Check(item, false).Ok);
         }
 
         /// The mods folder at a sandboxed start against later: program files added or changed and

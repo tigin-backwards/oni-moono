@@ -822,9 +822,16 @@ launcher (`folder`), which shows the folder in Explorer when:
 - it is a folder (for `/select`, the item is shown selected in its folder);
 - in the game's Documents and LocalLow folders, which the game writes: it holds no file Explorer
   reads to show it (`desktop.ini` there or in a folder in it, a shortcut `.lnk`, an Internet
-  shortcut `.url`, a shell command file `.scf`, a library `.library-ms` or a search connector
-  `.searchConnector-ms`). Their icon paths can point at a share or a WebDAV server, which
-  Explorer reaches as the player, outside the sandbox.
+  shortcut `.url`, a shell command file `.scf`, a library `.library-ms`, a search connector
+  `.searchConnector-ms`, a pinned site `.website` or a program information file `.pif`). Their
+  icon paths can point at a share or a WebDAV server, which Explorer reaches as the player,
+  outside the sandbox;
+- in the Workshop's downloads: none of those files at any depth (an item can ship one, and Steam
+  can update an item while it is shown).
+
+The check runs again just before Explorer starts, once the folder is held (below). A file a mod
+writes into the folder after that, while Explorer opens it, is not caught: the window is the
+second or so Explorer takes to read the folder.
 
 The launcher then opens the folder (and the item) without sharing its deletion, so neither it nor
 a folder above it can be swapped for a file or a link while Explorer opens it, and checks that the

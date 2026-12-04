@@ -39,7 +39,9 @@ namespace OniMoono.Host.Sandbox
         /// no window shown (a test never takes the player's focus).
         public static bool Shown => Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") != "1";
 
-        public static void Open(string folder, string? item, string root)
+        /// `again`: why not to show it after all, asked once the folder is held, just before
+        /// Explorer starts (FolderOpening.Again), or null.
+        public static void Open(string folder, string? item, string root, Func<string?>? again = null)
         {
             string rootFinal;
             using (var r = Hold(root, folder: true)) rootFinal = Final(r);
@@ -60,6 +62,11 @@ namespace OniMoono.Host.Sandbox
             {
                 foreach (var h in held) h.Dispose();
                 throw;
+            }
+            if (again?.Invoke() is { } why)
+            {
+                foreach (var h in held) h.Dispose();
+                throw new InvalidOperationException(why);
             }
             // Held until Explorer has the folder: the start's own explorer.exe hands it to the
             // shell and ends, or a few seconds.

@@ -440,7 +440,9 @@ namespace OniMoono.Host.Sandbox
                 var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                     line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
                 // "Open folder": the game's own folders, in Explorer (FolderOpening).
-                service.Folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>(), [gameDocuments, gameLocalLow]) { Open = SandboxExplorer.Open };
+                var folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>(), [gameDocuments, gameLocalLow], new[] { workshop }.OfType<string>());
+                folders.Open = (folder, item, root) => SandboxExplorer.Open(folder, item, root, () => folders.Again(folder));
+                service.Folders = folders;
                 if (!SandboxExplorer.Shown)
                 {
                     service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };

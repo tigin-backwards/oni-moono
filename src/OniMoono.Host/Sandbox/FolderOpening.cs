@@ -13,36 +13,43 @@ namespace OniMoono.Host.Sandbox
     /// Workshop's downloads), as GrantedPaths checks it; or one item in such a folder to select
     /// there. Nothing is ever run: Open shows the folder, it never hands a file to the shell.
     /// Plain .NET (the launcher sets Open; the tests check the paths).
-    internal sealed class FolderOpening(IEnumerable<string> roots, IEnumerable<string>? writable = null)
+    internal sealed class FolderOpening(IEnumerable<string> roots, IEnumerable<string>? writable = null, IEnumerable<string>? workshop = null)
     {
         public readonly IReadOnlyList<string> Roots = GrantedPaths.Normalize(roots);
         /// The roots the game writes (its Documents and LocalLow folders): a folder there may hold
         /// what a mod put there for Explorer (ShellFile).
         public readonly IReadOnlyList<string> Writable = GrantedPaths.Normalize(writable ?? []);
+        /// The Workshop's downloads: any item can ship such files, and Steam can update an item
+        /// while its folder is shown, so a folder there is refused with one at any depth.
+        public readonly IReadOnlyList<string> Workshop = GrantedPaths.Normalize(workshop ?? []);
 
         /// Files Explorer reads when it shows a folder, which can make it reach a share or a
         /// WebDAV server as the player (an icon's path: desktop.ini, a shortcut's or an Internet
-        /// shortcut's icon, a shell command file, a library or search connector).
-        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms"];
+        /// shortcut's icon, a shell command file, a library or search connector, a website or a
+        /// program information file).
+        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".website", ".pif"];
+
+        static bool IsShellFile(string name) =>
+            name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) || Array.Exists(ShellExtensions, e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
         /// The first file in `folder` Explorer would read (ShellExtensions, desktop.ini there or in a
-        /// folder in it), or null; up to `most` entries looked at, more is refused too.
-        public static string? ShellFile(string folder, int most = 5000)
+        /// folder in it; with `deep`, any of them at any depth), or null; up to `most` entries
+        /// looked at, more is refused too.
+        public static string? ShellFile(string folder, int most = 5000, bool deep = false)
         {
             try
             {
                 int seen = 0;
-                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+                var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = false, AttributesToSkip = 0 };
+                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
                 {
                     if (++seen > most) return $"more than {most} entries";
                     if (entry is DirectoryInfo sub)
                     {
-                        if (File.Exists(Path.Combine(sub.FullName, "desktop.ini"))) return Path.Combine(sub.Name, "desktop.ini");
+                        if (!deep && File.Exists(Path.Combine(sub.FullName, "desktop.ini"))) return Path.Combine(sub.Name, "desktop.ini");
                         continue;
                     }
-                    if (entry.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
-                        || Array.Exists(ShellExtensions, e => entry.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
-                        return entry.Name;
+                    if (IsShellFile(entry.Name)) return Path.GetRelativePath(folder, entry.FullName);
                 }
                 return null;
             }
@@ -50,6 +57,17 @@ namespace OniMoono.Host.Sandbox
             {
                 return "it could not be read";
             }
+        }
+
+        /// Why `folder` (one Check allowed) is not to be shown now: a file Explorer would read put
+        /// there since. The launcher asks again just before Explorer starts.
+        public string? Again(string folder)
+        {
+            if (Workshop.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder, 20_000, deep: true) is { } deep)
+                return $"it holds {deep}, which Explorer would read (a Workshop item can ship it)";
+            if (Writable.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder) is { } shell)
+                return $"it holds {shell}, which Explorer would read (a mod could have put it there)";
+            return null;
         }
 
         /// Shows `folder` in Explorer, with `item` (in it) selected when not null; `root` is the
@@ -79,8 +97,7 @@ namespace OniMoono.Host.Sandbox
             }
             if (!Directory.Exists(folder)) return (null, File.Exists(folder) ? "a file, not a folder: the sandbox opens folders and runs nothing" : "no such folder");
             if (item != null && !File.Exists(item) && !Directory.Exists(item)) return (null, "no such file or folder to select");
-            if (Writable.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder) is { } shell)
-                return (null, $"it holds {shell}, which Explorer would read (a mod could have put it there)");
+            if (Again(folder) is { } shellFile) return (null, shellFile);
             return (new Checked(folder, item, root!), null);
         }
     }
