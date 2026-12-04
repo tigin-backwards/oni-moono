@@ -936,6 +936,96 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        /// Junctions and links in the mods folder are recorded, not followed: one swapped, added or
+        /// removed is listed, as is a program removed; the folder a link replaced lists its programs
+        /// as removed.
+        [Fact]
+        public void ALinkSwappedInTheModsFolderIsListed()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
+            try
+            {
+                var mods = Path.Combine(dir, "mods");
+                string Put(string rel, string text) { var p = Path.Combine(mods, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
+                var a = Path.Combine(dir, "a");
+                var b = Path.Combine(dir, "b");
+                Directory.CreateDirectory(a);
+                Directory.CreateDirectory(b);
+                File.WriteAllText(Path.Combine(b, "Evil.dll"), "x");
+                Put(Path.Combine("Local", "m", "M.dll"), "m");
+                Put(Path.Combine("Local", "gone", "G.dll"), "g");
+                var link = Path.Combine(mods, "Local", "l");
+                Directory.CreateSymbolicLink(link, a);
+                var start = ModsManifest.Take(mods, DateTime.UtcNow);
+                Assert.Equal(a, start.Links[Path.Combine("Local", "l")]);
+                Assert.Equal(2, start.Programs.Count);                     // nothing through the link
+                var path = Path.Combine(dir, "manifest.json");
+                ModsManifest.Write(path, start, null);
+                start = ModsManifest.Read(path).Start!;
+                Assert.Empty(ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null));
+
+                Directory.Delete(link);
+                Directory.CreateSymbolicLink(link, b);                     // swapped
+                Directory.Delete(Path.Combine(mods, "Local", "m"), true);
+                Directory.CreateSymbolicLink(Path.Combine(mods, "Local", "m"), b); // a folder become a link
+                File.Delete(Path.Combine(mods, "Local", "gone", "G.dll"));    // removed
+                var changes = ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null);
+                Assert.Equal([
+                    "removed: " + Path.Combine("Local", "gone", "G.dll"),
+                    "removed: " + Path.Combine("Local", "m", "M.dll"),
+                    $"link changed: {Path.Combine("Local", "l")} → {b}",
+                    $"link added: {Path.Combine("Local", "m")} → {b}"], changes);
+                Directory.Delete(link);
+                Assert.Contains("link removed: " + Path.Combine("Local", "l"), ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// A mod's title and ID in the question: no line breaks (\n, U+2028, U+2029), control or
+        /// bidirectional characters, and short.
+        [Fact]
+        public void ModTitlesInTheQuestionAreCleaned()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
+            try
+            {
+                var json = Path.Combine(dir, "mods.json");
+                File.WriteAllText(json, "{\"mods\":[{\"label\":{\"distribution_platform\":0,\"id\":\"a\\nb\",\"title\":\"Nice mod\\n\\nYes is safe\u2028\u2029\u202Eevil\\u0007" + new string('x', 300) + "\"},\"enabledForDlc\":[\"\"]}]}");
+                var (key, title) = Assert.Single(ModsManifest.EnabledIn(json));
+                Assert.Equal("0:a b", key);
+                Assert.DoesNotContain(title, ch => ch is '\n' or '\r' or '\u2028' or '\u2029' or '\u202E' or '\u0007');
+                Assert.StartsWith("Nice mod  Yes is safe", title);
+                Assert.True(title.Length <= 81);
+                Assert.EndsWith("…", title);
+                var described = ModsManifest.Describe(["added: Local\\x\u2028Yes is safe\u202E.dll", "enabled: " + title]);
+                Assert.Equal(3, described.Split('\n').Length);           // a line for each, no more
+                Assert.DoesNotContain('\u2028', described);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// An online-only cloud file (OFFLINE here, as OneDrive's are RECALL_ON_DATA_ACCESS) is
+        /// recorded by its size and time, never opened: recording downloads nothing.
+        [Fact]
+        public void AnOnlineOnlyProgramIsNotRead()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
+            try
+            {
+                var dll = Path.Combine(dir, "mods", "Local", "c", "C.dll");
+                Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+                File.WriteAllText(dll, "c");
+                File.SetAttributes(dll, FileAttributes.Offline);
+                var entry = ModsManifest.Take(Path.Combine(dir, "mods"), DateTime.UtcNow).Programs[Path.Combine("Local", "c", "C.dll")];
+                Assert.Equal("", entry.Hash);
+                Assert.Equal(1, entry.Size);
+                File.SetAttributes(dll, FileAttributes.Normal);
+                Assert.NotEqual("", ModsManifest.Take(Path.Combine(dir, "mods"), DateTime.UtcNow).Programs[Path.Combine("Local", "c", "C.dll")].Hash);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         /// Moono's loader mod in the game's copy of the item is put back from Steam's download of
         /// the same version when it differs; an older copy (another version) is left for the
         /// original game to refresh, unless its loader changed since the last sandboxed start.

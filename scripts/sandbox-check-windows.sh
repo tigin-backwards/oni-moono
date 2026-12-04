@@ -33,8 +33,8 @@
 #   cloud    Documents as a cloud sync root (OneDrive's Files On-Demand, played by
 #            tools/CloudSyncRoot): placeholders, some online-only; at strict the grants pass
 #            through them without downloading them, the game loads an online-only save and an
-#            online-only mod (the provider outside serving its reads; the mod's program to the
-#            launcher, which records the mods folder first), writes a save, and a second
+#            online-only mod (the provider outside serving its reads; the launcher's record of
+#            the mods folder downloads nothing), writes a save, and a second
 #            start keeps the grants
 #   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
 #            that ends before the menu doesn't go back, the next start asks (kept without a
@@ -445,9 +445,10 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     expect "cloud: a new save written" "$log" 'PERF savetest savetest-1-game [0-9]+ ms'
     prov="$stage/cloud-provider.log"
     expect "cloud: the provider served the save to the sandbox" "$prov" "fetch Klei.OxygenNotIncluded.cloud_save_files.*early-base\\.sav .*OniMoono\\.exe \\(an AppContainer's\\): served"
-    # The mod's program is downloaded by the launcher, which records the mods folder's programs
-    # before the game starts (ModsManifest); the game then reads it in place.
-    expect "cloud: the provider served the mod to the launcher" "$prov" "fetch Klei.OxygenNotIncluded.mods.Local.SandboxOpenTestMod.SandboxOpenTestMod\\.dll .*\\(not an AppContainer's\\): served"
+    # The launcher records the mods folder's programs (ModsManifest) without opening an
+    # online-only one: the game downloads the mod's program when it loads it.
+    expect "cloud: the provider served the mod to the sandbox" "$prov" "fetch Klei.OxygenNotIncluded.mods.Local.SandboxOpenTestMod.SandboxOpenTestMod\\.dll .*\\(an AppContainer's\\): served"
+    refuse "cloud: the launcher's record downloaded no mod" "$prov" "fetch Klei.OxygenNotIncluded.mods.*\\(not an AppContainer's\\)"
     refuse "cloud: no read failed" "$prov" 'FAILED'
     refuse "cloud: the grants downloaded nothing" "$prov" 'fetch .*(untouched\.bin|notes\.txt)'
     is "cloud: a file the game never read stays online-only" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'

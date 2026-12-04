@@ -13,46 +13,109 @@ namespace OniMoono.Host.Sandbox
     /// What the mods folder (Documents\Klei\OxygenNotIncluded\mods) runs, as the launcher records
     /// it at each sandboxed start and end (docs/SANDBOX.md, "Mods written in the sandbox"). The
     /// folder is shared with the original game and with Moono outside the sandbox, so a mod in
-    /// the sandbox can plant or change a program there, or enable a mod in mods.json, that runs
-    /// without the sandbox later. The launcher lists such changes in the question before a looser
-    /// level. The record is kept beside the policy, where the sandbox has no grant. Plain .NET.
+    /// the sandbox can plant, change or remove a program there, put a junction or link in it, or
+    /// enable a mod in mods.json, that runs without the sandbox later. The launcher lists such
+    /// changes in the question before a looser level. The record is kept beside the policy, where
+    /// the sandbox has no grant. Recording reads at most the first MostHashed bytes of each
+    /// program, and none of a cloud file that is online-only (it would download it). Plain .NET.
     internal sealed class ModsManifest
     {
-        /// A program file's size and SHA-256 (hex), by its path relative to the mods folder.
-        public readonly Dictionary<string, (long Size, string Hash)> Programs = new(StringComparer.OrdinalIgnoreCase);
-        /// The mods mods.json enables: "PLATFORM:ID" → its title.
+        /// A program file as recorded: its size, the SHA-256 (hex) of its first MostHashed bytes
+        /// ("" for an online-only cloud file, not read), its file ID (0 where unknown) and its
+        /// last write time (UTC ticks).
+        public readonly record struct Entry(long Size, string Hash, ulong Id, long Written);
+
+        /// The program files, by their paths relative to the mods folder.
+        public readonly Dictionary<string, Entry> Programs = new(StringComparer.OrdinalIgnoreCase);
+        /// Junctions, symbolic links and other reparse points (not followed): their targets.
+        public readonly Dictionary<string, string> Links = new(StringComparer.OrdinalIgnoreCase);
+        /// The mods mods.json enables: "PLATFORM:ID" → its title (both cleaned, Clean).
         public readonly Dictionary<string, string> Enabled = new(StringComparer.Ordinal);
-        /// More program files than MostPrograms: not all recorded.
+        /// More entries than MostEntries or MostPrograms, or a folder that could not be read:
+        /// not all recorded.
         public bool Partial;
         public DateTime Taken;
 
-        public const int MostPrograms = 20_000;
+        public const int MostPrograms = 20_000, MostEntries = 200_000;
+        public const long MostHashed = 16 << 20;
         const long MostModsJson = 16 << 20;
+        /// FILE_ATTRIBUTE_OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS: a cloud file whose data
+        /// is not on this computer (OneDrive's online-only files).
+        const FileAttributes OnlineOnly = (FileAttributes)0x1000 | (FileAttributes)0x40000 | (FileAttributes)0x400000;
 
         public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "mods-manifest.json");
 
-        /// The folder as it is now: its program files (ProgramFiles.IsProgram, none through a
-        /// junction or link) and mods.json's enabled mods.
+        /// The folder as it is now: its program files (ProgramFiles.IsProgram), its junctions and
+        /// links (recorded, not followed), and mods.json's enabled mods.
         public static ModsManifest Take(string modsFolder, DateTime now)
         {
             var m = new ModsManifest { Taken = now };
             if (!Directory.Exists(modsFolder)) return m;
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsFolder));
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            try
+            var options = new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = true, AttributesToSkip = 0 };
+            var folders = new Stack<DirectoryInfo>();
+            folders.Push(new DirectoryInfo(root));
+            int entries = 0;
+            while (folders.Count > 0 && !m.Partial)
             {
-                foreach (var file in Directory.EnumerateFiles(root, "*", options))
+                try
                 {
-                    if (!ProgramFiles.IsProgram(file)) continue;
-                    if (m.Programs.Count >= MostPrograms) { m.Partial = true; break; }
-                    if (Hash(file) is { } h) m.Programs[Path.GetRelativePath(root, file)] = h;
+                    foreach (var entry in folders.Pop().EnumerateFileSystemInfos("*", options))
+                    {
+                        if (++entries > MostEntries) { m.Partial = true; break; }
+                        var rel = Path.GetRelativePath(root, entry.FullName);
+                        var attributes = entry.Attributes;
+                        if ((attributes & FileAttributes.ReparsePoint) != 0 && (attributes & OnlineOnly) == 0)
+                        {
+                            m.Links[rel] = LinkTarget(entry);
+                            continue;
+                        }
+                        if (entry is DirectoryInfo folder) folders.Push(folder);
+                        else if (ProgramFiles.IsProgram(entry.FullName))
+                        {
+                            if (m.Programs.Count >= MostPrograms) { m.Partial = true; break; }
+                            if (Record((FileInfo)entry) is { } e) m.Programs[rel] = e;
+                        }
+                    }
                 }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.Partial = true; }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.Partial = true; }
             foreach (var (key, title) in EnabledIn(Path.Combine(root, "mods.json"))) m.Enabled[key] = title;
             return m;
         }
 
+        static string LinkTarget(FileSystemInfo entry)
+        {
+            try { return entry.LinkTarget is { } target ? Clean(target, 300) : "a reparse point"; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "a reparse point"; }
+        }
+
+        /// One program file's entry; an online-only cloud file is not opened (its size and time
+        /// only). Null when it can't be read.
+        public static Entry? Record(FileInfo file)
+        {
+            try
+            {
+                if ((file.Attributes & OnlineOnly) != 0) return new Entry(file.Length, "", 0, file.LastWriteTimeUtc.Ticks);
+                using var s = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+                using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var buffer = new byte[1 << 16];
+                long left = MostHashed;
+                int n;
+                while (left > 0 && (n = s.Read(buffer, 0, (int)Math.Min(buffer.Length, left))) > 0)
+                {
+                    sha.AppendData(buffer, 0, n);
+                    left -= n;
+                }
+                return new Entry(s.Length, Convert.ToHexString(sha.GetHashAndReset()), FileId(s.SafeFileHandle), file.LastWriteTimeUtc.Ticks);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        /// A whole file's size and SHA-256 (hex), for the loader mod's check.
         public static (long Size, string Hash)? Hash(string file)
         {
             try
@@ -64,6 +127,48 @@ namespace OniMoono.Host.Sandbox
             {
                 return null;
             }
+        }
+
+        static ulong FileId(Microsoft.Win32.SafeHandles.SafeFileHandle handle)
+        {
+            if (!OperatingSystem.IsWindows()) return 0;
+            return GetFileInformationByHandle(handle, out var info) ? (ulong)info.IndexHigh << 32 | info.IndexLow : 0;
+        }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct FileInformation
+        {
+            public uint Attributes;
+            public long Created, Accessed, Written;
+            public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileInformation info);
+
+        /// The same program: the same size and, for both read, the same bytes (beyond MostHashed
+        /// the same file ID and write time too); with one online-only, the same write time and
+        /// file ID.
+        static bool Same(Entry a, Entry b)
+        {
+            if (a.Size != b.Size) return false;
+            bool idsDiffer = a.Id != 0 && b.Id != 0 && a.Id != b.Id;
+            if (a.Hash.Length > 0 && b.Hash.Length > 0)
+                return a.Hash == b.Hash && (a.Size <= MostHashed || !idsDiffer && a.Written == b.Written);
+            return !idsDiffer && a.Written == b.Written;
+        }
+
+        /// Text from a mod or a path for the question: no control, format (bidirectional
+        /// overrides) or line and paragraph separator characters (U+2028, U+2029), at most
+        /// `most` characters.
+        public static string Clean(string text, int most = 80)
+        {
+            var b = new StringBuilder(Math.Min(text.Length, most + 1));
+            foreach (var ch in text)
+                b.Append(char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format
+                    or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator ? ' ' : ch);
+            var clean = b.ToString().Trim();
+            return clean.Length <= most ? clean : clean[..(char.IsHighSurrogate(clean[most - 1]) ? most - 1 : most)] + "…";
         }
 
         /// mods.json's enabled mods (KMod.Manager's file: `mods`, each with its `label`'s
@@ -83,9 +188,9 @@ namespace OniMoono.Host.Sandbox
             {
                 bool enabled = mod["enabledForDlc"] is JsonArray dlcs ? dlcs.Count > 0 : mod["enabled"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
                 if (!enabled || mod["label"] is not JsonObject label) continue;
-                var id = Text(label["id"]);
+                var id = Clean(Text(label["id"]));
                 if (id.Length == 0) continue;
-                yield return ($"{Text(label["distribution_platform"])}:{id}", Text(label["title"]));
+                yield return ($"{Clean(Text(label["distribution_platform"]), 8)}:{id}", Clean(Text(label["title"])));
             }
         }
 
@@ -94,11 +199,13 @@ namespace OniMoono.Host.Sandbox
         public JsonObject ToJson()
         {
             var programs = new JsonObject();
-            foreach (var (path, (size, hash)) in Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
-                programs[path] = new JsonObject { ["size"] = size, ["sha256"] = hash };
+            foreach (var (path, e) in Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+                programs[path] = new JsonObject { ["size"] = e.Size, ["sha256"] = e.Hash, ["id"] = e.Id, ["written"] = e.Written };
+            var links = new JsonObject();
+            foreach (var (path, target) in Links.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)) links[path] = target;
             var enabled = new JsonObject();
             foreach (var (key, title) in Enabled.OrderBy(p => p.Key, StringComparer.Ordinal)) enabled[key] = title;
-            return new JsonObject { ["taken"] = Taken.ToString("o"), ["partial"] = Partial, ["programs"] = programs, ["enabled"] = enabled };
+            return new JsonObject { ["taken"] = Taken.ToString("o"), ["partial"] = Partial, ["programs"] = programs, ["links"] = links, ["enabled"] = enabled };
         }
 
         public static ModsManifest? FromJson(JsonNode? node)
@@ -108,7 +215,9 @@ namespace OniMoono.Host.Sandbox
             if (DateTime.TryParse(Text(o["taken"]), null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)) m.Taken = taken;
             foreach (var (path, value) in programs)
                 if (value is JsonObject p && p["sha256"] is JsonValue h && p["size"] is JsonValue s)
-                    m.Programs[path] = (s.GetValue<long>(), h.GetValue<string>());
+                    m.Programs[path] = new Entry(s.GetValue<long>(), h.GetValue<string>(), p["id"]?.GetValue<ulong>() ?? 0, p["written"]?.GetValue<long>() ?? 0);
+            if (o["links"] is JsonObject links)
+                foreach (var (path, target) in links) m.Links[path] = Text(target);
             if (o["enabled"] is JsonObject enabled)
                 foreach (var (key, title) in enabled) m.Enabled[key] = Text(title);
             return m;
@@ -133,47 +242,67 @@ namespace OniMoono.Host.Sandbox
         public static void Write(string path, ModsManifest start, ModsManifest? end)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var root = new JsonObject { ["version"] = 1, ["start"] = start.ToJson() };
+            var root = new JsonObject { ["version"] = 2, ["start"] = start.ToJson() };
             if (end != null) root["end"] = end.ToJson();
             var temp = path + ".tmp";
             File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
             File.Move(temp, path, overwrite: true);
         }
 
-        /// What changed from `before` to `now` that runs outside the sandbox: program files added
-        /// or changed, and mods enabled. A file in a Workshop item's copy (`Steam\ID\...`) the
-        /// same as Steam's own download of it (`workshopFile` gives its path in
-        /// steamapps\workshop\content\457140, or null) is the original game's update of the
-        /// copy, not listed. One line each, the path relative to the mods folder.
+        /// What changed from `before` to `now` that runs outside the sandbox: program files added,
+        /// changed or removed, junctions and links added, changed or removed, and mods enabled. A
+        /// file in a Workshop item's copy (`Steam\ID\...`) the same as Steam's own download of it
+        /// (`workshopFile` gives its path in steamapps\workshop\content\457140, or null), or
+        /// removed where Steam's download has none, is the original game's update of the copy,
+        /// not listed. One line each, the path relative to the mods folder.
         public static List<string> Changes(ModsManifest before, ModsManifest now, Func<string, string?> workshopFile)
         {
             var changes = new List<string>();
-            foreach (var (path, (size, hash)) in now.Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var (path, entry) in now.Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
             {
-                if (before.Programs.TryGetValue(path, out var was) && was.Hash == hash) continue;
-                if (IsWorkshopUpdate(path, hash, workshopFile)) continue;
+                if (before.Programs.TryGetValue(path, out var was) && Same(was, entry)) continue;
+                if (IsWorkshopUpdate(path, entry, workshopFile)) continue;
                 changes.Add((before.Programs.ContainsKey(path) ? "changed: " : "added: ") + path);
             }
+            if (!now.Partial)
+                foreach (var path in before.Programs.Keys.Where(p => !now.Programs.ContainsKey(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+                    if (!IsWorkshopRemoval(path, workshopFile)) changes.Add("removed: " + path);
+            foreach (var (path, target) in now.Links.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+                if (!before.Links.TryGetValue(path, out var was) || was != target)
+                    changes.Add($"{(before.Links.ContainsKey(path) ? "link changed" : "link added")}: {path} → {target}");
+            if (!now.Partial)
+                foreach (var path in before.Links.Keys.Where(p => !now.Links.ContainsKey(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+                    changes.Add("link removed: " + path);
             foreach (var (key, title) in now.Enabled.OrderBy(p => p.Key, StringComparer.Ordinal))
                 if (!before.Enabled.ContainsKey(key)) changes.Add($"enabled: {(title.Length > 0 ? title + " " : "")}({key})");
             return changes;
         }
 
-        /// `Steam\ID\REST` whose file in Steam's download of item ID has `hash`.
-        static bool IsWorkshopUpdate(string path, string hash, Func<string, string?> workshopFile)
+        /// `Steam\ID\REST`: item ID and REST, or null.
+        static (string Id, string File)? InWorkshopCopy(string path)
         {
             var parts = path.Split(Path.DirectorySeparatorChar, 3);
             if (parts.Length < 3 || !parts[0].Equals("Steam", StringComparison.OrdinalIgnoreCase) || parts[1].Length == 0 || !parts[1].All(char.IsAsciiDigit))
-                return false;
-            return workshopFile(Path.Combine(parts[1], parts[2])) is { } steamFile && Hash(steamFile) is { } h && h.Hash == hash;
+                return null;
+            return (parts[1], parts[2]);
         }
 
-        /// The question's part on the changes: none, or up to `most` of them listed.
+        /// `Steam\ID\REST` whose file in Steam's download of item ID has the same bytes.
+        static bool IsWorkshopUpdate(string path, Entry entry, Func<string, string?> workshopFile) =>
+            entry.Hash.Length > 0 && InWorkshopCopy(path) is { } at && workshopFile(Path.Combine(at.Id, at.File)) is { } steamFile
+            && Record(new FileInfo(steamFile)) is { } steam && steam.Hash == entry.Hash && steam.Size == entry.Size;
+
+        /// `Steam\ID\REST` gone where Steam's download of item ID is there without it.
+        static bool IsWorkshopRemoval(string path, Func<string, string?> workshopFile) =>
+            InWorkshopCopy(path) is { } at && workshopFile(at.Id) is { } item && Directory.Exists(item) && workshopFile(Path.Combine(at.Id, at.File)) is { } steamFile && !File.Exists(steamFile);
+
+        /// The question's part on the changes: none, or up to `most` of them listed, each cleaned
+        /// (Clean) and at most 160 characters.
         public static string Describe(IReadOnlyList<string> changes, int most = 12)
         {
             if (changes.Count == 0) return "";
             var lines = new StringBuilder();
-            foreach (var c in changes.Take(most)) lines.Append("\n  ").Append(c);
+            foreach (var c in changes.Take(most)) lines.Append("\n  ").Append(Clean(c, 160));
             if (changes.Count > most) lines.Append($"\n  …and {changes.Count - most} more (Player.log lists them all)");
             return lines.ToString();
         }

@@ -209,7 +209,7 @@ namespace OniMoono.Host.Sandbox
                 rel => workshop != null ? Path.Combine(workshop, rel) : null);
             foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
             if (changes.Count == 0) return "";
-            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs and mods in its mods folder were added, changed or turned on, "
+            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs, links and mods in its mods folder were added, changed, removed or turned on, "
                    + "and Steam's Workshop didn't bring them. They will run without the sandbox:" + ModsManifest.Describe(changes);
         }
 
@@ -425,7 +425,7 @@ namespace OniMoono.Host.Sandbox
                 try
                 {
                     ModsManifest.Write(manifestPath, modsAtStart, null);
-                    lines.Add($"sandbox: the mods folder's {modsAtStart.Programs.Count} program files and {modsAtStart.Enabled.Count} enabled mods recorded in {manifestPath}{(modsAtStart.Partial ? " (not all: too many)" : "")}");
+                    lines.Add($"sandbox: the mods folder's {modsAtStart.Programs.Count} program files, {modsAtStart.Links.Count} junctions or links and {modsAtStart.Enabled.Count} enabled mods recorded in {manifestPath}{(modsAtStart.Partial ? " (not all: too many)" : "")}");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SetupFailed($"{manifestPath} could not be written: {e.Message}"); }
                 // The crash watcher's paths, from here: never from the record the game writes.

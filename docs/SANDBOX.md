@@ -443,17 +443,24 @@ it, and the original game and Moono without the sandbox run what is in it. So a 
 sandbox can leave a program there (a new mod's DLL, a changed one, the loader mod's copy) or
 enable a mod in `mods.json`, and it runs without the sandbox later. The launcher:
 
-- at each sandboxed start and end, records the folder's program files (their paths, sizes and
-  SHA-256; programs as for the policy's folders: `.dll`, `.exe`, scripts, shortcuts) and the mods
-  `mods.json` enables, in `%LOCALAPPDATA%\oni-moono\sandbox\mods-manifest.json`, where the sandbox
-  has no grant;
-- at the end, logs each program added or changed and each mod enabled during the run:
-  `sandbox: while the game ran in the sandbox, the mods folder: added: Local\X\X.dll (it runs
-  without the sandbox: ...)`;
+- at each sandboxed start and end, records the folder's program files (their paths, sizes, file
+  IDs, write times and the SHA-256 of their first 16 MB; programs as for the policy's folders:
+  `.dll`, `.exe`, scripts, shortcuts), its junctions and links (their targets, not followed) and
+  the mods `mods.json` enables, in `%LOCALAPPDATA%\oni-moono\sandbox\mods-manifest.json`, where
+  the sandbox has no grant. A cloud file that is online-only (OneDrive's Files On-Demand) is
+  recorded by its size, ID and time without being opened, so the record downloads nothing; the
+  game downloads it when it loads it. A file over 16 MB counts as changed when its first 16 MB,
+  its size, its ID or its write time changed;
+- at the end, logs each program added, changed or removed, each junction or link added, changed
+  or removed, and each mod enabled during the run: `sandbox: while the game ran in the sandbox,
+  the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`;
 - in the question before a looser level (and after a failed setup), lists what changed since the
-  last sandboxed start, and says these will run without the sandbox. A file in a Workshop item's
-  copy (`mods\Steam\ID\...`) that is the same as Steam's own download of it
-  (`steamapps\workshop\content\457140\ID\...`) is the original game's update, not listed;
+  last sandboxed start, and says these will run without the sandbox. Mod titles and paths there
+  lose control, bidirectional and line separator characters and are cut to 80 and 160
+  characters, so a title can't fake the question's text. A file in a Workshop item's copy
+  (`mods\Steam\ID\...`) that is the same as Steam's own download of it
+  (`steamapps\workshop\content\457140\ID\...`), or gone where Steam's download has none, is the
+  original game's update, not listed;
 - checks Moono's own loader mod: a `MoonoLoader.dll` in the game's copy of Moono's Workshop item
   that differs from Steam's download of the same version is put back from Steam's, at each
   sandboxed start and end. A copy of an older version is the original game's to refresh and is
@@ -922,8 +929,8 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   grants and makes again one changed in between; Documents as a cloud sync root (`cloud`, at
   Strict by default, `CLOUD_LEVEL` for another level: `tools/CloudSyncRoot` serves placeholders,
   some online-only, from a backing folder; the game resumes an online-only save and runs an
-  online-only mod (its program downloaded by the launcher, which records the mods folder
-  before the game starts), writes a save there, and the grants,
+  online-only mod, served to its AppContainer process (the launcher's record of the mods folder
+  doesn't open it), writes a save there, and the grants,
   their check at a second start and the revoke download nothing; the provider then unregisters
   the sync root); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves
   no grant and no test profile; the escapes above (`escape`): the crash record pointed outside,
