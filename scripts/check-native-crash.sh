@@ -1258,7 +1258,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         [ "$(hangs_left hang)" = "hang-20200101-000000.dmp hang-20200102-000000.dmp hang-20200103-000000.dmp " ] \
             && pass "windows prune: crash dumps leave hang dumps" || fail "windows prune: hang dumps after crashes: $(hangs_left hang)"
         name=prune run hang && { [ -n "$hdump" ] && [ "$(hangs_left hang)" = "hang-20200103-000000.dmp $(basename "$hdump") " ] \
-                && pass "windows prune: the two newest hang dumps kept ($(hangs_left hang))" || fail "windows prune: hang dumps left $(hangs_left hang)"
+                && pass "windows prune: the two newest hang dumps kept ($(hangs_left hang))" || fail "windows prune: hang dumps left $(hangs_left hang); the record: $(grep -a 'native crash: the window' "$log" | tr -d '\r' | head -2 | tr '\n' ' ' || true)"
             [ "$(hangs_left crash)" = "$left" ] && pass "windows prune: hang dumps leave crash dumps" || fail "windows prune: crash dumps after a hang: $(hangs_left crash), not $left"; }
         # Standard error redirected: still passed on, with the runtime's text kept.
         run main redirect && { expect "windows main (stderr redirected): runtime text" "$log" 'native crash: runtime: Fatal error\.'
