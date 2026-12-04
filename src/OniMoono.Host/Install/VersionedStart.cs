@@ -27,16 +27,44 @@ namespace OniMoono.Host.Install
 
         /// Null to go on playing this version, else the process's exit code. `useVersion`:
         /// `--use-version VERSION|latest`, pinning a version by hand (rollback) or clearing it.
-        public static int? Run(string root, string gameDir, string? useVersion, List<string> log) =>
+        public static int? Run(string root, string gameDir, string? useVersion, List<string> log, string? runHome = null) =>
             Run(new VersionedInstall(root, VersionedInstall.ThisPlatform, log.Add), gameDir, useVersion, log, AppContext.BaseDirectory, Tell,
-                () => SteamItem.Find(new Launch.SteamLibrary(), gameDir));
+                () => SteamItem.Find(new Launch.SteamLibrary(), gameDir), GameWrites(runHome));
+
+        /// The folders the game writes, and Moono's sandbox shares for writing: the game's settings
+        /// folder (its mods folder, where the original game keeps its copy of the Workshop item, is
+        /// in it); on Windows also LocalLow's folder and the sandbox policy's read-write folders. A
+        /// mod could put a Moono there for a later start to install, outside the sandbox.
+        static IReadOnlyList<string> GameWrites(string? runHome)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            bool windows = OperatingSystem.IsWindows();
+            var folders = new List<string>
+            {
+                Launch.PlayerLanguage.SettingsFolder(runHome, windows, Environment.GetEnvironmentVariable, home,
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS()),
+            };
+            if (windows)
+            {
+                folders.Add(Path.Combine(runHome != null ? Path.Combine(runHome, "AppData", "LocalLow") : WindowsFolders.LocalAppDataLow(), "Klei", "Oxygen Not Included"));
+                var localAppData = runHome != null ? Path.Combine(runHome, "AppData", "Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var policy = Sandbox.SandboxPolicy.Read(Sandbox.SandboxPolicy.PathIn(localAppData), out _);
+                folders.AddRange(policy.Folders.Where(f => f.Write).Select(f => f.Path));
+            }
+            return folders;
+        }
+
+        /// Whether `dir` is in one of `folders` (or is one).
+        public static bool InAny(string dir, IReadOnlyList<string> folders) =>
+            folders.Any(f => Sandbox.GrantedPaths.Within(Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(f))));
 
         static void Tell(string message, bool error) => Launch.StandaloneLaunch.Tell(message, error, test: false);
 
         /// `tell`: a message to the player (a dialog; error or not). `playerDir`: the running player's folder.
         /// `steamItems`: Steam's copies of the Workshop item (SteamItem.Find); none when null.
+        /// `gameWrites`: the folders the game writes (GameWrites), never a source.
         public static int? Run(VersionedInstall install, string gameDir, string? useVersion, List<string> log, string playerDir, Action<string, bool> tell,
-            Func<IReadOnlyList<SteamItem.Copy>>? steamItems = null)
+            Func<IReadOnlyList<SteamItem.Copy>>? steamItems = null, IReadOnlyList<string>? gameWrites = null)
         {
             UpdatesFrom = null;
             var here = Path.GetFullPath(playerDir).TrimEnd(Path.DirectorySeparatorChar);
@@ -69,6 +97,22 @@ namespace OniMoono.Host.Install
             // place, so an install that began there heals at its next start.
             var given = Environment.GetEnvironmentVariable(VersionedInstall.SourceVariable);
             var recorded = install.ReadState("source");
+            // Never from a folder the game writes (the original game's copy of the item in its mods
+            // folder, which the loader mod records): a mod, in the sandbox or not, could have put
+            // its own Moono there. Steam's copy, or the folder a release's setup gives, instead.
+            if (gameWrites != null)
+            {
+                if (!string.IsNullOrEmpty(given) && InAny(given, gameWrites))
+                {
+                    log.Add($"install: {given} is in a folder the game writes; Moono is not installed from there");
+                    given = null;
+                }
+                if (!string.IsNullOrEmpty(recorded) && InAny(recorded, gameWrites))
+                {
+                    log.Add($"install: the recorded source {recorded} is in a folder the game writes; Moono is not installed from there");
+                    recorded = null;
+                }
+            }
             var sources = new List<(string Dir, bool Steam, VersionedInstall.SourceVersion? Version)>();
             void Add(string dir, bool steam)
             {

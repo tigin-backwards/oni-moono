@@ -446,6 +446,42 @@ namespace OniMoono.Tests
             return copy;
         }
 
+        /// The game's copy of the item is in the mods folder, which the game (and the sandbox) writes:
+        /// a mod could put its own Moono there. Neither a start given that folder nor the
+        /// recorded one installs from it (docs/SANDBOX.md, "What the fixes stop"); Steam's copy does.
+        [Fact]
+        public void TheGamesFoldersAreNeverASource()
+        {
+            var game = Game((uint)U60);
+            const string a = "2026.11.13.01-u60", b = "2026.11.15.02-u60";
+            var told = new List<(string Message, bool Error)>();
+            var writes = new[] { Path.Combine(dir, "Documents", "Klei", "OxygenNotIncluded") };
+            var bootstrap = Path.Combine(Root, "player", VersionedInstall.BootstrapPrefix + "1");
+            Directory.CreateDirectory(bootstrap);
+            var steams = SteamCopy(a);
+            Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, steams);
+            try { Assert.Equal(VersionedInstall.SwitchExitCode, VersionedStart.Run(Install(), game, null, log, bootstrap, (m, e) => told.Add((m, e)), SteamItems(game, "steam"), writes)); }
+            finally { Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, null); }
+            Assert.Equal(a, Install().ReadState("current"));
+            // A newer version in the game's copy, recorded as the source (the loader's install): not installed.
+            var copy = GamesCopy(b);
+            Install().WriteState("source", copy);
+            log.Clear();
+            Assert.Null(VersionedStart.Run(Install(), game, null, log, Path.Combine(Root, "player", a), (m, e) => told.Add((m, e)), SteamItems(game, "steam"), writes));
+            Assert.Equal(a, Install().ReadState("current"));
+            Assert.Equal([a], Install().InstalledVersions().Select(v => v.Name).ToArray());
+            Assert.Contains(log, l => l.Contains($"the recorded source {copy} is in a folder the game writes"));
+            Assert.Equal(steams, Install().ReadState("source"));
+            // Given it on the command line's variable: not installed either.
+            Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, copy);
+            try { Assert.Null(VersionedStart.Run(Install(), game, null, log, Path.Combine(Root, "player", a), (m, e) => told.Add((m, e)), SteamItems(game, "steam"), writes)); }
+            finally { Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, null); }
+            Assert.Equal([a], Install().InstalledVersions().Select(v => v.Name).ToArray());
+            Assert.Contains(log, l => l.Contains($"{copy} is in a folder the game writes"));
+            Assert.True(VersionedStart.InAny(Path.Combine(copy, "x"), writes));
+            Assert.False(VersionedStart.InAny(steams, writes));
+        }
+
         /// An install whose source is the game's copy of the item, which Steam never updates:
         /// it installs from Steam's copy once that is newer and records it as the source, with
         /// nothing for the player to do. Without Steam's copy it keeps updating from the

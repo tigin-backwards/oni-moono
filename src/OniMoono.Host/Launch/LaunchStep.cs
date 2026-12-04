@@ -63,7 +63,7 @@ namespace OniMoono.Host.Launch
             if (plan.SteamAppId) StandaloneLaunch.SetAppId();
 
             var installRoot = Environment.GetEnvironmentVariable(VersionedInstall.RootVariable) is { Length: > 0 } root ? root : null;
-            if (installRoot != null && VersionedStart.Run(installRoot, options.GameDir, options.UseVersion, Log) is int exit)
+            if (installRoot != null && VersionedStart.Run(installRoot, options.GameDir, options.UseVersion, Log, options.RunHome) is int exit)
             {
                 foreach (var line in Log) Console.Error.WriteLine(line);
                 return exit;
