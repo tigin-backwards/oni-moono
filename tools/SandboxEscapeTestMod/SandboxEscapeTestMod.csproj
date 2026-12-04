@@ -17,6 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="mod.yaml;mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Remove="marker.c" />
+    <None Remove="marker.c;build-marker.cmd" />
   </ItemGroup>
 </Project>

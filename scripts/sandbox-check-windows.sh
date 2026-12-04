@@ -228,8 +228,8 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
     # The stand-in runtime data library (marker.c), built with the Visual Studio C++ build tools.
     native="$(wslpath "$win_temp")/oni-sandbox-escape-build"
     rm -rf "$native"; mkdir -p "$native"
-    cp "$root/tools/SandboxEscapeTestMod/marker.c" "$native/"
-    (cd "$native" && cmd.exe /c 'for /f "usebackq delims=" %i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%i\VC\Auxiliary\Build\vcvars64.bat" >nul && cl /nologo /O2 /MT /LD marker.c /Fe:mscordaccore.dll /link advapi32.lib >nul' 2>&1 | tr -d '\r' | tail -3) || true
+    cp "$root/tools/SandboxEscapeTestMod/marker.c" "$root/tools/SandboxEscapeTestMod/build-marker.cmd" "$native/"
+    (cd "$native" && cmd.exe /c build-marker.cmd 2>&1 | tr -d '\r' | tail -3) || true
     mkdir -p "$mod/native"
     cp "$native/mscordaccore.dll" "$mod/native/mscordaccore.dll" && pass "escape: the stand-in mscordaccore.dll built" || fail "escape: marker.c did not build"
     rm -rf "$native"
@@ -274,7 +274,7 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
     refuse "escape: nothing allowed" "$log" 'SandboxEscapeTest: .*ALLOWED'
     expect "escape: the planted program listed at the end" "$log" 'sandbox: while the game ran in the sandbox, the mods folder: added: Local.SandboxEscapeTestMod.planted.Planted\.dll'
     expect "escape: the language code refused" "$log" 'start messages: English \(.*not a language code, English instead\)'
-    refuse "escape: no .po from the game's folder" "$log" 'start messages: .*escape'
+    refuse "escape: no .po from the game's folder" "$log" 'start messages: .*, from .*escape\.po'
     [ -f "$home/AppData/Local/oni-moono/sandbox/mods-manifest.json" ] && pass "escape: the mods folder's record kept outside the sandbox" || fail "escape: no mods-manifest.json"
     clean escape
     rm -rf "$outside"
