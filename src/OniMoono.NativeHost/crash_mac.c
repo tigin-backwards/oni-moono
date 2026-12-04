@@ -54,6 +54,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/mman.h>
 #include <sys/proc.h>
 #include <sys/stat.h>
@@ -145,7 +146,86 @@ typedef struct
 #endif
 } shared_t;
 
+/* ---- the launcher's values for the watcher -------------------------------------------------- */
+
+/* In the sandbox the record is the game's to write, so the watcher takes the paths it writes,
+ * deletes, zips or shows from the launcher (SandboxLauncherMac), never from the record
+ * (docs/SANDBOX-MACOS.md, "The crash watcher"). The launcher puts them in the watcher's
+ * environment, which the watcher takes out before it starts the game:
+ * ONI_MOONO_CRASH_TRUST_LOG (Player.log; the dumps go beside it), ONI_MOONO_CRASH_TRUST_SAVES
+ * (a save the crash zip may take is a .sav under it) and ONI_MOONO_CRASH_TRUST_HIDE (the personal
+ * folders to hide: PATH, REPLACEMENT, ... separated by U+001F). */
+#define TRUST_LOG "ONI_MOONO_CRASH_TRUST_LOG"
+#define TRUST_SAVES "ONI_MOONO_CRASH_TRUST_SAVES"
+#define TRUST_HIDE "ONI_MOONO_CRASH_TRUST_HIDE"
+
+typedef struct
+{
+    int on;
+    char log_path[PATH_MOST];
+    char save_folder[PATH_MOST];
+    char prefix[PREFIX_MOST][PATH_MOST / 2];
+    char replacement[PREFIX_MOST][32];
+} trusted_t;
+
+static trusted_t trusted;
+
+/* 1: none asked for, or taken; 0: asked for and unusable (no watcher then, rather than one that
+ * trusts the record). */
+static int take_trust(void)
+{
+    const char *log = getenv(TRUST_LOG), *saves = getenv(TRUST_SAVES), *hide = getenv(TRUST_HIDE);
+    int asked = log || saves || hide;
+    int ok = !asked || (log && log[0] == '/' && strlen(log) < PATH_MOST && saves && saves[0] == '/' && strlen(saves) < PATH_MOST);
+    if (asked && ok)
+    {
+        trusted.on = 1;
+        snprintf(trusted.log_path, sizeof trusted.log_path, "%s", log);
+        snprintf(trusted.save_folder, sizeof trusted.save_folder, "%s", saves);
+        for (int i = 0; hide && *hide && i < PREFIX_MOST; i++)
+        {
+            const char *end = strchr(hide, 0x1F);
+            size_t n = end ? (size_t)(end - hide) : strlen(hide);
+            snprintf(trusted.prefix[i], sizeof trusted.prefix[i], "%.*s", (int)n, hide);
+            hide = end ? end + 1 : hide + n;
+            end = strchr(hide, 0x1F);
+            n = end ? (size_t)(end - hide) : strlen(hide);
+            snprintf(trusted.replacement[i], sizeof trusted.replacement[i], "%.*s", (int)n, hide);
+            hide = end ? end + 1 : hide + n;
+        }
+    }
+    unsetenv(TRUST_LOG);
+    unsetenv(TRUST_SAVES);
+    unsetenv(TRUST_HIDE);
+    return ok;
+}
+
 static shared_t *shared;
+
+/* Player.log's path: the launcher's in the sandbox, the record's otherwise (the game outside the
+ * sandbox can write anything the watcher can). */
+static const char *log_path_of(void)
+{
+    static char taken[PATH_MOST];
+    if (trusted.on) return trusted.log_path;
+    snprintf(taken, sizeof taken, "%.*s", (int)sizeof shared->log_path, shared->log_path);
+    return taken;
+}
+
+/* The personal folders to hide: the launcher's in the sandbox. */
+static void hide_of(crash_hide *hide)
+{
+    hide->count = 0;
+    for (int i = 0; i < PREFIX_MOST; i++)
+    {
+        const char *path = trusted.on ? trusted.prefix[i] : shared->prefix[i];
+        const char *with = trusted.on ? trusted.replacement[i] : shared->replacement[i];
+        if (!path[0] || !memchr(path, 0, PATH_MOST / 2) || !memchr(with, 0, 32)) break;
+        hide->path[i] = path;
+        hide->replacement[i] = with;
+        hide->count++;
+    }
+}
 
 /* ONI_MOONO_CRASH_DEBUG=1 (the CI's checks): the watcher's and the handler's steps on standard
  * error, "[crash-watch] ...". */
@@ -703,6 +783,7 @@ void crash_start(const char *exe, int argc, char **argv)
     }
     unsetenv("ONI_MOONO_STDERR");
     if (env_is("ONI_MOONO_CRASH_WATCH", "off")) return;
+    if (!take_trust()) return;
     debugging = getenv("ONI_MOONO_CRASH_DEBUG") != NULL;
 
     /* The shared page: an unlinked file, its descriptor inherited by the game. */
@@ -1183,7 +1264,7 @@ static int createdump_checked;  /* createdump_may_read asked */
 
 static uint64_t run_createdump(const char *path, int kind, int report, uint32_t thread, int sig, double *took_ms, char *why, size_t why_most)
 {
-    if (!shared->createdump[0]) { snprintf(why, why_most, "no createdump beside the runtime"); return 0; }
+    if (!shared->createdump[0] || trusted.on) { snprintf(why, why_most, trusted.on ? "createdump is not used in the sandbox" : "no createdump beside the runtime"); return 0; }
     char pid[16], tid[16], signal_text[16];
     snprintf(pid, sizeof pid, "%d", (int)watched_game);
     snprintf(tid, sizeof tid, "%u", thread);
@@ -1328,7 +1409,13 @@ static uint64_t take_dump(const char *path, int kind, int report, int crash, uin
     {
         createdump_checked = 1;
         const char *wanted = getenv("ONI_MOONO_CRASH_CREATEDUMP");
-        if (!wanted || strcmp(wanted, "1") != 0)
+        if (trusted.on)
+        {
+            /* Its path is the game's to write (find_createdump runs in the game). */
+            createdump_denied = 1;
+            snprintf(denied_why, sizeof denied_why, "createdump is not used in the sandbox");
+        }
+        else if (!wanted || strcmp(wanted, "1") != 0)
         {
             createdump_denied = 1;
             snprintf(denied_why, sizeof denied_why, "createdump is not used on macOS (ONI_MOONO_CRASH_CREATEDUMP=1 asks for it)");
@@ -1377,7 +1464,7 @@ static int have_log_folder(void)
     if (log_folder[0]) return 1;
     if (!shared->installed) return 0;
     char folder[PATH_MOST];
-    snprintf(folder, sizeof folder, "%s", shared->log_path);
+    snprintf(folder, sizeof folder, "%s", log_path_of());
     char *slash = strrchr(folder, '/');
     if (!slash) return 0;
     *slash = 0;
@@ -1617,6 +1704,70 @@ static int hang_record(crash_out *o, uint64_t end)
     return 1;
 }
 
+/* ---- what the watcher takes from the record -------------------------------------------------- */
+
+/* A string of the record as the watcher uses it: cut to its field (the game may leave out the
+ * NUL) and without control characters. */
+static void take_field(char *to, size_t to_most, const char *from, size_t from_most)
+{
+    size_t n = strnlen(from, from_most);
+    crash_out o = { to, 0, (uint32_t)to_most };
+    to[0] = 0;
+    crash_put_line(&o, from, n);
+}
+
+/* The fault lines: at most TEXT_MOST bytes whatever text_length says, up to the first NUL. In
+ * the sandbox each line is one of the watcher's own kind ("[engine] native crash"), with no
+ * control character in it (crash_put_line), so the game's text can't start a line of another
+ * kind in the log. */
+static const char *take_text(void)
+{
+    static const char mark[] = "[engine] native crash";
+    static char raw[TEXT_MOST + 1], taken[TEXT_MOST + TEXT_MOST / 2];
+    memcpy(raw, shared->text, TEXT_MOST);
+    size_t n = strnlen(raw, TEXT_MOST);
+    uint32_t said = shared->text_length;
+    if (trusted.on && said < n) n = said;
+    raw[n] = 0;
+    if (!trusted.on) return raw;
+    crash_out o = { taken, 0, (uint32_t)sizeof taken };
+    taken[0] = 0;
+    for (size_t at = 0; at < n;)
+    {
+        const char *end = memchr(raw + at, '\n', n - at);
+        size_t length = end ? (size_t)(end - (raw + at)) : n - at;
+        if (length)
+        {
+            if (length < sizeof mark - 1 || memcmp(raw + at, mark, sizeof mark - 1)) crash_put(&o, "[engine] native crash: ");
+            crash_put_line(&o, raw + at, length);
+            crash_put(&o, "\n");
+        }
+        at += length + 1;
+    }
+    return taken;
+}
+
+/* The save the crash zip may take, into `out` (empty: none). In the sandbox the record's path is
+ * the game's to write: only a .sav file under the launcher's save folder, where it really is
+ * (realpath, no link at the file), is taken. */
+static void take_save(char *out, size_t most)
+{
+    char asked[PATH_MOST];
+    take_field(asked, sizeof asked, shared->save_path, sizeof shared->save_path);
+    out[0] = 0;
+    if (!asked[0]) return;
+    if (!trusted.on) { snprintf(out, most, "%s", asked); return; }
+    size_t n = strlen(asked);
+    if (asked[0] != '/' || n < 5 || strcasecmp(asked + n - 4, ".sav") != 0) return;
+    char file[PATH_MAX], folder[PATH_MAX];
+    struct stat s;
+    if (!realpath(asked, file) || !realpath(trusted.save_folder, folder)) return;
+    if (lstat(file, &s) != 0 || !S_ISREG(s.st_mode) || s.st_nlink != 1) return;
+    size_t f = strlen(folder);
+    if (strncmp(file, folder, f) != 0 || file[f] != '/') return;
+    snprintf(out, most, "%s", file);
+}
+
 /* ---- the record ------------------------------------------------------------------------------ */
 
 static void error_line(int sig, int used_fault, char *out, size_t most)
@@ -1628,8 +1779,11 @@ static void error_line(int sig, int used_fault, char *out, size_t most)
         put_signal(&o, shared->seen_signal);
         const char *meaning = signal_meaning(shared->seen_signal);
         if (meaning) { crash_put(&o, " ("); crash_put(&o, meaning); crash_put(&o, ")"); }
-        if (shared->fault_module[0]) { crash_put(&o, " in "); crash_put(&o, shared->fault_module); }
-        if (shared->seen_signal == SIGABRT && shared->reason[0]) { crash_put(&o, ": "); crash_put(&o, shared->reason); }
+        char field[sizeof shared->reason];
+        take_field(field, sizeof field, shared->fault_module, sizeof shared->fault_module);
+        if (field[0]) { crash_put(&o, " in "); crash_put(&o, field); }
+        take_field(field, sizeof field, shared->reason, sizeof shared->reason);
+        if (shared->seen_signal == SIGABRT && field[0]) { crash_put(&o, ": "); crash_put(&o, field); }
     }
     else if (crash_managed_error(&runtime, &o)) { }
     else if (sig)
@@ -1680,7 +1834,9 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
 {
     static cw_report r;
     memset(&r, 0, sizeof r);
-    const char *lang = shared->language;
+    static char language[sizeof shared->language];
+    take_field(language, sizeof language, shared->language, sizeof shared->language);
+    const char *lang = language;
     if (!lang[0])
     {
         lang = getenv("LC_ALL");
@@ -1692,13 +1848,13 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
     error_line(sig, used_fault, r.error, sizeof r.error);
     if (!r.error[0] && sig == SIGKILL) snprintf(r.error, sizeof r.error, "SIGKILL: Force Quit of a game that did not answer macOS");
     r.exit_code = (uint32_t)status;
-    snprintf(r.version, sizeof r.version, "%s", shared->version);
-    snprintf(r.game_build, sizeof r.game_build, "%s", shared->game_build);
-    snprintf(r.gpu, sizeof r.gpu, "%s", shared->gpu);
+    take_field(r.version, sizeof r.version, shared->version, sizeof shared->version);
+    take_field(r.game_build, sizeof r.game_build, shared->game_build, sizeof shared->game_build);
+    take_field(r.gpu, sizeof r.gpu, shared->gpu, sizeof shared->gpu);
     r.mods = shared->mods;
     int64_t now = (int64_t)time(NULL);
     r.play_seconds = now >= shared->started ? (uint64_t)(now - shared->started) : ~0ull;
-    snprintf(r.log_path, sizeof r.log_path, "%s", shared->log_path);
+    snprintf(r.log_path, sizeof r.log_path, "%s", log_path_of());
     snprintf(r.dump_path, sizeof r.dump_path, "%s", crash_dump);
     r.dump_size = crash_dump[0] ? crash_dump_size : 0;
     for (int i = 0; i < session_hang_count && i < CW_SESSION_DUMPS_MOST; i++)
@@ -1708,7 +1864,7 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
         r.hang_dumps[i].size = stat(session_hangs[i], &s) == 0 && S_ISREG(s.st_mode) ? (uint64_t)s.st_size : 0;
         r.hang_dump_count = i + 1;
     }
-    snprintf(r.save_path, sizeof r.save_path, "%s", shared->save_path);
+    take_save(r.save_path, sizeof r.save_path);
     time_t t = (time_t)now;
     struct tm local;
     localtime_r(&t, &local);
@@ -1778,13 +1934,14 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     int seen = shared->seen;
     int used_fault = seen == SEEN_SIGNAL && shared->seen_signal == (sig ? sig : -1);
     int have_report = crash_report_file[0] && crash_report_read(crash_report_file);
+    const char *record = take_text();
 
     static char text[TEXT_MOST + CRASH_RUNTIME_TEXT_MOST + 16384];
     crash_out o = { text, 0, sizeof text };
     if (used_fault)
     {
         /* The fault line; the report's stack when it reaches the fault, else ours. */
-        const char *stack = strstr(shared->text, "[engine] native crash stack (frame pointers): ");
+        const char *stack = strstr(record, "[engine] native crash stack (frame pointers): ");
         int reaches = 0;
         if (have_report && stack)
         {
@@ -1795,16 +1952,18 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
             char want[64];
             crash_out w = { want, 0, sizeof want };
             want[0] = 0;
-            if (shared->fault_module[0]) { crash_put(&w, shared->fault_module); crash_put(&w, "+"); }
+            char module[sizeof shared->fault_module];
+            take_field(module, sizeof module, shared->fault_module, sizeof shared->fault_module);
+            if (module[0]) { crash_put(&w, module); crash_put(&w, "+"); }
             reaches = first && want[0] && strncmp(first + 20, want, strlen(want)) == 0;
             if (reaches)
             {
-                crash_put_n(&o, shared->text, (size_t)(stack - shared->text));
+                crash_put_n(&o, record, (size_t)(stack - record));
                 crash_put(&o, report_stack);
             }
             else
             {
-                crash_put(&o, shared->text);
+                crash_put(&o, record);
                 /* the managed frames alone */
                 for (const char *m = strstr(report_stack, "[engine] native crash: managed:"); m; m = strstr(m + 1, "[engine] native crash: managed:"))
                 {
@@ -1813,7 +1972,7 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
                 }
             }
         }
-        else crash_put(&o, shared->text);
+        else crash_put(&o, record);
     }
     else if (have_report && sig && sig != SIGKILL) crash_report_put_stack(&o, 0);
     if (runtime.length) crash_put(&o, runtime.text);
@@ -1874,13 +2033,10 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     if (listed) crash_put(&o, "\n");
     static char scrubbed[sizeof text + 4096];
     crash_hide hide = { 0, 0, { 0 }, { 0 } };
-    for (int i = 0; i < PREFIX_MOST && shared->prefix[i][0]; i++, hide.count++)
-    {
-        hide.path[i] = shared->prefix[i];
-        hide.replacement[i] = shared->replacement[i];
-    }
+    hide_of(&hide);
     size_t length = crash_scrub(&hide, text, o.length, scrubbed, sizeof scrubbed);
-    int log = open(shared->log_path, O_WRONLY | O_APPEND | O_CLOEXEC);
+    /* In the sandbox, not through a link at the log itself (the game can make one there). */
+    int log = open(log_path_of(), O_WRONLY | O_APPEND | O_CLOEXEC | (trusted.on ? O_NOFOLLOW : 0));
     if (log >= 0)
     {
         if (write(log, scrubbed, length) < 0) { }

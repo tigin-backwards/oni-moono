@@ -111,7 +111,28 @@ static int load_sdl(void)
 
 /* ---- files ----------------------------------------------------------------------------------- */
 
+#ifdef __APPLE__
+/* A file to read never through a link at it, nor one with other names: the log's folder is the
+ * sandboxed game's to write, and a link or hard link there could put another of the user's files
+ * in the crash zip (docs/SANDBOX-MACOS.md, "The crash watcher"). */
+FILE *cw_open(const char *path, const char *mode)
+{
+    if (mode[0] != 'r') return fopen(path, mode);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat s;
+    if (fd < 0) return NULL;
+    if (fstat(fd, &s) != 0 || !S_ISREG(s.st_mode) || s.st_nlink != 1)
+    {
+        close(fd);
+        return NULL;
+    }
+    FILE *f = fdopen(fd, mode);
+    if (!f) close(fd);
+    return f;
+}
+#else
 FILE *cw_open(const char *path, const char *mode) { return fopen(path, mode); }
+#endif
 int cw_seek(FILE *f, uint64_t at) { return fseeko(f, (off_t)at, SEEK_SET) == 0; }
 
 uint64_t cw_file_size(FILE *f)
