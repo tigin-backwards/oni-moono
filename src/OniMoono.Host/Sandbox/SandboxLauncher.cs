@@ -579,7 +579,7 @@ namespace OniMoono.Host.Sandbox
                 OpenEntries = () => policy.OpenEntries(level),
                 PublicLobbies = policy.SteamPublicLobbies,
                 Staging = Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"),
-                Deliver = (from, to) => Steam.SteamBroker.Deliver(from, to, roots),
+                Deliver = (from, to) => Steam.SteamDelivery.Deliver(from, to, roots),
             };
             return new Steam.SteamBroker(library, policy, checks, changed, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
         }

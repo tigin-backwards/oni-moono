@@ -723,8 +723,10 @@ runq, or `ONI_HOST_NO_DIALOG=1`): a release player ignores it and logs that it d
   folder). A download goes to the broker's folder (`%LOCALAPPDATA%\oni-moono\sandbox\steam-downloads`)
   and is moved into place when Steam is done, through a handle on the target folder opened
   without sharing its deletion and checked again (a folder swapped for a junction meanwhile is
-  refused: the result says access denied). A folder on another drive than the broker's downloads
-  is refused.
+  refused: the result says access denied). The moved file then gets the permissions its new
+  folder hands down, as a file made there would (the sandbox's grant among them), not the broker's
+  folder's, so the game can read it. A folder on another drive than the broker's downloads is
+  refused.
 - Handles the game made: Workshop queries (`CreateQueryUGCDetailsRequest`, at most 1,000 items),
   the files of the items they found (`UGCDownload`, `UGCDownloadToLocation`), the files Steam
   downloaded (`UGCRead`), its listen sockets, poll groups and connections.

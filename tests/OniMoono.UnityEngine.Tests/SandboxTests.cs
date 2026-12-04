@@ -897,19 +897,23 @@ namespace OniMoono.Tests
         [Fact]
         public void WorkshopFoldersWithExplorersFilesAreNotOpened()
         {
-            using var f = new Folders();
-            var opening = new FolderOpening([f.Game], [], [f.Game]);
-            var item = Path.Combine(f.Mods, "123");
+            var workshop = Directory.CreateTempSubdirectory("moono-workshop-").FullName;
+            try
+            {
+            var opening = new FolderOpening([workshop], [], [workshop]);
+            var item = Path.Combine(workshop, "123");
             Directory.CreateDirectory(Path.Combine(item, "a", "b"));
             Assert.NotNull(opening.Check(item, false).Ok);
             Assert.Null(opening.Again(item));
             var lnk = Path.Combine(item, "a", "b", "readme.lnk");
             File.WriteAllText(lnk, "");
             Assert.Contains("Explorer would read", opening.Check(item, false).Why);
-            Assert.Contains("readme.lnk", opening.Check(f.Mods, false).Why);
+            Assert.Contains("readme.lnk", opening.Check(workshop, false).Why);
             Assert.Contains("Explorer would read", opening.Again(item));
             File.Delete(lnk);
             Assert.NotNull(opening.Check(item, false).Ok);
+            }
+            finally { Directory.Delete(workshop, true); }
         }
 
         /// The mods folder at a sandboxed start against later: program files added or changed and
@@ -963,6 +967,16 @@ namespace OniMoono.Tests
         [Fact]
         public void ALinkSwappedInTheModsFolderIsListed()
         {
+            // A junction on Windows (a symbolic link needs a privilege there), a link elsewhere.
+            static void Link(string link, string target)
+            {
+                if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(link, target); return; }
+                using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, target])
+                    { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true })!;
+                mklink.StandardOutput.ReadToEnd();
+                mklink.WaitForExit();
+                Assert.Equal(0, mklink.ExitCode);
+            }
             var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
             try
             {
@@ -976,7 +990,7 @@ namespace OniMoono.Tests
                 Put(Path.Combine("Local", "m", "M.dll"), "m");
                 Put(Path.Combine("Local", "gone", "G.dll"), "g");
                 var link = Path.Combine(mods, "Local", "l");
-                Directory.CreateSymbolicLink(link, a);
+                Link(link, a);
                 var start = ModsManifest.Take(mods, DateTime.UtcNow);
                 Assert.Equal(a, start.Links[Path.Combine("Local", "l")]);
                 Assert.Equal(2, start.Programs.Count);                     // nothing through the link
@@ -986,9 +1000,9 @@ namespace OniMoono.Tests
                 Assert.Empty(ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null));
 
                 Directory.Delete(link);
-                Directory.CreateSymbolicLink(link, b);                     // swapped
+                Link(link, b);                                             // swapped
                 Directory.Delete(Path.Combine(mods, "Local", "m"), true);
-                Directory.CreateSymbolicLink(Path.Combine(mods, "Local", "m"), b); // a folder become a link
+                Link(Path.Combine(mods, "Local", "m"), b);                 // a folder become a link
                 File.Delete(Path.Combine(mods, "Local", "gone", "G.dll"));    // removed
                 var changes = ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null);
                 Assert.Equal([
@@ -998,6 +1012,7 @@ namespace OniMoono.Tests
                     $"link added: {Path.Combine("Local", "m")} → {b}"], changes);
                 Directory.Delete(link);
                 Assert.Contains("link removed: " + Path.Combine("Local", "l"), ModsManifest.Changes(start, ModsManifest.Take(mods, DateTime.UtcNow), _ => null));
+                Directory.Delete(Path.Combine(mods, "Local", "m"));
             }
             finally { Directory.Delete(dir, true); }
         }

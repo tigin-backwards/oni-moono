@@ -272,6 +272,46 @@ namespace OniMoono.Tests
             Assert.Empty(b.Called);
         }
 
+        /// A finished download moved into the game's folder gets the permissions that folder
+        /// hands down (the sandbox's grant among them), not the broker's folder's: the game can
+        /// read it. Windows.
+        [Fact]
+        public void ADeliveredDownloadGetsItsFoldersPermissions()
+        {
+            if (OperatingSystem.IsWindows()) DeliverOnWindows();
+        }
+
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        static void DeliverOnWindows()
+        {
+            var top = Directory.CreateTempSubdirectory("moono-deliver-").FullName;
+            try
+            {
+                var game = Path.Combine(top, "Game");
+                var staging = Path.Combine(top, "Staging");
+                Directory.CreateDirectory(game);
+                Directory.CreateDirectory(staging);
+                // The game's folder grants ALL APPLICATION PACKAGES read, handed down to files.
+                var packages = new System.Security.Principal.SecurityIdentifier("S-1-15-2-1");
+                var folderAcl = new DirectoryInfo(game).GetAccessControl();
+                folderAcl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(packages, System.Security.AccessControl.FileSystemRights.ReadAndExecute,
+                    System.Security.AccessControl.InheritanceFlags.ObjectInherit | System.Security.AccessControl.InheritanceFlags.ContainerInherit,
+                    System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+                new DirectoryInfo(game).SetAccessControl(folderAcl);
+                var staged = Path.Combine(staging, "1.download");
+                File.WriteAllText(staged, "zip");
+                bool Granted(string path) => new FileInfo(path).GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+                    .Cast<System.Security.AccessControl.FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(packages) && r.IsInherited);
+                Assert.False(Granted(staged));
+                var target = Path.Combine(game, "a.zip");
+                Assert.Null(SteamDelivery.Deliver(staged, target, GrantedPaths.Normalize([game])));
+                Assert.Equal("zip", File.ReadAllText(target));
+                Assert.True(Granted(target));
+                Assert.False(new FileInfo(target).GetAccessControl().AreAccessRulesProtected);
+            }
+            finally { Directory.Delete(top, true); }
+        }
+
         /// A null array with a nonzero count: refused before Valve's library would read it (in the
         /// launcher); a null one with a count of zero passes.
         [Fact]

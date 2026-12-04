@@ -84,6 +84,7 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamWire.cs" Link="Host/Sandbox/Steam/SteamWire.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamChecks.cs" Link="Host/Sandbox/Steam/SteamChecks.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamRing.cs" Link="Host/Sandbox/Steam/SteamRing.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamDelivery.cs" Link="Host/Sandbox/Steam/SteamDelivery.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamBrokerCore.cs" Link="Host/Sandbox/Steam/SteamBrokerCore.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/Steam/SteamRecord.cs" Link="Host/Sandbox/Steam/SteamRecord.cs" />
     <EmbeddedResource Include="../../src/OniMoono.Host/Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />

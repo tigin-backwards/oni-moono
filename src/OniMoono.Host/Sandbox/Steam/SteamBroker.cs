@@ -465,67 +465,6 @@ namespace OniMoono.Host.Sandbox.Steam
             shared.WriteControllers(handles, types, states.ToArray());
         }
 
-        // ----- A finished download moved into place -----
-
-        /// Moves `staged` (the broker's folder) to `target` through a handle on target's folder,
-        /// opened without sharing its deletion (it can't be renamed or swapped for a link while
-        /// open) and checked: a folder, no link, its final path under a folder shared for writing;
-        /// the file renamed into it by that handle. Null when done, else why.
-        public static string? Deliver(string staged, string target, IReadOnlyList<string> writable)
-        {
-            var folder = Path.GetDirectoryName(target);
-            var leaf = Path.GetFileName(target);
-            if (folder == null || string.IsNullOrEmpty(leaf)) return "not a file path";
-            var dir = CreateFileW(folder, 0x100001 /* SYNCHRONIZE | FILE_LIST_DIRECTORY */, 0x3 /* READ | WRITE, not DELETE */, 0, 3 /* OPEN_EXISTING */,
-                0x02000000 | 0x00200000 /* BACKUP_SEMANTICS | OPEN_REPARSE_POINT */, 0);
-            if (dir == -1) return $"the folder could not be opened ({Marshal.GetLastPInvokeError()})";
-            try
-            {
-                if (!GetFileInformationByHandle(dir, out var info) || (info.Attributes & 0x400 /* REPARSE_POINT */) != 0 || (info.Attributes & 0x10) == 0)
-                    return "the folder is a link, or not a folder";
-                var final = new char[1024];
-                uint n = GetFinalPathNameByHandleW(dir, final, (uint)final.Length, 0);
-                if (n == 0 || n >= final.Length) return "the folder's final path could not be read";
-                var path = new string(final, 0, (int)n);
-                if (path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) return "a network folder";
-                if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
-                if (!writable.Any(root => GrantedPaths.Within(Path.TrimEndingDirectorySeparator(path), root))) return $"the folder is {path} now, outside the folders shared for writing";
-                var file = CreateFileW(staged, 0x10000 | 0x100000 /* DELETE | SYNCHRONIZE */, 0, 0, 3, 0, 0);
-                if (file == -1) return $"the download could not be opened ({Marshal.GetLastPInvokeError()})";
-                try
-                {
-                    var name = Encoding.Unicode.GetBytes(leaf);
-                    int size = 20 + name.Length + 2;
-                    var info2 = (byte*)NativeMemory.AllocZeroed((nuint)size);
-                    try
-                    {
-                        *(uint*)info2 = 1; // ReplaceIfExists
-                        *(nint*)(info2 + 8) = dir; // RootDirectory: the folder's handle
-                        *(uint*)(info2 + 16) = (uint)name.Length;
-                        name.CopyTo(new Span<byte>(info2 + 20, name.Length));
-                        if (!SetFileInformationByHandle(file, 3 /* FileRenameInfo */, info2, (uint)size))
-                        {
-                            int error = Marshal.GetLastPInvokeError();
-                            return error == 17 ? "the folder is on another drive than the broker's downloads" : $"the download could not be moved ({error})";
-                        }
-                    }
-                    finally
-                    {
-                        NativeMemory.Free(info2);
-                    }
-                }
-                finally
-                {
-                    CloseHandle(file);
-                }
-                return null;
-            }
-            finally
-            {
-                CloseHandle(dir);
-            }
-        }
-
         public void Dispose()
         {
             stopping = true;
@@ -533,22 +472,10 @@ namespace OniMoono.Host.Sandbox.Steam
             if (Started) Value("SteamAPI_Shutdown");
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        struct FileInfo
-        {
-            public uint Attributes;
-            public long Created, Accessed, Written;
-            public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
-        }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern nint CreateFileMappingW(nint file, nint attributes, uint protect, uint high, uint low, string? name);
         [DllImport("kernel32.dll", SetLastError = true)] static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(nint sourceProcess, nint source, nint targetProcess, out nint target, uint access, bool inherit, uint options);
         [DllImport("kernel32.dll")] static extern nint GetCurrentProcess();
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern nint CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
-        [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetFileInformationByHandle(nint file, out FileInfo info);
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern uint GetFinalPathNameByHandleW(nint file, [Out] char[] path, uint size, uint flags);
-        [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetFileInformationByHandle(nint file, int infoClass, void* info, uint size);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(nint handle);
     }
 }
