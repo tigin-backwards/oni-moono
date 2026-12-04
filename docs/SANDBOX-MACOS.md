@@ -221,8 +221,14 @@ Steam double stood in for `steam_api`):
   another Unix socket; the keychain (`SecItemCopyMatching`) and an Apple event to Finder were
   all refused; the game's folder and the launcher's socket worked, and TCP out at relaxed.
 - **Launch Services and the quarantine**: as in [Launch Services](#launch-services).
-- **The launcher and the game, through `sandbox-check-mac.sh`**: see the cases' results in the
-  commit that added this page.
+- **The launcher and the game, through `sandbox-check-mac.sh`** (the Steam double, a run home):
+  strict 18 of 18 checks (the save resumed, 2,400 frames, exit 0; the probe denied everything
+  but the game's folder and the update check's host, through the broker; the planted app
+  refused; Steam's download to the Desktop refused by the check; the block log), standard 4 of
+  4, relaxed 6 of 6, a native crash recorded by the watcher outside the sandbox (3 of 3), a
+  hand-over without its profile ending the game with 78 (2 of 2), and App.Restart starting the
+  game again in the sandbox.
+- **Privacy**: as in [Privacy permissions](#privacy-permissions-tcc).
 
 Not measured, for want of a signed-in Steam on a Mac: Steam's client connecting from the
 sandbox (the Mach service, shared memory and semaphore rules are read from
