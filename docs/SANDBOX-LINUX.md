@@ -316,7 +316,7 @@ Measured on Linux 6.18 (Landlock ABI 7, Yama 1):
 
 | Environment | Result |
 |---|---|
-| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts |
+| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts; Steam through the broker with the offline double as its library, its escapes refused (2026-12-04: `sandbox-check-linux.sh all`, 91 of 91) |
 | Snap Steam (`snap run --shell steam`) | the rules apply and the watcher answers connects (a native probe: files, programs, sockets, internet refused; the display allowed). That machine (WSL) enforces no AppArmor or seccomp of snapd's, so a desktop's snap confinement was not part of it |
 | A Docker container (its default seccomp profile; the Steam Runtime's sniper image) | the rules apply, but the profile refuses `pidfd_getfd`, so the watcher can't answer connects: the launcher's check says so and the sandbox doesn't start there |
 | pressure-vessel (the Steam client's own `steamrt3c` runtime, its `run` script) | the game ran sandboxed there: the menu, the fixture save, 2,400 frames, the escape probe all denied but the allowed hosts and the display. Two things were needed and are in the plan: the targets of `/etc`'s links (`ld.so.cache` lives in `/var/pressure-vessel`) and the `LD_LIBRARY_PATH` folders. That runtime is the client's and lacks the C++ library .NET needs; the test lent it the host's. The games' runtime (sniper) was not installed |

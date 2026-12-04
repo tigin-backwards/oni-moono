@@ -317,20 +317,36 @@ Steam double stood in for `steam_api`):
   at the menu, the policy left with no trial; a trial that ended before the answer kept and on
   trial again; the player's No at the menu back to off at the next start. With it, the other
   cases 37 of 37 (the environment allowlist, the watcher's own paths, the mods record).
+- **The Steam broker** (2026-12-04, after the measurements above, which were of the earlier
+  in-process check): the stand-in dylib generated on Linux passed `codesign -v`, loaded and
+  jumped through its slots; `sandbox-check-mac.sh strict` with the double as the broker's
+  library passed 31 of 31 Steam and sandbox checks (Steam started in the broker, the stand-in
+  bound, the table's counts, Valve's libraries not in the game, the Desktop download refused
+  through the export and the function table, the unlisted export refused and told,
+  `CLIENTENGINE_*` and `IClient*` null, the ring's pages refused write access). That test copy of the game holds the double in its
+  `steam_api.bundle`, so its own start from the sandbox told nothing there.
+- **The Steam broker with a signed-in Steam** (`steam-sandbox.sh direct`, ours started directly
+  with the Steam install's game, standard): Steam started in the broker from Valve's
+  `libsteam_api.dylib`; in the game, Steamworks.NET's start, the signed-in account and Steam
+  Input's start answered through the broker; the Desktop download was refused through the
+  export and the function table and nothing was written; Valve's own library, loaded by the
+  game from the game's folder, didn't start (the kernel refused its
+  `com.valvesoftware.steam.ipctool` lookup). Valve's macOS library lacks 6 of the 930 bindings
+  (among them game-server functions and ISteamNetworkingConnectionSignaling's), which are
+  refused.
 
-Not measured, for want of a signed-in Steam on a Mac: Steam's client connecting from the
-sandbox (the Mach service, shared memory and semaphore rules are read from
-`steamclient.dylib`, not seen at work), the overlay (`gameoverlayrenderer.dylib` through
-`DYLD_INSERT_LIBRARIES`), a Workshop download, Steam Input, and a start through Steam's launch
-option with the launcher disclaiming Steam's responsibility. The export patch was measured on
-the Steam double (laid out as the game's library) and checked offline against the game's
-`libsteam_api.dylib` (each of the eight calls a plain export with a three-byte address).
+Not measured: a Workshop download moved into place by the broker, Steam Input with a
+controller, Steam's overlay (left out: `DYLD_INSERT_LIBRARIES` is not passed to the game), and
+a start through Steam's launch option with the broker.
 
 ## Testing
 
-- Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, quoting, the
-  policy's macOS folders, the export trie on built images and on the game's and Steamworks'
-  `libsteam_api.dylib`, the game's side of the Unix socket against a stand-in launcher).
+- Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, nothing of
+  Steam's in it, quoting, the policy's macOS folders, the export trie on built images, on
+  Moono's stand-in and on Steamworks' `libsteam_api.dylib`, the game's side of the Unix socket
+  against a stand-in launcher) and `SteamBrokerTests` (shared with Windows and Linux; the shared
+  memory's descriptor over a socket and a download moved through its folder's descriptor run on
+  macOS too).
 - On a Mac: `scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [case]`, in the
   logged-in user's session (on the rented Mac: `real-mac.sh` job).
 - The preference sweep: `scripts/real-mac/prefs-sweep.sh PLAYER GAME STEAM_DOUBLE SAVE OUT`
