@@ -287,7 +287,7 @@ namespace OniMoono.Host.Sandbox
             var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
             server.Libraries = libraries;
             server.Start();
-            var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, 0, null, BlockLog.PathIn(support), playerDir,
+            var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, BlockLog.PathIn(support), playerDir,
                 OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
                 new[] { data, logs, temp }.Concat(folders.Where(f => f.Write).Select(f => f.Path)).Concat(extra.Where(e => e.Item2).Select(e => e.Item1)).ToArray(),
                 new[] { data, logs, temp, gameDir, playerDir }.Concat(workshop != null ? [workshop] : []).Concat(folders.Select(f => f.Path)).Concat(extra.Select(e => e.Item1)).ToArray());

@@ -5,8 +5,8 @@ using System.Collections.Generic;
 namespace OniMoono.Host.Sandbox
 {
     /// steam_api's calls that hand Steam a path, which Steam (outside the sandbox, as the user)
-    /// writes or reads (docs/SANDBOX.md, "Steam's file calls"), and the check both systems' hooks
-    /// make (SandboxSteam on Windows, SandboxSteamMac): a path only in the sandbox's own folders.
+    /// writes or reads, and the check macOS's hooks make (SandboxSteamMac): a path only in the
+    /// sandbox's own folders. (Windows checks the same calls in its Steam broker: SteamChecks.)
     internal static class SteamFileCalls
     {
         /// The exports, and whether Steam writes the path (else it reads it).

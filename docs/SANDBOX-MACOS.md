@@ -232,8 +232,11 @@ Steam's client in the game (`steamclient.dylib`, loaded from Steam's app bundle)
 code). The profile allows those and nothing else of Steam's: not `config`, `userdata`,
 `loginusers.vdf` or Steam's logs (Windows can't keep those from the sandbox; macOS can).
 
-The escape is the same as on Windows: `steam_osx` acts on a path the game hands it as the user.
-The same check applies (`SteamFileCalls`): the calls that take a path (`UGCDownloadToLocation`,
+The escape is the one Windows has: `steam_osx` acts on a path the game hands it as the user.
+Windows now runs Steam's client outside the sandbox, in a broker that checks each call
+([SANDBOX.md](SANDBOX.md), "Steam"). macOS doesn't yet: Steam's client runs in the game, and only
+the calls that take a path are checked (`SteamFileCalls`, the same calls the Windows broker
+checks): the calls that take a path (`UGCDownloadToLocation`,
 `BInitWorkshopForGameServer`, the Workshop uploads, the screenshots) pass only paths in the
 sandbox's own folders. On macOS the game's `libsteam_api.dylib` is changed in memory: each of
 those exports' addresses in its export trie (what `dlsym` walks) is rewritten to a jump to the
@@ -243,8 +246,11 @@ code for the thread, which ended the game with SIGBUS). Afterwards `dlsym` must 
 the checks; if anything fails, Steam is left out (the game says Steam could not be loaded),
 never a Steam that writes anywhere.
 
-What still gets through is what gets through on Windows: Steam's own interfaces, which can send
-data out and start programs.
+What still gets through, until the Steam broker comes to macOS: Steam's own interfaces, which can
+send data out and start programs, and a race the Windows broker closes. The path is checked when
+the game makes the call; a mod that swaps a folder on the path for a link before Steam writes the
+file could have Steam write through the link. The Windows broker has Steam write into its own
+folder and moves the file once it is there.
 
 ## What was measured, and what wasn't
 

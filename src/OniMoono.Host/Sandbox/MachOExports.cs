@@ -8,7 +8,7 @@ namespace OniMoono.Host.Sandbox
     /// A Mach-O image's exported symbols, as dyld finds them for dlsym: the export trie
     /// (LC_DYLD_EXPORTS_TRIE, or LC_DYLD_INFO's export part), walked by name. Reading and
     /// rewriting an export's address in place (SandboxSteamMac points steam_api's calls that take
-    /// a path at its checks, as SandboxSteam does in steam_api64.dll's export table on Windows).
+    /// a path at its checks).
     /// Plain .NET over bytes: the tests run it on images of their own and on real dylibs.
     internal static class MachOExports
     {

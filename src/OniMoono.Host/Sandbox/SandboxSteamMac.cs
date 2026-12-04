@@ -8,7 +8,7 @@ namespace OniMoono.Host.Sandbox
 {
     /// Steam's calls that take a path, on macOS (docs/SANDBOX.md, "Steam"): steam_osx acts on the
     /// path the game hands it, as the user and outside the sandbox (UGCDownloadToLocation writes
-    /// a Workshop file there; the uploads read one). As on Windows (SandboxSteam), steam_api's
+    /// a Workshop file there; the uploads read one). As Windows did before its Steam broker, steam_api's
     /// exports of those calls (SteamFileCalls.All) point at checks that pass only paths in the
     /// sandbox's own folders (GrantedPaths): here by rewriting their addresses in the image's
     /// export trie in memory (what dlsym walks; MachOExports), each to a jump placed after the
