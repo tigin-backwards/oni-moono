@@ -9,7 +9,10 @@ with the policy file (`~/Library/Application Support/oni-moono/sandbox/policy.js
 `--sandbox off|relaxed|standard|strict`. Once it is offered, the row is "Run in a sandbox
 (Seatbelt)" (General; Seatbelt is macOS's sandbox engine, named to tell the row apart from the
 game's own Sandbox mode), and a looser level chosen there asks at the next start, in a dialog
-from the launcher, outside the sandbox.
+from the launcher, outside the sandbox. A stricter one is on trial as on Windows
+([SANDBOX.md](SANDBOX.md), "Probation"): the launcher asks whether to keep it once the game
+reaches its menu, and a trial start that ends before the answer is asked about at the next start
+(`osascript` dialogs, outside the sandbox).
 
 **Steam inside the macOS sandbox is untested.** The rules for Steam's client (its Mach service,
 shared memory and semaphores) come from reading `steamclient.dylib`, and the checks ran on the
@@ -68,10 +71,17 @@ sandbox, as on Windows. It decides the level, then:
    player, the game, the game's folder (`~/Library/Application Support/unity.Klei.Oxygen Not
    Included`, or `Klei/Oxygen Not Included` when that exists), its log folder
    (`~/Library/Logs/Klei/Oxygen Not Included`), a temporary folder of the game's own
-   (`$TMPDIR/oni-moono-sandbox`), Steam's app bundle and the Workshop's downloads.
-3. Writes the profile (`MacProfile`), and serves its socket in a folder of its own
+   (`$TMPDIR/oni-moono-sandbox`), Steam's app bundle and the Workshop's downloads. The game's
+   folder and its log folder are refused when they are a link (a mod in an earlier start could
+   have made one, and the profile would follow it).
+3. Records the mods folder (the game's folder's `mods`) in `oni-moono/sandbox/mods-manifest.json`
+   at the start and the end, keeps each run's changes for the questions that lower the level
+   (`mods-pending.json`) and puts back Moono's loader copy, as on Windows
+   ([SANDBOX.md](SANDBOX.md), "Mods written in the sandbox"). Programs there are also libraries,
+   scripts, bundles' files and files marked executable.
+4. Writes the profile (`MacProfile`), and serves its socket in a folder of its own
    (`$TMPDIR/oni-moono-broker-RANDOM/s`, mode 600 in a folder of mode 700).
-4. Starts the same executable with the same arguments (`posix_spawn`, only standard input,
+5. Starts the same executable with the same arguments (`posix_spawn`, only standard input,
    output and error inherited), with the hand-over and the profile in its environment, its
    `TMPDIR` set to the game's temporary folder, and its responsibility disclaimed (see
    [Privacy permissions](#privacy-permissions-tcc)). The rest of the environment is an allowlist
@@ -79,7 +89,7 @@ sandbox, as on Windows. It decides the level, then:
    and the runtime's (`ONI_*`, `DOTNET_*`), Steam's for a game it starts (`Steam*`, `STEAM_*`),
    the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*`, tokens and keys
    the shell holds, and Steam's account names stay out.
-5. Waits. Every process of the game's executable under the one it started, but the crash
+6. Waits. Every process of the game's executable under the one it started, but the crash
    watcher (the one that has had a child), must run in a sandbox (`sandbox_check`) within 20 s,
    else the launcher ends it. Only a sandboxed process of
    the game's executable, the one it started or its child, is answered on the socket
@@ -294,6 +304,10 @@ Steam double stood in for `steam_api`):
   hand-over without its profile ending the game with 78 (2 of 2), and App.Restart starting the
   game again in the sandbox.
 - **Privacy**: as in [Privacy permissions](#privacy-permissions-tcc).
+- **The trial** (`sandbox-check-mac.sh trial`, 8 of 8): Moono Tweaks' standard on trial and kept
+  at the menu, the policy left with no trial; a trial that ended before the answer kept and on
+  trial again; the player's No at the menu back to off at the next start. With it, the other
+  cases 37 of 37 (the environment allowlist, the watcher's own paths, the mods record).
 
 Not measured, for want of a signed-in Steam on a Mac: Steam's client connecting from the
 sandbox (the Mach service, shared memory and semaphore rules are read from
