@@ -10,7 +10,10 @@
 #            in the game, a Workshop download to the Desktop refused through the export and
 #            through the interface's vtable, an export the table doesn't list refused and told,
 #            Steam's internal interfaces null, Valve's own library loaded by the game not started;
-#            the window's frame has the visual style
+#            the window's frame has the visual style; the GPU preference (GpuPreference=2 for
+#            the staged executable, taken back at the end) picks DXGI's first adapter; Text
+#            Services Framework offers its text services (IMEs); the preferences' read grants
+#            (Direct3D's key, the user's fonts, NVIDIA's profiles)
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -71,6 +74,9 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY"
 winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
+# The GPU preference for the staged executable (never the user's own entries), taken back at the end.
+gpu_key='HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+trap 'winps "Remove-ItemProperty -LiteralPath '"'"'$gpu_key'"'"' -Name '"'"'$stage_win\host\OniMoono.exe'"'"' -ErrorAction SilentlyContinue" > /dev/null' EXIT
 
 # play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
 # in the sandbox at $level (standard unless set) and waited for; its exit status in $status, its
@@ -119,12 +125,12 @@ clean() {
     local left="left 0"
     [ -z "$sid" ] || left=$(winps "
 \$sid = '$sid'; \$n = 0
-foreach (\$p in @('$home_win', '$home_win\\Documents\\Klei\\OxygenNotIncluded', '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included', '$stage_win\\host', '$stage_win\\steamstub')) {
+foreach (\$p in @('$home_win', '$home_win\\Documents\\Klei\\OxygenNotIncluded', '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included', '$stage_win\\host', '$stage_win\\steamstub', \"\$env:LOCALAPPDATA\\Microsoft\\Windows\\Fonts\", 'C:\\ProgramData\\NVIDIA Corporation\\Drs')) {
   if (Test-Path -LiteralPath \$p) { if ((Get-Acl -LiteralPath \$p).Sddl -match \$sid) { \$n++; 'left on ' + \$p } }
   \$f = Get-ChildItem -LiteralPath \$p -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 50
   foreach (\$x in \$f) { if ((Get-Acl -LiteralPath \$x.FullName).Sddl -match \$sid) { \$n++; 'left on ' + \$x.FullName; break } }
 }
-foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests')) { if ((Get-Acl -Path \$k).Sddl -match \$sid) { \$n++; 'left on ' + \$k } }
+foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests', 'HKCU:\\Software\\Microsoft\\Direct3D', 'HKCU:\\Software\\Microsoft\\Direct3D\\OniMoono')) { if ((Get-Acl -Path \$k).Sddl -match \$sid) { \$n++; 'left on ' + \$k } }
 'left ' + \$n")
     echo "$left" | grep -q '^left 0$' && pass "$name: no entry of the container's on the folders and keys" || fail "$name: $(echo "$left" | tr '\n' ' ')"
     [ ! -e "$home/AppData/Local/oni-moono/sandbox/grants.json" ] && pass "$name: the ledger is gone" || fail "$name: the ledger remains"
@@ -133,6 +139,7 @@ foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests')) { if ((Get-Acl -
 }
 
 if [ "$which" = menu ] || [ "$which" = all ]; then
+    winps "if (-not (Test-Path '$gpu_key')) { New-Item -Path '$gpu_key' | Out-Null }; New-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null" > /dev/null
     ONI_TEST_SANDBOX_PROBE=1 play menu 300 --frames 2400
     # The fixture's colony logs two errors of the game's, in or out of the sandbox, so the game
     # exits with 1 (baseline): the end that counts is its frames run out.
@@ -165,6 +172,10 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: nothing on the Desktop" "$log" 'sandbox probe: steam: the file on the Desktop: denied'
     [ -f "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" ] && grep -q '"kind":"steam","target":"ISteamUtils_GetSecondsSinceAppActive"' "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" \
         && pass "menu: the launcher's block log holds the steam block" || fail "menu: no steam block in the launcher's block log"
+    expect "menu: the GPU preference picks the first adapter" "$log" 'sandbox probe: the GPU preference GpuPreference=2;.*: the first adapter is the high-performance one'
+    expect "menu: TSF offers text services (IMEs)" "$log" 'sandbox probe: text services: [1-9]'
+    expect "menu: Direct3D's key shared to read (Auto HDR)" "$log" 'sandbox: grant key Software.Microsoft.Direct3D: read'
+    expect "menu: the user's fonts shared to read" "$log" 'sandbox: (grant|kept) folder .*Microsoft.Windows.Fonts: read and run'
     expect "menu: the allowed host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|WMI|the Task|the shell).*: ALLOWED'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process cmd\.exe /c exit by'

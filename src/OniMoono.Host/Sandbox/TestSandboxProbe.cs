@@ -96,8 +96,81 @@ namespace OniMoono.Host.Sandbox
             Try(log, "the Task Scheduler (connect)", () => Com("Schedule.Service", "Connect"));
             Try(log, "the shell's windows", () => Com("Shell.Application", "Windows"));
             log("sandbox probe: " + VisualStyle());
+            log("sandbox probe: " + GpuPreference());
+            log("sandbox probe: " + TextServices());
             SteamProbes(log);
             log("sandbox probe: done");
+        }
+
+        [System.Runtime.InteropServices.DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(in Guid iid, out IntPtr factory);
+        [System.Runtime.InteropServices.DllImport("ole32.dll")] static extern int CoCreateInstance(in Guid clsid, IntPtr outer, int context, in Guid iid, out IntPtr obj);
+
+        /// Windows' per-program GPU preference (UserGpuPreferences, docs/SANDBOX.md "Preferences
+        /// and integrations"), as DXGI reads it in the game: the value for this executable, and
+        /// whether DXGI's first adapter is the one the preference picks. The check sets
+        /// GpuPreference=2 for the staged executable: read, the first adapter is the
+        /// high-performance one; unread, it is the one the display hangs on.
+        static unsafe string GpuPreference()
+        {
+            string value;
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
+                value = key?.GetValue(Environment.ProcessPath ?? "") as string ?? "none";
+            }
+            catch (Exception e) { value = "unreadable (" + e.GetType().Name + ")"; }
+            if (CreateDXGIFactory1(new Guid("c1b6694f-ff09-44a9-b03c-77900a0a1d17"), out var factory) < 0) return $"the GPU preference {value}: no DXGI factory 6";
+            try
+            {
+                var vtable = *(IntPtr**)factory;
+                var iidAdapter1 = new Guid("29038f61-3839-4626-91fd-086879011a05");
+                string Describe(IntPtr adapter)
+                {
+                    var desc = stackalloc byte[312];
+                    ((delegate* unmanaged<IntPtr, byte*, int>)(*(IntPtr**)adapter)[10])(adapter, desc);
+                    ((delegate* unmanaged<IntPtr, uint>)(*(IntPtr**)adapter)[2])(adapter);
+                    return new string((char*)desc).TrimEnd('\0') + " " + (*(long*)(desc + 296)).ToString("x");
+                }
+                IntPtr first, high;
+                if (((delegate* unmanaged<IntPtr, uint, IntPtr*, int>)vtable[12])(factory, 0, &first) < 0) return $"the GPU preference {value}: no adapter";
+                if (((delegate* unmanaged<IntPtr, uint, int, Guid*, IntPtr*, int>)vtable[29])(factory, 0, 2, &iidAdapter1, &high) < 0) return $"the GPU preference {value}: no high-performance adapter";
+                string a = Describe(first), h = Describe(high);
+                return $"the GPU preference {value}: the first adapter {(a == h ? "is" : "is NOT")} the high-performance one ({a}; {h})";
+            }
+            finally
+            {
+                ((delegate* unmanaged<IntPtr, uint>)(*(IntPtr**)factory)[2])(factory);
+            }
+        }
+
+        /// The text services (IMEs) Text Services Framework offers the game (docs/SANDBOX.md
+        /// "Preferences and integrations"): without lpacAppExperience the sandbox reaches no TSF
+        /// server (msctf.serverDefault1) and sees one input profile of the user's.
+        static unsafe string TextServices()
+        {
+            string result = "";
+            var thread = new Thread(() =>
+            {
+                var iid = new Guid("71c6e74c-0f28-11d8-a82a-00065b84435c");
+                int hr = CoCreateInstance(new Guid("33C53A50-F456-4884-B049-85FD643ECFED"), IntPtr.Zero, 1, iid, out var manager);
+                if (hr < 0) { result = $"text services: no profile manager (0x{hr:x8})"; return; }
+                int services = 0, layouts = 0;
+                IntPtr list;
+                if (((delegate* unmanaged<IntPtr, ushort, IntPtr*, int>)(*(IntPtr**)manager)[6])(manager, 0, &list) >= 0 && list != IntPtr.Zero)
+                {
+                    var profile = stackalloc byte[88];
+                    uint got;
+                    while (((delegate* unmanaged<IntPtr, uint, byte*, uint*, int>)(*(IntPtr**)list)[4])(list, 1, profile, &got) == 0 && got == 1)
+                        if (*(uint*)profile == 1) services++; else layouts++;
+                    ((delegate* unmanaged<IntPtr, uint>)(*(IntPtr**)list)[2])(list);
+                }
+                ((delegate* unmanaged<IntPtr, uint>)(*(IntPtr**)manager)[2])(manager);
+                result = $"text services: {services} (and {layouts} keyboard layouts)";
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            return result;
         }
 
         [System.Runtime.InteropServices.DllImport("uxtheme.dll")] static extern bool IsThemeActive();
