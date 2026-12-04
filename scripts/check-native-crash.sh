@@ -3,7 +3,9 @@
 # --test-native-crash WHERE for each kind of crash, its Player.log checked for the crash lines and
 # its dump for the fault. Windows when out/win/host (scripts/build-windows.sh) and Windows are
 # here: each case crashes before the window opens, so nothing shows on screen and nothing plays,
-# started as Steam starts it (no standard streams), in its own run home under %TEMP%. Linux with
+# started as Steam starts it (no standard streams), in its own run home under %TEMP%; but the
+# `thread`, `thread-async` and `sim` cases after a save has loaded, windowed on the second monitor
+# without the focus, silent, with the offline Steam double. Linux with
 # the debug player's own executable (out/native/linux/OniMoono, scripts/build-native-host-linux.sh,
 # copied over the apphost by the build): each case in its own run home, standard error
 # redirected, headless; under the SDK's apphost only the runtime's own dump recipe. Both check
@@ -1111,7 +1113,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                 $env
                 \$psi = New-Object System.Diagnostics.ProcessStartInfo
                 \$psi.FileName = '$wstage\\${hostdir:-host}\\OniMoono.exe'
-                \$psi.Arguments = '--game \"$wgame\" --run-home \"$home\" --test-native-crash $1 ${extra:-}'
+                \$psi.Arguments = '--game \"$wgame\" --run-home \"$home\" --test-native-crash $1 ${extra:-} ${play:-}'
                 \$psi.UseShellExecute = $shell; $redirect
                 \$p = [System.Diagnostics.Process]::Start(\$psi)
                 if (-not \$psi.UseShellExecute) { Set-Content -Path '$home-stderr.txt' -Value \$p.StandardError.ReadToEnd() }
@@ -1148,6 +1150,28 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             [ -n "$dump" ] && { data=$(dump_runtime_data "$dump"); [[ "$data" == coreclr\ data* ]] && pass "windows main: dump holds the runtime's statics ($data)" || fail "windows main: dump: $data"; }; }
         run worker && { crashed worker 0xC0000005 ' "Test worker"'; expect "windows worker: runtime text" "$log" 'native crash: runtime: Fatal error\.'; }
         run thread && crashed thread 0xC0000005 '[[:space:]]*$'
+        # After a save has loaded, SimDLL has asked for its own unhandled-exception filter (each
+        # SIM_Initialize), which would park the faulting thread for good: set aside, ours stays
+        # first, and a fault on a native thread (waited for or not) or inside SimDLL itself ends
+        # the game with our record and dump. The save resumed from the menu (windows-run-home.sh),
+        # windowed on the second monitor without the focus, with the offline Steam double.
+        save="$root/tests/e2e/fixtures/early-base.sav"
+        [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
+        if [ -f "$save" ] && [ -f "$root/out/win/steamstub/steam_api64.dll" ]; then
+            cp -r "$root/out/win/steamstub" "$stage/steamstub"
+            play="--native-override steam_api64=$wstage\\steamstub\\steam_api64.dll -screen-fullscreen 0 -monitor 2 --no-focus"
+            for kind in thread thread-async sim; do
+                bash "$root/scripts/windows-run-home.sh" "$stage/$kind-loaded" "$save" > /dev/null
+                name=$kind-loaded run "$kind:300" && {
+                    expect "windows $kind (loaded): SimDLL's filter set aside" "$log" 'test native crash: crash filters set aside, ours first: SimDLL\.dll [0-9]+'
+                    if [ "$kind" = sim ]; then
+                        expect "windows sim (loaded): fault in SimDLL" "$log" 'native crash: 0xC0000005 [a-z -]+ .* in SimDLL\.dll\+0x[0-9A-F]+'
+                        expect "windows sim (loaded): end" "$log" 'native crash: the process ended with 0xC0000005'
+                        dumped "sim (loaded)" 0xC0000005
+                    else crashed "$kind (loaded)" 0xC0000005 '[[:space:]]*$'; fi; }
+            done
+            unset play
+        else fail "windows thread (loaded): no tests/e2e/fixtures/early-base.sav or out/win/steamstub"; fi
         run stack-overflow && crashed stack-overflow 0xC00000FD
         run heap && { crashed heap 0xC0000374
             [ -n "$dump" ] && { held=$(dump_heap_record "$dump"); [ "$held" = "record and block" ] && pass "windows heap: dump holds the heap failure's record and block" || fail "windows heap: dump: $held"; }; }

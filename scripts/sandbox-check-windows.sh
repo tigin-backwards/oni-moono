@@ -20,7 +20,9 @@
 #            through the launcher, and a refused program returns null: no crash
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's
 #            record and the dump; the game ends itself, with no hard-error box (the System log's
-#            Application Popup events), for the runtime's fatal errors and a fast fail too
+#            Application Popup events), for the runtime's fatal errors and a fast fail too, and
+#            for a fault on a native thread or inside SimDLL once SimDLL's own crash filter is
+#            set aside
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   kept     a second start keeps the folder grants, and makes again one changed in between
@@ -515,10 +517,7 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
     clean crash
     # The other ends: the runtime's fatal errors (Environment.FailFast, a managed access
-    # violation) and a fast fail; each recorded, with no hard-error box either. A fault on a
-    # native thread is left out: by frame 300 SimDLL's unhandled-exception filter is the last
-    # one, and it never lets the game end (`thread-async`, the main thread going on, ran until
-    # the timeout in and out of the sandbox).
+    # violation) and a fast fail; each recorded, with no hard-error box either.
     for kind in failfast managed-av fastfail; do
         since=$(win_now)
         play "crash-$kind" 300 --test-native-crash "$kind:300"
@@ -527,6 +526,24 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
         # for Windows Error Reporting's event for up to 4 s first).
         for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
         expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with '
+        refuse "crash-$kind: the game ended itself" "$log" 'still running 20 s after its fatal error'
+        no_popup "crash-$kind" "$since"
+        clean "crash-$kind"
+    done
+    # A fault on a native thread, waited for (`thread`) or not (`thread-async`, the main thread
+    # going on), and one inside SimDLL itself (`sim`), by frame 300 after SimDLL has asked for
+    # its own unhandled-exception filter: set aside, ours first, so each is recorded and ends
+    # the game rather than parking the faulting thread for good.
+    for kind in thread thread-async sim; do
+        since=$(win_now)
+        play "crash-$kind" 300 --test-native-crash "$kind:300"
+        [ $status -ne 0 ] && [ $status -ne 124 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit $status"
+        for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
+        expect "crash-$kind: SimDLL's filter set aside" "$log" 'test native crash: crash filters set aside, ours first: SimDLL\.dll [0-9]+'
+        [ "$kind" = sim ] && where='SimDLL\.dll' || where='OniMoono\.exe'
+        expect "crash-$kind: the watcher's fault line" "$log" "native crash: 0xC0000005 .* in $where\\+0x[0-9A-F]+"
+        expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
+        expect "crash-$kind: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
         refuse "crash-$kind: the game ended itself" "$log" 'still running 20 s after its fatal error'
         no_popup "crash-$kind" "$since"
         clean "crash-$kind"
