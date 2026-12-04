@@ -737,5 +737,192 @@ namespace OniMoono.Tests
             stream.Position = 0;
             Assert.Throws<InvalidDataException>(() => BrokerProtocol.Read(stream, 2));
         }
+
+        /// The language for the sandbox's questions comes from files a mod can write
+        /// (kplayerprefs.yaml, a translation mod's header): only a code naming a .po in Moono's
+        /// own translations folder is read, and the questions show the English text too.
+        [Fact]
+        public void TheStartLanguageIsOnlyACodeInMoonosFolder()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-language-").FullName;
+            try
+            {
+                var translations = Path.Combine(dir, "player", "translations");
+                var settings = Path.Combine(dir, "Documents", "Klei", "OxygenNotIncluded");
+                Directory.CreateDirectory(translations);
+                Directory.CreateDirectory(settings);
+                const string po = "msgctxt \"STRINGS.MOONO.START.SANDBOX_ASK_OFF\"\nmsgid \"x\"\nmsgstr \"PLANTED\"\n";
+                File.WriteAllText(Path.Combine(settings, "planted.po"), po);
+                File.WriteAllText(Path.Combine(translations, "de.po"), po.Replace("PLANTED", "Deutsch"));
+                void Prefs(string code) => File.WriteAllText(Path.Combine(settings, "kplayerprefs.yaml"),
+                    $"strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: {code}\nints:\n  x: 1\nfloats: {{}}\n");
+                foreach (var code in new[] { Path.GetRelativePath(translations, Path.Combine(settings, "planted")), Path.Combine(settings, "planted"), "../../Documents/Klei/OxygenNotIncluded/planted", "de/../x", "de\0" })
+                {
+                    Prefs(code);
+                    var choice = OniMoono.Host.Launch.PlayerLanguage.Choose(settings, System.Globalization.CultureInfo.InvariantCulture, translations);
+                    Assert.Null(choice.PoPath);
+                    Assert.Null(choice.Strings);
+                }
+                Prefs("de");
+                var german = OniMoono.Host.Launch.PlayerLanguage.Choose(settings, System.Globalization.CultureInfo.InvariantCulture, translations);
+                Assert.Equal(Path.Combine(translations, "de.po"), german.PoPath);
+                Assert.True(OniMoono.Host.Launch.PlayerLanguage.IsCode("pt_br") && OniMoono.Host.Launch.PlayerLanguage.IsCode("zh-CN") && OniMoono.Host.Launch.PlayerLanguage.IsCode("zh_klei"));
+                Assert.False(OniMoono.Host.Launch.PlayerLanguage.IsCode("..\\x") || OniMoono.Host.Launch.PlayerLanguage.IsCode("de/x") || OniMoono.Host.Launch.PlayerLanguage.IsCode("a"));
+                OniMoono.Host.Launch.StartText.Use(german.Strings);
+                try
+                {
+                    var question = OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxAskOff, []);
+                    Assert.StartsWith("Deutsch", question);
+                    Assert.EndsWith(OniMoono.Host.Launch.StartText.All.First(t => t.Name == OniMoono.Host.Launch.StartText.SandboxAskOff).English, question);
+                }
+                finally { OniMoono.Host.Launch.StartText.Use(null); }
+                Assert.Equal(OniMoono.Host.Launch.StartText.Text(OniMoono.Host.Launch.StartText.SandboxAskOff),
+                    OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxAskOff, []));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// The block limiter keeps at most MostKeys kinds and targets: past them, new targets of a
+        /// kind are counted together, so a mod looping over new targets can't grow it or flood.
+        [Fact]
+        public void TheBlockLimiterIsBounded()
+        {
+            var limiter = new BlockLimiter();
+            var t = new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc);
+            for (int i = 0; i < BlockLimiter.MostKeys; i++) limiter.Decide("network host" + i, t);
+            int full = 0;
+            for (int i = 0; i < 1000; i++) if (limiter.Decide("network more" + i, t).How == BlockLimiter.Telling.Full) full++;
+            Assert.Equal(BlockLimiter.FullReports, full);
+            Assert.Equal(BlockLimiter.Telling.Full, limiter.Decide("network host1", t).How);
+            Assert.Equal(BlockLimiter.Telling.Full, limiter.Decide(new string('x', 100_000), t).How);
+        }
+
+        /// The game's environment: what Windows, the runtime, Steam and Moono read, no tokens.
+        [Fact]
+        public void TheGameGetsOnlyTheEnvironmentItNeeds()
+        {
+            var env = SandboxEnvironment.For([
+                ("SystemRoot", @"C:\Windows"), ("PATH", @"C:\Windows"), ("TEMP", "t"), ("ONI_HOST_NO_DIALOG", "1"), ("DOTNET_gcServer", "0"),
+                ("SteamAppId", "457140"), ("SteamUser", "someone"), ("GH_TOKEN", "secret"), ("AWS_SECRET_ACCESS_KEY", "secret"),
+                ("OPENAI_API_KEY", "secret"), ("WSLENV", "x"), ("VK_INSTANCE_LAYERS", "l")]);
+            Assert.Equal(["DOTNET_gcServer", "ONI_HOST_NO_DIALOG", "PATH", "SteamAppId", "SystemRoot", "TEMP", "VK_INSTANCE_LAYERS"], env.Keys.Order(StringComparer.Ordinal).ToArray());
+        }
+
+        /// A folder to open in the game's writable folders is refused when it holds what Explorer
+        /// reads for icons (desktop.ini, shortcuts, shell command files): they can make Explorer
+        /// reach a share as the player.
+        [Fact]
+        public void FoldersWithExplorersFilesAreNotOpened()
+        {
+            using var f = new Folders();
+            var opening = new FolderOpening([f.Game], [f.Game]);
+            Assert.NotNull(opening.Check(f.Mods, false).Ok);
+            foreach (var name in new[] { "desktop.ini", "x.lnk", "x.URL", "x.scf", "x.library-ms", "x.searchConnector-ms", Path.Combine("sub", "desktop.ini") })
+            {
+                var file = Path.Combine(f.Mods, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "[.ShellClassInfo]\nIconResource=\\\\host\\share\\x.ico,0\n");
+                Assert.Contains("Explorer would read", opening.Check(f.Mods, false).Why);
+                Assert.Contains("Explorer would read", opening.Check(Path.Combine(f.Mods, "a.sav"), true).Why);
+                File.Delete(file);
+                Assert.NotNull(opening.Check(f.Mods, false).Ok);
+            }
+            // Not in a folder the game writes (the game's own install): opened as before.
+            File.WriteAllText(Path.Combine(f.Mods, "desktop.ini"), "");
+            Assert.NotNull(new FolderOpening([f.Game]).Check(f.Mods, false).Ok);
+        }
+
+        /// The mods folder at a sandboxed start against later: program files added or changed and
+        /// mods enabled are listed, but a Workshop item's copy that is Steam's own download is not.
+        [Fact]
+        public void ModsChangedInTheSandboxAreListed()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-mods-").FullName;
+            try
+            {
+                var mods = Path.Combine(dir, "mods");
+                var workshop = Path.Combine(dir, "workshop");
+                string Put(string root, string rel, string text) { var p = Path.Combine(root, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
+                Put(mods, Path.Combine("Local", "a", "A.dll"), "a1");
+                Put(mods, Path.Combine("Steam", "111", "B.dll"), "b1");
+                Put(mods, Path.Combine("Local", "a", "config.json"), "{}");
+                Put(mods, "mods.json", "{\"mods\":[{\"label\":{\"distribution_platform\":0,\"id\":\"a\",\"title\":\"A\"},\"enabledForDlc\":[\"\"]},{\"label\":{\"distribution_platform\":1,\"id\":\"111\",\"title\":\"B\"},\"enabledForDlc\":[]}]}");
+                var start = ModsManifest.Take(mods, DateTime.UtcNow);
+                Assert.Equal(2, start.Programs.Count);
+                Assert.Equal(["0:a"], start.Enabled.Keys.ToArray());
+                var path = Path.Combine(dir, "manifest.json");
+                ModsManifest.Write(path, start, null);
+                var read = ModsManifest.Read(path).Start!;
+                Assert.Equal(start.Programs, read.Programs);
+
+                Func<string, string> steam = rel => Path.Combine(workshop, rel);
+                Assert.Empty(ModsManifest.Changes(read, ModsManifest.Take(mods, DateTime.UtcNow), steam));
+                Put(mods, Path.Combine("Local", "a", "A.dll"), "a2");                  // changed
+                Put(mods, Path.Combine("Local", "a", "config.json"), "{\"x\":1}");    // not a program
+                Put(mods, Path.Combine("Steam", "111", "B.dll"), "b2");                 // Steam's update
+                Put(workshop, Path.Combine("111", "B.dll"), "b2");
+                Put(mods, Path.Combine("Steam", "222", "C.dll"), "c1");                 // planted
+                Put(workshop, Path.Combine("222", "C.dll"), "c-other");
+                Put(mods, Path.Combine("Dev", "d", "run.cmd"), "x");                    // planted
+                Put(mods, "mods.json", "{\"mods\":[{\"label\":{\"distribution_platform\":0,\"id\":\"a\",\"title\":\"A\"},\"enabledForDlc\":[\"\"]},{\"label\":{\"distribution_platform\":1,\"id\":\"111\",\"title\":\"B\"},\"enabled\":true}]}");
+                var changes = ModsManifest.Changes(read, ModsManifest.Take(mods, DateTime.UtcNow), steam);
+                Assert.Equal([
+                    "added: " + Path.Combine("Dev", "d", "run.cmd"),
+                    "changed: " + Path.Combine("Local", "a", "A.dll"),
+                    "added: " + Path.Combine("Steam", "222", "C.dll"),
+                    "enabled: B (1:111)"], changes);
+                Assert.Contains("run.cmd", ModsManifest.Describe(changes));
+                Assert.Contains("1 more", ModsManifest.Describe(changes, 3));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// Moono's loader mod in the game's copy of the item is put back from Steam's download of
+        /// the same version when it differs; an older copy (another version) is left for the
+        /// original game to refresh, unless its loader changed since the last sandboxed start.
+        [Fact]
+        public void TheLoaderModsCopyIsRestored()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-loader-").FullName;
+            try
+            {
+                var mods = Path.Combine(dir, "mods");
+                var workshop = Path.Combine(dir, "workshop");
+                string Put(string root, string rel, string text) { var p = Path.Combine(root, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
+                const string marker = "{\"workshopItem\": \"oni-moono\", \"version\": \"1\"}";
+                Put(workshop, Path.Combine("9", "moono.json"), marker);
+                Put(workshop, Path.Combine("9", LoaderCopy.Loader), "loader");
+                Put(mods, Path.Combine("Steam", "9", "moono.json"), marker);
+                var ours = Put(mods, Path.Combine("Steam", "9", LoaderCopy.Loader), "loader");
+                Assert.Empty(LoaderCopy.Check(mods, workshop));
+                File.WriteAllText(ours, "planted");
+                Assert.Contains(LoaderCopy.Check(mods, workshop), l => l.Contains("restored"));
+                Assert.Equal("loader", File.ReadAllText(ours));
+                // Another version in the game's copy: left, unless changed since the recorded start.
+                Put(mods, Path.Combine("Steam", "9", "moono.json"), marker.Replace("\"1\"", "\"0\""));
+                File.WriteAllText(ours, "old loader");
+                var recorded = ModsManifest.Take(mods, DateTime.UtcNow);
+                Assert.Contains(LoaderCopy.Check(mods, workshop, recorded), l => l.Contains("left for the original game"));
+                Assert.Equal("old loader", File.ReadAllText(ours));
+                File.WriteAllText(ours, "planted");
+                Assert.Contains(LoaderCopy.Check(mods, workshop, recorded), l => l.Contains("restored"));
+                Assert.Equal("loader", File.ReadAllText(ours));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// The game's buttons open Steam's store and Workshop pages: those paths only, not the rest
+        /// of Steam's sites (their link filter forwards to any page).
+        [Fact]
+        public void SteamsPagesOpenByPath()
+        {
+            var open = Allowlist.DefaultOpen;
+            foreach (var url in new[] { "https://store.steampowered.com/app/1452490/Oxygen_Not_Included__Spaced_Out/", "https://steamcommunity.com/sharedfiles/filedetails/?id=1",
+                         "http://steamcommunity.com/workshop/browse/?appid=457140&requiredtags[]=language", "http://steamcommunity.com/workshop/browse/?appid=457140" })
+                Assert.NotNull(Allowlist.Match(new Uri(url), open));
+            foreach (var url in new[] { "https://steamcommunity.com/linkfilter/?url=https://evil.example", "https://store.steampowered.com/login/", "https://steamcommunity.com/" })
+                Assert.Null(Allowlist.Match(new Uri(url), open));
+            Assert.All(open, e => Assert.Null(Allowlist.EntryProblem(e)));
+        }
     }
 }

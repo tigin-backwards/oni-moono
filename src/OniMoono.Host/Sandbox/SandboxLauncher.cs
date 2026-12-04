@@ -19,7 +19,8 @@ namespace OniMoono.Host.Sandbox
 {
     /// What the launcher reads from Program.Main: the folders it resolved and the settings.
     internal sealed record LaunchContext(string[] Args, Options Options, string GameDir, string DataDir, string PersistentDataPath,
-        string PrefsKey, string LogPath, PlayerSettings Settings, string SettingsPath, Func<string, string?> AutoHdrFor, Func<string, string> Scrub);
+        string PrefsKey, string LogPath, PlayerSettings Settings, string SettingsPath, Func<string, string?> AutoHdrFor, Func<string, string> Scrub,
+        bool HideLogPaths);
 
     /// The launcher (docs/SANDBOX.md, "How it's built"): this process, outside the sandbox, sets
     /// it up, starts the game in it, serves its pipe (BrokerService, Steam's handles, restarts,
@@ -65,9 +66,11 @@ namespace OniMoono.Host.Sandbox
             }
             else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
             {
-                var question = decision.Requested == SandboxLevel.Off
-                    ? StartText.Text(StartText.SandboxAskOff)
-                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                var question = (decision.Requested == SandboxLevel.Off
+                    ? StartText.TextWithEnglish(StartText.SandboxAskOff, [])
+                    : StartText.TextWithEnglish(StartText.SandboxAskLooser, [StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested)],
+                        [SandboxLevels.Name(policyLevel), SandboxLevels.Name(decision.Requested)]))
+                    + ModsChanged(o, localAppData, c.GameDir);
                 bool yes = !quiet && MessageBoxW(IntPtr.Zero, question, "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
                 if (yes)
                 {
@@ -112,7 +115,8 @@ namespace OniMoono.Host.Sandbox
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: " + failure.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = !quiet && MessageBoxW(IntPtr.Zero, StartText.Text(StartText.SandboxFailed, failure.Message), "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
+                bool off = !quiet && MessageBoxW(IntPtr.Zero, StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]) + ModsChanged(o, localAppData, c.GameDir),
+                    "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
@@ -125,6 +129,35 @@ namespace OniMoono.Host.Sandbox
         }
 
         sealed class SetupFailed(string message) : Exception(message);
+
+        /// The game's mods folder (its Documents folder's, or a test run's).
+        static string ModsFolder(Options o) =>
+            Path.Combine(o.RunHome != null ? Path.Combine(Path.GetFullPath(o.RunHome), "Documents") : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "Klei", "OxygenNotIncluded", "mods");
+
+        /// Steam's downloads of the game's Workshop items (steamapps\workshop\content\457140 in
+        /// the game's library), or null.
+        static string? WorkshopContent(string gameDir)
+        {
+            var folder = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
+            return Directory.Exists(folder) ? folder : null;
+        }
+
+        /// The changes to the mods folder since the last sandboxed start that will run without the
+        /// sandbox (ModsManifest.Changes), for a question before a looser level: "" when none (or
+        /// no sandboxed start was recorded), each logged.
+        static string ModsChanged(Options o, string localAppData, string gameDir)
+        {
+            var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localAppData));
+            if (start == null) return "";
+            var workshop = WorkshopContent(gameDir);
+            var changes = ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow),
+                rel => workshop != null ? Path.Combine(workshop, rel) : null);
+            foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+            if (changes.Count == 0) return "";
+            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs and mods in its mods folder were added, changed or turned on, "
+                   + "and Steam's Workshop didn't bring them. They will run without the sandbox:" + ModsManifest.Describe(changes);
+        }
 
         /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
         /// ledger, and the AppContainer profile. For turning the sandbox off, and
@@ -158,6 +191,7 @@ namespace OniMoono.Host.Sandbox
                     }
                     if (clean) File.Delete(ledgerPath);
                 }
+                if (clean) File.Delete(ModsManifest.PathIn(localAppData));
                 int hr = SandboxWindows.DeleteProfile(profileName);
                 lines.Add(hr == 0 ? $"sandbox: AppContainer profile {profileName} deleted" : $"sandbox: AppContainer profile {profileName}: 0x{hr:x8}");
                 lines.Add(clean ? "sandbox: nothing of the sandbox's is left" : "sandbox: some grants could not be revoked; the ledger keeps them for the next try");
@@ -248,6 +282,11 @@ namespace OniMoono.Host.Sandbox
             string gameLocalLow = Path.GetFullPath(c.PersistentDataPath);
             Directory.CreateDirectory(gameDocuments);
             Directory.CreateDirectory(gameLocalLow);
+            // The folders shared for writing are never a junction or link: one could have been made
+            // by a mod in an earlier sandboxed start, and the grant would follow it.
+            foreach (var folder in new[] { gameDocuments, gameLocalLow })
+                if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                    throw new SetupFailed($"{folder} is a junction or link, and the sandbox shares no folder through one");
             try { SandboxWindows.CreateKey(c.PrefsKey); }
             catch (Win32Exception e) { throw new SetupFailed(e.Message); }
             string gameDir = Path.GetFullPath(c.GameDir);
@@ -272,6 +311,7 @@ namespace OniMoono.Host.Sandbox
             var made = new List<Grant>();
             int keptAlready = 0, granted = 0;
             Steam.SteamBroker? steam = null;
+            ModsManifest? modsAtStart = null;
             var blockLog = new BlockLog(BlockLog.PathIn(localAppData));
             BrokerServer? server = null;
             var launcherLog = new List<string>();
@@ -304,13 +344,32 @@ namespace OniMoono.Host.Sandbox
                 foreach (var r in plan.AlreadyReadable) lines.Add($"sandbox: no grant needed: {r} (every LPAC process may read it)");
                 foreach (var r in plan.Refused) lines.Add("sandbox: refused: " + r);
                 lines.Add($"sandbox: {granted} grants made in {timer.ElapsedMilliseconds} ms, {keptAlready} kept from an earlier start");
+                // The mods folder as this start finds it (ModsManifest), and Moono's loader mod's copy.
+                var modsFolder = Path.Combine(gameDocuments, "mods");
+                var manifestPath = ModsManifest.PathIn(localAppData);
+                var (lastStart, _) = ModsManifest.Read(manifestPath);
+                lines.AddRange(LoaderCopy.Check(modsFolder, workshop, lastStart));
+                modsAtStart = ModsManifest.Take(modsFolder, DateTime.UtcNow);
+                try
+                {
+                    ModsManifest.Write(manifestPath, modsAtStart, null);
+                    lines.Add($"sandbox: the mods folder's {modsAtStart.Programs.Count} program files and {modsAtStart.Enabled.Count} enabled mods recorded in {manifestPath}{(modsAtStart.Partial ? " (not all: too many)" : "")}");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SetupFailed($"{manifestPath} could not be written: {e.Message}"); }
+                // The crash watcher's paths, from here: never from the record the game writes.
+                var hidden = new StringBuilder();
+                if (c.HideLogPaths)
+                    foreach (var (path, replacement) in NativeCrashes.HiddenFolders())
+                        hidden.Append(path).Append('\0').Append(replacement).Append('\0');
+                hidden.Append('\0');
+                var trust = (Path.GetFullPath(c.LogPath), gameDocuments, hidden.ToString());
                 // Auto HDR's registry entries, which the game can't write from the sandbox.
                 if (c.AutoHdrFor(exe) is { } autoHdr) lines.Add(autoHdr + " (by the launcher)");
                 var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
                 var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                     line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
                 // "Open folder": the game's own folders, in Explorer (FolderOpening).
-                service.Folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>()) { Open = SandboxExplorer.Open };
+                service.Folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>(), [gameDocuments, gameLocalLow]) { Open = SandboxExplorer.Open };
                 if (!SandboxExplorer.Shown)
                 {
                     service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
@@ -333,7 +392,7 @@ namespace OniMoono.Host.Sandbox
                 {
                     try
                     {
-                        code = RunOnce(exe, commandLine, playerDir, sid, caps, handover, server, launcherLog, first: start == 0);
+                        code = RunOnce(exe, commandLine, playerDir, sid, caps, handover, server, launcherLog, trust, first: start == 0);
                     }
                     catch (SetupFailed e) when (start > 0)
                     {
@@ -352,6 +411,16 @@ namespace OniMoono.Host.Sandbox
                 server?.Dispose();
                 steam?.Dispose();
                 var end = new List<string>(TakeLines(launcherLog));
+                if (modsAtStart != null)
+                {
+                    var modsFolder = Path.Combine(gameDocuments, "mods");
+                    var atEnd = ModsManifest.Take(modsFolder, DateTime.UtcNow);
+                    var changes = ModsManifest.Changes(modsAtStart, atEnd, rel => workshop != null ? Path.Combine(workshop, rel) : null);
+                    foreach (var change in changes) end.Add($"sandbox: while the game ran in the sandbox, the mods folder: {change} (it runs without the sandbox: the original game, or Moono with the sandbox off)");
+                    try { ModsManifest.Write(ModsManifest.PathIn(localAppData), modsAtStart, atEnd); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's record could not be written: {e.Message}"); }
+                    end.AddRange(LoaderCopy.Check(modsFolder, workshop, modsAtStart));
+                }
                 var timer = Stopwatch.StartNew();
                 bool clean = true;
                 foreach (var g in Enumerable.Reverse(made))
@@ -461,10 +530,11 @@ namespace OniMoono.Host.Sandbox
         delegate int ChildWatch(IntPtr child, char* exe);
 
         static int RunOnce(string exe, string commandLine, string playerDir, string sid, List<byte[]> caps, SandboxChild.Handover handover,
-            BrokerServer server, List<string> log, bool first)
+            BrokerServer server, List<string> log, (string Log, string Saves, string Hidden) trust, bool first)
         {
-            var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DictionaryEntry e in Environment.GetEnvironmentVariables()) env[(string)e.Key] = (string)e.Value!;
+            // What the game and the runtime need of the launcher's environment, no more (a token
+            // or a key in it stays out of the sandbox): SandboxEnvironment.
+            var env = SandboxEnvironment.For(Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().Select(e => ((string)e.Key, (string?)e.Value)));
             env.Remove("ONI_MOONO_STDERR");
             env[SandboxChild.Variable] = handover.ToJson();
             env["ONI_MOONO_LOCALLOW"] = handover.LocalLow;
@@ -474,7 +544,11 @@ namespace OniMoono.Host.Sandbox
 
             // The crash watcher's record and pipes, made here for the game (crash.c).
             var main = NativeLibrary.GetMainProgramHandle();
-            bool watcher = NativeLibrary.TryGetExport(main, "moono_crash_child_prepare", out var prepareAt) & NativeLibrary.TryGetExport(main, "moono_crash_child_watch", out var watchAt);
+            bool watcher = NativeLibrary.TryGetExport(main, "moono_crash_child_prepare", out var prepareAt) & NativeLibrary.TryGetExport(main, "moono_crash_child_watch", out var watchAt)
+                & NativeLibrary.TryGetExport(main, "moono_crash_child_trust", out var trustAt);
+            if (watcher)
+                fixed (char* l = trust.Log + "\0", f = trust.Saves + "\0", h = trust.Hidden)
+                    ((delegate* unmanaged<char*, char*, char*, void>)trustAt)(l, f, h);
             var inherit = new IntPtr[4];
             if (watcher)
             {
@@ -502,7 +576,7 @@ namespace OniMoono.Host.Sandbox
                 if (watcher)
                     fixed (char* e = exe + "\0")
                         watching = ((delegate* unmanaged<IntPtr, char*, int>)watchAt)(pi.Process, e) != 0;
-                lock (log) log.Add(watching ? $"sandbox: the crash watcher runs outside the sandbox for process {pi.Pid}" : "sandbox: no crash watcher (OniMoono.exe has no moono_crash_child_watch)");
+                lock (log) log.Add(watching ? $"sandbox: the crash watcher runs outside the sandbox for process {pi.Pid}, with the launcher's paths" : "sandbox: no crash watcher (OniMoono.exe has no moono_crash_child_watch or moono_crash_child_trust, or it did not start)");
                 server.SetChild(pi.Process, pi.Pid);
                 started = true;
                 SandboxWindows.ResumeThread(pi.Thread);
@@ -564,9 +638,10 @@ namespace OniMoono.Host.Sandbox
         public BrokerServer(string containerSid, BrokerService service, BlockLog blocks, List<string> hello, Steam.SteamBroker? steam)
         {
             var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
-            // Read and write for the container (FILE_GENERIC_READ | FILE_GENERIC_WRITE); its low
-            // integrity may write (the label).
-            sddl = $"D:P(A;;GA;;;SY)(A;;GA;;;{user})(A;;0x12019f;;;{containerSid})S:(ML;;NW;;;LW)";
+            // Read and write for the container (FILE_GENERIC_READ | FILE_GENERIC_WRITE without
+            // FILE_APPEND_DATA, which on a pipe is the right to make another server instance of
+            // it); its low integrity may write (the label).
+            sddl = $"D:P(A;;GA;;;SY)(A;;GA;;;{user})(A;;0x12019b;;;{containerSid})S:(ML;;NW;;;LW)";
             this.service = service;
             this.blocks = blocks;
             this.hello = hello;
@@ -580,33 +655,56 @@ namespace OniMoono.Host.Sandbox
             ExitingSince = null;
         }
 
+        IntPtr sd, firstPipe = (IntPtr)(-1);
+
+        /// The first instance with FILE_FLAG_FIRST_PIPE_INSTANCE (no one made the name first), here
+        /// so a failure is the setup's; the next one is made before a connected one is handed over,
+        /// so the pipe always has an instance of this launcher's and its name never comes free for
+        /// another server.
         public void Start()
         {
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out sd, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception();
+            firstPipe = Instance(first: true);
+            if (firstPipe == (IntPtr)(-1))
+            {
+                int error = Marshal.GetLastPInvokeError();
+                LocalFree(sd);
+                throw new System.ComponentModel.Win32Exception(error, $"the launcher's pipe could not be made ({error})");
+            }
             accepting = new Thread(Accept) { IsBackground = true, Name = "Sandbox broker" };
             accepting.Start();
         }
 
+        IntPtr Instance(bool first)
+        {
+            var sa = new SecurityAttributes { Length = sizeof(SecurityAttributes), Descriptor = sd };
+            return CreateNamedPipeW(@"\\.\pipe\" + Name, 0x3 /* DUPLEX */ | (first ? 0x00080000u /* FIRST_PIPE_INSTANCE */ : 0), 0x8 /* BYTE, WAIT, REJECT_REMOTE */,
+                255, 65536, 65536, 0, ref sa);
+        }
+
         void Accept()
         {
-            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out var sd, IntPtr.Zero)) return;
+            var pipe = firstPipe;
             try
             {
                 while (!stopping)
                 {
-                    var sa = new SecurityAttributes { Length = sizeof(SecurityAttributes), Descriptor = sd };
-                    var pipe = CreateNamedPipeW(@"\\.\pipe\" + Name, 0x3 /* DUPLEX */, 0x8 /* BYTE, WAIT, REJECT_REMOTE */, 255, 65536, 65536, 0, ref sa);
-                    if (pipe == (IntPtr)(-1)) { Thread.Sleep(100); continue; }
                     if (!ConnectNamedPipe(pipe, IntPtr.Zero) && Marshal.GetLastPInvokeError() != 535 /* PIPE_CONNECTED */)
                     {
-                        SandboxWindows.CloseHandle(pipe);
+                        SandboxWindows.DisconnectNamedPipe(pipe);
                         continue;
                     }
-                    if (stopping) { SandboxWindows.CloseHandle(pipe); break; }
-                    ThreadPool.QueueUserWorkItem(_ => Serve(pipe));
+                    if (stopping) break;
+                    var next = Instance(first: false);
+                    while (next == (IntPtr)(-1) && !stopping) { Thread.Sleep(100); next = Instance(first: false); }
+                    var connected = pipe;
+                    ThreadPool.QueueUserWorkItem(_ => Serve(connected));
+                    pipe = next;
                 }
             }
             finally
             {
+                if (pipe != (IntPtr)(-1)) SandboxWindows.CloseHandle(pipe);
                 LocalFree(sd);
             }
         }

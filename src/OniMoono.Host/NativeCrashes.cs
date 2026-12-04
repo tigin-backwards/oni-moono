@@ -120,7 +120,7 @@ namespace OniMoono.Host
         /// What LogScrubber hides, for the watcher's lines (crash_scrub in crash_common.c): its
         /// folders, and the user name as a path segment (a run whose HOME is not the user's, a
         /// profile on another drive), as a "path" with no slash.
-        static IEnumerable<(string Path, string Replacement)> HiddenFolders()
+        internal static IEnumerable<(string Path, string Replacement)> HiddenFolders()
         {
             var hidden = new List<(string, string)>(Folders());
             if (LogScrubber.HiddenUserName(Environment.UserName) is { } user) hidden.Add((user, LogScrubber.UserText));

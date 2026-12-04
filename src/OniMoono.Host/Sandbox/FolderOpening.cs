@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace OniMoono.Host.Sandbox
 {
@@ -12,9 +13,44 @@ namespace OniMoono.Host.Sandbox
     /// Workshop's downloads), as GrantedPaths checks it; or one item in such a folder to select
     /// there. Nothing is ever run: Open shows the folder, it never hands a file to the shell.
     /// Plain .NET (the launcher sets Open; the tests check the paths).
-    internal sealed class FolderOpening(IEnumerable<string> roots)
+    internal sealed class FolderOpening(IEnumerable<string> roots, IEnumerable<string>? writable = null)
     {
         public readonly IReadOnlyList<string> Roots = GrantedPaths.Normalize(roots);
+        /// The roots the game writes (its Documents and LocalLow folders): a folder there may hold
+        /// what a mod put there for Explorer (ShellFile).
+        public readonly IReadOnlyList<string> Writable = GrantedPaths.Normalize(writable ?? []);
+
+        /// Files Explorer reads when it shows a folder, which can make it reach a share or a
+        /// WebDAV server as the player (an icon's path: desktop.ini, a shortcut's or an Internet
+        /// shortcut's icon, a shell command file, a library or search connector).
+        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms"];
+
+        /// The first file in `folder` Explorer would read (ShellExtensions, desktop.ini there or in a
+        /// folder in it), or null; up to `most` entries looked at, more is refused too.
+        public static string? ShellFile(string folder, int most = 5000)
+        {
+            try
+            {
+                int seen = 0;
+                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+                {
+                    if (++seen > most) return $"more than {most} entries";
+                    if (entry is DirectoryInfo sub)
+                    {
+                        if (File.Exists(Path.Combine(sub.FullName, "desktop.ini"))) return Path.Combine(sub.Name, "desktop.ini");
+                        continue;
+                    }
+                    if (entry.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
+                        || Array.Exists(ShellExtensions, e => entry.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+                        return entry.Name;
+                }
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return "it could not be read";
+            }
+        }
 
         /// Shows `folder` in Explorer, with `item` (in it) selected when not null; `root` is the
         /// root it is under, for the launcher's own check of what it opens
@@ -43,6 +79,8 @@ namespace OniMoono.Host.Sandbox
             }
             if (!Directory.Exists(folder)) return (null, File.Exists(folder) ? "a file, not a folder: the sandbox opens folders and runs nothing" : "no such folder");
             if (item != null && !File.Exists(item) && !Directory.Exists(item)) return (null, "no such file or folder to select");
+            if (Writable.Any(w => GrantedPaths.Within(folder, w)) && ShellFile(folder) is { } shell)
+                return (null, $"it holds {shell}, which Explorer would read (a mod could have put it there)");
             return (new Checked(folder, item, root!), null);
         }
     }

@@ -113,6 +113,18 @@ namespace OniMoono.Host.Launch
             return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
         }
 
+        /// A sandbox question (SANDBOX_ASK_OFF, SANDBOX_ASK_LOOSER, SANDBOX_FAILED): the chosen
+        /// language's text and, below it, the English one from this program, so a translation
+        /// that says something else is seen (the .po comes from Moono's own folder, but the
+        /// question decides what the sandbox allows).
+        /// `englishArgs`: the English text's, when they differ (a level's name).
+        public static string TextWithEnglish(string name, object[] args, object[]? englishArgs = null)
+        {
+            var text = Text(translated, name, args);
+            var english = Text(null, name, englishArgs ?? args);
+            return text == english ? english : text + "\n\n――――――――\n\n" + english;
+        }
+
         /// A sandbox level's name as the Moono Tweaks row shows it (its choice's translation).
         public static string SandboxLevelName(OniMoono.Host.Sandbox.SandboxLevel level)
         {
@@ -198,11 +210,15 @@ namespace OniMoono.Host.Launch
                 why = $"{why}; the system's language, {(uiCulture.Name.Length > 0 ? uiCulture.Name : "invariant")}";
             }
             if (code.Length == 0) return new Choice("", why!, null, null);
+            // The code comes from a file a mod can write (kplayerprefs.yaml, a translation mod's
+            // header): only a language code, naming a .po in Moono's own translations folder.
+            if (!IsCode(code)) return new Choice("", $"{why}; not a language code, English instead", null, null);
             int cut = code.IndexOfAny(['_', '-']);
+            var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(translations));
             foreach (var name in cut > 0 ? new[] { code, code[..cut] } : [code])
             {
-                var path = Path.Combine(translations, name + ".po");
-                if (!File.Exists(path)) continue;
+                var path = Path.GetFullPath(Path.Combine(folder, name + ".po"));
+                if (!string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) continue;
                 try { return new Choice(code, why!, path, PoStrings.Read(File.ReadAllText(path, Encoding.UTF8))); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
                 {
@@ -211,6 +227,9 @@ namespace OniMoono.Host.Launch
             }
             return new Choice(code, $"{why}; no translation, English instead", null, null);
         }
+
+        /// A language code as the game's are ("zh", "pt_br", "zh-CN", "zh_klei"), nothing else.
+        public static bool IsCode(string code) => Regex.IsMatch(code, @"^[a-z]{2,3}([_-][a-z0-9]{1,8})?\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         /// A code as the game's locale reads it: one of its own when the code contains it, else as is.
         static string Normalize(string code)

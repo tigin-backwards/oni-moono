@@ -93,7 +93,8 @@ namespace OniMoono.Host
                 && Sandbox.SandboxLauncher.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     EngineConfig.PlayerPrefsRegistryKey!, options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
                     exe => AutoHdr.ApplyFor(options.AutoHdr ?? settings.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, options.AutoHdr != null, exe),
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text)) is int sandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int sandboxExit)
                 return sandboxExit;
             // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
             if (OperatingSystem.IsMacOS() && sandboxChild == null
@@ -3478,27 +3479,6 @@ namespace OniMoono.Host
             // Unity's registry key, or with a run home a test key of that run home's alone.
             EngineConfig.PlayerPrefsRegistryKey = sandboxed?.PrefsKey ?? OniMoono.Engine.Platform.PrefsStore.RegistryKeyFor(EngineConfig.CompanyName, EngineConfig.ProductName,
                 runHome != null ? Path.GetFullPath(runHome) : null);
-        }
-    }
-
-    /// Windows known folders .NET's SpecialFolder does not name.
-    internal static class WindowsFolders
-    {
-        static readonly Guid LocalAppDataLowId = new("A520A1A4-1780-4FF6-BD18-167343C5AF16");
-
-        [System.Runtime.InteropServices.DllImport("shell32.dll")]
-        static extern int SHGetKnownFolderPath(in Guid id, uint flags, IntPtr token, out IntPtr path);
-
-        [System.Runtime.InteropServices.DllImport("ole32.dll")]
-        static extern void CoTaskMemFree(IntPtr p);
-
-        /// %USERPROFILE%\AppData\LocalLow, where Unity's Windows player keeps persistent data.
-        public static string LocalAppDataLow()
-        {
-            int hr = SHGetKnownFolderPath(LocalAppDataLowId, 0, IntPtr.Zero, out var p);
-            if (hr != 0) throw new InvalidOperationException($"The LocalLow folder could not be found (0x{hr:X8}).");
-            try { return System.Runtime.InteropServices.Marshal.PtrToStringUni(p)!; }
-            finally { CoTaskMemFree(p); }
         }
     }
 }

@@ -21,18 +21,32 @@ namespace OniMoono.Host.Sandbox
 
         public enum Telling { Full, Count, Quiet }
 
+        /// Kinds and targets told apart; past them, new ones of a kind are counted together
+        /// (`KIND (more targets)`), so a mod that loops over new targets can't grow the list or
+        /// flood the logs.
+        public const int MostKeys = 2_000;
+        /// A key's length kept (a target can be a long URL or command line).
+        public const int MostKeyLength = 512;
+
         sealed class Seen { public int Count; public int Untold; public DateTime LastTold; }
         readonly Dictionary<string, Seen> seen = new(StringComparer.Ordinal);
 
-        /// What to do with one more refusal of `key`, and for Count how many went untold.
+        /// What to do with one more refusal of `key` ("KIND TARGET"), and for Count how many went
+        /// untold.
         public (Telling How, int Untold) Decide(string key, DateTime now)
         {
+            if (key.Length > MostKeyLength) key = key[..MostKeyLength];
             lock (seen)
             {
                 if (!seen.TryGetValue(key, out var s))
                 {
-                    if (seen.Count >= 10_000) seen.Clear();
-                    seen[key] = s = new Seen();
+                    if (seen.Count >= MostKeys)
+                    {
+                        int space = key.IndexOf(' ');
+                        key = (space > 0 ? key[..space] : key) + " (more targets)";
+                        if (!seen.TryGetValue(key, out s)) seen[key] = s = new Seen();
+                    }
+                    else seen[key] = s = new Seen();
                 }
                 s.Count++;
                 if (s.Count <= FullReports)

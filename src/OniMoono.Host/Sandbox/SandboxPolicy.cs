@@ -206,8 +206,13 @@ namespace OniMoono.Host.Sandbox
             "support.kleientertainment.com",
             "accounts.klei.com",
             "www.kleientertainment.com",
-            "store.steampowered.com",
-            "steamcommunity.com",
+            // The DLC store pages, the Workshop's item pages and its browse pages (the mods,
+            // language and scenario screens'), not the rest of Steam's sites (their link filter
+            // goes on to any page).
+            "https://store.steampowered.com/app",
+            "https://steamcommunity.com/sharedfiles/filedetails",
+            "https://steamcommunity.com/workshop/browse",
+            "http://steamcommunity.com/workshop/browse",
             "store.epicgames.com",
             "www.wegame.com.cn",
         ];
