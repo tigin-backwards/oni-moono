@@ -286,3 +286,10 @@ the Steam double (laid out as the game's library) and checked offline against th
   `libsteam_api.dylib`, the game's side of the Unix socket against a stand-in launcher).
 - On a Mac: `scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [case]`, in the
   logged-in user's session (on the rented Mac: `real-mac.sh` job).
+- The preference sweep: `scripts/real-mac/prefs-sweep.sh PLAYER GAME STEAM_DOUBLE SAVE OUT`
+  (see [Preferences](#preferences)).
+- With a signed-in Steam: `scripts/real-mac/steam-sandbox.sh PLAYER SAVE OUT [direct|launch-option]`:
+  the game's Steam start from the sandbox, the account, the Workshop's subscriptions, Steam Input,
+  Steam's download to the Desktop refused, then a start through the game's launch option (set
+  with Steam closed and put back after, `launch-option.py`), the overlay's library in the
+  sandboxed game and Shift+Tab captured. Needs the user's sign-in with "Remember me".
