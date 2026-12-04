@@ -231,12 +231,17 @@ namespace OniMoono.Host.Sandbox
         ];
 
         /// What common mods reach (from a scan of 2,860 Workshop mods, 2026-12): at standard and
-        /// relaxed. Sgt_Imalas's mods' version check (that one file), the Workshop's item details
-        /// (mods that check for their own updates or list a collection), and the Workshop's
-        /// pictures and downloads.
+        /// relaxed. GitHub's download hosts (files in repositories, gists, release downloads:
+        /// version checks such as Sgt_Imalas's; they only serve content, and what is downloaded
+        /// runs in the same sandbox), the Workshop's item details (mods that check for their own
+        /// updates or list a collection), and the Workshop's pictures and downloads. GitHub's API,
+        /// github.com and gist.github.com stay out: with a token in a mod they create gists, issues
+        /// and files with the player's data.
         public static readonly string[] ModFetch =
         [
-            "https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json",
+            "raw.githubusercontent.com",
+            "gist.githubusercontent.com",
+            "objects.githubusercontent.com",
             "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/",
             "cdn.steamusercontent.com",
             "images.steamusercontent.com",

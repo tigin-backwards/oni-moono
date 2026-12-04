@@ -267,10 +267,13 @@ At Standard (and in Relaxed's browser list), from a scan of 2,860 Workshop mods:
 
 | `hosts` entry | What mods use it for |
 |---|---|
-| `https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json` (that file) | Sgt_Imalas's mods' check for newer versions |
+| `raw.githubusercontent.com`, `gist.githubusercontent.com`, `objects.githubusercontent.com` | files in GitHub repositories and gists, and release downloads (GitHub's redirect for them): mods' version checks (Sgt_Imalas's mods among them) and downloads. These hosts only serve content: what a mod downloads runs in the same sandbox, and they offer no channel to read back what is sent |
 | `https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/` (paths under it) | mods that look up Workshop items: their own update checks, mod lists and collections |
 | `cdn.steamusercontent.com` | the Workshop files those lookups point to |
 | `images.steamusercontent.com` | the Workshop's preview pictures |
+
+`api.github.com`, `github.com` and `gist.github.com` are left out as hosts to fetch: with a token
+in a mod, they create gists, issues and files, a way to send the player's data out.
 
 | `openHosts` entry | What mods open |
 |---|---|

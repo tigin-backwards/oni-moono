@@ -294,8 +294,13 @@ namespace OniMoono.Tests
         // Strict: the game's sites and the policy's; standard adds the mods' list; relaxed fetches
         // nothing through the launcher (it has the internet) but opens what standard opens.
         [InlineData("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/ModVersionData.json", false, true)]
-        [InlineData("https://raw.githubusercontent.com/Sgt-Imalas/Sgt_Imalas-Oni-Mods/master/Other.json", false, false)]
-        [InlineData("https://raw.githubusercontent.com/someone/else/master/ModVersionData.json", false, false)]
+        [InlineData("https://raw.githubusercontent.com/someone/else/master/ModVersionData.json", false, true)]
+        [InlineData("https://gist.githubusercontent.com/someone/abc/raw/version.txt", false, true)]
+        [InlineData("https://objects.githubusercontent.com/github-production-release-asset/1/2", false, true)]
+        // GitHub's API and sites can write with a token: never fetch hosts by default.
+        [InlineData("https://api.github.com/gists", false, false)]
+        [InlineData("https://github.com/someone/mod/releases/download/v1/mod.zip", false, false)]
+        [InlineData("https://gist.github.com/someone/abc", false, false)]
         [InlineData("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", false, true)]
         [InlineData("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/", false, false)]
         [InlineData("https://cdn.steamusercontent.com/ugc/123/456/", false, true)]
