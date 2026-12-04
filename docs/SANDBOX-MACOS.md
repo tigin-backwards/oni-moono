@@ -107,7 +107,7 @@ sandbox, as the Windows launcher's watcher does. The game's own crash handling, 
 | Mach services: the window server, the Dock, Launch Services, the pasteboard, text input, HID, fonts, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions | the window, input, the clipboard, sound, the GPU |
 | IOKit: the Apple GPU's user clients (`AGXDeviceUserClient`, `AGXSharedUserClient`, `IOSurfaceRootUserClient`), HID parameters, power, audio | Metal, input, sound |
 | the launcher's socket | the network broker, pages, folders, restarts, the block log |
-| Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS | the internet, directly |
+| Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS, `com.apple.SecurityServer` | the internet, directly; .NET's TLS checks certificates through securityd (without it every HTTPS request failed with "bad certificate format") |
 | Steam (when Steam is installed): read and map its app bundle and the Workshop's downloads, read `registry.vdf`, the Mach service `com.valvesoftware.steam.ipctool`, shared memory `/Shm/…` and semaphores `/BSem/…` | Steam's client, as `steamclient.dylib` names them |
 | the policy's folders (and a test run's run home) | read and run, or read and write |
 
@@ -119,8 +119,10 @@ decides):
   start-up files (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.bashrc`, `.bash_profile`,
   `.profile`), Moono's installs (`~/Library/Application Support/oni-moono`) or the player;
 - no reading of the keychains, `~/.ssh` or the policy's folder;
-- no `exec`, no `fork`, no Apple events (and not their Mach service), no keychain service
-  (`com.apple.SecurityServer`), no privacy database (`tccd`).
+- no `exec`, no `fork`, no Apple events (and not their Mach service), no privacy database
+  (`tccd`). The keychain service (`com.apple.SecurityServer`) is refused but at Relaxed; the
+  keychains' files are refused at every level, and a keychain item planted from outside wasn't
+  found from inside at Relaxed (`SecItemCopyMatching` -25300) or Strict (-50).
 
 Everything else is refused: the user's Documents, Desktop, Downloads, the rest of Application
 Support (other apps' data, Steam's config and `userdata`), the local network's and this
@@ -139,6 +141,12 @@ profile's `(deny lsopen)` doesn't stop it for a process outside the App Sandbox 
 |---|---|
 | without the quarantine | it ran, outside the sandbox (its marker written in `/tmp`, where the sandbox can't write) |
 | with `qtn_proc_apply_to_self(0x86)` first | refused (-50); nothing ran |
+
+Launch Services checks the asker's sandbox for the item to open: an app the profile can't read
+was refused (`LSOpenApplication` with arguments, -54; it didn't run), while Calculator, under
+`/System`, which every profile reads, opened. So it starts only what the game can read: the
+apps the system ships (whether one of those can be handed arguments that run code wasn't
+tested), the game's own files, and the files the game wrote, which are the danger.
 
 So the game quarantines what it writes, as an App-Sandboxed app does. Saves, settings and logs
 carry the attribute too, which changes nothing for them. A library carries it too, and macOS

@@ -37,14 +37,21 @@ home_for() {
     echo "$home"
 }
 
-# play NAME LEVEL SECONDS ARGS...: the player in the sandbox; $log, $status.
+# play NAME LEVEL SECONDS ARGS...: the player in the sandbox; $log, $status. With KEEP_LOG=1 the
+# log is the run home's own (Library/Logs/…/Player.log), which keeps the previous start's as
+# Player-prev.log (a --log file doesn't).
 play() {
     local name=$1 level=$2 limit=$3
     shift 3
     home=$(home_for "$name")
     log="$home/Player.log"
+    local log_args=(--log "$log")
+    if [ "${KEEP_LOG:-}" = 1 ]; then
+        log="$home/Library/Logs/Klei/Oxygen Not Included/Player.log"
+        log_args=()
+    fi
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
-        timeout "$limit" "$player" --sandbox "$level" --game "$game" --run-home "$home" --log "$log" --native-override "steam_api=$steam" \
+        timeout "$limit" "$player" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
         --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
@@ -98,7 +105,7 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
-    ONI_TEST_APP_RESTART=200 play restart standard 420 --frames 1500
+    KEEP_LOG=1 ONI_TEST_APP_RESTART=200 play restart standard 420 --frames 1500
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     first="$(dirname "$log")/Player-prev.log"
     expect "restart: the game asked" "$first" 'the game asked to restart \(Restarter\); the launcher starts it again'
