@@ -1,5 +1,7 @@
 # The sandbox (Windows)
 
+Linux has the same sandbox, built from Linux's own tools: [SANDBOX-LINUX.md](SANDBOX-LINUX.md).
+
 Moono can run the game in a Windows sandbox: a less-privileged AppContainer (LPAC). It's off by
 default. Choose its level with Moono Tweaks' "Run in a sandbox (AppContainer)" (General), or for
 one start with the launch option `--sandbox off|relaxed|standard|strict`.
