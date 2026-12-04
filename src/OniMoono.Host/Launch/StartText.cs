@@ -25,7 +25,7 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING",
             SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING",
-            SandboxKeep = "SANDBOX_KEEP", SandboxReverted = "SANDBOX_REVERTED";
+            SandboxKeep = "SANDBOX_KEEP", SandboxReverted = "SANDBOX_REVERTED", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -83,7 +83,10 @@ namespace OniMoono.Host.Launch
             (SandboxFailed,
                 "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
                 "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)",
-                "Windows question with Yes and No when the sandbox (Moono Tweaks' \"Run in a sandbox (AppContainer)\") could not be set up; {0}: what failed, in English"),
+                "Windows question with Yes and No when the sandbox (Moono Tweaks' \"Run in a sandbox (AppContainer)\") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
+            (SandboxNoPermissions,
+                "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive.",
+                "What failed, in SANDBOX_FAILED's question, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)"),
             (SandboxAskOff,
                 "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\n" +
                 "Turn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)",

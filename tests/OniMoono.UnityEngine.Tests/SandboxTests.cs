@@ -124,6 +124,26 @@ namespace OniMoono.Tests
             Assert.Equal(2, plan.AlreadyReadable.Count);
         }
 
+        /// A folder on a volume without FILE_PERSISTENT_ACLS (exFAT, FAT32: 0x3 or 0x6, case and
+        /// Unicode names) is found before any grant, the game's or Documents' alike; NTFS's
+        /// flags (0x3E706FF), a volume that can't be read, and folders every LPAC process reads
+        /// on NTFS pass.
+        [Fact]
+        public void AFolderOnADriveWithoutPermissionsIsFound()
+        {
+            const uint ntfs = 0x3E706FF, exfat = 0x6, fat32 = 0x3;
+            Assert.Equal(0x8u, ntfs & SandboxPlan.PersistentAcls);
+            var plan = SandboxPlan.Make(Inputs());
+            Assert.Null(plan.WithoutPermissions(_ => (ntfs, "NTFS")));
+            Assert.Null(plan.WithoutPermissions(_ => null));
+            Assert.Equal((@"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded", "exFAT"),
+                plan.WithoutPermissions(d => d.StartsWith(@"C:\Program Files", StringComparison.Ordinal) ? (exfat, "exFAT") : (ntfs, "NTFS")));
+            Assert.Equal((@"C:\Users\p\Documents\Klei\OxygenNotIncluded", "FAT32"),
+                plan.WithoutPermissions(d => d.Contains("Documents", StringComparison.Ordinal) ? (fat32, "FAT32") : (ntfs, "NTFS")));
+            var policy = SandboxPlan.Make(Inputs(folders: [new(@"E:\Music", false)]));
+            Assert.Equal((@"E:\Music", "exFAT"), policy.WithoutPermissions(d => d.StartsWith(@"E:\", StringComparison.Ordinal) ? (exfat, "exFAT") : (ntfs, "NTFS")));
+        }
+
         /// A folder of the policy's is shared to read; to write only when it holds no program.
         [Fact]
         public void APolicyFolderWithProgramsIsNotSharedForWriting()

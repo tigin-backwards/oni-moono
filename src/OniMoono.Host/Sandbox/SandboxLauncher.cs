@@ -137,8 +137,15 @@ namespace OniMoono.Host.Sandbox
             {
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: " + failure.Message);
+                var question = StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Shown], [failure.ShownEnglish]);
+                // A test run sees the question's text and answers No.
+                if (quiet)
+                {
+                    lines.Add($"sandbox: the question, not shown ({DesktopDialog.NoDialogVariable}=1), answered No: {question.ReplaceLineEndings(" ")}");
+                    Console.Error.WriteLine(lines[^1]);
+                }
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = !quiet && MessageBoxW(IntPtr.Zero, StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]) + ModsChanged(o, localAppData, c.GameDir),
+                bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(o, localAppData, c.GameDir),
                     "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
                 policy.Level = SandboxLevel.Off;
@@ -151,7 +158,14 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        sealed class SetupFailed(string message) : Exception(message);
+        /// Why the sandbox can't be set up: `message` for the log, in English; `text` (a StartText
+        /// string and its arguments) in the question, in the player's language when there is a
+        /// translation and in English below it, else `message`.
+        sealed class SetupFailed(string message, (string Name, object[] Args)? text = null) : Exception(message)
+        {
+            public string Shown => text is { } t ? StartText.Text(t.Name, t.Args) : message;
+            public string ShownEnglish => text is { } t ? StartText.Text(null, t.Name, t.Args) : message;
+        }
 
         /// The game's mods folder (its Documents folder's, or a test run's).
         static string ModsFolder(Options o) =>
@@ -325,6 +339,11 @@ namespace OniMoono.Host.Sandbox
             int session = SandboxWindows.Session();
             var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, session,
                 policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra));
+            // exFAT, FAT32: no permissions to grant, and none to keep the game from the rest of
+            // the drive.
+            if (plan.WithoutPermissions(SandboxWindows.Volume) is { } bare)
+                throw new SetupFailed($"{bare.Folder} is on a drive with the {bare.FileSystem} file system, which keeps no Windows permissions (no FILE_PERSISTENT_ACLS), so nothing on it can be shared with the sandbox or kept from it",
+                    (StartText.SandboxNoPermissions, [bare.Folder, bare.FileSystem]));
             // What an earlier start left that this one doesn't keep: a run's grants (its launcher
             // died before its revoke), kept folders the plan no longer has.
             foreach (var (g, oldSid) in GrantLedger.Stale(earlier, sid, plan.Grants))

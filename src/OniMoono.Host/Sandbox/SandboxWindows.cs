@@ -225,6 +225,28 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sa, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetVolumeInformationByHandleW(IntPtr file, char* name, int nameSize, out uint serial, out uint longest, out uint flags, char* fileSystem, int fileSystemSize);
+
+        /// The flags (FILE_PERSISTENT_ACLS among them) and file system of the volume that holds
+        /// `folder`, where its handle leads (past junctions and mounted folders); null when it
+        /// can't be opened.
+        public static (uint Flags, string FileSystem)? Volume(string folder)
+        {
+            var handle = CreateFileW(folder, 0, 0x7 /* share all */, IntPtr.Zero, 3 /* OPEN_EXISTING */, 0x02000000 /* BACKUP_SEMANTICS: a folder */, IntPtr.Zero);
+            if (handle == (IntPtr)(-1)) return null;
+            try
+            {
+                char* fileSystem = stackalloc char[64];
+                if (!GetVolumeInformationByHandleW(handle, null, 0, out _, out _, out uint flags, fileSystem, 64)) return null;
+                return (flags, new string(fileSystem));
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
         /// HKEY_CURRENT_USER\`sub`, made when missing.
         public static void CreateKey(string sub)
         {

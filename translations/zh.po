@@ -1102,8 +1102,6 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
 msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
 msgstr "上次沙盒没有正常启动，所以已改回“{0}”。要再试一次，请在 Moono Tweaks 中开启。"
 
-
-
-
-
-
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
+msgstr "{0} 位于 {1} 驱动器上，该驱动器不支持 Windows 权限，因此无法与沙盒一起使用。要使用沙盒，请将其移到 NTFS 驱动器。"

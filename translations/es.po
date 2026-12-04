@@ -1102,8 +1102,6 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
 msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
 msgstr "El entorno aislado no se inició bien la última vez, así que volvió a {0}. Para intentarlo de nuevo, actívalo en Moono Tweaks."
 
-
-
-
-
-
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
+msgstr "{0} está en una unidad {1}, que no admite permisos de Windows, así que el entorno aislado no puede usarse con ella. Para usar el entorno aislado, mueve la carpeta a una unidad NTFS."

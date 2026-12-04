@@ -109,6 +109,21 @@ namespace OniMoono.Host.Sandbox
             return plan;
         }
 
+        /// GetVolumeInformation's FILE_PERSISTENT_ACLS: the volume keeps access lists (NTFS,
+        /// ReFS). exFAT and FAT32 keep none, and Windows checks no permissions there: nothing on
+        /// such a drive can be shared with the sandbox, or kept from it.
+        public const uint PersistentAcls = 0x8;
+
+        /// The first of the plan's folders on a volume without access lists, with its file
+        /// system's name, or null. `volume`: a folder's volume flags and file system (null when
+        /// unknown, as for a folder that can't be opened).
+        public (string Folder, string FileSystem)? WithoutPermissions(Func<string, (uint Flags, string FileSystem)?> volume)
+        {
+            foreach (var folder in Grants.Where(g => g.Kind == GrantKind.Folder).Select(g => g.Target).Concat(AlreadyReadable))
+                if (volume(folder) is { } v && (v.Flags & PersistentAcls) == 0) return (folder, v.FileSystem);
+            return null;
+        }
+
         public static string AccessName(GrantKind kind, uint access) => (kind, access) switch
         {
             (GrantKind.Folder, ReadExecute) => "read and run",

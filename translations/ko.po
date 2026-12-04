@@ -1102,8 +1102,6 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_REVERTED"
 msgid "The sandbox didn't start properly last time, so it was switched back to {0}. To try again, turn it on in Moono Tweaks."
 msgstr "지난번에 샌드박스가 제대로 시작되지 않아 {0}(으)로 되돌렸습니다. 다시 시도하려면 Moono Tweaks에서 켜세요."
 
-
-
-
-
-
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
+msgstr "{0}은(는) {1} 드라이브에 있으며, 이 드라이브는 Windows 권한을 지원하지 않아 샌드박스에서 사용할 수 없습니다. 샌드박스를 사용하려면 NTFS 드라이브로 옮기세요."
