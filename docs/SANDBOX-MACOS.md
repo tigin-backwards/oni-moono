@@ -64,8 +64,9 @@ sandbox, as on Windows. It decides the level, then:
    output and error inherited), with the hand-over and the profile in its environment, its
    `TMPDIR` set to the game's temporary folder, and its responsibility disclaimed (see
    [Privacy permissions](#privacy-permissions-tcc)).
-5. Waits. Every process of the game's executable under the one it started must run in a
-   sandbox (`sandbox_check`) within 20 s, else the launcher ends it. Only a sandboxed process of
+5. Waits. Every process of the game's executable under the one it started, but the crash
+   watcher (the one that has had a child), must run in a sandbox (`sandbox_check`) within 20 s,
+   else the launcher ends it. Only a sandboxed process of
    the game's executable, the one it started or its child, is answered on the socket
    (`LOCAL_PEERPID`). A restart, a hang after an unhandled exception and the end are handled as on
    Windows.
@@ -166,6 +167,12 @@ is its own responsible process with no grants of anyone's. The profile refuses `
 sandbox's rules apply before any TCC check, so a folder the profile refuses stays refused whatever
 was granted.
 
+Measured (`launchctl procinfo` during a run started over SSH): the launcher's responsible process
+was the one that started it (`sshd-keygen-wrapper`; Steam, in a start through Steam); the
+process the launcher started (the crash watcher) was its own; the game, `sandboxed = probably`,
+was responsible to that one, Moono's own bundle. A start through Steam itself wasn't measured
+(no signed-in Steam).
+
 ## Steam
 
 Steam's client in the game (`steamclient.dylib`, loaded from Steam's app bundle) reaches
@@ -179,7 +186,9 @@ The same check applies (`SteamFileCalls`): the calls that take a path (`UGCDownl
 `BInitWorkshopForGameServer`, the Workshop uploads, the screenshots) pass only paths in the
 sandbox's own folders. On macOS the game's `libsteam_api.dylib` is changed in memory: each of
 those exports' addresses in its export trie (what `dlsym` walks) is rewritten to a jump to the
-check, placed after the image (`MachOExports`, `SandboxSteamMac`). Afterwards `dlsym` must find
+check, placed after the image (`MachOExports`, `SandboxSteamMac`), on a page written and then
+made read and execute (not `MAP_JIT`: writing one takes the execute right off the runtime's own
+code for the thread, which ended the game with SIGBUS). Afterwards `dlsym` must find
 the checks; if anything fails, Steam is left out (the game says Steam could not be loaded),
 never a Steam that writes anywhere.
 
