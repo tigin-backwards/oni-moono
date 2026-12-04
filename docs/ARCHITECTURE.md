@@ -5050,6 +5050,13 @@ memory under the kernel's default ptrace rule (Yama scope 1).
   it) and passes SIGTERM and SIGHUP on. Its command line reads `OniMoono --crash-watch`, so
   scripts that find the game by its run home find the game only. It costs a fork and about
   2.5 MB, nothing measurable at start. `ONI_MOONO_CRASH_WATCH=off` leaves it out.
+- **The game's exec.** The forked game starts our executable again (`execv`, the same pid),
+  with the shared page as a memory file whose descriptor it inherits (`ONI_MOONO_CRASH_PAGE`).
+  A library preloaded into both processes then starts afresh in the game. Steam's overlay
+  (`gameoverlayrenderer.so`) needs it: finding itself forked at the first frame presented, it
+  tears down its input channel and makes it again on the presenting thread. Meanwhile its
+  `XPending` hook on the main thread sends on that channel, and the game crashes reading
+  address 0 in `gameoverlayrenderer.so`. When the exec fails, the game goes on without it.
 
 | Crash | In the process | The record |
 |---|---|---|

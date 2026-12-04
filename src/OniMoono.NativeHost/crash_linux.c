@@ -8,7 +8,8 @@
  * The shape is the reverse of Windows' (crash.c): this process, started by Steam, forks the game
  * before any runtime loads and stays its parent, the watcher. Only a parent learns how a process
  * ended (the signal, an end by SIGKILL), and only an ancestor may read it under the kernel's
- * default ptrace rule (Yama scope 1).
+ * default ptrace rule (Yama scope 1). The forked game starts this executable again (exec), so
+ * that libraries preloaded into both (Steam's overlay) start afresh in it.
  *
  * What sees what (measured with .NET 10; ARCHITECTURE has the table):
  *  - Our handlers for SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT go in before the runtime's. The
@@ -67,7 +68,8 @@
 
 enum { SEEN_NONE, SEEN_SIGNAL };
 
-/* The record the game and the watcher share (MAP_SHARED, made before the fork). */
+/* The record the game and the watcher share (a memory file mapped before the fork, which the
+ * game maps again after its exec: ONI_MOONO_CRASH_PAGE). */
 typedef struct
 {
     volatile int installed;          /* the player gave the log's path */
@@ -595,8 +597,35 @@ static void find_oom_events(void)
 
 static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int argc, char **argv);
 
+static void install_handlers(void)
+{
+    struct sigaction ours;
+    memset(&ours, 0, sizeof ours);
+    ours.sa_sigaction = handler;
+    ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&ours.sa_mask);
+    for (size_t i = 0; i < sizeof handled / sizeof handled[0]; i++) sigaction(handled[i], &ours, NULL);
+}
+
 void crash_start(const char *exe, int argc, char **argv)
 {
+    /* The game, started again by its watcher (below): the shared page's descriptor. The rest of
+     * its set-up (standard error, the dump variables, the signals' defaults) came through the
+     * exec. */
+    const char *page = getenv("ONI_MOONO_CRASH_PAGE");
+    if (page)
+    {
+        int fd = atoi(page);
+        unsetenv("ONI_MOONO_CRASH_PAGE");
+        void *map = fd > 2 ? mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
+        if (fd > 2) close(fd);
+        if (map == MAP_FAILED) return;
+        shared = (shared_t *)map;
+        watched = 1;
+        main_tid = (int)getpid();
+        install_handlers();
+        return;
+    }
     /* Standard error as this process was started with it: a player that App.Restart started
      * (through the Restarter, a child of the game) inherits the first game's pipe to its
      * watcher, which has gone; ONI_MOONO_STDERR names the descriptor the first one kept of
@@ -620,8 +649,11 @@ void crash_start(const char *exe, int argc, char **argv)
     unsetenv("ONI_MOONO_STDERR");
     if (env_is("ONI_MOONO_CRASH_WATCH", "off")) return;
 
-    shared = (shared_t *)mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-    if (shared == MAP_FAILED) { shared = NULL; return; }
+    /* The shared page: a memory file, so that the game keeps it through its exec (below). */
+    int page_fd = memfd_create("oni-moono-crash-page", MFD_CLOEXEC);
+    if (page_fd >= 0 && ftruncate(page_fd, (off_t)sizeof(shared_t)) != 0) { close(page_fd); page_fd = -1; }
+    shared = (shared_t *)mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE, page_fd >= 0 ? MAP_SHARED : MAP_SHARED | MAP_ANONYMOUS, page_fd, 0);
+    if (shared == MAP_FAILED) { shared = NULL; if (page_fd >= 0) close(page_fd); return; }
     shared->mods = -1;
     shared->started = (int64_t)time(NULL);
 
@@ -654,6 +686,7 @@ void crash_start(const char *exe, int argc, char **argv)
         /* No watcher: the game runs as before, unrecorded. */
         if (fds[0] >= 0) { close(fds[0]); close(fds[1]); }
         if (err_copy >= 0) close(err_copy);
+        if (page_fd >= 0) close(page_fd);
         munmap(shared, sizeof(shared_t));
         shared = NULL;
         return;
@@ -661,6 +694,7 @@ void crash_start(const char *exe, int argc, char **argv)
     if (game > 0)
     {
         if (fds[1] >= 0) close(fds[1]);
+        if (page_fd >= 0) close(page_fd);
         watch(game, fds[0], err_copy, exe, argc, argv);
         _exit(1);   /* not reached */
     }
@@ -708,13 +742,22 @@ void crash_start(const char *exe, int argc, char **argv)
             if (getrlimit(RLIMIT_CORE, &core) == 0) { core.rlim_cur = 0; setrlimit(RLIMIT_CORE, &core); }
         }
     }
-    struct sigaction ours;
-    memset(&ours, 0, sizeof ours);
-    ours.sa_sigaction = handler;
-    ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
-    sigemptyset(&ours.sa_mask);
-    for (size_t i = 0; i < sizeof handled / sizeof handled[0]; i++) sigaction(handled[i], &ours, NULL);
-    (void)exe;
+    /* The game in a fresh image of this executable, as on macOS: a library preloaded into both
+     * processes then starts again in the game instead of finding itself forked. Steam's overlay
+     * (gameoverlayrenderer.so), finding the fork at the first frame presented, tears down its
+     * input channel and makes it again on the presenting thread, while the main thread's event
+     * poll (its XPending hook) may be using it: a crash reading address 0. Without the exec the
+     * game goes on in this image. */
+    if (page_fd >= 0 && fcntl(page_fd, F_SETFD, 0) == 0)
+    {
+        char value[16];
+        snprintf(value, sizeof value, "%d", page_fd);
+        setenv("ONI_MOONO_CRASH_PAGE", value, 1);
+        execv(exe, argv);
+        unsetenv("ONI_MOONO_CRASH_PAGE");
+    }
+    if (page_fd >= 0) close(page_fd);
+    install_handlers();
 }
 
 void crash_exiting(int code)
