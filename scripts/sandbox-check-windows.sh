@@ -513,15 +513,18 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
     clean crash
-    # The other ends: a native thread's fault (the unhandled-exception filter), the runtime's
-    # fatal errors (Environment.FailFast, a managed access violation) and a fast fail; recorded,
-    # with no hard-error box either.
-    for kind in thread failfast managed-av fastfail; do
+    # The ends that skip the filter: the runtime's fatal errors (Environment.FailFast, a managed
+    # access violation) and a fast fail; recorded, with no hard-error box either. (No `thread`:
+    # by frame 300 SimDLL's unhandled-exception filter is the last one, and it waits for the
+    # main thread, which the test keeps waiting for the faulting thread, in or out of the sandbox.)
+    for kind in failfast managed-av fastfail; do
         since=$(win_now)
         play "crash-$kind" 300 --test-native-crash "$kind:300"
         [ $status -ne 0 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit 0"
-        # A fast fail in the sandbox leaves no watcher record yet (open).
-        [ "$kind" = fastfail ] || expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with '
+        # The watcher may finish its record after the launcher has exited (a fast fail's looks
+        # for Windows Error Reporting's event for up to 4 s first).
+        for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
+        expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with '
         refuse "crash-$kind: the game ended itself" "$log" 'still running 20 s after its fatal error'
         no_popup "crash-$kind" "$since"
         clean "crash-$kind"
