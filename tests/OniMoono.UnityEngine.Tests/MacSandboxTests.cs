@@ -197,6 +197,16 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AppRestartRestartsOnMacOS()
+        {
+            var r = StartRoute.Of("/Users/ann/oni-moono/player/OniMoono.app/Contents/MacOS/Restarter", null,
+                "\"/Users/ann/oni-moono/player/OniMoono.app/Contents/MacOS/OniMoono\" \"-screen-width\" \"960\"", _ => false);
+            Assert.Equal(StartRoute.Route.Restart, r.Kind);
+            // Another program named Restarter is no restart.
+            Assert.Equal(StartRoute.Route.Blocked, StartRoute.Of("/tmp/Restarter", null, "", _ => false).Kind);
+        }
+
+        [Fact]
         public void TheDecisionHasMacOS()
         {
             Assert.True(SandboxStart.Decide(true, null, SandboxLevel.Standard, null, null).Sandboxed);

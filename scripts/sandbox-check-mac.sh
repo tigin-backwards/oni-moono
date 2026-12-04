@@ -101,7 +101,7 @@ if [ "$which" = restart ] || [ "$which" = all ]; then
     ONI_TEST_APP_RESTART=200 play restart standard 420 --frames 1500
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     first="$(dirname "$log")/Player-prev.log"
-    expect "restart: the game asked" "$first" 'the game asked to restart \(Restarter\.exe\); the launcher starts it again'
+    expect "restart: the game asked" "$first" 'the game asked to restart \(Restarter\); the launcher starts it again'
     expect "restart: the launcher started it again" "$first" 'asked to restart; starting it again'
     expect "restart: the second start ran in the sandbox" "$log" "this game runs in Moono's sandbox \(a Seatbelt profile\)"
 fi

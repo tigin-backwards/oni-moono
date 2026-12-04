@@ -187,7 +187,11 @@ namespace OniMoono.Host.Sandbox
       (allow file-read* (literal "/private/etc/resolv.conf") (literal "/private/var/run/resolv.conf")
                         (literal "/Library/Preferences/com.apple.networkd.plist"))
       (allow mach-lookup (global-name "com.apple.SystemConfiguration.configd")
-                         (global-name "com.apple.SystemConfiguration.DNSConfiguration"))
+                         (global-name "com.apple.SystemConfiguration.DNSConfiguration")
+                         ; .NET's TLS checks certificates through Security.framework, which asks
+                         ; securityd (measured: without it every HTTPS request failed with "bad
+                         ; certificate format"). The keychains' files stay refused (Never).
+                         (global-name "com.apple.SecurityServer"))
       (deny network-outbound (remote ip "localhost:*"))))
 
 ; ----- Steam (STEAM 1): its client library, its IPC (a Mach service, shared memory and
@@ -237,7 +241,6 @@ namespace OniMoono.Host.Sandbox
 (deny appleevent-send)
 (deny mach-lookup
       (global-name "com.apple.coreservices.appleevents")
-      (global-name "com.apple.SecurityServer")
       (global-name "com.apple.tccd")
       (global-name "com.apple.tccd.system"))
 """;

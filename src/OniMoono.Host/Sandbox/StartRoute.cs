@@ -33,6 +33,9 @@ namespace OniMoono.Host.Sandbox
                 if (url.IsFile && file.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return new(Route.Folder, url.LocalPath);
             }
             if (FileName(file).Equals("Restarter.exe", StringComparison.OrdinalIgnoreCase)) return new(Route.Restart, "Restarter.exe");
+            // macOS: App.Restart's Restarter.exe is the app bundle's Contents/MacOS/Restarter.
+            if (FileName(file) == "Restarter" && file.Replace('\\', '/').EndsWith(".app/Contents/MacOS/Restarter", StringComparison.Ordinal))
+                return new(Route.Restart, "Restarter");
             if (IsExplorer(file))
             {
                 var words = argumentList?.ToList() ?? SplitArguments(arguments);
