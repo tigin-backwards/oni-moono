@@ -188,6 +188,40 @@ process the launcher started (the crash watcher) was its own; the game, `sandbox
 was responsible to that one, Moono's own bundle. A start through Steam itself wasn't measured
 (no signed-in Steam).
 
+## Preferences
+
+`scripts/real-mac/prefs-sweep.sh` sets the user's preferences away from their defaults (the
+languages `de-DE, en-US`, the region `de_DE`, dark mode, an accent color, font smoothing off,
+reduce motion, increase contrast, a 1.5× cursor), then starts the game on its own folders,
+resuming a save, full screen, three times: outside the sandbox, inside it (strict), and outside
+again. A probe in the game (`TestPrefsProbeMac`) logs what it sees, and the sweep compares the
+starts and puts every preference back. Measured on the rented Mac (2026-12-04):
+
+| Preference | Outside | Inside |
+|---|---|---|
+| Languages, region (CFPreferences, `NSLocale`, .NET's cultures, Unity's `systemLanguage`) | `de-DE, en-US`, `de_DE`, German | the same |
+| Moono's start messages | German (`de.po`), from the system's language | the same |
+| Dark mode, accent color, highlight color, font smoothing, keyboard navigation | as set | the same |
+| Reduce motion, increase contrast, reduce transparency, cursor size (`com.apple.universalaccess`, `NSWorkspace`) | as set | the same |
+| Input sources (`com.apple.HIToolbox`) | the user's | the same |
+| The display's color profile (`NSScreen`) | the display's | the same |
+| Game Mode (gamepolicyd) | "Game mode enabled", on | the same |
+| PlayerPrefs | stored | stored, and read by the next start outside (and by `defaults read`) |
+
+PlayerPrefs are the user defaults of the game's domain (`unity.Klei.Oxygen Not Included`), which
+the game reads and writes through `cfprefsd`: the profile allows that domain
+(`user-preference-read`, `user-preference-write`), while `~/Library/Preferences` itself stays
+unwritable to the game.
+
+The refusals during the sandboxed start (start-up, menu, the save's load, play), grouped: the
+privacy database (`tccd`, `tccd.system`; intended), Apple events (intended), Spotlight's index
+agent, writing tools' intelligence agent, the camera's extension registry, audio analytics, the
+Services menu's agent, FSEvents, and two preference domains AppKit reads at start (speech
+recognition's, `com.apple.gms.availability`), which the profile now allows to read. None changed
+what the game showed. FSEvents stays refused: a mod's `FileSystemWatcher` gets no events.
+
+Not tried: typing into the game with an input method (only that the input sources are visible).
+
 ## Steam
 
 Steam's client in the game (`steamclient.dylib`, loaded from Steam's app bundle) reaches

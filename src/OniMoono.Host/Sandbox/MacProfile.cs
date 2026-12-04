@@ -128,6 +128,9 @@ namespace OniMoono.Host.Sandbox
        (preference-domain "com.apple.driver.AppleBluetoothMultitouch.mouse")
        (preference-domain "com.apple.driver.AppleBluetoothMultitouch.trackpad")
        (preference-domain "com.apple.GameController")
+       ; AppKit's text input reads these at start (refused in the preference sweep, harmless to read).
+       (preference-domain "com.apple.speech.recognition.applespeechrecognition.prefs")
+       (preference-domain "com.apple.gms.availability")
        (preference-domain (param "BUNDLE")))
 
 ; ----- the window, input, sound, the GPU -----
