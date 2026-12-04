@@ -4,6 +4,9 @@ Moono can run the game in a Windows sandbox: a less-privileged AppContainer (LPA
 default. Choose its level with Moono Tweaks' "Run in a sandbox (AppContainer)" (General), or for
 one start with the launch option `--sandbox off|relaxed|standard|strict`.
 
+On macOS the sandbox is a Seatbelt profile with the same levels and policy file:
+[SANDBOX-MACOS.md](SANDBOX-MACOS.md).
+
 ## The levels
 
 | Level | Programs and your files | Internet |

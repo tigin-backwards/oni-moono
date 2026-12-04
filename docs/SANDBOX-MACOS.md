@@ -1,0 +1,224 @@
+# The sandbox on macOS
+
+What the sandbox is for, its levels, the policy file, the network broker and the block log are the
+same as on Windows ([SANDBOX.md](SANDBOX.md)). This page is what differs on a Mac: how the game is
+put in the sandbox, what it may and may not do there, and what was measured.
+
+On macOS the level comes from the policy file or `--sandbox off|relaxed|standard|strict`. The Moono
+Tweaks row stays Windows-only for now.
+
+## How the game is sandboxed
+
+macOS's own sandbox (Seatbelt) is applied by the game's process to itself with
+`sandbox_init_with_parameters`: an SBPL profile with its paths as parameters, the call Chromium
+uses for its helper processes. Once applied it can't be lifted, and it is kept across `exec` and
+by every child. It is a private interface, but a stable one: `sandbox_init` has been in
+`libSystem` since macOS 10.5, and `sandbox-exec` and the system's own daemons use the same
+compiler.
+
+### Why not the App Sandbox
+
+The App Sandbox (the `com.apple.security.app-sandbox` entitlement and its temporary
+exceptions) was checked first, on the rented Mac (macOS 27.2.1, SIP on), with Moono's kind of
+signature:
+
+| Check | Result |
+|---|---|
+| An ad-hoc signed app with `app-sandbox`, `network.client` and a home-relative temporary exception, started directly and through Launch Services | sandboxed (`sandbox_check` 1, HOME moved into `~/Library/Containers/<id>/Data`, a LaunchAgents write refused) |
+| The same app rebuilt (a new cdhash, the same identifier) | sandboxed again, same container, no prompt |
+| The same app quarantined | `spctl` rejects it ("rejected"); setup.sh removes the quarantine as for every Moono start |
+| A file an App-Sandboxed process writes | quarantined: `com.apple.quarantine: 0086;…;w;` |
+
+So the signature alone isn't what stops it: an ad-hoc signature carries the entitlement on any
+Mac, with no Developer ID needed to be sandboxed. What stops it is the rest:
+
+- **It quarantines what the game writes**, and Gatekeeper refuses quarantined ad-hoc code
+  (`spctl` above, and [research/macos-metal.md](research/macos-metal.md) §6). The loader mod's
+  install of a Moono update and the native libraries of mods are written by the game: under the
+  App Sandbox they would need a Developer ID signature and notarization to run.
+- **The entitlements are fixed per signature.** One profile for every level (Relaxed needs
+  `network.client`, the others must not have it), none for the policy's folders (a sandboxed app
+  gets a user's folder only through the open panel, inside the process the sandbox distrusts),
+  and an unsandboxed copy of the executable for Off.
+- **HOME moves into the container**, where neither the game's folder nor Steam's is.
+
+`sandbox_init_with_parameters` has none of these: the launcher writes the profile for the level
+and the policy at each start, the game's folders stay where they are, and nothing about the
+signature changes.
+
+### The launcher
+
+`OniMoono` started with the sandbox on is the launcher (`SandboxLauncherMac`), outside the
+sandbox, as on Windows. It decides the level, then:
+
+1. Takes `running.lock` in the policy's folder: a second start while the game runs in the
+   sandbox says so and ends.
+2. Resolves the real paths (every link resolved: `/var` is `/private/var` to the sandbox) of the
+   player, the game, the game's folder (`~/Library/Application Support/unity.Klei.Oxygen Not
+   Included`, or `Klei/Oxygen Not Included` when that exists), its log folder
+   (`~/Library/Logs/Klei/Oxygen Not Included`), a temporary folder of the game's own
+   (`$TMPDIR/oni-moono-sandbox`), Steam's app bundle and the Workshop's downloads.
+3. Writes the profile (`MacProfile`), and serves its socket in a folder of its own
+   (`$TMPDIR/oni-moono-broker-RANDOM/s`, mode 600 in a folder of mode 700).
+4. Starts the same executable with the same arguments (`posix_spawn`, only standard input,
+   output and error inherited), with the hand-over and the profile in its environment, its
+   `TMPDIR` set to the game's temporary folder, and its responsibility disclaimed (see
+   [Privacy permissions](#privacy-permissions-tcc)).
+5. Waits. Every process of the game's executable under the one it started must run in a
+   sandbox (`sandbox_check`) within 20 s, else the launcher ends it. Only a sandboxed process of
+   the game's executable, the one it started or its child, is answered on the socket
+   (`LOCAL_PEERPID`). A restart, a hang after an unhandled exception and the end are handled as on
+   Windows.
+
+### The game's side
+
+First thing in `Main`, before the log opens and long before any mod loads, the game
+(`SandboxChild.EnterMac`):
+
+1. quarantines every file it writes from then on (`qtn_proc_apply_to_self`, flags `0x86`, what
+   the App Sandbox applies), see [Launch Services](#launch-services);
+2. applies the profile, and checks `sandbox_check` says it is in one.
+
+If either fails, or the hand-over has no profile, the game ends with exit code 78 and says why.
+It never runs outside the sandbox it was started for.
+
+### The crash watcher
+
+On macOS the crash watcher is the process the launcher starts: it starts the game and watches it
+(`crash_mac.c`). It runs native code only, before any of the game's, so it stays outside the
+sandbox, as the Windows launcher's watcher does. The game's own crash handling, its core dump and
+`createdump` work as outside the sandbox.
+
+## The profile
+
+`src/OniMoono.Host/Sandbox/MacProfile.cs`. It starts from `(deny default)` and the system's base
+(`system.sb`: the system's libraries and frameworks, the dynamic loader, the basic daemons;
+`system-graphics`: the GPU), then allows:
+
+| What | Why |
+|---|---|
+| read: the player, the game, the system's and the user's fonts, keyboard layouts, input methods, the global preferences | the executable, the runtime, Moono's and the game's files, text input |
+| map as code: the player, the game, the game's folder | the libraries, mods' native libraries |
+| read and write: the game's folder, its log folder, its own temporary folder, Metal's shader caches, AppKit's saved window state | saves, mods, settings, Player.log |
+| read and map as code, never write: the launcher's library folder (`$TMPDIR/oni-moono-sandbox-libraries`) | MonoMod's helper (see [Launch Services](#launch-services)) |
+| the names of the folders on the way to those (`path-ancestors`) | .NET walks them |
+| the preferences of the game's domain (`unity.Klei.Oxygen Not Included`): read and write; a few of the system's: read | PlayerPrefs, input |
+| Mach services: the window server, the Dock, Launch Services, the pasteboard, text input, HID, fonts, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions | the window, input, the clipboard, sound, the GPU |
+| IOKit: the Apple GPU's user clients (`AGXDeviceUserClient`, `AGXSharedUserClient`, `IOSurfaceRootUserClient`), HID parameters, power, audio | Metal, input, sound |
+| the launcher's socket | the network broker, pages, folders, restarts, the block log |
+| Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS | the internet, directly |
+| Steam (when Steam is installed): read and map its app bundle and the Workshop's downloads, read `registry.vdf`, the Mach service `com.valvesoftware.steam.ipctool`, shared memory `/Shm/…` and semaphores `/BSem/…` | Steam's client, as `steamclient.dylib` names them |
+| the policy's folders (and a test run's run home) | read and run, or read and write |
+
+Then, after every folder, rules that nothing above undoes (in SBPL the last rule that matches
+decides):
+
+- no writing in `~/Library/LaunchAgents`, `LaunchDaemons`, the login items' store
+  (`backgroundtaskmanagementagent`), `~/Library/Preferences`, the keychains, `~/.ssh`, the shell's
+  start-up files (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.bashrc`, `.bash_profile`,
+  `.profile`), Moono's installs (`~/Library/Application Support/oni-moono`) or the player;
+- no reading of the keychains, `~/.ssh` or the policy's folder;
+- no `exec`, no `fork`, no Apple events (and not their Mach service), no keychain service
+  (`com.apple.SecurityServer`), no privacy database (`tccd`).
+
+Everything else is refused: the user's Documents, Desktop, Downloads, the rest of Application
+Support (other apps' data, Steam's config and `userdata`), the local network's and this
+machine's ports.
+
+### Launch Services
+
+AppKit checks an app in with Launch Services at its start: without
+`com.apple.coreservices.launchservicesd` the game aborted at its first window (measured). But
+Launch Services also opens files and apps for the asker, outside the asker's sandbox, and a
+profile's `(deny lsopen)` doesn't stop it for a process outside the App Sandbox (measured:
+`LSOpenCFURLRef` opened Calculator from the strict profile). A mod could write an app or a
+`.command` script into the game's folder and open it. Measured on the Mac:
+
+| An app the sandboxed process wrote, opened with `LSOpenCFURLRef` | Result |
+|---|---|
+| without the quarantine | it ran, outside the sandbox (its marker written in `/tmp`, where the sandbox can't write) |
+| with `qtn_proc_apply_to_self(0x86)` first | refused (-50); nothing ran |
+
+So the game quarantines what it writes, as an App-Sandboxed app does. Saves, settings and logs
+carry the attribute too, which changes nothing for them. A library carries it too, and macOS
+won't load a quarantined library: `dlopen` waits on Gatekeeper's assessment, which never comes
+(measured with flags `0x86`, `0x82`, `0x80`, `0x06`, `0x04`, `0x02` and `0xC6`: each stopped the
+planted app, and each hung the load). Harmony's MonoMod writes its exception helper to `/tmp`
+and loads it on its first patch, so in the sandbox its `PosixNativeLibraryDrop.DropLibrary`
+(already rewritten as `0Harmony` loads, `MonoModHelperDrop`) asks the launcher first
+(`MonoModHelper`): the launcher writes the image (a Mach-O one, at most 16 MB, named by its
+SHA-256, not executable) into its own folder, which the profile lets the game read and load
+from but not write. Loaded, it runs in the sandbox like the game's own code; Launch Services
+can't start a library.
+
+What this leaves: a mod that writes a native library and loads it itself (not through
+MonoMod) hangs at the load. Mods' libraries that Steam downloads, or that the player copies,
+carry no quarantine and load.
+
+### Privacy permissions (TCC)
+
+macOS attributes a process's privacy permissions (Screen Recording, Input Monitoring,
+Accessibility, the Desktop and Documents folders) to its responsible process: by default the app
+that started it, which for a start through Steam is Steam. So a game started by Steam would have
+Steam's grants. The launcher disclaims the game's responsibility
+(`responsibility_spawnattrs_setdisclaim`, as Chromium's `disclaim_responsibility`), so the game
+is its own responsible process with no grants of anyone's. The profile refuses `tccd` too. The
+sandbox's rules apply before any TCC check, so a folder the profile refuses stays refused whatever
+was granted.
+
+## Steam
+
+Steam's client in the game (`steamclient.dylib`, loaded from Steam's app bundle) reaches
+`steam_osx` through the Mach service `com.valvesoftware.steam.ipctool` (its launchd agent
+`ipcserver`), POSIX shared memory `/Shm/<hex>` and semaphores `/BSem/<hex>` (the names in its
+code). The profile allows those and nothing else of Steam's: not `config`, `userdata`,
+`loginusers.vdf` or Steam's logs (Windows can't keep those from the sandbox; macOS can).
+
+The escape is the same as on Windows: `steam_osx` acts on a path the game hands it as the user.
+The same check applies (`SteamFileCalls`): the calls that take a path (`UGCDownloadToLocation`,
+`BInitWorkshopForGameServer`, the Workshop uploads, the screenshots) pass only paths in the
+sandbox's own folders. On macOS the game's `libsteam_api.dylib` is changed in memory: each of
+those exports' addresses in its export trie (what `dlsym` walks) is rewritten to a jump to the
+check, placed after the image (`MachOExports`, `SandboxSteamMac`). Afterwards `dlsym` must find
+the checks; if anything fails, Steam is left out (the game says Steam could not be loaded),
+never a Steam that writes anywhere.
+
+What still gets through is what gets through on Windows: Steam's own interfaces, which can send
+data out and start programs.
+
+## What was measured, and what wasn't
+
+On the rented Mac mini M4 (macOS 27.2.1, SIP on, 2026-12-04), without a signed-in Steam (the
+Steam double stood in for `steam_api`):
+
+- **The profile with the real game**, before the launcher existed (`sandbox-exec` with the same
+  profile and parameters, the game's own folders): Metal, the window, sound, the fixture save
+  resumed, 2,400 frames, exit 0. Each rule above that isn't the system's was added for a
+  refusal seen there (the kernel's `Sandbox: OniMoono(PID) deny(1) …` lines), and each refusal
+  left (the privacy database, Spotlight, the Touch Bar, Siri's preferences, Apple events,
+  FSEvents) changed nothing the game showed.
+- **A C probe under the profile** (`sandbox_init_with_parameters`, strict and relaxed): writing
+  a launch agent, `.zshrc`, the Desktop, `oni-moono/sandbox`, Steam's `config.vdf`, a login
+  item's preferences; listing Documents, `.ssh`, Steam's `userdata`, other apps' Application
+  Support; `posix_spawn` of `/bin/sh` and `fork`; TCP out (strict) and to `127.0.0.1` (both);
+  another Unix socket; the keychain (`SecItemCopyMatching`) and an Apple event to Finder were
+  all refused; the game's folder and the launcher's socket worked, and TCP out at relaxed.
+- **Launch Services and the quarantine**: as in [Launch Services](#launch-services).
+- **The launcher and the game, through `sandbox-check-mac.sh`**: see the cases' results in the
+  commit that added this page.
+
+Not measured, for want of a signed-in Steam on a Mac: Steam's client connecting from the
+sandbox (the Mach service, shared memory and semaphore rules are read from
+`steamclient.dylib`, not seen at work), the overlay (`gameoverlayrenderer.dylib` through
+`DYLD_INSERT_LIBRARIES`), a Workshop download, Steam Input, and a start through Steam's launch
+option with the launcher disclaiming Steam's responsibility. The export patch was measured on
+the Steam double (laid out as the game's library) and checked offline against the game's
+`libsteam_api.dylib` (each of the eight calls a plain export with a three-byte address).
+
+## Testing
+
+- Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, quoting, the
+  policy's macOS folders, the export trie on built images and on the game's and Steamworks'
+  `libsteam_api.dylib`, the game's side of the Unix socket against a stand-in launcher).
+- On a Mac: `scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [case]`, in the
+  logged-in user's session (on the rented Mac: `real-mac.sh` job).
