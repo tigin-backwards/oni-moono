@@ -17,7 +17,8 @@ namespace OniMoono.Host
             // In Moono's sandbox (Sandbox/SandboxChild): the launcher's hand-over. The container
             // can't look up known folders, so until RedirectFolders (once Harmony loads) the
             // folders read come from it.
-            var sandboxChild = OperatingSystem.IsWindows() ? Sandbox.SandboxChild.FromEnvironment() : null;
+            // On macOS the game enters its sandbox here, before anything else (SandboxChild).
+            var sandboxChild = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? Sandbox.SandboxChild.FromEnvironment() : null;
             WindowsConsole.AttachToParent();
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
@@ -94,6 +95,13 @@ namespace OniMoono.Host
                     exe => AutoHdr.ApplyFor(options.AutoHdr ?? settings.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, options.AutoHdr != null, exe),
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text)) is int sandboxExit)
                 return sandboxExit;
+            // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
+            if (OperatingSystem.IsMacOS() && sandboxChild == null
+                && Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
+                    EngineConfig.PlayerPrefsDomain ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
+                    _ => null,
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text)) is int macSandboxExit)
+                return macSandboxExit;
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
@@ -237,7 +245,7 @@ namespace OniMoono.Host
             if (options.TraceExceptions) ExceptionTrace.Install();
             if (sandboxChild != null)
             {
-                sandboxChild.RedirectFolders();
+                if (OperatingSystem.IsWindows()) sandboxChild.RedirectFolders();
                 sandboxChild.Install(dataDir, EngineLog.Engine);
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);

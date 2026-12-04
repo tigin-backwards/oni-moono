@@ -111,7 +111,7 @@ namespace OniMoono.Host
         /// --auto-hdr follow|on|off: Windows, letting Auto HDR apply to the executable (AutoHdr),
         /// over the Moono Tweaks settings; null when not given.
         public string? AutoHdr;
-        /// --sandbox off|relaxed|standard|strict: Windows, the level of Moono's sandbox
+        /// --sandbox off|relaxed|standard|strict: Windows and macOS, the level of Moono's sandbox
         /// (Sandbox/SandboxStart) for this start whatever the policy file says; null when not given.
         public string? Sandbox;
         /// --sandbox-revoke: Windows, take back everything of the sandbox's (its kept folder

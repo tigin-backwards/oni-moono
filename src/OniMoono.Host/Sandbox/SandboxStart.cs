@@ -20,9 +20,10 @@ namespace OniMoono.Host.Sandbox
             public bool Sandboxed => Level != SandboxLevel.Off;
         }
 
-        public static Decision Decide(bool windows, string? commandLine, SandboxLevel policy, string? requested, string? notForThisRun)
+        /// `supported`: this system has the sandbox (Windows, macOS).
+        public static Decision Decide(bool supported, string? commandLine, SandboxLevel policy, string? requested, string? notForThisRun)
         {
-            if (!windows) return new(SandboxLevel.Off, Change.None, SandboxLevel.Off, false, "not Windows");
+            if (!supported) return new(SandboxLevel.Off, Change.None, SandboxLevel.Off, false, "not Windows or macOS");
             if (notForThisRun != null) return new(SandboxLevel.Off, Change.None, SandboxLevel.Off, false, notForThisRun);
             if (SandboxLevels.Parse(commandLine) is { } given) return new(given, Change.None, given, false, "--sandbox " + commandLine);
             var policyWhy = policy == SandboxLevel.Off ? "off" : SandboxLevels.Name(policy) + " in the policy file";

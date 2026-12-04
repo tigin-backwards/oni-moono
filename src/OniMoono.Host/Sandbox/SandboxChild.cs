@@ -51,15 +51,46 @@ namespace OniMoono.Host.Sandbox
         }
 
         /// This process's hand-over, read once at start (null outside the sandbox).
+        /// On macOS the process puts itself in the sandbox here, before anything else runs
+        /// (EnterMac): a hand-over without the profile, or a profile that can't be applied, ends
+        /// it (exit 78), never a game outside the sandbox the launcher started it for.
         public static SandboxChild? FromEnvironment()
         {
-            if (!OperatingSystem.IsWindows()) return null;
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return null;
             var given = Handover.Parse(Environment.GetEnvironmentVariable(Variable));
             if (given == null) return null;
             Environment.SetEnvironmentVariable(Variable, null);
+            if (OperatingSystem.IsMacOS()) EnterMac();
             BrokerClient.PipeName = given.Pipe;
             OniMoono.Host.Install.VersionedStart.UpdatesFrom = given.UpdatesFrom;
             return Current = new SandboxChild(given);
+        }
+
+        /// The launcher's profile (SandboxLauncherMac.ProfileVariable: its text and parameters),
+        /// after quarantining every file this process writes (SandboxMac.QuarantineWrites).
+        [SupportedOSPlatform("macos")]
+        static void EnterMac()
+        {
+            var json = Environment.GetEnvironmentVariable(SandboxLauncherMac.ProfileVariable);
+            Environment.SetEnvironmentVariable(SandboxLauncherMac.ProfileVariable, null);
+            string? why;
+            try
+            {
+                var given = JsonNode.Parse(json ?? "") as JsonObject ?? throw new FormatException("not a JSON object");
+                var text = given["text"]?.GetValue<string>() ?? throw new FormatException("no profile");
+                var parameters = (given["parameters"] as JsonArray ?? throw new FormatException("no parameters")).Select(p => p?.GetValue<string>() ?? "").ToArray();
+                why = SandboxMac.QuarantineWrites("io.github.tigin-backwards.OniMoono") is { } q ? "the quarantine of what it writes: " + q
+                    : SandboxMac.Apply(text, parameters) is { } a ? "the profile: " + a
+                    : !SandboxMac.IsSandboxed(Environment.ProcessId) ? "the profile was applied but sandbox_check says no sandbox"
+                    : null;
+            }
+            catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
+            {
+                why = "the launcher's profile could not be read: " + e.Message;
+            }
+            if (why == null) return;
+            Console.Error.WriteLine($"sandbox: this game was started to run in Moono's sandbox and could not enter it ({why}); it ends");
+            Environment.Exit(78);
         }
 
         /// Known folders as the launcher found them, first thing (the log's path hiding and the
@@ -111,7 +142,7 @@ namespace OniMoono.Host.Sandbox
             {
                 log($"sandbox: the launcher could not be reached ({e.Message}); the game runs without the network, the browser and Steam");
             }
-            log($"sandbox: this game runs in Moono's sandbox (an LPAC AppContainer). Every refusal is a \"sandbox blocked:\" line here and a record in the launcher's block log, {Given.BlockLog}, one JSON object a line (kind, target, detail, error, who, mod, assembly, workshopId, stack, time)");
+            log($"sandbox: this game runs in Moono's sandbox ({(OperatingSystem.IsMacOS() ? "a Seatbelt profile" : "an LPAC AppContainer")}). Every refusal is a \"sandbox blocked:\" line here and a record in the launcher's block log, {Given.BlockLog}, one JSON object a line (kind, target, detail, error, who, mod, assembly, workshopId, stack, time)");
             SandboxBlocks.Log = log;
             SandboxBlocks.BlockLogPath = Given.BlockLog;
             SandboxBlocks.Send = record => BrokerClient.Post(new JsonObject { ["op"] = "block", ["record"] = record });
@@ -149,6 +180,11 @@ namespace OniMoono.Host.Sandbox
             {
                 Steam.SteamLayout.Use();
                 Steam.SteamStandIn.Install(Given.PlayerDir, log);
+            }
+            if (OperatingSystem.IsMacOS())
+            {
+                SandboxSteamMac.Prepare(AssemblyPolicy.PluginPath("steam_api"), Given.Writable, Given.Readable, log);
+                if (SandboxSteamMac.LeftOut) GamePlugins.Refused.UnionWith(["steam_api", "steam_api64"]);
             }
             if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
         }

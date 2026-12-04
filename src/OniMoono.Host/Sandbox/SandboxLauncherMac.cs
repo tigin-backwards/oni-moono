@@ -1,0 +1,508 @@
+#nullable enable
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using OniMoono.Host.Launch;
+
+namespace OniMoono.Host.Sandbox
+{
+    /// The launcher on macOS (docs/SANDBOX.md, "macOS"): this process, outside the sandbox,
+    /// decides the level (the policy file, `--sandbox`, the game's request, as on Windows),
+    /// writes the game's Seatbelt profile (MacProfile) and starts the game with it: the same
+    /// executable, its responsibility disclaimed, which applies the profile to itself first thing
+    /// (SandboxChild) after quarantining what it writes. It serves the game's socket (the
+    /// network broker, pages, folders, restarts, the block log), checks that the game's process
+    /// is sandboxed (sandbox_check) and ends it otherwise. The crash watcher is the game's own
+    /// (crash_mac.c: the process this one starts is the watcher, which starts the game), so it
+    /// runs outside the sandbox, as on Windows.
+    [SupportedOSPlatform("macos")]
+    internal static class SandboxLauncherMac
+    {
+        public const string ProfileVariable = "ONI_MOONO_SANDBOX_PROFILE";
+        static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(30);
+        /// How long a game process may run before its profile must be on.
+        static readonly TimeSpan SandboxDeadline = TimeSpan.FromSeconds(20);
+        const string DefaultBundleId = "io.github.tigin-backwards.OniMoono";
+
+        /// ~/Library/Application Support (a test run's in its run home): the policy's folder is
+        /// oni-moono/sandbox there.
+        public static string SupportFolder(string? runHome) =>
+            Path.Combine(runHome != null ? Path.GetFullPath(runHome) : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support");
+
+        /// Null: go on in this process (no sandbox); else the exit code of the game it ran.
+        public static int? Run(LaunchContext c)
+        {
+            var o = c.Options;
+            var support = SupportFolder(o.RunHome);
+            var policyPath = SandboxPolicy.PathIn(support);
+            var policy = SandboxPolicy.Read(policyPath, out var policyProblem);
+            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read, so the sandbox is off: {policyProblem}");
+            string? notHere = o.Headless || o.BatchMode ? "a headless run"
+                : o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null || o.DumpScript != null || o.DeviceScenes != null ? "a check run"
+                : o.TestNativeCrash != null && o.TestNativeCrashFrame < 0 ? "a native crash test before the game"
+                : null;
+            var policyLevel = policyProblem == null ? policy.Level : SandboxLevel.Off;
+            if (policy.Migrated && policyProblem == null) WritePolicy(policy, policyPath);
+            var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
+            bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
+            var level = decision.Level;
+            string why = decision.Why;
+            if (decision.PolicyChange == SandboxStart.Change.Tighten)
+            {
+                policy.Level = decision.Requested;
+                WritePolicy(policy, policyPath);
+            }
+            else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
+            {
+                var question = decision.Requested == SandboxLevel.Off
+                    ? StartText.Text(StartText.SandboxAskOff)
+                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                if (!quiet && Ask(question))
+                {
+                    policy.Level = decision.Requested;
+                    WritePolicy(policy, policyPath);
+                    level = decision.Requested;
+                    why = $"{SandboxLevels.Name(level)}, chosen in Moono Tweaks and confirmed";
+                }
+                else why = $"kept {SandboxLevels.Name(level)}: {SandboxLevels.Name(decision.Requested)} lets mods do more and needs a yes, "
+                           + (quiet ? $"and {DesktopDialog.NoDialogVariable}=1 shows no question" : "which was not given");
+            }
+            if (decision.TakesRequest && c.Settings.Sandbox != null)
+            {
+                c.Settings.Sandbox = null;
+                try { c.Settings.Write(c.SettingsPath); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+            }
+            if (level == SandboxLevel.Off)
+            {
+                LaunchStep.Log.Add($"sandbox: off ({why})");
+                return null;
+            }
+            var lines = new List<string>(LaunchStep.Log) { $"sandbox: {SandboxLevels.Name(level)} ({why}); the launcher is process {Environment.ProcessId}" };
+            try
+            {
+                return Launch(c, policy, level, support, lines, quiet);
+            }
+            catch (Exception e) when (!started && e is SetupFailed or IOException or UnauthorizedAccessException or Win32Exception or FormatException or InvalidOperationException or SocketException)
+            {
+                foreach (var line in lines) Console.Error.WriteLine(line);
+                Console.Error.WriteLine("sandbox: could not be set up: " + e.Message);
+                AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {e.Message}").Select(c.Scrub));
+                // Never a silent start without it: the player turned it on to be safe.
+                if (quiet || !Ask(StartText.Text(StartText.SandboxFailed, e.Message))) return 2;
+                policy.Level = SandboxLevel.Off;
+                WritePolicy(policy, policyPath);
+                c.Settings.Sandbox = null;
+                try { c.Settings.Write(c.SettingsPath); } catch (Exception w) when (w is IOException or UnauthorizedAccessException) { }
+                LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {e.Message})");
+                return null;
+            }
+        }
+
+        sealed class SetupFailed(string message) : Exception(message);
+
+        /// The game was started once: a failure after that is no setup failure.
+        static bool started;
+
+        /// A yes or no question outside the sandbox (osascript's `display dialog`, the text as its
+        /// argument): true for Yes. The game can't answer it: it isn't running yet.
+        static bool Ask(string question)
+        {
+            var dialog = new DesktopDialog();
+            var script = new List<string>
+            {
+                "-e", "on run argv",
+                "-e", "display dialog (item 1 of argv) with title \"Moono\" buttons {\"No\", \"Yes\"} default button \"No\" with icon caution",
+                "-e", "end run",
+                question,
+            };
+            var result = dialog.Run("/usr/bin/osascript", script);
+            return result is { Exit: 0 } r && r.Output.Contains("Yes", StringComparison.Ordinal);
+        }
+
+        static void WritePolicy(SandboxPolicy policy, string path)
+        {
+            try
+            {
+                policy.Write(path);
+                LaunchStep.Log.Add($"sandbox: {path}: level {SandboxLevels.Name(policy.Level)}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                LaunchStep.Log.Add($"sandbox: could not write {path}: {e.Message}");
+            }
+        }
+
+        static void AppendToLog(string path, IEnumerable<string> lines)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + l + "\n")), new UTF8Encoding(false));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        /// A folder made if missing, then its real path (links resolved: what the profile matches).
+        static string Made(string path)
+        {
+            Directory.CreateDirectory(path);
+            return SandboxMac.RealPath(path);
+        }
+
+        /// A private folder (mode 700) made if missing.
+        static string Private(string path)
+        {
+            Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return SandboxMac.RealPath(path);
+        }
+
+        /// The app bundle's identifier (its Info.plist's CFBundleIdentifier) when this runs from
+        /// one, else Moono's.
+        static string BundleId(string exe)
+        {
+            var macos = Path.GetDirectoryName(exe);
+            var plist = macos != null ? Path.Combine(Path.GetDirectoryName(macos)!, "Info.plist") : null;
+            try
+            {
+                if (plist != null && File.Exists(plist)
+                    && Regex.Match(File.ReadAllText(plist), @"<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>") is { Success: true } m)
+                    return m.Groups[1].Value;
+            }
+            catch (IOException) { }
+            return DefaultBundleId;
+        }
+
+        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string support, List<string> lines, bool quiet)
+        {
+            var o = c.Options;
+            var sandboxFolder = SandboxPolicy.FolderIn(support);
+            Directory.CreateDirectory(sandboxFolder);
+            FileStream running;
+            try
+            {
+                running = new FileStream(Path.Combine(sandboxFolder, "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                if (!quiet) new DesktopDialog().Tell(StartText.Text(StartText.SandboxRunning), error: false, test: false);
+                Console.Error.WriteLine("sandbox: Moono already runs in this sandbox");
+                return 2;
+            }
+            using (running)
+                return Owned(c, policy, level, support, lines);
+        }
+
+        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string support, List<string> lines)
+        {
+            var o = c.Options;
+            var home = SandboxMac.RealPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            var exe = Environment.ProcessPath ?? throw new SetupFailed("this process has no executable path");
+            var playerDir = SandboxMac.RealPath(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+            var gameDir = SandboxMac.RealPath(c.GameDir);
+            var data = Made(c.PersistentDataPath);
+            var logs = Made(Path.GetDirectoryName(Path.GetFullPath(c.LogPath))!);
+            var temp = Private(Path.Combine(Path.GetTempPath(), "oni-moono-sandbox"));
+            var brokerFolder = Private(Path.Combine(Path.GetTempPath(), "oni-moono-broker-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8))));
+            var socket = Path.Combine(brokerFolder, "s");
+            var cache = SandboxMac.RealPath(SandboxMac.UserCacheDir());
+            var userTemp = SandboxMac.RealPath(SandboxMac.UserTempDir());
+            var bundleId = BundleId(exe);
+
+            // Steam: its app bundle in the user's Application Support (steamclient.dylib, the
+            // overlay), the Workshop's downloads beside the game's folder.
+            string? steamApp = null, steamRoot = null, workshop = null;
+            var steamRootGuess = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Steam");
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
+            else if (Directory.Exists(Path.Combine(steamRootGuess, "Steam.AppBundle")))
+            {
+                steamRoot = SandboxMac.RealPath(steamRootGuess);
+                steamApp = SandboxMac.RealPath(Path.Combine(steamRootGuess, "Steam.AppBundle"));
+                var common = gameDir.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(gameDir)! : gameDir;
+                var item = Path.GetFullPath(Path.Combine(common, "..", "..", "workshop", "content", "457140"));
+                if (Directory.Exists(item)) workshop = SandboxMac.RealPath(item);
+            }
+            else lines.Add("sandbox: Steam isn't installed in ~/Library/Application Support/Steam; the game runs without Steam");
+
+            // A test run's own folders: its run home (read, write), and the folders of
+            // --native-override libraries (the offline Steam double).
+            var extra = new List<(string, bool, string)>();
+            if (o.RunHome != null) extra.Add((Made(o.RunHome), true, "the test run's run home (read, write)"));
+            foreach (var (name, path) in o.NativeOverrides)
+                if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && Directory.Exists(folder) && SandboxMac.RealPath(folder) is var real && !extra.Any(e => e.Item1 == real))
+                    extra.Add((real, false, $"--native-override {name}'s folder (read)"));
+            var folders = new List<PolicyFolder>();
+            foreach (var f in policy.Folders)
+            {
+                if (!Directory.Exists(f.Path)) { lines.Add($"sandbox: the policy's folder {f.Path} doesn't exist; left out"); continue; }
+                var real = SandboxMac.RealPath(f.Path);
+                if (f.Write && MacProfile.FirstProgramIn(real) is { } program)
+                {
+                    lines.Add($"sandbox: refused: writing to {real}: it holds a program ({program}), so it is shared to read only");
+                    folders.Add(new PolicyFolder(real, false));
+                }
+                else folders.Add(new PolicyFolder(real, f.Write));
+            }
+            var prefs = c.PrefsKey;
+            var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, cache, userTemp, bundleId, prefs, level, socket,
+                steamApp, steamRoot, workshop, folders, extra);
+            var (profile, parameters) = MacProfile.Make(inputs);
+            lines.Add($"sandbox: Seatbelt profile ({profile.Length} characters): player {playerDir}, game {gameDir}, read and write {data}, {logs}, {temp}"
+                      + (steamApp != null ? $"; Steam {steamApp}" + (workshop != null ? $", Workshop {workshop}" : "") : "; no Steam"));
+            foreach (var f in folders) lines.Add($"sandbox: the policy's folder {f.Path} ({(f.Write ? "read, write" : "read")})");
+
+            var blockLog = new BlockLog(BlockLog.PathIn(support));
+            var launcherLog = new List<string>();
+            var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
+                line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+            service.OpenPage = url => Process.Start(new ProcessStartInfo("/usr/bin/open", [url]) { UseShellExecute = false })?.Dispose();
+            service.Folders = new FolderOpening(new[] { data, logs, gameDir, workshop }.OfType<string>())
+            {
+                Open = (folder, item, _) => Process.Start(new ProcessStartInfo("/usr/bin/open", item != null ? ["-R", item] : [folder]) { UseShellExecute = false })?.Dispose(),
+            };
+            if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
+            {
+                service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
+                service.Folders.Open = (folder, item, _) => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {item ?? folder}"); };
+                lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
+            }
+            lines.Add(level == SandboxLevel.Relaxed
+                ? $"sandbox: relaxed: the game reaches the internet itself (not this machine's ports); opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(support)})"
+                : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(support)})");
+            lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(support)}");
+
+            using var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
+            server.Start();
+            var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, 0, null, BlockLog.PathIn(support), playerDir,
+                OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
+                new[] { data, logs, temp }.Concat(folders.Where(f => f.Write).Select(f => f.Path)).Concat(extra.Where(e => e.Item2).Select(e => e.Item1)).ToArray(),
+                new[] { data, logs, temp, gameDir, playerDir }.Concat(workshop != null ? [workshop] : []).Concat(folders.Select(f => f.Path)).Concat(extra.Select(e => e.Item1)).ToArray());
+            int code = 1;
+            try
+            {
+                for (int start = 0; ; start++)
+                {
+                    code = RunOnce(exe, c.Args, profile, parameters, handover, temp, server, launcherLog, lines, first: start == 0);
+                    if (!server.RestartAsked || start >= SandboxLauncher.MostRestarts) break;
+                    server.RestartAsked = false;
+                    lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");
+                    AppendToLog(c.LogPath, TakeLines(launcherLog).Select(c.Scrub));
+                }
+                return code;
+            }
+            finally
+            {
+                var end = new List<string>(TakeLines(launcherLog)) { $"sandbox: the game exited with {code}" };
+                AppendToLog(c.LogPath, end.Select(c.Scrub));
+                try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        static List<string> TakeLines(List<string> log)
+        {
+            lock (log)
+            {
+                var copy = log.ToList();
+                log.Clear();
+                return copy;
+            }
+        }
+
+        static int RunOnce(string exe, string[] args, string profile, string[] parameters, SandboxChild.Handover handover, string temp,
+            UnixBrokerServer server, List<string> log, List<string> hello, bool first)
+        {
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (DictionaryEntry e in Environment.GetEnvironmentVariables()) env[(string)e.Key] = (string)e.Value!;
+            env.Remove("ONI_MOONO_STDERR");
+            env.Remove("ONI_MOONO_CRASH_PAGE");
+            env[SandboxChild.Variable] = handover.ToJson();
+            env[ProfileVariable] = new JsonObject { ["text"] = profile, ["parameters"] = new JsonArray(parameters.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) }.ToJsonString();
+            // The game's own temporary folder (the runtime's sockets, Unity's cache, MonoMod's).
+            env["TMPDIR"] = temp + "/";
+            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
+            int pid;
+            bool disclaimed;
+            try
+            {
+                pid = SandboxMac.Spawn(exe, args.Prepend(exe).ToList(), env, out disclaimed);
+            }
+            catch (Win32Exception e)
+            {
+                throw new SetupFailed($"the game could not be started: {e.Message}");
+            }
+            started = true;
+            server.Expect(pid);
+            lock (log) log.Add($"sandbox: started process {pid}{(disclaimed ? " (its own responsible process: none of the starting app's privacy grants)" : " (responsibility not disclaimed: this macOS lacks responsibility_spawnattrs_setdisclaim)")}");
+            var firstSeen = new Dictionary<int, DateTime>();
+            while (true)
+            {
+                if (SandboxMac.Wait(pid, 1000) is int code)
+                {
+                    server.Expect(0);
+                    return code;
+                }
+                // Every process of the game's executable under the one started here must run in
+                // the sandbox within SandboxDeadline (the crash watcher, which starts the game and
+                // runs no game code, is the one with a child).
+                var now = DateTime.UtcNow;
+                foreach (var p in SandboxMac.TreeOf(pid))
+                {
+                    if (!firstSeen.TryGetValue(p, out var since)) firstSeen[p] = since = now;
+                    if (now - since < SandboxDeadline || SandboxMac.IsSandboxed(p) || SandboxMac.ChildrenOf(p).Length > 0) continue;
+                    if (!string.Equals(SandboxMac.PathOf(p), exe, StringComparison.Ordinal)) continue;
+                    lock (log) log.Add($"sandbox: process {p} ran {SandboxDeadline.TotalSeconds:0} s without its profile; the launcher ended it");
+                    SandboxMac.Signal(p, SandboxMac.SIGKILL);
+                    SandboxMac.Signal(pid, SandboxMac.SIGKILL);
+                }
+                if (server.ExitingSince is { } exiting && now - exiting > ExitGrace)
+                {
+                    lock (log) log.Add($"sandbox: the game said it was ending ({server.ExitingWhy}) and still ran {ExitGrace.TotalSeconds:0} s later; the launcher ended it");
+                    if (server.GamePid != 0) SandboxMac.Signal(server.GamePid, SandboxMac.SIGKILL);
+                    server.ExitingSince = null;
+                }
+            }
+        }
+    }
+
+    /// The launcher's socket on macOS (BrokerProtocol over a Unix socket in a folder only this
+    /// user reaches; the profile lets the game connect to it alone). Only the game's process is
+    /// answered: a process of the game's executable, started here or by its crash watcher, that
+    /// runs in a sandbox (sandbox_check).
+    [SupportedOSPlatform("macos")]
+    internal sealed class UnixBrokerServer : IDisposable
+    {
+        readonly string path;
+        readonly BrokerService service;
+        readonly BlockLog blocks;
+        readonly List<string> hello;
+        readonly string exe;
+        readonly Action<string> log;
+        readonly Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        volatile int child;
+        volatile bool stopping;
+        Thread? accepting;
+
+        public volatile bool RestartAsked;
+        public DateTime? ExitingSince;
+        public string? ExitingWhy;
+        /// The game's process, once it has called.
+        public volatile int GamePid;
+
+        public UnixBrokerServer(string path, BrokerService service, BlockLog blocks, List<string> hello, string exe, Action<string> log)
+        {
+            this.path = path;
+            this.service = service;
+            this.blocks = blocks;
+            this.hello = hello;
+            this.exe = exe;
+            this.log = log;
+        }
+
+        /// The process started now (0: none).
+        public void Expect(int pid)
+        {
+            child = pid;
+            GamePid = 0;
+            ExitingSince = null;
+        }
+
+        public void Start()
+        {
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            listener.Listen(64);
+            accepting = new Thread(Accept) { IsBackground = true, Name = "Sandbox broker" };
+            accepting.Start();
+        }
+
+        void Accept()
+        {
+            while (!stopping)
+            {
+                Socket connection;
+                try { connection = listener.Accept(); }
+                catch (Exception e) when (e is SocketException or ObjectDisposedException) { if (stopping) return; continue; }
+                ThreadPool.QueueUserWorkItem(_ => Serve(connection));
+            }
+        }
+
+        bool IsGame(int pid)
+        {
+            int started = child;
+            if (pid <= 0 || started == 0) return false;
+            if (pid != started && SandboxMac.ParentOf(pid) != started) return false;
+            if (!string.Equals(SandboxMac.PathOf(pid), exe, StringComparison.Ordinal)) return false;
+            return SandboxMac.IsSandboxed(pid);
+        }
+
+        void Serve(Socket connection)
+        {
+            using var stream = new NetworkStream(connection, ownsSocket: true);
+            try
+            {
+                int pid = SandboxMac.PeerPid(connection);
+                if (!IsGame(pid))
+                {
+                    log($"sandbox: refused a connection from process {pid}: not the sandboxed game");
+                    return;
+                }
+                GamePid = pid;
+                var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                var (answer, answerBody) = Handle(request, body);
+                BrokerProtocol.Write(stream, answer, answerBody);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or JsonException or InvalidOperationException or FormatException or ObjectDisposedException or SocketException)
+            {
+            }
+        }
+
+        static JsonObject Ok() => new() { ["ok"] = true };
+
+        (JsonObject, byte[]) Handle(JsonObject request, byte[] body)
+        {
+            switch (request["op"]?.GetValue<string>())
+            {
+                case "hello":
+                    lock (hello) return (new JsonObject { ["ok"] = true, ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }, []);
+                case "http":
+                    return service.Http(request, body).GetAwaiter().GetResult();
+                case "open":
+                    return (service.Open(request), []);
+                case "folder":
+                    return (service.Folder(request), []);
+                case "restart":
+                    RestartAsked = true;
+                    return (Ok(), []);
+                case "exiting":
+                    ExitingWhy = request["why"]?.GetValue<string>() ?? "?";
+                    ExitingSince = DateTime.UtcNow;
+                    return (Ok(), []);
+                case "block":
+                    if (request["record"] is JsonObject record) blocks.Add((JsonObject)record.DeepClone());
+                    return (Ok(), []);
+                default:
+                    return (new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "unknown op" }, []);
+            }
+        }
+
+        public void Dispose()
+        {
+            stopping = true;
+            listener.Dispose();
+            accepting?.Join(2000);
+            try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}

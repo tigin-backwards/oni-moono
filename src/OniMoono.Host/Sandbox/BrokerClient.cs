@@ -17,11 +17,32 @@ namespace OniMoono.Host.Sandbox
         public static (JsonObject Header, byte[] Body) Call(JsonObject request, ReadOnlySpan<byte> body, CancellationToken cancel = default)
         {
             if (PipeName == null) throw new IOException("not in the sandbox");
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.None);
-            pipe.Connect(10_000);
+            using var pipe = Connect(PipeName);
             using var registration = cancel.Register(() => pipe.Dispose());
             BrokerProtocol.Write(pipe, request, body);
             return BrokerProtocol.Read(pipe, BrokerProtocol.MostResponseBody);
+        }
+
+        /// Windows: the launcher's named pipe. macOS: its Unix socket (a full path).
+        static Stream Connect(string name)
+        {
+            if (!name.StartsWith('/'))
+            {
+                var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.None);
+                pipe.Connect(10_000);
+                return pipe;
+            }
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            try
+            {
+                socket.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(name));
+            }
+            catch (System.Net.Sockets.SocketException e)
+            {
+                socket.Dispose();
+                throw new IOException($"the launcher's socket: {e.Message}", e);
+            }
+            return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
         }
 
         public static JsonObject Call(JsonObject request) => Call(request, ReadOnlySpan<byte>.Empty).Header;
@@ -43,7 +64,7 @@ namespace OniMoono.Host.Sandbox
                         foreach (var message in queue.GetConsumingEnumerable())
                         {
                             try { Call(message); }
-                            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or ObjectDisposedException) { }
+                            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or ObjectDisposedException or System.Net.Sockets.SocketException) { }
                         }
                     })
                     { IsBackground = true, Name = "Sandbox messages" };

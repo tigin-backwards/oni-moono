@@ -133,7 +133,7 @@ namespace OniMoono.Host.Sandbox
                     var path = folder["path"]?.GetValue<string>() ?? throw new FormatException("folders: an entry has no path");
                     var access = folder["access"]?.GetValue<string>() ?? "read";
                     if (access is not ("read" or "read-write")) throw new FormatException($"folders: \"{path}\": access \"{access}\" is not read or read-write");
-                    if (!IsWindowsFullPath(path)) throw new FormatException($"folders: \"{path}\" is not a full path");
+                    if (!IsWindowsFullPath(path) && !path.StartsWith('/')) throw new FormatException($"folders: \"{path}\" is not a full path");
                     policy.Folders.Add(new PolicyFolder(path, access == "read-write"));
                 }
             return policy;

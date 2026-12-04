@@ -92,6 +92,9 @@ namespace OniMoono.Host
         /// check tools.
         public static void PreloadPlugins() => plugins?.Preload("steam_api", "fmodstudio", "SimDLL");
 
+        /// The file DllImport `name` binds to (GamePlugins.PathOf), or null.
+        public static string? PluginPath(string name) => plugins?.PathOf(name);
+
         static bool IsEngineAssembly(string name) => File.Exists(Path.Combine(engineDir, name + ".dll"));
 
         /// Unity's engine modules: only our implementation may provide them. A module we have no
