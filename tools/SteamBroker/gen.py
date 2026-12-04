@@ -17,7 +17,10 @@ Outputs, written into src/OniMoono.Host/Sandbox/Steam/:
                      the managed signature's ABI) and the broker side's typed calls of Valve's;
   moono_steam_api64.dll  a PE32+ library with no imports whose exports are those names, each a
                      jump through a slot the game fills with its entry point (an empty slot
-                     returns zero).
+                     returns zero);
+  libmoono_steam_api.so     the same as an ELF shared object (Linux x86-64, System V);
+  libmoono_steam_api.dylib  the same as a Mach-O dylib (macOS arm64, AAPCS64), signed ad hoc as
+                     ld64 signs what it links (arm64 code must be signed to run).
 
   gen.py [--check]   --check: exit 1 when the files differ from what would be written.
 """
@@ -47,6 +50,8 @@ def _steam_api_json():
 STEAM_API_JSON = None
 OUT = os.path.join(ROOT, "src/OniMoono.Host/Sandbox/Steam")
 DLL_NAME = "moono_steam_api64.dll"
+SO_NAME = "libmoono_steam_api.so"
+DYLIB_NAME = "libmoono_steam_api.dylib"
 
 # ---------------------------------------------------------------------------------------------
 # Steamworks.NET's bindings
@@ -380,6 +385,12 @@ def vtable_order(methods):
     return order
 
 
+def vtable_order_itanium(methods):
+    """An interface's methods in the Itanium C++ ABI's vtable order (GCC and Clang, Linux and
+    macOS): declaration order, overloads included."""
+    return list(methods)
+
+
 def cs_string(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"' if s is not None else "null"
 
@@ -412,7 +423,8 @@ def write_exports(sdk, bindings, rows):
     # Interfaces: version strings and vtables.
     lines += [
         "        /// The public interfaces: class, version string (Steamworks.NET's), and the exports in",
-        "        /// their vtable's order (-1: a method Steamworks.NET doesn't bind).",
+        "        /// their vtable's order (-1: a method Steamworks.NET doesn't bind): MSVC's (Windows) and",
+        "        /// the Itanium C++ ABI's (Linux, macOS).",
         "        public static readonly InterfaceDef[] Interfaces =",
         "        [",
     ]
@@ -423,10 +435,10 @@ def write_exports(sdk, bindings, rows):
             version = "SteamClient020"  # Steamworks.NET's STEAMCLIENT_INTERFACE_VERSION
         elif not version or not any(a["kind"] in ("user", "global") for a in iface.get("accessors", [])):
             continue  # an object of Steam's, or a game server's interface: no token
-        order = vtable_order(iface["methods"])
-        slots = ", ".join(str(index.get(m["methodname_flat"], -1)) for m in order)
+        slots = ", ".join(str(index.get(m["methodname_flat"], -1)) for m in vtable_order(iface["methods"]))
+        itanium = ", ".join(str(index.get(m["methodname_flat"], -1)) for m in vtable_order_itanium(iface["methods"]))
         accessors = ", ".join(cs_string(a["name_flat"]) for a in iface.get("accessors", []) if a["kind"] in ("user", "global"))
-        lines.append(f"            new({cs_string(iface['classname'])}, {cs_string(version)}, [{accessors}], [{slots}]),")
+        lines.append(f"            new({cs_string(iface['classname'])}, {cs_string(version)}, [{accessors}], [{slots}], [{itanium}]),")
     lines += ["        ];", "    }", "}", ""]
     return "\n".join(lines)
 
@@ -605,6 +617,369 @@ def write_dll(names):
     return headers.ljust(HEADERS, b"\0") + bytes(code).ljust(text_raw, b"\0") + bytes(rdata).ljust(rdata_raw, b"\0")
 
 
+def x86_64_stubs(names, slot_of, text_at):
+    """x86-64 code (System V and Win64 alike, for the jumps): per export `mov rax, [rip+slot];
+    test rax, rax; jz zero; jmp rax; zero: xor eax, eax; xor edx, edx; pxor xmm0, xmm0; ret`,
+    then MoonoSteam_Slots (lea rax, [rip+slots]; ret) and MoonoSteam_Count (mov eax, n; ret).
+    `slot_of(k)` the address of slot k, `text_at` the code's address. (code, {name: offset})."""
+    code = bytearray()
+    starts = {}
+    for k, name in enumerate(names):
+        while len(code) % 16:
+            code.append(0xCC)
+        starts[name] = len(code)
+        code += bytes([0x48, 0x8B, 0x05]) + struct.pack("<i", slot_of(k) - (text_at + len(code) + 7))  # mov rax, [rip+disp32]
+        code += bytes([0x48, 0x85, 0xC0, 0x74, 0x02, 0xFF, 0xE0])  # test rax, rax; jz +2; jmp rax
+        code += bytes([0x31, 0xC0, 0x31, 0xD2, 0x66, 0x0F, 0xEF, 0xC0, 0xC3])  # xor eax,eax; xor edx,edx; pxor xmm0,xmm0; ret
+    while len(code) % 16:
+        code.append(0xCC)
+    starts["MoonoSteam_Slots"] = len(code)
+    code += bytes([0x48, 0x8D, 0x05]) + struct.pack("<i", slot_of(0) - (text_at + len(code) + 7)) + bytes([0xC3])
+    while len(code) % 16:
+        code.append(0xCC)
+    starts["MoonoSteam_Count"] = len(code)
+    code += bytes([0xB8]) + struct.pack("<I", len(names)) + bytes([0xC3])
+    return bytes(code), starts
+
+
+def elf_hash(name):
+    h = 0
+    for c in name.encode():
+        h = ((h << 4) + c) & 0xFFFFFFFF
+        g = h & 0xF0000000
+        if g:
+            h ^= g >> 24
+        h &= ~g & 0xFFFFFFFF
+    return h
+
+
+def write_so(names):
+    """An ELF64 shared object (x86-64) with no dependencies and no relocations: the exports are
+    jumps through slots in its writable segment (x86_64_stubs), found by name through its
+    dynamic symbol table and SysV hash table, as dlsym finds them."""
+    align = lambda n, a: (n + a - 1) // a * a
+    PAGE = 0x1000
+    exported = sorted(names + ["MoonoSteam_Count", "MoonoSteam_Slots"])
+    # .dynstr: "", the soname, then each name.
+    dynstr = bytearray(b"\0")
+    soname_at = len(dynstr)
+    dynstr += SO_NAME.encode() + b"\0"
+    name_at = {}
+    for n in exported:
+        name_at[n] = len(dynstr)
+        dynstr += n.encode() + b"\0"
+    nsyms = len(exported) + 1
+    nbucket = max(1, nsyms // 2) | 1
+    hash_size = 4 * (2 + nbucket + nsyms)
+    PHNUM = 4
+    hash_off = align(64 + 56 * PHNUM, 8)
+    dynsym_off = align(hash_off + hash_size, 8)
+    dynstr_off = dynsym_off + 24 * nsyms
+    text_off = align(dynstr_off + len(dynstr), 16)
+    # The code's size doesn't depend on where the slots are: lay it out once to measure.
+    code, _ = x86_64_stubs(names, lambda k: 0, 0)
+    rw_off = align(text_off + len(code), PAGE)
+    dyn_entries = 7
+    dynamic_off = rw_off
+    data_off = align(dynamic_off + 16 * dyn_entries, 16)
+    data_size = 8 * len(names)
+    code, starts = x86_64_stubs(names, lambda k: data_off + 8 * k, text_off)
+    # The SysV hash table.
+    buckets = [0] * nbucket
+    chains = [0] * nsyms
+    for i, n in enumerate(exported, start=1):
+        b = elf_hash(n) % nbucket
+        chains[i] = buckets[b]
+        buckets[b] = i
+    hashtab = struct.pack(f"<II{nbucket}I{nsyms}I", nbucket, nsyms, *buckets, *chains)
+    TEXT_SHNDX = 4
+    dynsym = bytearray(24)
+    stubs = set(names)
+    for n in exported:
+        size = 23 if n in stubs else 8
+        dynsym += struct.pack("<IBBHQQ", name_at[n], 0x12, 0, TEXT_SHNDX, text_off + starts[n], size)
+    dynamic = struct.pack(
+        "<" + "qQ" * dyn_entries,
+        4,
+        hash_off,  # DT_HASH
+        5,
+        dynstr_off,  # DT_STRTAB
+        6,
+        dynsym_off,  # DT_SYMTAB
+        10,
+        len(dynstr),  # DT_STRSZ
+        11,
+        24,  # DT_SYMENT
+        14,
+        soname_at,  # DT_SONAME
+        0,
+        0,  # DT_NULL
+    )
+    shstrtab = b"\0.hash\0.dynsym\0.dynstr\0.text\0.dynamic\0.data\0.shstrtab\0"
+    sh_name = lambda s: shstrtab.index(s.encode() + b"\0")
+    shstr_off = data_off + data_size
+    sh_off = align(shstr_off + len(shstrtab), 8)
+
+    def section(name, kind, flags, addr, off, size, link=0, info=0, alignment=1, entsize=0):
+        return struct.pack("<IIQQQQIIQQ", sh_name(name) if name else 0, kind, flags, addr, off, size, link, info, alignment, entsize)
+
+    sections = [
+        bytes(64),
+        section(".hash", 5, 2, hash_off, hash_off, hash_size, link=2, alignment=8, entsize=4),
+        section(".dynsym", 11, 2, dynsym_off, dynsym_off, len(dynsym), link=3, info=1, alignment=8, entsize=24),
+        section(".dynstr", 3, 2, dynstr_off, dynstr_off, len(dynstr), alignment=1),
+        section(".text", 1, 6, text_off, text_off, len(code), alignment=16),
+        section(".dynamic", 6, 3, dynamic_off, dynamic_off, len(dynamic), link=3, alignment=8, entsize=16),
+        section(".data", 1, 3, data_off, data_off, data_size, alignment=8),
+        section(".shstrtab", 3, 0, 0, shstr_off, len(shstrtab), alignment=1),
+    ]
+    ehdr = b"\x7fELF" + bytes([2, 1, 1, 0]) + bytes(8)
+    ehdr += struct.pack("<HHIQQQIHHHHHH", 3, 0x3E, 1, 0, 64, sh_off, 0, 64, 56, PHNUM, 64, len(sections), len(sections) - 1)
+    rw_end = data_off + data_size
+    phdrs = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, text_off + len(code), text_off + len(code), PAGE)  # PT_LOAD r-x
+    phdrs += struct.pack("<IIQQQQQQ", 1, 6, rw_off, rw_off, rw_off, rw_end - rw_off, rw_end - rw_off, PAGE)  # PT_LOAD rw-
+    phdrs += struct.pack("<IIQQQQQQ", 2, 6, dynamic_off, dynamic_off, dynamic_off, len(dynamic), len(dynamic), 8)  # PT_DYNAMIC
+    phdrs += struct.pack("<IIQQQQQQ", 0x6474E551, 6, 0, 0, 0, 0, 0, 16)  # PT_GNU_STACK: not executable
+    out = bytearray(sh_off + 64 * len(sections))
+    for at, blob in (
+        (0, ehdr),
+        (64, phdrs),
+        (hash_off, hashtab),
+        (dynsym_off, dynsym),
+        (dynstr_off, dynstr),
+        (text_off, code),
+        (dynamic_off, dynamic),
+        (shstr_off, shstrtab),
+        (sh_off, b"".join(sections)),
+    ):
+        out[at : at + len(blob)] = blob
+    return bytes(out)
+
+
+def uleb(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def export_trie(exports):
+    """A Mach-O export trie (what dlsym walks) of `exports` (name -> address from the image's
+    start): a radix tree, edges split where names share a prefix, so a walk never takes an edge
+    that is only a prefix of the name it looks for."""
+
+    class Node:
+        def __init__(self):
+            self.edges = []  # (label, Node)
+            self.address = None
+            self.offset = 0
+
+    root = Node()
+    for name, address in sorted(exports.items()):
+        node, rest = root, name
+        while True:
+            for i, (label, child) in enumerate(node.edges):
+                common = os.path.commonprefix([label, rest])
+                if not common:
+                    continue
+                if common == label:
+                    node, rest = child, rest[len(common) :]
+                    break
+                middle = Node()  # split the edge where the names part
+                middle.edges.append((label[len(common) :], child))
+                node.edges[i] = (common, middle)
+                node, rest = middle, rest[len(common) :]
+                break
+            else:
+                leaf = Node()
+                node.edges.append((rest, leaf))
+                node = leaf
+                rest = ""
+            if not rest:
+                break
+        node.address = address
+    nodes = []
+
+    def walk(n):
+        nodes.append(n)
+        for _, child in n.edges:
+            walk(child)
+
+    walk(root)
+
+    def encode(n):
+        terminal = uleb(0) + uleb(n.address) if n.address is not None else b""
+        out = uleb(len(terminal)) + terminal + bytes([len(n.edges)])
+        for label, child in n.edges:
+            out += label.encode() + b"\0" + uleb(child.offset)
+        return out
+
+    while True:  # offsets as ULEB128 change sizes: until they settle
+        at, changed = 0, False
+        for n in nodes:
+            if n.offset != at:
+                n.offset, changed = at, True
+            at += len(encode(n))
+        if not changed:
+            return b"".join(encode(n) for n in nodes)
+
+
+def arm64_stubs(names, slot_of, text_at):
+    """arm64 code (AAPCS64): per export `adrp x16, slot@PAGE; ldr x16, [x16, slot@PAGEOFF];
+    cbz x16, zero; br x16; zero: mov x0, #0; mov x1, #0; movi d0, #0; ret`, then
+    MoonoSteam_Slots (adrp; add; ret) and MoonoSteam_Count (mov w0, #n; ret)."""
+    code = bytearray()
+    starts = {}
+
+    def adrp(rd, target):
+        imm = ((target >> 12) - ((text_at + len(code)) >> 12)) & 0x1FFFFF
+        return 0x90000000 | ((imm & 3) << 29) | ((imm >> 2) << 5) | rd
+
+    def put(*words):
+        for w in words:
+            code.extend(struct.pack("<I", w))
+
+    for k, name in enumerate(names):
+        starts[name] = len(code)
+        slot = slot_of(k)
+        put(adrp(16, slot))
+        put(0xF9400000 | (((slot & 0xFFF) // 8) << 10) | (16 << 5) | 16)  # ldr x16, [x16, #pageoff]
+        put(0xB4000000 | (2 << 5) | 16)  # cbz x16, +8
+        put(0xD61F0000 | (16 << 5))  # br x16
+        put(0xD2800000, 0xD2800001, 0x2F00E400, 0xD65F03C0)  # mov x0, #0; mov x1, #0; movi d0, #0; ret
+    starts["MoonoSteam_Slots"] = len(code)
+    slots = slot_of(0)
+    put(adrp(0, slots))
+    put(0x91000000 | ((slots & 0xFFF) << 10) | (0 << 5) | 0)  # add x0, x0, #pageoff
+    put(0xD65F03C0)
+    starts["MoonoSteam_Count"] = len(code)
+    put(0x52800000 | (len(names) << 5), 0xD65F03C0)  # mov w0, #n; ret
+    return bytes(code), starts
+
+
+def write_dylib(names):
+    """A Mach-O dylib (arm64) whose only dependency is libSystem and which has no fixups: the
+    exports are jumps through slots in __DATA (arm64_stubs), found by name through its export
+    trie (LC_DYLD_INFO_ONLY) as dlsym finds them, with a symbol table for the tools. Signed ad
+    hoc as ld64 signs what it links: a code directory of SHA-256 page hashes, no requirements
+    (CS_ADHOC | CS_LINKER_SIGNED); arm64 code without a signature isn't run."""
+    import hashlib
+
+    align = lambda n, a: (n + a - 1) // a * a
+    PAGE = 0x4000
+    ident = DYLIB_NAME.rsplit(".", 1)[0]
+    install_name = b"@rpath/" + DYLIB_NAME.encode()
+    libsystem = b"/usr/lib/libSystem.B.dylib"
+    exported = sorted(["_" + n for n in names] + ["_MoonoSteam_Count", "_MoonoSteam_Slots"])
+
+    def lc_str(cmd, fixed, text):
+        size = align(len(fixed) + 8 + len(text) + 1, 8)
+        return struct.pack("<II", cmd, size) + fixed + text + bytes(size - 8 - len(fixed) - len(text))
+
+    n_cmds = 11
+    sizeof_cmds = (
+        (72 + 80) * 2
+        + 72
+        + len(lc_str(0xD, struct.pack("<IIII", 24, 1, 0, 0), install_name))
+        + 48
+        + 24
+        + 80
+        + 24
+        + 24
+        + len(lc_str(0xC, struct.pack("<IIII", 24, 2, 0, 0), libsystem))
+        + 16
+    )
+    text_off = align(32 + sizeof_cmds, 16)
+    code, _ = arm64_stubs(names, lambda k: 0, 0)
+    text_seg_size = align(text_off + len(code), PAGE)
+    data_off = text_seg_size
+    data_size = 8 * len(names)
+    data_seg_size = align(data_size, PAGE)
+    code, starts = arm64_stubs(names, lambda k: data_off + 8 * k, text_off)
+    linkedit_off = data_off + data_seg_size
+    address = {"_" + n if not n.startswith("_") else n: text_off + at for n, at in starts.items()}
+    trie = export_trie({n: address[n] for n in exported})
+    trie_off = linkedit_off
+    symtab_off = align(trie_off + len(trie), 8)
+    strtab = bytearray(b" \0")
+    nlist = bytearray()
+    for n in exported:
+        nlist += struct.pack("<IBBHQ", len(strtab), 0x0F, 1, 0, address[n])  # N_SECT | N_EXT, section 1 (__text)
+        strtab += n.encode() + b"\0"
+    while len(strtab) % 8:
+        strtab.append(0)
+    strtab_off = symtab_off + len(nlist)
+    sig_off = align(strtab_off + len(strtab), 16)
+    n_slots = (sig_off + 4095) // 4096
+    cd_size = 88 + len(ident) + 1 + 32 * n_slots
+    sig_size = align(12 + 8 + cd_size, 16)
+    linkedit_size = sig_off + sig_size - linkedit_off
+
+    def segment(name, vmaddr, vmsize, fileoff, filesize, prot, sections):
+        head = struct.pack("<II16sQQQQIIII", 0x19, 72 + 80 * len(sections), name, vmaddr, vmsize, fileoff, filesize, prot, prot, len(sections), 0)
+        return head + b"".join(sections)
+
+    def sect(name, seg, addr, size, offset, alignment, flags):
+        return struct.pack("<16s16sQQIIIIIIII", name, seg, addr, size, offset, alignment, 0, 0, flags, 0, 0, 0)
+
+    cmds = segment(b"__TEXT", 0, text_seg_size, 0, text_seg_size, 5, [sect(b"__text", b"__TEXT", text_off, len(code), text_off, 4, 0x80000400)])
+    cmds += segment(b"__DATA", data_off, data_seg_size, data_off, data_seg_size, 3, [sect(b"__data", b"__DATA", data_off, data_size, data_off, 3, 0)])
+    cmds += segment(b"__LINKEDIT", linkedit_off, align(linkedit_size, PAGE), linkedit_off, linkedit_size, 1, [])
+    cmds += lc_str(0xD, struct.pack("<IIII", 24, 1, 0x10000, 0x10000), install_name)  # LC_ID_DYLIB, 1.0.0
+    cmds += struct.pack("<II10I", 0x80000022, 48, 0, 0, 0, 0, 0, 0, 0, 0, trie_off, len(trie))  # LC_DYLD_INFO_ONLY
+    cmds += struct.pack("<IIIIII", 0x2, 24, symtab_off, len(exported), strtab_off, len(strtab))  # LC_SYMTAB
+    cmds += struct.pack("<II18I", 0xB, 80, 0, 0, 0, len(exported), len(exported), 0, *([0] * 12))  # LC_DYSYMTAB
+    uuid_at = 32 + len(cmds) + 8
+    cmds += struct.pack("<II", 0x1B, 24) + bytes(16)  # LC_UUID, filled below
+    cmds += struct.pack("<IIIIII", 0x32, 24, 1, 0x000B0000, 0x000B0000, 0)  # LC_BUILD_VERSION: macOS 11.0
+    cmds += lc_str(0xC, struct.pack("<IIII", 24, 2, 0x05110000, 0x10000), libsystem)  # LC_LOAD_DYLIB
+    cmds += struct.pack("<IIII", 0x1D, 16, sig_off, sig_size)  # LC_CODE_SIGNATURE
+    assert len(cmds) == sizeof_cmds, (len(cmds), sizeof_cmds)
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, n_cmds, len(cmds), 0x1 | 0x4 | 0x80 | 0x100000, 0)
+    out = bytearray(sig_off + sig_size)
+    for at, blob in ((0, header + cmds), (text_off, code), (trie_off, trie), (symtab_off, nlist), (strtab_off, strtab)):
+        out[at : at + len(blob)] = blob
+    # A UUID from the image's bytes (its signature and UUID left out).
+    uuid = bytearray(hashlib.sha256(bytes(out[:sig_off])).digest()[:16])
+    uuid[6] = (uuid[6] & 0x0F) | 0x50
+    uuid[8] = (uuid[8] & 0x3F) | 0x80
+    out[uuid_at : uuid_at + 16] = uuid
+    # The signature: a superblob holding one code directory (big-endian).
+    hashes = b"".join(hashlib.sha256(bytes(out[i : min(i + 4096, sig_off)])).digest() for i in range(0, sig_off, 4096))
+    cd = struct.pack(
+        ">IIIIIIIIIBBBBIIIIQQQQ",
+        0xFADE0C02,
+        cd_size,
+        0x20400,
+        0x20002,
+        88 + len(ident) + 1,
+        88,
+        0,
+        n_slots,
+        sig_off,
+        32,
+        2,
+        0,
+        12,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        text_seg_size,
+        0,
+    )
+    cd += ident.encode() + b"\0" + hashes
+    assert len(cd) == cd_size
+    blob = struct.pack(">III", 0xFADE0CC0, 12 + 8 + cd_size, 1) + struct.pack(">II", 0, 20) + cd
+    out[sig_off : sig_off + len(blob)] = blob
+    return bytes(out)
+
+
 def main(args):
     check = "--check" in args
     bindings = parse_bindings(NATIVE_METHODS)
@@ -617,6 +992,8 @@ def main(args):
         "SteamExports.g.cs": write_exports(sdk, bindings, rows).encode(),
         "SteamStubs.g.cs": write_stubs(rows).encode(),
         DLL_NAME: write_dll([b["entry"] for b in bindings]),
+        SO_NAME: write_so([b["entry"] for b in bindings]),
+        DYLIB_NAME: write_dylib([b["entry"] for b in bindings]),
     }
     differ = []
     for name, data in outputs.items():

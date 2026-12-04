@@ -38,8 +38,13 @@ namespace OniMoono.Host.Sandbox.Steam
     }
 
     /// A public interface: its class, version string, flat accessors and its exports in vtable
-    /// order (-1 for a method not bound).
-    internal sealed record InterfaceDef(string Class, string Version, string[] Accessors, int[] VTable);
+    /// order (-1 for a method not bound): MSVC's (Windows) and the Itanium C++ ABI's (Linux,
+    /// macOS), which differ where a method has overloads.
+    internal sealed record InterfaceDef(string Class, string Version, string[] Accessors, int[] VTable, int[] VTableItanium)
+    {
+        /// The order on this system.
+        public int[] VTableHere => OperatingSystem.IsWindows() ? VTable : VTableItanium;
+    }
 
     /// An export's return, whatever its type (structs up to 64 bytes).
     [StructLayout(LayoutKind.Sequential, Size = 64)]
