@@ -197,6 +197,15 @@ each refused open with the modules on the caller's stack. What the sandboxed gam
   depends on them.
 - DirectInput's own keys (`HKCU\Software\Microsoft\DirectInput`).
 
+**Shader caches.** The drivers' caches under `%LOCALAPPDATA%` (NVIDIA's DXCache and GLCache,
+AMD's) aren't writable from the sandbox. For Vulkan the drivers keep their cache in the
+container's own folder instead (`Packages\<profile>\AC\NVIDIA\GLCache`, `AC\AMD\VkCache`), and
+Moono's `vulkan-pipelines.bin` persists there too, so a second sandboxed start is as fast as an
+unsandboxed one. Direct3D 11's DXCache isn't kept at all, which costs nothing measurable (35
+programs, about 50 ms). The first start with a new profile loads about 1 s slower on Vulkan
+while those caches fill. Measured on an RTX 3090 (runq j0014556: load 2.59 s unsandboxed, 3.52 s
+on a new profile, 2.60 s on its second start).
+
 ## Choosing the level
 
 The policy file decides (see below); the game's settings file only asks. Moono Tweaks runs in the
