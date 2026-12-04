@@ -215,6 +215,7 @@ namespace OniMoono.Host.Sandbox
             var data = Made(c.PersistentDataPath);
             var logs = Made(Path.GetDirectoryName(Path.GetFullPath(c.LogPath))!);
             var temp = Private(Path.Combine(Path.GetTempPath(), "oni-moono-sandbox"));
+            var libraries = Private(Path.Combine(Path.GetTempPath(), "oni-moono-sandbox-libraries"));
             var brokerFolder = Private(Path.Combine(Path.GetTempPath(), "oni-moono-broker-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8))));
             var socket = Path.Combine(brokerFolder, "s");
             var cache = SandboxMac.RealPath(SandboxMac.UserCacheDir());
@@ -256,7 +257,7 @@ namespace OniMoono.Host.Sandbox
                 else folders.Add(new PolicyFolder(real, f.Write));
             }
             var prefs = c.PrefsKey;
-            var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, cache, userTemp, bundleId, prefs, level, socket,
+            var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, libraries, cache, userTemp, bundleId, prefs, level, socket,
                 steamApp, steamRoot, workshop, folders, extra);
             var (profile, parameters) = MacProfile.Make(inputs);
             lines.Add($"sandbox: Seatbelt profile ({profile.Length} characters): player {playerDir}, game {gameDir}, read and write {data}, {logs}, {temp}"
@@ -284,6 +285,7 @@ namespace OniMoono.Host.Sandbox
             lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(support)}");
 
             using var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
+            server.Libraries = libraries;
             server.Start();
             var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, 0, null, BlockLog.PathIn(support), playerDir,
                 OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
@@ -492,9 +494,37 @@ namespace OniMoono.Host.Sandbox
                 case "block":
                     if (request["record"] is JsonObject record) blocks.Add((JsonObject)record.DeepClone());
                     return (Ok(), []);
+                case "library":
+                    return (Library(body, request["name"]?.GetValue<string>() ?? "a library"), []);
                 default:
                     return (new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "unknown op" }, []);
             }
+        }
+
+        /// The launcher's folder of libraries for the game (MonoModHelper): the game reads and loads
+        /// from it, never writes. Null: none.
+        public string? Libraries;
+
+        /// A library the game would write and load (MonoMod's helper), written here instead: the
+        /// game's own files are quarantined, which Gatekeeper holds at load. Only a Mach-O image,
+        /// at most 16 MB, named by its SHA-256 and not executable: Launch Services can't start one,
+        /// and loaded, it runs in the sandbox like the game's own code.
+        JsonObject Library(byte[] image, string name)
+        {
+            if (Libraries == null) return new JsonObject { ["ok"] = false, ["error"] = "refused", ["message"] = "no library folder" };
+            if (image.Length < 32 || image.Length > 16 << 20) return new JsonObject { ["ok"] = false, ["error"] = "refused", ["message"] = $"{image.Length} bytes is no library" };
+            uint magic = BitConverter.ToUInt32(image, 0);
+            if (magic != MachOExports.MH_MAGIC_64 && magic != 0xBEBAFECA /* FAT_MAGIC, read little-endian */)
+                return new JsonObject { ["ok"] = false, ["error"] = "refused", ["message"] = "not a Mach-O image" };
+            var file = Path.Combine(Libraries, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image)).ToLowerInvariant() + ".dylib");
+            if (!File.Exists(file))
+            {
+                File.WriteAllBytes(file + ".tmp", image);
+                File.SetUnixFileMode(file + ".tmp", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                File.Move(file + ".tmp", file, overwrite: true);
+            }
+            log($"sandbox: wrote {name} for the game ({image.Length} bytes): {file}");
+            return new JsonObject { ["ok"] = true, ["path"] = file };
         }
 
         public void Dispose()

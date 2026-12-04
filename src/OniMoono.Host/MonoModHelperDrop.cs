@@ -44,12 +44,27 @@ namespace OniMoono.Host
         }
 
         /// Makes PosixNativeLibraryDrop's FileStreams leave the descriptor to it; returns the
-        /// constructions changed.
+        /// constructions changed. In Moono's sandbox on macOS (Sandbox.MonoModHelper.Active) its
+        /// DropLibrary first asks the sandbox's launcher for the library (MonoModHelper.Drop): the
+        /// game's own files are quarantined there, and a quarantined library doesn't load.
         internal static int RewriteModule(Cecil.ModuleDefinition module)
         {
             var drop = module.GetType(Namespace, Name);
             if (drop == null) return 0;
             int changed = 0;
+            if (Sandbox.MonoModHelper.Active && drop.Methods.FirstOrDefault(m => m.Name == "DropLibrary" && m.HasBody && m.Parameters.Count == 2
+                    && m.Parameters[0].ParameterType.FullName == "System.IO.Stream" && m.ReturnType.FullName == "System.String") is { } library)
+            {
+                // ldarg.1; call MonoModHelper.Drop(Stream); dup; brfalse KEEP; ret; KEEP: pop; (as it was)
+                var il = library.Body.GetILProcessor();
+                var first = library.Body.Instructions[0];
+                var keep = il.Create(Cil.OpCodes.Pop);
+                var hook = module.ImportReference(typeof(Sandbox.MonoModHelper).GetMethod(nameof(Sandbox.MonoModHelper.Drop))!);
+                foreach (var i in new[] { il.Create(Cil.OpCodes.Ldarg_1), il.Create(Cil.OpCodes.Call, hook), il.Create(Cil.OpCodes.Dup),
+                             il.Create(Cil.OpCodes.Brfalse, keep), il.Create(Cil.OpCodes.Ret), keep })
+                    il.InsertBefore(first, i);
+                changed++;
+            }
             foreach (var method in drop.Methods)
             {
                 if (!method.HasBody) continue;

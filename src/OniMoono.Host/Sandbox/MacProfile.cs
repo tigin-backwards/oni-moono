@@ -18,6 +18,7 @@ namespace OniMoono.Host.Sandbox
         string DataDir,
         string LogsDir,
         string TempDir,
+        string LibrariesDir,
         string CacheDir,
         string UserTempDir,
         string BundleId,
@@ -39,7 +40,7 @@ namespace OniMoono.Host.Sandbox
     {
         /// The parameters the template reads, in order.
         public static readonly string[] ParameterNames =
-            ["HOME", "PLAYER", "GAME", "DATA", "LOGS", "TMP", "CACHE", "USER_TEMP", "BUNDLE", "PREFS", "LEVEL", "BROKER", "STEAM", "STEAM_APP", "STEAM_ROOT", "WORKSHOP"];
+            ["HOME", "PLAYER", "GAME", "DATA", "LOGS", "TMP", "LIBS", "CACHE", "USER_TEMP", "BUNDLE", "PREFS", "LEVEL", "BROKER", "STEAM", "STEAM_APP", "STEAM_ROOT", "WORKSHOP"];
 
         /// No path at all (for Steam's when Steam is left out): matches nothing that exists.
         public const string Nowhere = "/nonexistent/oni-moono-sandbox";
@@ -108,9 +109,9 @@ namespace OniMoono.Host.Sandbox
 (allow file-map-executable (subpath (param "DATA")))
 ; The runtime's diagnostics socket (dotnet-trace, dotnet-counters), in the game's temporary folder.
 (allow network-bind network-inbound (local unix-socket (subpath (param "TMP"))))
-; MonoMod (Harmony's detours) writes its native helper to /tmp under this name and loads it.
-(allow file-read* file-write-create file-write-data file-write-unlink file-map-executable
-       (regex #"^/private/tmp/mm-exhelper\.dylib\.[A-Za-z0-9]+$"))
+; The libraries the launcher writes for the game (MonoMod's helper: MonoModHelper): read and
+; loaded, never written (every file the game writes is quarantined, and doesn't load).
+(allow file-read* file-map-executable (subpath (param "LIBS")))
 
 ; ----- preferences: the game's PlayerPrefs; the system's, to read -----
 (allow user-preference-read user-preference-write (preference-domain (param "PREFS")))
@@ -226,7 +227,8 @@ namespace OniMoono.Host.Sandbox
       (literal (home-path "/.bashrc"))
       (literal (home-path "/.bash_profile"))
       (literal (home-path "/.profile"))
-      (subpath (param "PLAYER")))
+      (subpath (param "PLAYER"))
+      (subpath (param "LIBS")))
 (deny file-read* file-write*
       (subpath (home-path "/Library/Keychains"))
       (subpath (home-path "/Library/Application Support/oni-moono/sandbox"))
@@ -262,7 +264,7 @@ namespace OniMoono.Host.Sandbox
             var values = new[]
             {
                 Absolute("HOME", i.Home), Absolute("PLAYER", i.PlayerDir), Absolute("GAME", i.GameDir), Absolute("DATA", i.DataDir),
-                Absolute("LOGS", i.LogsDir), Absolute("TMP", i.TempDir), Absolute("CACHE", i.CacheDir), Absolute("USER_TEMP", i.UserTempDir),
+                Absolute("LOGS", i.LogsDir), Absolute("TMP", i.TempDir), Absolute("LIBS", i.LibrariesDir), Absolute("CACHE", i.CacheDir), Absolute("USER_TEMP", i.UserTempDir),
                 i.BundleId, i.PrefsDomain, SandboxLevels.Name(i.Level), Absolute("BROKER", i.BrokerSocket),
                 i.SteamApp != null ? "1" : "0",
                 i.SteamApp != null ? Absolute("STEAM_APP", i.SteamApp) : Nowhere,

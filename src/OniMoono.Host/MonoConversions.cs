@@ -96,7 +96,9 @@ namespace OniMoono.Host
                           // paged-path-grids too.
                           + (PathGridPagesRewrite.Enabled ? "-pages" : "")
                           // exact-worldgen widens worldgen's floats.
-                          + (MonoFloatWidening.Enabled && MonoFloatWidening.MayTouch(path) ? "-wide" : "");
+                          + (MonoFloatWidening.Enabled && MonoFloatWidening.MayTouch(path) ? "-wide" : "")
+                          // In the sandbox on macOS MonoMod's drop asks the launcher.
+                          + (Sandbox.MonoModHelper.Active ? "-sandbox" : "");
                 cached = Path.Combine(EngineConfig.TemporaryCachePath, "oni-moono", "conversions", Path.GetFileNameWithoutExtension(path) + "-" + key + ".dll");
                 if (File.Exists(cached))
                 {

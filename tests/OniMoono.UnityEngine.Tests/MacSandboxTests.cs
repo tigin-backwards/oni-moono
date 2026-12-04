@@ -28,6 +28,7 @@ namespace OniMoono.Tests
             DataDir: "/Users/ann/Library/Application Support/unity.Klei.Oxygen Not Included",
             LogsDir: "/Users/ann/Library/Logs/Klei/Oxygen Not Included",
             TempDir: "/private/var/folders/ab/cd/T/oni-moono-sandbox",
+            LibrariesDir: "/private/var/folders/ab/cd/T/oni-moono-sandbox-libraries",
             CacheDir: "/private/var/folders/ab/cd/C",
             UserTempDir: "/private/var/folders/ab/cd/T",
             BundleId: "io.github.tigin-backwards.OniMoono",

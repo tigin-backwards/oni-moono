@@ -88,7 +88,11 @@ namespace OniMoono.Host.Sandbox
             {
                 why = "the launcher's profile could not be read: " + e.Message;
             }
-            if (why == null) return;
+            if (why == null)
+            {
+                MonoModHelper.Active = true;
+                return;
+            }
             Console.Error.WriteLine($"sandbox: this game was started to run in Moono's sandbox and could not enter it ({why}); it ends");
             Environment.Exit(78);
         }
