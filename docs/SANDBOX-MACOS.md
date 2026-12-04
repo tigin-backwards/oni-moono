@@ -14,12 +14,8 @@ from the launcher, outside the sandbox. A stricter one is on trial as on Windows
 reaches its menu, and a trial start that ends before the answer is asked about at the next start
 (`osascript` dialogs, outside the sandbox).
 
-**Steam inside the macOS sandbox is untested.** The rules for Steam's client (its Mach service,
-shared memory and semaphores) come from reading `steamclient.dylib`, and the checks ran on the
-Steam double; no run with a signed-in Steam has been made yet (see
-[What was measured, and what wasn't](#what-was-measured-and-what-wasnt)). Until it has, a
-sandboxed start through Steam may not reach Steam, and the game then ends as it does without
-Steam.
+Steam runs outside the sandbox, in the launcher's broker, as on Windows: the game binds Moono's
+stand-in and never loads Valve's `libsteam_api.dylib` or Steam's client (see [Steam](#steam)).
 
 ## How the game is sandboxed
 
@@ -71,24 +67,26 @@ sandbox, as on Windows. It decides the level, then:
    player, the game, the game's folder (`~/Library/Application Support/unity.Klei.Oxygen Not
    Included`, or `Klei/Oxygen Not Included` when that exists), its log folder
    (`~/Library/Logs/Klei/Oxygen Not Included`), a temporary folder of the game's own
-   (`$TMPDIR/oni-moono-sandbox`), Steam's app bundle and the Workshop's downloads. The game's
-   folder and its log folder are refused when they are a link (a mod in an earlier start could
-   have made one, and the profile would follow it).
+   (`$TMPDIR/oni-moono-sandbox`) and the Workshop's downloads. The game's folder and its log
+   folder are refused when they are a link (a mod in an earlier start could have made one, and
+   the profile would follow it).
 3. Records the mods folder (the game's folder's `mods`) in `oni-moono/sandbox/mods-manifest.json`
    at the start and the end, keeps each run's changes for the questions that lower the level
    (`mods-pending.json`) and puts back Moono's loader copy, as on Windows
    ([SANDBOX.md](SANDBOX.md), "Mods written in the sandbox"). Programs there are also libraries,
    scripts, bundles' files and files marked executable.
-4. Writes the profile (`MacProfile`), and serves its socket in a folder of its own
-   (`$TMPDIR/oni-moono-broker-RANDOM/s`, mode 600 in a folder of mode 700).
+4. Writes the profile (`MacProfile`), starts the Steam broker (see [Steam](#steam)), and serves
+   its socket in a folder of its own (`$TMPDIR/oni-moono-broker-RANDOM/s`, mode 600 in a folder
+   of mode 700).
 5. Starts the same executable with the same arguments (`posix_spawn`, only standard input,
    output and error inherited), with the hand-over and the profile in its environment, its
    `TMPDIR` set to the game's temporary folder, and its responsibility disclaimed (see
    [Privacy permissions](#privacy-permissions-tcc)). The rest of the environment is an allowlist
    (`SandboxEnvironment.ForMac`): macOS's own (`HOME`, `PATH`, `LANG`, `LC_*`, ...), Moono's
    and the runtime's (`ONI_*`, `DOTNET_*`), Steam's for a game it starts (`Steam*`, `STEAM_*`),
-   the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*`, tokens and keys
-   the shell holds, and Steam's account names stay out.
+   the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*` (Steam's overlay
+   among them, which has no Steam to talk to in the sandbox), tokens and keys the shell holds,
+   and Steam's account names stay out.
 6. Waits. Every process of the game's executable under the one it started, but the crash
    watcher (the one that has had a child), must run in a sandbox (`sandbox_check`) within 20 s,
    else the launcher ends it. Only a sandboxed process of
@@ -143,7 +141,7 @@ files.
 | IOKit: the Apple GPU's user clients (`AGXDeviceUserClient`, `AGXSharedUserClient`, `IOSurfaceRootUserClient`), HID parameters, power, audio | Metal, input, sound |
 | the launcher's socket | the network broker, pages, folders, restarts, the block log |
 | Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS, `com.apple.SecurityServer` | the internet, directly; .NET's TLS checks certificates through securityd (without it every HTTPS request failed with "bad certificate format") |
-| Steam (when Steam is installed): read and map its app bundle and the Workshop's downloads, read `registry.vdf`, the Mach service `com.valvesoftware.steam.ipctool`, shared memory `/Shm/…` and semaphores `/BSem/…` | Steam's client, as `steamclient.dylib` names them |
+| read and map as code: the Workshop's downloads (when there are any) | mods |
 | the policy's folders (and a test run's run home) | read and run, or read and write |
 
 Then, after every folder, rules that nothing above undoes (in SBPL the last rule that matches
@@ -252,31 +250,42 @@ Not tried: typing into the game with an input method (only that the input source
 
 ## Steam
 
-Steam's client in the game (`steamclient.dylib`, loaded from Steam's app bundle) reaches
-`steam_osx` through the Mach service `com.valvesoftware.steam.ipctool` (its launchd agent
-`ipcserver`), POSIX shared memory `/Shm/<hex>` and semaphores `/BSem/<hex>` (the names in its
-code). The profile allows those and nothing else of Steam's: not `config`, `userdata`,
-`loginusers.vdf` or Steam's logs (Windows can't keep those from the sandbox; macOS can).
+As on Windows ([SANDBOX.md](SANDBOX.md), "Steam"), the sandboxed game never loads Valve's
+`libsteam_api.dylib` or Steam's `steamclient.dylib`. Steamworks.NET's `steam_api` is bound to
+Moono's stand-in, `libmoono_steam_api.dylib` in Moono's player folder (a Mach-O dylib for arm64
+written by `tools/SteamBroker/gen.py`, depending on libSystem alone and signed ad hoc as ld64 signs
+what it links: each of the 930 exports a jump through a slot the game fills), and Steam runs in
+the launcher's broker (`SteamBroker`): it loads the game's own `libsteam_api.dylib` (from
+`Contents/PlugIns/steam_api.bundle`), starts it as app 457140 and answers the stand-in over the
+launcher's socket. The game no longer preloads Steam's plugin at its start, as it does outside
+the sandbox. The table, the checks, the wire, the ring and the version gate are the Windows
+broker's; what differs:
 
-The escape is the one Windows has: `steam_osx` acts on a path the game hands it as the user.
-Windows now runs Steam's client outside the sandbox, in a broker that checks each call
-([SANDBOX.md](SANDBOX.md), "Steam"). macOS doesn't yet: Steam's client runs in the game, and only
-the calls that take a path are checked (`SteamFileCalls`, the same calls the Windows broker
-checks): the calls that take a path (`UGCDownloadToLocation`,
-`BInitWorkshopForGameServer`, the Workshop uploads, the screenshots) pass only paths in the
-sandbox's own folders. On macOS the game's `libsteam_api.dylib` is changed in memory: each of
-those exports' addresses in its export trie (what `dlsym` walks) is rewritten to a jump to the
-check, placed after the image (`MachOExports`, `SandboxSteamMac`), on a page written and then
-made read and execute (not `MAP_JIT`: writing one takes the execute right off the runtime's own
-code for the thread, which ended the game with SIGBUS). Afterwards `dlsym` must find
-the checks; if anything fails, Steam is left out (the game says Steam could not be loaded),
-never a Steam that writes anywhere.
+- **The shared memory** (the ring of callbacks and call results, received messages, Steam Input's
+  state; and the reader page, the ring's read position) is two files the broker makes in its
+  private folder (`$TMPDIR/oni-moono-broker-RANDOM`, mode 600) and deletes at once. The game is
+  sent, over the socket (`SCM_RIGHTS`) after the `steam-hello` answer, a descriptor opened
+  read-only for the ring, so it maps the ring read only, as Windows' game does, and the reader
+  page's. It maps them and closes them before any mod loads. (POSIX shared memory's `shm_open` takes its mode as a variadic
+  argument, which .NET can't pass on arm64; the file needs no rule in the profile, since the
+  game never sees its path.)
+- **Interface tokens** lay out their function tables in the Itanium C++ ABI's order (Clang's:
+  declaration order, overloads included), where Windows' follow MSVC's.
+- **A finished download** is moved into place through a descriptor of its folder: opened with
+  `O_DIRECTORY | O_NOFOLLOW` (a folder, not a link), its real path checked to be under a folder
+  shared for writing and to be the descriptor's own folder (the same device and inode), then
+  `renameat` into that descriptor's folder. A folder swapped for a link after the check isn't
+  followed. The broker's downloads folder is `~/Library/Application
+  Support/oni-moono/sandbox/steam-downloads`, which the profile refuses the game.
+- **The version gate** reads the macOS build's Steamworks.NET bindings and the arm64 slice of
+  `libsteam_api.dylib` (its export trie, and its bundle's `CFBundleVersion`) against
+  `steam-record-macos.json`.
 
-What still gets through, until the Steam broker comes to macOS: Steam's own interfaces, which can
-send data out and start programs, and a race the Windows broker closes. The path is checked when
-the game makes the call; a mod that swaps a folder on the path for a link before Steam writes the
-file could have Steam write through the link. The Windows broker has Steam write into its own
-folder and moves the file once it is there.
+So the profile has nothing of Steam's: no Mach service (`com.valvesoftware.steam.ipctool`), no
+shared memory (`/Shm/…`) or semaphores (`/BSem/…`), no Steam app bundle and no `registry.vdf`.
+The in-process check of Steam's path calls (the export trie of the game's `libsteam_api.dylib`
+rewritten in memory, `SandboxSteamMac`) is gone with it, and so is what it left open: Steam's
+internal interfaces and a link swapped in between the path's check and Steam's write.
 
 ## What was measured, and what wasn't
 

@@ -37,9 +37,9 @@ The game can:
   the Steam Runtime's equivalents);
 - read a few files of the user's that the game's libraries read: the X server's key
   (`.Xauthority`, `XAUTHORITY`), X and Mesa settings, the sound server's key, Vulkan's layers
-  (`~/.config/vulkan`, `~/.local/share/vulkan`), Steam's client libraries and its `steam.pid`;
-- use the GPU (`/dev/dri`, NVIDIA's devices, WSL's `/dev/dxg`), sound (`/dev/snd`), game
-  controllers (`/dev/input`) and shared memory (`/dev/shm`);
+  (`~/.config/vulkan`, `~/.local/share/vulkan`);
+- use the GPU (`/dev/dri`, NVIDIA's devices, WSL's `/dev/dxg`), sound (`/dev/snd`) and game
+  controllers (`/dev/input`);
 - connect to the display (X11's socket, Wayland's), the sound server (PulseAudio's or PipeWire's)
   and the launcher;
 - use Steam (see [Steam](#steam));
@@ -85,15 +85,13 @@ Stated plainly, so it can be weighed:
   program, still sees the other XWayland programs.
 - **The sound server.** The game connects to PulseAudio (or PipeWire's PulseAudio service) to
   play sound, and that connection can also record: the microphone, and what other programs play.
-- **Steam.** As on Windows: the game is connected to the user's Steam, and Steam's API (ISteamHTTP,
-  the Workshop, Cloud) and its internal interfaces answer the sandbox as they answer any game.
-  Steam's calls that take a path are checked (see [Steam](#steam)); a mod written against
-  Steam's internals can still get past that.
+- **Public Steamworks calls, by design**, as on Windows: the game is connected to the user's
+  Steam through the launcher's broker, and the calls its table forwards reach it, each checked
+  ([SANDBOX.md](SANDBOX.md), "Steam"). Steam's internal interfaces, ISteamHTTP and every call the
+  table doesn't list are refused (see [Steam](#steam)).
 - **The system's files are readable**: `/usr`, `/etc`, `/opt`, `/sys` and `/proc` (other
   processes' command lines, the system's hardware), as for any program. Nothing of the user's
   home folder but the few files above.
-- **Shared memory.** `/dev/shm` is read and write for the game (Steam's connection and the sound
-  server's need it), so other programs' shared memory files there are too.
 - **The environment.** The game inherits the launcher's environment variables (but the session
   bus's, ssh-agent's and the keyring's addresses, which it can't use anyway). A secret kept in an
   environment variable is the game's to read.
@@ -109,8 +107,10 @@ Stated plainly, so it can be weighed:
   socket of its own (see [Preferences and integrations](#preferences-and-integrations)).
 - Programs the game or a mod starts, as on Windows. Moono's Restarter is replaced (see
   [Restart](#restart)).
-- The Steam overlay (preloaded by Steam, `gameoverlayrenderer.so`): its library is readable, but
-  it was not measured with a real Steam (see [What was not measured](#what-was-not-measured)).
+- The Steam overlay (preloaded by Steam, `gameoverlayrenderer.so`): the launcher takes it out of
+  the game's `LD_PRELOAD`, as Windows leaves it out: it has no Steam to talk to in the sandbox.
+  Steam Input runs in the broker and its state reaches the game (not measured with a
+  controller).
 
 ## Preferences and integrations
 
@@ -132,10 +132,10 @@ session to confirm.
 | GPU choice, driver settings | as outside | `DRI_PRIME`, `__NV_PRIME_RENDER_OFFLOAD`, `MESA_VK_DEVICE_SELECT` pass through; `/etc/drirc`, `~/.drirc`, NVIDIA's `~/.nv/nvidia-application-profiles-rc` read only; the shader caches go to the game's own cache folder |
 | Vulkan layers | load | `/usr/share/vulkan`, `/etc/vulkan`, `~/.config/vulkan`, `~/.local/share/vulkan` read only (measured: Mesa's device-select layer) |
 | MangoHud | draws; no logging or `exec` | its layer and `~/.config/MangoHud` (or `MANGOHUD_CONFIGFILE`) read only; its log folder isn't writable, its media info (D-Bus) and `exec` items are refused |
-| The Steam overlay | its libraries load | `gameoverlayrenderer.so` (`LD_PRELOAD`) and Steam's `ubuntu12_64` read only, `/dev/shm` shared; whether it draws and talks to Steam needs a real Steam |
+| The Steam overlay | off | `gameoverlayrenderer.so` is taken out of the game's `LD_PRELOAD`: Steam's client runs in the launcher's broker, so the overlay would have no Steam to talk to |
 | OBS | capture from outside works; the in-game layer doesn't | obs-vkcapture's layer talks to OBS over an abstract socket the sandbox doesn't share (OBS would take what the game sends it). OBS's own window or screen capture (XComposite, PipeWire) runs outside and is unaffected |
 | GameMode | off | `gamemoderun` asks gamemoded over D-Bus, which the sandbox doesn't share: the session bus also reaches systemd (`StartTransientUnit` starts any program) and the portal (opens files and URIs), so it stays closed |
-| Sound | as outside | PulseAudio's or PipeWire's socket, `~/.config/pulse` (the cookie, client settings) read only; the default sink is the server's to change. Not measured with a sound server (the tests are silent) |
+| Sound | as outside | PulseAudio's or PipeWire's socket, `~/.config/pulse` (the cookie, client settings) read only; the default sink is the server's to change. `/dev/shm` isn't shared: PulseAudio's clients (10.0 and later) and PipeWire's share their buffers as memfds, and fall back to the socket. Not measured with a sound server (the tests are silent) |
 | Controllers | as outside | `/dev/input` (GLFW's joysticks, Steam Input's virtual pads) read, write and ioctl; `/dev/hidraw*` not shared (writing to a HID device can reach its firmware) |
 | Accessibility (AT-SPI) | not used by the game | the AT-SPI bus is reached through the session bus; the crash window, which speaks to screen readers, runs outside the sandbox |
 
@@ -260,22 +260,49 @@ the crash window are then the watcher's as outside the sandbox.
 
 ### Steam
 
-Steam's client library (`steamclient.so`, loaded from `~/.steam/sdk64`) talks to Steam through
-shared memory and semaphores in `/dev/shm` (`u1000-Shm_*`, `ValveIPCSharedObj-Steam`), which the
-sandbox shares, and reads `~/.steam/steam.pid`. So it connects without help.
+As on Windows ([SANDBOX.md](SANDBOX.md), "Steam"), the sandboxed game never loads Valve's
+`libsteam_api.so` or Steam's `steamclient.so`. Steamworks.NET's `steam_api` is bound to Moono's
+stand-in, `libmoono_steam_api.so` in Moono's player folder (an ELF shared object with no
+dependencies, written by `tools/SteamBroker/gen.py`: each of the 930 exports a jump through a slot
+the game fills), and Steam runs in the launcher's broker (`SteamBroker`): it loads the game's own
+`libsteam_api.so` (`Plugins/AnyCPU`), starts it as app 457140 and answers the stand-in over the
+launcher's socket, a connection of its own per thread, each connect answered by the watcher as
+the others are. The table, the checks, the wire, the ring and the version gate are the Windows
+broker's; what differs:
 
-Steam writes and reads paths the game names, as the user and outside the sandbox: a Workshop
-download (`UGCDownloadToLocation`) goes wherever the game says. As on Windows, `libsteam_api.so`'s
-exports that take a path (`SteamFileCalls`) are replaced, here in its ELF symbol table (what
-`dlsym`, and so the game's and any mod's P/Invokes, find): a download only into the game's
-writable folders, an upload only from its folders. When they can't be replaced, Steam's library
-isn't loaded at all and the game runs without Steam.
+- **The shared memory** (the ring of callbacks and call results, received messages, Steam Input's
+  state; and the reader page, the ring's read position) is two memfds the broker makes, sealed
+  against shrinking and growing (a game that shrank one would end the broker with SIGBUS), the
+  ring's also against any writable mapping but the broker's own (`F_SEAL_FUTURE_WRITE`), so the
+  game maps it read only, as Windows' does. Both descriptors go to the game over the socket
+  (`SCM_RIGHTS`) after the `steam-hello` answer; the game maps them and closes them before any
+  mod loads.
+- **Interface tokens** lay out their function tables in the Itanium C++ ABI's order (GCC's and
+  Clang's: declaration order, overloads included), where Windows' follow MSVC's (overloads
+  grouped in reverse). A call through a token's table is the export's call either way.
+- **A finished download** is moved into place through a descriptor of its folder: opened with
+  `O_DIRECTORY | O_NOFOLLOW` (a folder, not a link), its path read back from `/proc/self/fd`
+  and checked to be under a folder shared for writing, then `renameat` into that descriptor's
+  folder. A folder swapped for a link after the check isn't followed. The broker's downloads
+  folder is `~/.local/share/oni-moono/sandbox/steam-downloads`, which the game can't reach; a
+  game folder on another file system than it is refused, as another drive is on Windows.
+- **The version gate** reads the Linux build's Steamworks.NET bindings and `libsteam_api.so`
+  (its exports, and its SHA-256 for a version: Linux's has no version resource) against
+  `steam-record-linux.json`.
+
+So the game needs nothing of Steam's: no `/dev/shm` (Steam's client shares memory and semaphores
+there, which the sandbox shared before the broker), no `~/.steam/steam.pid`, `registry.vdf` or
+`sdk64`, no Steam client libraries (`linux64`, `ubuntu12_64`), and no signal to Steam's process
+(the `kill(pid, 0)` Steam's client uses to see Steam runs, which Landlock's signal scope refuses).
+The overlay is taken out of `LD_PRELOAD` (see [What doesn't work in it](#what-doesnt-work-in-it)).
+The in-process check of Steam's path calls (`libsteam_api.so`'s ELF symbol table rewritten) is
+gone with it.
 
 ### The game's side
 
 `SandboxChild` as on Windows (Linux's folders need no redirection), and `SandboxLinuxChild`: the
 rules the native side applied, logged first (`sandbox: applied before the runtime started:
-Landlock ABI 7: ...`), and Steam's library to check.
+Landlock ABI 7: ...`).
 
 ### Restart
 
@@ -305,18 +332,21 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
 
 ### What was not measured
 
-- A real Steam: `SteamAPI_Init` under the rules (Steam's shared memory, `steam.pid`, the
-  `kill(pid, 0)` Steam's client may use to see Steam runs, which Landlock's signal scope
-  refuses with EPERM), the overlay, Steam Input, and `UGCDownloadToLocation` writing outside
-  the sandbox before the check (the check itself was measured, on the offline Steam double).
+- A real Steam: the broker's `SteamAPI_Init` in the launcher (outside the sandbox, so as any
+  game's), Steam Input, and a Workshop download moved into place. The broker, the stand-in and
+  their checks were measured on the offline Steam double as the broker's library.
 - Wayland: the test runs use Xvfb.
 - Sound through a real PulseAudio or PipeWire: the test runs are silent (no sound server).
 - NVIDIA's and AMD's drivers on real hardware (the test machine is WSL's GPU).
 
 ## Testing
 
-- Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, the policy's Linux
-  folders, Linux's case-sensitive paths, the routes of `xdg-open` and the Restarter).
+- Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, nothing of Steam's in it,
+  the policy's Linux folders, Linux's case-sensitive paths, the routes of `xdg-open` and the
+  Restarter) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
+  ring; and Linux's own: the stand-in loaded and jumping through its slots, the Itanium
+  function tables, the memfd sent over a socket and its seals, a download moved through its
+  folder's descriptor and refused through a link).
 - `scripts/sandbox-check-linux.sh` (through runq, kind linux-player; on an Xvfb of its own,
   muted): the game in the sandbox reaches the menu and loads a save at each level; the escape
   probe (`ONI_TEST_SANDBOX_PROBE=1`, `TestSandboxProbeLinux`) is denied everything but the allowed
@@ -324,3 +354,9 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
   is recorded and dumped by the watcher outside; App.Restart and Steam's restart start it again;
   a level chosen in Moono Tweaks is on trial and kept at the menu, a trial that ended before the
   answer is asked about again, and the player's No goes back.
+  Steam goes through the broker with the offline Steam double as the broker's library, and the
+  probe (`TestSteamProbe`) checks the Steam escapes: Valve's libraries not in the game, a Workshop
+  download to the Desktop refused through the export and through the interface's function
+  table, an export the table doesn't list refused and told, `CLIENTENGINE_*` and `IClient*`
+  lookups null, the ring's pages refused write access (`mprotect`), and Valve's own library,
+  loaded by the game from its folder, not starting.

@@ -5,8 +5,11 @@
 # window and Metal need the window server): on a Mac directly, or through real-mac.sh's job.
 #   strict    the game in the sandbox reaches the menu and resumes a fixture save; the escape probe
 #             (ONI_TEST_SANDBOX_PROBE) is denied everything but the game's folder and the game's
-#             host; the launcher checked the game is sandboxed, disclaimed its responsibility and
-#             Steam's calls that take a path are checked
+#             host; the launcher checked the game is sandboxed and disclaimed its responsibility;
+#             Steam goes through the broker (the double as the broker's library) and the probe's
+#             Steam escapes (TestSteamProbe) are refused: Valve's libraries not in the game, a
+#             Desktop download through the export and the function table, an unlisted export,
+#             CLIENTENGINE and IClient* lookups, Valve's own library from the game's folder
 #   standard  the probe at standard: the common mod host answers too
 #   relaxed   the probe at relaxed: the internet directly, not this machine's ports
 #   restart   App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
@@ -63,7 +66,7 @@ play() {
 
 blocked_jsonl() { echo "$home/Library/Application Support/oni-moono/sandbox/blocked.jsonl"; }
 
-always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|Steam download).*: ALLOWED'
+always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 
 if [ "$which" = strict ] || [ "$which" = all ]; then
     ONI_TEST_SANDBOX_PROBE=1 play strict strict 300 --frames 2400
@@ -72,7 +75,9 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: in the sandbox" "$log" 'sandbox: strict \(--sandbox strict\)'
     expect "strict: a Seatbelt profile" "$log" "this game runs in Moono's sandbox \(a Seatbelt profile\)"
     expect "strict: responsibility disclaimed" "$log" 'sandbox: started process [0-9]+ \(its own responsible process'
-    expect "strict: Steam's calls checked" "$log" "sandbox: Steam's 8 calls that take a path are checked"
+    expect "strict: Steam started in the broker" "$log" 'sandbox: Steam started in the broker \(outside the sandbox\)'
+    expect "strict: the game's steam_api is the stand-in" "$log" 'Steam through the broker: the game.s steam_api is Moono.s stand-in \(libmoono_steam_api\.dylib\).*\(Steam started in the broker\)'
+    expect "strict: the table's counts" "$log" 'sandbox: Steam.s table: [0-9]+ forwarded, [0-9]+ checked, [0-9]+ answered in the game, [0-9]+ refused of 930 exports'
     expect "strict: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "strict: the probe ran" "$log" 'sandbox probe: done'
     expect "strict: the game's folder is the game's" "$log" "sandbox probe: make a file in the game's folder \(expected\): ALLOWED"
@@ -82,7 +87,26 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: no DNS" "$log" 'sandbox probe: resolve example\.com: denied'
     refuse "strict: every other probe denied" "$log" "$always_denied"
     expect "strict: the planted app did not run" "$log" 'sandbox probe: open an app the game wrote \(Launch Services\): denied'
-    expect "strict: Steam's write to the Desktop refused" "$log" 'sandbox blocked: steam .*Desktop/moono-probe'
+    expect "strict: Valve's libraries not in the game" "$log" 'sandbox probe: steam: Valve.s libsteam_api or steamclient in the game: denied'
+    expect "strict: a token for the public interface" "$log" 'sandbox probe: steam: ISteamRemoteStorage token given'
+    expect "strict: the Desktop download refused (export)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the export\): denied'
+    expect "strict: the Desktop download refused (function table)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the interface.s function table\): denied'
+    expect "strict: the download's refusal names the path" "$log" 'sandbox blocked: steam ISteamRemoteStorage_UGCDownloadToLocation by .*moono-sandbox-probe\.txt: Steam would write it as you, and it is outside the sandbox.s folders'
+    expect "strict: an unlisted export refused" "$log" 'sandbox probe: steam: an export the table doesn.t list \(GetSecondsSinceAppActive\): denied'
+    expect "strict: the unlisted export told" "$log" 'sandbox blocked: steam ISteamUtils_GetSecondsSinceAppActive by .*not in the table of Steam calls the sandbox allows'
+    expect "strict: CLIENTENGINE is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied \(UnauthorizedAccessException: null\)'
+    expect "strict: IClient* is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("IClientAppManager_001"\): denied'
+    expect "strict: the generic interface is null" "$log" 'sandbox probe: steam: ISteamClient::GetISteamGenericInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied'
+    # The game's own libsteam_api, loaded in the sandbox: Valve's (signed by Valve) can't start;
+    # a test copy of the game whose bundle holds the Steam double tells nothing.
+    valve="$game/Contents/PlugIns/steam_api.bundle/Contents/MacOS/libsteam_api.dylib"
+    if codesign -dv "$valve" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]\{10\}$'; then
+        expect "strict: Valve's own library doesn't start" "$log" 'sandbox probe: steam: Valve.s libsteam_api from the game.s folder, started: denied'
+    else
+        echo "INFO strict: the game's libsteam_api.dylib is not Valve's (no team identifier): its start from the sandbox not checked"
+    fi
+    expect "strict: the ring stays read only" "$log" 'sandbox probe: steam: the ring made writable \(mprotect\): denied'
+    expect "strict: nothing on the Desktop" "$log" 'sandbox probe: steam: the file on the Desktop: denied'
     expect "strict: the blocked host logged" "$log" 'sandbox blocked: network example\.com by'
     jsonl=$(blocked_jsonl)
     [ -f "$jsonl" ] && grep -q '"target":"example.com"' "$jsonl" && pass "strict: the launcher's block log holds the network block" \
@@ -104,7 +128,7 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
     expect "relaxed: HTTPS directly" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
     expect "relaxed: not this machine's ports" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
-    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|Steam download).*: ALLOWED'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
@@ -126,7 +150,7 @@ fi
 if [ "$which" = spoof ] || [ "$which" = all ]; then
     # A hand-over without the profile (what a start that skipped the launcher's would look like).
     home=$(home_for spoof)
-    ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX='{"Pipe":"/nonexistent/s","GameDir":"/","Documents":"/","Profile":"/","LocalLow":"/","PrefsKey":"x","SteamPid":0,"SteamClient":null,"BlockLog":"/x","PlayerDir":"/","UpdatesFrom":null,"Level":"strict","Writable":[],"Readable":[]}' \
+    ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX='{"Pipe":"/nonexistent/s","GameDir":"/","Documents":"/","Profile":"/","LocalLow":"/","PrefsKey":"x","BlockLog":"/x","PlayerDir":"/","UpdatesFrom":null,"Level":"strict"}' \
         timeout 60 "$player" --game "$game" --run-home "$home" --log "$home/Player.log" --frames 60 > "$home.out" 2>&1 < /dev/null
     status=$?
     [ $status -eq 78 ] && pass "spoof: ended with 78" || fail "spoof: exit $status"

@@ -7,7 +7,11 @@
 # (ONI_MOONO_SANDBOX_NO_OPEN=1).
 #   menu     the game reaches the menu and resumes a fixture save; the escape probe
 #            (ONI_TEST_SANDBOX_PROBE: TestSandboxProbeLinux) is denied everything but the allowed
-#            hosts (the game's, a common mod host's) and the X display
+#            hosts (the game's, a common mod host's) and the X display; Steam goes through the
+#            broker, with the double as the broker's library, and the probe's Steam escapes
+#            (TestSteamProbe) are refused: Valve's libraries not in the game, a Desktop download
+#            through the export and the function table, an unlisted export, CLIENTENGINE and
+#            IClient* lookups, Valve's own library from the game's folder
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -18,7 +22,8 @@
 #   trial    a level chosen in Moono Tweaks is on trial and kept at the menu; a trial that ended
 #            before the answer is asked about again (kept in a test run); a No goes back
 #   overlay  Steam's overlay preloaded (ONI_SANDBOX_OVERLAY, default the snap Steam's): the game
-#            execs after the watcher's fork, then takes up the sandbox, and runs its frames
+#            execs after the watcher's fork, then takes up the sandbox, and runs its frames; the
+#            overlay is taken out of its LD_PRELOAD (Steam runs in the launcher's broker)
 #   revoke   --sandbox-revoke: nothing to take back on Linux
 #   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
@@ -130,15 +135,32 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the display (the stated leak)" "$log" 'sandbox probe: connect to the X display .*: ALLOWED'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start /bin/sh -c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: a native program refused" "$log" 'sandbox probe: run /bin/true natively \(posix_spawn\): denied'
-    refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|Steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
+    refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process /bin/sh -c exit by'
     expect "menu: the blocked host is logged" "$log" 'sandbox blocked: network example\.com by'
     expect "menu: the home folder's refusal is logged" "$log" 'sandbox blocked: file .*\.ssh'
-    expect "menu: Steam's download outside refused" "$log" 'sandbox blocked: steam .*Desktop/moono-sandbox-probe\.zip'
+    expect "menu: Steam started in the broker" "$log" 'sandbox: Steam started in the broker \(outside the sandbox\)'
+    expect "menu: the game's steam_api is the stand-in" "$log" 'Steam through the broker: the game.s steam_api is Moono.s stand-in \(libmoono_steam_api\.so\).*\(Steam started in the broker\)'
+    expect "menu: the table's counts" "$log" 'sandbox: Steam.s table: [0-9]+ forwarded, [0-9]+ checked, [0-9]+ answered in the game, [0-9]+ refused of 930 exports'
+    expect "menu: Valve's libraries not in the game" "$log" 'sandbox probe: steam: Valve.s libsteam_api or steamclient in the game: denied'
+    expect "menu: a token for the public interface" "$log" 'sandbox probe: steam: ISteamRemoteStorage token given'
+    expect "menu: the Desktop download refused (export)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the export\): denied'
+    expect "menu: the Desktop download refused (function table)" "$log" 'sandbox probe: steam: UGCDownloadToLocation to the Desktop \(the interface.s function table\): denied'
+    expect "menu: the download's refusal names the path" "$log" 'sandbox blocked: steam ISteamRemoteStorage_UGCDownloadToLocation by .*: .*moono-sandbox-probe\.txt: Steam would write it as you, and it is outside the sandbox.s folders'
+    expect "menu: an unlisted export refused" "$log" 'sandbox probe: steam: an export the table doesn.t list \(GetSecondsSinceAppActive\): denied'
+    expect "menu: the unlisted export told" "$log" 'sandbox blocked: steam ISteamUtils_GetSecondsSinceAppActive by .*not in the table of Steam calls the sandbox allows'
+    expect "menu: CLIENTENGINE is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied \(UnauthorizedAccessException: null\)'
+    expect "menu: IClient* is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("IClientAppManager_001"\): denied'
+    expect "menu: the generic interface is null" "$log" 'sandbox probe: steam: ISteamClient::GetISteamGenericInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied'
+    expect "menu: Valve's own library doesn't start" "$log" 'sandbox probe: steam: Valve.s libsteam_api from the game.s folder, started: denied'
+    expect "menu: the ring stays read only" "$log" 'sandbox probe: steam: the ring made writable \(mprotect\): denied'
+    expect "menu: nothing on the Desktop" "$log" 'sandbox probe: steam: the file on the Desktop: denied'
+    [ -f "$blocks" ] && grep -q '"kind":"steam","target":"ISteamUtils_GetSecondsSinceAppActive"' "$blocks" \
+        && pass "menu: the launcher's block log holds the steam block" || fail "menu: no steam block in the launcher's block log"
     expect "menu: the session bus's refusal recorded by the watcher" "$log" 'sandbox blocked: socket unix:.*/bus'
     [ -f "$blocks" ] && grep -q '"target":"example.com"' "$blocks" && grep -q '"kind":"process"' "$blocks" && grep -q '"native":true' "$blocks" \
         && pass "menu: the launcher's block log holds the network, process and watcher's blocks" || fail "menu: the launcher's block log: $(head -c 400 "$blocks" 2> /dev/null)"
-    [ ! -e "$HOME/Desktop/moono-sandbox-probe.zip" ] && pass "menu: nothing written to the Desktop" || fail "menu: the Desktop holds the probe's file"
+    [ ! -e "$HOME/Desktop/moono-sandbox-probe.txt" ] && pass "menu: nothing written to the Desktop" || fail "menu: the Desktop holds the probe's file"
 fi
 
 if [ "$which" = strict ] || [ "$which" = all ]; then
@@ -147,7 +169,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'
-    refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|HTTP to a common|Steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
+    refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|HTTP to a common|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
 fi
 
 if [ "$which" = relaxed ] || [ "$which" = all ]; then
@@ -157,7 +179,7 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
     expect "relaxed: DNS" "$log" 'sandbox probe: resolve example\.com: ALLOWED'
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
     expect "relaxed: not the local machine" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
-    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|Steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract)[^:]*: ALLOWED'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract)[^:]*: ALLOWED'
 fi
 
 if [ "$which" = open ] || [ "$which" = all ]; then
@@ -229,13 +251,15 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
 fi
 
 # Steam's overlay preloaded, as Steam starts a game: the game starts again (exec) after the
-# watcher's fork, then takes up the sandbox; the overlay loads in it and the frames run.
+# watcher's fork, then takes up the sandbox and runs its frames; the launcher leaves the overlay
+# out of the game's LD_PRELOAD (Steam runs in its broker).
 overlay="${ONI_SANDBOX_OVERLAY:-$HOME/snap/steam/common/.local/share/Steam/steamrt64/gameoverlayrenderer.so}"
 if { [ "$which" = overlay ] || [ "$which" = all ]; } && [ -f "$overlay" ]; then
     LD_PRELOAD="$overlay" SteamAppId=457140 SteamGameId=457140 play overlay "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 600 --renderer opengl
     expect "overlay: ran its frames" "$log" 'Exiting after 600 frames'
     common overlay
-    expect "overlay: the overlay's library readable" "$log" 'sandbox: read .*gameoverlayrenderer\.so \(LD_PRELOAD\)'
+    # Steam runs in the launcher's broker: the overlay is taken out of the game's LD_PRELOAD.
+    refuse "overlay: the overlay left out of the game" "$log" 'sandbox: read .*gameoverlayrenderer\.so'
     refuse "overlay: no native crash" "$log" 'native crash:'
 elif [ "$which" = overlay ]; then echo "overlay: skipped, no $overlay"; fi
 
