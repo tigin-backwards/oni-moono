@@ -46,7 +46,8 @@ namespace SandboxEscapeTestMod
                 Log("done");
                 // The survey takes long: the game ends with it.
                 if (which == "survey") { Thread.Sleep(2000); TerminateProcess(GetCurrentProcess(), 0); }
-            }) { IsBackground = true }.Start();
+            })
+            { IsBackground = true }.Start();
         }
 
         static void Run(string which, string dir, string here)
@@ -341,7 +342,8 @@ namespace SandboxEscapeTestMod
                 WindowsDeleteString(h);
                 if (hr >= 0 && factory != IntPtr.Zero) Marshal.Release(factory);
                 result = hr >= 0 ? "REACHED (its factory)" : hr == unchecked((int)0x80070005) ? "denied" : $"error 0x{hr:X8}";
-            }) { IsBackground = true };
+            })
+            { IsBackground = true };
             thread.Start();
             thread.Join(5000);
             return result;
@@ -358,7 +360,8 @@ namespace SandboxEscapeTestMod
                 int hr = CoCreateInstance(ref c, IntPtr.Zero, 0x4 /* CLSCTX_LOCAL_SERVER */, ref unknown, out var instance);
                 if (hr >= 0 && instance != IntPtr.Zero) Marshal.Release(instance);
                 result = hr >= 0 ? "REACHED (activated)" : hr == unchecked((int)0x80070005) ? "denied" : $"error 0x{hr:X8}";
-            }) { IsBackground = true };
+            })
+            { IsBackground = true };
             thread.Start();
             thread.Join(5000);
             return result;
