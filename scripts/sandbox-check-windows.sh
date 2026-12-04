@@ -27,16 +27,21 @@
 #            junction, symbolic link and hard link out of the mods folder, a program planted in
 #            the mods folder (listed at the end), and a language code naming a .po outside
 #            Moono's folder (English instead)
-# Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
-# grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
-# focus; muted; no dialog.
+#   cloud    Documents as a cloud sync root (OneDrive's Files On-Demand, played by
+#            tools/CloudSyncRoot): placeholders, some online-only; at strict the grants pass
+#            through them without downloading them, the game loads an online-only save and an
+#            online-only mod (the provider outside serving its reads), writes a save, and a second
+#            start keeps the grants
 #   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
 #            that ends before the menu goes back at the next start, with the notice logged; a
 #            start that reaches the menu keeps it, and a later early end goes back to nothing
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|all|baseline|survey]
+# Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
+# grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
+# focus; muted; no dialog.
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -75,7 +80,7 @@ play() {
     home_win="$homes_win\\$name"; home="$(wslpath "$homes_win")/$name"
     mkdir -p "$(dirname "$home")"
     # shellcheck disable=SC2086  # $mods: none or more MOD_DIR:STAMP words
-    bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${mods:-}
+    [ -n "${prepared:-}" ] || bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${mods:-}
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
     [ -z "${prepare:-}" ] || "$prepare"
     set +e
@@ -363,6 +368,91 @@ if [ "$which" = survey ]; then
     expect "survey: it ran" "$log" 'SandboxEscapeTest: survey: [0-9]+ pipes, [0-9]+ ALPC ports, [0-9]+ COM classes tried'
     clean survey
     unset ONI_TEST_SANDBOX_SURVEY
+fi
+
+# Documents in a cloud sync root: the run home's Documents is a sync root of tools/CloudSyncRoot,
+# which mirrors a backing folder (the run home's Documents as windows-run-home.sh made it, with
+# PerfProbe writing a save, the open case's mod, and two files nothing reads) as placeholders.
+# All start online-only; mods.json and PerfProbe's DLL are then downloaded (hydrated), the save,
+# kplayerprefs.yaml and the other mod stay online-only until the game reads them through the
+# provider. Its log names each read and whether the reader was an AppContainer's.
+if [ "$which" = cloud ] || [ "$which" = all ]; then
+    cloud_level="${CLOUD_LEVEL:-strict}"
+    tool="$root/out/bin/CloudSyncRoot/release_win-x64"
+    dotnet build "$root/tools/CloudSyncRoot" -c Release -r win-x64 --self-contained false -v q -nologo > /dev/null
+    rm -rf "$stage/cloudsyncroot" && cp -r "$tool" "$stage/cloudsyncroot"
+    probe="$root/out/bin/PerfProbe/release" open_mod="$root/out/bin/SandboxOpenTestMod/release"
+    [ -f "$probe/PerfProbe.dll" ] || dotnet build "$root/tools/PerfProbe" -c Release -v q -nologo > /dev/null
+    [ -f "$open_mod/SandboxOpenTestMod.dll" ] || dotnet build "$root/tools/SandboxOpenTestMod" -c Release -v q -nologo > /dev/null
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxOpenTestMod"))' "$root/scripts/ws-mods.py")
+    home_win="$homes_win\\cloud"; home="$(wslpath "$homes_win")/cloud"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save" "$probe:-2037174645" "$open_mod:$stamp"
+    d="$home/Documents/Klei/OxygenNotIncluded"
+    echo g > "$d/mods/Local/PerfProbe/savetest.txt"
+    head -c 2000000 /dev/urandom > "$d/untouched.bin"
+    mkdir -p "$home/Documents/Notes" && echo "not the game's" > "$home/Documents/Notes/notes.txt"
+    backing="$stage/cloud-backing"; backing_win="$stage_win\\cloud-backing"
+    rm -rf "$backing" "$stage/cloud-ready" "$stage/cloud-stop"
+    mv "$home/Documents" "$backing"
+    "$stage/cloudsyncroot/CloudSyncRoot.exe" serve "$home_win\\Documents" "$backing_win" \
+        --hydrate 'Klei\OxygenNotIncluded\mods\mods.json' --hydrate 'Klei\OxygenNotIncluded\mods\Local\PerfProbe\PerfProbe.dll' \
+        --log "$stage_win\\cloud-provider.log" --ready "$stage_win\\cloud-ready" --stop "$stage_win\\cloud-stop" --minutes 25 > "$stage/cloud-provider.out" 2>&1 &
+    provider=$!
+    # The provider empties and unregisters the sync root when asked to stop, and on its own
+    # after 25 minutes.
+    stop_provider() { touch "$stage/cloud-stop"; wait "$provider" 2>/dev/null || true; }
+    trap stop_provider EXIT
+    for _ in $(seq 1 120); do [ -f "$stage/cloud-ready" ] && break; sleep 0.5; done
+    [ -f "$stage/cloud-ready" ] && pass "cloud: the sync root is registered and filled" || fail "cloud: the provider: $(tr -d '\r' < "$stage/cloud-provider.out" | tail -3 | tr '\n' ' ')"
+    state() { "$stage/cloudsyncroot/CloudSyncRoot.exe" state "$home_win\\Documents" | tr -d '\r'; }
+    # is NAME KIND PATH: the file's state in the sync root (dehydrated, hydrated or plain).
+    is() { if state | K="$2 $3 0x" awk 'index($0, ENVIRON["K"]) == 1 { f = 1 } END { exit !f }'; then pass "$1"; else fail "$1: $(state | grep -F "$3" || echo "$3 missing")"; fi; }
+    state > "$stage/cloud-state-before.txt"
+    is "cloud: the save starts online-only" dehydrated 'Klei\OxygenNotIncluded\cloud_save_files\76561197960265729\early-base\early-base.sav'
+    is "cloud: the settings start online-only" dehydrated 'Klei\OxygenNotIncluded\kplayerprefs.yaml'
+    is "cloud: mods.json is downloaded" hydrated 'Klei\OxygenNotIncluded\mods\mods.json'
+    level=$cloud_level prepared=1 play cloud 360 --frames 2400
+    state > "$stage/cloud-state-after.txt"
+    [ -n "${RUNQ_OUT:-}" ] && cp "$stage/cloud-state-before.txt" "$stage/cloud-state-after.txt" "$RUNQ_OUT/" 2>/dev/null
+    expect "cloud: in the sandbox" "$log" "sandbox: $cloud_level \\(--sandbox $cloud_level\\)"
+    expect "cloud: the game's folder in the sync root granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
+    expect "cloud: ran its frames" "$log" 'Exiting after 2400 frames'
+    expect "cloud: the online-only save loaded" "$log" 'Loaded \[.*early-base\.sav\]'
+    expect "cloud: the online-only mod ran" "$log" 'SandboxOpenTest: done'
+    expect "cloud: a new save written" "$log" 'PERF savetest savetest-1-game [0-9]+ ms'
+    prov="$stage/cloud-provider.log"
+    expect "cloud: the provider served the save to the sandbox" "$prov" "fetch Klei.OxygenNotIncluded.cloud_save_files.*early-base\\.sav .*OniMoono\\.exe \\(an AppContainer's\\): served"
+    expect "cloud: the provider served the mod to the sandbox" "$prov" "fetch Klei.OxygenNotIncluded.mods.Local.SandboxOpenTestMod.SandboxOpenTestMod\\.dll .*\\(an AppContainer's\\): served"
+    refuse "cloud: no read failed" "$prov" 'FAILED'
+    refuse "cloud: the grants downloaded nothing" "$prov" 'fetch .*(untouched\.bin|notes\.txt)'
+    is "cloud: a file the game never read stays online-only" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
+    is "cloud: the save is now downloaded" hydrated 'Klei\OxygenNotIncluded\cloud_save_files\76561197960265729\early-base\early-base.sav'
+    # Saved in the colony's own folder, named after it (a name of the game's choosing).
+    state | grep -Eq '^plain Klei\\OxygenNotIncluded\\cloud_save_files\\76561197960265729\\[^\\]+\\savetest-1-game\.sav 0x' \
+        && pass "cloud: the new save is in the sync root" || fail "cloud: the new save: $(state | grep -F savetest-1-game.sav || echo missing)"
+    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" | head -1)
+    inherited=$(winps "if ((Get-Acl -LiteralPath '$home_win\\Documents\\Klei\\OxygenNotIncluded\\untouched.bin').Sddl -match '\\(A;ID;0x1301bf;;;$sid\\)') { 'yes' } else { 'no' }")
+    [ "$inherited" = yes ] && pass "cloud: an online-only file holds the inherited grant" || fail "cloud: no inherited grant on untouched.bin: $inherited"
+    # The keep-grants check on the placeholder tree: a second start keeps them.
+    rm -f "$d/mods/Local/PerfProbe/savetest.txt"
+    set +e
+    timeout 300 "$stage/host/OniMoono.exe" --sandbox "$cloud_level" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 1500 > "$home.out2" 2>&1
+    set -e
+    [ -n "${RUNQ_OUT:-}" ] && cp "$log" "$RUNQ_OUT/cloud2-Player.log"
+    expect "cloud: the second start kept the grant in the sync root" "$log" 'sandbox: kept folder .*Documents.Klei.OxygenNotIncluded: modify'
+    expect "cloud: the second start ran its frames" "$log" 'Exiting after 1500 frames'
+    is "cloud: still online-only after two starts" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
+    is "cloud: outside the game's folder, still online-only" dehydrated 'Notes\notes.txt'
+    clean cloud
+    is "cloud: the revoke downloaded nothing" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
+    stop_provider
+    trap - EXIT
+    [ -n "${RUNQ_OUT:-}" ] && cp "$prov" "$RUNQ_OUT/cloud-provider.log" 2>/dev/null
+    expect "cloud: the sync root unregistered" "$prov" 'CfUnregisterSyncRoot: 0x00000000'
+    [ ! -e "$home/Documents" ] && pass "cloud: the sync root is gone" || fail "cloud: $home/Documents remains"
+    rm -rf "$backing" "$stage/cloudsyncroot" "$stage/cloud-ready" "$stage/cloud-stop"
 fi
 
 # The same run outside the sandbox, for comparison (not in all).

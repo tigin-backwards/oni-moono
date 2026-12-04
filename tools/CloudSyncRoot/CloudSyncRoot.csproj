@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Windows only: a minimal cloud sync provider on the Cloud Files API (cfapi), the way
+         OneDrive's Files On-Demand serves Documents, for scripts/sandbox-check-windows.sh cloud.
+         Built for win-x64 there. -->
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
