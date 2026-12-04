@@ -986,6 +986,37 @@ sets `SEM_NOGPFAULTERRORBOX` and runs in a job with `DIE_ON_UNHANDLED_EXCEPTION`
 old and it still runs, with the fault's code; the record says so. A managed exception that ends
 the game tells the launcher first (`exiting`), which ends a game still running 30 s later.
 
+#### Our filter first, and what that does not open
+
+Native faults on any thread reach our unhandled-exception filter, as SimDLL's and other modules'
+own filters are set aside (ARCHITECTURE.md §7, "Ours stays the top-level filter"). That changes
+which filter in the game's process runs, nothing else:
+
+- **It grants nothing.** No capability, grant, pipe operation or launcher action is added. A mod
+  could already call SetUnhandledExceptionFilter in the game's process; keeping ours first only
+  decides whose in-process filter runs.
+- **The watcher trusts the record no more than before.** More crashes now reach it, through the
+  same record: the watcher still uses the launcher's values only (`moono_crash_child_trust`),
+  takes the text capped and cleaned, loads `mscordaccore.dll` from Moono's folder only, and opens
+  no file the record names. A mod that crashes on purpose, as often as it likes and from any
+  thread, with a forged exception record or a corrupted heap, gets a crash record and nothing
+  more (the escape check's crash-record and runtime-data probes, run again with this change).
+- **The hooks give a mod nothing to use.** They are import table entries pointing at our code,
+  which is read-only; there is no trampoline. What they go by (our base, the runtime's, Windows'
+  function) is in a page that is read-only once filled. The new export only reads which modules
+  asked; none unhooks the filter, stops the watcher or moves the dumps. The load hook runs under
+  the loader lock and only reads the new module's headers and rewrites its import entries: it
+  loads and runs nothing, from the mods folder or elsewhere.
+- **The filter runs on the faulting thread as before.** It is the same filter: it copies the
+  fault into the shared record and waits for our formatter thread and the watcher's dump. The
+  faulting thread allocates nothing (from the managed heap or any other), takes no lock, and calls
+  no mod code, including the filter it set aside (never chained to). Its waits are bounded (10 s
+  for the formatter, 60 s for the dump), so a lock a mod's code holds (the loader lock, which the
+  formatter's module names take) costs at most part of the record, never the end of the game.
+- **Outside the sandbox** the same code runs at medium integrity, and the same holds: a mod's DLL
+  can make our filter and the watcher record a crash, and nothing more. (Out there a mod can
+  already do anything the player can.)
+
 ### Restart
 
 The game's restart (the mods screen, the language) starts `Restarter.exe`, which the sandbox

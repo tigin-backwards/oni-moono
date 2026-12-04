@@ -4824,7 +4824,7 @@ with .NET 10 (`--test-native-crash`):
 | Crash | In the process | The record |
 |---|---|---|
 | Fault in native code called from managed code (a P/Invoke: the GL driver on the main or GL thread, SimDLL) | the runtime's vectored handler leaves it; its personality routine prints `Fatal error.` and calls TerminateProcess: no unhandled-exception filter, no Windows Error Reporting | the line and stack (noted at first chance), the runtime's text with the managed stack, the exit code, a dump |
-| Fault on a thread with no managed frames (a native thread) | our vectored handler, then the unhandled-exception filter (ours, then the runtime's) | line, stack, exit code, dump |
+| Fault on a thread with no managed frames (a native thread: SimDLL's, a mod's library's) | our vectored handler, then the unhandled-exception filter (ours, then the runtime's; SimDLL's and other modules' set aside, below) | line, stack, exit code, dump |
 | Native stack overflow on such a thread | the same | line, stack (`(x95)` for the recursion), dump |
 | Heap corruption (0xC0000374) | raised to the vectored handlers just before the heap ends the process | line, stack, dump |
 | `__fastfail`, a /GS check, `abort()`, an invalid parameter to the C runtime (0xC0000409) | nothing in the process; Windows Error Reporting records it (its Application Error event 1000) and calls our helper in WerFault.exe before the process ends | the line from that record (module, offset and the fast fail's code, as `0xC0000409 fast fail 5 (an invalid parameter to the C runtime) in SimDLL.dll+0x9F1CB`; its values by name on Windows 11, by position on Windows 10, whose event leaves them unnamed, #139), the exit code, a dump through the helper (`--test-native-crash fastfail-reported`, `gs`, `abort`; `fastfail` turns Windows Error Reporting off, and with it the helper: no dump) |
@@ -4834,6 +4834,32 @@ with .NET 10 (`--test-native-crash`):
 | A file Windows' application control refuses (Smart App Control, #135): .NET's FileLoadException for a player assembly, uncaught | the runtime's text (`Unhandled exception.`) | that text, `Windows blocked NAME (...)`, the exit code; the crash window's page for a blocked file (`--test-native-crash blocked`) |
 | An access violation in managed code above the first 64 KB (oni-moono-crashes#4) | our first vectored handler copies it; the runtime's turns it into an AccessViolationException, prints `Fatal error.` and ends the process | the runtime's text with the managed stack, the exit code, a dump whose exception is the fault, on its thread, with its context (`--test-native-crash managed-av`) |
 | A managed null reference, caught or not; the mods' stack probes | the runtime's vectored handler handles it (ours before it returns after two compares) | nothing (the managed exception is logged as before) |
+
+**Ours stays the top-level filter.** Klei's SimDLL makes its own filter the top-level one on every
+`SIM_Initialize` (each load; `crashdump.cpp` in its PDB), without chaining to the one before. For a
+fault on a native thread it writes `SimDLL_CRASH_*.dmp` to the working folder, hands the game's
+message handler the stack (`Sim.DLL_MessageHandler`, which opens Klei's crash screen a frame
+later) and then yields on the faulting thread for good: the game ends only when the player quits
+from that screen, and a fault on the main thread outside a P/Invoke would freeze it. Replacements
+of SimDLL do the same (Multithreaded Simulation's Rust SimDLL, which its mod loads with
+LoadLibrary from its own folder as `SimDLL_RS.sim`). So once our filter is installed, every
+module's import of `SetUnhandledExceptionFilter` (kernel32's, or an `api-ms-win-core-errorhandling`
+API set's) points at `keep_ours` (crash.c): the modules loaded then, and each one loaded later
+(`LdrRegisterDllNotification`, whatever loads it, from any folder and with any extension). A
+module's filter is recorded and never installed or called; the runtime's own calls still change
+the filter ours passes on to. kernel32's export calls through its own import, so a caller that
+found it with GetProcAddress is covered too; one calling KERNELBASE's export directly is not. The
+crash test kinds log which modules asked (`crash filters set aside, ours first: SimDLL.dll 1`).
+Linux and macOS have no such step: their SimDLL (and the Rust one) only ignores SIGPIPE
+(`signal(SIGPIPE, SIG_IGN)` in a static initializer), and installs no handler for a fault.
+
+**The one difference from the original:** a native fault after SimDLL has loaded shows no Klei
+crash screen and writes no `SimDLL_CRASH_*.dmp`; the game ends with our record and dump, and shows
+our crash window instead. (The original shows Klei's screen and leaves the game running behind
+it until the player quits; measured with a fault on a mod's native thread during play, runq jobs
+j0015058 and j0015062.) Klei's managed reports are unchanged: SimDLL's own assertions
+(`KCrashReporterReportMessage`, `SIM_DebugCrash`) and the game's logged errors still open Klei's
+crash screen.
 
 NVIDIA's OpenGL driver ends a process it cannot go on with (a TDR, more GPU memory asked for than
 there is, a kernel exception, a lost display driver) with `abort()`: a fast fail 7 in
