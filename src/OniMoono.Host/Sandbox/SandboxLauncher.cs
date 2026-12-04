@@ -261,7 +261,9 @@ namespace OniMoono.Host.Sandbox
                     }
                     if (clean) File.Delete(ledgerPath);
                 }
-                if (clean) File.Delete(ModsManifest.PathIn(localAppData));
+                // A run home never sandboxed has no sandbox folder (File.Delete throws for a
+                // missing folder, not for a missing file).
+                if (clean && File.Exists(ModsManifest.PathIn(localAppData))) File.Delete(ModsManifest.PathIn(localAppData));
                 int hr = SandboxWindows.DeleteProfile(profileName);
                 lines.Add(hr == 0 ? $"sandbox: AppContainer profile {profileName} deleted" : $"sandbox: AppContainer profile {profileName}: 0x{hr:x8}");
                 lines.Add(clean ? "sandbox: nothing of the sandbox's is left" : "sandbox: some grants could not be revoked; the ledger keeps them for the next try");
