@@ -57,24 +57,45 @@ namespace OniMoono.Host.Sandbox
             var dialog = new DesktopDialog();
             bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
             string? commandLine = o.Sandbox;
-            // A level on trial that was never kept goes back (SandboxProbation).
-            if (commandLine == null && notHere == null && policyProblem == null && policy.Probation != ProbationState.Pending && SandboxProbation.RevertAtStart(policy) is { } back)
+            // A level on trial (SandboxProbation): the player's No at the menu goes back; a trial
+            // that ended before the answer is asked about again, and only a Yes goes back.
+            if (commandLine == null && notHere == null && policyProblem == null)
             {
-                WritePolicy(policy, policyPath);
-                policyLevel = policy.Level;
-                // The settings file's request (the game writes its level back there) would only
-                // turn the trial on again: taken out.
-                if (c.Settings.Sandbox != null)
+                SandboxLevel? back = null;
+                bool changed = false;
+                if (SandboxProbation.RevertAtStart(policy) is { } asked)
+                {
+                    back = asked;
+                    changed = true;
+                    LaunchStep.Log.Add($"sandbox: back to {SandboxLevels.Name(asked)}, as the player asked when the game reached its menu last time");
+                }
+                else if (SandboxProbation.Unfinished(policy))
+                {
+                    var (trial, previous) = (policy.Level, policy.Previous);
+                    // Only Yes goes back; No, a closed dialog, none shown and a test run keep the level.
+                    bool goBack = !quiet && dialog.Ask(previous == SandboxLevel.Off
+                            ? StartText.TextWithEnglish(StartText.SandboxUnfinishedOff, [StartText.SandboxLevelName(trial)], [SandboxLevels.Name(trial)])
+                            : StartText.TextWithEnglish(StartText.SandboxUnfinished, [StartText.SandboxLevelName(trial), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(trial), SandboxLevels.Name(previous)]),
+                        warning: false, test: false) == true;
+                    SandboxProbation.AnswerUnfinished(policy, goBack);
+                    changed = true;
+                    if (goBack) back = previous;
+                    LaunchStep.Log.Add(goBack
+                        ? $"sandbox: the game didn't reach the main menu in the sandbox last time; back to {SandboxLevels.Name(previous)}, as the player said"
+                        : $"sandbox: the game didn't reach the main menu in the sandbox last time; {SandboxLevels.Name(trial)} kept and on trial again{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}");
+                }
+                if (changed)
+                {
+                    WritePolicy(policy, policyPath);
+                    policyLevel = policy.Level;
+                }
+                // Gone back: the settings file's request (the game writes its level back there)
+                // would only turn the trial on again, so it is taken out.
+                if (back != null && c.Settings.Sandbox != null)
                 {
                     c.Settings.Sandbox = null;
                     try { c.Settings.Write(c.SettingsPath); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
-                }
-                if (back.Asked) LaunchStep.Log.Add($"sandbox: back to {SandboxLevels.Name(back.To)}, as the player asked when the game reached its menu last time");
-                else
-                {
-                    LaunchStep.Log.Add($"sandbox: the sandbox didn't start properly last time (the game ended before its level was kept), so it was switched back to {SandboxLevels.Name(back.To)}");
-                    if (!quiet) dialog.Tell(StartText.TextWithEnglish(StartText.SandboxReverted, [StartText.SandboxLevelName(back.To)], [SandboxLevels.Name(back.To)]), error: false, test: false);
                 }
             }
             var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere);
@@ -339,24 +360,26 @@ namespace OniMoono.Host.Sandbox
             // The first start at a level just turned on or made stricter is its trial: kept once
             // the game reaches its menu and the player says so (SandboxProbation).
             var policyPath = SandboxPolicy.PathIn(localData);
+            TrialQuestion? trialQuestion = null;
             if (fromPolicy && SandboxProbation.Starting(policy, level))
             {
                 WritePolicy(policy, policyPath);
-                lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that goes back to {SandboxLevels.Name(policy.Previous)} at the next start");
-                server.OnMenu = () =>
+                lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that asks again at the next start");
+                var previous = policy.Previous;
+                trialQuestion = new TrialQuestion(() => quiet || new DesktopDialog().Ask(StartText.TextWithEnglish(StartText.SandboxKeep,
+                        [StartText.SandboxLevelName(level), StartText.SandboxLevelName(previous)], [SandboxLevels.Name(level), SandboxLevels.Name(previous)]),
+                        warning: false, test: false) != false, keep =>
                 {
-                    bool keep = quiet || new DesktopDialog().Ask(StartText.TextWithEnglish(StartText.SandboxKeep,
-                        [StartText.SandboxLevelName(level), StartText.SandboxLevelName(policy.Previous)], [SandboxLevels.Name(level), SandboxLevels.Name(policy.Previous)]),
-                        warning: false, test: false) != false;
                     string line;
                     lock (policy)
                     {
                         SandboxProbation.Answer(policy, keep);
-                        try { policy.Write(policyPath); line = keep ? $"sandbox: {SandboxLevels.Name(level)} kept{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}" : $"sandbox: {SandboxLevels.Name(level)} not kept; back to {SandboxLevels.Name(policy.Previous)} at the next start"; }
+                        try { policy.Write(policyPath); line = keep ? $"sandbox: {SandboxLevels.Name(level)} kept{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}" : $"sandbox: {SandboxLevels.Name(level)} not kept; back to {SandboxLevels.Name(previous)} at the next start"; }
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { line = $"sandbox: could not write {policyPath}: {e.Message}"; }
                     }
                     lock (launcherLog) launcherLog.Add(line);
-                };
+                });
+                server.OnMenu = trialQuestion.Start;
             }
             // The mods folder as this start finds it (ModsManifest), and Moono's loader mod's copy.
             var modsFolder = Path.Combine(gameFolder, "mods");
@@ -391,6 +414,12 @@ namespace OniMoono.Host.Sandbox
             }
             finally
             {
+                // The question that keeps a level on trial is answered before the launcher ends.
+                if (trialQuestion is { Asking: true })
+                {
+                    lock (launcherLog) launcherLog.Add("sandbox: the game ended; waiting for the answer to keep the level on trial");
+                    trialQuestion.Wait();
+                }
                 var end = new List<string>(TakeLines(launcherLog));
                 end.AddRange(server.NativeBlocks());
                 var atEnd = ModsManifest.Take(modsFolder, DateTime.UtcNow);

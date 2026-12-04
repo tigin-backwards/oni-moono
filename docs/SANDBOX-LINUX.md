@@ -154,10 +154,11 @@ a socket's refusal: the watcher answers every connect, so it sees native code's 
 a mod's own), and records those in the block log with `"native": true` and in Player.log when the
 game ends.
 
-A level turned on or made stricter in Moono Tweaks is on trial, as on Windows
+A level turned on or made stricter is on trial, as on Windows
 ([Probation](SANDBOX.md#probation)): once the game reaches its main menu the launcher asks (zenity
-or kdialog) whether to keep it, and a start that ends before the answer goes back to the earlier
-level at the next start, with a notice. `--sandbox LEVEL` starts no trial.
+or kdialog) whether to keep it, and waits for the answer even after the game has ended; no answer
+keeps it. A trial that ended before the answer is asked about at the next start ("Start without
+the sandbox?"), and only a Yes goes back. `--sandbox LEVEL` starts no trial.
 
 Nothing is granted on disk on Linux, so nothing is taken back: the rules last as long as the
 game's process. `--sandbox-revoke` says so and does nothing.
@@ -317,4 +318,5 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
   probe (`ONI_TEST_SANDBOX_PROBE=1`, `TestSandboxProbeLinux`) is denied everything but the allowed
   hosts and the display; a test mod's unguarded `Process.Start` returns quietly; a native crash
   is recorded and dumped by the watcher outside; App.Restart and Steam's restart start it again;
-  a level chosen in Moono Tweaks is on trial and kept at the menu, and one never kept goes back.
+  a level chosen in Moono Tweaks is on trial and kept at the menu, a trial that ended before the
+  answer is asked about again, and the player's No goes back.
