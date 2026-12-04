@@ -140,7 +140,48 @@ namespace OniMoono.Host.Sandbox
                 fixed (byte* p = path) handle = ((delegate* unmanaged<IntPtr, ulong, byte*, uint, ulong>)call)(IntPtr.Zero, 1, p, 0);
                 return handle == 0 ? throw new UnauthorizedAccessException("no call handle (refused)") : "call handle " + handle;
             });
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam(log);
             log("sandbox probe: done");
+        }
+
+        /// With a signed-in Steam (ONI_TEST_SANDBOX_STEAM=1, scripts/real-mac/steam-sandbox.sh):
+        /// once the game's Steam start is done, what Steam answers from the sandbox: the account
+        /// (only whether it is the Steam double's), the Workshop's subscriptions and the first
+        /// one's downloaded folder, Steam Input. Through Steamworks.NET, as the game calls it.
+        static void Steam(Action<string> log)
+        {
+            Type? T(string name) => Type.GetType(name + ", com.rlabrecque.steamworks.net") ?? Type.GetType(name + ", Assembly-CSharp-firstpass");
+            var manager = Type.GetType("SteamManager, Assembly-CSharp-firstpass");
+            var initialized = manager?.GetProperty("Initialized", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            for (int i = 0; i < 120 && initialized?.GetValue(null) is not true; i++) Thread.Sleep(1000);
+            Try(log, "Steam: the game's Steam start", () => initialized?.GetValue(null) is true ? "initialized" : throw new InvalidOperationException("SteamManager not initialized after 120 s"));
+            Try(log, "Steam: the account", () =>
+            {
+                var id = T("Steamworks.SteamUser")!.GetMethod("GetSteamID")!.Invoke(null, null)!.ToString();
+                return id == "76561197960265729" ? throw new InvalidOperationException("the Steam double's account") : "a signed-in account (not the double's)";
+            });
+            Try(log, "Steam: Workshop subscriptions", () =>
+            {
+                var ugc = T("Steamworks.SteamUGC")!;
+                var count = (uint)ugc.GetMethod("GetNumSubscribedItems", Type.EmptyTypes)!.Invoke(null, null)!;
+                if (count == 0) return "0 items";
+                var idType = T("Steamworks.PublishedFileId_t")!;
+                var ids = Array.CreateInstance(idType, (int)count);
+                ugc.GetMethod("GetSubscribedItems", [ids.GetType(), typeof(uint)])!.Invoke(null, [ids, count]);
+                var args = new object?[] { ids.GetValue(0), 0UL, null, 1024u, 0u };
+                bool installed = (bool)ugc.GetMethod("GetItemInstallInfo")!.Invoke(null, args)!;
+                var folder = args[2] as string;
+                int files = installed && folder != null ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Length : -1;
+                return $"{count} items; the first {(installed ? $"installed, its folder readable ({files} files)" : "not installed")}";
+            });
+            Try(log, "Steam: Steam Input", () =>
+            {
+                var input = T("Steamworks.SteamInput")!;
+                bool ok = (bool)input.GetMethod("Init")!.Invoke(null, [false])!;
+                var handles = Array.CreateInstance(T("Steamworks.InputHandle_t")!, 16);
+                var n = input.GetMethod("GetConnectedControllers")!.Invoke(null, [handles]);
+                return $"Init {ok}, {n} controllers";
+            });
         }
     }
 }
