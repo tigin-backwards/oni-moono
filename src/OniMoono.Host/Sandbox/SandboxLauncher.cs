@@ -113,6 +113,7 @@ namespace OniMoono.Host.Sandbox
                 bool yes = !quiet && MessageBoxW(IntPtr.Zero, question, "Moono", 0x4 | 0x20 | 0x40000 /* YESNO, QUESTION, TOPMOST */) == 6;
                 if (yes)
                 {
+                    SubscriptionsSeen(localAppData);
                     SandboxProbation.End(policy);
                     policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
@@ -165,6 +166,7 @@ namespace OniMoono.Host.Sandbox
                 bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(o, localAppData, c.GameDir),
                     "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
+                SubscriptionsSeen(localAppData);
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
                 c.Settings.Sandbox = null;
@@ -203,14 +205,28 @@ namespace OniMoono.Host.Sandbox
         static string ModsChanged(Options o, string localAppData, string gameDir)
         {
             var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localAppData));
-            if (start == null) return "";
-            var workshop = WorkshopContent(gameDir);
-            var changes = ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow),
-                rel => workshop != null ? Path.Combine(workshop, rel) : null);
-            foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+            var changes = new List<string>();
+            if (start != null)
+            {
+                var workshop = WorkshopContent(gameDir);
+                changes.AddRange(ModsManifest.Changes(start, ModsManifest.Take(ModsFolder(o), DateTime.UtcNow),
+                    rel => workshop != null ? Path.Combine(workshop, rel) : null));
+                foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+            }
+            var subscribed = SandboxSubscriptions.Lines(SandboxSubscriptions.Read(SandboxSubscriptions.PathIn(localAppData))).ToList();
+            foreach (var line in subscribed) LaunchStep.Log.Add("sandbox: " + line);
+            changes.AddRange(subscribed);
             if (changes.Count == 0) return "";
-            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs, links and mods in its mods folder were added, changed, removed or turned on, "
-                   + "and Steam's Workshop didn't bring them. They will run without the sandbox:" + ModsManifest.Describe(changes);
+            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs, links and mods changed in its mods folder (not by Steam's Workshop), "
+                   + "or the game subscribed to them in the sandbox. They will run without the sandbox:" + ModsManifest.Describe(changes);
+        }
+
+        /// The player said yes to a looser level (or to the sandbox off) after the question listed
+        /// the subscriptions: they are not listed again.
+        static void SubscriptionsSeen(string localAppData)
+        {
+            try { File.Delete(SandboxSubscriptions.PathIn(localAppData)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: the subscriptions' record could not be removed: {e.Message}"); }
         }
 
         /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
@@ -511,8 +527,19 @@ namespace OniMoono.Host.Sandbox
                     trialQuestion.Wait();
                 }
                 server?.Dispose();
+                ulong[] subscribed = [];
+                if (steam != null) lock (steam.Core.Checks.Subscribed) subscribed = steam.Core.Checks.Subscribed.ToArray();
                 steam?.Dispose();
                 var end = new List<string>(TakeLines(launcherLog));
+                if (subscribed.Length > 0)
+                {
+                    try
+                    {
+                        SandboxSubscriptions.Add(SandboxSubscriptions.PathIn(localAppData), subscribed);
+                        end.Add($"sandbox: the game subscribed to {subscribed.Length} Workshop items; the question before a looser level lists them");
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the subscriptions could not be recorded: {e.Message}"); }
+                }
                 if (modsAtStart != null)
                 {
                     var modsFolder = Path.Combine(gameDocuments, "mods");

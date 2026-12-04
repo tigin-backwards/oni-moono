@@ -455,7 +455,8 @@ enable a mod in `mods.json`, and it runs without the sandbox later. The launcher
   or removed, and each mod enabled during the run: `sandbox: while the game ran in the sandbox,
   the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`;
 - in the question before a looser level (and after a failed setup), lists what changed since the
-  last sandboxed start, and says these will run without the sandbox. Mod titles and paths there
+  last sandboxed start and the Workshop items the game subscribed to in the sandbox, and says
+  these will run without the sandbox. Mod titles and paths there
   lose control, bidirectional and line separator characters and are cut to 80 and 160
   characters, so a title can't fake the question's text. A file in a Workshop item's copy
   (`mods\Steam\ID\...`) that is the same as Steam's own download of it
@@ -739,8 +740,10 @@ runq, or `ONI_HOST_NO_DIALOG=1`): a release player ignores it and logs that it d
   friends.
 - Apps: DLC, license and subscription questions only about the game and its DLCs; the content
   marked corrupt once a session; achievements only the game's.
-- Workshop subscriptions: at most 10 a minute, each logged; unsubscribing only from a subscribed
-  item; downloads only of subscribed items.
+- Workshop subscriptions: at most 10 a minute, each logged and kept in
+  `%LOCALAPPDATA%\oni-moono\sandbox\subscriptions.json` for the question before a looser level,
+  which lists them ("subscribed during sandboxed runs") until the player says yes; unsubscribing
+  only from a subscribed item; downloads only of subscribed items.
 - The overlay: only Steam's documented dialogs, and web pages only on the policy's `openHosts`.
 - Lengths and sizes: every string at most 64 KB, everything the broker reads at most 4 MB, every
   buffer it writes at most 16 MB; each array's length counted again from the call's values.

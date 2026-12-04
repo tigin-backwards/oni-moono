@@ -80,6 +80,9 @@ namespace OniMoono.Host.Sandbox.Steam
         public readonly Dictionary<uint, uint> ConnectionGroup = new();
         /// The channels the game reads Steam's peer-to-peer packets on.
         public readonly HashSet<int> P2PChannels = new();
+        /// The Workshop items the game subscribed to (allowed), for the question before a looser
+        /// level (SandboxSubscriptions).
+        public readonly List<ulong> Subscribed = new();
         /// Steam Input started by the game (the broker then runs its frames).
         public bool InputStarted;
         /// Downloads to a location: the call -> (the staged file, where the game wants it).
@@ -203,6 +206,7 @@ namespace OniMoono.Host.Sandbox.Steam
             {
                 var why = c.Rate("subscribe", 10, 60);
                 c.Log(why == null ? $"sandbox: Steam: the game subscribes to Workshop item {x.Value(1)}" : $"sandbox: Steam: a Workshop subscription to {x.Value(1)} refused: {why}");
+                if (why == null) lock (c.Subscribed) c.Subscribed.Add(x.Value(1));
                 return why;
             });
             Add(Ugc + "UnsubscribeItem", (c, x) =>

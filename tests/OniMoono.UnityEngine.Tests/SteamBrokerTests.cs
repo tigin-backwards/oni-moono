@@ -580,6 +580,19 @@ namespace OniMoono.Tests
             now = now.AddMinutes(2);
             Assert.Null(b.Call("SteamAPI_ISteamUGC_SubscribeItem", [0, 99]).Reason);
             Assert.Contains(b.Log, l => l.Contains("subscribes to Workshop item 3"));
+            // Each allowed subscription is kept for the question before a looser level.
+            Assert.Equal([0UL, 1, 2, 3, 4, 5, 6, 7, 8, 9, 99], b.Checks.Subscribed);
+            var dir = Directory.CreateTempSubdirectory("moono-subs-").FullName;
+            try
+            {
+                var path = Path.Combine(dir, "subscriptions.json");
+                Assert.Empty(SandboxSubscriptions.Read(path));
+                SandboxSubscriptions.Add(path, b.Checks.Subscribed);
+                SandboxSubscriptions.Add(path, [99UL, 100]);
+                Assert.Equal([1UL, 2, 3, 4, 5, 6, 7, 8, 9, 99, 100], SandboxSubscriptions.Read(path)); // 0 is no item
+                Assert.Equal("subscribed during sandboxed runs: Workshop item 100", SandboxSubscriptions.Lines(SandboxSubscriptions.Read(path)).Last());
+            }
+            finally { Directory.Delete(dir, true); }
             b.Live.State = 0;
             Assert.Contains("not an item", b.Call("SteamAPI_ISteamUGC_UnsubscribeItem", [0, 5]).Reason);
         }

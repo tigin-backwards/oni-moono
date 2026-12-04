@@ -308,6 +308,48 @@ namespace OniMoono.Host.Sandbox
         }
     }
 
+    /// The Workshop items the game subscribed to during sandboxed runs (the Steam broker allows
+    /// it, at most 10 a minute), kept beside the policy until the player said yes to a looser
+    /// level, whose question lists them: a subscribed item lands in the mods folder and runs
+    /// without the sandbox once enabled. Plain .NET.
+    internal static class SandboxSubscriptions
+    {
+        public const int Most = 200;
+
+        public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "subscriptions.json");
+
+        /// The items listed, oldest first (none when there is no file or it is damaged).
+        public static List<ulong> Read(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return [];
+                return (JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8))?["items"] as JsonArray ?? [])
+                    .Select(n => n is JsonValue v && v.TryGetValue<ulong>(out var id) ? id : 0).Where(id => id != 0).ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+            {
+                return [];
+            }
+        }
+
+        /// `items` added (once each; the newest Most kept).
+        public static void Add(string path, IEnumerable<ulong> items)
+        {
+            var all = Read(path);
+            foreach (var id in items) if (!all.Contains(id)) all.Add(id);
+            if (all.Count > Most) all.RemoveRange(0, all.Count - Most);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, new JsonObject { ["version"] = 1, ["items"] = new JsonArray(all.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) }
+                .ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+            File.Move(temp, path, overwrite: true);
+        }
+
+        /// The question's lines for them.
+        public static IEnumerable<string> Lines(IEnumerable<ulong> items) => items.Select(id => $"subscribed during sandboxed runs: Workshop item {id}");
+    }
+
     /// Moono's own Workshop item in the mods folder (the original game's copy, `mods\Steam\ID`,
     /// which the loader mod runs from in the original game): its MoonoLoader.dll compared with
     /// Steam's download of the same item version and put back when it differs, as a mod in the
