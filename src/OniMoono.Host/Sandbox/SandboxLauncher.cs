@@ -163,8 +163,8 @@ namespace OniMoono.Host.Sandbox
         /// translation and in English below it, else `message`.
         sealed class SetupFailed(string message, (string Name, object[] Args)? text = null) : Exception(message)
         {
-            public string Shown => text is { } t ? StartText.Text(t.Name, t.Args) : message;
-            public string ShownEnglish => text is { } t ? StartText.Text(null, t.Name, t.Args) : message;
+            public string Shown => text is { } t ? StartText.Text(t.Name, t.Args) : Message;
+            public string ShownEnglish => text is { } t ? StartText.Text(null, t.Name, t.Args) : Message;
         }
 
         /// The game's mods folder (its Documents folder's, or a test run's).

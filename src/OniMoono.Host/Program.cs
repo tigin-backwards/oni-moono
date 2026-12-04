@@ -102,7 +102,8 @@ namespace OniMoono.Host
                 && Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     EngineConfig.PlayerPrefsDomain ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
                     _ => null,
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text)) is int macSandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int macSandboxExit)
                 return macSandboxExit;
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
