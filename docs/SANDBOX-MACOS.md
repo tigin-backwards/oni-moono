@@ -7,6 +7,13 @@ put in the sandbox, what it may and may not do there, and what was measured.
 On macOS the level comes from the policy file or `--sandbox off|relaxed|standard|strict`. The Moono
 Tweaks row stays Windows-only for now.
 
+**Steam inside the macOS sandbox is untested.** The rules for Steam's client (its Mach service,
+shared memory and semaphores) come from reading `steamclient.dylib`, and the checks ran on the
+Steam double; no run with a signed-in Steam has been made yet (see
+[What was measured, and what wasn't](#what-was-measured-and-what-wasnt)). Until it has, a
+sandboxed start through Steam may not reach Steam, and the game then ends as it does without
+Steam.
+
 ## How the game is sandboxed
 
 macOS's own sandbox (Seatbelt) is applied by the game's process to itself with
