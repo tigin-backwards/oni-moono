@@ -6,7 +6,7 @@
 # (ONI_MOONO_SANDBOX_NO_OPEN=1).
 #   menu     the game reaches the menu and resumes a fixture save; the escape probe
 #            (ONI_TEST_SANDBOX_PROBE) is denied everything but the allowed hosts (the game's,
-#            a common mod host's)
+#            a common mod host's); the window's frame has the visual style
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -112,7 +112,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
-    expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, no child processes, job UI limits 0x61'
+    expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x61'
     expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start cmd\.exe /c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: the game's folders granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify'
@@ -120,6 +120,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the block log named" "$log" 'launcher.s block log, .*blocked\.jsonl'
     expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "menu: the probe ran" "$log" 'sandbox probe: done'
+    expect "menu: the window frame has the visual style" "$log" 'sandbox probe: the window.s visual style: themed'
     expect "menu: the allowed host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|open|make|list|read|resolve|connect|HTTP to a host not|WMI|the Task|the shell).*: ALLOWED'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process cmd\.exe /c exit by'
@@ -146,7 +147,7 @@ fi
 if [ "$which" = relaxed ] || [ "$which" = all ]; then
     level=relaxed ONI_TEST_SANDBOX_PROBE=1 play relaxed 300 --frames 1500
     expect "relaxed: in the sandbox" "$log" 'sandbox: relaxed \(--sandbox relaxed\)'
-    expect "relaxed: internetClient" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, internetClient, '
+    expect "relaxed: internetClient" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, internetClient, '
     expect "relaxed: an arbitrary host answered" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
     expect "relaxed: DNS" "$log" 'sandbox probe: resolve example\.com: ALLOWED'
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'

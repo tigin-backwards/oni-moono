@@ -296,7 +296,7 @@ the game's folder, the installed version) and the settings, before the log opens
    and the user, low integrity may write; only the running game's process is answered).
 7. Starts the game: `OniMoono.exe` with the same arguments, suspended, in the container (LPAC:
    `PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY` opted out), with the capabilities
-   `registryRead`, `lpacCom`, `lpacMedia` and `lpacServicesManagement` (at Relaxed also
+   `registryRead`, `lpacCom`, `lpacMedia`, `lpacServicesManagement` and `lpacAppExperience` (at Relaxed also
    `internetClient` and `lpacIdentityServices`), the child-process block,
    and only the crash watcher's handles (and its standard output, when that is a pipe or a file)
    to inherit. It joins a job that ends it when the launcher's handle closes (the launcher's end
@@ -310,7 +310,8 @@ the game's folder, the installed version) and the settings, before the log opens
 
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
-change notices, without which FMOD doesn't start. At Relaxed, `internetClient` for the internet
+change notices, without which FMOD doesn't start; `lpacAppExperience` for the window's visual
+style (below). At Relaxed, `internetClient` for the internet
 and `lpacIdentityServices` for TLS in the game (without it Windows' TLS, SChannel, doesn't load:
 "the requested security package does not exist").
 
@@ -336,8 +337,31 @@ rest are made at each start and taken back when the game ends.
 | `Steam3Master_SharedMemFile` | map for writing | Steam's connection block |
 | `Steam3Master_SharedMemLock` | wait | its lock |
 | `Steam3Master_SharedMemConnect` | set | its signal |
+| the session's theme sections | map for reading, through the `lpacAppExperience` capability (no entry made) | the window's visual style (below) |
 
-The last four are on Steam's live objects, granted again at every start.
+The four Steam rows are on Steam's live objects, granted again at every start.
+
+**The visual style.** Windows keeps the current theme in sections in the session's namespace
+(`\Sessions\N\Windows\ThemeSection`, and `Theme<number>` for each theme loaded), which every
+process maps to draw its windows. Their access lists give map-read and query to the user's logon,
+to every AppContainer (`ALL APPLICATION PACKAGES`) and to the `lpacAppExperience` capability, not
+to `ALL RESTRICTED APPLICATION PACKAGES`. Without it the game's window had the classic (Windows
+2000) frame: `IsThemeActive` false, `OpenThemeData` failing, DWM not drawing the frame. A grant to
+the container's SID can't replace it: Administrators own the sections and the user may only read
+them (the launcher's open for changing the list is refused), and a theme changed while the game
+runs makes a new section. So the capability, and what it opens was measured (Windows 11 24H2:
+the objects, registry keys and files whose access list names it, of those the user can read):
+
+- the theme sections: map for reading, query;
+- `HKCU\Software\Classes\Local Settings\...\AppModel\Repository\Packages`: read, the installed
+  Store apps' names, applications, and file and link associations;
+- `Microsoft\Windows\Caches\*.db` in ProgramData and the user's LocalAppData: read, the shell's
+  caches of the same apps.
+
+No entry gives it any write. A mod with it can read the current theme and which Store apps are
+installed. Services that check the capability themselves aren't seen by the scan; the escape
+probe runs with it (start a program, WMI, the Task Scheduler, the shell's windows, the Run key,
+the network: all still denied).
 
 **Folder grants are kept.** A folder grant is set with Windows' inheritance, which passes it to
 every file in the folder: about 4 s for 60,000 files each way (measured), at start and at the
@@ -490,7 +514,7 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   to a blocked host, the block log; where each `Process.Start` goes, and the folder and Steam path
   checks with folders and links of their own).
 - On Windows: `scripts/sandbox-check-windows.sh` (through runq, kind windows): the game in the
-  sandbox reaches the main menu and loads a save, its probe reaching the game's host and a common
+  sandbox reaches the main menu and loads a save with its window's frame in the visual style, its probe reaching the game's host and a common
   mod host at Standard, only the game's at Strict, and at Relaxed any host directly but not the
   local machine; a test mod's unguarded `Process.Start("explorer.exe", its mods folder)` opens
   it through the launcher (checked, not shown: `ONI_MOONO_SANDBOX_NO_OPEN=1`) and its refused

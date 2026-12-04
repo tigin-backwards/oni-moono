@@ -349,6 +349,15 @@ namespace OniMoono.Tests
         }
 
         [Theory]
+        [InlineData("Strict")]
+        [InlineData("Standard")]
+        [InlineData("Relaxed")]
+        public void EveryLevelReadsTheTheme(string level) =>
+            // The session's theme sections grant map-read to lpacAppExperience, not to LPAC: without
+            // it the window has the classic frame (docs/SANDBOX.md, "The visual style").
+            Assert.Contains("lpacAppExperience", SandboxPlan.CapabilitiesFor(Enum.Parse<SandboxLevel>(level)));
+
+        [Theory]
         // commandLine, policy, requested → level this start, change, request taken
         [InlineData(null, "off", null, "off", "None", false)]
         [InlineData(null, "standard", null, "standard", "None", false)]

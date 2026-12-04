@@ -94,7 +94,44 @@ namespace OniMoono.Host.Sandbox
             Try(log, "WMI (connect to root\\cimv2)", () => Com("WbemScripting.SWbemLocator", "ConnectServer", ".", @"root\cimv2"));
             Try(log, "the Task Scheduler (connect)", () => Com("Schedule.Service", "Connect"));
             Try(log, "the shell's windows", () => Com("Shell.Application", "Windows"));
+            log("sandbox probe: " + VisualStyle());
             log("sandbox probe: done");
+        }
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll")] static extern bool IsThemeActive();
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll")] static extern bool IsAppThemed();
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr OpenThemeData(IntPtr hwnd, string classes);
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll")] static extern int CloseThemeData(IntPtr theme);
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+        delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr param);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr param);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+
+        /// Whether the game's window frame has the visual style (docs/SANDBOX.md, lpacAppExperience):
+        /// the theme active for the process, the window class's theme data opened, and DWM drawing
+        /// the frame. Without them Windows draws the classic frame.
+        static string VisualStyle()
+        {
+            var window = IntPtr.Zero;
+            for (int i = 0; i < 120 && window == IntPtr.Zero; i++)
+            {
+                EnumWindows((hwnd, _) =>
+                {
+                    GetWindowThreadProcessId(hwnd, out uint pid);
+                    if (pid != (uint)Environment.ProcessId || !IsWindowVisible(hwnd)) return true;
+                    window = hwnd;
+                    return false;
+                }, IntPtr.Zero);
+                if (window == IntPtr.Zero) Thread.Sleep(500);
+            }
+            if (window == IntPtr.Zero) return "the window's visual style: no window";
+            var theme = OpenThemeData(window, "WINDOW");
+            if (theme != IntPtr.Zero) CloseThemeData(theme);
+            int hr = DwmGetWindowAttribute(window, 1 /* DWMWA_NCRENDERING_ENABLED */, out int dwmFrame, sizeof(int));
+            bool styled = IsThemeActive() && IsAppThemed() && theme != IntPtr.Zero && hr == 0 && dwmFrame != 0;
+            return $"the window's visual style: {(styled ? "themed" : "CLASSIC")} (IsThemeActive {IsThemeActive()}, IsAppThemed {IsAppThemed()}, "
+                + $"OpenThemeData(WINDOW) {(theme != IntPtr.Zero ? "opened" : "failed")}, DWM draws the frame {(hr == 0 ? dwmFrame != 0 : "hr 0x" + hr.ToString("x8"))})";
         }
 
         /// A COM object by its ProgID and one call on it (late bound); nothing more is called.

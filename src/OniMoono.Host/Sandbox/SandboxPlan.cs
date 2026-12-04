@@ -57,8 +57,9 @@ namespace OniMoono.Host.Sandbox
         /// The capabilities the game needs (measured, docs/SANDBOX.md): registryRead (time
         /// zones; Vulkan finding the GPU's driver), lpacCom (COM, which the sound uses),
         /// lpacMedia and lpacServicesManagement (the sound device's change notices; without them
-        /// FMOD doesn't start).
-        public static readonly string[] Capabilities = ["registryRead", "lpacCom", "lpacMedia", "lpacServicesManagement"];
+        /// FMOD doesn't start), lpacAppExperience (reading the session's theme sections, which
+        /// grant it map-read; without it the window has the classic frame).
+        public static readonly string[] Capabilities = ["registryRead", "lpacCom", "lpacMedia", "lpacServicesManagement", "lpacAppExperience"];
 
         /// The capabilities at a level: relaxed adds internetClient (the internet, not the local
         /// machine or network: AppContainers never reach loopback without an exemption) and
