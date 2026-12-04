@@ -439,6 +439,11 @@ namespace OniMoono.Host.Sandbox
                 Socket connection;
                 try { connection = listener.Accept(); }
                 catch (Exception e) when (e is SocketException or ObjectDisposedException) { if (stopping) return; continue; }
+                if (stopping)
+                {
+                    connection.Dispose();
+                    return;
+                }
                 ThreadPool.QueueUserWorkItem(_ => Serve(connection));
             }
         }
@@ -533,8 +538,17 @@ namespace OniMoono.Host.Sandbox
         public void Dispose()
         {
             stopping = true;
-            listener.Dispose();
+            // A blocked accept() isn't woken by closing its socket on macOS, and Socket.Dispose
+            // waits for it (measured: the launcher stayed after the game's end). A connection of
+            // our own wakes it, and the thread ends.
+            try
+            {
+                using var poke = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                poke.Connect(new UnixDomainSocketEndPoint(path));
+            }
+            catch (SocketException) { }
             accepting?.Join(2000);
+            listener.Dispose();
             try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
