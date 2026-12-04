@@ -883,7 +883,8 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   grants and makes again one changed in between; Documents as a cloud sync root (`cloud`, at
   Strict by default, `CLOUD_LEVEL` for another level: `tools/CloudSyncRoot` serves placeholders,
   some online-only, from a backing folder; the game resumes an online-only save and runs an
-  online-only mod, served to its AppContainer process, writes a save there, and the grants,
+  online-only mod (its program downloaded by the launcher, which records the mods folder
+  before the game starts), writes a save there, and the grants,
   their check at a second start and the revoke download nothing; the provider then unregisters
   the sync root); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves
   no grant and no test profile; the escapes above (`escape`): the crash record pointed outside,
