@@ -325,7 +325,7 @@ namespace OniMoono.Host.GameTweaks
                     md.Append(own.Length == 0 ? $"All {rows.Length} together" : $"All but {string.Join(", ", own)} together").Append($": {Gain(group.Gain)}.\n\n");
                 foreach (var r in rows)
                 {
-                    var title = r.Id == SandboxRow ? r.Title.Replace("{0}", string.Join(", ", OniMoono.Host.Sandbox.SandboxEngine.All.Select(e => $"{e.Name} on {e.System}")), StringComparison.Ordinal) : r.Title;
+                    var title = r.Id == SandboxRow ? r.Title.Replace("{0}", string.Join(", ", OniMoono.Host.Sandbox.SandboxEngine.All.Select(e => e.Offered ? $"{e.Name} on {e.System}" : $"{e.Name} on {e.System}, in testing, not offered yet")), StringComparison.Ordinal) : r.Title;
                     md.Append(hasNotes?.Invoke(r.Id) == true ? $"- **[{title}](tweaks/{r.Id}.md)**" : $"- **{title}**").Append($" (`{r.Id}`): {r.Effect}");
                     if (r.Detail.Length > 0) md.Append(' ').Append(r.Detail);
                     if (r.Gain != null) md.Append($" *Measured: {Gain(r.Gain)}.*");

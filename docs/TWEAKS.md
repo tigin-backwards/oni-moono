@@ -241,9 +241,9 @@ unless the command line gives `--auto-hdr`.
 ## The sandbox
 
 **Run in a sandbox** (off by default) runs the game in a sandbox, so mods can't start programs
-or read your files outside the game's folders: on Windows "Run in a sandbox (AppContainer)", on
-macOS "Run in a sandbox (Seatbelt)", named after each system's sandbox to tell it apart from the
-game's own Sandbox mode. On Linux ("Landlock") it is in testing and not shown yet. Its levels
+or read your files outside the game's folders: on Windows "Run in a sandbox (AppContainer)",
+named after the system's sandbox to tell it apart from the game's own Sandbox mode. On macOS
+("Seatbelt") and Linux ("Landlock") it is in testing and not shown yet. Its levels
 differ in the internet:
 
 - **Off** (the default): no sandbox.

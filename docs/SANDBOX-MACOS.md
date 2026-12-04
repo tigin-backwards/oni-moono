@@ -4,10 +4,12 @@ What the sandbox is for, its levels, the policy file, the network broker and the
 same as on Windows ([SANDBOX.md](SANDBOX.md)). This page is what differs on a Mac: how the game is
 put in the sandbox, what it may and may not do there, and what was measured.
 
-On macOS the level is chosen as on Windows: Moono Tweaks' "Run in a sandbox (Seatbelt)" (General;
-Seatbelt is macOS's sandbox engine, named to tell the row apart from the game's own Sandbox
-mode), the policy file, or `--sandbox off|relaxed|standard|strict`. A looser level chosen in the
-screen asks at the next start, in a dialog from the launcher, outside the sandbox.
+**The macOS sandbox is in testing: Moono Tweaks doesn't show it on a Mac yet.** It is turned on
+with the policy file (`~/Library/Application Support/oni-moono/sandbox/policy.json`) or
+`--sandbox off|relaxed|standard|strict`. Once it is offered, the row is "Run in a sandbox
+(Seatbelt)" (General; Seatbelt is macOS's sandbox engine, named to tell the row apart from the
+game's own Sandbox mode), and a looser level chosen there asks at the next start, in a dialog
+from the launcher, outside the sandbox.
 
 **Steam inside the macOS sandbox is untested.** The rules for Steam's client (its Mach service,
 shared memory and semaphores) come from reading `steamclient.dylib`, and the checks ran on the
