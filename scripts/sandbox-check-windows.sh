@@ -103,19 +103,21 @@ play() {
 # takes back everything (kept folders, ledger, profile) and nothing of the container's is left.
 clean() {
     local name=$1 sid
-    sid=$(grep -oE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" | head -1 | sed 's/.*, //')
-    [ -n "$sid" ] || { fail "$name: no container SID in the log"; return; }
+    # A case that failed before the container was made has no SID: told, and the rest still runs
+    # (--sandbox-revoke included), as does every later case.
+    sid=$(grep -aoE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 | sed 's/.*, //' || true)
+    [ -n "$sid" ] || fail "$name: no container SID in the log"
     refuse "$name: every run grant revoked" "$log" 'revoked .*(FAILED|\([1-9][0-9]* left\))'
     expect "$name: the revoke's summary" "$log" 'grants revoked in [0-9]+ ms, [0-9]+ folder grants kept for the next start; the game exited'
     grep -q '"kept"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && ! grep -q '"run": \[ *{' "$home/AppData/Local/oni-moono/sandbox/grants.json" \
         && pass "$name: the ledger keeps the folders, no run grant" || fail "$name: the ledger: $(tr -d '\n' < "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | cut -c1-300)"
     local revoked
     revoked=$(ONI_HOST_NO_DIALOG=1 "$stage/host/OniMoono.exe" --run-home "$home_win" --sandbox-revoke --no-focus -monitor 2 2>&1 | tr -d '\r')
-    [ -n "${RUNQ_OUT:-}" ] && echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
+    [ -z "${RUNQ_OUT:-}" ] || echo "$revoked" > "$RUNQ_OUT/$name-revoke.out"
     echo "$revoked" | grep -q "nothing of the sandbox's is left" && pass "$name: --sandbox-revoke took everything back" || fail "$name: --sandbox-revoke: $(echo "$revoked" | tail -3 | tr '\n' ' ')"
     echo "$revoked" | grep -qE 'AppContainer profile OniMoono\.Sandbox\.Test\.[0-9A-F]+ deleted' && pass "$name: --sandbox-revoke deleted the test profile" || fail "$name: the test profile not deleted"
-    local left
-    left=$(winps "
+    local left="left 0"
+    [ -z "$sid" ] || left=$(winps "
 \$sid = '$sid'; \$n = 0
 foreach (\$p in @('$home_win', '$home_win\\Documents\\Klei\\OxygenNotIncluded', '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included', '$stage_win\\host', '$stage_win\\steamstub')) {
   if (Test-Path -LiteralPath \$p) { if ((Get-Acl -LiteralPath \$p).Sddl -match \$sid) { \$n++; 'left on ' + \$p } }
@@ -218,13 +220,13 @@ fi
 if [ "$which" = kept ] || [ "$which" = all ]; then
     play kept 300 --frames 300
     expect "kept: the first start granted the folders" "$log" 'grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
-    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" | head -1)
-    winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q" > /dev/null
+    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 || true)
+    [ -z "$sid" ] || winps "icacls '$home_win\\AppData\\LocalLow\\Klei\\Oxygen Not Included' /remove '*$sid' /Q" > /dev/null
     set +e
     timeout 300 "$stage/host/OniMoono.exe" --sandbox standard --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 300 > "$home.out2" 2>&1
     set -e
-    [ -n "${RUNQ_OUT:-}" ] && cp "$log" "$RUNQ_OUT/kept2-Player.log"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/kept2-Player.log" 2>/dev/null || true
     expect "kept: the second start kept the Documents grant" "$log" 'sandbox: kept folder .*Documents.Klei.OxygenNotIncluded: modify'
     expect "kept: the second start made the changed one again" "$log" 'sandbox: grant folder .*LocalLow.Klei.Oxygen Not Included: modify .*\(kept from now on\)'
     expect "kept: the counts" "$log" 'sandbox: [0-9]+ grants made in [0-9]+ ms, [1-9][0-9]* kept from an earlier start'
@@ -414,7 +416,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     is "cloud: mods.json is downloaded" hydrated 'Klei\OxygenNotIncluded\mods\mods.json'
     level=$cloud_level prepared=1 play cloud 360 --frames 2400
     state > "$stage/cloud-state-after.txt"
-    [ -n "${RUNQ_OUT:-}" ] && cp "$stage/cloud-state-before.txt" "$stage/cloud-state-after.txt" "$RUNQ_OUT/" 2>/dev/null
+    [ -z "${RUNQ_OUT:-}" ] || cp "$stage/cloud-state-before.txt" "$stage/cloud-state-after.txt" "$RUNQ_OUT/" 2>/dev/null || true
     expect "cloud: in the sandbox" "$log" "sandbox: $cloud_level \\(--sandbox $cloud_level\\)"
     expect "cloud: the game's folder in the sync root granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
     expect "cloud: ran its frames" "$log" 'Exiting after 2400 frames'
@@ -431,7 +433,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     # Saved in the colony's own folder, named after it (a name of the game's choosing).
     state | grep -Eq '^plain Klei\\OxygenNotIncluded\\cloud_save_files\\76561197960265729\\[^\\]+\\savetest-1-game\.sav 0x' \
         && pass "cloud: the new save is in the sync root" || fail "cloud: the new save: $(state | grep -F savetest-1-game.sav || echo missing)"
-    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" | head -1)
+    sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 || true)
     inherited=$(winps "if ((Get-Acl -LiteralPath '$home_win\\Documents\\Klei\\OxygenNotIncluded\\untouched.bin').Sddl -match '\\(A;ID;0x1301bf;;;$sid\\)') { 'yes' } else { 'no' }")
     [ "$inherited" = yes ] && pass "cloud: an online-only file holds the inherited grant" || fail "cloud: no inherited grant on untouched.bin: $inherited"
     # The keep-grants check on the placeholder tree: a second start keeps them.
@@ -440,7 +442,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     timeout 300 "$stage/host/OniMoono.exe" --sandbox "$cloud_level" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 1500 > "$home.out2" 2>&1
     set -e
-    [ -n "${RUNQ_OUT:-}" ] && cp "$log" "$RUNQ_OUT/cloud2-Player.log"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/cloud2-Player.log" 2>/dev/null || true
     expect "cloud: the second start kept the grant in the sync root" "$log" 'sandbox: kept folder .*Documents.Klei.OxygenNotIncluded: modify'
     expect "cloud: the second start ran its frames" "$log" 'Exiting after 1500 frames'
     is "cloud: still online-only after two starts" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
@@ -449,7 +451,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     is "cloud: the revoke downloaded nothing" dehydrated 'Klei\OxygenNotIncluded\untouched.bin'
     stop_provider
     trap - EXIT
-    [ -n "${RUNQ_OUT:-}" ] && cp "$prov" "$RUNQ_OUT/cloud-provider.log" 2>/dev/null
+    [ -z "${RUNQ_OUT:-}" ] || cp "$prov" "$RUNQ_OUT/cloud-provider.log" 2>/dev/null || true
     expect "cloud: the sync root unregistered" "$prov" 'CfUnregisterSyncRoot: 0x00000000'
     [ ! -e "$home/Documents" ] && pass "cloud: the sync root is gone" || fail "cloud: $home/Documents remains"
     rm -rf "$backing" "$stage/cloudsyncroot" "$stage/cloud-ready" "$stage/cloud-stop"
