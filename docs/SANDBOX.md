@@ -21,9 +21,9 @@ file's), and only folders in the game's own folders in Explorer (see
 The sandbox is for mods. A mod is code that runs in the game with the player's rights. The
 sandbox stops the commodity kind of malicious mod: one that starts a program, uses the internet
 directly, persists through the Run key, a scheduled task or a service, or reads the player's
-files and credential stores. It isn't built to stop a mod written against this sandbox and Steam
-on purpose: Steam stays reachable, and Steam can be made to reach out or to start programs (see
-[What still gets through](#what-still-gets-through)).
+files and credential stores. Steam is reached through a broker outside the sandbox that answers
+the public Steamworks calls a table allows and checks the risky ones; Steam's internals are out
+of reach (see [What still gets through](#what-still-gets-through)).
 
 ## What the game can and can't do in it
 
@@ -62,12 +62,13 @@ The game can't (each measured from inside the sandbox):
 
 Stated plainly, so it can be weighed:
 
-- **Steam.** The game is connected to Steam, the user's Steam. Through public Steamworks a mod can
-  send data out (ISteamHTTP makes any HTTP request from steam.exe; Workshop uploads, Cloud,
-  lobbies), and through Steam's internal interfaces (IClient*), which answer the sandbox as they
-  answer any game, it can set a game's launch options to a command Steam runs at that game's next
-  start, launch apps and shortcuts, and open URLs. That is an escape for a mod written for it. The
-  sandbox accepts it rather than putting a broker in front of Steam's whole API.
+- **Public Steamworks calls, by design.** The game is connected to the user's Steam through the
+  broker (see [Steam](#steam)), and the calls the table forwards reach it: a mod can read the
+  friends list and persona names, set rich presence, make and join friends-only lobbies, send
+  peer-to-peer data to lobby members, subscribe to Workshop items (rate-limited and logged), and
+  ask for an authentication ticket (which leaves only through the allowed hosts). Each is
+  checked as [Steam](#steam) lists. ISteamHTTP, the HTML surface, Cloud files, uploads' creation
+  and every Steam call the table doesn't list are refused.
 - **Program Files is readable**, as for every LPAC process, and Steam lives there:
   `config.vdf`, `loginusers.vdf`, the `ssfn` files, `userdata` and Steam's logs can be read. So
   can the rest of Program Files and Windows.
@@ -82,14 +83,14 @@ Stated plainly, so it can be weighed:
   the common mod sites at Standard) any mod may reach too. At Relaxed, any mod reaches the whole
   internet: it can send what the game can read, and download what it likes into the game's
   folders (it still can't run it).
-- **Steam's file calls, from below the API.** The calls that make Steam read or write a path the
-  game names (a Workshop download to a folder, an upload's content and previews, a screenshot)
-  are checked in steam_api64 (see [Steam](#steam)). This stops mods that use the Steamworks API
-  (Steamworks.NET or steam_api64's exports). A mod written specifically against steamclient's
-  internals, or one that calls Steam's interfaces through their function tables instead of
-  steam_api64's exports, can still bypass it: the same accepted category as the IClient*
-  launch options above. A folder in the game's folders swapped for a junction after the check
-  and before Steam writes is not caught either: Steam's download writes later, as the user.
+
+Closed since the broker (each was an escape for a mod written for it, measured before):
+Steam's internal interfaces (IClient*: a game's launch options set to a command Steam runs, apps
+and shortcuts launched, URLs opened), ISteamHTTP's requests from steam.exe, a Workshop download
+written outside the game's folders by calling the interface's function table instead of the
+export, and a folder swapped for a junction between the check and Steam's write. Valve's
+steam_api64 and Steam's client don't load in the game, and the sandbox has none of Steam's
+objects, so there is nothing in the game for such a mod to call.
 
 ## What doesn't work in it
 
@@ -98,7 +99,8 @@ Stated plainly, so it can be weighed:
   unreachable host does, and is logged.
 - At Standard and Strict: mods that open raw sockets (not HTTP through .NET): refused. At Relaxed
   they work.
-- The Steam overlay, Steam Input (controllers through Steam) and Remote Play. Their shared
+- The Steam overlay and Remote Play. (Steam Input now runs in the broker, outside the sandbox,
+  and its state reaches the game through the broker; not measured with a controller yet.) Their shared
   objects (`SteamController_*`, `SteamXInput_mem`, `SteamGameStream_PID_mem`, the overlay's
   `GameOverlay_*`, each with `-IPCWrapper`) are made by the game, and in the sandbox they land in
   the container's own object folder, where Steam doesn't look. Links like Steam's connection's
@@ -164,7 +166,9 @@ needs a site works once its host is added here by hand.
   "folders": [
     { "path": "D:\\Music", "access": "read" },
     { "path": "D:\\Screenshots", "access": "read-write" }
-  ]
+  ],
+  "steamUnknown": "refuse",
+  "steamPublicLobbies": false
 }
 ```
 
@@ -181,6 +185,10 @@ needs a site works once its host is added here by hand.
 - `folders`: more folders for the sandbox, `read` or `read-write`. A folder that holds a program
   (an `.exe`, `.dll`, script or shortcut, in the first 20,000 files) is shared to read only, and
   the log says so: a mod could otherwise plant a program the player runs later.
+- `steamUnknown`: `refuse` (the default) or `forward`: what the Steam broker does with the Steam
+  calls its table doesn't list (see [Steam](#steam)).
+- `steamPublicLobbies`: `false` (the default) makes a public Steam lobby a mod creates
+  friends-only; `true` allows public ones.
 
 Always allowed: Moono's own update check
 (`https://api.github.com/repos/tigin-backwards/oni-moono/releases`).
@@ -267,7 +275,7 @@ What is seen, and where:
 | `file`, `registry` | .NET's exceptions as they are thrown (UnauthorizedAccessException, SecurityException) |
 | `process` | `Process.Start`, with its command line (pages, folders and restarts go to the launcher instead) |
 | `com` | .NET's COMException with access denied or a class refused (0x80070005, 0x80004015) |
-| `steam` | the launcher or the game when Steam can't be shared, prepared or reached; a path the game hands Steam outside its folders |
+| `steam` | the game: a Steam call the table refuses or the broker's check refuses (named by export, with the mod), a lookup of an interface that isn't public; the broker when Steam doesn't start |
 
 A refusal native code meets (a mod's own DLL calling Windows) raises no .NET exception and is
 not seen. Window messages and hooks across the integrity level fail without anything to catch.
@@ -285,14 +293,12 @@ the game's folder, the installed version) and the settings, before the log opens
    sandbox says so and ends.
 2. Makes or reuses the AppContainer profile `OniMoono.Sandbox` (a test run's: one per run home).
 3. Resolves the real folders (Documents, LocalLow; a test run's run home), makes the game's two
-   folders and its PlayerPrefs key when missing, and finds Steam (`ActiveProcess`'s pid, which
-   must be `steam.exe`, and `SteamClientDll64`).
+   folders and its PlayerPrefs key when missing.
 4. Revokes what the ledger (`%LOCALAPPDATA%\oni-moono\sandbox\grants.json`) lists that this
    start doesn't keep, writes the ledger again, then grants (below), each logged. A folder grant
-   kept from an earlier start is checked, not made again. A grant on one of Steam's objects that
-   fails drops Steam (the game runs without it); any other is a setup failure.
+   kept from an earlier start is checked, not made again. A grant that fails is a setup failure.
 5. Applies Auto HDR's registry entries for the game's executable (the game can't).
-6. Serves its pipe (`\\.\pipe\oni-moono-sandbox-RANDOM`; read and write for the container's SID
+6. Starts the Steam broker (see [Steam](#steam)), then serves its pipe (`\\.\pipe\oni-moono-sandbox-RANDOM`; read and write for the container's SID
    and the user, low integrity may write; only the running game's process is answered).
 7. Starts the game: `OniMoono.exe` with the same arguments, suspended, in the container (LPAC:
    `PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY` opted out), with the capabilities
@@ -301,7 +307,7 @@ the game's folder, the installed version) and the settings, before the log opens
    and only the crash watcher's handles (and its standard output, when that is a pipe or a file)
    to inherit. It joins a job that ends it when the launcher's handle closes (the launcher's end
    ends it), that sets no error dialog on an unhandled exception, and that has the UI limits
-   `HANDLES | GLOBALATOMS | DESKTOP` (0x61). Then the Steam links, the crash watcher, and the
+   `HANDLES | GLOBALATOMS | DESKTOP` (0x61). Then the crash watcher, and the
    game runs.
 8. Waits. A game that said it is ending (an unhandled exception) and still runs 30 s later is
    ended. A game that asked to restart is started again (at most 20 times).
@@ -332,14 +338,9 @@ rest are made at each start and taken back when the game ends.
 | the policy's folders | read and run, or modify | the player's choice |
 | `HKEY_CURRENT_USER` itself | read its permissions | opening any key under it opens it first |
 | `HKCU\Software\Klei\Oxygen Not Included` (made first) | full | PlayerPrefs |
-| `HKCU\Software\Valve\Steam\ActiveProcess` | read | Steam's process and client library |
-| `steam.exe` | wait, limited query | Steam's client checks Steam runs |
-| `Steam3Master_SharedMemFile` | map for writing | Steam's connection block |
-| `Steam3Master_SharedMemLock` | wait | its lock |
-| `Steam3Master_SharedMemConnect` | set | its signal |
 | the session's theme sections | map for reading, through the `lpacAppExperience` capability (no entry made) | the window's visual style (below) |
 
-The four Steam rows are on Steam's live objects, granted again at every start.
+Nothing of Steam's is granted: the broker, outside the sandbox, talks to Steam.
 
 **The visual style.** Windows keeps the current theme in sections in the session's namespace
 (`\Sessions\N\Windows\ThemeSection`, and `Theme<number>` for each theme loaded), which every
@@ -372,53 +373,116 @@ container's own entries on it must be exactly the one allow entry it made (same 
 inheritance). One changed, removed or doubled is made again; one the plan no longer has (a folder
 taken out of the policy, another player folder after an update) is revoked.
 
-**Revoke.** The start's own grants (the keys, Steam's process and objects) are revoked when the
+**Revoke.** The start's own grants (the keys) are revoked when the
 game ends: the container's own allow and deny entries, nobody else's, no inherited one
 (`Acl.Revoke`), counted again after. The ledger lists the kept folders and the start's own grants,
 written before the first grant. A launcher that died (killed, a power cut) leaves its own grants
-in it, and the next start revokes them first. Steam's objects that are gone count as revoked.
+in it, and the next start revokes them first. Grants an earlier version made on Steam's process
+and objects are revoked the same way; ones whose object is gone count as revoked.
 Turning the sandbox off, or `--sandbox-revoke`, revokes everything the ledger lists, kept folders
 too, deletes the ledger and the AppContainer profile.
 
 ### Steam
 
-Steam's client connects to steam.exe by opening its process and pushing four of its own handles
-into it with `DuplicateHandle`, which needs `PROCESS_DUP_HANDLE` on Steam: full control of
-Steam, which the sandbox never gets (and Steam's integrity label refuses a low process anyway).
-So the game (`SandboxSteam`) loads `steam_api64.dll` and Steam's client libraries
-(`steamclient64`, `tier0_s64`, `vstdlib_s64`) before the game starts Steam and replaces two
-imports by name:
+The sandboxed game never loads Valve's `steam_api64.dll` or Steam's client. Steamworks.NET's
+`steam_api64` is bound to Moono's stand-in (`moono_steam_api64.dll` in Moono's player folder:
+`SteamStandIn`), and Steam runs in the launcher, the broker (`SteamBroker`): it loads the game's
+own `steam_api64.dll` (nothing in the game's folder is changed), starts it as app 457140, takes
+its callbacks by manual dispatch, and answers the stand-in over the launcher's pipe (the same
+pipe: the container's SID, the game's process ID checked). A test run's `--native-override
+steam_api64=…` double is the broker's library in place of Valve's.
 
-- `OpenProcess`: steam_api64's `PROCESS_QUERY_INFORMATION` (refused by the label) becomes
-  `PROCESS_QUERY_LIMITED_INFORMATION`; the `PROCESS_DUP_HANDLE` open of steam.exe becomes the
-  wait-and-query the launcher granted.
-- `DuplicateHandle` into that steam.exe handle: sent to the launcher (`dup`), which holds
-  `PROCESS_DUP_HANDLE` on Steam and duplicates from the game's process into Steam only, with
-  options 0 and only the access masks Steam's client uses (`0x1F0003`, `GENERIC_READ`,
-  `GENERIC_WRITE`).
+The stand-in exports each of the 930 functions the game's Steamworks.NET binds (generated by
+`tools/SteamBroker/gen.py` from Steamworks.NET's bindings and the SDK's `steam_api.json`). Each
+export is one of four, from a reviewed table, `src/OniMoono.Host/Sandbox/Steam/steam-exports.json`:
 
-steam.exe acts on the paths the game hands it as the user, outside the sandbox: a Workshop file
-downloaded to a path (`UGCDownloadToLocation`) was written to the Desktop and the Startup folder
-in a test. So steam_api64's exports that hand Steam a path are replaced too, in its export table
-(what Steamworks.NET and any GetProcAddress caller find), before the game looks them up:
+| Class | What happens | How many |
+|---|---|---|
+| `forward` | the broker calls Valve's export: read-only lookups, lobby reads, rich presence cleared… | 58 |
+| `check` | the broker checks the call first (below), then calls it | 57 |
+| `local` | answered in the game: the pipe and user handles, interface lookups, callbacks, Steam Input's per-frame state, received network messages, Steam's state at start | 57 |
+| `refuse` | never called: zero (false, null, no handle), and a `steam` block naming the export and the mod | 149 listed, and every export not listed: 758 in all |
 
-| Export | Steam | Allowed paths | Refused |
-|---|---|---|---|
-| `ISteamRemoteStorage_UGCDownloadToLocation` | writes the download | the folders shared for writing: `Documents\Klei\OxygenNotIncluded`, LocalLow's, the policy's read-write folders | no call handle (`k_uAPICallInvalid`) |
-| `ISteamUGC_BInitWorkshopForGameServer` | writes a server's Workshop folder | as above | false |
-| `ISteamUGC_SetItemContent`, `SetItemPreview`, `AddItemPreviewFile`, `UpdateItemPreviewFile` | uploads the files | every folder shared with the sandbox | false |
-| `ISteamScreenshots_AddScreenshotToLibrary`, `AddVRScreenshotToLibrary` | uploads the pictures | as above | no screenshot (0) |
+The table, one line an export:
 
-A path is allowed only as written: a full path on this computer's drives, without `..`, short
-(8.3) names, a `\\?\` or UNC prefix or a stream, and no junction or symbolic link below the
-shared folder (`GrantedPaths`). A refusal is a `steam` block with the path and the mod's stack.
-When steam_api64 lacks one of these exports, Steam is left out of the sandbox (fail closed).
+```json
+"SteamAPI_ISteamFriends_GetPersonaName": ["forward", "read-only"],
+"SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation": ["check", "path canonicalized by the broker …"],
+"SteamAPI_ISteamUserStats_ResetAllStats": ["refuse", "Klei's debug reset only; a mod could wipe the player's achievements"],
+```
 
-The client's unqualified names (`Steam3Master_*`) resolve in the container's object folder, so
-the launcher puts links there to the session's objects. Nothing depends on a Steam build's
-addresses, but it relies on these undocumented names and calls. When Valve changes them, Steam
-doesn't connect and the game runs without it, as it does when Steam isn't running: fail closed.
-The log says so (`sandbox blocked: steam`).
+and `callbacks`, the callback IDs the broker passes to the game (32: the ones the game and mods
+register, and Steam's connection, overlay and Steam Input notices). Callbacks not listed (Steam's
+internal ones, HTTP's, authentication tickets', relay status) are dropped; a call's result passes
+when the call was the game's.
+
+**Allowing an export** is a one-line change of its row to `forward` (or `check` with a check
+added in `SteamChecks`), in a Moono build. The table is built into Moono, so a mod can't change
+it. The policy file's `"steamUnknown": "forward"` forwards every export the table doesn't list
+(those whose pointers the stand-in can carry); the default is `"refuse"`. The table's own
+refusals stay refused either way (ISteamHTTP, the HTML surface, ISteamClient beyond the public
+interfaces, game servers, the stats reset).
+
+**The checks**, in the broker, where the game can't reach them:
+
+- Paths Steam writes or reads as the user: `UGCDownloadToLocation` only into the folders shared
+  for writing, the Workshop upload's content and previews and the screenshots only from the
+  folders shared with the sandbox (`GrantedPaths`: a full path on this computer's drives, no `..`,
+  short names, streams, `\\?\` or UNC prefixes or devices' names, no junction or link below the
+  folder). A download goes to the broker's folder (`%LOCALAPPDATA%\oni-moono\sandbox\steam-downloads`)
+  and is moved into place when Steam is done, through a handle on the target folder opened
+  without sharing its deletion and checked again (a folder swapped for a junction meanwhile is
+  refused: the result says access denied). A folder on another drive than the broker's downloads
+  is refused.
+- Handles the game made: Workshop queries (`CreateQueryUGCDetailsRequest`, at most 1,000 items),
+  the files of the items they found (`UGCDownload`, `UGCDownloadToLocation`), the files Steam
+  downloaded (`UGCRead`), its listen sockets, poll groups and connections.
+- Peers: peer-to-peer packets and connections only to members of a lobby the game is in; packet
+  sizes and channels capped; the relay can't be turned off (it hides the player's address);
+  connection options from a short list (no callbacks).
+- Lobbies: only friends-only, private or invisible ones (a public one is made friends-only unless
+  the policy's `"steamPublicLobbies": true`); data and settings only on a lobby the game is in
+  (owns, for its type, limit and joinability), within Steam's key and value limits; invites to
+  friends.
+- Apps: DLC, license and subscription questions only about the game and its DLCs; the content
+  marked corrupt once a session; achievements only the game's.
+- Workshop subscriptions: at most 10 a minute, each logged; unsubscribing only from a subscribed
+  item; downloads only of subscribed items.
+- The overlay: only Steam's documented dialogs, and web pages only on the policy's `openHosts`.
+- Lengths and sizes: every string at most 64 KB, everything the broker reads at most 4 MB, every
+  buffer it writes at most 16 MB; each array's length counted again from the call's values.
+
+**Interface lookups** are answered in the game: a token for each public interface's version
+string (`SteamClient020`, `SteamUGC`'s, …), whose function table holds the stand-in's entry points
+in the interface's order, so a call through the table is the export's call. Any other version
+string (Steam's internal `CLIENTENGINE_*`, `IClient*`) gets null and a `steam` block, and
+`GetISteamGenericInterface` is refused.
+
+**What the game asks every frame** comes from memory the broker shares with the game (a section
+it maps, duplicated into the game): a ring of callbacks and call results, the messages received
+on the game's connections and peer-to-peer channels (handed to the game as the stand-in's own
+`SteamNetworkingMessage_t`, released by the stand-in), and Steam Input's controllers and action
+states. The broker pumps Steam every 5 ms. The game writes only the ring's read position, which
+the broker checks.
+
+**The version gate.** The stand-in and the table were made for the game's Steamworks.NET 20.1.0
+(Steamworks SDK 1.53a) and its `steam_api64.dll` 6.91.21.57: a record of each binding's
+signature and the library's exports and version (`steam-record.json`). At each start the launcher
+reads the installed game's bindings: one whose signature changed, or one the record lacks, is
+refused (a `steam` block: "signature changed since the broker was generated"), and Steam stays on
+for everything else; an export the game's library lacks is refused too. `scripts/check-steam.sh`
+(in check.sh) fails on any difference in the frozen builds, so the stand-in is made again
+([GAME-UPDATES.md](GAME-UPDATES.md)). Steam client updates need nothing: the broker uses Valve's
+own `steam_api64` outside the sandbox, so nothing depends on steamclient's internals (the old
+handle-duplication through `Steam3Master_*` is gone).
+
+**When Steam isn't there.** When Steam doesn't start in the broker (Steam not running, Valve's
+library missing), the game's `SteamAPI_Init` fails, as it does outside the sandbox without Steam
+(the game then quits, as the game does). When the broker can't be reached mid-game, every Steam
+call returns nothing from then on: fail closed. `ONI_MOONO_SANDBOX_NO_STEAM=1` leaves the broker
+out.
+
+The broker ends with the launcher, which ends with the game.
 
 ### The network broker
 
@@ -507,7 +571,12 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
 
 ## Testing
 
-- Unit tests: `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
+- Unit tests: `SteamBrokerTests` (the generated stand-in's exports, descriptors and function
+  tables; the table's defaults, the policy's `steamUnknown` and the version gate's refusals; the
+  wire and its recounted arrays; every check: paths with folders and links of their own,
+  including a folder swapped for a link before the download is moved, query handles, lobby
+  members, lobbies, apps, subscriptions' rate; the callbacks' filter; the ring and the controller
+  snapshot), and `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
   ledger and which grants a start keeps or revokes, the kept grant's check, the policy, its
   levels and the migration from `enabled`, what each level fetches and opens, the question before
   a looser level, the broker with a stand-in network: an allowed host, a blocked host, a redirect
@@ -522,5 +591,9 @@ App.Quit): the same `restart`. Other `steam://` links are refused.
   App.Restart and `steam://rungameid/457140` start it again; a second start keeps the folder
   grants and makes again one changed in between; each case's own grants are revoked at its end, and
   `--sandbox-revoke` leaves no grant and no test profile.
-  Steam is left out there (`ONI_MOONO_SANDBOX_NO_STEAM=1`): runq stops a job whose game Steam
-  tracks. The Steam check and the escape probe ran apart from it, as the investigation did.
+  Steam goes through the broker there with the offline Steam double as the broker's library
+  (runq stops a job whose game the user's Steam tracks), and the probe checks the Steam escapes:
+  Valve's libraries not in the game, a Workshop download to the Desktop refused through the
+  export and through the interface's function table, an export the table doesn't list refused
+  and told, `CLIENTENGINE_*` and `IClient*` lookups null, and Valve's own library, loaded by the
+  game from its folder, not starting. The runs with the user's Steam ran apart from runq.

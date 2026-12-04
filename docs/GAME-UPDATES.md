@@ -129,6 +129,16 @@ don't read that one, tag it or add builds to it.
   timing, schedulers), checked against ours.
 - [ ] **Natives and FMOD:** `fmod-steal-fix` patches only libraries whose SHA-256 it knows;
   `check-natives` (in check.sh) checks the plugins' entry points.
+- [ ] **Steamworks (the sandbox's Steam stand-in):** `scripts/check-steam.sh` (in check.sh)
+  compares the new build's Steamworks.NET bindings and `steam_api64.dll` with the record the
+  stand-in was made for. When Steamworks changed: run `tools/SteamBroker/gen.py` on the new
+  Steamworks.NET (its source in `src/ThirdParty/Steamworks.NET`, the SDK's `steam_api.json` in
+  `cache/steamworks.net`), review `src/OniMoono.Host/Sandbox/Steam/steam-exports.json` for each
+  new or changed export (look hard at any that takes a path, a URL or a function pointer, or
+  starts something; a new one stays refused until a row says otherwise), then write the record:
+  `out/bin/OniMoono.Host/debug/OniMoono --game /mnt/e/oni-builds/oni-win-BUILD --check-steam write` and copy it to
+  `src/OniMoono.Host/Sandbox/Steam/steam-record.json`. Until then the launcher refuses each changed
+  export in the sandbox (a `steam` block) and keeps Steam on for the rest.
 - [ ] **Mods:** the members AssemblyDiff finds gone; whether U60's removed members
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`) are still gone; onimaxxing's data
   for BUILD (`https://cdn.onimaxxing.com/mods-data/BUILD/catalog.json`). Without it the mod gate
