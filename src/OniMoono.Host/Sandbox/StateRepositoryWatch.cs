@@ -226,7 +226,8 @@ namespace OniMoono.Host.Sandbox
                 try { result = work(); }
                 catch (Exception e) when (e is not OutOfMemoryException) { result = null; }
                 finally { if (initialized) RoUninitialize(); }
-            }) { IsBackground = true, Name = "Sandbox State Repository" };
+            })
+            { IsBackground = true, Name = "Sandbox State Repository" };
             thread.Start();
             return thread.Join(10_000) ? result : null;
         }

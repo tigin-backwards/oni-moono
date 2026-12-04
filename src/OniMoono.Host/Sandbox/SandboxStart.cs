@@ -132,7 +132,8 @@ namespace OniMoono.Host.Sandbox
                 try { keep = ask(); }
                 catch (Exception e) when (e is not OutOfMemoryException) { keep = true; }
                 answered(keep);
-            }) { Name = "Sandbox trial question" };
+            })
+            { Name = "Sandbox trial question" };
             thread.Start();
         }
 
