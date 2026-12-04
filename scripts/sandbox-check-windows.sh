@@ -147,7 +147,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
-    expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x61'
+    expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x60'
     expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start cmd\.exe /c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: the game's folders granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify'

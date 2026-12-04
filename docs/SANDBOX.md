@@ -58,8 +58,7 @@ The game can't (each measured from inside the sandbox):
   Discord, `.ssh`, Windows' Credential Manager, `%LOCALAPPDATA%\Steam\local.vdf`;
 - send messages or input to other programs' windows, or hook their messages
   (`SetWindowsHookEx(WH_GETMESSAGE)`), across the integrity level;
-- read the clipboard's owner's windows or other processes' window handles, desktops and global
-  atoms (the job's UI limits).
+- read desktops or global atoms (the job's UI limits).
 
 ## What still gets through
 
@@ -80,6 +79,11 @@ Stated plainly, so it can be weighed:
 - **The keyboard hook.** A global low-level keyboard hook (`WH_KEYBOARD_LL`) installs from the
   sandbox. Whether it receives keys typed into other programs at medium integrity was not
   measured (Windows' integrity design says it shouldn't).
+- **Other windows' titles and text.** The game can find other programs' windows and read their
+  titles and text (read only: messages and input to them stay blocked across the integrity
+  level). The job limit that stops it (`JOB_OBJECT_UILIMIT_HANDLES`) also keeps CJK IMEs such as
+  Microsoft Pinyin and the Japanese IME from activating in the game (ActivateKeyboardLayout
+  fails with error 5), so it is left off.
 - **The clipboard.** The game can read the clipboard: the job limit that stops it
   (`JOB_OBJECT_UILIMIT_READCLIPBOARD`) also stops pasting into the game, so it is left off.
 - **Allowed hosts.** What the policy allows (Klei's login, items, metrics and news, by default;
@@ -153,7 +157,7 @@ Windows 11 25H2 with an NVIDIA and an AMD GPU, December 2026.
 | Compatibility layers (Properties > Compatibility: fullscreen optimizations off, DPI override) | works | Windows hands them to the game in its environment (`__COMPAT_LAYER`) when the launcher starts it: `DPIUNAWARE` made the game DPI unaware, as outside. DirectX's database helper can't read the Layers key itself (no entry for the sandbox); whether fullscreen optimizations end up off was not measured on its own |
 | Windows' theme, light or dark | fixed | `lpacAppExperience` ([The grants](#the-grants)) |
 | Text Services Framework (IMEs, the language bar) | fixed | the same `lpacAppExperience`: without it the game reached no TSF server (`msctf.serverDefault1` refused) and saw 1 input profile of the 30 |
-| A CJK IME's composition | not verified | no CJK IME is installed on the test machine, and typing needs the focus. Activating Microsoft Pinyin (not in the user's languages) for a thread of the game failed in the sandbox (E_FAIL) and was accepted outside; `lpacIME` changed nothing. The IMEs' own settings keys (`HKCU\Software\Microsoft\IME`, `Input\Settings`) carry an entry only for Windows' `imeSystem` capability, which the sandbox doesn't get |
+| A CJK IME's composition | fixed | Microsoft Pinyin and the Japanese IME failed to activate for a thread of the game (ActivateKeyboardLayout error 5, E_FAIL) and were accepted outside. The cause was the job's UI limit `HANDLES`, now left off ([What still gets through](#what-still-gets-through)); without it both activate at Strict, with no extra capability (`lpacIME` and `imeSystem` changed nothing). The test drove them through Text Services Framework's keystroke manager, without the focus |
 | Keyboard layouts | works | the same layouts as outside |
 | High contrast, cursor size and scheme, text and pointer settings | works | from Windows itself (`SystemParametersInfo`, the cursors Windows loaded); `Control Panel` keys are readable through `registryRead`. The arrow cursor's bitmap was the same |
 | Text scaling (Accessibility > Text size) | works | readable (`registryRead`); the game doesn't use it |
@@ -541,7 +545,7 @@ the game's folder, the installed version) and the settings, before the log opens
    and only the crash watcher's handles (and its standard output, when that is a pipe or a file)
    to inherit. It joins a job that ends it when the launcher's handle closes (the launcher's end
    ends it), that sets no error dialog on an unhandled exception, and that has the UI limits
-   `HANDLES | GLOBALATOMS | DESKTOP` (0x61). Then the crash watcher, and the
+   `GLOBALATOMS | DESKTOP` (0x60). Then the crash watcher, and the
    game runs.
 8. Waits. A game that said it is ending (an unhandled exception) and still runs 30 s later is
    ended. A game that asked to restart is started again (at most 20 times).
@@ -556,7 +560,8 @@ style (below), which also lets the game reach Text Services Framework (IMEs). At
 and `lpacIdentityServices` for TLS in the game (without it Windows' TLS, SChannel, doesn't load:
 "the requested security package does not exist").
 
-Why the UI limits are 0x61, not 0x63: `READCLIPBOARD` (0x2) also stops the game's own paste.
+Why the UI limits are 0x60, not 0x63: `READCLIPBOARD` (0x2) also stops the game's own paste,
+and `HANDLES` (0x1) keeps CJK IMEs from activating (see [What still gets through](#what-still-gets-through)).
 
 ### The grants
 

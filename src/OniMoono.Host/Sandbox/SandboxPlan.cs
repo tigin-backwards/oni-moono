@@ -63,10 +63,10 @@ namespace OniMoono.Host.Sandbox
         /// security package does not exist", so no TLS; measured).
         public static string[] CapabilitiesFor(SandboxLevel level) => level == SandboxLevel.Relaxed ? [.. Capabilities, "internetClient", "lpacIdentityServices"] : Capabilities;
 
-        /// The job's UI limits: other processes' window handles (HANDLES 0x1), the global atom
-        /// table (GLOBALATOMS 0x20) and desktops (DESKTOP 0x40). Not READCLIPBOARD (0x2): it
-        /// takes pasting away.
-        public const uint UiLimits = 0x1 | 0x20 | 0x40;
+        /// The job's UI limits: the global atom table (GLOBALATOMS 0x20) and desktops (DESKTOP
+        /// 0x40). Not HANDLES (0x1): it keeps CJK IMEs from activating (ActivateKeyboardLayout
+        /// fails with error 5). Not READCLIPBOARD (0x2): it takes pasting away.
+        public const uint UiLimits = 0x20 | 0x40;
 
         public const uint ReadExecute = 0x1200A9, Modify = 0x1301BF, ReadControl = 0x20000, KeyRead = 0x20019, KeyAll = 0xF003F, MapRead = 0x4;
 
