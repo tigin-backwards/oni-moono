@@ -604,6 +604,154 @@ static void *patch_import(HMODULE module, const char *name, void *to)
     return NULL;
 }
 
+/* ---- our filter stays first (ARCHITECTURE §7, "Native crashes") ---------------------------------
+ * SimDLL's own crash handling (crashdump.cpp in its PDB) makes SimDLLUnhandledExceptionFilter the
+ * top-level filter on every SIM_Initialize, without chaining to the one before. It writes
+ * SimDLL_CRASH_*.dmp to the working folder, hands the game's handler (Sim.DLL_MessageHandler) the
+ * stack, which opens Klei's crash screen on a later frame, and then yields on the faulting thread
+ * forever: the game ends only when the player quits from that screen, and never when the fault
+ * was on the main thread, which then can't draw it. Replacements of SimDLL (Multithreaded
+ * Simulation's Rust SimDLL, loaded by its mod from its own folder as a .sim file) do the same.
+ *
+ * So, once ours is installed, every module's import of SetUnhandledExceptionFilter (kernel32's or
+ * an api-ms-win-core-errorhandling set's) points here: the modules loaded then, and each one
+ * loaded later (LdrRegisterDllNotification, whatever loads it and whatever its extension). A
+ * module's filter is recorded, never installed or called, and ours stays the top-level one for
+ * every native fault, with our record, dump and crash window. The runtime's own calls (coreclr.dll)
+ * still change the filter ours passes on to (runtime_filter). kernel32's export calls through its
+ * own import, so a caller that found the function with GetProcAddress comes here too; one that
+ * calls KERNELBASE's directly does not. */
+#define SET_ASIDE_MOST 16
+typedef struct { void *base; LONG count; } set_aside_t;
+static set_aside_t set_aside[SET_ASIDE_MOST];
+static volatile LONG set_aside_count;
+static LPTOP_LEVEL_EXCEPTION_FILTER asked_filter;
+/* What keep_ours and the load hook go by, in a page of its own, read-only once filled
+ * (keep_ours_first): this executable's base, the runtime's, and Windows' SetUnhandledExceptionFilter
+ * (kernel32's and KERNELBASE's). */
+typedef struct { void *own_base, *runtime_base; FARPROC real[2]; } keep_t;
+static const keep_t *keep;
+
+static LPTOP_LEVEL_EXCEPTION_FILTER WINAPI keep_ours(LPTOP_LEVEL_EXCEPTION_FILTER filter)
+{
+    void *base = NULL;
+    RtlPcToFileHeader(_ReturnAddress(), &base);
+    if (base && base == keep->runtime_base)
+        return (LPTOP_LEVEL_EXCEPTION_FILTER)InterlockedExchangePointer((PVOID volatile *)&runtime_filter, (PVOID)filter);
+    LONG n = set_aside_count < SET_ASIDE_MOST ? set_aside_count : SET_ASIDE_MOST, i = 0;
+    while (i < n && set_aside[i].base != base) i++;
+    if (i == n && n < SET_ASIDE_MOST)
+    {
+        /* A new caller: its slot claimed, then filled. */
+        i = InterlockedIncrement(&set_aside_count) - 1;
+        if (i < SET_ASIDE_MOST) set_aside[i].base = base;
+    }
+    if (i < SET_ASIDE_MOST) InterlockedIncrement(&set_aside[i].count);
+    /* What the caller set before, as SetUnhandledExceptionFilter answers. */
+    return (LPTOP_LEVEL_EXCEPTION_FILTER)InterlockedExchangePointer((PVOID volatile *)&asked_filter, (PVOID)filter);
+}
+
+/* `base`'s import table entries of SetUnhandledExceptionFilter, by name (any DLL's: kernel32 or
+ * an API set's), pointed at keep_ours. A table already bound by address (no names) is matched by
+ * the function's address. The image is trusted to be well formed only within `size`. */
+static int keep_ours_in(BYTE *base, SIZE_T size)
+{
+    const FARPROC *real = keep->real;
+    if (!base || base == keep->own_base || size < sizeof(IMAGE_DOS_HEADER)) return 0;
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 || (SIZE_T)dos->e_lfanew + sizeof(IMAGE_NT_HEADERS64) > size) return 0;
+    IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return 0;
+    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress || (SIZE_T)dir.VirtualAddress + sizeof(IMAGE_IMPORT_DESCRIPTOR) > size) return 0;
+    int count = 0;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); (BYTE *)(d + 1) <= base + size && d->Name; d++)
+    {
+        if (!d->FirstThunk || d->FirstThunk >= size) continue;
+        IMAGE_THUNK_DATA64 *names = d->OriginalFirstThunk && d->OriginalFirstThunk < size ? (IMAGE_THUNK_DATA64 *)(base + d->OriginalFirstThunk) : NULL;
+        IMAGE_THUNK_DATA64 *slots = (IMAGE_THUNK_DATA64 *)(base + d->FirstThunk);
+        for (SIZE_T k = 0; (BYTE *)(slots + k + 1) <= base + size && slots[k].u1.Function; k++)
+        {
+            int ours;
+            if (names)
+            {
+                if ((BYTE *)(names + k + 1) > base + size || !names[k].u1.AddressOfData) break;
+                ULONGLONG at = names[k].u1.AddressOfData;
+                ours = !IMAGE_SNAP_BY_ORDINAL64(at) && at + 2 + sizeof "SetUnhandledExceptionFilter" <= size
+                       && strcmp((const char *)((IMAGE_IMPORT_BY_NAME *)(base + at))->Name, "SetUnhandledExceptionFilter") == 0;
+            }
+            else ours = (FARPROC)(ULONG_PTR)slots[k].u1.Function == real[0] || (real[1] && (FARPROC)(ULONG_PTR)slots[k].u1.Function == real[1]);
+            if (!ours || slots[k].u1.Function == (ULONGLONG)(ULONG_PTR)keep_ours) continue;
+            DWORD old;
+            if (!VirtualProtect(&slots[k].u1.Function, sizeof slots[k].u1.Function, PAGE_READWRITE, &old)) continue;
+            slots[k].u1.Function = (ULONGLONG)(ULONG_PTR)keep_ours;
+            VirtualProtect(&slots[k].u1.Function, sizeof slots[k].u1.Function, old, &old);
+            count++;
+        }
+    }
+    return count;
+}
+
+typedef struct { ULONG flags; const void *full_name, *base_name; void *base; ULONG size; } dll_loaded_t;   /* LDR_DLL_LOADED_NOTIFICATION_DATA */
+typedef VOID (CALLBACK *dll_notification_fn)(ULONG reason, const dll_loaded_t *data, void *context);
+typedef LONG (NTAPI *ldr_register_fn)(ULONG flags, dll_notification_fn callback, void *context, void **cookie);
+
+/* Each module as it loads (under the loader lock, its imports bound, before its DllMain runs). */
+static VOID CALLBACK module_loaded(ULONG reason, const dll_loaded_t *data, void *context)
+{
+    (void)context;
+    if (reason == 1 /* LDR_DLL_NOTIFICATION_REASON_LOADED */ && data) keep_ours_in((BYTE *)data->base, data->size);
+}
+
+/* Once our filter is installed: the modules loaded now, then each one loaded later. The number of
+ * import entries pointed at keep_ours now. */
+static int keep_ours_first(void)
+{
+    keep_t *k = (keep_t *)VirtualAlloc(NULL, sizeof(keep_t), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!k) return 0;
+    k->own_base = GetModuleHandleW(NULL);
+    k->runtime_base = GetModuleHandleW(L"coreclr.dll");
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), kb = GetModuleHandleW(L"kernelbase.dll");
+    k->real[0] = k32 ? GetProcAddress(k32, "SetUnhandledExceptionFilter") : NULL;
+    k->real[1] = kb ? GetProcAddress(kb, "SetUnhandledExceptionFilter") : NULL;
+    DWORD old;
+    if (!VirtualProtect(k, sizeof *k, PAGE_READONLY, &old)) return 0;
+    keep = k;
+    ldr_register_fn reg = (ldr_register_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrRegisterDllNotification");
+    void *cookie;
+    if (reg) reg(0, module_loaded, NULL, &cookie);
+    HMODULE modules[1024];
+    DWORD bytes = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes)) return 0;
+    int count = 0;
+    for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < _countof(modules); i++)
+    {
+        MODULEINFO info;
+        if (K32GetModuleInformation(GetCurrentProcess(), modules[i], &info, sizeof info)) count += keep_ours_in((BYTE *)info.lpBaseOfDll, info.SizeOfImage);
+    }
+    return count;
+}
+
+/* The modules whose filter was set aside, "NAME COUNT" each, comma-separated (for the log). */
+__declspec(dllexport) int moono_crash_set_aside(wchar_t *out, int most)
+{
+    if (!out || most <= 0) return 0;
+    out[0] = 0;
+    LONG n = set_aside_count < SET_ASIDE_MOST ? set_aside_count : SET_ASIDE_MOST;
+    size_t used = 0;
+    for (LONG i = 0; i < n; i++)
+    {
+        wchar_t path[PATH_MOST] = L"?";
+        if (set_aside[i].base) GetModuleFileNameW((HMODULE)set_aside[i].base, path, PATH_MOST);
+        const wchar_t *name = wcsrchr(path, L'\\');
+        name = name ? name + 1 : path;
+        int w = swprintf_s(out + used, (size_t)most - used, L"%ls%ls %ld", used ? L", " : L"", name, set_aside[i].count);
+        if (w < 0) break;
+        used += (size_t)w;
+    }
+    return (int)n;
+}
+
 /* ONI_MOONO_CRASH_WATCH=off: no watcher (for debugging the host). */
 static int watcher_refused(void)
 {
@@ -956,6 +1104,7 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     if (shared->dumps) AddVectoredExceptionHandler(1, first_of_all);
     AddVectoredExceptionHandler(0, first_chance);
     runtime_filter = SetUnhandledExceptionFilter(unhandled);
+    keep_ours_first();
     if (shared->sandboxed && !real_fail_fast)
     {
         HMODULE runtime = GetModuleHandleW(L"coreclr.dll");
