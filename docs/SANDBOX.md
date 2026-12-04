@@ -683,6 +683,11 @@ be in, and the personal folders the log hides. The watcher:
 - never deletes the Windows Error Reporting registry value the record names (the game can't
   register one from the sandbox).
 
+The watcher reads the record's text and strings once, after the game's process has ended, into
+copies of its own. No other process of the game's can hold the record then: the sandbox starts
+none, and the one handle the launcher passes on for the game (`dup`) goes into steam.exe only.
+Even a writer left over couldn't change a path the watcher uses, as none comes from the record.
+
 Outside the sandbox the game can write anything the watcher can, so the record's paths are used
 as before; the text's cut and line rule hold there too.
 
