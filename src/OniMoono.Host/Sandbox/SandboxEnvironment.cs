@@ -31,6 +31,35 @@ namespace OniMoono.Host.Sandbox
         public static bool Passes(string name) =>
             !Left.Contains(name) && (Names.Contains(name) || Prefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
 
+        /// Linux's: the session's, the locale's, the display's and the sound server's, the C
+        /// library's and the runtime's (LD_LIBRARY_PATH: Steam's runtime; LD_PRELOAD: its
+        /// overlay), Steam's and pressure-vessel's, the graphics drivers' and layers' (MangoHud's
+        /// among them), and the input method's (XMODIFIERS). Not the session bus's, ssh-agent's
+        /// or the keyring's addresses, which the sandbox doesn't share.
+        static readonly HashSet<string> LinuxNames = new(StringComparer.Ordinal)
+        {
+            "HOME", "USER", "LOGNAME", "PATH", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+            "XMODIFIERS", "PULSE_SERVER", "PULSE_COOKIE", "PULSE_SINK", "LD_LIBRARY_PATH", "LD_PRELOAD", "DRI_PRIME", "MANGOHUD",
+            "MANGOHUD_CONFIG", "MANGOHUD_CONFIGFILE", "ENABLE_VKBASALT", "container",
+        };
+
+        static readonly string[] LinuxPrefixes =
+        [
+            "ONI_", "DOTNET_", "COMPlus_", "Steam", "STEAM_", "SDL_", "VK_", "DXVK_", "MESA_", "__GL_", "__GLX_", "__NV_", "__EGL_", "UNITY_",
+            "LC_", "XDG_", "XCURSOR_", "PIPEWIRE_", "PRESSURE_VESSEL_", "SRT_", "LIBGL_", "GALLIUM_", "RADV_", "AMD_", "ANV_", "NVK_",
+        ];
+
+        public static bool PassesOnLinux(string name) =>
+            !Left.Contains(name) && (LinuxNames.Contains(name) || LinuxPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)));
+
+        public static Dictionary<string, string> ForLinux(IEnumerable<(string Name, string? Value)> launcher)
+        {
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in launcher)
+                if (value != null && PassesOnLinux(name)) env[name] = value;
+            return env;
+        }
+
         public static Dictionary<string, string> For(IEnumerable<(string Name, string? Value)> launcher)
         {
             var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

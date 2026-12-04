@@ -54,24 +54,49 @@ namespace OniMoono.Host.Sandbox
                 LaunchStep.Log.Add($"sandbox: {policyPath} had \"enabled\"; it now has \"level\": \"{SandboxLevels.Name(policy.Level)}\"");
                 WritePolicy(policy, policyPath);
             }
-            var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
             var dialog = new DesktopDialog();
             bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
+            string? commandLine = o.Sandbox;
+            // A level on trial that was never kept goes back (SandboxProbation).
+            if (commandLine == null && notHere == null && policyProblem == null && policy.Probation != ProbationState.Pending && SandboxProbation.RevertAtStart(policy) is { } back)
+            {
+                WritePolicy(policy, policyPath);
+                policyLevel = policy.Level;
+                // The settings file's request (the game writes its level back there) would only
+                // turn the trial on again: taken out.
+                if (c.Settings.Sandbox != null)
+                {
+                    c.Settings.Sandbox = null;
+                    try { c.Settings.Write(c.SettingsPath); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+                }
+                if (back.Asked) LaunchStep.Log.Add($"sandbox: back to {SandboxLevels.Name(back.To)}, as the player asked when the game reached its menu last time");
+                else
+                {
+                    LaunchStep.Log.Add($"sandbox: the sandbox didn't start properly last time (the game ended before its level was kept), so it was switched back to {SandboxLevels.Name(back.To)}");
+                    if (!quiet) dialog.Tell(StartText.TextWithEnglish(StartText.SandboxReverted, [StartText.SandboxLevelName(back.To)], [SandboxLevels.Name(back.To)]), error: false, test: false);
+                }
+            }
+            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere);
             var level = decision.Level;
             string why = decision.Why;
             if (decision.PolicyChange == SandboxStart.Change.Tighten)
             {
+                SandboxProbation.Begin(policy, policyLevel);
                 policy.Level = decision.Requested;
                 WritePolicy(policy, policyPath);
             }
             else if (decision.PolicyChange == SandboxStart.Change.AskToLoosen)
             {
-                var question = decision.Requested == SandboxLevel.Off
-                    ? StartText.Text(StartText.SandboxAskOff)
-                    : StartText.Text(StartText.SandboxAskLooser, StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested));
+                var question = (decision.Requested == SandboxLevel.Off
+                    ? StartText.TextWithEnglish(StartText.SandboxAskOff, [])
+                    : StartText.TextWithEnglish(StartText.SandboxAskLooser, [StartText.SandboxLevelName(policyLevel), StartText.SandboxLevelName(decision.Requested)],
+                        [SandboxLevels.Name(policyLevel), SandboxLevels.Name(decision.Requested)]))
+                    + ModsChanged(localData, c.PersistentDataPath, c.GameDir);
                 bool yes = dialog.Ask(question, warning: false, test: false) == true;
                 if (yes)
                 {
+                    SandboxProbation.End(policy);
                     policy.Level = decision.Requested;
                     WritePolicy(policy, policyPath);
                     level = decision.Requested;
@@ -96,7 +121,7 @@ namespace OniMoono.Host.Sandbox
             {
                 try
                 {
-                    return Launch(c, policy, level, localData, lines, quiet);
+                    return Launch(c, policy, level, localData, lines, quiet, fromPolicy: commandLine == null);
                 }
                 catch (Exception e) when (e is not SetupFailed && !started)
                 {
@@ -108,7 +133,7 @@ namespace OniMoono.Host.Sandbox
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: " + failure.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = dialog.Ask(StartText.Text(StartText.SandboxFailed, failure.Message), warning: true, test: false) == true;
+                bool off = dialog.Ask(StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]), warning: true, test: false) == true;
                 if (!off) return 2;
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
@@ -117,6 +142,22 @@ namespace OniMoono.Host.Sandbox
                 LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {failure.Message})");
                 return null;
             }
+        }
+
+        /// The changes to the mods folder since the last sandboxed start that will run without the
+        /// sandbox (ModsManifest.Changes), for a question before a looser level: "" when none (or
+        /// no sandboxed start was recorded), each logged.
+        static string ModsChanged(string localData, string persistentDataPath, string gameDir)
+        {
+            var (start, _) = ModsManifest.Read(ModsManifest.PathIn(localData));
+            if (start == null) return "";
+            var workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
+            var changes = ModsManifest.Changes(start, ModsManifest.Take(Path.Combine(Path.GetFullPath(persistentDataPath), "mods"), DateTime.UtcNow),
+                rel => Directory.Exists(workshop) ? Path.Combine(workshop, rel) : null);
+            foreach (var change in changes) LaunchStep.Log.Add($"sandbox: since the last start in the sandbox ({start.Taken:u}), the mods folder: {change}");
+            if (changes.Count == 0) return "";
+            return "\n\n――――――――\n\nSince the game last started in the sandbox, these programs and mods in its mods folder were added, changed or turned on, "
+                   + "and Steam's Workshop didn't bring them. They will run without the sandbox:" + ModsManifest.Describe(changes);
         }
 
         static void WritePolicy(SandboxPolicy policy, string path)
@@ -169,7 +210,7 @@ namespace OniMoono.Host.Sandbox
             return why.Length > 0 ? why : null;
         }
 
-        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, bool quiet)
+        static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, bool quiet, bool fromPolicy)
         {
             var o = c.Options;
             if (Unsupported(out int abi) is { } unsupported) throw new SetupFailed(unsupported);
@@ -184,7 +225,7 @@ namespace OniMoono.Host.Sandbox
                 Console.Error.WriteLine("sandbox: Moono already runs in this sandbox");
                 return 2;
             }
-            using (running) return Owned(c, policy, level, localData, lines, abi);
+            using (running) return Owned(c, policy, level, localData, lines, abi, quiet, fromPolicy);
         }
 
         static string? SteamRoot(string home)
@@ -214,7 +255,7 @@ namespace OniMoono.Host.Sandbox
             return root != null && Directory.Exists(Path.Combine(root, "host")) ? root : null;
         }
 
-        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, int abi)
+        static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, int abi, bool quiet, bool fromPolicy)
         {
             var o = c.Options;
             var playerDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -224,6 +265,9 @@ namespace OniMoono.Host.Sandbox
             string gameDir = Path.GetFullPath(c.GameDir);
             string gameFolder = Path.GetFullPath(c.PersistentDataPath);
             Directory.CreateDirectory(gameFolder);
+            // The folder shared for writing is never a link: one could have been made to point
+            // the sandbox's writes at another folder of the user's.
+            if (new DirectoryInfo(gameFolder).LinkTarget != null) throw new SetupFailed($"{gameFolder} is a link, and the sandbox shares no folder through one");
             string? workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
             if (!Directory.Exists(workshop)) workshop = null;
             // The game's cache and temporary files: its own, beside the policy's folder (never in it).
@@ -274,7 +318,7 @@ namespace OniMoono.Host.Sandbox
             {
                 OpenPage = url => Opener(url),
                 FolderOpener = "the file manager",
-                Folders = new FolderOpening(new[] { gameFolder, gameDir, workshop }.OfType<string>()) { Open = (folderPath, _, root) => OpenFolder(folderPath, root) },
+                Folders = new FolderOpening(new[] { gameFolder, gameDir, workshop }.OfType<string>(), [gameFolder]) { Open = (folderPath, _, root) => OpenFolder(folderPath, root) },
             };
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
             {
@@ -290,8 +334,42 @@ namespace OniMoono.Host.Sandbox
             lines.Add($"sandbox: blocks are recorded in {BlockLog.PathIn(localData)}");
 
             var handover = new SandboxChild.Handover(brokerPath, gameDir, Path.Combine(home, "Documents"), home, gameFolder, "",
-                0, null, BlockLog.PathIn(localData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
+                BlockLog.PathIn(localData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom,
                 SandboxLevels.Name(level), plan.Writable.ToArray(), plan.Readable.ToArray());
+            // The first start at a level just turned on or made stricter is its trial: kept once
+            // the game reaches its menu and the player says so (SandboxProbation).
+            var policyPath = SandboxPolicy.PathIn(localData);
+            if (fromPolicy && SandboxProbation.Starting(policy, level))
+            {
+                WritePolicy(policy, policyPath);
+                lines.Add($"sandbox: {SandboxLevels.Name(level)} is on trial: kept once the game reaches its menu and the player says so; a start that ends before that goes back to {SandboxLevels.Name(policy.Previous)} at the next start");
+                server.OnMenu = () =>
+                {
+                    bool keep = quiet || new DesktopDialog().Ask(StartText.TextWithEnglish(StartText.SandboxKeep,
+                        [StartText.SandboxLevelName(level), StartText.SandboxLevelName(policy.Previous)], [SandboxLevels.Name(level), SandboxLevels.Name(policy.Previous)]),
+                        warning: false, test: false) != false;
+                    string line;
+                    lock (policy)
+                    {
+                        SandboxProbation.Answer(policy, keep);
+                        try { policy.Write(policyPath); line = keep ? $"sandbox: {SandboxLevels.Name(level)} kept{(quiet ? $" ({DesktopDialog.NoDialogVariable}=1: kept)" : "")}" : $"sandbox: {SandboxLevels.Name(level)} not kept; back to {SandboxLevels.Name(policy.Previous)} at the next start"; }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { line = $"sandbox: could not write {policyPath}: {e.Message}"; }
+                    }
+                    lock (launcherLog) launcherLog.Add(line);
+                };
+            }
+            // The mods folder as this start finds it (ModsManifest), and Moono's loader mod's copy.
+            var modsFolder = Path.Combine(gameFolder, "mods");
+            var manifestPath = ModsManifest.PathIn(localData);
+            var (lastStart, _) = ModsManifest.Read(manifestPath);
+            lines.AddRange(LoaderCopy.Check(modsFolder, workshop, lastStart));
+            var modsAtStart = ModsManifest.Take(modsFolder, DateTime.UtcNow);
+            try
+            {
+                ModsManifest.Write(manifestPath, modsAtStart, null);
+                lines.Add($"sandbox: the mods folder's {modsAtStart.Programs.Count} program files and {modsAtStart.Enabled.Count} enabled mods recorded in {manifestPath}{(modsAtStart.Partial ? " (not all: too many)" : "")}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SetupFailed($"{manifestPath} could not be written: {e.Message}"); }
             int code = 1;
             try
             {
@@ -315,6 +393,12 @@ namespace OniMoono.Host.Sandbox
             {
                 var end = new List<string>(TakeLines(launcherLog));
                 end.AddRange(server.NativeBlocks());
+                var atEnd = ModsManifest.Take(modsFolder, DateTime.UtcNow);
+                foreach (var change in ModsManifest.Changes(modsAtStart, atEnd, rel => workshop != null ? Path.Combine(workshop, rel) : null))
+                    end.Add($"sandbox: while the game ran in the sandbox, the mods folder: {change} (it runs without the sandbox: the original game, or Moono with the sandbox off)");
+                try { ModsManifest.Write(manifestPath, modsAtStart, atEnd); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { end.Add($"sandbox: the mods folder's record could not be written: {e.Message}"); }
+                end.AddRange(LoaderCopy.Check(modsFolder, workshop, modsAtStart));
                 end.Add($"sandbox: the game exited with {code}");
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
                 try { Directory.Delete(brokerFolder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -326,7 +410,12 @@ namespace OniMoono.Host.Sandbox
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = playerDir };
             foreach (var a in args) start.ArgumentList.Add(a);
+            // An allowlisted environment, not the launcher's (a token or key in the player's
+            // shell stays out of the sandbox): SandboxEnvironment.ForLinux.
             var env = start.Environment;
+            var allowed = SandboxEnvironment.ForLinux(env.Select(e => (e.Key, e.Value)));
+            env.Clear();
+            foreach (var (name, value) in allowed) env[name] = value;
             env.Remove("ONI_MOONO_STDERR");
             env[SandboxChild.Variable] = handover.ToJson();
             env["ONI_MOONO_SANDBOX_RULES"] = plan.Text;
@@ -337,8 +426,6 @@ namespace OniMoono.Host.Sandbox
             env["MONOMOD_HelperDropPath"] = temp;
             // No diagnostics socket or debugger pipes (the sandbox refuses the game's own sockets).
             env["DOTNET_EnableDiagnostics"] = "0";
-            // Sockets the sandbox doesn't share anyway: no library tries them.
-            foreach (var name in new[] { "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "GNOME_KEYRING_CONTROL", "GPG_AGENT_INFO", "SESSION_MANAGER" }) env.Remove(name);
             if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
             Process game;
             try
@@ -421,6 +508,10 @@ namespace OniMoono.Host.Sandbox
         Thread? accepting;
 
         public volatile bool RestartAsked;
+        /// The game reached its main menu (`menu`), and what the launcher does then once (a level
+        /// on trial, SandboxProbation).
+        public volatile bool MenuReached;
+        public Action? OnMenu;
         public DateTime? ExitingSince;
         public string? ExitingWhy;
         /// The game's own process (its hello), for ending it.
@@ -514,6 +605,13 @@ namespace OniMoono.Host.Sandbox
                 case "exiting":
                     ExitingWhy = request["why"]?.GetValue<string>() ?? "?";
                     ExitingSince = DateTime.UtcNow;
+                    return (Ok(), []);
+                case "menu":
+                    if (!MenuReached)
+                    {
+                        MenuReached = true;
+                        if (OnMenu is { } onMenu) new Thread(() => onMenu()) { IsBackground = true, Name = "Sandbox trial" }.Start();
+                    }
                     return (Ok(), []);
                 case "block":
                     if (request["record"] is JsonObject record)

@@ -1326,5 +1326,18 @@ namespace OniMoono.Tests
         [InlineData("", null)]
         [InlineData(":x", null)]
         public void TheDisplayNumber(string display, int? number) => Assert.Equal(number, SandboxLinuxPlan.DisplayNumber(display));
+
+        /// The Linux game's environment: what the session, the display, sound, Steam, the
+        /// drivers and Moono need; not a token, or the session bus's and agents' addresses.
+        [Fact]
+        public void TheLinuxGameGetsAnAllowlistedEnvironment()
+        {
+            var env = SandboxEnvironment.ForLinux([("HOME", "/h"), ("DISPLAY", ":0"), ("LC_ALL", "C"), ("XDG_RUNTIME_DIR", "/run/user/1"), ("LD_LIBRARY_PATH", "/s"),
+                ("SteamAppId", "457140"), ("ONI_HOST_NO_DIALOG", "1"), ("MANGOHUD", "1"), ("__NV_PRIME_RENDER_OFFLOAD", "1"), ("XMODIFIERS", "@im=ibus"),
+                ("GH_TOKEN", "x"), ("AWS_SECRET_ACCESS_KEY", "x"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1/bus"), ("SSH_AUTH_SOCK", "/tmp/a"),
+                ("SteamUser", "someone"), ("home", "lower")]);
+            Assert.Equal(["DISPLAY", "HOME", "LC_ALL", "LD_LIBRARY_PATH", "MANGOHUD", "ONI_HOST_NO_DIALOG", "SteamAppId", "XDG_RUNTIME_DIR", "XMODIFIERS", "__NV_PRIME_RENDER_OFFLOAD"],
+                env.Keys.Order(StringComparer.Ordinal));
+        }
     }
 }

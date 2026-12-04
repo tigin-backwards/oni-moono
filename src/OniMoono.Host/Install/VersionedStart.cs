@@ -33,7 +33,8 @@ namespace OniMoono.Host.Install
 
         /// The folders the game writes, and Moono's sandbox shares for writing: the game's settings
         /// folder (its mods folder, where the original game keeps its copy of the Workshop item, is
-        /// in it); on Windows also LocalLow's folder and the sandbox policy's read-write folders. A
+        /// in it); on Windows also LocalLow's folder and the sandbox policy's read-write folders, on
+        /// Linux the sandbox's cache and temporary folders and the policy's read-write ones. A
         /// mod could put a Moono there for a later start to install, outside the sandbox.
         static IReadOnlyList<string> GameWrites(string? runHome)
         {
@@ -50,6 +51,14 @@ namespace OniMoono.Host.Install
                 var localAppData = runHome != null ? Path.Combine(runHome, "AppData", "Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 var policy = Sandbox.SandboxPolicy.Read(Sandbox.SandboxPolicy.PathIn(localAppData), out _);
                 folders.AddRange(policy.Folders.Where(f => f.Write).Select(f => f.Path));
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                // Linux's sandbox also writes its own cache and temporary folders (SandboxLinux).
+                var localData = runHome != null ? Path.Combine(Path.GetFullPath(runHome), "local", "share") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                folders.Add(Path.Combine(localData, "oni-moono", "sandbox-game"));
+                var policy = Sandbox.SandboxPolicy.Read(Sandbox.SandboxPolicy.PathIn(localData), out _);
+                folders.AddRange(policy.Folders.Where(f => f.Write && Sandbox.SandboxPolicy.IsUnixFullPath(f.Path)).Select(f => f.Path));
             }
             return folders;
         }
