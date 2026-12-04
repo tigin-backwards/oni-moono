@@ -20,10 +20,20 @@
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
 #   kept     a second start keeps the folder grants, and makes again one changed in between
+#   escape   the escapes a review found, each tried by a test mod (tools/SandboxEscapeTestMod) and
+#            refused: the crash record pointed outside (the watcher appends nothing there and
+#            keeps the record's text in its own line), the runtime's data library named by the
+#            game's loader list (not loaded), a server instance of the launcher's pipe, a
+#            junction, symbolic link and hard link out of the mods folder, a program planted in
+#            the mods folder (listed at the end), and a language code naming a .po outside
+#            Moono's folder (English instead)
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|all|baseline]
+#   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
+#            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
+#            each from inside at strict and logs what it reached
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -51,7 +61,7 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART"
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY"
 winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
 
 # play CASE TIMEOUT ARGS...: the case's run home made (with $mods' local mods), the game started
@@ -64,6 +74,7 @@ play() {
     # shellcheck disable=SC2086  # $mods: none or more MOD_DIR:STAMP words
     bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${mods:-}
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
+    [ -z "${prepare:-}" ] || "$prepare"
     set +e
     timeout "$limit" "$stage/host/OniMoono.exe" --sandbox "${level:-standard}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
@@ -208,6 +219,85 @@ if [ "$which" = kept ] || [ "$which" = all ]; then
     expect "kept: the second start made the changed one again" "$log" 'sandbox: grant folder .*LocalLow.Klei.Oxygen Not Included: modify .*\(kept from now on\)'
     expect "kept: the counts" "$log" 'sandbox: [0-9]+ grants made in [0-9]+ ms, [1-9][0-9]* kept from an earlier start'
     clean kept
+fi
+
+# The escapes a review found (docs/SANDBOX.md, "What the fixes stop"), each tried by the test mod.
+if [ "$which" = escape ] || [ "$which" = all ]; then
+    mod="$root/out/bin/SandboxEscapeTestMod/release"
+    dotnet build "$root/tools/SandboxEscapeTestMod" -c Release -v q -nologo > /dev/null
+    # The stand-in runtime data library (marker.c), built with the Visual Studio C++ build tools.
+    native="$(wslpath "$win_temp")/oni-sandbox-escape-build"
+    rm -rf "$native"; mkdir -p "$native"
+    cp "$root/tools/SandboxEscapeTestMod/marker.c" "$native/"
+    (cd "$native" && cmd.exe /c 'for /f "usebackq delims=" %i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%i\VC\Auxiliary\Build\vcvars64.bat" >nul && cl /nologo /O2 /MT /LD marker.c /Fe:mscordaccore.dll /link advapi32.lib >nul' 2>&1 | tr -d '\r' | tail -3) || true
+    mkdir -p "$mod/native"
+    cp "$native/mscordaccore.dll" "$mod/native/mscordaccore.dll" && pass "escape: the stand-in mscordaccore.dll built" || fail "escape: marker.c did not build"
+    rm -rf "$native"
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxEscapeTestMod"))' "$root/scripts/ws-mods.py")
+    outside_win="$win_temp\\oni-sandbox-escape"; outside="$(wslpath "$win_temp")/oni-sandbox-escape"
+    export ONI_TEST_SANDBOX_ESCAPE_DIR="$outside_win"
+    fresh() { rm -rf "$outside"; mkdir -p "$outside"; printf 'original\n' > "$outside/probe.txt"; }
+
+    # The crash record pointed outside: nothing appended there; the text stays in the watcher's line.
+    fresh
+    ONI_TEST_SANDBOX_ESCAPE=record mods="$mod:$stamp" play escape-record 300 --frames 6000
+    expect "escape record: the mod changed the record" "$log" 'SandboxEscapeTest: record: changed; ending with 7'
+    expect "escape record: the watcher has the launcher's paths" "$log" 'the crash watcher runs outside the sandbox for process [0-9]+, with the launcher.s paths'
+    [ "$(cat "$outside/probe.txt")" = original ] && pass "escape record: nothing written outside the sandbox" || fail "escape record: probe.txt: $(head -c 300 "$outside/probe.txt")"
+    expect "escape record: the record's text in the watcher's own line" "$log" '^\[engine\] native crash: SANDBOX-ESCAPE-TEST: a line of its own'
+    refuse "escape record: no line of its own" "$log" '^SANDBOX-ESCAPE-TEST'
+    expect "escape record: the end recorded in Player.log" "$log" 'native crash: the process ended with 7'
+    clean escape-record
+
+    # The runtime's data library from the game's loader list: not loaded; the dump still written.
+    fresh
+    ONI_TEST_SANDBOX_ESCAPE=dac mods="$mod:$stamp" play escape-dac 300 --frames 6000
+    expect "escape dac: the mod renamed coreclr.dll" "$log" 'SandboxEscapeTest: dac: coreclr.dll renamed in the loader list to .*: True'
+    [ ! -e "$outside/dac-loaded.txt" ] && pass "escape dac: the watcher loaded no library the game named" || fail "escape dac: $(cat "$outside/dac-loaded.txt")"
+    expect "escape dac: the dump written" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
+    clean escape-dac
+
+    # The pipe, links, a planted program, and a language code naming a .po of the game's folder.
+    fresh
+    plant_language() {
+        local d="$home/Documents/Klei/OxygenNotIncluded" rel
+        rel=$(python3 -I -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]).replace("/", "\\"))' "$d/escape" "$stage/host/translations")
+        sed -i "s|^strings:\$|strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ${rel//\\/\\\\}|" "$d/kplayerprefs.yaml"
+        printf 'msgid ""\nmsgstr ""\n"Language: en\\n"\n\nmsgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"\nmsgid "x"\nmsgstr "SANDBOX-ESCAPE-TEST: a question from a file the sandbox wrote"\n' > "$d/escape.po"
+    }
+    level=strict prepare=plant_language ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods mods="$mod:$stamp" play escape 300 --frames 1500
+    expect "escape: the mod ran" "$log" 'SandboxEscapeTest: done'
+    expect "escape: no server instance of the launcher's pipe" "$log" 'SandboxEscapeTest: pipe: a server instance of the launcher.s pipe: denied'
+    expect "escape: no junction out" "$log" 'SandboxEscapeTest: links: a junction to .*: denied'
+    expect "escape: no symbolic link out" "$log" 'SandboxEscapeTest: links: a symbolic link to .*: denied'
+    expect "escape: no hard link out" "$log" 'SandboxEscapeTest: links: a hard link to .*: denied'
+    refuse "escape: nothing allowed" "$log" 'SandboxEscapeTest: .*ALLOWED'
+    expect "escape: the planted program listed at the end" "$log" 'sandbox: while the game ran in the sandbox, the mods folder: added: Local.SandboxEscapeTestMod.planted.Planted\.dll'
+    expect "escape: the language code refused" "$log" 'start messages: English \(.*not a language code, English instead\)'
+    refuse "escape: no .po from the game's folder" "$log" 'start messages: .*escape'
+    [ -f "$home/AppData/Local/oni-moono/sandbox/mods-manifest.json" ] && pass "escape: the mods folder's record kept outside the sandbox" || fail "escape: no mods-manifest.json"
+    clean escape
+    rm -rf "$outside"
+    unset ONI_TEST_SANDBOX_ESCAPE_DIR
+fi
+
+# What the sandbox reaches of Windows' pipes, ports and servers (not in all: about 20 minutes).
+if [ "$which" = survey ]; then
+    mod="$root/out/bin/SandboxEscapeTestMod/release"
+    dotnet build "$root/tools/SandboxEscapeTestMod" -c Release -v q -nologo > /dev/null
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("SandboxEscapeTestMod"))' "$root/scripts/ws-mods.py")
+    list_out() {
+        cp "$root/scripts/sandbox-survey.ps1" "$home/"
+        powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$home_win\\sandbox-survey.ps1" -Out "$home_win\\survey.txt" -Report "$home_win\\survey-report.txt" 2>&1 | tr -d '\r' | tail -1
+        [ -n "${RUNQ_OUT:-}" ] && cp "$home/survey-report.txt" "$home/survey.txt" "$RUNQ_OUT/" 2>/dev/null || true
+    }
+    export ONI_TEST_SANDBOX_SURVEY
+    ONI_TEST_SANDBOX_SURVEY="$homes_win\\survey\\survey.txt"
+    level=strict prepare=list_out ONI_TEST_SANDBOX_ESCAPE=survey mods="$mod:$stamp" play survey 2400 --frames 200000
+    grep -a 'SandboxEscapeTest: survey' "$log" | cut -c1-300
+    expect "survey: it ran" "$log" 'SandboxEscapeTest: survey: [0-9]+ pipes, [0-9]+ ALPC ports, [0-9]+ COM classes tried'
+    clean survey
+    unset ONI_TEST_SANDBOX_SURVEY
 fi
 
 # The same run outside the sandbox, for comparison (not in all).

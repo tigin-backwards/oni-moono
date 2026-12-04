@@ -1,0 +1,5 @@
+title: "Sandbox Escape Test"
+description: "Moono test mod: tries the sandbox escapes a review found, each benign and undone"
+staticID: SandboxEscapeTestMod
+supportedContent: ALL
+APIVersion: 2
