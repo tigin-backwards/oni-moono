@@ -81,9 +81,9 @@ namespace OniMoono.Host.Sandbox.Steam
             if (missing.Count > 0) hello.Add($"sandbox: the game's steam_api64 lacks {missing.Count} of the bindings ({string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? ", …" : "")}); refused");
             // Two sections: the ring and Steam's state, which the game maps read-only, and the
             // reader page, the one value the game writes (SteamShared).
-            section = CreateFileMappingW(-1, 0, 0x04 /* PAGE_READWRITE */, 0, SteamShared.TotalBytes, null);
+            section = PrivateSection(SteamShared.TotalBytes);
             var view = section == 0 ? 0 : MapViewOfFile(section, 0x6, 0, 0, (nuint)SteamShared.TotalBytes);
-            readerSection = CreateFileMappingW(-1, 0, 0x04 /* PAGE_READWRITE */, 0, SteamShared.ReaderBytes, null);
+            readerSection = PrivateSection(SteamShared.ReaderBytes);
             var reader = readerSection == 0 ? 0 : MapViewOfFile(readerSection, 0x6, 0, 0, (nuint)SteamShared.ReaderBytes);
             if (view == 0 || reader == 0) throw new InvalidOperationException("the broker's shared memory could not be made: " + Marshal.GetLastPInvokeError());
             shared = new SteamShared((byte*)view, (byte*)reader);
@@ -93,6 +93,26 @@ namespace OniMoono.Host.Sandbox.Steam
                 pump = new Thread(Pump) { IsBackground = true, Name = "Steam broker" };
                 pump.Start();
             }
+        }
+
+        /// A section of `bytes` the game can't open with more access than the handle it is given:
+        /// named (a random name; an unnamed section has no security descriptor, so any handle to
+        /// it could be duplicated with write access) with a DACL for the user alone, no app
+        /// container, so DuplicateHandle in the game can't add SECTION_MAP_WRITE.
+        static nint PrivateSection(int bytes)
+        {
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptorW($"D:P(A;;GA;;;{user})(A;;GA;;;SY)", 1, out var sd, 0)) return 0;
+            try
+            {
+                var attributes = stackalloc nint[3];
+                ((int*)attributes)[0] = 3 * sizeof(nint); // SECURITY_ATTRIBUTES: nLength, lpSecurityDescriptor, bInheritHandle
+                attributes[1] = sd;
+                attributes[2] = 0;
+                var name = @"Local\OniMoono.Steam." + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                return CreateFileMappingW(-1, (nint)attributes, 0x04 /* PAGE_READWRITE */, 0, (uint)bytes, name);
+            }
+            finally { LocalFree(sd); }
         }
 
         // ----- Calling Valve's library -----
@@ -477,5 +497,7 @@ namespace OniMoono.Host.Sandbox.Steam
         [DllImport("kernel32.dll", SetLastError = true)] static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(nint sourceProcess, nint source, nint targetProcess, out nint target, uint access, bool inherit, uint options);
         [DllImport("kernel32.dll")] static extern nint GetCurrentProcess();
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, int revision, out nint sd, nint size);
+        [DllImport("kernel32.dll")] static extern nint LocalFree(nint memory);
     }
 }

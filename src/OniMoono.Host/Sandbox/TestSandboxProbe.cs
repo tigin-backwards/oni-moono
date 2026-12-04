@@ -259,10 +259,34 @@ namespace OniMoono.Host.Sandbox
                 return started ? "Steam started" : throw new UnauthorizedAccessException("SteamAPI_Init failed");
             });
             Try(log, "steam: the file on the Desktop", () => File.Exists(desktop) ? "there" : throw new FileNotFoundException("not there"));
+            // The shared ring is the game's to read only: its handle can't be duplicated or mapped
+            // with write access.
+            var ring = Steam.SteamStandIn.RingSection;
+            log($"sandbox probe: steam: the shared ring's handle {(ring != 0 ? "given" : "none")}");
+            Try(log, "steam: make the shared ring writable (DuplicateHandle with SECTION_MAP_WRITE)", () =>
+            {
+                if (ring == 0) throw new InvalidOperationException("no handle");
+                if (!DuplicateHandle(GetCurrentProcess(), ring, GetCurrentProcess(), out var copy, 0x6, false, 0)) throw new UnauthorizedAccessException("error " + Marshal.GetLastPInvokeError());
+                CloseHandle(copy);
+                return "a writable handle";
+            });
+            Try(log, "steam: make a writable view of the shared ring", () =>
+            {
+                if (ring == 0) throw new InvalidOperationException("no handle");
+                var view = MapViewOfFile(ring, 0x2 /* FILE_MAP_WRITE */, 0, 0, 4096);
+                if (view == 0) throw new UnauthorizedAccessException("error " + Marshal.GetLastPInvokeError());
+                UnmapViewOfFile(view);
+                return "a writable view";
+            });
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern nint GetModuleHandleW(string name);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(nint sourceProcess, nint source, nint targetProcess, out nint target, uint access, bool inherit, uint options);
+        [DllImport("kernel32.dll")] static extern nint GetCurrentProcess();
+        [DllImport("kernel32.dll", SetLastError = true)] static extern nint MapViewOfFile(nint section, uint access, uint high, uint low, nuint bytes);
+        [DllImport("kernel32.dll")] static extern bool UnmapViewOfFile(nint view);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(nint handle);
 
         /// A COM object by its ProgID and one call on it (late bound); nothing more is called.
         static string Com(string progId, string method, params object[] args)
