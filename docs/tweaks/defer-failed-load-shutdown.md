@@ -1,4 +1,4 @@
-# The sim after a save fails to load
+# The sim after a failed load or a quit to the menu
 
 A save can fail to load after the simulation has started, for example a building made of a
 mod's element when the mod is gone. The game then shuts the sim down (`Sim.Shutdown`, in
@@ -34,3 +34,16 @@ messages through `SimMessages` reach the live sim, as in any load, and go with i
 
 A failure before the sim starts is left alone, as the game then starts a new sim from the
 world-gen file.
+
+## Leaving a colony
+
+Leaving a colony for the main menu or another save goes through `LoadScreen.ForceStopGame`,
+which shuts the sim down, and then asks for the next scene. The colony-lost screen's quit button
+and the Colony Summary's call it straight from the click, in `EventSystem.Update`, which runs
+before the game's scripts (execution order -1000). The rest of that frame still runs the colony:
+every critter's `CreatureSimTemperatureTransfer.Update` reads `Game.simData.elementChunks`, a
+pointer into the freed sim memory, and the LateUpdates read Grid's. The original survives these
+reads for the same reason as above. Ours ended with an access violation in
+`CreatureSimTemperatureTransfer.Update` after a lost colony's quit to the main menu (crash
+report #19). A shutdown from `ForceStopGame`, and every one after it, waits for the game scene's
+unload in the same way.

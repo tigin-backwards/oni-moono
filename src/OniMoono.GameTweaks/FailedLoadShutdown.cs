@@ -5,8 +5,9 @@ using UnityEngine.SceneManagement;
 
 namespace OniMoono.GameTweaks
 {
-    /// Always on (not a Moono Tweaks row), #150: after a save fails to load, the sim's memory is
-    /// freed once the game scene is gone, not while the broken colony still spawns and draws.
+    /// Always on (not a Moono Tweaks row), #150: after a save fails to load, or when a colony is
+    /// left for the main menu, the sim's memory is freed once the game scene is gone, not while
+    /// the colony still updates and draws.
     ///
     /// A save that fails past the sim's start (SaveManager.Load throws: a building of a mod's
     /// element, the mod gone) sets SaveLoader.mustRestartOnFail. SaveLoader.Load's catch then
@@ -39,7 +40,16 @@ namespace OniMoono.GameTweaks
     ///
     /// A failure before the sim starts (mustRestartOnFail still false) is left alone: OnSpawn
     /// then starts a new game from the world-gen file, which needs the sim shut down first.
+    ///
+    /// Leaving a colony for the main menu or another save (LoadScreen.ForceStopGame, then
+    /// App.LoadScene) waits the same way (crash #19 of the crash reports). The colony-lost
+    /// screen's and the Colony Summary's quit buttons call it from their click, in
+    /// EventSystem.Update (execution order -1000), and every critter's
+    /// CreatureSimTemperatureTransfer.Update after it in that frame reads
+    /// Game.simData.elementChunks, a pointer into the freed sim memory; the LateUpdates read
+    /// Grid's. The scene change follows at the start of the next frame.
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void SaveLoader::OnSpawn()")]
+    [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LoadScreen::ForceStopGame()")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void Sim::Shutdown()", "a6beecdc7d28edbe linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", "d214128798871df3 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void SimMessages::NewGameFrame(System.Single,System.Collections.Generic.List`1<Game/SimActiveRegion>)", "eeb957b8b1c87079 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", "b49a9bbc73bf2933 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.IntPtr Sim::HandleMessage(SimMessageHashes,System.Int32,System.Byte[])", "3a2c8b26738d3fdc linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", "6a76ec5f7ec68212 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
@@ -49,7 +59,7 @@ namespace OniMoono.GameTweaks
         public const string Name = "defer-failed-load-shutdown";
 
         static AccessTools.FieldRef<SaveLoader, bool> mustRestartOnFail;
-        static bool inSpawn, pending;
+        static bool inSpawn, inForceStop, pending;
 
         /// For tests (E2eDriver's state reads): how many Shutdown calls waited for the scene change.
         public static int Deferred;
@@ -60,6 +70,9 @@ namespace OniMoono.GameTweaks
             harmony.Patch(AccessTools.Method(typeof(SaveLoader), "OnSpawn"),
                 prefix: new HarmonyMethod(typeof(FailedLoadShutdown), nameof(SpawnStarts)),
                 finalizer: new HarmonyMethod(typeof(FailedLoadShutdown), nameof(SpawnEnds)));
+            harmony.Patch(AccessTools.Method(typeof(LoadScreen), nameof(LoadScreen.ForceStopGame)),
+                prefix: new HarmonyMethod(typeof(FailedLoadShutdown), nameof(ForceStopStarts)),
+                finalizer: new HarmonyMethod(typeof(FailedLoadShutdown), nameof(ForceStopEnds)));
             harmony.Patch(AccessTools.Method(typeof(Sim), nameof(Sim.Shutdown)),
                 prefix: new HarmonyMethod(typeof(FailedLoadShutdown), nameof(BeforeShutdown)) { priority = Priority.First });
             harmony.Patch(AccessTools.Method(typeof(SimMessages), nameof(SimMessages.NewGameFrame)),
@@ -72,14 +85,19 @@ namespace OniMoono.GameTweaks
 
         static void SpawnEnds() => inSpawn = false;
 
-        /// False skips the game's Shutdown: from a failed load whose frontend follows, and every
-        /// call after it until the game scene is gone.
+        static void ForceStopStarts() => inForceStop = true;
+
+        static void ForceStopEnds() => inForceStop = false;
+
+        /// False skips the game's Shutdown: from a failed load whose frontend follows or from
+        /// ForceStopGame, and every call after it until the game scene is gone.
         static bool BeforeShutdown()
         {
             if (!pending)
             {
                 var loader = SaveLoader.Instance;
-                if (!inSpawn || loader == null || !mustRestartOnFail(loader)) return true;
+                bool failedLoad = inSpawn && loader != null && mustRestartOnFail(loader);
+                if (!failedLoad && !inForceStop) return true;
                 pending = true;
                 SceneManager.sceneUnloaded += SceneUnloaded;
             }

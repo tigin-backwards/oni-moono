@@ -5555,7 +5555,10 @@ Windows the original's heap kept the freed pages committed and ours decommitted 
 violation ended the process). From that first shutdown on, `Sim.Shutdown` only nulls
 `Grid.mass`, as the game's does, and the sim's memory is freed once at
 `SceneManager.sceneUnloaded` (or the quit). Until then `SimMessages.NewGameFrame` keeps only its
-assert and `Sim.HandleMessage` returns null, as from a shut-down sim
+assert and `Sim.HandleMessage` returns null, as from a shut-down sim. Leaving a colony
+(`LoadScreen.ForceStopGame`) waits the same way: the colony-lost screen's quit calls it from
+`EventSystem.Update`, and the critters' `CreatureSimTemperatureTransfer.Update` after it read
+`Game.simData.elementChunks` in the freed memory (crash report #19)
 ([design note](tweaks/defer-failed-load-shutdown.md)).
 
 **The main menu after a failed load** (`src/OniMoono.GameTweaks/FailedLoadDialog.cs`, always on,
