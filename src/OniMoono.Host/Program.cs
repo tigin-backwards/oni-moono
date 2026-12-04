@@ -249,6 +249,7 @@ namespace OniMoono.Host
                 sandboxChild.Install(dataDir, EngineLog.Engine);
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);
+            if (OperatingSystem.IsMacOS()) Sandbox.TestPrefsProbeMac.Start(EngineLog.Engine);
             if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
             // The patches of the game's and Harmony's own methods are made on another thread while
             // the player opens its window (no game code runs before they are all in: Player.Run
