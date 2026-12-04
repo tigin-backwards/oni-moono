@@ -73,9 +73,12 @@ namespace OniMoono.Host.Sandbox.Steam
                 language = hello["language"]?.GetValue<string>() ?? "english";
                 china = hello["china"]?.GetValue<bool>() == true;
                 deck = hello["deck"]?.GetValue<bool>() == true;
+                // The ring read-only, the reader page (its read position) writable.
                 var section = (nint)(hello["section"]?.GetValue<long>() ?? 0);
-                var view = section == 0 ? 0 : MapViewOfFile(section, 0x6 /* FILE_MAP_READ | FILE_MAP_WRITE */, 0, 0, (nuint)SteamShared.TotalBytes);
-                if (view != 0 && new SteamShared((byte*)view).Valid) shared = new SteamShared((byte*)view);
+                var readerSection = (nint)(hello["reader"]?.GetValue<long>() ?? 0);
+                var view = section == 0 ? 0 : MapViewOfFile(section, 0x4 /* FILE_MAP_READ */, 0, 0, (nuint)SteamShared.TotalBytes);
+                var reader = readerSection == 0 ? 0 : MapViewOfFile(readerSection, 0x6 /* FILE_MAP_READ | FILE_MAP_WRITE */, 0, 0, (nuint)SteamShared.ReaderBytes);
+                if (view != 0 && reader != 0 && new SteamShared((byte*)view, (byte*)reader).Valid) shared = new SteamShared((byte*)view, (byte*)reader);
                 connected = shared != null;
                 foreach (var line in hello["log"] as JsonArray ?? new JsonArray()) log(line?.GetValue<string>() ?? "");
             }

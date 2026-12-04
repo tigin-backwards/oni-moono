@@ -718,11 +718,16 @@ string (Steam's internal `CLIENTENGINE_*`, `IClient*`) gets null and a `steam` b
 `GetISteamGenericInterface` is refused.
 
 **What the game asks every frame** comes from memory the broker shares with the game (a section
-it maps, duplicated into the game): a ring of callbacks and call results, the messages received
-on the game's connections and peer-to-peer channels (handed to the game as the stand-in's own
-`SteamNetworkingMessage_t`, released by the stand-in), and Steam Input's controllers and action
-states. The broker pumps Steam every 5 ms. The game writes only the ring's read position, which
-the broker checks.
+it maps, duplicated into the game read-only): a ring of callbacks and call results, the messages
+received on the game's connections and peer-to-peer channels (handed to the game as the
+stand-in's own `SteamNetworkingMessage_t`, released by the stand-in), and Steam Input's
+controllers and action states. The broker pumps Steam every 5 ms. The one value the game writes,
+the ring's read position, is on a page of its own (a second section, the only one the game maps
+writable). The broker keeps its write position and the controller snapshot's count to itself: it
+publishes them and never reads them back. Before each record it checks the read position, unsigned,
+against its own write position (at most the ring's size behind it); a position outside that drops
+the record, so nothing the game writes becomes an offset or a length in the launcher. Offsets
+come from the broker's own position, masked to the ring's power-of-two size.
 
 **The version gate.** The stand-in and the table were made for the game's Steamworks.NET 20.1.0
 (Steamworks SDK 1.53a) and its `steam_api64.dll` 6.91.21.57: a record of each binding's

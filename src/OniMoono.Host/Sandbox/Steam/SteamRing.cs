@@ -7,31 +7,53 @@ namespace OniMoono.Host.Sandbox.Steam
     /// The memory the broker shares with the game for what the game asks every frame
     /// (docs/SANDBOX.md, "Steam"): a header with Steam's state, the controller snapshot, and a
     /// ring of records the broker writes and the game reads (callbacks, the results of the game's
-    /// calls, received network messages). The broker writes; the game writes only the ring's
-    /// read position, which the broker reads and checks, and nothing else of it is read by the
-    /// broker. Plain .NET on a block of memory: the tests run it on their own.
+    /// calls, received network messages). The game maps all of it read-only; the one value it
+    /// writes, the ring's read position, is on a page of its own (the reader page). The broker
+    /// keeps its write position to itself (it publishes it and never reads it back) and checks
+    /// the read position against it before each record: nothing the game writes becomes an
+    /// offset or a length in the broker. Plain .NET on blocks of memory: the tests run it on their own.
     ///
-    /// Layout: header (4 KB): magic, version, the ring's write and read positions (u64), the
-    /// overlay's state, records dropped, the broker's heartbeat; the controller snapshot (64 KB,
-    /// a sequence count around it); the ring.
+    /// Layout: header (4 KB): magic, version, the ring's write position (u64), a spare slot
+    /// (the read position when one block holds both, as in the tests), the overlay's state,
+    /// records dropped, the broker's heartbeat; the controller snapshot (64 KB, a sequence count
+    /// around it); the ring (a power of two). The reader page: the read position (u64).
     internal sealed unsafe class SteamShared
     {
         public const uint Magic = 0x4D53_5453; // "STSM"
         public const int Version = 1;
         public const int HeaderBytes = 4096, ControllerBytes = 64 * 1024, RingBytes = 8 << 20;
         public const int TotalBytes = HeaderBytes + ControllerBytes + RingBytes;
+        /// The reader page: the one the game maps writable.
+        public const int ReaderBytes = 4096;
+        const long RingMask = RingBytes - 1;
 
         // Header offsets.
         const int OffMagic = 0, OffVersion = 4, OffWrite = 8, OffRead = 16, OffOverlay = 24, OffDropped = 28, OffBeat = 32;
 
         readonly byte* at;
+        readonly long* readAt;
+        // The broker's: its write position and the snapshot's count, never read back from the
+        // shared memory.
+        long write;
+        uint sequence;
+        int dropped;
 
-        public SteamShared(byte* memory) => at = memory;
+        /// `memory` (TotalBytes) and the reader page (ReaderBytes, or null: the read position
+        /// in `memory`'s header, as the tests do).
+        public SteamShared(byte* memory, byte* reader = null)
+        {
+            at = memory;
+            readAt = reader != null ? (long*)reader : (long*)(memory + OffRead);
+        }
 
-        /// Set up a fresh block (the broker, once).
+        /// Set up a fresh block (the broker, once, and again for a new game).
         public void Init()
         {
             new Span<byte>(at, HeaderBytes + ControllerBytes).Clear();
+            write = 0;
+            sequence = 0;
+            dropped = 0;
+            Volatile.Write(ref *readAt, 0);
             *(uint*)(at + OffVersion) = Version;
             Volatile.Write(ref *(uint*)(at + OffMagic), Magic);
         }
@@ -58,41 +80,48 @@ namespace OniMoono.Host.Sandbox.Steam
 
         byte* Ring => at + HeaderBytes + ControllerBytes;
         ref long WritePos => ref *(long*)(at + OffWrite);
-        ref long ReadPos => ref *(long*)(at + OffRead);
+
+        ref long ReadPos => ref *readAt;
 
         static int Padded(int n) => (n + 7) & ~7;
 
         /// The broker: one record, or false (counted as dropped) when the game hasn't read
-        /// enough of the ring, or its read position is not one the broker wrote.
+        /// enough of the ring, or its read position is not one the broker could have written
+        /// (unsigned, within [write - RingBytes, write] of the broker's own write position).
+        /// Offsets come from the broker's write position alone.
         public bool Put(int kind, ReadOnlySpan<byte> head, ReadOnlySpan<byte> body)
         {
+            if (head.Length > RingBytes || body.Length > RingBytes) return Drop();
             int length = head.Length + body.Length;
+            if (length > RingBytes / 2) return Drop();
             int need = Padded(8 + length);
-            long write = WritePos;
-            long read = Volatile.Read(ref ReadPos);
-            if (read > write || write - read > RingBytes) return Drop(); // not a position the game could have
-            int offset = (int)(write % RingBytes);
+            ulong read = (ulong)Volatile.Read(ref ReadPos);
+            if (read > (ulong)write || (ulong)write - read > RingBytes) return Drop(); // not a position the game could have
+            ulong used = (ulong)write - read;
+            int offset = (int)(write & RingMask);
             int toEnd = RingBytes - offset;
-            int total = need <= toEnd ? need : toEnd + need;
-            if (need > RingBytes / 2 || write - read + total > RingBytes) return Drop();
+            ulong total = (ulong)(need <= toEnd ? need : toEnd + need);
+            if (used + total > RingBytes) return Drop();
+            long next = write;
             if (need > toEnd)
             {
                 *(int*)(Ring + offset) = toEnd - 8;
                 *(int*)(Ring + offset + 4) = KindPad;
-                write += toEnd;
+                next += toEnd;
                 offset = 0;
             }
             *(int*)(Ring + offset) = length;
             *(int*)(Ring + offset + 4) = kind;
             head.CopyTo(new Span<byte>(Ring + offset + 8, head.Length));
             body.CopyTo(new Span<byte>(Ring + offset + 8 + head.Length, body.Length));
-            Volatile.Write(ref WritePos, write + need);
+            write = next + need;
+            Volatile.Write(ref WritePos, write);
             return true;
         }
 
         bool Drop()
         {
-            Interlocked.Increment(ref *(int*)(at + OffDropped));
+            Volatile.Write(ref *(int*)(at + OffDropped), ++dropped);
             return false;
         }
 
@@ -102,14 +131,14 @@ namespace OniMoono.Host.Sandbox.Steam
             for (; ; )
             {
                 long read = ReadPos;
-                long write = Volatile.Read(ref WritePos);
+                long written = Volatile.Read(ref WritePos);
                 kind = 0;
                 bytes = [];
-                if (read >= write) return false;
-                int offset = (int)(read % RingBytes);
+                if (read >= written) return false;
+                int offset = (int)(read & RingMask);
                 int length = *(int*)(Ring + offset);
                 kind = *(int*)(Ring + offset + 4);
-                if (length < 0 || offset + 8 + length > RingBytes) { Volatile.Write(ref ReadPos, write); return false; }
+                if (length < 0 || offset + 8 + length > RingBytes) { Volatile.Write(ref ReadPos, written); return false; }
                 int need = Padded(8 + length);
                 if (kind != KindPad) bytes = new Span<byte>(Ring + offset + 8, length).ToArray();
                 Volatile.Write(ref ReadPos, read + need);
@@ -139,8 +168,8 @@ namespace OniMoono.Host.Sandbox.Steam
         /// The broker: the controllers and the actions' states (after Steam Input's RunFrame).
         public void WriteControllers(ReadOnlySpan<ulong> handles, ReadOnlySpan<int> types, ReadOnlySpan<ActionState> actions)
         {
-            ref uint sequence = ref *(uint*)Snapshot;
-            Volatile.Write(ref sequence, sequence + 1); // odd: being written
+            ref uint shown = ref *(uint*)Snapshot;
+            Volatile.Write(ref shown, ++sequence); // odd: being written
             int n = Math.Min(handles.Length, MostControllers);
             *(int*)(Snapshot + 4) = n;
             for (int i = 0; i < n; i++)
@@ -152,7 +181,7 @@ namespace OniMoono.Host.Sandbox.Steam
             *(int*)(Snapshot + SnapActions) = m;
             var entries = (ActionState*)(Snapshot + SnapEntries);
             for (int i = 0; i < m; i++) entries[i] = actions[i];
-            Volatile.Write(ref sequence, sequence + 1);
+            Volatile.Write(ref shown, ++sequence);
         }
 
         /// The game: a consistent copy of the snapshot (retried while the broker writes it).

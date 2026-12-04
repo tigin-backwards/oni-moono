@@ -329,12 +329,10 @@ namespace OniMoono.Tests
                 var result = new byte[24];
                 BitConverter.TryWriteBytes(result, 1);
                 var ring = new byte[SteamShared.TotalBytes];
-                fixed (byte* r = ring)
-                {
-                    var shared = new SteamShared(r);
-                    shared.Init();
-                    Assert.True(b.Core.CallResult(shared, 555, 1317, false, result));
-                }
+                var pin = GCHandle.Alloc(ring, GCHandleType.Pinned);
+                var shared = new SteamShared((byte*)pin.AddrOfPinnedObject());
+                shared.Init();
+                Assert.True(b.Core.CallResult(shared, 555, 1317, false, result));
                 Assert.Equal("zip", File.ReadAllText(target));
                 Assert.False(File.Exists(given));
 
@@ -346,14 +344,11 @@ namespace OniMoono.Tests
                 Directory.Delete(later);
                 Directory.CreateSymbolicLink(later, outside);
                 b.Checks.CallResults.Add(556);
-                fixed (byte* r = ring)
-                {
-                    var shared = new SteamShared(r);
-                    Assert.True(b.Core.CallResult(shared, 556, 1317, false, result));
-                    Assert.True(shared.Take(out _, out _));
-                    Assert.True(shared.Take(out _, out var refused));
-                    Assert.Equal(15, BitConverter.ToInt32(refused, 16)); // k_EResultAccessDenied
-                }
+                Assert.True(b.Core.CallResult(shared, 556, 1317, false, result));
+                Assert.True(shared.Take(out _, out _));
+                Assert.True(shared.Take(out _, out var refused));
+                Assert.Equal(15, BitConverter.ToInt32(refused, 16)); // k_EResultAccessDenied
+                pin.Free();
                 Assert.False(File.Exists(Path.Combine(outside, "b.zip")));
                 Assert.Contains(b.Log, l => l.Contains("sandbox blocked: steam UGCDownloadToLocation"));
             }
@@ -564,6 +559,62 @@ namespace OniMoono.Tests
                 int before = ring.Dropped;
                 Assert.False(ring.Put(SteamShared.KindCallback, [], [1]));
                 Assert.Equal(before + 1, ring.Dropped);
+            }
+        }
+
+        /// The game's read position scribbled (negative, ahead of the broker, far behind): the
+        /// broker refuses the record and writes nothing outside the ring, whatever the shared
+        /// write position says; a sane read position again and records pass.
+        [Fact]
+        public void ACorruptedSharedPositionWritesNothingOutsideTheRing()
+        {
+            const int Guard = 16 << 20;
+            var block = (byte*)NativeMemory.AllocZeroed((nuint)(Guard + SteamShared.TotalBytes + Guard));
+            var readerPage = (byte*)NativeMemory.AllocZeroed(SteamShared.ReaderBytes);
+            try
+            {
+                var view = block + Guard;
+                var broker = new SteamShared(view, readerPage);
+                var game = new SteamShared(view, readerPage);
+                broker.Init();
+                var body = new byte[64];
+                Array.Fill(body, (byte)0x41);
+                bool Outside()
+                {
+                    for (long i = 0; i < Guard; i++) if (block[i] != 0 || view[SteamShared.TotalBytes + i] != 0) return true;
+                    return false;
+                }
+                foreach (long bad in new[] { -(4L << 20), -1, long.MinValue, 1L << 40, SteamShared.RingBytes + 8L })
+                {
+                    *(long*)readerPage = bad;
+                    *(long*)(view + 8) = bad; // the write position as published, scribbled too (one block in the tests)
+                    Assert.False(broker.Put(SteamShared.KindCallback, [1, 2, 3, 4], body));
+                    Assert.False(Outside());
+                }
+                // The harness's case: the one-block layout, both positions negative.
+                var single = new SteamShared(view);
+                single.Init();
+                *(long*)(view + 8) = -(4L << 20);
+                *(long*)(view + 16) = -(4L << 20);
+                Assert.False(single.Put(SteamShared.KindCallback, [1, 2, 3, 4], body));
+                Assert.False(Outside());
+
+                // A sane read position again: the record passes, at the broker's offset.
+                broker.Init();
+                Assert.True(broker.Put(SteamShared.KindCallback, [1, 2, 3, 4], body));
+                *(long*)(view + 8) = 0; // what the game sees isn't what the broker uses
+                Assert.True(broker.Put(SteamShared.KindCallback, [5, 6, 7, 8], body));
+                Assert.Equal(2 * 80L, *(long*)(view + 8)); // two records of 8 + 68 bytes, padded to 8
+                Assert.True(game.Take(out _, out var first));
+                Assert.Equal(1, first[0]);
+                Assert.True(game.Take(out _, out var second));
+                Assert.Equal(5, second[0]);
+                Assert.False(Outside());
+            }
+            finally
+            {
+                NativeMemory.Free(block);
+                NativeMemory.Free(readerPage);
             }
         }
 

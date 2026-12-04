@@ -24,7 +24,7 @@ namespace OniMoono.Host.Sandbox.Steam
         readonly nint[] fns = new nint[SteamExports.All.Length];
         readonly Dictionary<string, nint> interfaces = new(StringComparer.Ordinal);
         readonly Action<string> log;
-        readonly nint section;
+        readonly nint section, readerSection;
         readonly SteamShared shared;
         readonly Thread? pump;
         readonly object pumping = new();
@@ -79,10 +79,14 @@ namespace OniMoono.Host.Sandbox.Steam
             hello.Add($"sandbox: Steam's table: {table.Count()} of {SteamExports.All.Length} exports{(policy.SteamUnknownForward ? " (steamUnknown: forward)" : "")}");
             foreach (var (name, why) in changed) hello.Add($"sandbox blocked: steam {name.Replace("SteamAPI_", "", StringComparison.Ordinal)}: signature changed since the broker was generated ({why}); refused");
             if (missing.Count > 0) hello.Add($"sandbox: the game's steam_api64 lacks {missing.Count} of the bindings ({string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? ", …" : "")}); refused");
+            // Two sections: the ring and Steam's state, which the game maps read-only, and the
+            // reader page, the one value the game writes (SteamShared).
             section = CreateFileMappingW(-1, 0, 0x04 /* PAGE_READWRITE */, 0, SteamShared.TotalBytes, null);
             var view = section == 0 ? 0 : MapViewOfFile(section, 0x6, 0, 0, (nuint)SteamShared.TotalBytes);
-            if (view == 0) throw new InvalidOperationException("the broker's shared memory could not be made: " + Marshal.GetLastPInvokeError());
-            shared = new SteamShared((byte*)view);
+            readerSection = CreateFileMappingW(-1, 0, 0x04 /* PAGE_READWRITE */, 0, SteamShared.ReaderBytes, null);
+            var reader = readerSection == 0 ? 0 : MapViewOfFile(readerSection, 0x6, 0, 0, (nuint)SteamShared.ReaderBytes);
+            if (view == 0 || reader == 0) throw new InvalidOperationException("the broker's shared memory could not be made: " + Marshal.GetLastPInvokeError());
+            shared = new SteamShared((byte*)view, (byte*)reader);
             shared.Init();
             if (Started)
             {
@@ -233,8 +237,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 }
                 gamePid = pid;
             }
-            nint handle = 0;
-            if (!DuplicateHandle(GetCurrentProcess(), section, child, out handle, 0x6 /* SECTION_MAP_READ | SECTION_MAP_WRITE */, false, 0)) handle = 0;
+            if (!DuplicateHandle(GetCurrentProcess(), section, child, out nint handle, 0x4 /* SECTION_MAP_READ */, false, 0)) handle = 0;
+            if (!DuplicateHandle(GetCurrentProcess(), readerSection, child, out nint reader, 0x6 /* SECTION_MAP_READ | SECTION_MAP_WRITE */, false, 0)) reader = 0;
             var table = Core.Table;
             return new JsonObject
             {
@@ -245,6 +249,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 ["china"] = china,
                 ["deck"] = deck,
                 ["section"] = (long)handle,
+                ["reader"] = (long)reader,
                 ["classes"] = Convert.ToBase64String(table.ClassBytes()),
                 ["why"] = new JsonArray(table.Why.Select(w => (JsonNode?)JsonValue.Create(w)).ToArray()),
                 ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()),
