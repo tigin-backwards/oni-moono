@@ -356,7 +356,9 @@ launch options:
 Arguments for the game itself, a mod's flags for instance, go after `%command%`:
 `"…\OniMoono.exe" -- %command% -moddev --my-mod-flag=1`. The game and its mods see everything
 after `%command%` as they would in the original player (`Environment.GetCommandLineArgs()`),
-and none of Moono's options. Started without Steam, `--game-arg ARG` passes one argument to
+and none of Moono's options. Moono's own options go before `--`: after `%command%` Moono reads
+none of them (Steam adds a friend's join string there), only Unity's screen, monitor and
+renderer arguments. Started without Steam, `--game-arg ARG` passes one argument to
 the game, and so does any argument that does not start with `--`.
 
 Older setups put `--game-tweak exact` in the launch options. Remove it (the setup prints the new

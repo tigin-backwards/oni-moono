@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using OniMoono.Host;
 using Xunit;
 
@@ -84,12 +85,54 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void UnitysAndOursAfterTheExecutableAreReadAndPassedOn()
+        public void UnitysAfterTheExecutableAreReadOursOnlyPassedOn()
         {
             var o = Options.Parse(["--", Exe, "-screen-width", "1024", "--renderer", "opengl", "-popupwindow"])!;
             Assert.Equal(1024, o.ScreenWidth);
-            Assert.Equal("opengl", o.Renderer);
+            Assert.Null(o.Renderer);
+            Assert.Contains(o.ArgumentNotes, n => n.StartsWith("--renderer: after the game's executable", StringComparison.Ordinal));
             Assert.Equal(["-screen-width", "1024", "--renderer", "opengl", "-popupwindow"], o.GameArguments);
+        }
+
+        /// What Steam appends after the game's executable can be a friend's join string (their
+        /// game's rich presence "connect"): none of Moono's options in it is read, nor Unity's
+        /// -logFile (a path), and the start goes on; the game gets the words as they are.
+        [Fact]
+        public void AHostileConnectStringAfterTheExecutableIsNotRead()
+        {
+            string[] connect = ["+connect_lobby", "1", "--sandbox", "off", "--native-override", @"steam_api64=\\evil\share\x.dll", "--run-home", @"C:\x",
+                "--log", @"C:\Users\p\Desktop\x.bat", "-logFile", @"C:\Users\p\Desktop\y.bat", "--game", @"\\evil\share", "--input-file", @"\\evil\i.txt",
+                "--sandbox-revoke", "--allow-multiple", "--"];
+            var o = Options.Parse(["--sandbox", "standard", "--", Exe, .. connect])!;
+            Assert.Equal("standard", o.Sandbox);
+            Assert.Empty(o.NativeOverrides);
+            Assert.Null(o.RunHome);
+            Assert.Null(o.LogPath);
+            Assert.Null(o.UnityLogFile);
+            Assert.Equal(Path.GetDirectoryName(Exe), o.GameDir);
+            Assert.False(o.Input.Any);
+            Assert.False(o.SandboxRevoke);
+            Assert.False(o.AllowMultiple);
+            Assert.Equal(connect, o.GameArguments);
+        }
+
+        /// --native-override only in a test run: a release player drops it and says so.
+        [Fact]
+        public void NativeOverridesAreForTestRunsOnly()
+        {
+            static Func<string, string> Env(params (string, string)[] values) => name => values.FirstOrDefault(v => v.Item1 == name).Item2;
+            var o = Options.Parse(["--native-override", "steam_api64=x.dll", "--", Exe])!;
+            Assert.Contains("ignored", o.NativeOverridesForTestsOnly(Env()));
+            Assert.Empty(o.NativeOverrides);
+            foreach (var env in new[] { Env(("ONI_CONTAINED", "1")), Env(("RUNQ_JOB", "j1")), Env(("ONI_HOST_NO_DIALOG", "1")) })
+            {
+                o = Options.Parse(["--native-override", "steam_api64=x.dll", "--", Exe])!;
+                Assert.Null(o.NativeOverridesForTestsOnly(env));
+                Assert.Single(o.NativeOverrides);
+            }
+            o = Options.Parse(["--run-home", "h", "--native-override", "steam_api64=x.dll", "--", Exe])!;
+            Assert.Null(o.NativeOverridesForTestsOnly(Env()));
+            Assert.Single(o.NativeOverrides);
         }
 
         [Fact]

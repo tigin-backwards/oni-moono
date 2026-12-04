@@ -480,6 +480,33 @@ namespace OniMoono.Tests
             Assert.NotNull(b.Call("SteamAPI_ISteamApps_MarkContentCorrupt", [0, 0]).Reason);
         }
 
+        /// Rich presence "connect" is what friends' games start with (Steam puts it after the
+        /// game's executable): only a lobby's `+connect_lobby ID` or clearing it passes, and the
+        /// invite dialog with a free connect string is refused, with steamUnknown: forward too.
+        [Fact]
+        public void AConnectStringOtherThanALobbysIsRefused()
+        {
+            foreach (var forward in new[] { false, true })
+            {
+                using var b = new Broker(forward);
+                string Presence(string key, string value) => b.Call("SteamAPI_ISteamFriends_SetRichPresence", [0, Utf8(key), Utf8(value)]).Reason;
+                Assert.Null(Presence("connect", "+connect_lobby 109775241234567890"));
+                Assert.Null(Presence("connect", ""));
+                Assert.Null(Presence("status", "--sandbox off"));
+                Assert.NotNull(Presence("connect", "+connect_lobby 1 --sandbox off --native-override steam_api64=x.dll"));
+                Assert.NotNull(Presence("Connect", "--log C:\\x.bat"));
+                Assert.NotNull(Presence(" connect", "-logFile x"));
+                Assert.NotNull(Presence("connect", "+connect_lobby "));
+                Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialogConnectString", [0, Utf8("--sandbox off")]).Reason);
+                Assert.NotNull(b.Call("SteamAPI_ISteamFriends_InviteUserToGame", [0, 7, Utf8("--sandbox off")]).Reason);
+                foreach (var name in new[] { "SteamAPI_ISteamFriends_ReplyToFriendMessage", "SteamAPI_ISteamFriends_SendClanChatMessage", "SteamAPI_ISteamUGC_DeleteItem",
+                             "SteamAPI_ISteamRemoteStorage_DeletePublishedFile", "SteamAPI_ISteamUGC_CreateItem", "SteamAPI_ISteamUGC_StartItemUpdate",
+                             "SteamAPI_ISteamUGC_SubmitItemUpdate", "SteamAPI_ISteamInput_SetInputActionManifestFilePath" })
+                    Assert.Equal(ExportClass.Refuse, b.Core.Table.Classes[Index(name)]);
+                Assert.Equal(["SteamAPI_ISteamFriends_SetRichPresence", "SteamAPI_ISteamFriends_SetRichPresence", "SteamAPI_ISteamFriends_SetRichPresence"], b.Called);
+            }
+        }
+
         [Fact]
         public void SubscriptionsAreRateLimitedAndLogged()
         {

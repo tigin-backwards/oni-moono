@@ -25,6 +25,11 @@ namespace OniMoono.Host
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
             var options = Options.Parse(args);
             if (options == null) return 2;
+            if (options.NativeOverridesForTestsOnly(Environment.GetEnvironmentVariable) is { } ignored)
+            {
+                Launch.LaunchStep.Log.Add(ignored);
+                Console.Error.WriteLine(ignored);
+            }
             if (options.SandboxRevoke)
             {
                 if (!OperatingSystem.IsWindows()) return 0;

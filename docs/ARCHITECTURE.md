@@ -4479,8 +4479,10 @@ command line (`GameCommandLine`, through Environment's `s_commandLineArgs`, whic
 (`Options.GameArguments`):
 - the executable: the one Steam's command names after `--`, else the game folder's
   (`OxygenNotIncluded.exe`, `OxygenNotIncluded`, or the Mac bundle's);
-- in the Steam form, every argument after the game's executable, as it is. Ours and Unity's
-  among them are still read as before; an unknown `--` option there no longer stops the player;
+- in the Steam form, every argument after the game's executable, as it is. Unity's among them
+  are read (but `-logFile`); ours are not (Steam appends a friend's join string there, their
+  game's rich presence `connect`, so it could hold any option), and no `--` option there stops
+  the player;
 - before `--` and in the direct form, Unity's player arguments and stray words with their
   values (anything that does not start with `--`), and each `--game-arg ARG` (any argument,
   `--baz=1` too). Our own `--` options never reach the game, and an unknown one there still

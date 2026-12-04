@@ -128,6 +128,17 @@ namespace OniMoono.Host.Sandbox.Steam
         string? LobbyOwned(ulong lobby) => !Lobbies.Contains(lobby) ? "not a lobby the game is in" : Live.LobbyOwner(lobby) != Live.Me ? "not a lobby the game owns" : null;
         string? AppAllowed(uint app) => Live.Apps().Contains(app) ? null : $"app {app} is not the game or one of its DLCs";
 
+        /// A rich presence "connect" value the sandbox passes: none, or `+connect_lobby` and a
+        /// lobby's id (digits).
+        internal static bool LobbyConnect(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return true;
+            const string Prefix = "+connect_lobby ";
+            if (!value.StartsWith(Prefix, StringComparison.Ordinal) || value.Length == Prefix.Length || value.Length > Prefix.Length + 20) return false;
+            foreach (var ch in value.AsSpan(Prefix.Length)) if (ch is < '0' or > '9') return false;
+            return true;
+        }
+
         /// A path Steam reads or writes for the game: plain, in one of `roots`, no link below.
         public static string? PathIn(string? path, IReadOnlyList<string> roots, bool writes)
         {
@@ -269,7 +280,11 @@ namespace OniMoono.Host.Sandbox.Steam
             Add(Friends + "SetRichPresence", (c, x) =>
             {
                 if (Utf8Length(x.String(1)) > MostPresenceKey || Utf8Length(x.String(2)) > MostPresenceValue) return "a rich presence key or value too long";
-                if (x.String(1) == "connect") c.Log($"sandbox: Steam: the game's rich presence \"connect\" (friends' games start with it): {x.String(2)}");
+                // "connect" is what a friend's game starts with when they join from Steam: Steam
+                // puts it after the game's executable. The game never sets it; only a lobby's
+                // (`+connect_lobby` and the lobby's id) or clearing it passes.
+                if (string.Equals(x.String(1)?.Trim(), "connect", StringComparison.OrdinalIgnoreCase) && !LobbyConnect(x.String(2)))
+                    return $"rich presence \"connect\" \"{x.String(2)}\": friends' games start with it; only \"+connect_lobby\" and a lobby's id pass";
                 return null;
             });
 

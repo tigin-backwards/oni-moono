@@ -192,6 +192,22 @@ namespace OniMoono.Host
         /// The game's executable Steam's command names (`-- %command%`); null in the direct form.
         public string? GameExecutable;
 
+        /// --native-override is for test runs (a run home, scripts/contain.sh, runq, or
+        /// ONI_HOST_NO_DIALOG=1, as test runs set): elsewhere, a release player's, it is dropped.
+        /// The log's line when it was, else null.
+        public string? NativeOverridesForTestsOnly(Func<string, string?> env)
+        {
+            if (NativeOverrides.Count == 0 || IsTestRun(env)) return null;
+            var names = string.Join(", ", NativeOverrides.Keys);
+            NativeOverrides.Clear();
+            return $"--native-override {names}: ignored, as it is for test runs only (--run-home, scripts/contain.sh, runq or ONI_HOST_NO_DIALOG=1)";
+        }
+
+        /// A test run's signals: a run home, scripts/contain.sh, a runq job, no dialogs.
+        public bool IsTestRun(Func<string, string?> env) =>
+            RunHome != null || env("ONI_CONTAINED") is { Length: > 0 } || env("RUNQ_JOB") is { Length: > 0 }
+            || env("ONI_HOST_NO_DIALOG") == "1";
+
         public static Options? Parse(string[] args)
         {
             var o = new Options();
@@ -221,6 +237,15 @@ namespace OniMoono.Host
             for (; i < args.Length; i++)
             {
                 int at = i;
+                // After the game's executable Steam appends what it adds itself, a friend's join
+                // string among it (their game's rich presence "connect"), so Moono's own options
+                // there are never read: they go to the game only. Unity's player arguments are
+                // still read there (screen, monitor, renderer), but for -logFile, a path.
+                if (at >= gameFrom && args[i].StartsWith("--", StringComparison.Ordinal))
+                {
+                    o.ArgumentNotes.Add($"{args[i]}: after the game's executable, so not read by this player (Moono's options go before --); passed to the game");
+                    continue;
+                }
                 switch (args[i])
                 {
                     case "--game": o.GameDir = args[++i]; o.GameDirGiven = true; break;
@@ -231,8 +256,8 @@ namespace OniMoono.Host
                         // for the game, any wrappers of Steam's (launch wrapper, reaper) followed by
                         // the game's executable and its arguments. The game directory is the
                         // executable's. The arguments after it are the game's, every one, as the
-                        // original player passes them on; they are read as the player's too
-                        // (Unity's -screen-width and the like, and ours but --game-arg).
+                        // original player passes them on; of them the player reads Unity's
+                        // (-screen-width and the like, not -logFile) and none of its own.
                         int exe = Array.FindIndex(args, i + 1, a => OniMoono.Engine.Platform.GameLayout.GameDirOfExecutable(a) != null);
                         if (exe < 0)
                         {
@@ -485,7 +510,7 @@ namespace OniMoono.Host
                         else o.ArgumentNotes.Add($"-window-mode {value}: not exclusive, borderless or windowed; ignored");
                         break;
                     }
-                    case "-logFile":
+                    case "-logFile" when at < gameFrom:
                     {
                         // Unity's "-" (the console) is not a file: the log stays where it was.
                         if (UnityArguments.Value(args, ref i, o.ArgumentNotes) is not { } value) break;
