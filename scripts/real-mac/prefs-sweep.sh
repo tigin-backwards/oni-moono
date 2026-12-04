@@ -34,9 +34,14 @@ restore() {
     # The domains as they were (export/import keeps every key's type), then the probe's key gone.
     defaults import NSGlobalDomain "$out/domain-NSGlobalDomain.plist" 2> /dev/null
     defaults import com.apple.universalaccess "$out/domain-com.apple.universalaccess.plist" 2> /dev/null
+    # Import merges: a key that wasn't there before is deleted.
+    while IFS='|' read -r domain key state; do
+        [ "$state" = absent ] && defaults delete "$domain" "$key" 2> /dev/null
+    done < "$saved"
     defaults delete "unity.Klei.Oxygen Not Included" MoonoPrefsProbe 2> /dev/null
     if [ -f "$out/kplayerprefs.yaml.before" ]; then cp "$out/kplayerprefs.yaml.before" "$data/kplayerprefs.yaml"; else rm -f "$data/kplayerprefs.yaml"; fi
     rm -rf "$data/cloud_save_files/76561197960265729/prefs-sweep"
+    for k in AppleInterfaceStyle AppleLanguages AppleLocale; do echo "after restore: $k = $(defaults read NSGlobalDomain "$k" 2>&1 | tr -d '\n ')"; done
     echo "restored the preferences"
 }
 trap restore EXIT
