@@ -1,0 +1,9 @@
+#!/usr/bin/env -S python3 -I
+"""The developers' command line: moono --help lists its subcommands (docs/DEVELOPMENT.md)."""
+
+import os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from moono_cli.main import main  # noqa: E402
+
+sys.exit(main(sys.argv[1:]))

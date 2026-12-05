@@ -261,6 +261,98 @@ The original runs from a renamed copy of the install (`ORIG_DIR`, default
 
 The script has the details.
 
+## The moono command
+
+`scripts/moono` turns the steps every crash report needs into one command each.
+`scripts/moono --help` lists the subcommands, and `scripts/moono SUBCOMMAND --help` gives each
+one's options. It runs under `python3 -I`; the code is in `scripts/moono_cli/`.
+
+### moono crash
+
+```sh
+scripts/moono crash 2026-12-05-612f4a81      # a private upload, by its crash ID
+scripts/moono crash crashes#23               # an oni-moono-crashes issue (or its URL)
+scripts/moono crash 177                      # an oni-moono issue: its attachment or crash ID
+scripts/moono crash path/to/crash.zip [--json] [--no-debugger] [--no-duplicates]
+```
+
+It downloads the zip into a new folder, `out/crash-zips/KEY/`: private uploads through
+`scripts/crash-zip`, GitHub attachments directly. An earlier download there is reused. Then it
+unpacks the zip into `unpacked/` beside it. The zip is untrusted data, so the unpack keeps only
+plain files inside that folder, with no links, no `..` or absolute paths, and no execute bits.
+Nothing from the zip is run. Then it prints:
+
+- **The build and the machine.** Moono's version and commit, the game build, the OS, CPU,
+  machine, GPU and driver, and RAM, from Player.log. When the zip came from an issue, the crash
+  window's own lines are shown beside them.
+- **The session.** The renderer and why it was chosen, the sandbox level, the GC mode, the
+  mods (count, Workshop IDs and names), the language, how long the game ran, and the colony
+  loads.
+- **The memory trend.** From the `[engine] memory:` lines: the process's private bytes, the
+  managed heap, other native memory, and the system's commit against its limit, each as its
+  first, peak and last value.
+- **The end of the log.** Its last 20 lines that are not start-up noise, then the crash
+  record. Numbers in them that are SDBM hashes of the game's names (elements, tags, prefabs) are
+  named; the names come from the frozen game build's assemblies and element files, indexed once
+  into `out/moono-cache/sdbm/`.
+- **The dumps.** For a Windows minidump, its own streams (system, comment, exception, threads)
+  and then a cdb pass (`cdbX64.exe`, the WinDbg package). The pass loads the symbols of that
+  release, taken from its `windows-x64.zip` asset and kept in `out/moono-cache/symbols/`, and
+  Microsoft's symbol server for the rest. It runs `.ecxr`, `!analyze -v`, `!runaway`, `~*k` and
+  `!handle 0 0`. For a hang dump, it also gets the main thread's stack and the GC's state
+  (`SVR::gc_heap` and `gc_t_join`). The raw output goes beside the zip as `cdb-DUMP.txt`. A
+  Linux createdump core gets its signal, its thread count and the files it mapped, the
+  graphics drivers among them, plus its `crashreport.json` when the zip has one. gdb or lldb
+  runs on it when installed.
+- **Likely duplicates.** Issues of oni-moono and oni-moono-crashes, open and closed, ranked by
+  the same crash window signature or title, the same faulting module and offset, shared top
+  managed frames and the same exception type.
+
+`--json` prints the same record as JSON.
+
+### moono compare
+
+```sh
+scripts/moono compare --save PATH [--mods ID,ID,... | --mods-from-zip ZIP] [--minutes N]
+                      [--platform linux|windows] [--renderer R] [--sample memory] [--loads N]
+```
+
+It plays one save in the original and in ours, with the same mods, and prints the two runs side
+by side. It reuses the e2e runners (`scripts/e2e.py` on Linux, `scripts/e2e-windows/run.py` on
+Windows), so the runs go through runq. Windows runs are silent, on monitor 2 and never
+focused, as every e2e Windows run is.
+
+- **The build.** The original is the frozen build that wrote the save
+  (`out/local-tools/u60orig-BUILD` on Linux, `E:\oni-builds\BrutalNotIncluded-BUILD` on
+  Windows) when it is here with an OniMcp build for it, else the checkout's default build.
+  `--build` picks another one. Ours is this checkout's Release build, on that build's data.
+- **The save.** It is copied into a gitignored e2e fixture,
+  `tests/e2e/fixtures/moono-compare-HASH.sav`, and the run's spec is written to
+  `out/moono-compare/`. Never commit either.
+- **Mods.** `--mods` takes Workshop IDs. `--mods-from-zip` takes a crash zip's mods (a path,
+  crash ID or issue, as `moono crash` takes them) and also its game tweaks, unless `--tweaks`
+  is given. Missing mods are downloaded with SteamCMD. Every mod passes the mod gate first
+  (`scripts/mod-gate.py`), and the command prints which ones it left out and why.
+- **The run.** Each player records its state (cycle, game time, frame count, Duplicants,
+  pickupables, buildings), plays `--minutes` of game time at speed 3, then records its state
+  again. `--loads N` then saves, loads that save N times and plays after each load. The players
+  run one after the other under one run id, so a crash in the original does not stop ours.
+- **Memory.** `--sample memory` samples each player every 15 seconds (`--interval`): private
+  bytes, working set and handles (e2e's `E2E_SAMPLE_MEMORY`). On Windows the sampler is
+  `scripts/e2e-windows/sampler.ps1`. Ours also writes its `[engine] memory` lines that often.
+
+The table gives, for each player: whether the save loaded, the verdict, whether it crashed,
+the frames, game seconds and cycles advanced, the frame rate in the run steps, the object
+counts, private bytes and working set (steady and peak) and their growth a minute, and ours'
+memory lines. The run folders stay in `out/e2e/moono-compare-NAME/RUN_ID/`.
+
+**The mod gate's fallback.** onimaxxing publishes no data for some game builds (766087 has
+none). When it has no data for a mod on the build, the gate takes the newest other build in
+`REVIEWED_BUILDS` that reviewed the same upload, with the same DLL hashes and no flags. The
+same upload handle means the same files, so its review holds on any build. A build that has
+data for the mod decides alone. The rule is in the gate itself, so e2e, the sweeps and
+`moono compare` all use it.
+
 ## Testing
 
 ```sh
