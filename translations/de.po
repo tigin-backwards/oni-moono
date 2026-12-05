@@ -98,10 +98,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_HEADLINE"
 msgid "Moo! Moono was updated"
 msgstr "Muh! Moono wurde aktualisiert"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TIP"
-msgid "Click to see what changed."
-msgstr "Klicken, um die Änderungen zu sehen."
-
 msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TITLE"
 msgid "MOONO WAS UPDATED"
 msgstr "MOONO WURDE AKTUALISIERT"
@@ -109,6 +105,10 @@ msgstr "MOONO WURDE AKTUALISIERT"
 msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_NO_NOTES"
 msgid "Moono was updated to {0}. Its release notes aren't available."
 msgstr "Moono wurde auf {0} aktualisiert. Die Versionshinweise sind nicht verfügbar."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_GOT_IT"
+msgid "GOT IT"
+msgstr "VERSTANDEN"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."

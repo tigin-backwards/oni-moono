@@ -159,9 +159,10 @@ On the first launch after the running Moono version changed, the same slot shows
 was updated" and the new release's tag, for any install mode:
 
 - **Clicking** opens a dialog with the notes of every release since the version you ran before,
-  newest first and in full, so several skipped updates all show. Long notes scroll. OK or
-  Escape closes it. Nothing in it links to GitHub, as the update is already installed.
-  Hovering the badge says to click it.
+  newest first and in full, so several skipped updates all show. Long notes scroll. Nothing in
+  it links to GitHub, as the update is already installed.
+- **GOT IT** closes the dialog and hides the badge at once. Escape closes it and keeps the
+  badge for this session, so you can read the notes again.
 - **It goes away** from the next launch on once clicked, or after 3 launches, whichever comes
   first.
 - **An update available wins:** when a newer release is out, the slot shows that instead.

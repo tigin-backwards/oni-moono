@@ -1,5 +1,5 @@
-# updated-badge.yaml in the game's Simplified Chinese (zh_klei): the badge's headline, tooltip
-# and dialog title from translations/zh.po, the notes as written. Ours only (`--player ours`).
+# updated-badge.yaml in the game's Simplified Chinese (zh_klei): the badge's headline, dialog
+# title and button from translations/zh.po, the notes as written. Ours only (`--player ours`).
 from: main-menu
 language: zh_klei
 tweaks_menu: true
@@ -12,10 +12,10 @@ steps:
   - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
   - expect_ui:
       "**/MoonoUpdateBadge/**/Headline": {text: "哞！Moono 已更新"}
+      "**/MoonoUpdateBadge/**/Version": {text: "v2026.11.26.01"}
   - shot: menu
   - scroll: {at: "**/MoonoUpdateBadge", notches: 0}
-  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "点击查看更新内容。"}
-  - shot: {name: tooltip, pointer: stay}
+  - shot: {name: hover, pointer: stay}
   # A click opens the notes in the game's dialog (no page in the browser) and dismisses the badge.
   - click: {ui: "**/MoonoUpdateBadge"}
   - ui_wait: {path: "**/MoonoUpdatedDialog", cond: stable, frames: 600}
@@ -23,7 +23,7 @@ steps:
       "**/MoonoUpdatedDialog/**/Header/Label": {text: "MOONO 已更新"}
       "**/MoonoUpdatedDialog/**/NotesScroll/Viewport/Notes": {text: "~2026.11.22.02"}
       "**/MoonoUpdatedDialog/**/NotesScroll/Scrollbar": {active: true}
-      "**/MoonoUpdatedDialog/**/RightButton_Prefab/Text": {text: "好的"}
+      "**/MoonoUpdatedDialog/**/RightButton_Prefab/Text": {text: "知道了"}
   - ui_dump: {name: dialog, root: "**/MoonoUpdatedDialog"}
   - shot: {name: dialog}
   - expect_state:
@@ -31,5 +31,13 @@ steps:
       "file:opened-urls.txt": missing
   - scroll: {at: "**/MoonoUpdatedDialog/**/NotesScroll", notches: -20}
   - shot: {name: dialog-end}
-  - click: {text: "好的", under: "**/MoonoUpdatedDialog"}
+  # Escape closes the dialog and leaves the badge on the menu.
+  - key: {code: Escape, until: "**/MoonoUpdatedDialog", cond: gone}
+  - expect_ui: {"**/MoonoUpdateBadge": {active: true}}
+  # GOT IT closes it and hides the badge.
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdatedDialog", cond: stable, frames: 600}
+  - click: {text: "知道了", under: "**/MoonoUpdatedDialog"}
   - ui_wait: {path: "**/MoonoUpdatedDialog", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: inactive, frames: 600}
+  - shot: {name: dismissed}

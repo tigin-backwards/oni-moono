@@ -9,12 +9,12 @@ namespace OniMoono.GameTweaks
     /// button, or beside a button higher up when the news tiles take that place. Clicking it opens
     /// the release's page; hovering it shows the notes of every newer release in the game's
     /// tooltip. In the same slot, the "Updated" badge (OniMoono.Host.Updated), the first
-    /// launches after Moono updated: "Moo! Moono was updated" and this build's tag; a click opens
-    /// a dialog with the notes since the version last run (UpdatedDialog), and once clicked it
-    /// shows no more from the next launch on. Its tooltip only says to click it: the notes are
-    /// the dialog's, whole. Our own element on the menu, made as MainMenu makes its buttons (a copy of its button prefab in
-    /// the normal button style), so it hovers, presses and sounds as they do: nothing of Klei's
-    /// is changed.
+    /// launches after Moono updated: "Moo! Moono was updated" and this build's tag, with no
+    /// tooltip; a click opens a dialog with the notes since the version last run (UpdatedDialog),
+    /// and once clicked it shows no more from the next launch on. The dialog's GOT IT hides it at
+    /// once. Our own element on the menu, made as MainMenu makes its buttons (a copy of its
+    /// button prefab in the normal button style), so it hovers, presses and sounds as they do;
+    /// its headline is colored as the news tiles' headers. Nothing of Klei's is changed.
     public sealed class UpdateBadge : MonoBehaviour
     {
         /// The host's result: null while the check runs, empty when there is no badge, else
@@ -23,7 +23,13 @@ namespace OniMoono.GameTweaks
         static Func<string[]> poll;
         /// Told when an "Updated" badge is clicked.
         static System.Action dismissed;
+        /// The dialog's GOT IT was clicked: no "Updated" badge on this or a later main menu of
+        /// this session.
+        static bool gotIt;
         const float Gap = 8f, IconSize = 40f;
+        /// The news tiles' header color (MotdBox's HeaderLabel), and a muted body text color for
+        /// the tag.
+        static readonly Color HeadlineColor = new Color32(237, 89, 92, 255), TagColor = new Color32(196, 200, 214, 255);
 
         public static void Install(Func<string[]> result, System.Action seen)
         {
@@ -84,8 +90,8 @@ namespace OniMoono.GameTweaks
             var buttonHeight = rect.rect.height;
             foreach (var old in GetComponents<LayoutGroup>()) DestroyImmediate(old);
             var row = gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(8, 14, 6, 6);
-            row.spacing = 8f;
+            row.padding = new RectOffset(10, 18, 6, 6);
+            row.spacing = 10f;
             row.childAlignment = TextAnchor.MiddleLeft;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = row.childForceExpandHeight = false;
@@ -119,13 +125,13 @@ namespace OniMoono.GameTweaks
             var column = new GameObject("Text", typeof(RectTransform));
             column.transform.SetParent(transform, worldPositionStays: false);
             var stack = column.AddComponent<VerticalLayoutGroup>();
-            stack.spacing = 1f;
+            stack.spacing = 2f;
             stack.childAlignment = TextAnchor.MiddleLeft;
             stack.childControlWidth = stack.childControlHeight = true;
             stack.childForceExpandWidth = stack.childForceExpandHeight = false;
 
-            Line(source, column.transform, "Headline", MoonoTweaksMenu.Ui("UPDATE_HEADLINE"), 14, Color.white, heading: true);
-            Line(source, column.transform, "Version", "", 12, Util.ColorFromHex("9DE07A"), heading: false);
+            Line(source, column.transform, "Headline", MoonoTweaksMenu.Ui("UPDATE_HEADLINE"), 16, HeadlineColor, heading: true);
+            Line(source, column.transform, "Version", "", 12, TagColor, heading: false);
             // The prefab's label goes once our lines are made from it.
             source.gameObject.SetActive(false);
             source.transform.SetParent(null, false);
@@ -178,17 +184,21 @@ namespace OniMoono.GameTweaks
             if (found == null) return false;
             if (found.Length < 5 || !built) return true;
             updated = found[0] == "updated";
+            if (updated && gotIt) return true;
             url = found[2];
             release = found[1];
             notes = found[3];
             transform.Find("Text/Headline").GetComponent<LocText>().text = MoonoTweaksMenu.Ui(updated ? "UPDATED_HEADLINE" : "UPDATE_HEADLINE");
             transform.Find("Text/Version").GetComponent<LocText>().text = release;
-            string tooltip;
-            if (updated) tooltip = MoonoTweaksMenu.Ui("UPDATED_TIP");
-            else if (notes.Length == 0) tooltip = MoonoTweaksMenu.Ui("UPDATE_NO_NOTES");
-            else tooltip = found[4] == "1" ? notes + "\n\n<i>" + MoonoTweaksMenu.Ui("UPDATE_MORE") + "</i>" : notes;
             tip.ClearMultiStringTooltip();
-            tip.AddMultiStringTooltip(tooltip, PluginAssets.Instance.defaultTextStyleSetting);
+            // The "Updated" badge says what it is: no tooltip.
+            if (updated) Destroy(tip);
+            else
+            {
+                var tooltip = notes.Length == 0 ? MoonoTweaksMenu.Ui("UPDATE_NO_NOTES")
+                    : found[4] == "1" ? notes + "\n\n<i>" + MoonoTweaksMenu.Ui("UPDATE_MORE") + "</i>" : notes;
+                tip.AddMultiStringTooltip(tooltip, PluginAssets.Instance.defaultTextStyleSetting);
+            }
             gameObject.SetActive(true);
             Place();
             return true;
@@ -239,7 +249,8 @@ namespace OniMoono.GameTweaks
         /// The button's click (its KButton plays the menu buttons' sounds and shows their hover
         /// and pressed colors): for an update available, the release's page in the browser,
         /// where the download is; for "Updated", the notes in the game's dialog, and the host
-        /// forgets the badge (it stays until the menu goes, and opens the dialog again).
+        /// forgets the badge: closed with Escape it stays for this session (and opens the dialog
+        /// again), closed with GOT IT it goes at once.
         void Open()
         {
             if (!updated)
@@ -247,7 +258,11 @@ namespace OniMoono.GameTweaks
                 if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
                 return;
             }
-            UpdatedDialog.Show(transform.parent.gameObject, release, notes);
+            UpdatedDialog.Show(transform.parent.gameObject, release, notes, () =>
+            {
+                gotIt = true;
+                gameObject.SetActive(false);
+            });
             if (seen) return;
             seen = true;
             dismissed?.Invoke();

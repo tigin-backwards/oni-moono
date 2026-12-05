@@ -5,8 +5,8 @@ namespace OniMoono.GameTweaks
 {
     /// The dialog the main menu's "Updated" badge opens (UpdateBadge): the game's own info dialog
     /// (InfoDialogScreen, as the Workshop loader's), titled MOONO WAS UPDATED, with the notes of
-    /// every release since the version last run, newest first and whole, and OK (or Escape),
-    /// which closes it. Notes taller than MaxHeight scroll, with the Mods screen's scrollbar
+    /// every release since the version last run, newest first and whole, and GOT IT, which
+    /// closes it and hides the badge; Escape closes it and leaves the badge. Notes taller than MaxHeight scroll, with the Mods screen's scrollbar
     /// beside them. With no notes to read, one line says the version Moono updated to and that
     /// its notes aren't available. Nothing in it links anywhere: the update is done.
     internal static class UpdatedDialog
@@ -19,8 +19,8 @@ namespace OniMoono.GameTweaks
         const float PreferredWidth = 560f;
 
         /// The dialog on `parent` (the main menu); `tag`: the release Moono updated to; `notes`:
-        /// TMP rich text, "" for none.
-        public static void Show(GameObject parent, string tag, string notes)
+        /// TMP rich text, "" for none; `gotIt`: hides the badge.
+        public static void Show(GameObject parent, string tag, string notes, System.Action gotIt)
         {
             var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
             dialog.name = "MoonoUpdatedDialog";
@@ -34,7 +34,12 @@ namespace OniMoono.GameTweaks
                 line.SetText(string.Format(MoonoTweaksMenu.Ui("UPDATED_NO_NOTES"), "<noparse>" + version + "</noparse>"));
             }
             else AddNotes(dialog, notes);
-            dialog.AddDefaultOK(escapeCloses: true);
+            dialog.AddOption(MoonoTweaksMenu.Ui("UPDATED_GOT_IT"), d =>
+            {
+                gotIt();
+                d.Deactivate();
+            }, rightSide: true);
+            dialog.escapeCloses = true;
             Debug.Log($"[Moono] updated badge: release notes shown ({tag})");
         }
 

@@ -120,11 +120,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_HEADLINE"
 msgid "Moo! Moono was updated"
 msgstr ""
 
-#. The tooltip of the main menu's badge after Moono updated
-msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TIP"
-msgid "Click to see what changed."
-msgstr ""
-
 #. The title of the dialog that badge opens, above the release notes
 msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_TITLE"
 msgid "MOONO WAS UPDATED"
@@ -133,6 +128,11 @@ msgstr ""
 #. That dialog's text when there are no notes to show; {0}: the version
 msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_NO_NOTES"
 msgid "Moono was updated to {0}. Its release notes aren't available."
+msgstr ""
+
+#. That dialog's button: closes it and hides the badge
+msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_GOT_IT"
+msgid "GOT IT"
 msgstr ""
 
 #. A row's tooltip: a mod's transpiler on a method the tweak changes; {0}: the mod, {1}: the methods

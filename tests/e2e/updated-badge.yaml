@@ -1,10 +1,11 @@
 # The main menu's "Updated" badge (in the update badge's slot): this build counts as
 # v2026.11.26.01, the version run before was 2026.11.20.01, the Update check reads nothing and
 # the notes come from a notes file as the Workshop item's (fixtures/update-notes.json). The badge
-# shows the tag, and its tooltip says to click it. The click opens the game's dialog with the
-# notes of the three normal releases since 2026.11.20.01, newest first and whole (the superseded
-# release and the pre-release left out), long enough to scroll; it opens no page and dismisses
-# the badge (last-version.json keeps no pending badge). Ours only (`--player ours`).
+# shows the tag and has no tooltip. A click opens the game's dialog with the notes of the three
+# normal releases since 2026.11.20.01, newest first and whole (the superseded release and the
+# pre-release left out), long enough to scroll; it opens no page and dismisses the badge for the
+# next launch (last-version.json keeps no pending badge). Escape closes the dialog and leaves the
+# badge; GOT IT closes it and hides the badge at once. Ours only (`--player ours`).
 from: main-menu
 tweaks_menu: true
 update_check: {releases: none, tag: v2026.11.26.01, notes: update-notes.json, previous: 2026.11.20.01}
@@ -19,8 +20,7 @@ steps:
       "**/MoonoUpdateBadge/**/Version": {text: "v2026.11.26.01"}
   - shot: menu
   - scroll: {at: "**/MoonoUpdateBadge", notches: 0}
-  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "Click to see what changed."}
-  - shot: {name: tooltip, pointer: stay}
+  - shot: {name: hover, pointer: stay}
   # A click opens the notes in the game's dialog (no page in the browser) and dismisses the badge.
   - click: {ui: "**/MoonoUpdateBadge"}
   - ui_wait: {path: "**/MoonoUpdatedDialog", cond: stable, frames: 600}
@@ -28,7 +28,7 @@ steps:
       "**/MoonoUpdatedDialog/**/Header/Label": {text: "MOONO WAS UPDATED"}
       "**/MoonoUpdatedDialog/**/NotesScroll/Viewport/Notes": {text: "~2026.11.22.02"}
       "**/MoonoUpdatedDialog/**/NotesScroll/Scrollbar": {active: true}
-      "**/MoonoUpdatedDialog/**/RightButton_Prefab/Text": {text: "OK"}
+      "**/MoonoUpdatedDialog/**/RightButton_Prefab/Text": {text: "GOT IT"}
   - ui_dump: {name: dialog, root: "**/MoonoUpdatedDialog"}
   - shot: {name: dialog}
   - expect_state:
@@ -36,5 +36,13 @@ steps:
       "file:opened-urls.txt": missing
   - scroll: {at: "**/MoonoUpdatedDialog/**/NotesScroll", notches: -20}
   - shot: {name: dialog-end}
-  - click: {text: "OK", under: "**/MoonoUpdatedDialog"}
+  # Escape closes the dialog and leaves the badge on the menu.
+  - key: {code: Escape, until: "**/MoonoUpdatedDialog", cond: gone}
+  - expect_ui: {"**/MoonoUpdateBadge": {active: true}}
+  # GOT IT closes it and hides the badge.
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdatedDialog", cond: stable, frames: 600}
+  - click: {text: "GOT IT", under: "**/MoonoUpdatedDialog"}
   - ui_wait: {path: "**/MoonoUpdatedDialog", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: inactive, frames: 600}
+  - shot: {name: dismissed}
