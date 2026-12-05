@@ -587,6 +587,16 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     expect "crash: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
     dumps=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | wc -l)
     [ "$dumps" -ge 1 ] && pass "crash: a dump beside Player.log" || fail "crash: no dump"
+    # The game's handles, read from outside the sandbox (#174, oni-moono-crashes#23).
+    dump=$(find "$home/AppData/LocalLow/Klei/Oxygen Not Included" -maxdepth 1 -name 'crash-*.dmp' | head -1)
+    handles=$([ -n "$dump" ] && python3 -I -c '
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+count, rva = struct.unpack_from("<II", d, 8)
+for i in range(count):
+    kind, size, at = struct.unpack_from("<III", d, rva + 12 * i)
+    if kind == 12: print(struct.unpack_from("<I", d, at + 8)[0]); break' "$dump") || true
+    [ "${handles:-0}" -gt 0 ] && pass "crash: the dump holds the game's handles ($handles)" || fail "crash: no handles in the dump"
     clean crash
     # The other ends: the runtime's fatal errors (Environment.FailFast, a managed access
     # violation) and a fast fail; each recorded, with no hard-error box either.

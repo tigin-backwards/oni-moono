@@ -5067,11 +5067,25 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
   don't add up) and adds them through the memory callback, at most 8 MB: 88 KB in three
   sections, about 10 ms more of the pause. A full dump has every module's data sections
   already.
+- **The handles.** Every dump holds the game's handle table (`MiniDumpWithHandleData`): each
+  handle's value, type, name, access and counts, and an event's kind and state (manual or
+  auto reset, set or waiting), a mutex's owner, a thread's or process's id. So `!handle VALUE f`
+  names what a waiting thread waits on. In the start-up GC-join hangs (#174,
+  oni-moono-crashes#23) a server GC thread waited forever on a manual-reset event that the
+  join's `restart()` had already set; the handle data shows whether that value still was an
+  event, and whether it was set, or whether a stray `CloseHandle` had closed it and the value
+  now named something else. About 70 bytes a handle: 24 KB at start-up (330 handles), about
+  120 KB after a save has loaded (1,600). The counts include dbghelp's own copy of the handle
+  (an event only the game holds shows `HandleCount 2`). Some handles have no type and access 0
+  (90 at start-up, 250 after a save has loaded): dbghelp could not open them. The watcher's
+  handle to the game has `PROCESS_DUP_HANDLE`, which dbghelp needs to copy each handle and ask
+  it, in the sandbox too (the watcher is outside).
 - **Reading it.** `dotnet-dump analyze DUMP` then `clrthreads` and `clrstack -all` on Windows
   (the data access library is Windows code). Frames in ReadyToRun code need the build's own
   DLLs (`setsymbolserver -directory FOLDER`), which give the method names and source lines.
 - **Privacy.** These are small pieces of the game's memory, so the dump can hold whatever the
-  game had in them: parts of file paths, names, text. The rest of the heap is left out. It is
+  game had in them: parts of file paths, names, text. The handles' names include the paths of
+  the files and registry keys the game has open. The rest of the heap is left out. It is
   written only on a crash or a hang and never sent anywhere. It is on by default, as a player
   sends it only by attaching it to a report, and `--crash-dumps off` leaves it out.
 - **Kept dumps.** The watcher keeps the two newest dumps of each kind, full ones included:

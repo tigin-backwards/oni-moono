@@ -2016,16 +2016,19 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     MINIDUMP_EXCEPTION_INFORMATION fault = { thread, (PEXCEPTION_POINTERS)fault_at, TRUE };
     /* The threads' registers and stacks, 1 KB around each value on them that points into
      * readable memory (a heap block, an object: MiniDumpWithIndirectlyReferencedMemory) and a
-     * heap failure's record with the blocks it names (heap_failure_memory). --crash-dumps full:
-     * the process's private read-write memory (every heap, the runtime's included; not the
+     * heap failure's record with the blocks it names (heap_failure_memory). The game's handles
+     * with their types, names and state (an event's kind and whether it is set: !handle), so a
+     * thread's wait in a hang names what it waits on: a GC join that never woke (#174,
+     * oni-moono-crashes#23) shows whether its event's handle still is an event. --crash-dumps
+     * full: the process's private read-write memory (every heap, the runtime's included; not the
      * mapped images and files, which the debugger reads from disk) with the modules' data
      * sections (ntdll's heap globals and its record of a heap failure, which !heap needs to
      * decode the heaps), and the layout of all memory (!address). */
     MINIDUMP_TYPE type = MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
-                       | MiniDumpWithIndirectlyReferencedMemory;
+                       | MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithHandleData;
     if (full)
         type |= MiniDumpWithPrivateReadWriteMemory | MiniDumpWithDataSegs | MiniDumpWithFullMemoryInfo
-                | MiniDumpWithHandleData | MiniDumpIgnoreInaccessibleMemory;
+                | MiniDumpIgnoreInaccessibleMemory;
     extra_count = extra_next = 0;
     dac_count = dac_next = 0;
     if (fault_at && fault_at == shared->pointers_in_game) heap_failure_memory();

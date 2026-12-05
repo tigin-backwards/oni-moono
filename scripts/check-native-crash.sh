@@ -160,6 +160,39 @@ print('coreclr data %d KB in %d sections' % ((total + 1023) // 1024, sections) i
 PY
 }
 
+# The dump's handles (HandleDataStream, type 12) with their types and an event's state (#174,
+# oni-moono-crashes#23: a GC join waiting on an event its restart had set): "N handles (T with
+# a type), K events (E with their state)", else what is missing. Some have no type: dbghelp
+# could not open them (access 0, no counts): 90 at start-up, 250 after a save has loaded.
+dump_handles() {
+    python3 -I - "$1" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+if d[:4] != b'MDMP': print('not a minidump'); sys.exit()
+u32 = lambda o: struct.unpack_from('<I', d, o)[0]
+streams = {}
+for i in range(u32(8)):
+    kind, size, at = struct.unpack_from('<III', d, u32(12) + 12 * i)
+    streams.setdefault(kind, at)
+if 12 not in streams: print('no handle data'); sys.exit()
+h = streams[12]
+header, each, count = struct.unpack_from('<III', d, h)
+text = lambda rva: d[rva + 4:rva + 4 + u32(rva)].decode('utf-16-le') if rva else ''
+events = states = typed = 0
+for i in range(count):
+    e = h + header + each * i
+    kind = text(u32(e + 8))
+    typed += bool(kind)
+    if kind != 'Event': continue
+    events += 1
+    info = u32(e + 32) if each >= 40 else 0
+    while info:
+        if u32(info + 4) == 6: states += 1  # MiniEventInformation1: its kind and whether it is set
+        info = u32(info)
+print('%d handles (%d with a type), %d events (%d with their state)' % (count, typed, events, states) if count else 'no handles')
+PY
+}
+
 if [ "$which" = linux ] || [ "$which" = both ]; then
     player="$root/out/bin/OniMoono.Host/debug/OniMoono"
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1192,6 +1225,8 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             if [ -n "$dump" ]; then
                 local code; code=$(dump_exception "$dump")
                 [ "$code" = "$2" ] && pass "windows $1: dump exception $code ($(du -k "$dump" | cut -f1) KB)" || fail "windows $1: dump exception $code, not $2"
+                local handles; handles=$(dump_handles "$dump")
+                [[ "$handles" =~ ^[0-9]+\ handles\ \([1-9][0-9]*\ with\ a\ type\),\ [1-9][0-9]*\ events\ \([1-9] ]] && pass "windows $1: dump holds the handles ($handles)" || fail "windows $1: dump: $handles"
             else fail "windows $1: no dump"; fi
         }
         # shellcheck disable=SC1003,SC2001  # backslashes in a regex, not quote escapes; sed escapes each one
@@ -1335,6 +1370,8 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                     && pass "windows $1: hang dump comment" || fail "windows $1: hang dump comment: $comment"
                 local data; data=$(dump_runtime_data "$hdump")
                 [[ "$data" == coreclr\ data* ]] && pass "windows $1: hang dump holds the runtime's statics ($data)" || fail "windows $1: hang dump: $data"
+                local handles; handles=$(dump_handles "$hdump")
+                [[ "$handles" =~ ^[0-9]+\ handles\ \([1-9][0-9]*\ with\ a\ type\),\ [1-9][0-9]*\ events\ \([1-9] ]] && pass "windows $1: hang dump holds the handles ($handles)" || fail "windows $1: hang dump: $handles"
             else fail "windows $1: no hang dump"; fi
         }
         run hang && { expect "windows hang: record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); a dump was written [0-9]+ s in \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
