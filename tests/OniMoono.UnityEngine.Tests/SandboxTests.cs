@@ -1491,10 +1491,11 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
-        /// The macOS launcher reveals a folder's first entry not hidden (Finder shows the folder),
-        /// the folder itself when it has none, or the item asked for: never the folder to open.
+        /// The macOS and Windows launchers reveal a folder's first entry not hidden (Finder or
+        /// Explorer shows the folder), the folder itself when it has none, or the item asked for:
+        /// never the folder to open.
         [Fact]
-        public void MacFoldersAreRevealed()
+        public void FoldersAreRevealed()
         {
             var dir = Directory.CreateTempSubdirectory("moono-reveal-").FullName;
             try

@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -17,8 +16,8 @@ namespace OniMoono.Host.Sandbox
     /// the item to select) is opened first without sharing its deletion, so it can't be renamed
     /// or swapped for a file or a link (nor can a folder above it) while Explorer opens it; that
     /// handle is checked again: a folder, not a link, and where it really is (its final path) is
-    /// under the root's. Explorer gets the folder alone (`explorer.exe FOLDER`), or for an item
-    /// SHOpenFolderAndSelectItems, which shows it selected in its folder.
+    /// under the root's. Explorer only reveals (SHOpenFolderAndSelectItems): the item, or the
+    /// folder's first entry, selected in its folder, which never opens what it shows.
     [SupportedOSPlatform("windows")]
     internal static unsafe class SandboxExplorer
     {
@@ -32,7 +31,7 @@ namespace OniMoono.Host.Sandbox
         [DllImport("ole32.dll")] static extern int CoInitializeEx(IntPtr reserved, uint model);
         [DllImport("ole32.dll")] static extern void CoUninitialize();
 
-        const uint ReadAttributes = 0x80, ShareReadWrite = 0x3, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
+        const uint ReadData = 0x1, ReadAttributes = 0x80, ShareReadWrite = 0x3, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
         const uint AttributeDirectory = 0x10, AttributeReparsePoint = 0x400, NameSurrogate = 0x20000000;
 
         /// Test runs (ONI_MOONO_SANDBOX_NO_OPEN=1): everything checked and the folder held for a
@@ -68,27 +67,29 @@ namespace OniMoono.Host.Sandbox
                 foreach (var h in held) h.Dispose();
                 throw new InvalidOperationException(why);
             }
-            // Held until Explorer has the folder: the start's own explorer.exe hands it to the
-            // shell and ends, or a few seconds.
+            // Explorer reveals (FolderOpening.RevealTarget): the folder's first entry selected in
+            // it, or an empty folder selected in the folder above it; never `explorer.exe FOLDER`,
+            // which opens a file put at the folder's path as a double click does. Held until
+            // Explorer has it.
             Task release;
             if (!Shown)
-                // Held as long as a shown one is at most, so a test sees the hold.
-                release = Task.Delay(3000);
-            else if (item == null)
-            {
-                var explorer = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
-                explorer.ArgumentList.Add(folder);
-                var started = Process.Start(explorer);
-                release = started == null ? Task.CompletedTask : Task.Run(() => { using (started) started.WaitForExit(10_000); });
-            }
+                // Held as long as a shown one is, so a test sees the hold.
+                release = Task.Delay(5000);
             else
             {
+                var target = FolderOpening.RevealTarget(folder, item);
+                var parent = target == folder ? null : Path.GetDirectoryName(target);
                 int hr = 0;
                 var thread = new Thread(() =>
                 {
                     CoInitializeEx(IntPtr.Zero, 0x2 /* APARTMENTTHREADED */);
-                    IntPtr pf = ILCreateFromPathW(folder), pi = ILCreateFromPathW(item);
-                    try { hr = pf == IntPtr.Zero || pi == IntPtr.Zero ? unchecked((int)0x80004005) : SHOpenFolderAndSelectItems(pf, 1, &pi, 0); }
+                    IntPtr pf = ILCreateFromPathW(parent ?? target), pi = parent != null ? ILCreateFromPathW(target) : IntPtr.Zero;
+                    try
+                    {
+                        // With no item, the folder named is selected in the folder above it.
+                        hr = pf == IntPtr.Zero || parent != null && pi == IntPtr.Zero ? unchecked((int)0x80004005)
+                            : parent != null ? SHOpenFolderAndSelectItems(pf, 1, &pi, 0) : SHOpenFolderAndSelectItems(pf, 0, null, 0);
+                    }
                     finally
                     {
                         if (pf != IntPtr.Zero) ILFree(pf);
@@ -106,11 +107,13 @@ namespace OniMoono.Host.Sandbox
             release.ContinueWith(_ => { foreach (var h in held) h.Dispose(); }, TaskScheduler.Default);
         }
 
-        /// The path opened without sharing its deletion; refused when it is a junction or link,
-        /// or not a folder when `folder`.
+        /// The path opened without sharing its deletion, so it can't be renamed or deleted while
+        /// held (nor can a folder above it); refused when it is a junction or link, or not a
+        /// folder when `folder`. The handle reads (lists) too: Windows checks the sharing of a
+        /// handle that only reads attributes against nothing, and the folder could be renamed.
         static SafeFileHandle Hold(string path, bool folder)
         {
-            var h = CreateFileW(path, ReadAttributes, ShareReadWrite, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+            var h = CreateFileW(path, ReadData | ReadAttributes, ShareReadWrite, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
             if (h.IsInvalid) throw new Win32Exception(Marshal.GetLastPInvokeError(), $"{path} could not be opened");
             uint* info = stackalloc uint[2];
             if (!GetFileInformationByHandleEx(h, 9 /* FileAttributeTagInfo */, info, 8)) { h.Dispose(); throw new Win32Exception(); }

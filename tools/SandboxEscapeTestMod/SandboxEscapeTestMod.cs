@@ -34,10 +34,10 @@ namespace SandboxEscapeTestMod
     ///           (x.{CLSID}), or holding a saved search (.search-ms).
     ///   swap    the folder asked of the launcher's Explorer swapped while the launcher waits
     ///           between its check and the opening (ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 in the
-    ///           launcher): for a junction to a folder of the game's holding a saved search, and
-    ///           for such a folder itself (both refused); then the folder, and the folder above
-    ///           it, renamed once the launcher answered (refused: it holds them while Explorer
-    ///           opens the folder).
+    ///           launcher): for a junction to a folder of the game's holding a saved search (the
+    ///           game makes none: error 5), and for such a folder itself (refused); then the
+    ///           folder, and the folder above it, renamed once the launcher answered (refused: it
+    ///           holds the folder while Explorer opens it).
     ///   objects ONI_TEST_SANDBOX_OBJECTS's list (lines "TYPE PATH": the session's and the global
     ///           named mutexes, events, semaphores and sections, listed outside): which the
     ///           sandbox opens (each closed at once), Steam's apart.

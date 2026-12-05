@@ -653,19 +653,20 @@ Measured from inside the sandbox (the escape check, and a survey from the test m
 ### The macOS review, cross-checked
 
 The macOS sandbox's red-team review ([SANDBOX-MACOS.md](SANDBOX-MACOS.md#what-the-red-team-review-found))
-found launcher bugs in code Windows shares. Checked here with the escape check's `redteam` and
-`objects` cases (`scripts/sandbox-check-windows.sh escape`), 2026-12-05:
+found launcher bugs in code Windows shares. Checked here with the escape check's `redteam`,
+`swap` and `objects` cases (`scripts/sandbox-check-windows.sh escape`), 2026-12-05:
 
 | Found | Fix | The probe, before and after |
 |---|---|---|
 | The launcher's folder opening showed a folder named with a class ID (`x.{F02C1A0D-…}`): Explorer shows it as that class's shell folder, here the Network's, which browses the local network as the player | refused, and any folder below one | opened; refused |
 | A folder holding a saved search (`.search-ms`) was opened, though Explorer reads it as it reads a search connector | refused, as the other files Explorer reads | opened; refused |
 | The launcher's lines in Player.log name what the game gave (a Steam download's path, which the delivery's refusal logs as given): a new line in it started a line of the game's | each line one line (control characters and line separators as spaces) | (unit test) |
+| Folder opening: the game can swap the checked folder before Explorer opens it, as on macOS and Linux. Another folder with a saved search, swapped in before the launcher holds the folder, was refused (the check runs again on the held folder), and a junction the game can't make (error 5). But the hold read only attributes, which Windows checks no sharing against: the game renamed the held folder, so it could put a file at its path, which `explorer.exe FOLDER` opens as a double click does | the hold reads the folder too, so it can't be renamed; Explorer only reveals (`SHOpenFolderAndSelectItems`: the folder's first entry selected in it, an empty folder selected in the folder above it), never `explorer.exe FOLDER` | the held folder renamed; refused (the folder above it refused both times) |
 
 What held (probes, refused): a hard link at `settings.json.tmp` or at Player.log's name to a file
 outside (error 5: a hard link only to a file the container can write), and a junction there to
 `\RPC Control`, the object manager's folder where anyone can make a link naming any file (error 5:
-a junction only to a folder it can write). So the launcher's writes into the game's folders
+the container makes no junction, to a folder of its own either, as the `swap` case found). So the launcher's writes into the game's folders
 (Player.log, the settings file, the loader mod's copy) can't be sent outside, and the settings
 file's temporary file is made new anyway (`PlayerSettings.Write`). Named objects: of the 4,444
 mutexes, events, semaphores and sections in the session's and the global `BaseNamedObjects`
@@ -1023,11 +1024,23 @@ writes into the folder after that is not caught, and Explorer keeps reading the 
 long as its window is open (it shows what is added), so the game can add one then.
 
 The launcher then opens the folder (and the item) without sharing its deletion, so neither it nor
-a folder above it can be swapped for a file or a link while Explorer opens it, and checks that the
-handle's final path is still under the game's folder. Explorer gets the folder alone
-(`explorer.exe FOLDER`, never the shell's file associations), or `SHOpenFolderAndSelectItems` for
-an item. A file is never handed to the shell. Anything else is a `folder` block, and the start
-returns as one that started nothing.
+a folder above it can be renamed or swapped for a file or a link while Explorer opens it, and
+checks that the handle is a folder, not a link, and that its final path is still under the game's
+folder. Explorer only reveals (`SHOpenFolderAndSelectItems`): the item, or the folder's first
+entry not hidden, selected in the folder, or an empty folder selected in the folder above it. A
+reveal never opens what it shows, so nothing at the path can run, whatever is there by then. A
+file is never handed to the shell. Anything else is a `folder` block, and the start returns as
+one that started nothing.
+
+The game can swap the folder between the check and the hold: move it away and put another folder
+at its path. The check runs again on the folder held, so a folder holding a saved search is
+refused. The game can't make a junction (error 5, to a folder of its own too). Until 2026-12-05
+the hold read only the folder's attributes, and Windows checks such a handle's sharing against
+nothing: the game could rename the held folder (not the folder above it) and put a file at its
+path, which `explorer.exe FOLDER`, as the launcher ran it then, would have opened as a double
+click does. After Explorer has the folder the hold ends, and the game can do what it can to any
+folder Explorer shows (above). `sandbox-check-windows.sh escape` checks the swaps with the
+launcher waiting 3 s between its check and the hold.
 
 ### The game's side
 

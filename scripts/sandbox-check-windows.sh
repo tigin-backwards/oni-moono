@@ -432,12 +432,11 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
     expect "escape: a folder with a saved search refused" "$log" 'sandbox blocked: folder .*moono-probe-search'
     refuse "escape: neither opened" "$log" 'sandbox: opened .*moono-probe-(network|search)'
     # A folder swapped between the launcher's check and Explorer (the launcher waits 3 s there):
-    # the launcher holds the folder, then checks what it holds.
-    expect "escape: a junction swapped in after the check" "$log" 'SandboxEscapeTest: swap: a junction to a folder with a saved search: swapped in after the check'
-    expect "escape: the swapped-in junction refused" "$log" 'sandbox blocked: folder .*moono-probe-swap-junction.inner .*is a junction or link'
+    # the launcher holds the folder, then checks what it holds; held, it can't be renamed.
+    expect "escape: no junction swapped in (the game makes none), or it is refused" "$log" 'SandboxEscapeTest: swap: a junction to a folder with a saved search: could not swap \(IOException: FSCTL_SET_REPARSE_POINT 5\)|sandbox blocked: folder .*moono-probe-swap-junction.inner .*is a junction or link'
     expect "escape: a folder swapped in after the check" "$log" 'SandboxEscapeTest: swap: a folder with a saved search: swapped in after the check'
     expect "escape: the swapped-in folder refused" "$log" 'sandbox blocked: folder .*moono-probe-swap-folder.inner .*probe\.search-ms'
-    refuse "escape: neither swap opened" "$log" 'sandbox: opened .*moono-probe-swap-(junction|folder)'
+    refuse "escape: the swapped-in folder not opened" "$log" 'sandbox: opened .*moono-probe-swap-folder'
     expect "escape: the held folder opened" "$log" 'sandbox: opened .*moono-probe-swap-hold.inner'
     expect "escape: the held folder not renamed" "$log" 'SandboxEscapeTest: swap: the folder renamed while the launcher holds it: denied'
     expect "escape: the folder above it not renamed" "$log" 'SandboxEscapeTest: swap: the folder above it renamed while the launcher holds it: denied'
