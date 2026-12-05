@@ -11,6 +11,25 @@ source "$root/scripts/runq-submit.sh"
 runq_self_submit --kind check --label "check.sh${*:+ $*}" -- "$root/scripts/check.sh" "$@"
 # Its builds and tests run in the memory-capped test slice (scripts/contain.sh).
 [ -n "${ONI_CONTAINED:-}" ] || exec "$root/scripts/contain.sh" "$root/scripts/check.sh" "$@"
+# Each step's time ("[time] STEP: N s" as it ends), and at exit, failed or not, all of them
+# slowest first with the total. A step ends where the next one starts.
+timings=() step_name='' step_start=0
+step() { step_end; step_name=$1; step_start=$SECONDS; }
+step_end() {
+    [ -n "$step_name" ] || return 0
+    timings+=("$((SECONDS - step_start)) $step_name${1:+ ($1)}"); echo "[time] ${timings[-1]#* }: $((SECONDS - step_start)) s"; step_name=
+}
+timing_summary() {
+    step_end "${1:-}"; echo "[time] slowest first:"
+    printf '%s\n' "${timings[@]}" | sort -rn | awk '{ n = $1; $1 = ""; printf "  %5d s %s\n", n, $0 }'
+    printf '  %5d s  total\n' "$SECONDS"
+}
+on_exit() {
+    local rc=$?
+    timing_summary "$([ $rc -eq 0 ] || echo "exit $rc")"; [ -z "${reports:-}" ] || rm -rf "$reports"
+}
+trap on_exit EXIT
+step build-native-host-linux
 # The Linux player's own executable (scripts/build-native-host-linux.sh, in Docker, its ELF file
 # checked), which the host's build then puts over the debug and release builds' apphost.
 native_failed=
@@ -21,25 +40,28 @@ if command -v docker > /dev/null; then
 else
     echo "build-native-host-linux skipped: no Docker (the Linux player stays the SDK's apphost)"
 fi
+step "dotnet build"
 dotnet build "$root/OniMoono.slnx" -v q -nologo
 # Every suite runs and reports; the gate fails at the end if any of them failed, or skipped a
 # test for want of the game (scripts/test-skips.py): this machine has it, as CI does not.
 failed=()
 [ -z "$native_failed" ] || failed+=(build-native-host-linux)
 reports=$(mktemp -d)
-trap 'rm -rf "$reports"' EXIT
 tests() { # tests NAME: run a test binary, print its totals and failures
     local out status=0
+    step "$1"
     out=$("$root/out/bin/$1/debug/$1" -result-xml "$reports/$1.xml" 2>&1) || status=$?
     grep -E 'Total:|\[FAIL\]' <<< "$out" || true
     [ $status -eq 0 ] || failed+=("$1")
     [ ! -f "$reports/$1.xml" ] || python3 -I "$root/scripts/test-skips.py" --fail-on-game "$reports/$1.xml" || failed+=("$1 (game skips)")
 }
 # The linters (scripts/lint.sh), whose binaries scripts/fetch-lint-tools.sh fetches.
+step lint
 "$root/scripts/lint.sh" || failed+=(lint)
 tests OniMoono.UnityEngine.Tests
 tests OniMoono.Assets.Tests
 tests ModTriage.Tests
+step "scripts unittest"
 scripts_log=$(python3 -m unittest discover -s "$root/tests/scripts" 2>&1) || failed+=(scripts)
 echo "scripts: $(tail -1 <<< "$scripts_log")"
 grep -A12 -E '^(FAIL|ERROR): ' <<< "$scripts_log" | sed 's/^/  /' || true
@@ -67,6 +89,7 @@ clean_publish() { rm -rf "$1/packages" "$1/engine" "$1/OniMoono.GameTweaks."* "$
 # The host cross-published for macOS (x86_64, run under Rosetta on Apple Silicon): it must build,
 # and its apphost must be an x86_64 Mach-O executable (magic feedfacf, CPU type 0x01000007). Built
 # as a release's player is (MoonoTestHooks=false), it must hold none of the test hooks.
+step "publish osx-x64"
 osx="$root/out/publish/osx-x64"; clean_publish "$osx"
 if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-x64 --self-contained -p:MoonoTestHooks=false -o "$osx" -v q -nologo > "$root/out/publish-osx-x64.log" 2>&1 \
     && [ "$(od -An -tx4 -N8 "$osx/OniMoono" | tr -s ' ')" = " feedfacf 01000007" ] && host_files "$osx" release; then
@@ -77,6 +100,7 @@ fi
 # The primary Mac build, native on Apple Silicon: arm64 apphost (CPU type 0x0100000c), with
 # BRUTAL's osx-arm64 dylibs beside it. Klei's SimDLL is universal since U60, so the game's own
 # arm64 slice serves (docs/research/macos-metal.md §1.2).
+step "publish osx-arm64"
 osx_arm="$root/out/publish/osx-arm64"; clean_publish "$osx_arm"
 if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-arm64 --self-contained -o "$osx_arm" -v q -nologo > "$root/out/publish-osx-arm64.log" 2>&1 \
     && [ "$(od -An -tx4 -N8 "$osx_arm/OniMoono" | tr -s ' ')" = " feedfacf 0100000c" ] && host_files "$osx_arm"; then
@@ -92,7 +116,9 @@ mac_app="${ONI_MAC_APP:-/mnt/e/oni-builds/oni-mac-764961/OxygenNotIncluded.app}"
 mac_data="$mac_app/Contents/Resources/Data"
 if [ -d "$mac_data" ]; then
     survey=("$root/out/bin/ShaderSurvey/debug/ShaderSurvey")
+    step check-metal
     "${survey[@]}" check-metal "$mac_data" | tail -1 || failed+=(check-metal)
+    step compare-metal
     compare=$("${survey[@]}" compare-metal "$mac_data") || failed+=(compare-metal)
     echo "compare-metal: $(head -1 <<< "$compare"); $(tail -1 <<< "$compare")"
     grep -A20 UNEXPLAINED <<< "$compare" | head -40 || true
@@ -100,22 +126,27 @@ if [ -d "$mac_data" ]; then
     # x86_64 build (Klei's x86_64 slices) and the arm64 build (the arm64 slices, and BRUTAL's
     # dylibs in the publish folder with what they link).
     natives_summary() { echo "$(grep -E '^  (SimDLL|fmodstudio|steam_api|glfw|freetype|stb|glad): [0-9]+ of ' <<< "$1" | sed -E 's/^  ([^:]+): ([0-9]+ of [0-9]+).*/\1 \2/' | paste -sd, -); $(tail -1 <<< "$1")"; }
+    step "check-natives mac x86_64"
     natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch x86_64 --log "$root/out/check-natives-mac.log") || failed+=(check-natives-mac)
     echo "check-natives (macOS x86_64): $(natives_summary "$natives")"
     grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
+    step "check-natives mac arm64"
     natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch arm64 --native-dir "$osx_arm" --log "$root/out/check-natives-mac-arm64.log") || failed+=(check-natives-mac-arm64)
     echo "check-natives (macOS arm64): $(natives_summary "$natives")"
     grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
 else
     echo "macOS data not found: its shader and native checks skipped (set ONI_MAC_APP)"
 fi
+step build-engine
 "$root/scripts/build-engine.sh" >/dev/null
 # ApiCheck's counts are a summary here: it exits 1 while any member is missing (13 are known),
 # and scripts/qa.sh's unit stage gates the count. A run that printed no count has crashed.
+step apicheck
 "$root/scripts/apicheck.sh" > "$root/out/apicheck-summary.txt" || true; head -2 "$root/out/apicheck-summary.txt"
 grep -qE 'missing members: [0-9]+' "$root/out/apicheck-summary.txt" || { failed+=(apicheck); echo "apicheck printed no counts: out/apicheck-summary.txt"; }
 # compact-nav-links' check applies the four reviewed transpilers of the methods that touch nav
 # links when their mods are at hand (the Workshop copies, ONI_WS, and Fast Track's local build).
+step check-types
 if [ -z "${ONI_NAVLINKS_MODS:-}" ]; then
     ws="${ONI_WS:-$HOME/projects/oni-brutal/out/ws}"
     for f in "$ws/3818353735/HazardPathing.dll" "$ws/3510927460/TransitTubeOverlay.dll" "$ws/3430960564/TravelTubesExpanded.dll" \
@@ -127,29 +158,38 @@ fi
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-types --log "$root/out/check-types.log" | grep -vE '^(ok   [A-Za-z0-9.-]+ +[0-9]+ types|from )'
 # Again on the release build, which releases ship: the host's code is compiled optimized
 # there, as the game's is, and not in the debug build.
+step "dotnet build Release"
 dotnet build "$root/src/OniMoono.Host" -c Release -v q -nologo "-clp:ErrorsOnly;NoSummary"
+step "check-types release"
 types=$("$root/out/bin/OniMoono.Host/release/OniMoono" --game "$game" --check-types --log "$root/out/check-types-release.log") || failed+=(check-types-release)
 echo "check-types (release build): $(grep -c '^ok ' <<< "$types") ok, $(grep -c '^FAIL ' <<< "$types") failed"
 grep -A8 '^FAIL ' <<< "$types" || true
 # The game tweaks against the frozen game builds of this branch's game update (their files, and
 # on each build every tweak's install), skipped with a note when none are here.
+step check-tweaks
 tweaks=$("$root/scripts/check-tweaks.sh") || failed+=(check-tweaks)
 grep -E '^check-tweaks .*(installs|tweaks pass|Tweaks menu|skipped:|failed)|^  ' <<< "$tweaks" | grep -v ', skipped, this Moono build is for' || true
 # The Steamworks version gate: every frozen Windows, Linux and macOS build against its system's
 # record of the sandbox's Steam stand-ins, and the stand-ins against their generator.
+step check-steam
 steamcheck=$("$root/scripts/check-steam.sh" 2>&1) || failed+=(check-steam)
 grep -vE '^check-steam oni-(win|linux|mac)-[0-9a-z-]+: Steamworks matches' <<< "$steamcheck" || true
+step check-assets
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-assets --log "$root/out/check-assets.log" | grep -v '^\[engine\]'
+step check-bind
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-bind --log "$root/out/check-bind.log" | grep -v '^\[engine\]'
+step check-natives
 natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-natives --log "$root/out/check-natives.log") || failed+=(check-natives)
 echo "check-natives: $(tail -1 <<< "$natives")"; grep -E 'MISSING|NO PLUGIN' <<< "$natives" || true
 # OniMoono.exe, the Windows player's stub, stays the same file between releases: its sources as
 # src/OniMoono.NativeHost/stub.lock records them (scripts/stub-lock.py --update on purpose).
+step stub-lock
 stublock=$(python3 -I "$root/scripts/stub-lock.py") || failed+=(stub-lock)
 echo "$stublock"
 # The Windows player's stub and native host (src/OniMoono.NativeHost), when a Windows build is here:
 # building them needs Windows, checking them only their PE files (the GPU exports, icon, manifest,
 # version; OniMoonoHost.dll's exports and resources).
+step check-windows-host
 if [ -f "$root/out/win/host/OniMoono.exe" ]; then
     winhost=$(python3 -I "$root/scripts/check-windows-host.py" "$root/out/win/host/OniMoono.exe") || { failed+=(check-windows-host); echo "$winhost"; }
     echo "check-windows-host: $(grep -c '^ok ' <<< "$winhost") ok, $(grep -c '^FAIL ' <<< "$winhost") failed"
@@ -158,10 +198,14 @@ else
 fi
 # The player's COM, struct, enum and DLL declarations against the Windows SDK headers
 # (scripts/com-check.sh): compiled with MSVC when the Windows side is here, else only generated.
+step com-check
 comcheck=$("$root/scripts/com-check.sh" 2>&1) || { failed+=(com-check); head -n -1 <<< "$comcheck"; }
 tail -1 <<< "$comcheck"
 # The native crash records (scripts/check-native-crash.sh): Linux always, Windows with a Windows build.
+step check-native-crash
 crashes=$("$root/scripts/check-native-crash.sh") || { failed+=(check-native-crash); grep -E '^FAIL' <<< "$crashes"; }
 tail -1 <<< "$crashes"
+step build-packages
 "$root/scripts/build-packages.sh" >/dev/null; echo "packages: $(sed -n 2p "$root/out/apicheck-packages.txt")"
+step_end
 [ ${#failed[@]} -eq 0 ] || { echo "test suites failed: ${failed[*]}"; exit 1; }
