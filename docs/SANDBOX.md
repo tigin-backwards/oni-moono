@@ -115,12 +115,11 @@ Stated plainly, so it can be weighed:
   its connection. Each checks what it is asked against the caller. A survey from inside found no
   program start or file write outside the sandbox through them, but it didn't audit each RPC
   interface (see [What the review found](#what-the-review-found-and-the-fixes)).
-- **The mods folder is shared.** A mod in the sandbox can still write programs into
-  `Documents\Klei\OxygenNotIncluded\mods` and enable mods in `mods.json`: the game's folder is
-  the sandbox's to write. Those run without the sandbox in the original game, or in Moono with
-  the sandbox off. The launcher records the folder at each sandboxed start and end and names
-  what changed (see [Mods written in the sandbox](#mods-written-in-the-sandbox)); it doesn't
-  undo it.
+- **A mod can plant another mod.** The game writes its own mods folder, so a mod in the sandbox
+  can add or change a mod there and turn it on. In the sandbox it stays sandboxed. Before you
+  turn the sandbox off or loosen it in Moono Tweaks, Moono lists every mod added or changed
+  during sandboxed play and asks; the original game, started without Moono, runs them without
+  asking (see [Mods written in the sandbox](#mods-written-in-the-sandbox)).
 
 Closed since the broker (each was an escape for a mod written for it, measured before):
 Steam's internal interfaces (IClient*: a game's launch options set to a command Steam runs, apps
