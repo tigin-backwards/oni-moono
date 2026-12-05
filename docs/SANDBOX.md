@@ -68,9 +68,10 @@ Stated plainly, so it can be weighed:
 
 - **Public Steamworks calls, by design.** The game is connected to the user's Steam through the
   broker (see [Steam](#steam)), and the calls the table forwards reach it: a mod can read the
-  friends list and persona names, set rich presence, make and join friends-only lobbies, send
-  peer-to-peer data to lobby members, subscribe to Workshop items (rate-limited and logged), and
-  ask for an authentication ticket (which leaves only through the allowed hosts). Each is
+  friends list and persona names, set rich presence, make friends-only lobbies, join any lobby (other
+  players' public ones too), send data to lobby members, and subscribe to Workshop items
+  (rate-limited and logged). So a mod can send what the game can read to anyone in a lobby it
+  joined. Each is
   checked as [Steam](#steam) lists. `GetLaunchCommandLine` is forwarded: a mod can read the
   command line Steam started the game with (a friend's join string among it). ISteamHTTP, the
   HTML surface, Cloud files, uploads' creation and every Steam call the table doesn't list are
@@ -356,7 +357,7 @@ needs a site works once its host is added here by hand.
 - `steamUnknown`: `refuse` (the default) or `forward`: what the Steam broker does with the Steam
   calls its table doesn't list (see [Steam](#steam)).
 - `steamPublicLobbies`: `false` (the default) makes a public Steam lobby a mod creates
-  friends-only; `true` allows public ones.
+  friends-only; `true` allows public ones. Joining other players' lobbies isn't affected.
 
 Always allowed: Moono's own update check
 (`https://api.github.com/repos/tigin-backwards/oni-moono/releases`), a GET or HEAD of that URL
@@ -937,7 +938,7 @@ release player ignores it and logs that it did.
 - Lobbies: only friends-only, private or invisible ones (a public one is made friends-only unless
   the policy's `"steamPublicLobbies": true`); data and settings only on a lobby the game is in
   (owns, for its type, limit and joinability), within Steam's key and value limits; invites to
-  friends.
+  friends. Joining a lobby isn't limited.
 - Apps: DLC, license and subscription questions only about the game and its DLCs; the content
   marked corrupt once a session; achievements only the game's.
 - Workshop subscriptions: at most 10 a minute, each logged and kept in
