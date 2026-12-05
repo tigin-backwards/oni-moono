@@ -84,9 +84,9 @@ sandbox, as on Windows. It decides the level, then:
    [Privacy permissions](#privacy-permissions-tcc)). The rest of the environment is an allowlist
    (`SandboxEnvironment.ForMac`): macOS's own (`HOME`, `PATH`, `LANG`, `LC_*`, ...), Moono's
    and the runtime's (`ONI_*`, `DOTNET_*`), Steam's for a game it starts (`Steam*`, `STEAM_*`),
-   the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*` (Steam's overlay
-   among them, which has no Steam to talk to in the sandbox), tokens and keys the shell holds,
-   and Steam's account names stay out.
+   the graphics layers' and Metal's (`MTL_*`). The SSH agent's socket, `DYLD_*` and Steam's copy
+   of it, `STEAM_DYLD_INSERT_LIBRARIES` (Steam's overlay and loader, which have no Steam to talk
+   to in the sandbox), tokens and keys the shell holds, and Steam's account names stay out.
 6. Waits. Every process of the game's executable under the one it started, but the crash
    watcher (the one that has had a child), must run in a sandbox (`sandbox_check`) within 20 s,
    else the launcher ends it. Only a sandboxed process of
@@ -99,11 +99,16 @@ sandbox, as on Windows. It decides the level, then:
 First thing in `Main`, before the log opens and long before any mod loads, the game
 (`SandboxChild.EnterMac`):
 
-1. quarantines every file it writes from then on (`qtn_proc_apply_to_self`, flags `0x86`, what
+1. drops the task exception ports it was started with, but the system's crash reporting
+   (`EXC_RESOURCE`, `EXC_CORPSE_NOTIFY`): exception ports are inherited through every start, and
+   a game started by Steam held a send right to a handler of Steam's chain (`EXC_BAD_ACCESS`,
+   `EXC_BAD_INSTRUCTION`; measured, see [What was measured](#what-was-measured-and-what-wasnt)),
+   a Mach port outside the sandbox that the profile never sees, as no lookup is made for it;
+2. quarantines every file it writes from then on (`qtn_proc_apply_to_self`, flags `0x86`, what
    the App Sandbox applies), see [Launch Services](#launch-services);
-2. applies the profile, and checks `sandbox_check` says it is in one.
+3. applies the profile, and checks `sandbox_check` says it is in one.
 
-If either fails, or the hand-over has no profile, the game ends with exit code 78 and says why.
+If any of these fails, or the hand-over has no profile, the game ends with exit code 78 and says why.
 It never runs outside the sandbox it was started for.
 
 ### The crash watcher
@@ -223,8 +228,8 @@ was granted.
 Measured (`launchctl procinfo` during a run started over SSH): the launcher's responsible process
 was the one that started it (`sshd-keygen-wrapper`; Steam, in a start through Steam); the
 process the launcher started (the crash watcher) was its own; the game, `sandboxed = probably`,
-was responsible to that one, Moono's own bundle. A start through Steam itself wasn't measured
-(no signed-in Steam).
+was responsible to that one, Moono's own bundle. From Steam's launch option (2026-12-05) the
+same: the launcher responsible to Steam (`steam_osx`), the game to Moono's bundle.
 
 ## What the red-team review found
 
@@ -385,9 +390,53 @@ Steam double stood in for `steam_api`):
   (among them game-server functions and ISteamNetworkingConnectionSignaling's), which are
   refused.
 
-Not measured: a Workshop download moved into place by the broker, Steam Input with a
-controller, Steam's overlay (left out: `DYLD_INSERT_LIBRARIES` is not passed to the game), and
-a start through Steam's launch option with the broker.
+- **A start through Steam's launch option with the broker** (2026-12-05, `steam-sandbox.sh
+  launch-option`, Standard and Strict; the launch option `ENV VARS… "…/OniMoono" --sandbox LEVEL
+  -- %command%`, started with `steam://rungameid/457140`). macOS's Steam runs a launch option
+  itself, not through a shell (a `VAR=value` first word fails with "OS Error 260"), and SIP's
+  `/usr/bin/env` drops the `DYLD_*` variables Steam sets, so the probe's variables go through an
+  env program of the script's own. At both levels:
+  - Moono saw the start as Steam's launch option, the game ran in the sandbox, Steam started in
+    the broker, the fixture save resumed;
+  - the game's Steam start, the signed-in account, `RequestCurrentStats` (a name not the game's
+    in `SetAchievement` refused by the broker's check), the 36 Workshop subscriptions and the
+    first one's files, Steam Input's start (0 controllers: none attached);
+  - **the Workshop**: an item not subscribed (1717463209, a small reviewed one) subscribed
+    through the broker and installed by Steam (state 7); its file downloaded by Steam into the
+    broker's folder and moved into the game's folder by the broker (563,903 bytes read there by
+    the game); unsubscribed again. The account's subscriptions were 36 before each run and after;
+  - refused: Steam's `loginusers.vdf`, `config.vdf`, `registry.vdf`, `local.vdf`, its
+    `ipctool` plist and `userdata`; `/tmp/steam.pipe` for writing; Steam's POSIX shared memory
+    (`/Shm/…`, by the names `lsof` listed in Steam); Steam's local ports (27036, 57343 and two
+    more; the kernel's `network-outbound` refusals);
+  - **what the game inherits**, from outside (`lsof`, `lsmp`, `launchctl procinfo`, every
+    process's pipes and sockets): the game held nothing of Steam's. Its standard input and
+    output are `/dev/null`, its pipes are its own, the crash watcher's and the copy of standard
+    error, its sockets the launcher's. The launcher, outside the sandbox, held Steam's: two ends
+    of a pipe of Steam's and Steam's named semaphores (Valve's library in the broker), which
+    `POSIX_SPAWN_CLOEXEC_DEFAULT` keeps out of the watcher and the game. **But the game held a
+    task exception port of Steam's chain** (`EXC_BAD_ACCESS | EXC_BAD_INSTRUCTION`, set before
+    the launcher started, the launcher's too), a send right to a handler outside the sandbox:
+    now dropped at the game's start (see [The game's side](#the-games-side)), and measured
+    again from Steam at both levels: the game's only task exception port is the system's
+    (`EXC_CORPSE_NOTIFY`, `EXC_RESOURCE`); `sandbox-check-mac.sh redteam` starts the player
+    holding such a port (`sandbox-exc-port.c`), which the game held before the fix;
+  - **the overlay**: with `DYLD_INSERT_LIBRARIES` kept (as a player's launch option keeps it),
+    Steam's overlay (`gameoverlayrenderer.dylib`, with `steamloader.dylib`) loads in the
+    launcher, outside the sandbox, which has no window. The game gets neither `DYLD_*` nor
+    `STEAM_DYLD_INSERT_LIBRARIES` (that one passed with Steam's other variables before this
+    measurement, unused: no library of Valve's runs in the game) and has no overlay: Shift+Tab
+    over the game's window drew nothing (captured before and after). Steam's overlay is not
+    offered in the sandbox, as on Windows and Linux;
+  - **Steam Cloud**: the fixture save stayed out of `save_files` and `cloud_save_files` (the
+    game moves a save in `save_files` into Steam Cloud's folder); Steam's cloud log for the runs
+    has each of the game's files "Skipping un-modified" and the global change number stayed
+    1783: nothing uploaded;
+  - the launch option, the game's `kplayerprefs.yaml` and the subscription put back.
+
+Not measured: Steam Input with a controller (none on the rented Mac), the overlay drawing in the
+game (it isn't offered in the sandbox), achievements unlocked (the probe sets none), and Steam
+Cloud's sync of a save the game writes in the sandbox.
 
 ## Testing
 
@@ -396,7 +445,9 @@ The probes below and the other `ONI_TEST_*` switches are the player's test hooks
 among them. A release's player doesn't, so a check by hand needs a test build of the player.
 
 - `sandbox-check-mac.sh redteam`: the red-team review's escapes, refused (see
-  [What the red-team review found](#what-the-red-team-review-found)).
+  [What the red-team review found](#what-the-red-team-review-found)), and a start holding an
+  exception port, as from Steam (`scripts/sandbox-exc-port.c`, built there): the game doesn't
+  keep it.
 - Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, nothing of
   Steam's in it, quoting, the policy's macOS folders, the export trie on built images, on
   Moono's stand-in and on Steamworks' `libsteam_api.dylib`, the game's side of the Unix socket
@@ -408,7 +459,12 @@ among them. A release's player doesn't, so a check by hand needs a test build of
 - The preference sweep: `scripts/real-mac/prefs-sweep.sh PLAYER GAME STEAM_DOUBLE SAVE OUT`
   (see [Preferences](#preferences)).
 - With a signed-in Steam: `scripts/real-mac/steam-sandbox.sh PLAYER SAVE OUT [direct|launch-option]`:
-  the game's Steam start from the sandbox, the account, the Workshop's subscriptions, Steam Input,
-  Steam's download to the Desktop refused, then a start through the game's launch option (set
-  with Steam closed and put back after, `launch-option.py`), the overlay's library in the
-  sandboxed game and Shift+Tab captured. Needs the user's sign-in with "Remember me".
+  `direct`, the game started directly with Steam running; `launch-option`, at each of `LEVELS`
+  (`standard strict`), a start through the game's launch option (set with Steam closed and put
+  back after, `launch-option.py`) with the probe's Steam checks (`TestSteamSignedIn`, shared
+  with Linux: the account, achievements, a Workshop item subscribed, `SUBSCRIBE`, else
+  1717463209, an item not subscribed, its file moved into place and unsubscribed, Steam Input,
+  Steam's files, pipe, shared memory and ports), what our processes hold from outside, the
+  overlay's library and Shift+Tab, and Steam Cloud's log. The save to resume is kept out of
+  `save_files`. Needs the user's sign-in with "Remember me", and the account not in a game
+  elsewhere.
