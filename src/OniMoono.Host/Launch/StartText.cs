@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launch
             NotFound = "NOT_FOUND", NoneChosen = "NONE_CHOSEN", SteamBusy = "STEAM_BUSY", NoSteam = "NO_STEAM",
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
-            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING",
+            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING",
             SandboxKeep = "SANDBOX_KEEP", SandboxUnfinished = "SANDBOX_UNFINISHED", SandboxUnfinishedOff = "SANDBOX_UNFINISHED_OFF", SandboxKeepConfirm = "SANDBOX_KEEP_CONFIRM", SandboxModCanAsk = "SANDBOX_MOD_CAN_ASK", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS";
 
@@ -80,6 +80,11 @@ namespace OniMoono.Host.Launch
                 "To restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\n" +
                 "Or start Moono with --game and the folder of a complete install.",
                 "Message box before the game starts when the game's install lacks files (Steam left it incomplete, or an antivirus removed them); {0}: the game's folder, {1}: the missing files. The steps name Steam's menus and buttons as Steam shows them in the language; --game is a launch option, not translated"),
+            (NoGraphics,
+                "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\n" +
+                "Check that your graphics driver is installed and working. After a driver update, restart the computer.\n\n" +
+                "The log has more:\n{1}",
+                "Message box (Windows) or dialog (Linux, macOS) when no renderer could start and the game quits; {0}: each renderer and why it failed, one per line, in English; {1}: the log's path"),
             (SandboxFailed,
                 "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
                 "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)",

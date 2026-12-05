@@ -8,6 +8,13 @@ using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Desktop
 {
+    /// No renderer could start: each one tried, with why, in the order tried (Renderers.Open).
+    internal sealed class GraphicsUnavailableException(System.Collections.Generic.IReadOnlyList<string> reasons, Exception inner)
+        : Exception("No renderer could start: " + string.Join("; ", reasons), inner)
+    {
+        public System.Collections.Generic.IReadOnlyList<string> Reasons { get; } = reasons;
+    }
+
     /// The renderer choice (the Moono Tweaks screen's "Renderer" row, settings.json's
     /// "renderer", `--renderer`): auto is Vulkan, else OpenGL; on Windows Direct3D 11 comes
     /// after Vulkan, or first on an integrated GPU (Attempts). ARCHITECTURE §3.5. `d3d11`
@@ -142,15 +149,21 @@ namespace OniMoono.Desktop
                 reasons.Add($"{name} unavailable: {failure}");
             }
             EngineLog.Engine($"renderer: OpenGL ({(order != null ? order + "; " : "")}{string.Join("; ", reasons)})");
-            var glPlatform = new GlfwPlatform(settings with { Api = RenderApi.OpenGl });
+            // OpenGL is the last: when it cannot start either, no renderer can, and the player is
+            // told why (Player) instead of the process ending on an unhandled exception
+            // (oni-moono-crashes#25: GLX refused every context of an NVIDIA driver whose Vulkan
+            // driver found no GPU).
+            GlfwPlatform glPlatform = null;
             try
             {
+                glPlatform = new GlfwPlatform(settings with { Api = RenderApi.OpenGl });
                 return (glPlatform, new GlDevice(glPlatform));
             }
-            catch
+            catch (Exception e)
             {
-                glPlatform.Dispose();
-                throw;
+                glPlatform?.Dispose();
+                reasons.Add($"OpenGL unavailable: {e.GetType().Name}: {e.Message}");
+                throw new GraphicsUnavailableException(reasons, e);
             }
         }
 

@@ -2397,6 +2397,13 @@ picks one:
   11 is slower than Vulkan on the RTX 3090 and faster on an AMD iGPU (the user's decision,
   2026-11-25). `--renderer d3d11` tries Direct3D 11 first and goes on as auto when it cannot
   start (*The Direct3D 11 device* below).
+- **When OpenGL cannot start either** (the last renderer), the game does not start: a message
+  box (Windows) or dialog (Linux, macOS) lists each renderer's reason, asks for a working
+  graphics driver (a restart after a driver update) and names the log, and the player exits with
+  code 1 (`renderer: none could start (…)` in Player.log). oni-moono-crashes#25: an NVIDIA
+  driver whose Vulkan driver found no GPU and whose GLX refused every context (`BadValue`, as
+  GLX does for an indirect context the X server does not allow) ended in an unhandled exception
+  before.
 - **auto also refuses** software Vulkan devices (Mesa's lavapipe: the OpenGL driver is hardware
   there, under WSLg Mesa's d3d12), the drivers on a short deny list and a start the guard below
   recorded as crashed. `--renderer vulkan` takes all of them.

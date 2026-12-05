@@ -44,7 +44,15 @@ namespace OniMoono.Host
                 OniMoono.Desktop.Gl.GlBindless.Forced = options.Bindless;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Enabled = options.Dxgi != false;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Repeats = options.StallRepeats != false;
-                (platform, var device) = OpenDevice(options);
+                OniMoono.Engine.Rendering.RenderDevice device;
+                try
+                {
+                    (platform, device) = OpenDevice(options);
+                }
+                catch (OniMoono.Desktop.GraphicsUnavailableException e)
+                {
+                    return NoGraphics(e);
+                }
                 OniMoono.Engine.Platform.PlatformLoop.Install(platform);
                 OniMoono.Engine.Platform.MainThreadPump.Maybe();
                 OniMoono.Engine.Rendering.GraphicsDevice.Install(device);
@@ -172,6 +180,23 @@ namespace OniMoono.Host
             // no ProcessExit handlers.
             ProcessExit(PlayerLoop.ExitCode);
             return PlayerLoop.ExitCode;
+        }
+
+        /// No renderer could start (Renderers.Open tried each): the player is told why, with each
+        /// renderer's reason, and the game ends with exit code 1, a quit and no crash. No window
+        /// exists, so the message comes as at a quit for an error (TellBeforeQuit).
+        static int NoGraphics(OniMoono.Desktop.GraphicsUnavailableException e)
+        {
+            EngineLog.Engine($"renderer: none could start ({string.Join("; ", e.Reasons)})");
+            var message = Launch.StartText.Text(Launch.StartText.NoGraphics,
+                string.Join("\n", e.Reasons.Select(r => "• " + r)), EngineLog.FilePath ?? Application.consoleLogPath);
+            EngineLog.Engine($"Quit: the error for the player: {Launch.StandaloneLaunch.TellBeforeQuit(message)}");
+            EngineLog.Engine("Exiting after 0 frames with code 1");
+            EngineLog.Close();
+            Console.Out.Flush();
+            Console.Error.Flush();
+            ProcessExit(1);
+            return 1;
         }
 
         /// The window and its graphics device for the renderer option (Renderers.Open: Vulkan

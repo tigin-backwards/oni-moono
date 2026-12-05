@@ -1077,6 +1077,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Oxygen Not Included đang thiếu tập tin mà Moono cần. Thư mục của game:\n{0}\n\nCòn thiếu: {1}\n\nĐể khôi phục, trong Thư viện Steam, chuột phải vào Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Sau đó mở lại Moono.\n\nHoặc mở Moono với --game và thư mục của một bản cài đặt đầy đủ."
 
+msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
+msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
+msgstr "Moono không thể khởi động đồ họa của trò chơi. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
 msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
 msgstr "Moono không thể mở trò chơi trong hộp cát của nó:\n{0}\n\nTắt hộp cát và mở trò chơi mà không có nó?\n\n(Có: trò chơi mở bên ngoài hộp cát, và hộp cát vẫn tắt cho đến khi bạn bật lại trong Moono Tweaks. Không: trò chơi không mở.)"
