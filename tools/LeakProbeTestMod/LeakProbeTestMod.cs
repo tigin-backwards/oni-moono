@@ -160,8 +160,11 @@ namespace LeakProbeTestMod
                 if (value is Array array)
                 {
                     var element = type.GetElementType();
-                    if (element.IsPrimitive || element.IsEnum || element == typeof(string)) return;
-                    foreach (var item in array) Walk(root, item, left - 1);
+                    if (element.IsPrimitive || element.IsEnum || element == typeof(string) || element.IsPointer || element.IsByRef) return;
+                    // Elements CoreCLR cannot box (function pointers: Array.GetValue throws
+                    // NotSupportedException) hold no objects either.
+                    try { foreach (var item in array) Walk(root, item, left - 1); }
+                    catch (NotSupportedException) { }
                     return;
                 }
                 foreach (var f in Fields(type))
