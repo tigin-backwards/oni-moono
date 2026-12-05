@@ -243,7 +243,7 @@ def player_record(folder, kind):
             lines = f.read().splitlines()
         if kind == 'ours':
             rec['memory_lines'] = memory.trend(memory.memory_lines(lines))
-            rec['crash'] = [ln for ln in lines if logsummary.CRASH_LINE.match(ln)]
+            rec['crash'] = runner_stop(ln for ln in lines if logsummary.CRASH_LINE.match(ln))
         else:
             rec['crash'] = [ln for ln in lines if ORIGINAL_CRASH.search(ln)][:12]
     steps = []
@@ -253,6 +253,17 @@ def player_record(folder, kind):
             steps = [json.loads(ln) for ln in f if ln.strip()]
     rec['run_wall'] = sum(s.get('wall', 0) for s in steps if 'run' in s)
     return rec
+
+
+# The record of a player the runner stopped at the end (Windows: killed by its run home), not a
+# crash: an end "from outside", and the system's state line that goes with it.
+RUNNER_STOP = re.compile(r'ended with 0xFFFFFFFF \(ended from outside|native crash: system commit ')
+
+
+def runner_stop(record):
+    """RECORD, or [] when all it says is that the runner stopped the player."""
+    record = list(record)
+    return [] if record and all(RUNNER_STOP.search(ln) for ln in record) else record
 
 
 def as_number(v):

@@ -379,6 +379,15 @@ class Compare(unittest.TestCase):
         self.assertEqual(spec['env'], {'ONI_MEMORY_LINE_EVERY': '15'})
         self.assertEqual(spec['steps'][0]['expect_state']['UnityEngine.Time.frameCount'], {'save_as': 'frames_start'})
 
+    def test_the_runners_stop_is_no_crash(self):
+        stop = [
+            '[engine] native crash: the process ended with 0xFFFFFFFF (ended from outside (Task Manager or another program))',
+            '[engine] native crash: system commit 127.2 of 191.7 GB, kernel pool 1.6 GB paged / 2.7 GB nonpaged, 299,547 handles at the end',
+        ]
+        self.assertEqual(compare.runner_stop(stop), [])
+        crash = ['[engine] native crash: 0xC0000005 access violation in x.dll+0x1', *stop]
+        self.assertEqual(compare.runner_stop(crash), crash)
+
     def test_save_build(self):
         with tempfile.NamedTemporaryFile(delete=False) as f:
             f.write(struct.pack('<4i', 766087, 390, 1, 1))
