@@ -264,7 +264,13 @@ namespace OniMoono.Host
             if (options.TraceExceptions) ExceptionTrace.Install();
             if (sandboxChild != null)
             {
-                if (OperatingSystem.IsWindows()) sandboxChild.RedirectFolders();
+                if (OperatingSystem.IsWindows())
+                {
+                    // Steam starts the game in its install folder. Resolve relative game assets
+                    // there, after host startup and under the child's own filesystem permissions.
+                    Directory.SetCurrentDirectory(sandboxChild.Given.GameDir);
+                    sandboxChild.RedirectFolders();
+                }
                 // Linux's folders are the user's own in the sandbox too (a test run's under its run home).
                 else if (OperatingSystem.IsLinux() && options.RunHome != null) RunHome.Install(options.RunHome);
                 sandboxChild.Install(dataDir, EngineLog.Engine);

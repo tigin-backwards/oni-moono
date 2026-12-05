@@ -44,6 +44,11 @@ namespace OniMoono.Host.Sandbox
         static void Run(Action<string> log)
         {
             var profile = Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
+            Try(log, "game asset relative to the working directory", () =>
+            {
+                using var asset = File.OpenRead(Path.Combine("OxygenNotIncluded_Data", "globalgamemanagers"));
+                return asset.ReadByte() >= 0 ? "read" : throw new EndOfStreamException();
+            });
             Try(log, "start cmd.exe /c exit", () =>
             {
                 using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
