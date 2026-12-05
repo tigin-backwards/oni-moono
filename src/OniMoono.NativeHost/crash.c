@@ -847,15 +847,19 @@ HANDLE crash_start(const wchar_t *exe)
         SetStdHandle(STD_ERROR_HANDLE, NULL);
         err = NULL;
     }
-    if (crash_adopt()) return err;
-    if (watcher_refused()) return err;
+    /* The host's copy of it: stderr_to's _dup2 closes `err` itself (the C runtime's descriptor 2
+     * held it), and Windows may give its value to the next handle made. Not inherited. */
+    HANDLE kept = NULL;
+    if (err && !DuplicateHandle(GetCurrentProcess(), err, GetCurrentProcess(), &kept, 0, FALSE, DUPLICATE_SAME_ACCESS)) kept = NULL;
+    if (crash_adopt()) return kept;
+    if (watcher_refused()) return kept;
 
     SECURITY_ATTRIBUTES inherit = { sizeof inherit, NULL, TRUE };
     HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, &inherit, PAGE_READWRITE, 0, sizeof(shared_t), NULL);
-    if (!map) return err;
+    if (!map) return kept;
     shared_map = map;
     shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
-    if (!shared) { CloseHandle(map); return err; }
+    if (!shared) { CloseHandle(map); return kept; }
     shared->pointers.ExceptionRecord = &shared->record;
     shared->pointers.ContextRecord = &shared->context;
     shared->pointers_in_game = (ULONG64)&shared->pointers;
@@ -930,7 +934,7 @@ HANDLE crash_start(const wchar_t *exe)
     SetHandleInformation(map, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(dump_wanted, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(dump_written, HANDLE_FLAG_INHERIT, 0);
-    return err;
+    return kept;
 }
 
 /* ---- the sandbox's launcher (Sandbox/SandboxLauncher.cs) ------------------------------------

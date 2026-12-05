@@ -55,7 +55,7 @@ static void HOSTFXR_CALLTYPE collect_error(const wchar_t *message)
 }
 
 /* stderr when the parent redirected it (a pipe or a file: WSL interop, `2> err.txt`). */
-static HANDLE startup_stderr = INVALID_HANDLE_VALUE;  /* as started, before crash_start's pipe */
+static HANDLE startup_stderr = INVALID_HANDLE_VALUE;  /* as started (crash_start's copy), not its pipe */
 
 static HANDLE redirected_stderr(void)
 {

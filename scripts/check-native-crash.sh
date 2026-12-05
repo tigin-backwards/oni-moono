@@ -1422,6 +1422,20 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         # Standard error redirected: still passed on, with the runtime's text kept.
         run main redirect && { expect "windows main (stderr redirected): runtime text" "$log" 'native crash: runtime: Fatal error\.'
             expect "windows main (stderr redirected): passed on" "$stage/main-redirect-stderr.txt" '^Fatal error\.'; }
+        # A start-up failure after crash_start with standard error a pipe: the host's line reaches
+        # that pipe through the copy crash_start kept, the original handle closed by its _dup2.
+        mkdir -p "$stage/host-noapp"; cp "$stage/host/OniMoono.exe" "$stage/host-noapp/"
+        noapp=$(cd /mnt/c && timeout 120 powershell.exe -NoProfile -Command "
+            \$env:ONI_HOST_NO_DIALOG = '1'
+            \$psi = New-Object System.Diagnostics.ProcessStartInfo
+            \$psi.FileName = '$wstage\\host-noapp\\OniMoono.exe'
+            \$psi.Arguments = '--run-home \"$wstage\\noapp-home\"'
+            \$psi.UseShellExecute = \$false; \$psi.RedirectStandardError = \$true
+            \$p = [System.Diagnostics.Process]::Start(\$psi)
+            \$err = \$p.StandardError.ReadToEnd(); \$p.WaitForExit()
+            'exit ' + \$p.ExitCode; \$err" 2> /dev/null | tr -d '\r') || true
+        [[ "$noapp" == "exit 1"*"Moono could not start: the player is incomplete; reinstall it"* ]] \
+            && pass "windows start-up failure (stderr a pipe): the line reaches it" || fail "windows start-up failure (stderr a pipe): $(head -c 300 <<< "$noapp")"
         # No crash window waits: each run has a run home of its own, which shows none. A watcher
         # still there (a window) is ended by its process id and fails the check.
         sleep 2
