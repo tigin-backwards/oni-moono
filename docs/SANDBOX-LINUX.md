@@ -13,8 +13,9 @@ socket connections.
 
 It needs Linux 5.13 or later with Landlock among its security modules (the kernel's `lsm=` list;
 Linux 6.7 or later for its network rules, 6.12 for its scopes), and Yama's `ptrace_scope` at 0 or
-1 (the default). The launcher checks; distributions differ in whether Landlock is on, and that was
-not surveyed. Where it can't run, the launcher says why and asks whether to start without
+1 (the default). Before Linux 6.2 (Landlock's ABI 3) Landlock can't refuse truncating a file, so
+seccomp refuses `truncate` and an open for reading with `O_TRUNC` there. The launcher checks;
+distributions differ in whether Landlock is on, and that was not surveyed. Where it can't run, the launcher says why and asks whether to start without
 it, as on Windows.
 
 ## The levels on Linux
@@ -63,6 +64,9 @@ The game can't (each measured from inside the sandbox, `scripts/sandbox-check-li
   scopes, Linux 6.12 and later; before, a signal to another of the user's processes gets through);
 - make namespaces, mount anything, use io_uring, BPF, the kernel's keyrings or type into the
   terminal it was started from (TIOCSTI);
+- end its watcher or go on without it: no seccomp listener of its own, no limits on another
+  process (`prlimit`), and the game ends with the watcher;
+- at Relaxed, open a port of its own (`listen`) for others to connect to;
 - send a datagram to a Unix socket, or list the Wi-Fi networks around it (generic netlink) or
   every socket on the machine (sock_diag).
 
@@ -84,10 +88,17 @@ Stated plainly, so it can be weighed:
   those extensions to untrusted clients would take a change to the system's X server policy
   (`SecurityPolicy`), and XInput alone would hand back the keylogging.
 
-  On Wayland the compositor gives no client other clients' input or pixels; the game, an XWayland
-  program, still sees the other XWayland programs.
-- **The sound server.** The game connects to PulseAudio (or PipeWire's PulseAudio service) to
-  play sound, and that connection can also record: the microphone, and what other programs play.
+  On Wayland, GNOME's compositor gives no client other clients' input or pixels; the game, an
+  XWayland program, still sees the other XWayland programs. wlroots' compositors (Sway,
+  Hyprland) offer screen capture, a virtual keyboard and the clipboard to every client (not
+  measured; see [What the red-team review found](#what-the-red-team-review-found)).
+- **The sound server, and through it programs.** The game connects to PulseAudio (or PipeWire's
+  PulseAudio service, or PipeWire itself) to play sound. That connection can also record the
+  microphone and what other programs play. It can also have the server load a library: any
+  client may load a module, and `module-ladspa-sink`'s `plugin` takes a library's path. PipeWire's
+  `spa-node-factory` takes a `library.name` with `../` in it. Measured on PulseAudio 16 and
+  PipeWire 1.0: a library the game wrote to its own folder then runs in the sound server, outside
+  the sandbox. Not fixed yet (see [What the red-team review found](#what-the-red-team-review-found)).
 - **Public Steamworks calls, by design**, as on Windows: the game is connected to the user's
   Steam through the launcher's broker, and the calls its table forwards reach it, each checked
   ([SANDBOX.md](SANDBOX.md), "Steam"). Steam's internal interfaces, ISteamHTTP and every call the
@@ -225,13 +236,20 @@ exec:
   stream and seqpacket only (a datagram's `sendto` could reach any path unchecked: `SOCK_RAW`
   is one too, and so is a datagram `socketpair`), netlink's route and uevent only, and at
   Relaxed the internet's TCP and UDP (SCTP sets up an association in `sendmsg` and
-  `setsockopt`, which the watcher doesn't see); TCP Fast Open (`MSG_FASTOPEN`, a connect made in
+  `setsockopt`, which the watcher doesn't see); `listen` (a socket bound to nothing takes a
+  port of its own, past the watcher's bind check and Landlock's TCP rule); TCP Fast Open (`MSG_FASTOPEN`, a connect made in
   `sendto` or `sendmsg`, which Landlock's TCP rule doesn't see either) refused; System V IPC
   (shared memory, semaphores, message queues: an object's ID is all it takes to attach another
   program's, an X client's MIT-SHM image or ALSA dmix's buffer, and Landlock has no rule for it)
   refused as a kernel without it answers (ENOSYS), unless no sound server is there (`sysv`: the
   game's sound then goes through ALSA, whose dmix needs it); `connect` and `bind` handed to the
-  watcher (a user notification).
+  watcher (a user notification), and what keeps that so: no seccomp listener of the game's own
+  (the kernel refuses a second one while the watcher's is open, but not once it has closed, and
+  that filter could then let every connect through), no `prlimit` on another process (Landlock's
+  signal scope doesn't cover it, and a CPU time limit ends a process), and the parent-death
+  signal (`SIGKILL`) not changed; before Landlock's ABI 3, `truncate`, `openat2` and an open for
+  reading with `O_TRUNC`.
+- The game ends with its watcher (`PR_SET_PDEATHSIG`), and doesn't start if it has already gone.
 - `no_new_privs`, so nothing the game runs could gain privileges (it runs nothing anyway).
 - No descriptor but its own: before the exec every one from 3 up is marked close-on-exec
   (`close_range`) but the watcher's channel, the dump's pipes, the crash record's page and a
@@ -383,6 +401,35 @@ Open, not fixed (to weigh):
 - The game's `block` records can claim to be the watcher's (`"native": true`): its own lines in
   the block log and Player.log, nothing more.
 
+### The second Linux review
+
+A second red-team review (2026-12-05), with probes in `TestSandboxProbeLinux` and cases in
+`scripts/sandbox-check-linux.sh` (`watcher`, `oldabi`, `relaxed`), each run before and after
+the fix:
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| The game could end its watcher, then let its own connects through: `prlimit` on the watcher (its parent, the user's process; Landlock's scopes cover signals, not limits) set its CPU time limit to 1 s, refused connects spent it, and the kernel ended it. With the watcher's listener closed, seccomp let the game make a listener of its own, whose filter answered every connect "go on": the session bus, and any other socket of the user's. Before Linux 6.12 a signal ended the watcher just as well | the game's filter refuses a seccomp listener of its own and `prlimit` on another process; the game ends with its watcher (`PR_SET_PDEATHSIG`, which it can't change) | `watcher`: the watcher ended in seconds, a listener made, the session bus and a socket outside connected; now `prlimit` and the listener refused, and the watcher ended from outside takes the game with it. `oldabi`: the watcher signaled to end (allowed there), the game ended with it |
+| Before Linux 6.2 (Landlock's ABI 3), truncation: `truncate` emptied any file of the user's, and an open for reading with `O_TRUNC` one the game may read (the X server's key, the game's files) | seccomp refuses those, and `openat2`, whose flags it can't see, there | `oldabi` (ABI 2 on this Linux, a test switch): a file outside truncated, the X server's key's stand-in emptied; now both refused |
+| At Relaxed, `listen` on a TCP socket bound to nothing took a port of its own (the kernel's autobind), on every interface: past the watcher's bind check and Landlock's TCP rule | `listen` refused | `relaxed`: listening on a port; now refused |
+
+Open, not fixed (to weigh):
+
+- **The sound server loads what a client names**: see [What still gets through](#what-still-gets-through).
+  PulseAudio 16 and PipeWire-Pulse 1.0 loaded a library from a path a client gave
+  (`pactl load-module module-ladspa-sink plugin=/path/lib.so`, its constructor run in the server),
+  and PipeWire 1.0 one through `spa-node-factory`'s `library.name` with `../` in it
+  (`pw-cli create-node`). Measured in a container with each server and its own client, not
+  from the sandbox (the test runs have no sound server); the sandbox shares `pulse/native`,
+  `pipewire-0` and `PULSE_SERVER` as they are. Closing it takes a sound server the game can't
+  reach as it is: the launcher answering the PulseAudio protocol and passing on only what plays
+  and records sound, and no `pipewire-0`.
+- **Wayland compositors with protocols for every client**: wlroots' (Sway, Hyprland) offer
+  screen capture, a virtual keyboard and pointer and the clipboard to any client, so the X11
+  hole is there for a Wayland client too. Wayland's `security-context-v1` (a socket the
+  launcher would make for the game) has the compositor treat a client as sandboxed. Not
+  measured: the tests run on Xvfb.
+
 ### The macOS review, cross-checked
 
 The macOS sandbox's red-team review ([SANDBOX-MACOS.md](SANDBOX-MACOS.md#what-the-red-team-review-found))
@@ -456,7 +503,11 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   is recorded and dumped by the watcher outside; App.Restart and Steam's restart start it again;
   a level chosen in Moono Tweaks is on trial and kept at the menu, a trial that ended before the
   answer is asked about again, and the player's No goes back; a folder the game swaps for a
-  `.desktop` file once the launcher answered is handed to nothing (no file manager on the bus).
+  `.desktop` file once the launcher answered is handed to nothing (no file manager on the bus);
+  the game can't end its watcher or make a seccomp listener of its own, and ends with the
+  watcher (`watcher`), also as an older Linux's Landlock (`oldabi`, ABI 2 by the test switch
+  `ONI_TEST_SANDBOX_LANDLOCK_ABI`: no file outside truncated, the watcher signaled and the game
+  gone with it).
   Steam goes through the broker with the offline Steam double as the broker's library, and the
   probe (`TestSteamProbe`) checks the Steam escapes: Valve's libraries not in the game, a Workshop
   download to the Desktop refused through the export and through the interface's function
