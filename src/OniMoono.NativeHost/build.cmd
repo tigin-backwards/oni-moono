@@ -1,6 +1,8 @@
 @echo off
-rem Builds OniMoono.exe (host.c, sandbox_blocks.c, crash.c, crash_common.c, crash_window.c, crash_upload.c, crash_dialog.cpp) and OniMoonoWer.dll (wer_helper.c) with MSVC, in the current folder, which
-rem holds the sources (*.c, *.cpp, *.h, and DirectX-Headers' D3D12TokenizedProgramFormat.hpp for dxbc_check.cpp), host.rc, the manifests, Moo.ico, the crash window's fonts
+rem Builds OniMoono.exe (stub.c, stub.rc: the stub, the same in every release), OniMoonoHost.dll
+rem (host.c, sandbox_blocks.c, crash.c, crash_common.c, crash_window.c, crash_upload.c, crash_dialog.cpp,
+rem host.rc: the native host the stub loads) and OniMoonoWer.dll (wer_helper.c) with MSVC, in the current folder, which
+rem holds the sources (*.c, *.cpp, *.h, and DirectX-Headers' D3D12TokenizedProgramFormat.hpp for dxbc_check.cpp), the .rc files, the manifests, Moo.ico, the crash window's fonts
 rem (fonts\*.ttf, copied flat) and picture (crash-moo.png), and from the .NET SDK's
 rem Microsoft.NETCore.App.Host.win-x64 pack nethost.h, hostfxr.h and libnethost.lib
 rem (scripts/build-windows.sh and build.ps1 copy them there), and com_check.cpp with com_check.cmd
@@ -22,17 +24,21 @@ if "%MOONO_TEST_HOOKS%"=="0" set "HOOKS=/DMOONO_NO_TEST_HOOKS"
 rem com_check.cpp (scripts/com-check.sh): the COM and DLL declarations against the SDK headers,
 rem when scripts/build-native-host.sh staged it (build.ps1 does not).
 if exist com_check.cpp ( call com_check.cmd || exit /b 1 )
-rem /MT: the static C runtime, so the exe needs no Visual C++ redistributable. /guard:cf, as the
-rem SDK's apphost has (DllCharacteristics GUARD_CF).
-rem /utf-8: the crash window's Chinese strings. /Brepro: no timestamps in the objects and the exe
-rem (its PE timestamp is a hash of its contents), so a build of the same sources is the same.
+rem OniMoono.exe, the stub (build-stub.cmd, its sources recorded in stub.lock).
+call build-stub.cmd || exit /b 1
+rem OniMoonoHost.dll. /MT: the static C runtime, so it needs no Visual C++ redistributable.
+rem /guard:cf, as the SDK's apphost has (DllCharacteristics GUARD_CF). /Brepro: no timestamps in
+rem the objects and the DLL (its PE timestamp is a hash of its contents). /utf-8: the crash window's
+rem Chinese strings.
 cl /nologo /Brepro /O2 /W4 /WX /MT /GS /GR- /guard:cf /utf-8 /DUNICODE /D_UNICODE %HOOKS% /c host.c sandbox_blocks.c crash.c crash_common.c crash_window.c crash_upload.c crash_dialog.cpp || exit /b 1
 rem The DXBC reader's token-format values against DirectX-Headers and the SDK (dxbc_check.cpp,
 rem scripts/gen-dxbc-check.py): compiled, never linked; a difference fails the build.
 cl /nologo /W4 /WX /EHsc /c /Fodxbc_check.obj dxbc_check.cpp || exit /b 1
 rc /nologo /fo host.res host.rc || exit /b 1
-link /nologo /Brepro /OUT:OniMoono.exe /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup /MANIFEST:NO /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA ^
+link /nologo /Brepro /DLL /OUT:OniMoonoHost.dll /MANIFEST:NO /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA ^
     host.obj sandbox_blocks.obj crash.obj crash_common.obj crash_window.obj crash_upload.obj crash_dialog.obj host.res libnethost.lib shell32.lib ole32.lib advapi32.lib user32.lib gdi32.lib || exit /b 1
+rem The compiler that built them, for the stub's recorded hash (scripts/stub-lock.py).
+>toolset.txt echo %VCToolsVersion%
 rem OniMoonoWer.dll (wer_helper.c): Windows Error Reporting's helper, which WerFault.exe loads
 rem when the game crashes past its own handlers; the static C runtime too, and nothing but kernel32.
 cl /nologo /Brepro /O2 /W4 /WX /MT /GS /guard:cf /DUNICODE /D_UNICODE /c wer_helper.c || exit /b 1

@@ -56,6 +56,7 @@
     <Compile Include="../../src/OniMoono.TestHooks/HookOptions.cs" Link="TestHooks/HookOptions.cs" />
     <!-- The garbage collection option's decisions (GcModeTests). -->
     <Compile Include="../../src/OniMoono.Host/GcMode.cs" Link="Host/GcMode.cs" />
+    <Compile Include="../../src/OniMoono.Host/NativeHost.cs" Link="Host/NativeHost.cs" />
     <!-- The Auto HDR option's registry values (AutoHdrTests). -->
     <Compile Include="../../src/OniMoono.Host/AutoHdr.cs" Link="Host/AutoHdr.cs" />
     <Compile Include="../../src/OniMoono.Host/Tiering.cs" Link="Host/Tiering.cs" />

@@ -869,6 +869,33 @@ namespace OniMoono.Tests
                 Assert.Equal("MZ 2", File.ReadAllText(Path.Combine(Root, name)));
                 Assert.Equal("MZ 1", File.ReadAllText(Path.Combine(Root, name + ".old")));
             }
+            Assert.False(File.Exists(Path.Combine(Root, "OniMoonoHost.dll")));
+        }
+
+        /// A version with the stub (OniMoono.exe) and its native host: OniMoonoHost.dll goes in
+        /// beside the entry point too, replaced alone when only it changed (the stub stays the
+        /// same file between releases).
+        [Fact]
+        public void TheWindowsEntryPointHasItsNativeHostBesideIt()
+        {
+            var v1 = Path.Combine(Root, "player", "1");
+            var v2 = Path.Combine(Root, "player", "2");
+            Directory.CreateDirectory(v1);
+            Directory.CreateDirectory(v2);
+            foreach (var v in new[] { v1, v2 }) File.WriteAllText(Path.Combine(v, "OniMoono.exe"), "MZ stub");
+            File.WriteAllText(Path.Combine(v1, "OniMoonoHost.dll"), "MZ host 1");
+            File.WriteAllText(Path.Combine(v2, "OniMoonoHost.dll"), "MZ host 2");
+            Assert.True(PlayerFiles.InstallWindowsEntry(Root, v1));
+            Assert.Equal("MZ host 1", File.ReadAllText(Path.Combine(Root, "OniMoonoHost.dll")));
+            Assert.False(PlayerFiles.InstallWindowsEntry(Root, v1));
+            Assert.True(PlayerFiles.InstallWindowsEntry(Root, v2));
+            Assert.Equal("MZ host 2", File.ReadAllText(Path.Combine(Root, "OniMoonoHost.dll")));
+            Assert.Equal("MZ host 1", File.ReadAllText(Path.Combine(Root, "OniMoonoHost.dll.old")));
+            foreach (var name in new[] { "OniMoono.exe", "Restarter.exe" })
+            {
+                Assert.Equal("MZ stub", File.ReadAllText(Path.Combine(Root, name)));
+                Assert.False(File.Exists(Path.Combine(Root, name + ".old")));
+            }
         }
 
         [Fact]

@@ -17,7 +17,8 @@ cp -r "$root/out/bin/OniMoono.Host/${config}_win-x64/." "$out/host/"
 rm -f "$out/host/Restarter" "$out/host/FacadeGen."* "$out/host/OniBrutal."{exe,dll,pdb,deps.json,runtimeconfig.json}
 cp "$root/out/bin/OniMoono.Restarter/${config}_win-x64/Restarter."{exe,dll,runtimeconfig.json} "$out/host/"
 # OniMoono.exe: our native host (src/OniMoono.NativeHost) in place of the SDK apphost, built
-# with MSVC on the Windows side; it exports the GPU hints hybrid-graphics drivers read.
+# with MSVC on the Windows side: the stub, which exports the GPU hints hybrid-graphics drivers
+# read, and OniMoonoHost.dll beside it.
 "$root/scripts/build-native-host.sh" "$out/host/OniMoono.exe"
 check=$(python3 -I "$root/scripts/check-windows-host.py" "$out/host/OniMoono.exe") || { echo "$check"; exit 1; }
 # vma.dll and shaderc_shared.dll with the static C runtime, in place of the packages' (#126).

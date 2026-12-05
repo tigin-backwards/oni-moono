@@ -224,31 +224,42 @@ namespace OniMoono.Host.Install
 
         /// The Windows entry point's files (Entry): ROOT\OniMoono.exe, and ROOT\Restarter.exe for
         /// the game's App.Restart, which starts Restarter.exe from the folder of the process's
-        /// executable, here the entry point's. Both are the version's OniMoono.exe, the native
-        /// host: named Restarter.exe it runs the installed version's Restarter.
+        /// executable, here the entry point's. Both are the version's OniMoono.exe, the stub
+        /// (src/OniMoono.NativeHost/stub.c): named Restarter.exe it runs the installed version's
+        /// Restarter.
         public static readonly string[] WindowsEntryFiles = { "OniMoono.exe", "Restarter.exe" };
 
-        /// Puts the version's OniMoono.exe in place as each of WindowsEntryFiles in `root`. One
-        /// that differs is renamed to NAME.old first (a running exe can be renamed, not
+        /// The native host the stub loads from its own folder (OniMoonoHost.dll), ROOT's too. A
+        /// version from before the stub has none: its OniMoono.exe is the whole host.
+        public const string WindowsHostLibrary = "OniMoonoHost.dll";
+
+        /// Puts the version's OniMoonoHost.dll in place in `root`, then its OniMoono.exe as each of
+        /// WindowsEntryFiles (so a new stub never starts without the host). One that differs is
+        /// renamed to NAME.old first (a running exe or a loaded DLL can be renamed, not
         /// overwritten), which the entry point deletes at its next start. True when one changed.
         public static bool InstallWindowsEntry(string root, string versionDir)
         {
+            bool changed = false;
+            var host = Path.Combine(versionDir, WindowsHostLibrary);
+            if (File.Exists(host)) changed |= Replace(Path.Combine(root, WindowsHostLibrary), host, File.ReadAllBytes(host));
             var fresh = Path.Combine(versionDir, "OniMoono.exe");
             var bytes = File.ReadAllBytes(fresh);
-            bool changed = false;
-            foreach (var name in WindowsEntryFiles)
-            {
-                var path = Path.Combine(root, name);
-                if (File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(bytes)) continue;
-                if (File.Exists(path))
-                {
-                    if (File.Exists(path + ".old")) File.Delete(path + ".old");
-                    File.Move(path, path + ".old");
-                }
-                File.Copy(fresh, path);
-                changed = true;
-            }
+            foreach (var name in WindowsEntryFiles) changed |= Replace(Path.Combine(root, name), fresh, bytes);
             return changed;
+        }
+
+        /// `path` made a copy of `fresh` (its bytes `bytes`), the file there renamed to NAME.old
+        /// first; false when it was that already.
+        static bool Replace(string path, string fresh, byte[] bytes)
+        {
+            if (File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(bytes)) return false;
+            if (File.Exists(path))
+            {
+                if (File.Exists(path + ".old")) File.Delete(path + ".old");
+                File.Move(path, path + ".old");
+            }
+            File.Copy(fresh, path);
+            return true;
         }
 
         /// Whether the file at `path` is Moono's own Linux or macOS executable (src/OniMoono.NativeHost,

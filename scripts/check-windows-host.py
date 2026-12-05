@@ -1,29 +1,41 @@
 #!/usr/bin/env python3
-"""Checks the Windows player's executable (src/OniMoono.NativeHost) from its PE file alone, so it
-runs anywhere: the GPU hint exports NvOptimusEnablement and AmdPowerXpressRequestHighPerformance
-are DWORDs of value 1 in a writable section (read at the export RVA's section offset, as the
-original OxygenNotIncluded.exe's were), the native crash records' exports, the sandbox block
-watch's export, the GUI subsystem, the icon group 32512 that GlfwPlatform.SetClassIcon loads, the
-application manifest and the version information; the crash window's manifest (resource 3) and
-fonts, and that the exe imports nothing the game's process would not load anyway (the crash window
-loads its graphics and UI libraries itself, in the watcher).
+"""Checks the Windows player's executable and native host (src/OniMoono.NativeHost) from their PE
+files alone, so it runs anywhere.
+
+OniMoono.exe, the stub (stub.c): the GPU hint exports NvOptimusEnablement and
+AmdPowerXpressRequestHighPerformance are DWORDs of value 1 in a writable section (read at the
+export RVA's section offset, as the original OxygenNotIncluded.exe's were) and its only exports,
+the GUI subsystem, the icon group 32512 that GlfwPlatform.SetClassIcon loads, the application
+manifest and the version information, and that it imports only kernel32 and user32.
+
+OniMoonoHost.dll beside it (host.c and the rest), which the stub loads: its entry point
+moono_host_main, the native crash records' exports, the sandbox block watch's export, the crash
+window's manifest (resource 3) and fonts, and that it imports nothing the game's process would
+not load anyway (the crash window loads its graphics and UI libraries itself, in the watcher).
 
     scripts/check-windows-host.py out/win/host/OniMoono.exe [--like OTHER.exe] [--no-test-hooks]
 
 The test hooks' export (moono_crash_test) is checked present, or with --no-test-hooks (a release
 build, MOONO_NO_TEST_HOOKS) absent.
 
---like compares the subsystem, manifest, icon and version strings with another executable (the
-SDK apphost's OniMoono.exe, or the original game's exports with --exports-only). Exits 1 on a
-failed check. Building the exe needs Windows (scripts/build-native-host.sh); this does not.
+--like compares the stub's subsystem, manifest, icon and version strings with another executable
+(the SDK apphost's OniMoono.exe, or the original game's exports with --exports-only, which checks
+the stub's two exports alone). Exits 1 on a failed check. Building them needs Windows
+(scripts/build-native-host.sh); this does not.
 """
 
 import argparse
+import os
 import re
 import struct
 import sys
 
 EXPORTS = ("NvOptimusEnablement", "AmdPowerXpressRequestHighPerformance")
+HOST_DLL = "OniMoonoHost.dll"
+# The stub's call into the host (stub.c, host.c).
+HOST_EXPORTS = ("moono_host_main",)
+# All the stub imports (its static C runtime's kernel32, and user32 for its message box).
+STUB_IMPORTS = ("kernel32.dll", "user32.dll")
 CRASH_EXPORTS = (
     "moono_crash_install",
     "moono_crash_exiting",
@@ -197,16 +209,8 @@ def main():
     if a.exports_only:
         return 1 if failed else 0
 
-    crash = [name for name in CRASH_EXPORTS if name not in exports]
-    check(not crash, f"crash record exports (NativeCrashes.cs): {'missing ' + ', '.join(crash) if crash else ', '.join(CRASH_EXPORTS)}")
-    if a.no_test_hooks:
-        present = [name for name in TEST_EXPORTS if name in exports]
-        check(not present, f"no test hooks' exports: {'but ' + ', '.join(present) if present else 'none of ' + ', '.join(TEST_EXPORTS)}")
-    else:
-        absent = [name for name in TEST_EXPORTS if name not in exports]
-        check(not absent, f"test hooks' exports (NativeCrashTest): {'missing ' + ', '.join(absent) if absent else ', '.join(TEST_EXPORTS)}")
-    sandbox = [name for name in SANDBOX_EXPORTS if name not in exports]
-    check(not sandbox, f"sandbox block exports (NativeBlocks.cs): {'missing ' + ', '.join(sandbox) if sandbox else ', '.join(SANDBOX_EXPORTS)}")
+    others = sorted(n for n in exports if n not in EXPORTS)
+    check(not others, f"stub exports the GPU hints alone{': not ' + ', '.join(others) if others else ''}")
     check(
         pe.subsystem == 2, f"subsystem {pe.subsystem} ({'Windows GUI' if pe.subsystem == 2 else 'not GUI'}), DllCharacteristics {pe.dll_characteristics:#06x}"
     )
@@ -214,14 +218,36 @@ def main():
     check("32512" in groups, f"icon group(s) {', '.join(groups) or 'none'} ({icons} images); 32512 for SetClassIcon")
     check(len(manifest) == 1, f"manifest: {manifest[0] if manifest else 'none'}")
     check(bool(version.get("ProductVersion")), f"version: {version}")
-    res = pe.resources()
-    window = [manifest_text(b[0]) for (t, n), b in res.items() if t == RT_MANIFEST and n == 3]
-    check(bool(window) and "Microsoft.Windows.Common-Controls" in window[0], "crash window manifest (resource 3): comctl32 v6")
-    fonts = [n for n in CRASH_FONTS if res.get((RT_RCDATA, n), [b""])[0][:4] == b"\0\1\0\0"]
-    check(len(fonts) == len(CRASH_FONTS), f"crash window fonts: {len(fonts)} of {len(CRASH_FONTS)} TrueType resources")
     imports = pe.imports()
-    late = [n for n in imports if n in LOADED_LATER]
-    check(not late, f"imports {', '.join(imports)}" + (f": {', '.join(late)} would load into the game" if late else ""))
+    extra = [n for n in imports if n not in STUB_IMPORTS]
+    check(not extra, f"stub imports {', '.join(imports)}" + (f": not only {', '.join(STUB_IMPORTS)}" if extra else ""))
+
+    dll_path = os.path.join(os.path.dirname(os.path.abspath(a.exe)), HOST_DLL)
+    if not os.path.exists(dll_path):
+        check(False, f"{HOST_DLL} missing beside {a.exe}")
+    else:
+        dll = Pe(dll_path)
+        dexports = dll.exports()
+        entry = [name for name in HOST_EXPORTS if name not in dexports]
+        check(not entry, f"{HOST_DLL}: the stub's entry {'missing' if entry else 'exported'}: {', '.join(HOST_EXPORTS)}")
+        crash = [name for name in CRASH_EXPORTS if name not in dexports]
+        check(not crash, f"{HOST_DLL}: crash record exports (NativeCrashes.cs): {'missing ' + ', '.join(crash) if crash else ', '.join(CRASH_EXPORTS)}")
+        if a.no_test_hooks:
+            present = [name for name in TEST_EXPORTS if name in dexports]
+            check(not present, f"{HOST_DLL}: no test hooks' exports: {'but ' + ', '.join(present) if present else 'none of ' + ', '.join(TEST_EXPORTS)}")
+        else:
+            absent = [name for name in TEST_EXPORTS if name not in dexports]
+            check(not absent, f"{HOST_DLL}: test hooks' exports (NativeCrashTest): {'missing ' + ', '.join(absent) if absent else ', '.join(TEST_EXPORTS)}")
+        sandbox = [name for name in SANDBOX_EXPORTS if name not in dexports]
+        check(not sandbox, f"{HOST_DLL}: sandbox block exports (NativeBlocks.cs): {'missing ' + ', '.join(sandbox) if sandbox else ', '.join(SANDBOX_EXPORTS)}")
+        res = dll.resources()
+        window = [manifest_text(b[0]) for (t, n), b in res.items() if t == RT_MANIFEST and n == 3]
+        check(bool(window) and "Microsoft.Windows.Common-Controls" in window[0], f"{HOST_DLL}: crash window manifest (resource 3): comctl32 v6")
+        fonts = [n for n in CRASH_FONTS if res.get((RT_RCDATA, n), [b""])[0][:4] == b"\0\1\0\0"]
+        check(len(fonts) == len(CRASH_FONTS), f"{HOST_DLL}: crash window fonts: {len(fonts)} of {len(CRASH_FONTS)} TrueType resources")
+        dimports = dll.imports()
+        late = [n for n in dimports if n in LOADED_LATER]
+        check(not late, f"{HOST_DLL}: imports {', '.join(dimports)}" + (f": {', '.join(late)} would load into the game" if late else ""))
     if a.like:
         other = Pe(a.like)
         ogroups, oicons, omanifest, oversion = describe(other)

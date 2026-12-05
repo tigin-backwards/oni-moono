@@ -642,7 +642,7 @@ for i in range(count):
         [ "$status" -ne 0 ] && [ "$status" -ne 124 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit $status"
         for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
         expect "crash-$kind: SimDLL's filter set aside" "$log" 'test native crash: crash filters set aside, ours first: SimDLL\.dll [0-9]+'
-        [ "$kind" = sim ] && where='SimDLL\.dll' || where='OniMoono\.exe'
+        [ "$kind" = sim ] && where='SimDLL\.dll' || where='OniMoonoHost\.dll'
         expect "crash-$kind: the watcher's fault line" "$log" "native crash: 0xC0000005 .* in $where\\+0x[0-9A-F]+"
         expect "crash-$kind: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
         expect "crash-$kind: the dump line" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'

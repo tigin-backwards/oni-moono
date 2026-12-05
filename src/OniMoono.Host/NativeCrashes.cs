@@ -43,7 +43,7 @@ namespace OniMoono.Host
             if (forced is "on" or "off" or "full") dumps = forced;
             if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
                 return "native crashes: recorded on Windows, Linux and macOS only";
-            var exe = NativeLibrary.GetMainProgramHandle();
+            var exe = NativeHost.Exports();
             if (!NativeLibrary.TryGetExport(exe, "moono_crash_install", out var installAt)
                 || !NativeLibrary.TryGetExport(exe, "moono_crash_exiting", out var exitingAt))
             {

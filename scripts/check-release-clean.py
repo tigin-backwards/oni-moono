@@ -10,6 +10,10 @@ UTF-8 or UTF-16 text (native strings and symbols, .NET metadata names and string
 - example.com (the probes' host not allowed; the sandbox's policy examples name it only in
   documentation comments, which no binary holds).
 
+And that each Windows stub (an OniMoono.exe that loads moono_host_main, src/OniMoono.NativeHost/stub.c)
+has the native host it loads, OniMoonoHost.dll, beside it (at a Workshop item's top, in
+windows-x64/player/ under it).
+
 A package is a folder (release.sh's staged oni-moono folder, a Workshop item) or an archive
 (.zip, .tar.gz). Exits 1 naming each hit.
 
@@ -49,17 +53,29 @@ def files(package):
         raise ValueError(f"{package}: not a folder, .zip or .tar.gz")
 
 
+STUB_MARK = b"moono_host_main\0"
+HOST_DLL = "OniMoonoHost.dll"
+
+
 def check(package):
     """The problems found, one line each; [] for a clean package."""
-    problems, count = [], 0
+    problems, count, names, stubs = [], 0, set(), []
     for name, data in files(package):
         count += 1
+        names.add(name)
+        if os.path.basename(name) == "OniMoono.exe" and data[:2] == b"MZ" and STUB_MARK in data:
+            stubs.append(name)
         if os.path.basename(name) in HOOKS_FILES:
             problems.append(f"{name}: the test hooks' assembly")
             continue
         hits = sorted({marker for marker, pattern in PATTERNS if pattern in data})
         if hits:
             problems.append(f"{name}: {', '.join(hits)}")
+    for stub in stubs:
+        folder = os.path.dirname(stub)
+        beside = [f"{folder}/{rel}" if folder else rel for rel in (HOST_DLL, f"windows-x64/player/{HOST_DLL}")]
+        if not any(b in names for b in beside):
+            problems.append(f"{stub}: the stub without {HOST_DLL} beside it")
     if count == 0:
         problems.append("no files")
     return problems

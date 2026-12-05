@@ -78,6 +78,13 @@ class CheckWindowsHost(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('ok   subsystem 2 (Windows GUI)', out)
         self.assertIn('FAIL icon group(s) none', out)
+        self.assertIn('ok   stub exports the GPU hints alone', out)
+        self.assertIn('FAIL OniMoonoHost.dll missing beside', out)
+
+    def test_the_stub_exports_nothing_of_the_host(self):
+        code, out = run(pe({'AmdPowerXpressRequestHighPerformance': 1, 'NvOptimusEnablement': 1, 'moono_crash_install': 0}))
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL stub exports the GPU hints alone: not moono_crash_install', out)
 
 
 if __name__ == '__main__':

@@ -339,7 +339,8 @@ namespace MoonoLoader
         }
 
         /// The entry point, as Entry.Install puts it: on Windows the version's OniMoono.exe as
-        /// OniMoono.exe and Restarter.exe (PlayerFiles.InstallWindowsEntry), on Linux the
+        /// OniMoono.exe and Restarter.exe, with its OniMoonoHost.dll beside them
+        /// (PlayerFiles.InstallWindowsEntry), on Linux the
         /// version's own executable, or the shell script for an apphost's
         /// (PlayerFiles.InstallLinuxEntry).
         void InstallEntry(string versionDir, Action<string>? makeExecutable)

@@ -1231,7 +1231,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         }
         # shellcheck disable=SC1003,SC2001  # backslashes in a regex, not quote escapes; sed escapes each one
         run main && { crashed main 0xC0000005 ' \(main\)'; expect "windows main: runtime text" "$log" 'native crash: runtime:    at OniMoono.TestHooks.NativeCrashTest.Fault'
-            expect "windows main: paths hidden" "$log" 'in OniMoono.exe\+0x[0-9A-F]+ \([0-9.]+, %USERPROFILE%\\'
+            expect "windows main: paths hidden" "$log" 'in OniMoonoHost\.dll\+0x[0-9A-F]+ \([0-9.]+, %USERPROFILE%\\'
             refuse "windows main: no profile path" "$log" "$(sed 's/[\\.]/\\&/g' <<< "$profile")"
             [ -n "$dump" ] && { data=$(dump_runtime_data "$dump"); [[ "$data" == coreclr\ data* ]] && pass "windows main: dump holds the runtime's statics ($data)" || fail "windows main: dump: $data"; }; }
         run worker && { crashed worker 0xC0000005 ' "Test worker"'; expect "windows worker: runtime text" "$log" 'native crash: runtime: Fatal error\.'; }
@@ -1317,15 +1317,15 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         # Windows 10's record leaves its values unnamed (#139): read by position, as the watcher
         # does when the names find nothing (ONI_TEST_WER_POSITIONAL skips them).
         name=fastfail-positional positional=1 run fastfail-reported && expect "windows fastfail-reported by position: fault line" "$log" \
-            'native crash: 0xC0000409 fast fail 7 \(abort\(\) or a fatal app exit\) in OniMoono\.exe\+0x[0-9A-F]+ \([0-9.]+, [^)]+\), as Windows Error Reporting recorded it'
+            'native crash: 0xC0000409 fast fail 7 \(abort\(\) or a fatal app exit\) in OniMoonoHost\.dll\+0x[0-9A-F]+ \([0-9.]+, [^)]+\), as Windows Error Reporting recorded it'
         run terminate && expect "windows terminate: end" "$log" "native crash: the process ended with 1 without the player's own exit"
         # A fault noted at first chance (a stack overflow a native thread handles), then an end
         # with another code no handler saw (#117): the noted fault kept as an earlier one, the end
         # still unexplained; no dump, as the game was gone before anything asked for one.
         run earlier-fault && { expect "windows earlier-fault: earlier fault" "$log" 'native crash: an earlier fault, [0-9]+\.[0-9] s before the end \(native code may have handled it\):[[:space:]]*$'
             grep -A1 'native crash: an earlier fault' "$log" > "$stage/earlier-fault.txt" || true
-            expect "windows earlier-fault: its fault line next" "$stage/earlier-fault.txt" 'native crash: 0xC00000FD stack overflow in OniMoono\.exe\+0x[0-9A-F]+ \([0-9.]+, [^)]+\) on thread [0-9]+'
-            expect "windows earlier-fault: its stack" "$log" 'native crash stack: .*OniMoono\.exe\+0x[0-9A-F]+ \(x[0-9]{2,}\)'
+            expect "windows earlier-fault: its fault line next" "$stage/earlier-fault.txt" 'native crash: 0xC00000FD stack overflow in OniMoonoHost\.dll\+0x[0-9A-F]+ \([0-9.]+, [^)]+\) on thread [0-9]+'
+            expect "windows earlier-fault: its stack" "$log" 'native crash stack: .*OniMoonoHost\.dll\+0x[0-9A-F]+ \(x[0-9]{2,}\)'
             expect "windows earlier-fault: end" "$log" 'native crash: the process ended with 0xC0000005 \(access violation\); no handler saw it[[:space:]]*$'
             [ -z "$dump" ] && pass "windows earlier-fault: no dump" || fail "windows earlier-fault: a dump"; }
         run failfast && { expect "windows failfast: runtime text" "$log" 'native crash: runtime: Process terminated\.'
@@ -1424,7 +1424,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             expect "windows main (stderr redirected): passed on" "$stage/main-redirect-stderr.txt" '^Fatal error\.'; }
         # A start-up failure after crash_start with standard error a pipe: the host's line reaches
         # that pipe through the copy crash_start kept, the original handle closed by its _dup2.
-        mkdir -p "$stage/host-noapp"; cp "$stage/host/OniMoono.exe" "$stage/host-noapp/"
+        mkdir -p "$stage/host-noapp"; cp "$stage/host/OniMoono.exe" "$stage/host/OniMoonoHost.dll" "$stage/host-noapp/"
         noapp=$(cd /mnt/c && timeout 120 powershell.exe -NoProfile -Command "
             \$env:ONI_HOST_NO_DIALOG = '1'
             \$psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -1436,6 +1436,19 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             'exit ' + \$p.ExitCode; \$err" 2> /dev/null | tr -d '\r') || true
         [[ "$noapp" == "exit 1"*"Moono could not start: the player is incomplete; reinstall it"* ]] \
             && pass "windows start-up failure (stderr a pipe): the line reaches it" || fail "windows start-up failure (stderr a pipe): $(head -c 300 <<< "$noapp")"
+        # The stub (stub.c) without its native host: no box (ONI_HOST_NO_DIALOG=1), its line on
+        # standard error, exit code 1.
+        mkdir -p "$stage/host-nodll"; cp "$stage/host/OniMoono.exe" "$stage/host-nodll/"
+        nodll=$(cd /mnt/c && timeout 120 powershell.exe -NoProfile -Command "
+            \$env:ONI_HOST_NO_DIALOG = '1'
+            \$psi = New-Object System.Diagnostics.ProcessStartInfo
+            \$psi.FileName = '$wstage\\host-nodll\\OniMoono.exe'
+            \$psi.UseShellExecute = \$false; \$psi.RedirectStandardError = \$true
+            \$p = [System.Diagnostics.Process]::Start(\$psi)
+            \$err = \$p.StandardError.ReadToEnd(); \$p.WaitForExit()
+            'exit ' + \$p.ExitCode; \$err" 2> /dev/null | tr -d '\r') || true
+        [[ "$nodll" == "exit 1"*"Moono could not start: OniMoonoHost.dll is missing beside OniMoono.exe"* ]] \
+            && pass "windows stub without OniMoonoHost.dll: its line, exit 1" || fail "windows stub without OniMoonoHost.dll: $(head -c 300 <<< "$nodll")"
         # No crash window waits: each run has a run home of its own, which shows none. A watcher
         # still there (a window) is ended by its process id and fails the check.
         sleep 2

@@ -56,6 +56,11 @@
 #include "crash_dialog.h"
 #include "crash_window.h"
 
+/* OniMoonoHost.dll, this module: its resources (host.rc) and window class. The icon is
+ * OniMoono.exe's (stub.rc, GetModuleHandle(NULL)). */
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+#define HOST_MODULE ((HMODULE)&__ImageBase)
+
 /* ---- files, for crash_window.c (UTF-8 paths) ------------------------------------------------- */
 
 extern "C" FILE *cw_open(const char *path, const char *mode)
@@ -244,7 +249,7 @@ enum { FONT_REGULAR = 101, FONT_MEDIUM = 102, FONT_SEMIBOLD = 103, FONT_MONO = 1
 
 bool resource_data(int id, const void **data, DWORD *size)
 {
-    HMODULE self = GetModuleHandleW(NULL);
+    HMODULE self = HOST_MODULE;
     HRSRC found = FindResourceW(self, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10) /* RT_RCDATA */);
     HGLOBAL loaded = found ? LoadResource(self, found) : NULL;
     *data = loaded ? LockResource(loaded) : NULL;
@@ -1360,12 +1365,13 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT m, WPARAM w, LPARAM l)
  * (the process's manifest stays the .NET SDK's, which the game runs with). */
 void common_controls()
 {
-    static wchar_t exe[MAX_PATH];
-    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    static wchar_t self[32768];
+    DWORD n = GetModuleFileNameW(HOST_MODULE, self, _countof(self));
+    if (n == 0 || n >= _countof(self)) self[0] = 0;
     ACTCTXW context = { sizeof context };
     context.dwFlags = ACTCTX_FLAG_HMODULE_VALID | ACTCTX_FLAG_RESOURCE_NAME_VALID;
-    context.hModule = GetModuleHandleW(NULL);
-    context.lpSource = exe;
+    context.hModule = HOST_MODULE;
+    context.lpSource = self;
     context.lpResourceName = MAKEINTRESOURCEW(3);
     HANDLE act = CreateActCtxW(&context);
     ULONG_PTR cookie;
@@ -1439,7 +1445,7 @@ void prepare(const crash_report_t *r)
 
 HWND make_child(const wchar_t *cls, const wchar_t *text, DWORD style, int id)
 {
-    return CreateWindowExW(0, cls, text, WS_CHILD | style, 0, 0, 1, 1, g.hwnd, (HMENU)(INT_PTR)id, GetModuleHandleW(NULL), NULL);
+    return CreateWindowExW(0, cls, text, WS_CHILD | style, 0, 0, 1, 1, g.hwnd, (HMENU)(INT_PTR)id, HOST_MODULE, NULL);
 }
 
 /* The rectangle of the monitor the game's window was on, else of the primary monitor. */
@@ -1476,9 +1482,9 @@ extern "C" void crash_dialog_show(const crash_report_t *r)
 
     WNDCLASSEXW wc = { sizeof wc };
     wc.lpfnWndProc = window_proc;
-    wc.hInstance = GetModuleHandleW(NULL);
+    wc.hInstance = HOST_MODULE;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(32512));
+    wc.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(32512));
     wc.lpszClassName = L"OniMoonoCrashWindow";
     RegisterClassExW(&wc);
 

@@ -69,8 +69,9 @@ cp "$root/setup.cmd" "$win/"
 cp -r "$root/out/bin/OniMoono.Host/release_win-x64/." "$win/player/"
 rm -f "$win/player/Restarter" "$win/player/"FacadeGen*
 cp "$root/out/bin/OniMoono.Restarter/release_win-x64/Restarter."{exe,dll,deps.json,runtimeconfig.json} "$win/player/"
-# OniMoono.exe: our native host, which exports the GPU hints (ARCHITECTURE §2), in place of
-# the SDK's apphost; built with MSVC on the Windows side (from WSL, or on a Windows runner).
+# OniMoono.exe: our native host, in place of the SDK's apphost: the stub, which exports the GPU
+# hints and stays the same between releases, and OniMoonoHost.dll beside it (ARCHITECTURE §2);
+# built with MSVC on the Windows side (from WSL, or on a Windows runner).
 "$root/scripts/build-native-host.sh" "$win/player/OniMoono.exe"
 check=$($py -I "$root/scripts/check-windows-host.py" --no-test-hooks "$win/player/OniMoono.exe") || { echo "$check"; exit 1; }
 # vma.dll and shaderc_shared.dll built from source with the static C runtime, in place of the

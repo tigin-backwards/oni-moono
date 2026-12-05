@@ -103,6 +103,7 @@ For a distribution that updates Moono in place, as the Steam Workshop would
 ```
 %LOCALAPPDATA%\oni-moono\versioned\        ~/.local/share/oni-moono/versioned/ on Linux
   OniMoono.exe                             the entry point (Linux: OniMoono)
+  OniMoonoHost.dll                         Windows: the native host the entry point loads
   Restarter.exe                            Windows: the entry point again, for the game's App.Restart
   player\2026.11.20.01\                    one player per version, never written once there
   player\2026.11.08.01\
@@ -172,7 +173,8 @@ The entry point updates itself from the chosen version:
 
 - **Windows:** the running `OniMoono.exe` is renamed to `OniMoono.exe.old` (a running exe can be
   renamed, not replaced) and the new one put in place. The next start deletes the `.old`.
-  `Restarter.exe` is updated the same way.
+  `OniMoonoHost.dll` (first) and `Restarter.exe` are updated the same way. The exe is a stub that
+  stays the same between releases, so usually only the DLL changes.
 - **Linux:** the new `OniMoono` (or script) is written beside it and renamed over it; a running
   entry point keeps the file it started from.
 
@@ -348,7 +350,8 @@ download.
   the list without an event. Moono recognizes the item by `moono.json`'s
   `"workshopItem": "oni-moono"`, not by an ID.
 - **The first start** from the item runs `OniMoono.exe` there, which has `moono.json` and
-  `windows-x64\player` beside it and no player of its own:
+  `windows-x64\player` beside it and no player of its own (it loads the native host from
+  `windows-x64\player\OniMoonoHost.dll`: no DLL may be at the item's top):
   1. It copies the root's Windows player to `versioned\player\.bootstrap-<pid>` and starts the
      copy with the item as its source.
   2. The copy installs the version for the game as above, and the entry point.

@@ -56,7 +56,7 @@ namespace OniMoono.Host
         /// Whether this process's executable is ours, which sets the GC itself (it exports the
         /// native crash records' functions); otherwise it is the SDK's apphost.
         public static bool HostSetsIt() =>
-            NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "moono_crash_install", out _);
+            NativeLibrary.TryGetExport(NativeHost.Exports(), "moono_crash_install", out _);
 
         /// What to do, from the choice, the runtime's GC and the environment.
         public static Outcome Plan(string choice, bool isServer, Func<string, string?> getenv, bool canRelaunch)

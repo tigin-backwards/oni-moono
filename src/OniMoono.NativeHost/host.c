@@ -1,10 +1,10 @@
-/* OniMoono.exe, the Windows player's executable (ARCHITECTURE §2, "The Windows executable").
+/* OniMoonoHost.dll, the Windows player's native host (ARCHITECTURE §2, "The Windows executable"),
+ * which OniMoono.exe (stub.c, the same in every release) loads from its own folder and calls
+ * (moono_host_main) with its arguments.
  *
  * In place of the .NET SDK's apphost, for one reason: the GPU drivers of hybrid-graphics laptops
- * read two exported variables from the process's main executable, and the SDK's apphost cannot
- * export data. The original OxygenNotIncluded.exe exports both with the value 1, so the game
- * runs on the discrete GPU; this exe does the same. The player's GPU option (GpuChoice.cs) writes
- * them before the OpenGL driver loads: 1 for the discrete GPU, 0 for the integrated one.
+ * read two exported variables from the process's main executable (stub.c), and the SDK's apphost
+ * cannot export data.
  *
  * Otherwise it does what the apphost does, the documented way (dotnet/runtime,
  * docs/design/features/native-hosting.md): find hostfxr, start OniMoono.dll with this process's
@@ -12,10 +12,10 @@
  * which the runtime fixes as it starts, set as the runtime property System.GC.Server; and the
  * native crash records (crash.c): a watcher process, started first, that writes what a crash in
  * native code leaves to Player.log and, after a crash, shows the crash window (crash_dialog.cpp),
-which `--crash-dialog-render` also draws to a PNG without showing it. A self-contained player (setup and releases) has
- * hostfxr.dll beside this exe, which the apphost uses first, and so does this; a
- * framework-dependent one (scripts/build-windows.sh) finds the installed .NET through nethost,
- * which looks where the apphost looks (DOTNET_ROOT, the registered install, Program Files).
+ * which `--crash-dialog-render` also draws to a PNG without showing it. A self-contained player
+ * (setup and releases) has hostfxr.dll beside OniMoono.exe, which the apphost uses first, and so
+ * does this; a framework-dependent one (scripts/build-windows.sh) finds the installed .NET through
+ * nethost, which looks where the apphost looks (DOTNET_ROOT, the registered install, Program Files).
  *
  * Built by build.cmd with MSVC (static CRT, so nothing beyond Windows itself is needed). */
 
@@ -32,11 +32,6 @@ which `--crash-dialog-render` also draws to a PNG without showing it. A self-con
 #include "crash_dialog.h"
 #include "crash_window.h"
 #include "sandbox_blocks.h"
-
-/* NVIDIA Optimus and AMD PowerXpress: nonzero asks for the high-performance GPU, as the original
- * game's exe exports them. Nothing changes them at run time (GpuChoice). */
-__declspec(dllexport) DWORD NvOptimusEnablement = 1;
-__declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 1;
 
 #define APP_DLL L"OniMoono.dll"
 #define LONG_PATH 32768
@@ -217,11 +212,12 @@ static int wants_workstation_gc(int argc, wchar_t **argv)
 }
 
 /* The versioned install (docs/INSTALL-MODES.md, src/OniMoono.Host/Install): ROOT\OniMoono.exe is
- * this exe as the entry point, beside ROOT\player\VERSION\ folders; it starts the version
- * ROOT\state\current names (else the newest), with ONI_MOONO_INSTALL_ROOT set. Started from a
- * source folder (a Workshop item: moono.json and windows-x64\player beside it), it copies that
- * player to ROOT\player\.bootstrap-PID and starts the copy with ONI_MOONO_INSTALL_SOURCE set,
- * which installs the version for the game and asks for it; the source folder itself never runs.
+ * the entry point, with ROOT\OniMoonoHost.dll (this) and ROOT\player\VERSION\ folders beside it;
+ * it starts the version ROOT\state\current names (else the newest), with ONI_MOONO_INSTALL_ROOT
+ * set. Started from a source folder (a Workshop item: moono.json and windows-x64\player beside
+ * it), it copies that player to ROOT\player\.bootstrap-PID and starts the copy with
+ * ONI_MOONO_INSTALL_SOURCE set, which installs the version for the game and asks for it; the
+ * source folder itself never runs.
  * The player's exit code SWITCH_EXIT, with ROOT\state\switch written, asks for the version
  * state\current names now: this starts ROOT\OniMoono.exe again with the same arguments. */
 #define SWITCH_EXIT 77
@@ -387,8 +383,11 @@ static int start_entry(const wchar_t *root, int wait)
     return (int)code;
 }
 
-int wmain(int argc, wchar_t **argv)
+/* OniMoono.exe's call (stub.c): `exe_module` its module, `argc` and `argv` its arguments as its C runtime
+ * split them; the process's exit code. Its signature is the stub's contract: never changed. */
+__declspec(dllexport) int moono_host_main(HINSTANCE exe_module, int argc, wchar_t **argv)
 {
+    (void)exe_module;
     if (argc >= 2 && wcscmp(argv[1], L"--crash-watch") == 0) return crash_watch(argc, argv);
     if (argc >= 2 && wcscmp(argv[1], L"--crash-dialog-render") == 0) return crash_dialog_render(argc, argv);
     /* ONI_AFFINITY=HEXMASK (tests of small machines): the logical processors this process may
@@ -403,7 +402,7 @@ int wmain(int argc, wchar_t **argv)
     static wchar_t exe[LONG_PATH], dir[LONG_PATH], app[LONG_PATH], fxr[LONG_PATH];
     DWORD length = GetModuleFileNameW(NULL, exe, LONG_PATH);
     if (length == 0 || length >= LONG_PATH) return fail((int)GetLastError(), L"the executable's own path is unknown", NULL);
-    /* ROOT\Restarter.exe beside the versioned install's entry point is a copy of this exe
+    /* ROOT\Restarter.exe beside the versioned install's entry point is a copy of OniMoono.exe
      * (Entry.cs): the game's App.Restart starts Restarter.exe from the folder of the process's
      * executable, which for a player started through the entry point is ROOT. It runs the
      * Restarter of the version ROOT\state\current names (player\VERSION\Restarter.dll) with
@@ -439,6 +438,8 @@ int wmain(int argc, wchar_t **argv)
             swprintf_s(probe, LONG_PATH, L"%ls\\OniMoono.exe.old", root);
             DeleteFileW(probe);
             swprintf_s(probe, LONG_PATH, L"%ls\\Restarter.exe.old", root);
+            DeleteFileW(probe);
+            swprintf_s(probe, LONG_PATH, L"%ls\\OniMoonoHost.dll.old", root);
             DeleteFileW(probe);
             wchar_t version[80];
             if (!pick_version(root, version, _countof(version))) return fail(1, L"no version of Moono is installed here; start it once from its Workshop folder", root);

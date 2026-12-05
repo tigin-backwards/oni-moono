@@ -109,15 +109,39 @@ probing, as in Unity's player.
   `VkContext.LoaderPresent` looks for it first, so a machine without one falls back to OpenGL
   with the loader named in the log.
 
-**The Windows executable.** On Windows `OniMoono.exe` is our own native host
-(`src/OniMoono.NativeHost/host.c`, about 150 lines of C), not the .NET SDK's apphost, which
-can't export data.
+**The Windows executable.** On Windows `OniMoono.exe` is our own, not the .NET SDK's apphost,
+which can't export data. It is two files:
+
+- **`OniMoono.exe`, the stub** (`src/OniMoono.NativeHost/stub.c`, about 100 lines): the GPU
+  exports, the icon, the manifest and fixed version information, and a `wmain` that loads
+  `OniMoonoHost.dll` by its full path in its own folder (`LoadLibraryExW` with
+  `LOAD_LIBRARY_SEARCH_SYSTEM32` for its imports; never the DLL search path) and calls its
+  `moono_host_main` with its module and arguments. At a Workshop item's top, where no DLL may be
+  (the original game would load it as a mod's), it loads `windows-x64\player\OniMoonoHost.dll`.
+  When the DLL is missing or doesn't load, a message box says so (on standard error instead when
+  that is redirected or `ONI_HOST_NO_DIALOG=1`), and the exit code is 1. It is the same file in
+  every release: Windows and antivirus software judge an executable by its hash (SmartScreen's and
+  the antivirus' reputation, and the settings Windows keeps per executable: graphics preference,
+  firewall rules, antivirus exceptions), and a new hash starts all of them afresh.
+  `src/OniMoono.NativeHost/stub.lock` records its sources' hash, and per MSVC version the exe's;
+  check.sh fails when the sources differ from the record (`scripts/stub-lock.py --update` makes a
+  new stub on purpose), and `scripts/build-native-host.sh` fails when a recorded compiler builds
+  other bytes. `moono_host_main`'s signature is the stub's contract with every later DLL: a change
+  takes a new export name and a new stub.
+- **`OniMoonoHost.dll`, the native host** (`host.c`, `crash.c`, `crash_dialog.cpp`,
+  `sandbox_blocks.c` and the rest), which may change in every release: starting .NET, the crash
+  watcher and window with their fonts and picture, the Windows Error Reporting hookup, the
+  sandbox's hooks, and the exports the player calls (`moono_crash_*`, `moono_sandbox_blocks_install`,
+  `moono_crash_test` in test builds). The player finds them in it (`NativeHost.Exports`: the loaded
+  `OniMoonoHost.dll`, else the executable, for a versioned install's entry point from before the
+  split). Its own resources come from its module (`__ImageBase`), the icon from the exe's.
 
 - **GPU exports.** The drivers of hybrid-graphics laptops (NVIDIA Optimus, AMD PowerXpress) read
   two DWORD exports of the process's main executable, `NvOptimusEnablement` and
   `AmdPowerXpressRequestHighPerformance`, and pick the discrete GPU when they are nonzero. The
-  original `OxygenNotIncluded.exe` exports both with the value 1, so ours does too.
-- **Starting .NET.** Otherwise it does what the apphost did, the documented way (dotnet/runtime's
+  original `OxygenNotIncluded.exe` exports both with the value 1, so the stub does too; the
+  drivers read them from the main executable only, so they can't move to the DLL.
+- **Starting .NET.** Otherwise the host does what the apphost did, the documented way (dotnet/runtime's
   `docs/design/features/native-hosting.md`):
   1. It takes `hostfxr.dll` from its own folder when it's there (the self-contained player of
      setups and releases, as the apphost looks first). Else it takes the installed .NET's
@@ -128,17 +152,23 @@ can't export data.
      `hostfxr_close`, and returns the app's exit code.
 - **Failures.** A failure to start goes to stderr when that is redirected, else to a message box
   and a line in the game's `Player.log`.
-- **Resources.** It keeps the apphost's resources: the icon as resource 32512
+- **Resources.** The stub keeps the apphost's resources: the icon as resource 32512
   (`GlfwPlatform.SetClassIcon` loads it), the SDK's manifest (`asInvoker` only; GLFW sets the DPI
-  awareness), the version information and the GUI subsystem.
-- **Build.** `build.cmd` builds it with MSVC and the static C runtime, driven from WSL by
-  `scripts/build-native-host.sh` (`build-windows.sh` and `release.sh` call it). `build.ps1`
-  builds it when the Visual Studio C++ build tools are installed. Otherwise it keeps the SDK's
-  apphost, with a warning: that player starts the same but gives no GPU hint.
-- **Check.** `scripts/check-windows-host.py EXE [--like OTHER]` checks a built exe from its PE
-  file alone: both exports present, writable and 1, the icon, manifest, version and subsystem.
-- **Crash watcher.** It also starts a second copy of itself as the crash watcher before the
-  runtime starts (`crash.c`; §7, "Native crashes").
+  awareness), the version information and the GUI subsystem. The crash window's manifest, fonts
+  and picture are the DLL's (`host.rc`).
+- **Build.** `build.cmd` builds both with MSVC and the static C runtime (the stub through
+  `build-stub.cmd`; `/Brepro` and no debug information, so the same sources and compiler give the
+  same bytes), driven from WSL by `scripts/build-native-host.sh` (`build-windows.sh` and
+  `release.sh` call it). `build.ps1` builds them when the Visual Studio C++ build tools are
+  installed. Otherwise it keeps the SDK's apphost, with a warning: that player starts the same but
+  gives no GPU hint.
+- **Check.** `scripts/check-windows-host.py EXE [--like OTHER]` checks the built stub and the DLL
+  beside it from their PE files alone: the stub's two exports present, writable and 1 and its only
+  exports, its icon, manifest, version, subsystem and imports (kernel32 and user32); the DLL's
+  entry point, crash and sandbox exports, the crash window's resources and its imports.
+- **Crash watcher.** It also starts a second copy of the exe as the crash watcher before the
+  runtime starts (`crash.c`; §7, "Native crashes"): the stub, run with `--crash-watch`, hands it
+  to the DLL like any start.
 - **The sandbox.** With Moono's sandbox on (Windows, [SANDBOX.md](SANDBOX.md)), this process is the
   sandbox's launcher: from Program.Main, after the launch step and the settings, it sets up an
   LPAC AppContainer, starts `OniMoono.exe` again in it, and starts the crash watcher for that
@@ -4429,8 +4459,9 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   - Launch options and standalone: the player's own executable, with the Restarter beside it.
   - The versioned install on Windows: the entry point `versioned\OniMoono.exe` hosts the
     player in its own process, so `MainModule` is the entry point and `App.Restart` looks for
-    `versioned\Restarter.exe`. The install puts the version's native host there under that
-    name too (`PlayerFiles.InstallWindowsEntry`, from the installer and the loader mod). Named
+    `versioned\Restarter.exe`. The install puts the version's stub there under that
+    name too, with the version's `OniMoonoHost.dll` beside both (`PlayerFiles.InstallWindowsEntry`,
+    from the installer and the loader mod). Named
     `Restarter.exe`, the native host runs `player\<state\current>\Restarter.dll` with its
     arguments, and that Restarter starts the entry point again, which chooses the version
     again. Before this, the restart failed with "The system cannot find the file specified".
@@ -4822,8 +4853,8 @@ what crashed, the native stack (module+offset frames, runs of managed code count
 runtime's own text, how the process ended and a dump beside the log. On Windows:
 
 ```
-[engine] native crash: 0xC0000005 access violation (writing 0x0) in OniMoono.exe+0x41FE (1.0.0.0, %USERPROFILE%\...\OniMoono.exe) on thread 65064 "Test worker"
-[engine] native crash stack: OniMoono.exe+0x41FE, 2 frames of generated code, System.Private.CoreLib.dll+0x3C5A1B, 1 frame of generated code, coreclr.dll+0x188BE3, ..., KERNEL32.DLL+0x2DDA7, ntdll.dll+0x7EE4C
+[engine] native crash: 0xC0000005 access violation (writing 0x0) in OniMoonoHost.dll+0x41FE (1.0.0.0, %USERPROFILE%\...\OniMoonoHost.dll) on thread 65064 "Test worker"
+[engine] native crash stack: OniMoonoHost.dll+0x41FE, 2 frames of generated code, System.Private.CoreLib.dll+0x3C5A1B, 1 frame of generated code, coreclr.dll+0x188BE3, ..., KERNEL32.DLL+0x2DDA7, ntdll.dll+0x7EE4C
 [engine] native crash: runtime: Fatal error.
 [engine] native crash: runtime: 0xC0000005
 [engine] native crash: runtime:    at OniMoono.TestHooks.NativeCrashTest.Fault(System.String)
@@ -4894,8 +4925,8 @@ events for the game's process from the last 10 minutes, oldest first, after any 
 `native crash: NVIDIA's OpenGL driver, S s before the end: TEXT`.
 
 The record is written by a watcher. OniMoono.exe starts a second copy of itself
-(`--crash-watch`, with inherited handles: no paths on its command line, so
-`win-run.ps1 -Match RUN_HOME` finds only the game) before the runtime, sharing a page of memory
+(`--crash-watch`, which the stub hands to OniMoonoHost.dll like any start; with inherited
+handles: no paths on its command line, so `win-run.ps1 -Match RUN_HOME` finds only the game) before the runtime, sharing a page of memory
 with the game.
 
 - **When it writes.** The watcher waits for the game to end. When it ends without the player's
@@ -4909,8 +4940,8 @@ with the game.
 
   ```
   [engine] native crash: an earlier fault, 0.0 s before the end (native code may have handled it):
-  [engine] native crash: 0xC00000FD stack overflow in OniMoono.exe+0x7B73 (1.0.0.0, %USERPROFILE%\...\OniMoono.exe) on thread 25012
-  [engine] native crash stack: OniMoono.exe+0x7B73, OniMoono.exe+0x7B8A (x95), ...
+  [engine] native crash: 0xC00000FD stack overflow in OniMoonoHost.dll+0x7B73 (1.0.0.0, %USERPROFILE%\...\OniMoonoHost.dll) on thread 25012
+  [engine] native crash stack: OniMoonoHost.dll+0x7B73, OniMoonoHost.dll+0x7B8A (x95), ...
   [engine] native crash: the process ended with 0xC0000005 (access violation); no handler saw it
   ```
 

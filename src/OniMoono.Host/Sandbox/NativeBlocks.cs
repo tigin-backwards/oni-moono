@@ -36,7 +36,7 @@ namespace OniMoono.Host.Sandbox
         /// the log line.
         public static string Install(string modsFolder, bool directNetwork)
         {
-            var exe = NativeLibrary.GetMainProgramHandle();
+            var exe = NativeHost.Exports();
             if (!NativeLibrary.TryGetExport(exe, "moono_sandbox_blocks_install", out var at))
                 return "sandbox: refusals of mods' native code not told (this OniMoono.exe is the .NET SDK's apphost)";
             var timer = Stopwatch.StartNew();

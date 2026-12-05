@@ -143,8 +143,13 @@ grep -vE '^check-steam oni-(win|linux|mac)-[0-9a-z-]+: Steamworks matches' <<< "
 "$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-bind --log "$root/out/check-bind.log" | grep -v '^\[engine\]'
 natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$game" --check-natives --log "$root/out/check-natives.log") || failed+=(check-natives)
 echo "check-natives: $(tail -1 <<< "$natives")"; grep -E 'MISSING|NO PLUGIN' <<< "$natives" || true
-# The Windows player's native host (src/OniMoono.NativeHost), when a Windows build is here: building
-# it needs Windows, checking it only its PE file (the GPU exports, icon, manifest, version).
+# OniMoono.exe, the Windows player's stub, stays the same file between releases: its sources as
+# src/OniMoono.NativeHost/stub.lock records them (scripts/stub-lock.py --update on purpose).
+stublock=$(python3 -I "$root/scripts/stub-lock.py") || failed+=(stub-lock)
+echo "$stublock"
+# The Windows player's stub and native host (src/OniMoono.NativeHost), when a Windows build is here:
+# building them needs Windows, checking them only their PE files (the GPU exports, icon, manifest,
+# version; OniMoonoHost.dll's exports and resources).
 if [ -f "$root/out/win/host/OniMoono.exe" ]; then
     winhost=$(python3 -I "$root/scripts/check-windows-host.py" "$root/out/win/host/OniMoono.exe") || { failed+=(check-windows-host); echo "$winhost"; }
     echo "check-windows-host: $(grep -c '^ok ' <<< "$winhost") ok, $(grep -c '^FAIL ' <<< "$winhost") failed"

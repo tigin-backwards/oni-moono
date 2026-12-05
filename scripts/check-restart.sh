@@ -279,7 +279,8 @@ print(" ".join(q(a) for a in sys.argv[1:]).replace("'"'"'", "'"''"'"))' "$@")
     cp -r "$host" "$vroot/player/$version"
     mod_info "$version" > "$vroot/player/$version/mod_info.yaml"
     printf '%s\n' "$version" > "$vroot/state/current"
-    cp "$host/OniMoono.exe" "$vroot/OniMoono.exe"
+    # The entry point: the stub and the native host it loads (stub.c).
+    cp "$host/OniMoono.exe" "$host/OniMoonoHost.dll" "$vroot/"
     run versioned "$wroot\\OniMoono.exe"
     checks "windows versioned" "$logs/Player-prev.log" "$logs/Player.log" "the entry point $wroot\\OniMoono.exe" "$wroot\\OniMoono.exe" "$wroot" "${args[@]}"
     expect "windows versioned second: chose its version" "$logs/Player.log" "playing version $version"

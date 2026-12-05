@@ -175,14 +175,19 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
 ```
 
 `OniMoono.exe` is our native host (`src/OniMoono.NativeHost`, [ARCHITECTURE.md](ARCHITECTURE.md)
-§2):
+§2): a stub that stays the same between releases and `OniMoonoHost.dll` beside it, which it loads:
 
-- **Build.** `scripts/build-native-host.sh` builds it with MSVC through `cmd.exe` (`VCVARS64`
+- **Build.** `scripts/build-native-host.sh` builds both with MSVC through `cmd.exe` (`VCVARS64`
   names `vcvars64.bat` when vswhere can't find it), or from Git Bash on Windows, as the release
-  workflow's Windows runner does. `release.sh` builds it the same way.
-- **PE check.** `scripts/check-windows-host.py EXE [--like OTHER.exe]` checks a built one from
-  its PE file (the two GPU exports present, writable and 1; the icon, manifest, version and
-  subsystem). `build-windows.sh` and `release.sh` run it, and `check.sh` runs it on
+  workflow's Windows runner does. `release.sh` builds them the same way.
+- **The stub stays the same.** A change to the stub's sources (`stub.c`, `stub.rc`,
+  `build-stub.cmd`, the manifest, `Moo.ico`) fails `check.sh` until it is recorded on purpose
+  with `scripts/stub-lock.py --update`: a new `OniMoono.exe` starts its reputation and Windows'
+  per-exe settings afresh for every player. Everything else goes in `OniMoonoHost.dll`.
+- **PE check.** `scripts/check-windows-host.py EXE [--like OTHER.exe]` checks a built stub and
+  the DLL beside it from their PE files (the two GPU exports present, writable and 1 and the
+  stub's only exports; its icon, manifest, version, subsystem and imports; the DLL's exports and
+  resources). `build-windows.sh` and `release.sh` run it, and `check.sh` runs it on
   `out/win/host` when there is one.
 - **Native libraries.** `scripts/build-native-libs.sh DEST` builds vma.dll and
   shaderc_shared.dll the same way, from pinned source archives

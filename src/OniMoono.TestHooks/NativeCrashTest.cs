@@ -107,6 +107,14 @@ namespace OniMoono.TestHooks
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern nint GetModuleHandleW(string name);
 
+        /// The native host's exports, as OniMoono.Host.NativeHost finds them: OniMoonoHost.dll on
+        /// Windows (an OniMoono.exe from before the stub exports them itself), else the executable.
+        static nint HostExports()
+        {
+            nint host = OperatingSystem.IsWindows() ? GetModuleHandleW("OniMoonoHost.dll") : 0;
+            return host != 0 ? host : NativeLibrary.GetMainProgramHandle();
+        }
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static int Touch(int[] array) => array[0];
 
@@ -120,11 +128,11 @@ namespace OniMoono.TestHooks
                 Strlen(1);
                 return;
             }
-            if (test == null && NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "moono_crash_test", out var at))
+            if (test == null && NativeLibrary.TryGetExport(HostExports(), "moono_crash_test", out var at))
                 test = (delegate* unmanaged<char*, int>)at;
             if (test == null)
             {
-                EngineLog.Engine($"test native crash: {(OperatingSystem.IsWindows() ? "OniMoono.exe" : "OniMoono")} has no moono_crash_test");
+                EngineLog.Engine($"test native crash: {(OperatingSystem.IsWindows() ? "OniMoonoHost.dll" : "OniMoono")} has no moono_crash_test");
                 return;
             }
             int known;
@@ -137,7 +145,7 @@ namespace OniMoono.TestHooks
         /// "NAME COUNT, ..."; "" when none or not Windows.
         static string SetAside()
         {
-            if (!OperatingSystem.IsWindows() || !NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "moono_crash_set_aside", out var at)) return "";
+            if (!OperatingSystem.IsWindows() || !NativeLibrary.TryGetExport(HostExports(), "moono_crash_set_aside", out var at)) return "";
             var text = new char[1024];
             fixed (char* p = text) ((delegate* unmanaged<char*, int, int>)at)(p, text.Length);
             return new string(text, 0, Math.Max(0, Array.IndexOf(text, '\0')));

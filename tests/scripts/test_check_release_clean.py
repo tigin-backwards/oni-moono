@@ -53,6 +53,19 @@ class CleanTest(unittest.TestCase):
         for name in cases:
             self.assertTrue(any(p.startswith(name + ':') for p in problems), (name, problems))
 
+    def test_a_stub_needs_its_native_host_beside_it(self):
+        stub = b'MZ..moono_host_main\0'
+        problems = check.check(folder(self.dir.name, dict(CLEAN, **{'player/OniMoono.exe': stub})))
+        self.assertEqual(problems, ['player/OniMoono.exe: the stub without OniMoonoHost.dll beside it'])
+        self.assertEqual(check.check(folder(self.dir.name, dict(CLEAN, **{'player/OniMoonoHost.dll': b'MZ host'}))), [])
+        # A Workshop item's top: the host in windows-x64/player/.
+        item = os.path.join(self.dir.name, 'item')
+        for name, data in {'OniMoono.exe': stub, 'windows-x64/player/OniMoono.exe': stub, 'windows-x64/player/OniMoonoHost.dll': b'MZ host'}.items():
+            os.makedirs(os.path.dirname(os.path.join(item, name)), exist_ok=True)
+            with open(os.path.join(item, name), 'wb') as f:
+                f.write(data)
+        self.assertEqual(check.check(item), [])
+
     def test_archives(self):
         root = folder(self.dir.name, dict(CLEAN, **{'player/OniMoono.TestHooks.dll': b'MZ'}))
         zpath = os.path.join(self.dir.name, 'a.zip')

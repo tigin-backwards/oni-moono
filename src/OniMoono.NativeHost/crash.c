@@ -627,9 +627,9 @@ static set_aside_t set_aside[SET_ASIDE_MOST];
 static volatile LONG set_aside_count;
 static LPTOP_LEVEL_EXCEPTION_FILTER asked_filter;
 /* What keep_ours and the load hook go by, in a page of its own, read-only once filled
- * (keep_ours_first): this executable's base, the runtime's, and Windows' SetUnhandledExceptionFilter
- * (kernel32's and KERNELBASE's). */
-typedef struct { void *own_base, *runtime_base; FARPROC real[2]; } keep_t;
+ * (keep_ours_first): our own bases (OniMoonoHost.dll's, which installs our filter, and OniMoono.exe's),
+ * the runtime's, and Windows' SetUnhandledExceptionFilter (kernel32's and KERNELBASE's). */
+typedef struct { void *own_base, *exe_base, *runtime_base; FARPROC real[2]; } keep_t;
 static const keep_t *keep;
 
 static LPTOP_LEVEL_EXCEPTION_FILTER WINAPI keep_ours(LPTOP_LEVEL_EXCEPTION_FILTER filter)
@@ -657,7 +657,7 @@ static LPTOP_LEVEL_EXCEPTION_FILTER WINAPI keep_ours(LPTOP_LEVEL_EXCEPTION_FILTE
 static int keep_ours_in(BYTE *base, SIZE_T size)
 {
     const FARPROC *real = keep->real;
-    if (!base || base == keep->own_base || size < sizeof(IMAGE_DOS_HEADER)) return 0;
+    if (!base || base == keep->own_base || base == keep->exe_base || size < sizeof(IMAGE_DOS_HEADER)) return 0;
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)base;
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 || (SIZE_T)dos->e_lfanew + sizeof(IMAGE_NT_HEADERS64) > size) return 0;
     IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + dos->e_lfanew);
@@ -709,7 +709,8 @@ static int keep_ours_first(void)
 {
     keep_t *k = (keep_t *)VirtualAlloc(NULL, sizeof(keep_t), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!k) return 0;
-    k->own_base = GetModuleHandleW(NULL);
+    k->own_base = &__ImageBase;
+    k->exe_base = GetModuleHandleW(NULL);
     k->runtime_base = GetModuleHandleW(L"coreclr.dll");
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll"), kb = GetModuleHandleW(L"kernelbase.dll");
     k->real[0] = k32 ? GetProcAddress(k32, "SetUnhandledExceptionFilter") : NULL;

@@ -653,7 +653,7 @@ namespace OniMoono.Host.Sandbox
                 foreach (var (name, value) in TestHookSeam.FirstGameEnvironment()) env[name] = value;
 
             // The crash watcher's record and pipes, made here for the game (crash.c).
-            var main = NativeLibrary.GetMainProgramHandle();
+            var main = NativeHost.Exports();
             bool watcher = NativeLibrary.TryGetExport(main, "moono_crash_child_prepare", out var prepareAt) & NativeLibrary.TryGetExport(main, "moono_crash_child_watch", out var watchAt)
                 & NativeLibrary.TryGetExport(main, "moono_crash_child_trust", out var trustAt);
             if (watcher)

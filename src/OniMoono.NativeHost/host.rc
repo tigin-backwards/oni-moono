@@ -1,16 +1,10 @@
-// OniMoono.exe's resources, as the .NET SDK's apphost had them: the icon as resource 32512
-// (GlfwPlatform.SetClassIcon loads it for the taskbar), the SDK's manifest, and the version
-// information the SDK copied from OniMoono.dll, without its commit: the exe stays the same
-// between releases that leave its sources alone (scanners judge a new hash afresh). Then the
-// crash window's manifest, fonts and picture.
+// OniMoonoHost.dll's resources (host.c, which OniMoono.exe loads): the crash window's manifest,
+// fonts and picture, and fixed version information (crash records read a module's version).
+// The icon stays in OniMoono.exe (stub.rc).
 #include <winres.h>
 
-32512 ICON "Moo.ico"
-
-1 RT_MANIFEST "OniMoono.exe.manifest"
-
 // The crash window (crash_dialog.cpp): comctl32 v6 for its controls, in an activation context of
-// its own (the process's manifest above stays as it was), and its fonts (SIL OFL 1.1, NOTICE.txt).
+// its own (the process's manifest stays OniMoono.exe's), and its fonts (SIL OFL 1.1, NOTICE.txt).
 3 RT_MANIFEST "crash_dialog.manifest"
 101 RCDATA "Gabarito-Regular.ttf"
 102 RCDATA "Gabarito-Medium.ttf"
@@ -25,7 +19,7 @@ VS_VERSION_INFO VERSIONINFO
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
- FILETYPE VFT_APP
+ FILETYPE VFT_DLL
  FILESUBTYPE VFT2_UNKNOWN
 BEGIN
     BLOCK "StringFileInfo"
@@ -33,11 +27,11 @@ BEGIN
         BLOCK "000004b0"
         BEGIN
             VALUE "CompanyName", "OniMoono"
-            VALUE "FileDescription", "OniMoono"
+            VALUE "FileDescription", "OniMoono native host"
             VALUE "FileVersion", "1.0.0.0"
-            VALUE "InternalName", "OniMoono.dll"
+            VALUE "InternalName", "OniMoonoHost.dll"
             VALUE "LegalCopyright", " "
-            VALUE "OriginalFilename", "OniMoono.dll"
+            VALUE "OriginalFilename", "OniMoonoHost.dll"
             VALUE "ProductName", "OniMoono"
             VALUE "ProductVersion", "1.0.0"
         END

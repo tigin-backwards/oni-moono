@@ -10,10 +10,11 @@ namespace OniMoono.Host.Install
     /// launch options and shortcuts the user makes start. It starts the version state/current
     /// names and starts again when that version's exit code asks for a switch (VersionedStart).
     /// - Windows: the native host (src/OniMoono.NativeHost) itself, copied from the chosen
-    ///   version, which runs in "entry" mode when it has player/ beside it. The running exe can't
-    ///   be overwritten but can be renamed: a new one goes in as OniMoono.exe after the old one
-    ///   is renamed to OniMoono.exe.old, which the next start deletes. The same exe goes in as
-    ///   Restarter.exe too, for App.Restart (PlayerFiles.InstallWindowsEntry).
+    ///   version: OniMoono.exe (the stub) and the OniMoonoHost.dll it loads, which runs in "entry"
+    ///   mode when it has player/ beside it. The running exe and its loaded DLL can't be
+    ///   overwritten but can be renamed: a new one goes in after the old one is renamed to
+    ///   NAME.old, which the next start deletes. The same exe goes in as Restarter.exe too, for
+    ///   App.Restart (PlayerFiles.InstallWindowsEntry).
     /// - Linux: the version's own executable (host_linux.c), which picks the version itself when
     ///   it has player/ beside it, else a shell script (Script) that does the same, for a version
     ///   built with the SDK's apphost; written to a temporary file and renamed over the old one, so

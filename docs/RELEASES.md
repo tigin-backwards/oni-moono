@@ -396,11 +396,21 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
   is not the same as GitHub's Windows one:
   - On Windows the SDK writes its generated files with CRLF and records the native files'
     versions in `OniMoono.deps.json`.
-  - `OniMoono.exe` comes from the runner image's MSVC toolset, which changes as GitHub updates
-    the image.
+  - `OniMoono.exe` and `OniMoonoHost.dll` come from the runner image's MSVC toolset, which
+    changes as GitHub updates the image.
 
-  Reproducing it takes a Windows machine with the same toolset. `OniMoono.exe` is built with
-  `/Brepro`, so it holds no timestamps; it embeds the commit.
+  Reproducing them takes a Windows machine with the same toolset. Both are built with `/Brepro`
+  and no debug information, so they hold no timestamps or paths, and neither embeds the commit.
+- **`OniMoono.exe` stays the same file between releases.** It is a stub (ARCHITECTURE §2, "The
+  Windows executable"): everything that changes is `OniMoonoHost.dll` beside it. A new exe hash
+  starts SmartScreen's and the antivirus' reputation afresh and loses Windows' per-exe settings, so:
+  - `src/OniMoono.NativeHost/stub.lock` records the stub's sources; check.sh fails when they
+    differ. A new stub is a decision: `scripts/stub-lock.py --update`, and a line in the notes.
+  - `scripts/build-native-host.sh` prints the stub's SHA-256 against the one `stub.lock` records
+    for that MSVC (in the Windows job's summary on GitHub) and fails when the same compiler built
+    other bytes. A compiler with no record is noted: the runner image's new MSVC (its linker
+    version and static C runtime are in the exe) changes the stub's bytes once. Record it with
+    `scripts/stub-lock.py --built OniMoono.exe --toolset VERSION --record` from the release's exe.
 - **The macOS archive** is built on a Mac (`MOONO_PLATFORMS=macos`): its `OniMoono` comes from
   the runner image's Xcode clang, signed ad-hoc by the linker, so reproducing it takes a Mac with
   the same Xcode.

@@ -493,12 +493,12 @@ without the internet) is told as above. Its `detail` is the function and how it 
 
 How they are seen (`src/OniMoono.NativeHost/sandbox_blocks.c`, `Sandbox/NativeBlocks.cs`):
 
-- OniMoono.exe points the runtime's (coreclr.dll's) import of `GetProcAddress` and
+- OniMoonoHost.dll (the native host OniMoono.exe loads) points the runtime's (coreclr.dll's) import of `GetProcAddress` and
   `LoadLibraryEx` at its own functions. The runtime binds every P/Invoke through them, so a mod's
   P/Invoke of one of the functions above is handed a stand-in that calls Windows' function.
 - When a DLL loads from the mods folder, its import table, and those of the DLLs it brought from
   there, is pointed at the same stand-ins.
-- No code is patched and no trampoline made. The stand-ins are OniMoono.exe's own code. The
+- No code is patched and no trampoline made. The stand-ins are OniMoonoHost.dll's own code. The
   addresses of Windows' functions they call are kept in a page that is read-only, except for the
   moment a newly loaded DLL's functions are added.
 
