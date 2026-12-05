@@ -29,6 +29,8 @@ ok=0 bad=0
 pass() { echo "PASS $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
 expect() { grep -qE "$3" "$2" 2> /dev/null && pass "$1" || fail "$1 (no /$3/ in $(basename "$2"))"; }
+# within SECONDS CMD...: CMD, ended by SIGALRM after SECONDS (macOS has no GNU timeout).
+within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 refuse() { if grep -qE "$3" "$2" 2> /dev/null; then fail "$1: $(grep -m1 -E "$3" "$2" | cut -c1-200)"; else pass "$1"; fi; }
 
 # A run home with the fixture save to resume (kplayerprefs.yaml's AutoResumeSaveFile), muted.
@@ -57,7 +59,7 @@ play() {
         log_args=()
     fi
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
-        timeout "$limit" "$player" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
+        within "$limit" "$player" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
         --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
@@ -151,7 +153,7 @@ if [ "$which" = spoof ] || [ "$which" = all ]; then
     # A hand-over without the profile (what a start that skipped the launcher's would look like).
     home=$(home_for spoof)
     ONI_HOST_NO_DIALOG=1 ONI_MOONO_SANDBOX='{"Pipe":"/nonexistent/s","GameDir":"/","Documents":"/","Profile":"/","LocalLow":"/","PrefsKey":"x","BlockLog":"/x","PlayerDir":"/","UpdatesFrom":null,"Level":"strict"}' \
-        timeout 60 "$player" --game "$game" --run-home "$home" --log "$home/Player.log" --frames 60 > "$home.out" 2>&1 < /dev/null
+        within 60 "$player" --game "$game" --run-home "$home" --log "$home/Player.log" --frames 60 > "$home.out" 2>&1 < /dev/null
     status=$?
     [ $status -eq 78 ] && pass "spoof: ended with 78" || fail "spoof: exit $status"
     expect "spoof: it says why" "$home.out" 'could not enter it'
@@ -166,7 +168,7 @@ trial_play() {
     log="$home/Player.log"
     "$prepare"
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
-        timeout "$limit" "$player" --game "$game" --run-home "$home" --log "$log" --native-override "steam_api=$steam" \
+        within "$limit" "$player" --game "$game" --run-home "$home" --log "$log" --native-override "steam_api=$steam" \
         --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
