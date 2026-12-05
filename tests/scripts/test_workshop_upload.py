@@ -131,25 +131,23 @@ class ChangeNoteTests(unittest.TestCase):
     def test_release_bbcode(self):
         self.assertEqual(
             upload.release_bbcode(RELEASE_U60['body']),
-            '[b]Fixes[/b]\n[list]\n'
-            '[*]A crash in FMOD (“0xC0000374 (heap corruption)”) with steam_api64.dll. Reported in #72 by @someone.\n'
-            '[*][b]Sound memory guard[/b]: on by default.\n[/list]',
+            '[b]Fixes[/b]\n'
+            '\u2022 A crash in FMOD (“0xC0000374 (heap corruption)”) with steam_api64.dll. Reported in #72 by @someone.\n'
+            '\u2022 [b]Sound memory guard[/b]: on by default.',
         )
 
     def test_change_note_and_its_short_form(self):
         note = upload.change_note([('U60 build', RELEASE_U60), ('U59 build', RELEASE_MASTER)])
-        self.assertTrue(
-            note.startswith(
-                '[b]U60 build: v2026.11.10.06[/b] ([url=https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.10.06]release[/url])\n[b]Fixes[/b]'
-            )
-        )
+        self.assertTrue(note.startswith('[b]U60 build: v2026.11.10.06[/b]\n[b]Fixes[/b]'))
         self.assertIn('\n\n[b]U59 build: v2026.11.10.05[/b]', note)
         self.assertNotIn('"', note)
         upload.vdf('1', 'd', changenote=note)
         # The same notes (as paired releases often have) come once, under both headings.
         same = upload.change_note([('U60 build', RELEASE_U60), ('U59 build', dict(RELEASE_U60, tagName='v2026.11.10.05'))])
         self.assertEqual(same.count('[b]Fixes[/b]'), 1)
-        self.assertIn('release[/url])\n[b]U59 build: v2026.11.10.05[/b]', same)
+        self.assertIn('[b]U60 build: v2026.11.10.06[/b]\n[b]U59 build: v2026.11.10.05[/b]', same)
+        self.assertNotIn('[url', note + same)
+        self.assertNotIn('http', note + same)
         long = dict(RELEASE_U60, body='**Fixes**\n' + '- x\n' * 5000)
         short = upload.change_note([('U60 build', long), ('U59 build', RELEASE_MASTER)])
         self.assertEqual(short.count('\n'), 1)

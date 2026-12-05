@@ -118,7 +118,10 @@ def curly_quotes(text):
 
 
 def inline_bbcode(text):
-    text = re.sub(r"\[([^\]]+)\]\((https://[^)\s\"]+)\)", r"[url=\2]\1[/url]", text)
+    # No links: Steam's content check holds an item whose text links out (the description's one
+    # GitHub link stays). A Markdown link keeps its text, a bare URL goes.
+    text = re.sub(r"\[([^\]]+)\]\((?:https?://[^)\s\"]+)\)", r"\1", text)
+    text = re.sub(r"\s*\(?https?://[^\s)]+\)?", "", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"[b]\1[/b]", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
     return text
@@ -126,36 +129,26 @@ def inline_bbcode(text):
 
 def release_bbcode(body):
     """A release's notes as Steam BBCode: its sections (from the first bold heading line) up to
-    the paragraph saying where it was built, without the install steps after it."""
+    the paragraph saying where it was built, without the install steps after it. Items are plain
+    "• " lines: Steam's change-note box ends at a [list], leaving the rest outside it."""
     lines = body.replace("\r\n", "\n").split("\n")
     start = next((i for i, l in enumerate(lines) if re.fullmatch(r"\*\*[^*]+\*\*", l.strip())), 0)
-    out, in_list = [], False
+    out = []
     for line in lines[start:]:
         if line.startswith("Built by GitHub Actions"):
             break
         item = re.match(r"\s*[-*] (.*)", line)
-        if item:
-            if not in_list:
-                out.append("[list]")
-                in_list = True
-            out.append("[*]" + inline_bbcode(item.group(1)))
-            continue
-        if in_list:
-            out.append("[/list]")
-            in_list = False
-        out.append(inline_bbcode(line))
-    if in_list:
-        out.append("[/list]")
+        out.append("\u2022 " + inline_bbcode(item.group(1)) if item else inline_bbcode(line))
     return curly_quotes("\n".join(out).strip())
 
 
 def change_note(releases):
     """releases: (label, release JSON as gh release view --json tagName,name,url,body,isDraft
     gives it). Each release's notes under its label, releases with the same notes under one
-    heading; if that is longer than Steam takes, only the labels and links."""
+    heading; if that is longer than Steam takes, only the labels. No links (inline_bbcode)."""
     groups, short = {}, []
     for label, r in releases:
-        head = f"[b]{label}: {r['tagName']}[/b] ([url={r['url']}]release[/url])"
+        head = f"[b]{label}: {r['tagName']}[/b]"
         short.append(head)
         groups.setdefault(release_bbcode(r["body"]), []).append(head)
     text = "\n\n".join("\n".join(heads) + "\n" + body for body, heads in groups.items())
