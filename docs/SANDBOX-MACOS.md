@@ -200,6 +200,11 @@ player's, the game's and the input methods', which makes Launch Services refuse 
 folder opening refuses bundles too, and only reveals in Finder (`open -R`), which shows an item
 and never starts it.
 
+Application.OpenURL starts `open` with the page or folder, as Unity's Mac player opens it with
+Launch Services; in the sandbox that start goes to the launcher, as `xdg-open`'s does on Linux,
+so the game's links and its folder buttons (the load screen's saves folder, a mod's folder) work
+there.
+
 So the game quarantines what it writes, as an App-Sandboxed app does. Saves, settings and logs
 carry the attribute too, which changes nothing for them. A library carries it too, and macOS
 won't load a quarantined library: `dlopen` waits on Gatekeeper's assessment, which never comes
@@ -490,6 +495,13 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   macOS too).
 - On a Mac: `scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [case]`, in the
   logged-in user's session (on the rented Mac: `real-mac.sh` job).
+- `sandbox-check-mac.sh local` (at Standard and Strict; `local-off` outside the sandbox): local
+  saves (`save_files`) with cloud saves off, through the game's own code
+  (`tools/LocalSavesTestMod`, built against the Mac game: `LOCAL_SAVES_MOD`): the colony resumed
+  from `save_files`, the pause menu's save, an autosave, Save As, a new colony's first save, a
+  save loaded back in the next start, the load screen's list, delete and "open folder" (revealed
+  in Finder through the launcher), and the colony moved to the cloud and back. Each save whole,
+  nothing in `cloud_save_files`, no file refused.
 - The preference sweep: `scripts/real-mac/prefs-sweep.sh PLAYER GAME STEAM_DOUBLE SAVE OUT`
   (see [Preferences](#preferences)).
 - With a signed-in Steam: `scripts/real-mac/steam-sandbox.sh PLAYER SAVE OUT [direct|launch-option]`:

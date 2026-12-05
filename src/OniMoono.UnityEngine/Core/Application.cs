@@ -98,14 +98,20 @@ namespace UnityEngine
 
         /// URLs (web pages, and file:// folders such as a mod's) go to the desktop's opener: the
         /// shell on Windows (ShellExecute, which opens a folder in Explorer), `open` on macOS and
-        /// xdg-open on Linux.
+        /// xdg-open on Linux. The URL is the opener's one argument, whatever spaces it holds (the
+        /// game's folders on macOS and Linux have them: the load screen's saves folder).
         public static void OpenURL(string url)
         {
             if (string.IsNullOrEmpty(url)) throw new ArgumentException("URL must not be null or empty.", nameof(url));
             try
             {
                 if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                else Process.Start(new ProcessStartInfo(OperatingSystem.IsMacOS() ? "open" : "xdg-open", url) { UseShellExecute = false });
+                else
+                {
+                    var start = new ProcessStartInfo(OperatingSystem.IsMacOS() ? "open" : "xdg-open") { UseShellExecute = false };
+                    start.ArgumentList.Add(url);
+                    Process.Start(start);
+                }
             }
             catch (Exception e)
             {

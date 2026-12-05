@@ -38,8 +38,9 @@ namespace OniMoono.Host.Sandbox
             // macOS: App.Restart's Restarter.exe is the app bundle's Contents/MacOS/Restarter.
             if (FileName(file) == "Restarter" && file.Replace('\\', '/').EndsWith(".app/Contents/MacOS/Restarter", StringComparison.Ordinal))
                 return new(Route.Restart, "Restarter");
-            // Linux: the player's Restarter script (App.Restart), and the desktop's opener, which
-            // Application.OpenURL starts with the page, link or folder (one argument).
+            // Linux: the player's Restarter script (App.Restart). The desktop's opener (xdg-open on
+            // Linux, open on macOS), which Application.OpenURL starts with the page, link or
+            // folder (one argument).
             if (restarter != null && file == restarter) return new(Route.Restart, "Restarter");
             if (IsOpener(file))
             {
@@ -86,8 +87,9 @@ namespace OniMoono.Host.Sandbox
         /// The file name, after a `\` or `/` (the same on any system, for the tests).
         static string FileName(string file) => file.Replace('/', '\\').Split('\\')[^1];
 
-        /// The Linux desktop's opener (Application.OpenURL's): xdg-open, by name or path.
-        static bool IsOpener(string file) => FileName(file) == "xdg-open";
+        /// The desktop's opener (Application.OpenURL's): xdg-open on Linux, by name or path, and
+        /// macOS's open, by name or its path (another program named open is no opener).
+        static bool IsOpener(string file) => FileName(file) == "xdg-open" || file is "open" or "/usr/bin/open";
 
         static bool IsExplorer(string file)
         {

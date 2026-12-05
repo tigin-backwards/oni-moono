@@ -470,6 +470,11 @@ namespace OniMoono.Tests
         [InlineData("xdg-open", null, "/usr/bin/gnome-terminal", "Blocked", "xdg-open /usr/bin/gnome-terminal", false)]
         [InlineData("xdg-open", "--help|x", "", "Blocked", "xdg-open --help x", false)]
         [InlineData("xdg-open", "/home/a/Restarter", "", "Blocked", "xdg-open /home/a/Restarter", false)]
+        [InlineData("open", null, "https://example.org/", "Page", "https://example.org/", false)]
+        [InlineData("/usr/bin/open", "file:///Users/a/Library/Application%20Support/unity.Klei.Oxygen%20Not%20Included/save_files/", "", "Folder", "/Users/a/Library/Application Support/unity.Klei.Oxygen Not Included/save_files/", false)]
+        [InlineData("open", "-a|Terminal", "", "Blocked", "open -a Terminal", false)]
+        [InlineData("open", null, "/Applications/Calculator.app/Contents/MacOS/Calculator", "Blocked", "open /Applications/Calculator.app/Contents/MacOS/Calculator", false)]
+        [InlineData("/tmp/open", null, "https://example.org/", "Blocked", "/tmp/open https://example.org/", false)]
         public void ProcessStartsAreRouted(string file, string list, string arguments, string kind, string target, bool select)
         {
             var r = StartRoute.Of(file, list?.Split('|'), arguments, _ => false);
