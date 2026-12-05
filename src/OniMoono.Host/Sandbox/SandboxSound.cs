@@ -23,8 +23,8 @@ namespace OniMoono.Host.Sandbox
     /// stream's `filter.apply` names, with the arguments `filter.apply.NAME.parameters` give.
     internal static class PulseCommands
     {
-        public const uint Error = 0, Reply = 2, CreatePlaybackStream = 3, Auth = 8, SetClientName = 9, LoadModule = 51,
-            UpdatePlaybackStreamProplist = 81, UpdateClientProplist = 82;
+        public const uint Error = 0, Reply = 2, CreatePlaybackStream = 3, DeletePlaybackStream = 4, Auth = 8, SetClientName = 9,
+            GetServerInfo = 20, GetClientInfo = 27, GetSinkInputInfo = 29, LoadModule = 51, PlaybackStreamKilled = 60;
 
         /// The protocol's command names, by number (PulseAudio's native-common.h).
         static readonly string[] Names =
@@ -70,22 +70,45 @@ namespace OniMoono.Host.Sandbox
             (key.StartsWith("application.", StringComparison.Ordinal) || key.StartsWith("media.", StringComparison.Ordinal)
              || key.StartsWith("window.", StringComparison.Ordinal) || key.StartsWith("format.", StringComparison.Ordinal))
             && key is not ("media.class" or "media.category" or "media.type");
+
+        /// The roles (`media.role`) a stream may have. Not `phone`: PulseAudio's module-role-cork
+        /// (in its default.pa) mutes other programs' music and video while a phone stream plays,
+        /// module-role-ducking lowers them, module-filter-heuristics asks for echo cancellation.
+        public static readonly HashSet<string> AllowedRoles = ["game", "music", "video", "event", "animation", "production", "test"];
     }
 
     /// One connection's filter: the game's frames to its sound server, checked one by one
-    /// (PulseAudio's pstream framing, its tagstruct encoding).
+    /// (PulseAudio's pstream framing, its tagstruct encoding), and of the server's answers what
+    /// the checks need: AUTH's flags, the game's own client and streams.
     internal sealed class PulseFilter
     {
         public const int HeaderSize = 20;
         public const uint ControlChannel = 0xFFFFFFFF;
-        /// PulseAudio's own most (pstream's FRAME_SIZE_MAX_ALLOW).
+        /// The server's frames: PulseAudio's own most (pstream's FRAME_SIZE_MAX_ALLOW).
         public const int MostFrame = 16 * 1024 * 1024;
+        /// The game's: libpulse sends audio in blocks of at most 64 KB and commands far smaller
+        /// (a property's value is at most 64 KB). More ends the connection, so that one holds
+        /// little of the launcher's memory.
+        public const int MostGameFrame = 1024 * 1024;
+        /// The commands awaiting the server's answer that the filter reads (AUTH, the client's
+        /// name, a new stream); past them the connection ends. The game's streams it knows.
+        public const int MostPending = 64, MostStreams = 256;
         /// The version word's flags: shared memory, memfd. Never passed on: the server and the
         /// game then share no memory and no descriptors, the audio goes over the socket.
         const uint ShmFlags = 0xFFFF0000;
         const uint PaErrAccess = 1;
 
-        uint? authTag;
+        // The game's frames come on one thread, the server's on another.
+        readonly object gate = new();
+        /// The last command's tag. libpulse counts them up from 0; a tag used twice would make
+        /// the server's answers ambiguous, and the filter reads some of them.
+        uint? lastTag;
+        /// Tag to command, for the commands whose answer the filter reads.
+        readonly Dictionary<uint, uint> pending = new();
+        /// The game's own client (SET_CLIENT_NAME's answer) and streams (channel to sink input,
+        /// CREATE_PLAYBACK_STREAM's): the only ones whose details it may ask for.
+        uint? clientIndex;
+        readonly Dictionary<uint, uint> streams = new();
 
         /// What becomes of a frame from the game: sent to the server (rewritten), answered with
         /// an access error, or the connection closed.
@@ -117,46 +140,83 @@ namespace OniMoono.Host.Sandbox
             return Frame(ControlChannel, 0, 0, 0, t);
         }
 
+        static Verdict Closed(string why) => new(null, null, why, true);
+
         /// A frame from the game (header and payload).
         public Verdict FromGame(byte[] header, byte[] payload)
         {
             var (_, channel, flags) = Header(header);
             // Audio for a stream: as it is, but never a reference to shared memory (which was
-            // never agreed on).
+            // never agreed on). The server finds the channel among the client's own streams.
             if (channel != ControlChannel)
-                return (flags & 0xFF000000) != 0 ? new(null, null, "a frame in shared memory", true) : new(Concat(header, payload), null, null, false);
-            if (flags != 0) return new(null, null, "a control frame with flags", true);
-            if (!Command(payload, out uint command, out uint tag)) return new(null, null, "a malformed command", true);
-            var name = PulseCommands.Name(command);
-            if (!PulseCommands.Allowed.Contains(name)) return new(null, AccessError(tag), name, false);
-            byte[] body = payload;
-            if (command == PulseCommands.Auth)
+                return (flags & 0xFF000000) != 0 ? Closed("a frame in shared memory") : new(Concat(header, payload), null, null, false);
+            if (flags != 0) return Closed("a control frame with flags");
+            if (!Command(payload, out uint command, out uint tag)) return Closed("a malformed command");
+            lock (gate)
             {
-                // AUTH: version (with its flags), cookie. The flags dropped: no shared memory.
-                if (payload.Length < 15 || payload[10] != 'L') return new(null, null, "a malformed AUTH", true);
-                body = (byte[])payload.Clone();
-                BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(11), BinaryPrimitives.ReadUInt32BigEndian(body.AsSpan(11)) & ~ShmFlags);
-                authTag = tag;
+                if (lastTag is { } last && tag <= last) return Closed("a command with a tag used before");
+                lastTag = tag;
+                var name = PulseCommands.Name(command);
+                if (!PulseCommands.Allowed.Contains(name)) return new(null, AccessError(tag), name, false);
+                // Every command walked as the server reads it, its property lists filtered.
+                if (FilterProplists(payload) is not { } body) return Closed($"a malformed {name}");
+                switch (command)
+                {
+                    case PulseCommands.Auth:
+                        // AUTH: version (with its flags), cookie. The flags dropped: no shared memory.
+                        if (U32At(body, 10) is not { } version) return Closed("a malformed AUTH");
+                        BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(11), version & ~ShmFlags);
+                        break;
+                    case PulseCommands.GetClientInfo or PulseCommands.GetSinkInputInfo:
+                        // By index: any client's or stream's, the game's own only.
+                        if (U32At(body, 10) is not { } index) return Closed($"a malformed {name}");
+                        if (command == PulseCommands.GetClientInfo ? clientIndex != index : !streams.ContainsValue(index))
+                            return new(null, AccessError(tag), name + " (another program's)", false);
+                        break;
+                    case PulseCommands.DeletePlaybackStream:
+                        if (U32At(body, 10) is { } deleted) streams.Remove(deleted);
+                        break;
+                    case PulseCommands.CreatePlaybackStream:
+                        if (OnTheDefaultSink(body) is not { } played) return Closed("a malformed CREATE_PLAYBACK_STREAM");
+                        body = played;
+                        break;
+                }
+                if (command is PulseCommands.Auth or PulseCommands.SetClientName or PulseCommands.CreatePlaybackStream)
+                {
+                    if (pending.Count >= MostPending) return Closed("too many commands awaiting an answer");
+                    pending[tag] = command;
+                }
+                return new(Frame(ControlChannel, 0, 0, 0, body), null, null, false);
             }
-            else if (command is PulseCommands.SetClientName or PulseCommands.CreatePlaybackStream or PulseCommands.UpdateClientProplist or PulseCommands.UpdatePlaybackStreamProplist)
-            {
-                if (FilterProplists(payload) is not { } filtered) return new(null, null, $"a malformed {name}", true);
-                body = filtered;
-            }
-            return new(body == payload ? Concat(header, payload) : Frame(ControlChannel, 0, 0, 0, body), null, null, false);
         }
 
-        /// A frame from the server: as it is, but AUTH's reply without the shared memory flags.
+        /// A frame from the server: as it is, but AUTH's reply without the shared memory flags;
+        /// the game's client and streams noted from the answers to its commands.
         public byte[] FromServer(byte[] header, byte[] payload)
         {
             var (_, channel, _) = Header(header);
-            if (channel == ControlChannel && authTag is { } at && Command(payload, out uint command, out uint tag) && command == PulseCommands.Reply && tag == at
-                && payload.Length >= 15 && payload[10] == 'L')
-            {
-                authTag = null;
-                payload = (byte[])payload.Clone();
-                BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(11), BinaryPrimitives.ReadUInt32BigEndian(payload.AsSpan(11)) & ~ShmFlags);
-            }
+            if (channel == ControlChannel && Command(payload, out uint command, out uint tag))
+                lock (gate)
+                {
+                    if (command is PulseCommands.Reply or PulseCommands.Error && pending.Remove(tag, out uint asked) && command == PulseCommands.Reply)
+                        switch (asked)
+                        {
+                            case PulseCommands.Auth when U32At(payload, 10) is { } version:
+                                payload = (byte[])payload.Clone();
+                                BinaryPrimitives.WriteUInt32BigEndian(payload.AsSpan(11), version & ~ShmFlags);
+                                break;
+                            // Protocol 13 and later: the client's index.
+                            case PulseCommands.SetClientName when U32At(payload, 10) is { } index:
+                                clientIndex = index;
+                                break;
+                            // The stream's channel, its sink input.
+                            case PulseCommands.CreatePlaybackStream when U32At(payload, 10) is { } streamChannel && U32At(payload, 15) is { } sinkInput:
+                                if (streams.Count < MostStreams || streams.ContainsKey(streamChannel)) streams[streamChannel] = sinkInput;
+                                break;
+                        }
+                    else if (command == PulseCommands.PlaybackStreamKilled && U32At(payload, 10) is { } killed)
+                        streams.Remove(killed);
+                }
             return Concat(header, payload);
         }
 
@@ -167,6 +227,36 @@ namespace OniMoono.Host.Sandbox
             command = BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(1));
             tag = BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(6));
             return true;
+        }
+
+        /// The number at `at` (its tag there), if there is one.
+        static uint? U32At(byte[] p, int at) =>
+            p.Length >= at + 5 && p[at] == 'L' ? BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(at + 1)) : null;
+
+        /// A new stream's sink (its index and name, after its sample spec and channel map) left
+        /// to the server: its default. pipewire-pulse makes either the stream's target, any node
+        /// of that name or number, and WirePlumber linked the game's stream into another
+        /// program's recording stream. Null when those values aren't there.
+        static byte[]? OnTheDefaultSink(byte[] p)
+        {
+            int i = 10;
+            if (i + 7 > p.Length || p[i] != 'a') return null;
+            i += 7;
+            if (i + 2 > p.Length || p[i] != 'm') return null;
+            i += 2 + p[i + 1];
+            if (i + 6 > p.Length || p[i] != 'L') return null;
+            int index = i + 1;
+            i += 5;
+            int nameEnd;
+            if (p[i] == 'N') nameEnd = i + 1;
+            else if (p[i] == 't' && Array.IndexOf(p, (byte)0, i + 1) is >= 0 and var end) nameEnd = end + 1;
+            else return null;
+            var o = new byte[p.Length - (nameEnd - i) + 1];
+            p.AsSpan(0, i).CopyTo(o);
+            BinaryPrimitives.WriteUInt32BigEndian(o.AsSpan(index), uint.MaxValue);
+            o[i] = (byte)'N';
+            p.AsSpan(nameEnd).CopyTo(o.AsSpan(i + 1));
+            return o;
         }
 
         static byte[] Concat(byte[] a, byte[] b)
@@ -234,10 +324,16 @@ namespace OniMoono.Host.Sandbox
                 long n = BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(at + 6));
                 if (n > p.Length - (at + 10)) return false;
                 int end = at + 10 + (int)n;
-                if (PulseCommands.AllowedProperty(key)) o.Write(p, i, end - i);
+                if (PulseCommands.AllowedProperty(key) && (key != "media.role" || AllowedRole(p.AsSpan(at + 10, (int)n))))
+                    o.Write(p, i, end - i);
                 i = end;
             }
         }
+
+        /// A role's value (a string with its terminator) one of PulseCommands.AllowedRoles.
+        static bool AllowedRole(ReadOnlySpan<byte> value) =>
+            value.Length > 1 && value[^1] == 0 && value[..^1].IndexOf((byte)0) < 0
+            && PulseCommands.AllowedRoles.Contains(Encoding.UTF8.GetString(value[..^1]));
     }
 
     /// The Linux sandbox's sound server (docs/SANDBOX-LINUX.md, "Sound"): a socket of the
@@ -267,6 +363,9 @@ namespace OniMoono.Host.Sandbox
 
         public string Path => path;
 
+        /// The sockets open (two a connection: the game's, the server's).
+        internal int Connections { get { lock (open) return open.Count; } }
+
         public void Start()
         {
             listener.Bind(new UnixDomainSocketEndPoint(path));
@@ -276,29 +375,60 @@ namespace OniMoono.Host.Sandbox
             accepting.Start();
         }
 
+        /// The game's connections at once. libpulse makes one per context; PulseAudio and
+        /// pipewire-pulse take 64 clients in all, and the rest stay the user's other programs'.
+        public const int MostConnections = 16;
+
         void Accept()
         {
             while (!stopping)
             {
                 Socket game;
                 try { game = listener.Accept(); }
-                catch (Exception e) when (e is SocketException or ObjectDisposedException) { if (stopping) return; continue; }
-                if (!accepted(game)) { game.Dispose(); continue; }
-                var server = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-                try { server.Connect(new UnixDomainSocketEndPoint(upstream)); }
-                catch (SocketException e)
+                catch (Exception e) when (e is SocketException or ObjectDisposedException) { if (stopping) return; Thread.Sleep(10); continue; }
+                Socket? server = null;
+                try
                 {
-                    refused("connect", $"the sound server {upstream} didn't answer: {e.Message}");
-                    server.Dispose();
-                    game.Dispose();
-                    continue;
+                    if (!accepted(game)) { game.Dispose(); continue; }
+                    bool full;
+                    lock (open) full = open.Count >= 2 * MostConnections;
+                    if (full)
+                    {
+                        Report("connect", $"more than {MostConnections} connections at once");
+                        game.Dispose();
+                        continue;
+                    }
+                    server = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                    try { server.Connect(new UnixDomainSocketEndPoint(upstream)); }
+                    catch (SocketException e)
+                    {
+                        Report("connect", $"the sound server {upstream} didn't answer: {e.Message}");
+                        server.Dispose();
+                        game.Dispose();
+                        continue;
+                    }
+                    lock (open) { open.Add(game); open.Add(server); }
+                    var filter = new PulseFilter();
+                    var gameLock = new object();
+                    var connected = server;
+                    new Thread(() => Pump(game, connected, filter, gameLock, fromGame: true)) { IsBackground = true, Name = "Sandbox sound (game)" }.Start();
+                    new Thread(() => Pump(connected, game, filter, gameLock, fromGame: false)) { IsBackground = true, Name = "Sandbox sound (server)" }.Start();
                 }
-                lock (open) { open.Add(game); open.Add(server); }
-                var filter = new PulseFilter();
-                var gameLock = new object();
-                new Thread(() => Pump(game, server, filter, gameLock, fromGame: true)) { IsBackground = true, Name = "Sandbox sound (game)" }.Start();
-                new Thread(() => Pump(server, game, filter, gameLock, fromGame: false)) { IsBackground = true, Name = "Sandbox sound (server)" }.Start();
+                // Whatever else goes wrong (a thread that doesn't start) ends this connection,
+                // never the launcher.
+                catch (Exception e)
+                {
+                    Report("connect", $"the filter's error, the connection closed: {e.GetType().Name}");
+                    if (server != null) Close(server);
+                    Close(game);
+                }
             }
+        }
+
+        void Report(string what, string why)
+        {
+            try { refused(what, why); }
+            catch (Exception) { }
         }
 
         /// One direction of a connection, frame by frame; both sockets closed when it ends.
@@ -312,7 +442,7 @@ namespace OniMoono.Host.Sandbox
                 {
                     if (!ReadAll(from, header)) break;
                     var (length, _, _) = PulseFilter.Header(header);
-                    if (length > PulseFilter.MostFrame) { if (fromGame) refused("frame", $"a frame of {length} bytes"); break; }
+                    if (length > (fromGame ? PulseFilter.MostGameFrame : PulseFilter.MostFrame)) { if (fromGame) refused("frame", $"a frame of {length} bytes"); break; }
                     var payload = new byte[length];
                     if (!ReadAll(from, payload)) break;
                     if (fromGame)
@@ -331,6 +461,8 @@ namespace OniMoono.Host.Sandbox
                 }
             }
             catch (Exception e) when (e is SocketException or ObjectDisposedException or IOException) { }
+            // A bug of the filter's ends the connection, never the launcher.
+            catch (Exception e) { Report("error", $"the filter's error, the connection closed: {e.GetType().Name}"); }
             finally
             {
                 Close(from);
@@ -341,7 +473,7 @@ namespace OniMoono.Host.Sandbox
         void Close(Socket s)
         {
             try { s.Shutdown(SocketShutdown.Both); } catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
-            s.Dispose();
+            try { s.Dispose(); } catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
             lock (open) open.Remove(s);
         }
 

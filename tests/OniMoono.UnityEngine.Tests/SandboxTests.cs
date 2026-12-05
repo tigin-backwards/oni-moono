@@ -1718,18 +1718,18 @@ namespace OniMoono.Tests
             var record = Tags(5u, 8u);
             Assert.Equal("CREATE_RECORD_STREAM", filter.FromGame(ControlHeader(record.Length), record).Refused);
 
-            var auth = Tags(PulseCommands.Auth, 1u, 0xC0000023u);
+            var auth = Tags(PulseCommands.Auth, 9u, 0xC0000023u);
             v = filter.FromGame(ControlHeader(auth.Length), auth);
-            Assert.Equal(Tags(PulseCommands.Auth, 1u, 0x23u), v.ToServer![PulseFilter.HeaderSize..]);
-            var reply = Tags(PulseCommands.Reply, 1u, 0x80000023u);
-            Assert.Equal(Tags(PulseCommands.Reply, 1u, 0x23u), filter.FromServer(ControlHeader(reply.Length), reply)[PulseFilter.HeaderSize..]);
+            Assert.Equal(Tags(PulseCommands.Auth, 9u, 0x23u), v.ToServer![PulseFilter.HeaderSize..]);
+            var reply = Tags(PulseCommands.Reply, 9u, 0x80000023u);
+            Assert.Equal(Tags(PulseCommands.Reply, 9u, 0x23u), filter.FromServer(ControlHeader(reply.Length), reply)[PulseFilter.HeaderSize..]);
 
-            var stream = Tags(PulseCommands.CreatePlaybackStream, 2u, null, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, false,
+            var stream = Tags(PulseCommands.CreatePlaybackStream, 10u, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, 'm', new byte[] { 2, 1, 2 }, uint.MaxValue, null, false,
                 new Dictionary<string, string> { ["media.name"] = "Moono", ["filter.apply"] = "ladspa-sink", ["filter.apply.ladspa-sink.parameters"] = "plugin=/h/evil.so", ["media.class"] = "Audio/Sink" },
                 (byte)1, 'f', (byte)1, new Dictionary<string, string> { ["format.rate"] = "48000" });
             v = filter.FromGame(ControlHeader(stream.Length), stream);
             Assert.Null(v.Refused);
-            Assert.Equal(Tags(PulseCommands.CreatePlaybackStream, 2u, null, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, false,
+            Assert.Equal(Tags(PulseCommands.CreatePlaybackStream, 10u, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, 'm', new byte[] { 2, 1, 2 }, uint.MaxValue, null, false,
                 new Dictionary<string, string> { ["media.name"] = "Moono" }, (byte)1, 'f', (byte)1, new Dictionary<string, string> { ["format.rate"] = "48000" }),
                 v.ToServer![PulseFilter.HeaderSize..]);
 
@@ -1738,8 +1738,67 @@ namespace OniMoono.Tests
             Assert.Equal(audio, filter.FromGame(audio[..PulseFilter.HeaderSize], audio[PulseFilter.HeaderSize..]).ToServer);
             var shared = PulseFilter.Frame(0, 0, 0, 0x80000000, [1, 2, 3, 4]);
             Assert.True(filter.FromGame(shared[..PulseFilter.HeaderSize], shared[PulseFilter.HeaderSize..]).Close);
-            var broken = Tags(PulseCommands.CreatePlaybackStream, 3u).Concat(new byte[] { (byte)'P', (byte)'t', (byte)'k' }).ToArray();
+            var broken = Tags(PulseCommands.CreatePlaybackStream, 11u).Concat(new byte[] { (byte)'P', (byte)'t', (byte)'k' }).ToArray();
             Assert.True(filter.FromGame(ControlHeader(broken.Length), broken).Close);
+        }
+
+        /// Other programs' clients and streams stay out of reach by index: only the game's own
+        /// (from the server's answers to its own commands) are asked about; a tag used twice,
+        /// which would make those answers ambiguous, ends the connection. A phone role, which
+        /// has PulseAudio mute other programs' music, is dropped.
+        [Fact]
+        public void TheSoundFilterKeepsToTheGamesOwnClientAndStreams()
+        {
+            var filter = new PulseFilter();
+            PulseFilter.Verdict Game(params object[] values) { var p = Tags(values); return filter.FromGame(ControlHeader(p.Length), p); }
+            void Server(params object[] values) { var p = Tags(values); filter.FromServer(ControlHeader(p.Length), p); }
+            const uint clientInfo = PulseCommands.GetClientInfo, sinkInputInfo = PulseCommands.GetSinkInputInfo;
+            object[] spec = ['a', new byte[] { 3, 2, 0, 0, 0xBB, 0x80 }, 'm', new byte[] { 2, 1, 2 }];
+
+            Assert.NotNull(Game(PulseCommands.SetClientName, 1u, new Dictionary<string, string> { ["application.name"] = "game" }).ToServer);
+            Assert.Equal("GET_CLIENT_INFO (another program's)", Game(clientInfo, 2u, 7u).Refused);
+            // An answer to no command of the game's, or an error, names nothing of its own.
+            Server(PulseCommands.Reply, 3u, 7u);
+            Server(PulseCommands.Error, 1u, 5u);
+            Assert.Equal(PulseFilter.AccessError(4), Game(clientInfo, 4u, 7u).ToGame);
+            Assert.NotNull(Game(PulseCommands.SetClientName, 5u, new Dictionary<string, string>()).ToServer);
+            Server(PulseCommands.Reply, 5u, 7u);
+            Assert.NotNull(Game(clientInfo, 6u, 7u).ToServer);
+            Assert.NotNull(Game(clientInfo, 7u, 8u).ToGame);
+
+            // A stream: channel 0, sink input 42; another program's 41 refused; gone once deleted
+            // or killed.
+            Assert.NotNull(Game([PulseCommands.CreatePlaybackStream, 8u, .. spec, uint.MaxValue, null]).ToServer);
+            Assert.NotNull(Game(sinkInputInfo, 9u, 42u).ToGame);
+            Server(PulseCommands.Reply, 8u, 0u, 42u, 4096u);
+            Assert.NotNull(Game(sinkInputInfo, 10u, 42u).ToServer);
+            Assert.Equal("GET_SINK_INPUT_INFO (another program's)", Game(sinkInputInfo, 11u, 41u).Refused);
+            Assert.NotNull(Game(PulseCommands.DeletePlaybackStream, 12u, 0u).ToServer);
+            Assert.NotNull(Game(sinkInputInfo, 13u, 42u).ToGame);
+            Assert.NotNull(Game([PulseCommands.CreatePlaybackStream, 14u, .. spec, uint.MaxValue, null]).ToServer);
+            Server(PulseCommands.Reply, 14u, 1u, 43u, 4096u);
+            Assert.NotNull(Game(sinkInputInfo, 15u, 43u).ToServer);
+            Server(PulseCommands.PlaybackStreamKilled, uint.MaxValue, 1u);
+            Assert.NotNull(Game(sinkInputInfo, 16u, 43u).ToGame);
+
+            // A tag used again (here a refused command's): the connection closed.
+            Assert.True(Game(PulseCommands.GetServerInfo, 16u).Close);
+            Assert.True(new PulseFilter().FromGame(ControlHeader(10), Tags(PulseCommands.GetServerInfo, 3u)) is { Close: false } v1 && v1.ToServer != null);
+
+            // A stream's sink: the default (pipewire-pulse takes any node's name or number as its
+            // target, another program's recording too); a phone role dropped.
+            var roles = new PulseFilter();
+            var stream = Tags([PulseCommands.CreatePlaybackStream, 1u, .. spec, 77u, "a-recording-program", new Dictionary<string, string> { ["media.role"] = "phone", ["media.name"] = "x" },
+                new Dictionary<string, string> { ["media.role"] = "game" }]);
+            Assert.Equal(Tags([PulseCommands.CreatePlaybackStream, 1u, .. spec, uint.MaxValue, null, new Dictionary<string, string> { ["media.name"] = "x" }, new Dictionary<string, string> { ["media.role"] = "game" }]),
+                roles.FromGame(ControlHeader(stream.Length), stream).ToServer![PulseFilter.HeaderSize..]);
+            var noSpec = Tags(PulseCommands.CreatePlaybackStream, 2u, uint.MaxValue, null);
+            Assert.True(roles.FromGame(ControlHeader(noSpec.Length), noSpec).Close);
+            // Any command's property lists are filtered, and one that doesn't parse ends it.
+            var info = Tags(PulseCommands.GetServerInfo, 3u, new Dictionary<string, string> { ["filter.apply"] = "x" });
+            Assert.Equal(Tags(PulseCommands.GetServerInfo, 3u, new Dictionary<string, string>()), roles.FromGame(ControlHeader(info.Length), info).ToServer![PulseFilter.HeaderSize..]);
+            var broken = Tags(PulseCommands.GetServerInfo, 4u, 'Z');
+            Assert.True(roles.FromGame(ControlHeader(broken.Length), broken).Close);
         }
 
         /// A sysfs capability bitmap with `bits` set (hexadecimal words, the highest first).

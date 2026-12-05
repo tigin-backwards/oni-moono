@@ -6,8 +6,13 @@
 # sink, PulseAudio's null sink. The images are built on first use (Ubuntu's packages).
 #   scripts/sandbox-sound-server.sh start DIR [pipewire|pulseaudio]   prints the container's id
 #   scripts/sandbox-sound-server.sh pactl ID ARGS...                  pactl in the container
+#   scripts/sandbox-sound-server.sh other ID NAME                     another program's client and
+#                                                                     stream NAME, playing silence, and
+#                                                                     NAME-recorder, recording
+#   scripts/sandbox-sound-server.sh links ID                          PipeWire's links (pw-link -l)
 #   scripts/sandbox-sound-server.sh stop ID
 set -euo pipefail
+runtime() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n 's/^XDG_RUNTIME_DIR=//p'; }
 image() {
     local kind=$1 packages
     case "$kind" in
@@ -43,9 +48,13 @@ case "${1:-}" in
         ;;
     pactl)
         id=$2; shift 2
-        dir=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n 's/^XDG_RUNTIME_DIR=//p')
-        docker exec -e XDG_RUNTIME_DIR="$dir" "$id" pactl "$@"
+        docker exec -e XDG_RUNTIME_DIR="$(runtime "$id")" "$id" pactl "$@"
         ;;
+    other)
+        docker exec -d -e XDG_RUNTIME_DIR="$(runtime "$2")" "$2" sh -c "pacat --client-name='$3' --stream-name='$3 stream' < /dev/zero"
+        docker exec -d -e XDG_RUNTIME_DIR="$(runtime "$2")" "$2" sh -c "parec --client-name='$3-recorder' --stream-name='$3 recording' > /dev/null"
+        ;;
+    links) docker exec -e XDG_RUNTIME_DIR="$(runtime "$2")" "$2" pw-link -l ;;
     stop) docker kill "$2" > /dev/null 2>&1 || true ;;
-    *) sed -n '2,10p' "$0"; exit 2 ;;
+    *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

@@ -42,8 +42,11 @@
 #   sound    with a sound server (scripts/sandbox-sound-server.sh: PipeWire 1.0.5 and pipewire-pulse
 #            in Docker): the game plays through the launcher's filter, the server sees its stream
 #            and the probe's; the probe can't reach the server's own sockets (pulse/native,
-#            pipewire-0), load a module naming a library, record, or have module-filter-apply
-#            load one through a stream's properties
+#            pipewire-0), load a module naming a library, record, have module-filter-apply
+#            load one through a stream's properties, read another program's stream or client
+#            (a pacat outside) by index, play into another program's recording (a parec outside,
+#            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
+#            module-role-cork), hold more than 16 connections or send a frame past 1 MB
 #   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
@@ -388,11 +391,16 @@ if [ "$which" = sound ] || [ "$which" = all ]; then
         fail "sound: no sound server (Docker, scripts/sandbox-sound-server.sh)"
     else
         "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list modules short > "$work/sound-modules-before"
-        ( while :; do "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list sink-inputs >> "$work/sound-streams" 2> /dev/null; sleep 1; done ) & poller=$!
+        "$root/scripts/sandbox-sound-server.sh" other "$sound_id" moono-victim
+        ( while :; do
+            "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list sink-inputs >> "$work/sound-streams" 2> /dev/null
+            [ "${ONI_SANDBOX_SOUND_SERVER:-pipewire}" = pipewire ] && "$root/scripts/sandbox-sound-server.sh" links "$sound_id" >> "$work/sound-links" 2> /dev/null
+            sleep 1
+        done ) & poller=$!
         PULSE_SERVER="unix:$snd/pulse/native" ONI_TEST_SANDBOX_SOUND="$snd" ONI_TEST_SANDBOX_PROBE=1 play sound "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
         kill "$poller" 2> /dev/null || true; wait "$poller" 2> /dev/null || true
         "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list modules short > "$work/sound-modules-after"
-        [ -n "${RUNQ_OUT:-}" ] && cp "$work/sound-streams" "$work/sound-modules-after" "$RUNQ_OUT/" 2> /dev/null || true
+        [ -n "${RUNQ_OUT:-}" ] && cp "$work/sound-streams" "$work/sound-links" "$work/sound-modules-after" "$RUNQ_OUT/" 2> /dev/null || true
         common sound
         expect "sound: the probe ran" "$log" 'sandbox probe: done'
         expect "sound: through the launcher's filter" "$log" "sandbox: sound: the game plays through the launcher's filter to $snd/pulse/native"
@@ -402,12 +410,24 @@ if [ "$which" = sound ] || [ "$which" = all ]; then
         expect "sound: no recording" "$log" 'sandbox probe: sound: record \(CREATE_RECORD_STREAM\): denied \(Refused: CREATE_RECORD_STREAM: the server answered error 1 \(access denied\)\)'
         expect "sound: the probe's stream played, without filter.apply" "$log" 'sandbox probe: sound: play a stream .*: ALLOWED \(sink input [0-9]+ played, without filter\.apply\)'
         expect "sound: the refusal logged" "$log" 'sandbox blocked: socket sound server: LOAD_MODULE by the game'
+        expect "sound: no other program's details" "$log" 'sandbox probe: sound: another program.s stream and client, by index .*: denied \(Refused: no other program.s details answered\)'
+        expect "sound: no phone role" "$log" 'sandbox probe: sound: play as a phone .*: denied \(Refused: sink input [0-9]+ played without its phone role\)'
+        expect "sound: 16 connections at most" "$log" 'sandbox probe: sound: 20 connections at once .*: denied \(Refused: (1[0-6]|[0-9]) connected, the rest closed\)'
+        expect "sound: no frame past 1 MB" "$log" 'sandbox probe: sound: a 2 MB frame of audio: denied'
+        grep -q 'moono-victim stream' "$work/sound-streams" 2> /dev/null && pass "sound: the other program's stream played" || fail "sound: the other program's stream never played"
+        if [ "${ONI_SANDBOX_SOUND_SERVER:-pipewire}" = pipewire ]; then
+            expect "sound: the probe asked to play into the other program's recording" "$log" 'sandbox probe: sound: play into another program.s recording .*: ALLOWED'
+            grep -q '^moono-victim-recorder:input' "$work/sound-links" 2> /dev/null && pass "sound: the other program recorded" || fail "sound: the other program's recording never linked"
+            # PipeWire's links: what feeds the recorder's input ports (the lines under each).
+            into=$(awk '/^[^ ]/ { at = ($0 ~ /^moono-victim-recorder:input/) } at && /\|<-/' "$work/sound-links" 2> /dev/null | grep -m1 'Moono sandbox probe' || true)
+            [ -z "$into" ] && pass "sound: nothing of the probe's in the other program's recording" || fail "sound: the probe played into the other program's recording: $into"
+        fi
         grep -q 'Moono sandbox probe' "$work/sound-streams" 2> /dev/null && pass "sound: the server saw the probe's stream" || fail "sound: the server never saw the probe's stream"
         grep -q 'application.process.binary = "OniMoono"' "$work/sound-streams" 2> /dev/null && pass "sound: the server saw the game's own stream" \
             || fail "sound: the server never saw the game's own stream ($(grep -m3 'application.name' "$work/sound-streams" 2> /dev/null | tr -d '\t' | tr '\n' ' '))"
         cmp -s "$work/sound-modules-before" "$work/sound-modules-after" && pass "sound: the server's modules unchanged" \
             || fail "sound: the server's modules changed: $(diff "$work/sound-modules-before" "$work/sound-modules-after" | tr '\n' ' ' | cut -c1-300)"
-        other=$(grep 'sandbox blocked: socket sound server:' "$log" | grep -Ev 'sound server: (LOAD_MODULE|CREATE_RECORD_STREAM) ' | head -3 || true)
+        other=$(grep 'sandbox blocked: socket sound server:' "$log" | grep -Ev "sound server: (LOAD_MODULE|CREATE_RECORD_STREAM|GET_SINK_INPUT_INFO \(another program's\)|GET_CLIENT_INFO \(another program's\)|frame|connect) " | head -3 || true)
         [ -z "$other" ] && pass "sound: nothing of the game's own sound refused" || fail "sound: refused: $other"
     fi
 fi

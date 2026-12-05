@@ -95,7 +95,7 @@ Stated plainly, so it can be weighed:
 - **The sound server, as far as playing goes.** The game plays through the launcher's filter
   (see [Sound](#sound)): it can play sound at any time, and it sees the server's sinks, sources
   and cards (the names of the sound devices) and its own streams. It can't record, load modules,
-  change the server's settings or touch other programs' streams.
+  change the server's settings, or read or touch other programs' streams and recordings.
 - **Public Steamworks calls, by design**, as on Windows: the game is connected to the user's
   Steam through the launcher's broker, and the calls its table forwards reach it, each checked
   ([SANDBOX.md](SANDBOX.md), "Steam"). Steam's internal interfaces, ISteamHTTP and every call the
@@ -326,19 +326,32 @@ the PulseAudio protocol frame by frame (`SandboxSoundFilter`, `PulseFilter`) and
 - the commands a game playing sound sends: `AUTH`, the client's name and properties, playback
   streams (create, write, drain, cork, flush, latency, buffer sizes, sample rate, their names and
   properties), and the server's, sinks', sources', cards', its own client's and its own streams'
-  details (the game's sound engine asks for the sources: their names, not their sound);
+  details (the game's sound engine asks for the sources: their names, not their sound). Which
+  client and streams are the game's the filter reads from the server's answers to the game's
+  own commands; another program's, asked for by index, get the access error (their names, their
+  processes and what they play);
 - property lists filtered to `application.*`, `media.*` (but `media.class`, `media.category` and
   `media.type`), `window.*` and `format.*`: never `filter.*`, `module-*`, `node.*`, `target.*`,
-  `library.*` or any other a module or PipeWire acts on;
+  `library.*` or any other a module or PipeWire acts on. `media.role` only as `game`, `music`,
+  `video`, `event`, `animation`, `production` or `test`: as `phone`, PulseAudio's
+  `module-role-cork` (in its `default.pa`) mutes other programs' music and video while the
+  stream plays;
+- a new playback stream's sink (a name or index) cleared: the server's default sink plays it.
+  pipewire-pulse takes either as the stream's target, any node's, another program's recording
+  stream too;
 - `AUTH`'s version without its shared-memory and memfd flags, so no memory and no descriptors
-  are shared: the audio goes over the socket.
+  are shared: the audio goes over the socket;
+- at most 16 of the game's connections at once (the server takes 64 clients in all, the rest
+  stay other programs'), frames of at most 1 MB from the game (libpulse sends audio in 64 KB
+  blocks), so a connection holds little of the launcher's memory.
 
 Everything else gets the protocol's access error (`PA_ERR_ACCESS`), told in the block log and
 Player.log (`sandbox blocked: socket sound server: LOAD_MODULE by the game`): loading and
 unloading modules, recording (the microphone, and what other programs play), the sample cache,
 modules' own commands (`EXTENSION`, `SEND_OBJECT_MESSAGE`), defaults, other streams' volumes,
-moves and kills, suspends, profiles and ports. A frame in shared memory or one that doesn't
-parse ends the connection. PulseAudio sees the launcher as the client (the same user, its
+moves and kills, suspends, profiles and ports. A frame in shared memory, one that doesn't
+parse and a command tag used twice (libpulse counts them up; the filter matches answers to
+commands by them) end the connection, and so does a fault of the filter's: never the launcher. PulseAudio sees the launcher as the client (the same user, its
 credentials), so the game needs no cookie.
 
 PipeWire's own socket (`pipewire-0`) isn't shared at all. Where it is the only server (PipeWire
@@ -474,6 +487,39 @@ Open, not fixed (to weigh):
   hole is there for a Wayland client too. Wayland's `security-context-v1` (a socket the
   launcher would make for the game) has the compositor treat a client as sandboxed. Not
   measured: the tests run on Xvfb.
+
+### The sound filter's review
+
+A red-team review of the sound filter (2026-12-05), as the game would attack it on its socket:
+a fuzzer (`SandboxSoundFuzzTests`: random and mutated frames and tagstructs against a model of
+what the server reads, and the same over the socket, split down to single bytes), and each
+finding measured against PipeWire 1.0.5's pipewire-pulse and PulseAudio 16.1 (in containers,
+`scripts/sandbox-sound-server.sh`) before and after the fix. The `sound` case's probes:
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| `GET_CLIENT_INFO` and `GET_SINK_INPUT_INFO` passed with any index: the game read every other program's client and stream (its binary, process, user, and `media.name`: the video or song it plays), on both servers | the game's own only, from the server's answers to its commands | another program's (a `pacat` outside): read, now refused |
+| A playback stream's sink, by name or index, became the stream's target in pipewire-pulse whatever it named: named as another program's recording stream (a `parec`, a voice call's microphone), WirePlumber linked the game's stream into it, so the game's sound went into the other program's recording (PulseAudio: sinks only) | the sink left to the server (its default): the filter clears the name and index | PipeWire's links: the probe's stream into the `parec`'s input, now into the sink |
+| A stream's `media.role` of `phone` had PulseAudio's `module-role-cork` (loaded by its `default.pa`) mute other programs' music and video while it played (pipewire-pulse: no effect) | `media.role` only as a role no module acts on | a phone stream kept its role, now played without it |
+| No limit on the game's connections but the server's 64 clients (pipewire-pulse's too), which then left the user's other programs none; each could hold a 16 MB frame of the launcher's memory: 64 held 1.1 GB | 16 connections, 1 MB frames from the game (the same 64 connections: 58 MB) | 20 connections all made, now 16 at most; a 2 MB frame passed, now the connection ends |
+| A fault of the filter's in a connection's thread (none found) would have ended the launcher, an unhandled exception | it ends the connection | |
+
+What held: the tagstruct walk matches the server's (every type's size, `f` formats and nested
+property lists, strings without terminators, `x` lengths and counts to the frame's end, invalid
+UTF-8 keys), with no exception, hang or large allocation in 60 million fuzzed frames and 30,000
+fuzzed connections; the commands that name a stream (cork, flush, delete, its name and
+properties, buffer sizes) by channel reach the client's own streams only, on both servers; the
+sinks' and sources' details by index or name are devices' only (a stream's index or name finds
+nothing); `AUTH`'s flags are stripped however
+often it comes and at any version; the game's descriptors and credentials don't pass through
+(the filter reads no ancillary data); the socket is in a folder of the user's alone, and only
+the game's watcher is answered.
+
+Open, not fixed (to weigh): pipewire-pulse names the game's stream's node after its
+`application.name`, which the game chooses. A program that asks to record from a node by a name
+that names no source (a sink's name, or a device unplugged since) can be linked to the game's
+stream of that name instead (measured with a sink's name). A source of that name, when there
+is one, wins.
 
 ### The macOS review, cross-checked
 

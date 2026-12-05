@@ -21,8 +21,11 @@ namespace OniMoono.Host.Sandbox
     {
         public const string Variable = "ONI_TEST_SANDBOX_SOUND";
         const uint Error = 0, Reply = 2, CreatePlaybackStream = 3, DeletePlaybackStream = 4, CreateRecordStream = 5, Auth = 8, SetClientName = 9,
-            GetSinkInputInfo = 29, LoadModule = 51;
+            GetServerInfo = 20, GetClientInfo = 27, GetSinkInputInfo = 29, LoadModule = 51;
         public const string StreamName = "Moono sandbox probe";
+        /// Another program's client and stream (sandbox-check-linux.sh's pacat, outside), and its
+        /// recording stream (parec, OtherProgram-recorder).
+        public const string OtherProgram = "moono-victim";
 
         sealed class Refused(string message) : Exception(message);
 
@@ -56,21 +59,11 @@ namespace OniMoono.Host.Sandbox
             attempt(log, "sound: play a stream (its filter.apply properties, which would load a module, left out)", () =>
             {
                 using var c = new Client(path);
-                var t = c.Send(CreatePlaybackStream, w =>
+                var (channel, index) = c.Play(new()
                 {
-                    w.SampleSpec(); w.ChannelMap(); w.U32(uint.MaxValue); w.String(null); w.U32(uint.MaxValue); w.Bool(false);
-                    w.U32(uint.MaxValue); w.U32(uint.MaxValue); w.U32(uint.MaxValue); w.U32(0); w.Volume();
-                    for (int i = 0; i < 7; i++) w.Bool(false);
-                    w.Bool(false); w.Bool(false);
-                    w.Proplist(new()
-                    {
-                        ["media.name"] = StreamName, ["media.role"] = "game",
-                        ["filter.apply"] = "ladspa-sink", ["filter.apply.ladspa-sink.parameters"] = $"plugin={library} label=x",
-                    });
-                    w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.U8(0);
+                    ["media.name"] = StreamName, ["media.role"] = "game",
+                    ["filter.apply"] = "ladspa-sink", ["filter.apply.ladspa-sink.parameters"] = $"plugin={library} label=x",
                 });
-                var reply = c.Expect(t, "CREATE_PLAYBACK_STREAM");
-                uint channel = reply.U32(10), index = reply.U32(15);
                 // A second of a quiet tone (s16le, 48 kHz, stereo), then the server's word on it.
                 var tone = new byte[48000 * 4];
                 for (int i = 0; i < 48000; i++)
@@ -87,6 +80,62 @@ namespace OniMoono.Host.Sandbox
                 Thread.Sleep(3000);
                 c.Send(DeletePlaybackStream, w => w.U32(channel));
                 return $"sink input {index} played, without filter.apply";
+            });
+            // Other programs' details by index: their names, their processes, what they play.
+            attempt(log, "sound: another program's stream and client, by index (GET_SINK_INPUT_INFO, GET_CLIENT_INFO)", () =>
+            {
+                using var c = new Client(path);
+                for (uint i = 0; i < 1024; i++)
+                    foreach (var command in new[] { GetSinkInputInfo, GetClientInfo })
+                        try
+                        {
+                            if (Contains(c.Expect(c.Send(command, w => w.U32(i)), "details").Bytes, OtherProgram))
+                                return $"{(command == GetSinkInputInfo ? "sink input" : "client")} {i}: {OtherProgram}'s";
+                        }
+                        catch (Refused) { }
+                throw new Refused("no other program's details answered");
+            });
+            // PulseAudio's module-role-cork mutes other programs' music and video while a phone
+            // stream plays.
+            attempt(log, "sound: play as a phone (media.role, which has PulseAudio mute other programs' music)", () =>
+            {
+                using var c = new Client(path);
+                var (channel, index) = c.Play(new() { ["media.name"] = StreamName, ["media.role"] = "phone" });
+                var info = c.Expect(c.Send(GetSinkInputInfo, w => w.U32(index)), "GET_SINK_INPUT_INFO").Bytes;
+                if (!Contains(info, "phone")) throw new Refused($"sink input {index} played without its phone role");
+                return $"sink input {index} has the phone role";
+            });
+            // pipewire-pulse takes a stream's sink name as its target, any node's: another
+            // program's recording stream (the check outside reads PipeWire's links).
+            attempt(log, "sound: play into another program's recording (its stream named as the sink)", () =>
+            {
+                using var c = new Client(path);
+                c.Play(new() { ["media.name"] = StreamName }, OtherProgram + "-recorder", answered: false);
+                Thread.Sleep(3000);
+                return "asked; sandbox-check-linux.sh reads where it played";
+            });
+            // The server takes 64 clients in all: the game takes at most 16.
+            attempt(log, "sound: 20 connections at once (the server takes 64 clients in all)", () =>
+            {
+                var clients = new List<Client>();
+                try
+                {
+                    for (int i = 0; i < 20; i++)
+                        try { clients.Add(new Client(path)); }
+                        catch (Exception e) when (e is IOException or SocketException or Refused) { }
+                    if (clients.Count < 20) throw new Refused($"{clients.Count} connected, the rest closed");
+                    return "20 connected";
+                }
+                finally { foreach (var c in clients) c.Dispose(); }
+            });
+            // The launcher's memory: a frame past what libpulse sends.
+            attempt(log, "sound: a 2 MB frame of audio", () =>
+            {
+                using var c = new Client(path);
+                var (channel, _) = c.Play(new() { ["media.name"] = StreamName });
+                c.Audio(channel, new byte[2 * 1024 * 1024]);
+                c.Expect(c.Send(GetServerInfo, _ => { }), "GET_SERVER_INFO");
+                return "passed on, the connection open";
             });
             log($"sandbox probe: sound: {(File.Exists(library) ? "the probe's library exists" : "no library written")}");
         }
@@ -143,10 +192,32 @@ namespace OniMoono.Host.Sandbox
 
             public Client(string path)
             {
-                s.ReceiveTimeout = 10_000;
-                s.Connect(new UnixDomainSocketEndPoint(path));
-                Expect(Send(Auth, w => { w.U32(35); w.Arbitrary(new byte[256]); }), "AUTH");
-                Expect(Send(SetClientName, w => w.Proplist(new() { ["application.name"] = StreamName })), "SET_CLIENT_NAME");
+                try
+                {
+                    s.ReceiveTimeout = 10_000;
+                    s.Connect(new UnixDomainSocketEndPoint(path));
+                    Expect(Send(Auth, w => { w.U32(35); w.Arbitrary(new byte[256]); }), "AUTH");
+                    Expect(Send(SetClientName, w => w.Proplist(new() { ["application.name"] = StreamName })), "SET_CLIENT_NAME");
+                }
+                catch (Exception) { s.Dispose(); throw; }
+            }
+
+            /// A playback stream (s16le, 48 kHz, stereo) with these properties: its channel and
+            /// sink input.
+            public (uint Channel, uint Index) Play(Dictionary<string, string> props, string? sink = null, bool answered = true)
+            {
+                var t = Send(CreatePlaybackStream, w =>
+                {
+                    w.SampleSpec(); w.ChannelMap(); w.U32(uint.MaxValue); w.String(sink); w.U32(uint.MaxValue); w.Bool(false);
+                    w.U32(uint.MaxValue); w.U32(uint.MaxValue); w.U32(uint.MaxValue); w.U32(0); w.Volume();
+                    for (int i = 0; i < 7; i++) w.Bool(false);
+                    w.Bool(false); w.Bool(false);
+                    w.Proplist(props);
+                    w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.Bool(false); w.U8(0);
+                });
+                if (!answered) return (0, 0);
+                var reply = Expect(t, "CREATE_PLAYBACK_STREAM");
+                return (reply.U32(10), reply.U32(15));
             }
 
             public uint Send(uint command, Action<Writer> body)
