@@ -277,7 +277,7 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// Lines appended to Player.log (before the game opens it, or after it ended).
+        /// Lines appended to Player.log (before the game opens it, or after it ended), each one line.
         static void AppendToLog(string path, IEnumerable<string> lines)
         {
             for (int attempt = 0; attempt < 10; attempt++)
@@ -285,7 +285,7 @@ namespace OniMoono.Host.Sandbox
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + l + "\n")), new UTF8Encoding(false));
+                    File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + BlockLog.OneLine(l) + "\n")), new UTF8Encoding(false));
                     return;
                 }
                 catch (IOException) { Thread.Sleep(200); }

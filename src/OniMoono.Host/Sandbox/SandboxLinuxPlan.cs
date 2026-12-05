@@ -22,6 +22,7 @@ namespace OniMoono.Host.Sandbox
     ///  - `unix`, `abstract`: the sockets the game may connect to (the display, the sound server,
     ///    the launcher's broker); `dns` the name servers relaxed may reach on the local network.
     ///  - `level`, `broker`: the level, the broker's socket (for the watcher's block records).
+    ///  - `sysv`: System V IPC allowed (no sound server: ALSA's dmix needs it).
     internal sealed class SandboxLinuxPlan
     {
         public readonly List<string> Rules = new();
@@ -151,12 +152,23 @@ namespace OniMoono.Host.Sandbox
                 if (socket != null) p.Add("unix", socket, "the Wayland display");
             }
             // The sound server: PulseAudio's (or PipeWire's for it), named or in the runtime folder.
+            var soundServers = new List<string>();
             foreach (var server in (i.Env("PULSE_SERVER") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                if (server.StartsWith("unix:/", StringComparison.Ordinal)) p.Add("unix", server[5..], "the sound server (PULSE_SERVER)");
+                if (server.StartsWith("unix:/", StringComparison.Ordinal)) { p.Add("unix", server[5..], "the sound server (PULSE_SERVER)"); soundServers.Add(server[5..]); }
             if (i.Env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime)
             {
                 p.Add("unix", Path.Combine(runtime, "pulse", "native"), "the sound server");
                 p.Rules.Add("unix " + Path.Combine(runtime, "pipewire-0"));
+                soundServers.AddRange([Path.Combine(runtime, "pulse", "native"), Path.Combine(runtime, "pipewire-0")]);
+            }
+            // System V IPC (shared memory, semaphores, message queues) reaches every object of the
+            // user's programs whose ID the game finds (an X client's MIT-SHM image, ALSA dmix's
+            // buffer and locks): refused (sandbox_linux.c), unless no sound server is there, when
+            // the game's sound goes through ALSA, whose dmix shares its buffer that way.
+            if (!soundServers.Any(i.Exists))
+            {
+                p.Rules.Add("sysv alsa");
+                p.Log.Add("sandbox: System V IPC allowed: no sound server, so the game's sound goes through ALSA's dmix, which needs it");
             }
             p.Add("unix", i.Broker, "the launcher");
             if (i.Level == SandboxLevel.Relaxed)

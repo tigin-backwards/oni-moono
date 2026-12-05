@@ -198,7 +198,7 @@ namespace OniMoono.Host.Sandbox
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + l + "\n")), new UTF8Encoding(false));
+                    File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + BlockLog.OneLine(l) + "\n")), new UTF8Encoding(false));
                     return;
                 }
                 catch (IOException) { Thread.Sleep(200); }
@@ -520,11 +520,16 @@ namespace OniMoono.Host.Sandbox
             return full;
         }
 
-        /// A folder in the file manager: xdg-open with the path and a final slash, which names a
-        /// folder only (a file swapped in its place fails, never opens or runs).
+        /// A folder in the file manager: the desktop's file manager service (FileManager1, on the
+        /// session bus) shows it, and starts nothing whatever is at the path by then. The game can
+        /// swap the folder for a file after the check (a rename in its own folder), and xdg-open
+        /// opens a file with its type's program: GNOME's `gio open` drops the final slash that
+        /// names a folder only, and KDE's `kfmclient exec` runs a .desktop file. So xdg-open,
+        /// with the path and a final slash, only where no file manager answers on the bus.
         static void OpenFolder(string folder, string root)
         {
             var full = Checked(folder, root);
+            if (FolderOpening.ShowFolder(full)) return;
             var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
             start.ArgumentList.Add(full + "/");
             using var p = Process.Start(start);

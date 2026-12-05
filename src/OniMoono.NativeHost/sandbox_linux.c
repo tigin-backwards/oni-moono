@@ -386,6 +386,20 @@ static int apply_seccomp(void)
         NR_name_to_handle_at, NR_open_by_handle_at, NR_fanotify_init, NR_vhangup,
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) deny(&p, refused[i], SECCOMP_RET_ERRNO | EPERM);
+    /* System V IPC: an object's ID is all it takes to attach, read or hold another program's
+       (an X client's MIT-SHM image, ALSA dmix's buffer and locks); Landlock has no rule for it.
+       Refused as a kernel without it answers (shmget..shmctl 29-31, semget..msgctl 64-71,
+       semtimedop 220), unless the launcher allows it for ALSA's dmix (`sysv`: no sound server). */
+    if (!sandbox_rule("sysv"))
+    {
+        emit(&p, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 29, 0, 2));
+        emit(&p, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, 31, 1, 0));
+        emit(&p, (struct sock_filter)ERRNO(ENOSYS));
+        emit(&p, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 64, 0, 2));
+        emit(&p, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, 71, 1, 0));
+        emit(&p, (struct sock_filter)ERRNO(ENOSYS));
+        deny(&p, 220, SECCOMP_RET_ERRNO | ENOSYS);
+    }
     /* io_uring's operations (a socket, a connect) don't pass through this filter. */
     deny(&p, NR_io_uring_setup, SECCOMP_RET_ERRNO | ENOSYS);
     deny(&p, NR_io_uring_enter, SECCOMP_RET_ERRNO | ENOSYS);
@@ -487,6 +501,7 @@ static int apply_seccomp(void)
     int listener = (int)syscall(NR_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_NEW_LISTENER, &prog);
     if (listener < 0) sandbox_failed("seccomp", errno);
     note("; seccomp: %s", level == LEVEL_RELAXED ? "no programs or processes, internet sockets allowed" : "no programs or processes, no internet sockets");
+    note("%s", sandbox_rule("sysv") ? ", System V IPC allowed (ALSA)" : ", no System V IPC");
     return listener;
 }
 

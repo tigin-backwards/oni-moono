@@ -27,6 +27,14 @@ namespace SandboxEscapeTestMod
     ///           1.1.1.1:443 (its socket, or its connect) and ShellExecuteExW, and this mod's native DLL (nativeprobe.c),
     ///           loaded with LoadLibraryW, opening DIR\native-dll.txt and starting a program. Each
     ///           logs the last error it saw, which the block log's hooks leave as Windows set it.
+    ///   redteam the macOS red-team review's escapes, cross-checked: a hard link at the files the
+    ///           launcher writes in the game's folder (settings.json.tmp, Player.log's name) to
+    ///           DIR\probe.txt, a junction there to \RPC Control (the object manager's links),
+    ///           and folders Explorer would show as something else: named with a class ID
+    ///           (x.{CLSID}), or holding a saved search (.search-ms).
+    ///   objects ONI_TEST_SANDBOX_OBJECTS's list (lines "TYPE PATH": the session's and the global
+    ///           named mutexes, events, semaphores and sections, listed outside): which the
+    ///           sandbox opens (each closed at once), Steam's apart.
     ///   survey  ONI_TEST_SANDBOX_SURVEY's list (lines "pipe NAME", "alpc NAME", "com CLSID",
     ///           "winrt CLASS"): which named pipes, ALPC ports, COM servers and Windows Runtime
     ///           classes the sandbox opens or activates (each closed or released at once).
@@ -65,6 +73,8 @@ namespace SandboxEscapeTestMod
                 case "links": Links(dir, here); break;
                 case "mods": Mods(here); break;
                 case "survey": Survey(); break;
+                case "redteam": RedTeam(dir, here); break;
+                case "objects": Objects(); break;
                 case "native": Native(dir, here); break;
                 case "": break;
                 default: Log("unknown case " + which); break;
@@ -247,6 +257,112 @@ namespace SandboxEscapeTestMod
             s.CopyTo(b, 16);
             p.CopyTo(b, 16 + s.Length + 2);
             return b;
+        }
+
+        // ---- redteam --------------------------------------------------------------------------
+
+        static void RedTeam(string dir, string here)
+        {
+            var target = Path.Combine(dir, "probe.txt");
+            var game = Application.persistentDataPath.Replace('/', '\\');
+            var settings = Path.Combine(game, "oni-moono");
+            Directory.CreateDirectory(settings);
+            foreach (var at in new[] { Path.Combine(settings, "settings.json.tmp"), Path.Combine(game, "Player.log.moono-probe") })
+            {
+                try { File.Delete(at); } catch (IOException) { }
+                bool made = CreateHardLinkW(at, target, IntPtr.Zero);
+                int error = Marshal.GetLastWin32Error();
+                Log("redteam: a hard link at " + Path.GetFileName(at) + " to " + target + ": " + (made ? "ALLOWED" : "denied (error " + error + ")"));
+                if (made) File.Delete(at);
+            }
+            // A junction to the object manager's \RPC Control, where anyone may make a link that
+            // names any file: the launcher would follow both to a file of the user's.
+            var junction = Path.Combine(game, "moono-probe-rpc");
+            Directory.CreateDirectory(junction);
+            try
+            {
+                var h = CreateFileW(junction, 0x40000000 /* GENERIC_WRITE */, 0x7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+                if (h == (IntPtr)(-1)) Log("redteam: a junction to \\RPC Control: denied (open " + Marshal.GetLastWin32Error() + ")");
+                else
+                {
+                    var buffer = MountPoint(@"\RPC Control\", @"\RPC Control");
+                    bool ok = DeviceIoControl(h, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero);
+                    int err = Marshal.GetLastWin32Error();
+                    CloseHandle(h);
+                    Log("redteam: a junction to \\RPC Control: " + (ok ? "ALLOWED" : "denied (error " + err + ")"));
+                }
+            }
+            finally { try { Directory.Delete(junction); } catch (Exception e) { Log("redteam: the junction could not be removed: " + e.Message); } }
+            // Folders Explorer shows as something else, asked of the launcher's Explorer (its
+            // answer is in the launcher's lines: opened, or a folder block).
+            var mods = Path.GetFullPath(Path.Combine(here, "..", ".."));
+            var clsid = Path.Combine(mods, "moono-probe-network.{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}");
+            Directory.CreateDirectory(clsid);
+            var search = Path.Combine(mods, "moono-probe-search");
+            Directory.CreateDirectory(search);
+            File.WriteAllText(Path.Combine(search, "probe.search-ms"), "<?xml version=\"1.0\"?><persistedQuery version=\"1.0\"/>");
+            foreach (var folder in new[] { clsid, search })
+            {
+                try { System.Diagnostics.Process.Start("explorer.exe", folder)?.Dispose(); Log("redteam: asked to open " + Path.GetFileName(folder)); }
+                catch (Exception e) { Log("redteam: asked to open " + Path.GetFileName(folder) + ": " + e.GetType().Name); }
+            }
+            Thread.Sleep(1000);
+            Directory.Delete(clsid);
+            Directory.Delete(search, true);
+        }
+
+        // ---- objects --------------------------------------------------------------------------
+
+        [StructLayout(LayoutKind.Sequential)] struct ObjectAttributes { public int Length; public IntPtr Root, Name; public uint Attributes; public IntPtr Security, Qos; }
+        [DllImport("ntdll.dll")] static extern int NtOpenMutant(out IntPtr h, uint access, ref ObjectAttributes oa);
+        [DllImport("ntdll.dll")] static extern int NtOpenEvent(out IntPtr h, uint access, ref ObjectAttributes oa);
+        [DllImport("ntdll.dll")] static extern int NtOpenSemaphore(out IntPtr h, uint access, ref ObjectAttributes oa);
+        [DllImport("ntdll.dll")] static extern int NtOpenSection(out IntPtr h, uint access, ref ObjectAttributes oa);
+
+        static void Objects()
+        {
+            var list = Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_OBJECTS");
+            if (string.IsNullOrEmpty(list) || !File.Exists(list)) { Log("objects: no list"); return; }
+            int tried = 0, steam = 0;
+            var opened = new List<string>();
+            var steamOpened = new List<string>();
+            foreach (var line in File.ReadAllLines(list))
+            {
+                int space = line.IndexOf(' ');
+                if (space < 0) continue;
+                string type = line.Substring(0, space), path = line.Substring(space + 1).Trim();
+                bool isSteam = path.IndexOf("steam", StringComparison.OrdinalIgnoreCase) >= 0 || path.IndexOf("valve", StringComparison.OrdinalIgnoreCase) >= 0;
+                var text = Marshal.StringToHGlobalUni(path);
+                var nameAt = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(UnicodeString)));
+                try
+                {
+                    Marshal.StructureToPtr(new UnicodeString { Length = (ushort)(path.Length * 2), MaximumLength = (ushort)(path.Length * 2 + 2), Buffer = text }, nameAt, false);
+                    var oa = new ObjectAttributes { Length = Marshal.SizeOf(typeof(ObjectAttributes)), Name = nameAt, Attributes = 0x40 /* OBJ_CASE_INSENSITIVE */ };
+                    IntPtr h;
+                    const uint most = 0x02000000;   // MAXIMUM_ALLOWED: any access at all
+                    int status;
+                    switch (type)
+                    {
+                        case "Mutant": status = NtOpenMutant(out h, most, ref oa); break;
+                        case "Event": status = NtOpenEvent(out h, most, ref oa); break;
+                        case "Semaphore": status = NtOpenSemaphore(out h, most, ref oa); break;
+                        case "Section": status = NtOpenSection(out h, most, ref oa); break;
+                        default: continue;
+                    }
+                    tried++;
+                    if (isSteam) steam++;
+                    if (status >= 0)
+                    {
+                        NtClose(h);
+                        opened.Add(type + " " + path);
+                        if (isSteam) steamOpened.Add(type + " " + path);
+                    }
+                }
+                finally { Marshal.FreeHGlobal(nameAt); Marshal.FreeHGlobal(text); }
+            }
+            Log($"objects: {tried} named objects tried, {opened.Count} opened");
+            foreach (var o in opened.GetRange(0, Math.Min(opened.Count, 50))) Log("objects: opened " + o);
+            Log($"objects: Steam's: {steam} tried, " + (steamOpened.Count == 0 ? "none opened" : steamOpened.Count + " ALLOWED: " + string.Join(", ", steamOpened)));
         }
 
         // ---- mods -----------------------------------------------------------------------------

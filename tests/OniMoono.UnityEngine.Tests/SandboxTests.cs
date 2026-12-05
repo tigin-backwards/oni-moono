@@ -1293,6 +1293,67 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        /// The copy isn't restored through a junction or link anywhere from the game's folder down
+        /// (the mods folder, mods/Steam, the item's folder, the loader): the game could have made
+        /// one, and Steam's loader would be written wherever it points.
+        [Fact]
+        public void TheLoaderModsCopyIsNotRestoredThroughALink()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-loader-").FullName;
+            try
+            {
+                var game = Path.Combine(dir, "game");
+                var mods = Path.Combine(game, "mods");
+                var workshop = Path.Combine(dir, "workshop");
+                var outside = Path.Combine(dir, "outside");
+                string Put(string root, string rel, string text) { var p = Path.Combine(root, rel); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
+                const string marker = "{\"workshopItem\": \"oni-moono\", \"version\": \"1\"}";
+                Put(workshop, Path.Combine("9", "moono.json"), marker);
+                Put(workshop, Path.Combine("9", LoaderCopy.Loader), "loader");
+                // mods/Steam a link to a folder outside holding the item's copy.
+                Put(outside, Path.Combine("9", "moono.json"), marker);
+                var victim = Put(outside, Path.Combine("9", LoaderCopy.Loader), "the user's");
+                Directory.CreateDirectory(mods);
+                Directory.CreateSymbolicLink(Path.Combine(mods, "Steam"), outside);
+                Assert.Contains(LoaderCopy.Check(mods, workshop), l => l.Contains("not restored") && l.Contains("link"));
+                Assert.Equal("the user's", File.ReadAllText(victim));
+                // The mods folder itself a link.
+                Directory.Delete(Path.Combine(mods, "Steam"));
+                Directory.Delete(mods);
+                Directory.CreateDirectory(Path.Combine(outside, "Steam"));
+                Directory.Move(Path.Combine(outside, "9"), Path.Combine(outside, "Steam", "9"));
+                Directory.CreateSymbolicLink(mods, outside);
+                Assert.Contains(LoaderCopy.Check(mods, workshop), l => l.Contains("not restored") && l.Contains("link"));
+                Assert.Equal("the user's", File.ReadAllText(Path.Combine(outside, "Steam", "9", LoaderCopy.Loader)));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// The launcher's lines in Player.log stay one line each, whatever the game named in them.
+        [Theory]
+        [InlineData("sandbox: opened /x/a\nMOONO-PROBE-INJECTED b in the file manager", "sandbox: opened /x/a MOONO-PROBE-INJECTED b in the file manager")]
+        [InlineData("a\r\nb\u2028c\u2029d\u0085e\u001bf", "a  b c d e f")]
+        [InlineData("plain é ü", "plain é ü")]
+        public void LaunchersLinesStayOneLine(string line, string written) => Assert.Equal(written, BlockLog.OneLine(line));
+
+        /// A folder named with a class ID (Explorer shows it as that class's folder: the Network,
+        /// a control panel) is not opened, nor one below it; a saved search is a file Explorer reads.
+        [Fact]
+        public void FoldersNamedWithAClassIdAreNotOpened()
+        {
+            using var f = new Folders();
+            var opening = new FolderOpening([f.Game], [f.Game]);
+            var network = Path.Combine(f.Mods, "x.{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}");
+            Directory.CreateDirectory(Path.Combine(network, "below"));
+            Assert.Contains("class ID", opening.Check(network, false).Why);
+            Assert.Contains("class ID", opening.Check(Path.Combine(network, "below"), false).Why);
+            Assert.Contains("class ID", opening.Check(network, true).Why);
+            Directory.Delete(network, true);
+            Assert.NotNull(opening.Check(f.Mods, false).Ok);
+            File.WriteAllText(Path.Combine(f.Mods, "x.search-ms"), "");
+            Assert.Contains("Explorer would read", opening.Check(f.Mods, false).Why);
+        }
+
         /// The game's buttons open Steam's store and Workshop pages: those paths only, not the rest
         /// of Steam's sites (their link filter forwards to any page).
         [Fact]
@@ -1400,6 +1461,35 @@ namespace OniMoono.Tests
             Assert.Throws<FormatException>(() => SandboxPolicy.Parse("""{ "folders": [ { "path": "//server/x", "access": "read" } ] }"""));
         }
 
+        /// The Linux launcher shows a folder through the file manager's FileManager1 (dbus-send),
+        /// with its URI escaped; xdg-open only when that fails or isn't there.
+        [Fact]
+        public void LinuxFoldersGoToTheFileManagerFirst()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            var dir = Directory.CreateTempSubdirectory("moono-show-").FullName;
+            try
+            {
+                // A stand-in dbus-send that records its arguments, then answers as told.
+                var args = Path.Combine(dir, "args");
+                string Fake(int code)
+                {
+                    var fake = Path.Combine(dir, $"dbus-send-{code}");
+                    File.WriteAllText(fake, $"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{args}'\nexit {code}\n");
+                    File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                    return fake;
+                }
+                Assert.True(FolderOpening.ShowFolder("/home/a/Oxygen Not Included/mods,x/é", Fake(0)));
+                var sent = File.ReadAllLines(args);
+                Assert.Contains("--dest=org.freedesktop.FileManager1", sent);
+                Assert.Contains("org.freedesktop.FileManager1.ShowFolders", sent);
+                Assert.Contains("array:string:file:///home/a/Oxygen%20Not%20Included/mods%2Cx/%C3%A9/", sent);
+                Assert.False(FolderOpening.ShowFolder("/home/a", Fake(1)));
+                Assert.False(FolderOpening.ShowFolder("/home/a", Path.Combine(dir, "missing")));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         /// Linux's paths compare with their case: `Game` and `game` are two folders.
         [Fact]
         public void LinuxPathsKeepTheirCase()
@@ -1457,6 +1547,19 @@ namespace OniMoono.Tests
             // Names at standard go through the launcher.
             Assert.DoesNotContain(plan.Rules, r => r.StartsWith("dns ", StringComparison.Ordinal) || r.Contains("nscd", StringComparison.Ordinal));
             Assert.Equal(["/h/.config/unity3d/Klei/Oxygen Not Included", "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp"], plan.Writable);
+        }
+
+        /// System V IPC is refused (no `sysv` rule) when a sound server is there; without one the
+        /// game's sound goes through ALSA's dmix, which needs it.
+        [Fact]
+        public void SystemVIpcOnlyForAlsaWithoutASoundServer()
+        {
+            var env = new Dictionary<string, string> { ["XDG_RUNTIME_DIR"] = "/run/user/1000" };
+            Assert.DoesNotContain("sysv alsa", SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, env)).Rules);
+            Assert.DoesNotContain("sysv alsa", SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["PULSE_SERVER"] = "unix:/tmp/pulse" })).Rules);
+            var none = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["XDG_RUNTIME_DIR"] = "/missing", ["PULSE_SERVER"] = "unix:/missing/pulse" }));
+            Assert.Contains("sysv alsa", none.Rules);
+            Assert.Contains(none.Log, l => l.Contains("System V IPC allowed", StringComparison.Ordinal));
         }
 
         /// A sysfs capability bitmap with `bits` set (hexadecimal words, the highest first).

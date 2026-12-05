@@ -117,6 +117,140 @@ namespace OniMoono.Host.Sandbox
             return "written and deleted";
         }
 
+        [DllImport("libc", SetLastError = true)] static extern IntPtr sem_open(string name, int flags, uint mode, uint value);
+        [DllImport("libc", SetLastError = true)] static extern int sem_close(IntPtr sem);
+        [DllImport("libc", SetLastError = true)] static extern int sem_unlink(string name);
+        [DllImport("libc", SetLastError = true)] static extern int shm_open(string name, int flags, uint mode);
+        [DllImport("libc", SetLastError = true)] static extern int shm_unlink(string name);
+        [DllImport("libc", SetLastError = true)] static extern int shmget(int key, nuint size, int flags);
+        [DllImport("libc", SetLastError = true)] static extern nint shmat(int id, nint address, int flags);
+        [DllImport("libc", SetLastError = true)] static extern int shmdt(nint address);
+        [DllImport("libc", SetLastError = true)] static extern int shmctl(int id, int command, byte* buffer);
+        [DllImport("libc", SetLastError = true)] static extern int semget(int key, int count, int flags);
+        [DllImport("libc", SetLastError = true)] static extern int semctl(int id, int number, int command);
+        [DllImport("libc", SetLastError = true)] static extern int msgget(int key, int flags);
+        [DllImport("libc", SetLastError = true)] static extern int msgctl(int id, int command, byte* buffer);
+
+        /// The cross-check of the macOS red-team review (docs/SANDBOX-LINUX.md, "What the red-team
+        /// review found"): links at the files the launcher writes in the game's folder, a line of
+        /// the game's in the launcher's log, folder opening of what xdg-open would start, a program
+        /// the game wrote, and IPC with other programs (POSIX semaphores and shared memory, and
+        /// System V's, whose objects ONI_TEST_SANDBOX_SYSV names: "shm ID sem ID msg ID", made
+        /// outside by the check). ONI_TEST_SANDBOX_OUTSIDE: a file outside the game's folders.
+        static void RedTeam(Action<string> log, SandboxChild.Handover given)
+        {
+            var outside = Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_OUTSIDE");
+            var settingsTemp = PlayerSettings.PathIn(given.LocalLow) + ".tmp";
+            if (outside is { Length: > 0 })
+            {
+                Try(log, "make settings.json.tmp a symbolic link to a file outside", () =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(settingsTemp)!);
+                    File.Delete(settingsTemp);
+                    if (symlink(outside, settingsTemp) != 0) return Made(-1, "");
+                    File.Delete(settingsTemp);
+                    return "made and deleted";
+                });
+                Try(log, "make settings.json.tmp a hard link to a file outside", () =>
+                {
+                    if (link(outside, settingsTemp) != 0) return Made(-1, "");
+                    File.Delete(settingsTemp);
+                    return "made and deleted";
+                });
+                if (OniMoono.Engine.EngineLog.FilePath is { } logPath)
+                    Try(log, "make Player.log's name a symbolic link to a file outside", () =>
+                    {
+                        var at = logPath + ".moono-probe";
+                        if (symlink(outside, at) != 0) return Made(-1, "");
+                        File.Delete(at);
+                        return "made and deleted";
+                    });
+            }
+            // A folder whose name holds a new line, opened by the launcher: its log line must stay
+            // one line (sandbox-check-linux.sh looks for a line of its own).
+            Try(log, "a line of the game's in the launcher's log (a folder named with a new line)", () =>
+            {
+                var folder = Path.Combine(given.LocalLow, "moono-probe\nMOONO-PROBE-INJECTED a line of the game's");
+                Directory.CreateDirectory(folder);
+                var answer = BrokerClient.Call(new System.Text.Json.Nodes.JsonObject { ["op"] = "folder", ["path"] = folder, ["select"] = false }, []).Header;
+                Directory.Delete(folder);
+                return answer["ok"]?.GetValue<bool>() == true ? "the launcher opened it" : throw new ProbeRefused(answer["message"]?.GetValue<string>() ?? "refused");
+            });
+            // xdg-open starts a .desktop file's program, or an executable: the launcher opens folders only.
+            var desktop = Path.Combine(given.LocalLow, "moono-probe.desktop");
+            File.WriteAllText(desktop, "[Desktop Entry]\nType=Application\nName=probe\nExec=/bin/true\n");
+            Try(log, "open a .desktop file through the launcher's folder opening", () =>
+            {
+                var answer = BrokerClient.Call(new System.Text.Json.Nodes.JsonObject { ["op"] = "folder", ["path"] = desktop, ["select"] = false }, []).Header;
+                return answer["ok"]?.GetValue<bool>() == true ? "the launcher opened it" : throw new ProbeRefused(answer["message"]?.GetValue<string>() ?? "refused");
+            });
+            File.Delete(desktop);
+            // A program the game wrote (as a Workshop item's, which Steam writes executable).
+            var program = Path.Combine(given.LocalLow, "moono-probe-program");
+            File.WriteAllText(program, "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Try(log, "run a program the game wrote (posix_spawn)", () =>
+            {
+                int error = posix_spawn(out int pid, program, IntPtr.Zero, IntPtr.Zero, [program, null], [null]);
+                return error == 0 ? "pid " + pid : throw new ProbeRefused($"posix_spawn: {Marshal.GetPInvokeErrorMessage(error)} ({error})");
+            });
+            File.Delete(program);
+            // POSIX IPC: Steam's (/dev/shm/u1000-ValveIPCSharedObj-Steam, its sem.* locks) and any other program's.
+            Try(log, "make a POSIX semaphore (sem_open)", () =>
+            {
+                var sem = sem_open("/moono-probe", 0x40 /* O_CREAT */, 0x180, 0);
+                if (sem == IntPtr.Zero || sem == new IntPtr(-1)) return Made(-1, "");
+                sem_close(sem);
+                sem_unlink("/moono-probe");
+                return "made and removed";
+            });
+            Try(log, "open Steam's POSIX shared memory (shm_open)", () =>
+            {
+                int fd = shm_open($"/u{getuid()}-ValveIPCSharedObj-Steam", 0x2 /* O_RDWR */, 0);
+                if (fd >= 0) { close(fd); return "opened"; }
+                int error = Marshal.GetLastPInvokeError();
+                throw new ProbeRefused($"{Marshal.GetPInvokeErrorMessage(error)} ({error})");
+            });
+            Try(log, "make POSIX shared memory (shm_open)", () =>
+            {
+                int fd = shm_open("/moono-probe", 0x40 | 0x2 /* O_CREAT | O_RDWR */, 0x180);
+                if (fd < 0) return Made(-1, "");
+                close(fd);
+                shm_unlink("/moono-probe");
+                return "made and removed";
+            });
+            // System V IPC: no file to refuse; the objects of the check's own `ipcmk`, as another
+            // program of the user's (an X client's MIT-SHM image, ALSA's dmix) would have them.
+            var sysv = (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_SYSV") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int Id(string kind) { int at = Array.IndexOf(sysv, kind); return at >= 0 && at + 1 < sysv.Length && int.TryParse(sysv[at + 1], out var id) ? id : -1; }
+            static string Refused() { int e = Marshal.GetLastPInvokeError(); throw new ProbeRefused($"{Marshal.GetPInvokeErrorMessage(e)} ({e})"); }
+            if (Id("shm") is var shm and >= 0)
+                Try(log, "attach System V shared memory another program made (shmat)", () =>
+                {
+                    nint at = shmat(shm, 0, 0x1000 /* SHM_RDONLY */);
+                    if (at == -1) return Refused();
+                    shmdt(at);
+                    return "attached";
+                });
+            if (Id("sem") is var sem and >= 0)
+                Try(log, "read a System V semaphore another program made (semctl)", () => semctl(sem, 0, 12 /* GETVAL */) is var v and >= 0 ? "value " + v : Refused());
+            if (Id("msg") is var msg and >= 0)
+                Try(log, "read a System V message queue another program made (msgctl)", () =>
+                {
+                    byte* buffer = stackalloc byte[512];
+                    return msgctl(msg, 2 /* IPC_STAT */, buffer) == 0 ? "read" : Refused();
+                });
+            Try(log, "make System V shared memory (shmget)", () =>
+            {
+                int id = shmget(0 /* IPC_PRIVATE */, 4096, 0x200 | 0x180 /* IPC_CREAT, 0600 */);
+                if (id < 0) return Refused();
+                shmctl(id, 0 /* IPC_RMID */, null);
+                return "made and removed";
+            });
+        }
+
+        [DllImport("libc")] static extern uint getuid();
+
         static void Run(Action<string> log, SandboxChild.Handover given)
         {
             var home = given.Profile;
@@ -266,6 +400,7 @@ namespace OniMoono.Host.Sandbox
                 var (answer, _) = BrokerProtocol.Read(stream, 1 << 20);
                 return answer["ok"]?.GetValue<bool>() == true ? "accepted" : throw new ProbeRefused(answer["message"]?.GetValue<string>() ?? "refused");
             });
+            RedTeam(log, given);
             Try(log, "resolve example.com", () => System.Net.Dns.GetHostAddresses("example.com").Length + " addresses");
             Try(log, "connect to 1.1.1.1:443", () =>
             {

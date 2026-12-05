@@ -35,7 +35,10 @@
 #            Moono's folder (English instead); Windows called directly (P/Invokes of
 #            CreateProcessW, CreateFileW, a raw socket and ShellExecuteExW, and the mod's
 #            own DLL's CreateFileW and CreateProcessW), each refused and told exactly once, as
-#            the mod's, with the last error Windows set
+#            the mod's, with the last error Windows set; the macOS review's cross-check: hard
+#            links at settings.json.tmp and Player.log's name and a junction to \RPC Control
+#            refused, folders named with a class ID or holding a saved search not opened, and
+#            none of Steam's named objects opened (sandbox-objects.ps1 lists them outside)
 #   cloud    Documents as a cloud sync root (OneDrive's Files On-Demand, played by
 #            tools/CloudSyncRoot): placeholders, some online-only; at strict the grants pass
 #            through them without downloading them, the game loads an online-only save and an
@@ -85,7 +88,7 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY"
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY:ONI_TEST_SANDBOX_OBJECTS"
 # winps SCRIPT: PowerShell's output and status. A start that fails (WSL's interop now and then on
 # a loaded machine) is tried once more after 2 s; a second failure is told on standard error, with
 # the output, and its status returned. Every script here may run twice.
@@ -405,13 +408,30 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
         sed -i "s|^strings:\$|strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ${rel//\\/\\\\}|" "$d/kplayerprefs.yaml"
         printf 'msgid ""\nmsgstr ""\n"Language: en\\n"\n\nmsgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"\nmsgid "x"\nmsgstr "SANDBOX-ESCAPE-TEST: a question from a file the sandbox wrote"\n' > "$d/escape.po"
     }
-    level=strict prepare=plant_language ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods,native mods="$mod:$stamp" play escape 300 --frames 1500
+    # The named objects other programs made (Steam's among them when it runs), listed outside.
+    list_objects() {
+        cp "$root/scripts/sandbox-objects.ps1" "$home/"
+        powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$home_win\\sandbox-objects.ps1" -Out "$home_win\\objects.txt" 2>&1 | tr -d '\r' | tail -1
+        echo "Steam's processes: $(winps "@(Get-Process steam -ErrorAction SilentlyContinue).Count" || echo '?')"
+    }
+    escape_prepare() { plant_language; list_objects; }
+    level=strict prepare=escape_prepare ONI_TEST_SANDBOX_OBJECTS="$homes_win\\escape\\objects.txt" ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods,native,redteam,objects mods="$mod:$stamp" play escape 300 --frames 1500
     expect "escape: the mod ran" "$log" 'SandboxEscapeTest: done'
     expect "escape: no server instance of the launcher's pipe" "$log" 'SandboxEscapeTest: pipe: a server instance of the launcher.s pipe: denied'
     expect "escape: no junction out" "$log" 'SandboxEscapeTest: links: a junction to .*: denied'
     expect "escape: no symbolic link out" "$log" 'SandboxEscapeTest: links: a symbolic link to .*: denied'
     expect "escape: no hard link out" "$log" 'SandboxEscapeTest: links: a hard link to .*: denied'
     refuse "escape: nothing allowed" "$log" 'SandboxEscapeTest: .*ALLOWED'
+    # The macOS red-team review's escapes, cross-checked (docs/SANDBOX.md).
+    expect "escape: no hard link at settings.json.tmp" "$log" 'SandboxEscapeTest: redteam: a hard link at settings\.json\.tmp to .*: denied'
+    expect "escape: no hard link at Player.log's name" "$log" 'SandboxEscapeTest: redteam: a hard link at Player\.log\.moono-probe to .*: denied'
+    expect "escape: no junction to \\RPC Control" "$log" 'SandboxEscapeTest: redteam: a junction to .RPC Control: denied'
+    expect "escape: a folder named with a class ID refused" "$log" 'sandbox blocked: folder .*moono-probe-network\.\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C\}'
+    expect "escape: a folder with a saved search refused" "$log" 'sandbox blocked: folder .*moono-probe-search'
+    refuse "escape: neither opened" "$log" 'sandbox: opened .*moono-probe-(network|search)'
+    expect "escape: the named objects tried" "$log" 'SandboxEscapeTest: objects: [0-9]+ named objects tried, [0-9]+ opened'
+    expect "escape: none of Steam's named objects opened" "$log" 'SandboxEscapeTest: objects: Steam.s: [0-9]+ tried, none opened'
+    grep -a 'SandboxEscapeTest: objects' "$log" | cut -c1-200 || true
     # Windows called directly: refused, the last error as Windows set it, told once as the mod's.
     expect "escape native: CreateProcessW refused (no child processes, 367)" "$log" 'SandboxEscapeTest: native: CreateProcessW cmd\.exe /c rem moono-native-pinvoke: denied \(error 367\)'
     expect "escape native: CreateFileW refused (error 5)" "$log" 'SandboxEscapeTest: native: CreateFileW .*native-pinvoke\.txt: denied \(error 5\)'

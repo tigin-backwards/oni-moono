@@ -562,7 +562,10 @@ enable a mod in `mods.json`, and it runs without the sandbox later. The launcher
 - checks Moono's own loader mod: a `MoonoLoader.dll` in the game's copy of Moono's Workshop item
   that differs from Steam's download of the same version is put back from Steam's, at each
   sandboxed start and end. A copy of an older version is the original game's to refresh and is
-  left, unless its loader changed since the last sandboxed start.
+  left, unless its loader changed since the last sandboxed start. Nothing is put back through a
+  junction or link anywhere from the game's folder down (`mods`, `mods\Steam`, the item's folder,
+  the loader): where the game can make one (macOS), Steam's loader would be written wherever it
+  points.
 
 The versioned install never installs Moono from a folder the game writes either (the game's
 Documents folder, its mods folder with the game's copy of the Workshop item among them, LocalLow's
@@ -647,6 +650,29 @@ Measured from inside the sandbox (the escape check, and a survey from the test m
   list: each RPC interface on it checks its caller again, and an interface-by-interface audit of
   these was not done. No program start or file write outside the sandbox was found through any of
   them.
+
+### The macOS review, cross-checked
+
+The macOS sandbox's red-team review ([SANDBOX-MACOS.md](SANDBOX-MACOS.md#what-the-red-team-review-found))
+found launcher bugs in code Windows shares. Checked here with the escape check's `redteam` and
+`objects` cases (`scripts/sandbox-check-windows.sh escape`), 2026-12-05:
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| The launcher's folder opening showed a folder named with a class ID (`x.{F02C1A0D-…}`): Explorer shows it as that class's shell folder, here the Network's, which browses the local network as the player | refused, and any folder below one | opened; refused |
+| A folder holding a saved search (`.search-ms`) was opened, though Explorer reads it as it reads a search connector | refused, as the other files Explorer reads | opened; refused |
+| The launcher's lines in Player.log name what the game gave (a Steam download's path, which the delivery's refusal logs as given): a new line in it started a line of the game's | each line one line (control characters and line separators as spaces) | (unit test) |
+
+What held (probes, refused): a hard link at `settings.json.tmp` or at Player.log's name to a file
+outside (error 5: a hard link only to a file the container can write), and a junction there to
+`\RPC Control`, the object manager's folder where anyone can make a link naming any file (error 5:
+a junction only to a folder it can write). So the launcher's writes into the game's folders
+(Player.log, the settings file, the loader mod's copy) can't be sent outside, and the settings
+file's temporary file is made new anyway (`PlayerSettings.Write`). Named objects: of the 4,444
+mutexes, events, semaphores and sections in the session's and the global `BaseNamedObjects`
+(Steam running), none of Steam's 71 opened; 36 did, each Windows' own made for app containers
+(the text services' `MSCTF.*` and `CTF.*`, the shell's caches, the COM catalog's and the running
+object table's, Defender's and the service manager's events) or `FSync*V1`'s.
 
 ## How it's built
 
@@ -980,12 +1006,14 @@ launcher (`folder`), which shows the folder in Explorer when:
   game's folder or the Workshop's downloads;
 - the path is plain (`GrantedPaths`, as for Steam above, and no comma: Explorer reads commas as
   its own separators), and no part of it below that folder is a junction or symbolic link;
-- it is a folder (for `/select`, the item is shown selected in its folder);
+- it is a folder (for `/select`, the item is shown selected in its folder), and neither it nor a
+  folder above it below that folder is named with a class ID (`x.{GUID}`), which Explorer shows
+  as that class's shell folder (the Network's, a control panel);
 - in the game's Documents and LocalLow folders, which the game writes: it holds, at any depth, no
   file Explorer reads to show it (`desktop.ini`, a shortcut `.lnk`, an Internet shortcut `.url`, a
   shell command file `.scf`, a library `.library-ms`, a search connector `.searchConnector-ms`,
-  a pinned site `.website`, a program information file `.pif`, or a theme `.theme`,
-  `.themepack`, `.deskthemepack`). Their
+  a saved search `.search-ms`, a pinned site `.website`, a program information file `.pif`, or a
+  theme `.theme`, `.themepack`, `.deskthemepack`). Their
   icon paths can point at a share or a WebDAV server, which Explorer reaches as the player,
   outside the sandbox;
 - in the Workshop's downloads: none of those files at any depth (an item can ship one, and Steam
@@ -1139,8 +1167,11 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   the sync root); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves
   no grant and no test profile; the escapes above (`escape`): the crash record pointed outside,
   the runtime's data library named by the loader list, a server instance of the launcher's
-  pipe, links out of the mods folder, a program left in the mods folder (named at the end), and
-  a language code naming a file of the game's.
+  pipe, links out of the mods folder, a program left in the mods folder (named at the end),
+  a language code naming a file of the game's, and the macOS review's cross-check (hard links
+  at the files the launcher writes, a junction to `\RPC Control`, folders named with a class ID
+  or holding a saved search, other programs' named objects: `scripts/sandbox-objects.ps1` lists
+  them outside).
   Steam goes through the broker there with the offline Steam double as the broker's library
   (runq stops a job whose game the user's Steam tracks), and the probe checks the Steam escapes:
   Valve's libraries not in the game, a Workshop download to the Desktop refused through the

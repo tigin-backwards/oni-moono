@@ -232,7 +232,7 @@ namespace OniMoono.Host.Sandbox
         }
 
         /// Control characters (a new line among them) as spaces.
-        internal static string OneLine(string line) => line.Any(char.IsControl) ? new string(line.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray()) : line;
+        internal static string OneLine(string line) => BlockLog.OneLine(line);
 
         /// The settings file written by the launcher, which runs outside the sandbox: only when no
         /// folder from the game's folder down to it is a link (the game could make one), and through

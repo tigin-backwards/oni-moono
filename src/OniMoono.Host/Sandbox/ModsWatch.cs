@@ -458,6 +458,7 @@ namespace OniMoono.Host.Sandbox
             var lines = new List<string>();
             var steamCopies = Path.Combine(modsFolder, "Steam");
             if (workshopContent == null || !Directory.Exists(steamCopies)) return lines;
+            var gameFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsFolder)))!;
             try
             {
                 foreach (var copy in Directory.EnumerateDirectories(steamCopies))
@@ -479,9 +480,12 @@ namespace OniMoono.Host.Sandbox
                         lines.Add($"sandbox: the game's copy of Moono's Workshop item ({copy}) is not Steam's version; its {Loader} is left for the original game to refresh");
                         continue;
                     }
-                    if ((File.GetAttributes(copy) & FileAttributes.ReparsePoint) != 0 || File.Exists(ours) && (File.GetAttributes(ours) & FileAttributes.ReparsePoint) != 0)
+                    // No junction or link from the game's folder down to the copy (mods, mods/Steam,
+                    // the item's folder, the loader): the game could have made one, and the copy is
+                    // written through it.
+                    if (GrantedPaths.Check(Path.GetFullPath(ours), [gameFolder]) is { Full: null, Why: var why })
                     {
-                        lines.Add($"sandbox: {ours} differs from Steam's copy and is a link; not restored");
+                        lines.Add($"sandbox: {ours} differs from Steam's copy; not restored: {why}");
                         continue;
                     }
                     File.Copy(theirs, ours, overwrite: true);

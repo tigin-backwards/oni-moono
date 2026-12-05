@@ -225,8 +225,12 @@ exec:
   is one too, and so is a datagram `socketpair`), netlink's route and uevent only, and at
   Relaxed the internet's TCP and UDP (SCTP sets up an association in `sendmsg` and
   `setsockopt`, which the watcher doesn't see); TCP Fast Open (`MSG_FASTOPEN`, a connect made in
-  `sendto` or `sendmsg`, which Landlock's TCP rule doesn't see either) refused; `connect` and
-  `bind` handed to the watcher (a user notification).
+  `sendto` or `sendmsg`, which Landlock's TCP rule doesn't see either) refused; System V IPC
+  (shared memory, semaphores, message queues: an object's ID is all it takes to attach another
+  program's, an X client's MIT-SHM image or ALSA dmix's buffer, and Landlock has no rule for it)
+  refused as a kernel without it answers (ENOSYS), unless no sound server is there (`sysv`: the
+  game's sound then goes through ALSA, whose dmix needs it); `connect` and `bind` handed to the
+  watcher (a user notification).
 - `no_new_privs`, so nothing the game runs could gain privileges (it runs nothing anyway).
 - No descriptor but its own: before the exec every one from 3 up is marked close-on-exec
   (`close_range`) but the watcher's channel, the dump's pipes, the crash record's page and a
@@ -333,6 +337,13 @@ App.Restart starts the player's `Restarter` script, and the DLC screen `xdg-open
 steam://rungameid/457140`; in the sandbox both ask the launcher, which starts the game again once
 it has exited, as on Windows. `xdg-open` with a web page or a folder goes to the launcher too.
 
+The launcher shows a folder through the desktop's file manager service
+(`org.freedesktop.FileManager1.ShowFolders` on the session bus, as browsers' "Show in folder"),
+which shows folders and starts nothing. `xdg-open` with the path and a final slash only where no
+file manager answers there: the game can swap the checked folder for a file (a rename in its own
+folder) before xdg-open reads it, and GNOME's `gio open` drops the final slash and opens the
+file with its type's program (KDE's `kfmclient exec` runs a `.desktop` file).
+
 ## What the red-team review found
 
 A red-team review of the Linux sandbox (2026-12-04, Moono's own process as a mod would use it:
@@ -369,6 +380,30 @@ Open, not fixed (to weigh):
   sandbox (refused programs aside), or not at all at Strict.
 - The game's `block` records can claim to be the watcher's (`"native": true`): its own lines in
   the block log and Player.log, nothing more.
+
+### The macOS review, cross-checked
+
+The macOS sandbox's red-team review ([SANDBOX-MACOS.md](SANDBOX-MACOS.md#what-the-red-team-review-found))
+found launcher bugs in code Linux shares. Checked here with probes in `TestSandboxProbeLinux`
+(`sandbox-check-linux.sh menu`), 2026-12-05:
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| The launcher's lines in Player.log name what the game gave: a folder named with a new line, opened by the launcher, put a line of the game's own in it | each line one line (control characters and line separators as spaces) | `MOONO-PROBE-INJECTED` a line of its own; inside the launcher's line |
+| Folder opening ran `xdg-open FOLDER/`, and the game can swap the folder for a file after the check: GNOME's `gio open` drops the final slash and opens the file with its type's program (measured: `xdg-open x.desktop/` started the `application/x-desktop` handler), KDE's `kfmclient exec` runs a `.desktop` file | FileManager1's `ShowFolders` first, which starts nothing; xdg-open only without it | (the open is not shown in test runs; a unit test) |
+| System V IPC: the game attached shared memory, read a semaphore and a message queue another program made (`ipcmk`), as it could an X client's MIT-SHM image or ALSA dmix's buffer and locks | refused (ENOSYS) when a sound server is there; allowed without one, for ALSA's dmix | attached, read, read; each ENOSYS |
+
+What held (probes, refused): a symbolic link at `settings.json.tmp` or at Player.log's name to a
+file outside (no `MAKE_SYM`), a hard link there (`REFER` only within the game's folders), so the
+launcher's writes into the game's folder (Player.log, the settings file, the loader mod's copy)
+can't be sent outside, and the settings file's temporary file is made new anyway
+(`PlayerSettings.Write`); a `.desktop` file through the launcher's folder opening (a file, not a
+folder); a program the game wrote, run (as a Workshop item's, which Steam writes executable);
+a POSIX semaphore (`sem_open`), shared memory (`shm_open`) and Steam's
+`/dev/shm/u1000-ValveIPCSharedObj-Steam` (`/dev/shm` isn't shared). No path from the game
+reaches a program start outside: the launcher's `open` takes allowed web pages only, its folder
+opening folders only, its restart starts the player; the session bus (the desktop's portal,
+`gio launch`, systemd) isn't shared.
 
 ## Where it runs
 
@@ -408,7 +443,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
 
 - Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, nothing of Steam's in it,
   the policy's Linux folders, Linux's case-sensitive paths, the routes of `xdg-open` and the
-  Restarter) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
+  Restarter, a folder shown through FileManager1 first, System V IPC only without a sound server) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
   ring; and Linux's own: the stand-in loaded and jumping through its slots, the Itanium
   function tables, the memfd sent over a socket and its seals, a download moved through its
   folder's descriptor and refused through a link).

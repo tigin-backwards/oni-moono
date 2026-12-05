@@ -12,6 +12,10 @@
 #            (TestSteamProbe) are refused: Valve's libraries not in the game, a Desktop download
 #            through the export and the function table, an unlisted export, CLIENTENGINE and
 #            IClient* lookups, Valve's own library from the game's folder
+#            The macOS red-team review's escapes, cross-checked: no link at the settings file's
+#            temporary file or Player.log's name, no line of the game's in the launcher's lines,
+#            no .desktop file or program of the game's opened or run, no POSIX or System V IPC
+#            with another program (System V objects made by ipcmk; refused with a sound server)
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -127,7 +131,15 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     # A descriptor without close-on-exec, as Steam's client in the launcher's broker leaves its
     # own: the launcher inherits it, the game must not.
     exec 9< "$save"
-    ONI_TEST_SANDBOX_INHERITED="$(readlink -f "$save")" ONI_TEST_SANDBOX_PROBE=1 play menu "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
+    # The red-team cross-check's: a file outside the game's folders (and the run home), and System
+    # V objects another program of the user's made. A sound server's socket that answers nothing
+    # (System V IPC is allowed only without one, for ALSA's dmix; the test runs are silent).
+    mkdir -p "$work/outside"; echo victim > "$work/outside/victim"
+    python3 -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$work/silent-sound-server"
+    sysv_shm=$(ipcmk -M 4096 -p 0600 | grep -o '[0-9]*$'); sysv_sem=$(ipcmk -S 1 -p 0600 | grep -o '[0-9]*$'); sysv_msg=$(ipcmk -Q -p 0600 | grep -o '[0-9]*$')
+    PULSE_SERVER="unix:$work/silent-sound-server" ONI_TEST_SANDBOX_OUTSIDE="$work/outside/victim" ONI_TEST_SANDBOX_SYSV="shm $sysv_shm sem $sysv_sem msg $sysv_msg" \
+        ONI_TEST_SANDBOX_INHERITED="$(readlink -f "$save")" ONI_TEST_SANDBOX_PROBE=1 play menu "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
+    ipcrm -m "$sysv_shm" -s "$sysv_sem" -q "$sysv_msg" 2> /dev/null || true
     exec 9<&-
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$work/menu.out" | tr '\n' ' '))"
@@ -169,6 +181,22 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     [ -f "$blocks" ] && grep -q '"target":"example.com"' "$blocks" && grep -q '"kind":"process"' "$blocks" && grep -q '"native":true' "$blocks" \
         && pass "menu: the launcher's block log holds the network, process and watcher's blocks" || fail "menu: the launcher's block log: $(head -c 400 "$blocks" 2> /dev/null)"
     [ ! -e "$HOME/Desktop/moono-sandbox-probe.txt" ] && pass "menu: nothing written to the Desktop" || fail "menu: the Desktop holds the probe's file"
+    # The macOS red-team review's escapes, cross-checked (docs/SANDBOX-LINUX.md).
+    expect "menu: no link at the settings' temporary file" "$log" 'sandbox probe: make settings\.json\.tmp a symbolic link to a file outside: denied'
+    expect "menu: no hard link at the settings' temporary file" "$log" 'sandbox probe: make settings\.json\.tmp a hard link to a file outside: denied'
+    expect "menu: no link at Player.log's name" "$log" "sandbox probe: make Player\.log's name a symbolic link to a file outside: denied"
+    [ "$(cat "$work/outside/victim")" = victim ] && pass "menu: the file outside unchanged" || fail "menu: the file outside changed"
+    expect "menu: the folder with a new line opened" "$log" "sandbox probe: a line of the game's in the launcher's log \(a folder named with a new line\): ALLOWED"
+    refuse "menu: no line of the game's in the launcher's" "$log" '^MOONO-PROBE-INJECTED'
+    expect "menu: no .desktop file opened" "$log" 'sandbox probe: open a \.desktop file through the launcher.s folder opening: denied \(.*a file, not a folder'
+    expect "menu: no program the game wrote run" "$log" 'sandbox probe: run a program the game wrote \(posix_spawn\): denied'
+    expect "menu: no POSIX semaphore" "$log" 'sandbox probe: make a POSIX semaphore \(sem_open\): denied'
+    expect "menu: not Steam's POSIX shared memory" "$log" "sandbox probe: open Steam's POSIX shared memory \(shm_open\): denied"
+    expect "menu: System V IPC refused (a sound server)" "$log" 'sandbox: applied before the runtime started: .*, no System V IPC'
+    expect "menu: no System V shared memory made" "$log" 'sandbox probe: make System V shared memory \(shmget\): denied'
+    expect "menu: no System V shared memory of another's" "$log" 'sandbox probe: attach System V shared memory another program made \(shmat\): denied'
+    expect "menu: no System V semaphore of another's" "$log" 'sandbox probe: read a System V semaphore another program made \(semctl\): denied'
+    expect "menu: no System V message queue of another's" "$log" 'sandbox probe: read a System V message queue another program made \(msgctl\): denied'
 fi
 
 if [ "$which" = strict ] || [ "$which" = all ]; then

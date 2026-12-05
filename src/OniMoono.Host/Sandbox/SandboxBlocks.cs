@@ -117,6 +117,14 @@ namespace OniMoono.Host.Sandbox
         /// `text` cut to `most` characters (never half a surrogate pair), its control characters
         /// (line breaks among them), Unicode's line and paragraph separators, direction marks and
         /// overrides, and lone surrogates each replaced by `?`: one line, read as written.
+        /// A line for Player.log: control characters (a new line among them) and Unicode's line
+        /// and paragraph separators as spaces. The launchers' lines name what the game gave (a
+        /// folder's name, a download's path), which must not start a line of their own there.
+        public static string OneLine(string line) =>
+            line.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')
+                ? new string(line.Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c).ToArray())
+                : line;
+
         public static string Clean(string text, int most)
         {
             if (text.Length > most) text = text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];

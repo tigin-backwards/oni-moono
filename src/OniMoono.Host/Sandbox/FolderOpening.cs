@@ -1,8 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace OniMoono.Host.Sandbox
 {
@@ -28,7 +30,13 @@ namespace OniMoono.Host.Sandbox
         /// WebDAV server as the player (an icon's path: desktop.ini, a shortcut's or an Internet
         /// shortcut's icon, a shell command file, a library or search connector, a website, a
         /// program information file, a theme).
-        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".website", ".pif", ".theme", ".themepack", ".deskthemepack"];
+        static readonly string[] ShellExtensions = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".search-ms", ".website", ".pif", ".theme", ".themepack", ".deskthemepack"];
+
+        /// A name ending in a class ID (`x.{GUID}`): Explorer shows such a folder as that class's
+        /// shell folder (the Network's, which browses the local network as the player; a control
+        /// panel), not as the folder.
+        static readonly System.Text.RegularExpressions.Regex ClassId = new(@"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}\s*$",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         static bool IsShellFile(string name) =>
             name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) || Array.Exists(ShellExtensions, e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase));
@@ -87,6 +95,32 @@ namespace OniMoono.Host.Sandbox
             Path.GetExtension(Path.TrimEndingDirectorySeparator(folder)).ToLowerInvariant() is ".app" or ".bundle" or ".plugin" or ".framework" or ".appex" or ".xpc" or ".workflow" or ".prefpane" or ".saver" or ".mpkg"
             || File.Exists(Path.Combine(folder, "Contents", "Info.plist"));
 
+        /// Linux: the folder shown by FileManager1.ShowFolders (the desktop's file manager, on the
+        /// session bus), which starts nothing; its file: URI with every byte but the unreserved
+        /// ones and `/` escaped, so dbus-send's commas split nothing. False when no file manager
+        /// answered.
+        public static bool ShowFolder(string full, string program = "dbus-send")
+        {
+            var uri = new StringBuilder("file://");
+            foreach (var b in Encoding.UTF8.GetBytes(full + "/"))
+                if (b is >= (byte)'a' and <= (byte)'z' or >= (byte)'A' and <= (byte)'Z' or >= (byte)'0' and <= (byte)'9' or (byte)'/' or (byte)'-' or (byte)'_' or (byte)'.' or (byte)'~') uri.Append((char)b);
+                else uri.Append('%').Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            var start = new ProcessStartInfo(program) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var a in new[] { "--session", "--print-reply", "--reply-timeout=5000", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                         "org.freedesktop.FileManager1.ShowFolders", "array:string:" + uri, "string:" })
+                start.ArgumentList.Add(a);
+            try
+            {
+                using var p = Process.Start(start);
+                if (p == null) return false;
+                _ = p.StandardOutput.ReadToEndAsync();
+                _ = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(10_000)) { p.Kill(); return false; }
+                return p.ExitCode == 0;
+            }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+        }
+
         /// The folder to show (and the item to select), or why not.
         public (Checked? Ok, string? Why) Check(string? asked, bool select)
         {
@@ -107,6 +141,8 @@ namespace OniMoono.Host.Sandbox
             // macOS opens an app bundle (`open FOLDER`) by starting it, outside the sandbox: one in
             // the Workshop's downloads or made before the sandbox carries no quarantine.
             if (item == null && IsBundle(folder)) return (null, "an app or other bundle: the sandbox opens folders and runs nothing");
+            if (full[root!.Length..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => ClassId.IsMatch(p)) is { } named)
+                return (null, $"{named} is named with a class ID, which Explorer shows as that class's folder");
             if (Again(folder) is { } shellFile) return (null, shellFile);
             return (new Checked(folder, item, root!), null);
         }
