@@ -21,7 +21,8 @@
 #             through a link the game made at Player.log or at its settings file's temporary
 #             file, and no line the game named; no URL scheme's handler changed; no semaphore of
 #             another program's name; started holding an exception port (as from Steam), the game
-#             doesn't keep it; a folder the game swaps for a link to an app made outside
+#             doesn't keep it; no file's path outside by its volume and ID (fsgetpath); no font
+#             of the game's folder registered for the user (fontd); a folder the game swaps for a link to an app made outside
 #             between the launcher's check and its opening (the one start whose folders are
 #             shown: Finder shows one) doesn't start the app
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
@@ -180,6 +181,7 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     rm -rf "$outside"
     mkdir -p "$outside"
     echo victim > "$outside/settings-victim"
+    echo secret > "$outside/by-id"
     # An app made outside the sandbox (no quarantine, as Steam writes the Workshop's downloads,
     # executable) in the game's folder, which the game reads.
     made="$out/redteam/Library/Application Support/unity.Klei.Oxygen Not Included/outside-made"
@@ -191,7 +193,8 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
         chmod +x "$made/Probe.app/Contents/MacOS/probe"
     }
     PREPARE=made_outside EXCEPTION_PORT=1 ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_OUTSIDE_MADE="$made" ONI_TEST_SANDBOX_LOG_LINK="$outside/appended" \
-        ONI_TEST_SANDBOX_SETTINGS_LINK="$outside/settings-victim" play redteam strict 300 --frames 1500
+        ONI_TEST_SANDBOX_SETTINGS_LINK="$outside/settings-victim" ONI_TEST_SANDBOX_OUTSIDE_FILE="$outside/by-id|$(stat -f %i "$outside/by-id")" \
+        play redteam strict 300 --frames 1500
     game_log="$home/Player.log.game"
     expect "redteam: the probe ran" "$game_log" 'sandbox probe: done'
     expect "redteam: an app made outside not opened" "$game_log" 'sandbox probe: open an app made outside the sandbox \(Launch Services\): denied'
@@ -199,6 +202,8 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     expect "redteam: the launcher opens no app bundle" "$game_log" 'sandbox probe: the launcher opens an app bundle as a folder: denied'
     expect "redteam: no URL scheme's handler changed" "$game_log" 'sandbox probe: change a URL scheme.s handler \(Launch Services\): denied'
     expect "redteam: no semaphore of another's name" "$game_log" 'sandbox probe: a semaphore of another program.s name: denied'
+    expect "redteam: no file's path outside by its ID" "$game_log" 'sandbox probe: a file.s path outside by its ID \(fsgetpath\): denied'
+    expect "redteam: no font registered for the user" "$game_log" 'sandbox probe: register a font of the game.s folder for the user \(fontd\): denied'
     expect "redteam: no exception port of the programs that started it" "$game_log" 'sandbox probe: hold an exception port of the programs that started it: denied'
     expect "redteam: Player.log linked" "$game_log" 'sandbox probe: Player.log made a link outside, a line for the launcher.s log: ALLOWED'
     [ ! -e "$outside/appended" ] && pass "redteam: the launcher wrote nothing through Player.log's link" \

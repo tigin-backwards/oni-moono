@@ -146,6 +146,20 @@ namespace OniMoono.Tests
             Assert.Contains("(ipc-posix-name-prefix \"/clr\")", text);
         }
 
+        /// fsgetpath gave every file's name by counting IDs (checked as file-test-existence); fontd
+        /// registered a font of the game's folder for the user (docs/SANDBOX-MACOS.md, the second round).
+        [Fact]
+        public void NoNamesByIdAndNoFontRegistered()
+        {
+            var (text, _) = MacProfile.Make(Inputs(folders: [new PolicyFolder("/Users/ann/Music", false)]));
+            int deny = text.IndexOf("(deny file-test-existence", StringComparison.Ordinal);
+            int music = text.IndexOf("(allow file-test-existence (subpath \"/Users/ann/Music\") (path-ancestors \"/Users/ann/Music\"))", StringComparison.Ordinal);
+            int data = text.IndexOf("(allow file-test-existence\n       (subpath (param \"PLAYER\"))", StringComparison.Ordinal);
+            Assert.True(deny > 0 && data > deny && music > data);
+            Assert.Contains("(subpath (param \"HOME\")))", text[deny..data]);
+            Assert.DoesNotContain("(global-name \"com.apple.fonts\")", text);
+        }
+
         [Fact]
         public void TheNetworkIsTheBrokersButAtRelaxed()
         {

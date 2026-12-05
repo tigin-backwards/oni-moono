@@ -58,6 +58,14 @@ namespace OniMoono.Host.Sandbox
 (allow process-info* (target self))
 (allow signal (target self))
 (allow file-read-metadata)
+; A file's path from its volume and ID (fsgetpath) is checked as file-test-existence, which passes
+; where no rule refuses it: counting the IDs gave every file's name in the home (Documents, .ssh,
+; Steam's userdata) and on other volumes. None there but the folders the game reads (below and
+; each folder of the policy's).
+(deny file-test-existence
+      (subpath "/Users")
+      (subpath "/Volumes")
+      (subpath (param "HOME")))
 (allow pseudo-tty)
 (allow system-socket)
 (allow mach-register (local-name-prefix ""))
@@ -91,6 +99,22 @@ namespace OniMoono.Host.Sandbox
        (subpath (param "GAME")))
 ; The folders on the way to the game's (their names, not their files).
 (allow file-read-data
+       (path-ancestors (param "DATA"))
+       (path-ancestors (param "GAME"))
+       (path-ancestors (param "PLAYER"))
+       (path-ancestors (param "LOGS")))
+(allow file-test-existence
+       (subpath (param "PLAYER"))
+       (subpath (param "GAME"))
+       (subpath (param "DATA"))
+       (subpath (param "LOGS"))
+       (subpath (param "LIBS"))
+       (subpath (home-path "/Library/Fonts"))
+       (subpath (home-path "/Library/Keyboard Layouts"))
+       (subpath (home-path "/Library/Input Methods"))
+       (literal (home-path "/.CFUserTextEncoding"))
+       (literal (home-path "/Library/Preferences/.GlobalPreferences.plist"))
+       (literal (home-path "/Library/Preferences/com.apple.HIToolbox.plist"))
        (path-ancestors (param "DATA"))
        (path-ancestors (param "GAME"))
        (path-ancestors (param "PLAYER"))
@@ -157,6 +181,8 @@ namespace OniMoono.Host.Sandbox
 ; writes, which Launch Services won't start, and an app made outside the sandbox (a Workshop
 ; download) is refused below (Never) (docs/SANDBOX-MACOS.md, "Launch Services"). Not its database's
 ; changes (com.apple.lsd.modifydb): the game set a URL scheme's handler for the user with it.
+; Not fontd (com.apple.fonts): through it the game registered a font of its folder for the user,
+; for every app and every login; text draws without it (CoreText reads the fonts' folders).
 (allow mach-lookup
        (global-name "com.apple.windowserver.active")
        (global-name "com.apple.windowmanager.server")
@@ -175,7 +201,6 @@ namespace OniMoono.Host.Sandbox
        (global-name "com.apple.iohideventsystem")
        (global-name "com.apple.backboard.hid-services.xpc")
        (global-name "com.apple.FontObjectsServer")
-       (global-name "com.apple.fonts")
        (global-name "com.apple.audio.coreaudiod")
        (global-name "com.apple.audio.audiohald")
        (global-name "com.apple.audio.AudioComponentRegistrar")
@@ -221,7 +246,8 @@ namespace OniMoono.Host.Sandbox
 (if (not (equal? (param "WORKSHOP") "/nonexistent/oni-moono-sandbox"))
     (begin
       (allow file-read* file-map-executable (subpath (param "WORKSHOP")))
-      (allow file-read* (path-ancestors (param "WORKSHOP")))))
+      (allow file-read* (path-ancestors (param "WORKSHOP")))
+      (allow file-test-existence (subpath (param "WORKSHOP")) (path-ancestors (param "WORKSHOP")))))
 
 """;
 
@@ -320,6 +346,7 @@ namespace OniMoono.Host.Sandbox
                     ? $"(allow file-read* file-write* file-map-executable (subpath {quoted}))\n"
                     : $"(allow file-read* file-map-executable (subpath {quoted}))\n");
                 text.Append($"(allow file-read-data (path-ancestors {quoted}))\n");
+                text.Append($"(allow file-test-existence (subpath {quoted}) (path-ancestors {quoted}))\n");
             }
             text.Append('\n').Append(Never).Append('\n');
             return (text.ToString(), parameters.ToArray());

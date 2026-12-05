@@ -143,7 +143,8 @@ files.
 | read and map as code, never write: the launcher's library folder (`$TMPDIR/oni-moono-sandbox-libraries`) | MonoMod's helper (see [Launch Services](#launch-services)) |
 | the names of the folders on the way to those (`path-ancestors`) | .NET walks them |
 | the preferences of the game's domain (`unity.Klei.Oxygen Not Included`): read and write; a few of the system's: read | PlayerPrefs, input |
-| Mach services: the window server, the Dock, Launch Services (not changes to its database), the pasteboard, text input, HID, fonts, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions | the window, input, the clipboard, sound, the GPU |
+| Mach services: the window server, the Dock, Launch Services (not changes to its database), the pasteboard, text input, HID, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions; not the font server (`com.apple.fonts`) | the window, input, the clipboard, sound, the GPU; text draws without fontd (CoreText reads the fonts' folders) |
+| a file's existence (`file-test-existence`) in the home, `/Users` and `/Volumes`: only in the folders above | the path of a file by its volume and ID (`fsgetpath`) is checked as that, and passed everywhere: counting the IDs listed every file's name |
 | IOKit: the Apple GPU's user clients (`AGXDeviceUserClient`, `AGXSharedUserClient`, `IOSurfaceRootUserClient`), HID parameters, power, audio | Metal, input, sound |
 | the launcher's socket | the network broker, pages, folders, restarts, the block log |
 | Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS, `com.apple.SecurityServer` | the internet, directly; .NET's TLS checks certificates through securityd (without it every HTTPS request failed with "bad certificate format") |
@@ -261,6 +262,31 @@ datagram `sendto` and stream `connect` to a socket outside (`socketpair`'s are c
 `CGPreflightPostEventAccess`, `CGPreflightListenEventAccess` and
 `CGPreflightScreenCaptureAccess` false; another app's preferences and the global domain written.
 
+A second round (2026-12-05, on v2026.12.05.01: a probe under the profile with its responsibility
+disclaimed, as the launcher starts the game, then the game with `TestSandboxProbeMac`) found two
+more, each refused now and checked in `sandbox-check-mac.sh redteam`:
+
+| Found | Fix |
+|---|---|
+| `fsgetpath` gave the path of any file by its volume and ID, and the IDs are counted: 617,082 paths in 17 s, among them the names of the files in Documents, the Desktop, Downloads, `.ssh`, the keychains, Mail and Messages, and Steam's `userdata/<account ID>`, which the profile refuses to list. The kernel checks it as `file-test-existence`, which no rule allowed and yet passed | `file-test-existence` refused in the home, `/Users` and `/Volumes` but in the folders the game reads; the count found none of those paths after. `stat` of a file there is refused with it (it was allowed) |
+| fontd (`com.apple.fonts`) registered a font of the game's folder for the user, persistently (`CTFontManagerRegisterFontsForURL`, the persistent scope), quarantined or not: a file the game chose, read by every app at every login | fontd refused; registering fails, and every system font still resolves (CoreText reads the fonts' folders) |
+
+What held in the second round (refused): every Mach service but the 48 the profile and
+`system.sb` name (2,017 names from the launchd plists looked up); synthetic input to another
+app's window (`CGEventPost` at the HID and session taps, `CGEventPostToPid`, `IOHIDPostEvent`,
+and `IOHIDSetCFTypeParameter`, through IOHIDSystem's parameter client, which opens; a test app
+outside, in front, got none of them), a listening event tap, Accessibility on another app
+(-25204); other apps' window titles (`CGWindowListCopyWindowInfo` gives only the system's); a
+distributed notification ("thwarted by sandboxing"); preference domains named by a path (in
+`LaunchAgents`, outside, in the game's folder, through a link to a file or folder outside, with
+`..`), other apps' domains and their `ByHost` files; `LSRegisterURL` of an app made outside
+(-10822), an app launched by its bundle identifier (-54), a folder made outside given the bundle
+bit and opened (-10814); `TISRegisterInputSource` of an input method in the game's folder (not
+listed, not started; not outside the sandbox either); the main display's ColorSync profile;
+`openbyid_np` and `searchfs`; the Services menu (`NSPerformService`). The Dock's
+`CoreDockAddFileToDock` and `CoreDockSetPreferences` answered 0 and changed nothing, from inside or
+outside.
+
 Open, not fixed (to weigh):
 
 - **Relaxed reaches the local network**: SBPL's `remote ip` takes `localhost` or `*` as its host,
@@ -270,6 +296,12 @@ Open, not fixed (to weigh):
 - **Relaxed opens the network statistics' kernel control** (`com.apple.network.statistics`,
   through `system-network`): every process's connections on the machine, as `nettop` lists them.
 - `syslog`'s socket takes the game's datagrams (`system.sb`): log lines under any name.
+- **The Dock's settings**: through `com.apple.dock.server`, which AppKit uses for the window's
+  tile, the game turned the Dock's autohide on (`CoreDockSetAutoHideEnabled`, saved in the Dock's
+  preferences); the other setters (tile size, magnification, orientation, hot corners) are the
+  same service. Nothing starts.
+- **The clipboard** is read and written (`NSPasteboard`), as on Windows: the game's paste needs it.
+- **Darwin notifications** (`notify_post`, `system.sb`) of any name are posted.
 
 ## Preferences
 

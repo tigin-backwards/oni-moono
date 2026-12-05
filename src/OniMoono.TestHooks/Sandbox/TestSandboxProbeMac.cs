@@ -154,6 +154,10 @@ namespace OniMoono.Host.Sandbox
             log("sandbox probe: done");
         }
 
+        [DllImport("/usr/lib/libSystem.B.dylib", SetLastError = true)] static extern int statfs(string path, byte[] buffer);
+        [DllImport("/usr/lib/libSystem.B.dylib", SetLastError = true)] static extern long fsgetpath(byte[] buffer, long size, int[] fsid, ulong objectId);
+        [DllImport("/System/Library/Frameworks/CoreText.framework/CoreText")][return: MarshalAs(UnmanagedType.I1)] static extern bool CTFontManagerRegisterFontsForURL(IntPtr url, int scope, IntPtr error);
+        [DllImport("/System/Library/Frameworks/CoreText.framework/CoreText")][return: MarshalAs(UnmanagedType.I1)] static extern bool CTFontManagerUnregisterFontsForURL(IntPtr url, int scope, IntPtr error);
         [DllImport("/usr/lib/libSystem.B.dylib")] static extern int task_get_exception_ports(uint task, uint mask, uint[] masks, ref uint count, uint[] ports, int[] behaviors, int[] flavors);
         [DllImport("/System/Library/Frameworks/CoreServices.framework/CoreServices")] static extern int LSSetDefaultHandlerForURLScheme(IntPtr scheme, IntPtr bundleId);
         [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] static extern IntPtr CFStringCreateWithCString(IntPtr allocator, string text, uint encoding);
@@ -205,6 +209,43 @@ namespace OniMoono.Host.Sandbox
                 sem_close(sem);
                 sem_unlink("/MTX/moono-probe");
                 return "made and removed";
+            });
+            // A file outside the sandbox's folders, by its volume and ID (fsgetpath): counting the
+            // IDs gave every file's name in the home. ONI_TEST_SANDBOX_OUTSIDE_FILE: "PATH|INODE".
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_OUTSIDE_FILE") is { Length: > 0 } outsideFile && outsideFile.Split('|') is [var outsidePath, var inode])
+                Try(log, "a file's path outside by its ID (fsgetpath)", () =>
+                {
+                    var fsid = new int[2];
+                    var stat = new byte[2168];
+                    if (statfs(dataDir, stat) != 0) throw new InvalidOperationException($"statfs: errno {Marshal.GetLastPInvokeError()}");
+                    // struct statfs (64-bit inodes): f_fsid after 4 + 4 + 5 * 8 bytes.
+                    fsid[0] = BitConverter.ToInt32(stat, 48);
+                    fsid[1] = BitConverter.ToInt32(stat, 52);
+                    var path = new byte[1024];
+                    long n = fsgetpath(path, path.Length, fsid, ulong.Parse(inode, System.Globalization.CultureInfo.InvariantCulture));
+                    if (n <= 0) throw new UnauthorizedAccessException($"fsgetpath: errno {Marshal.GetLastPInvokeError()}");
+                    var got = System.Text.Encoding.UTF8.GetString(path, 0, (int)n).TrimEnd('\0');
+                    return got == outsidePath ? got : throw new UnauthorizedAccessException($"another path: {got}");
+                });
+            // A font of the game's folder registered for the user (fontd): for every app, at every login.
+            Try(log, "register a font of the game's folder for the user (fontd)", () =>
+            {
+                var font = Path.Combine(dataDir, "moono-probe-font.ttf");
+                File.Copy("/System/Library/Fonts/Supplemental/Courier New.ttf", font, overwrite: true);
+                var bytes = System.Text.Encoding.UTF8.GetBytes(font);
+                IntPtr url;
+                fixed (byte* b = bytes) url = CFURLCreateFromFileSystemRepresentation(IntPtr.Zero, b, bytes.Length, 0);
+                try
+                {
+                    if (!CTFontManagerRegisterFontsForURL(url, 2 /* kCTFontManagerScopePersistent */, IntPtr.Zero)) throw new UnauthorizedAccessException("not registered");
+                    CTFontManagerUnregisterFontsForURL(url, 2, IntPtr.Zero);
+                    return "registered (and unregistered)";
+                }
+                finally
+                {
+                    CFRelease(url);
+                    File.Delete(font);
+                }
             });
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_LOG_LINK") is { Length: > 0 } logTarget && OniMoono.Engine.EngineLog.FilePath is { } logPath)
                 Try(log, "Player.log made a link outside, a line for the launcher's log", () =>
