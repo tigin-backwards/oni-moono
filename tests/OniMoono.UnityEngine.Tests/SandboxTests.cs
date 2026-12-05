@@ -1463,7 +1463,7 @@ namespace OniMoono.Tests
         }
 
         /// The Linux launcher shows a folder through the file manager's FileManager1 (dbus-send),
-        /// with its URI escaped; xdg-open only when that fails or isn't there.
+        /// with its URI escaped; nothing else when that fails or isn't there.
         [Fact]
         public void LinuxFoldersGoToTheFileManagerFirst()
         {

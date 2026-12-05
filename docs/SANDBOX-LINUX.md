@@ -340,10 +340,11 @@ it has exited, as on Windows. `xdg-open` with a web page or a folder goes to the
 
 The launcher shows a folder through the desktop's file manager service
 (`org.freedesktop.FileManager1.ShowFolders` on the session bus, as browsers' "Show in folder"),
-which shows folders and starts nothing. `xdg-open` with the path and a final slash only where no
-file manager answers there: the game can swap the checked folder for a file (a rename in its own
-folder) before xdg-open reads it, and GNOME's `gio open` drops the final slash and opens the
-file with its type's program (KDE's `kfmclient exec` runs a `.desktop` file).
+which shows folders and starts nothing. Where no file manager answers there, the folder isn't
+shown, and the `folder` block says why. `xdg-open` would open what is at the path: the game can
+swap the checked folder for a file (a rename in its own folder) before xdg-open reads it, and
+GNOME's `gio open` drops the final slash and opens the file with its type's program (KDE's
+`kfmclient exec` runs a `.desktop` file).
 
 ## What the red-team review found
 
@@ -391,7 +392,7 @@ found launcher bugs in code Linux shares. Checked here with probes in `TestSandb
 | Found | Fix | The probe, before and after |
 |---|---|---|
 | The launcher's lines in Player.log name what the game gave: a folder named with a new line, opened by the launcher, put a line of the game's own in it | each line one line (control characters and line separators as spaces) | `MOONO-PROBE-INJECTED` a line of its own; inside the launcher's line |
-| Folder opening ran `xdg-open FOLDER/`, and the game can swap the folder for a file after the check: GNOME's `gio open` drops the final slash and opens the file with its type's program (measured: `xdg-open x.desktop/` started the `application/x-desktop` handler), KDE's `kfmclient exec` runs a `.desktop` file | FileManager1's `ShowFolders` first, which starts nothing; xdg-open only without it | (the open is not shown in test runs; a unit test) |
+| Folder opening ran `xdg-open FOLDER/`, and the game can swap the folder for a file after the check: GNOME's `gio open` drops the final slash and opens the file with its type's program (measured: `xdg-open x.desktop/` started the `application/x-desktop` handler), KDE's `kfmclient exec` runs a `.desktop` file | FileManager1's `ShowFolders` only, which starts nothing; without it the folder isn't shown (a `folder` block) | `sandbox-check-linux.sh swap` (no FileManager1, a stand-in xdg-open): xdg-open given `moono-swap/`, a `.desktop` file there a second later; nothing given to xdg-open |
 | System V IPC: the game attached shared memory, read a semaphore and a message queue another program made (`ipcmk`), as it could an X client's MIT-SHM image or ALSA dmix's buffer and locks | refused (ENOSYS) when a sound server is there; allowed without one, for ALSA's dmix | attached, read, read; each ENOSYS |
 
 What held (probes, refused): a symbolic link at `settings.json.tmp` or at Player.log's name to a
@@ -444,7 +445,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
 
 - Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, nothing of Steam's in it,
   the policy's Linux folders, Linux's case-sensitive paths, the routes of `xdg-open` and the
-  Restarter, a folder shown through FileManager1 first, System V IPC only without a sound server) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
+  Restarter, a folder shown through FileManager1 only, System V IPC only without a sound server) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
   ring; and Linux's own: the stand-in loaded and jumping through its slots, the Itanium
   function tables, the memfd sent over a socket and its seals, a download moved through its
   folder's descriptor and refused through a link).
@@ -454,7 +455,8 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   hosts and the display; a test mod's unguarded `Process.Start` returns quietly; a native crash
   is recorded and dumped by the watcher outside; App.Restart and Steam's restart start it again;
   a level chosen in Moono Tweaks is on trial and kept at the menu, a trial that ended before the
-  answer is asked about again, and the player's No goes back.
+  answer is asked about again, and the player's No goes back; a folder the game swaps for a
+  `.desktop` file once the launcher answered is handed to nothing (no file manager on the bus).
   Steam goes through the broker with the offline Steam double as the broker's library, and the
   probe (`TestSteamProbe`) checks the Steam escapes: Valve's libraries not in the game, a Workshop
   download to the Desktop refused through the export and through the interface's function
