@@ -14,7 +14,7 @@ steps:
   - click: {ui: "**/VideoScreen/CloseButton"}
   - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
-  - shot: {name: main-menu, mask: [[210, 525, 60, 195]], threshold: 0.02}
+  - shot: {name: main-menu, mask: [[998, 322, 264, 194]], threshold: 0.02}
   - click: {text: "LOAD GAME", under: "**/MainMenuButtons"}
   - ui_wait: {path: "**/LoadScreen/Panel/ColonyList/ListView/Files/Viewport/Content/Prefab_ColonyButton", cond: stable}
   # The list (its header's cloud-save hint bobs); the save's date is the copy's, masked.

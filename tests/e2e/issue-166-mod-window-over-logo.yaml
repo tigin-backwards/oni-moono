@@ -1,6 +1,6 @@
 # A mod's window over the main menu hides BRUTAL's credit tile (#166). MenuWindowTestMod opens a
-# plain KScreen, not modal, under FrontEndManager when the menu spawns, over the middle and bottom
-# of the screen where the tile goes. Ours drew the tile (IMGUI, over every canvas) on top of the
+# plain KScreen, not modal, under FrontEndManager when the menu spawns, over most of the screen,
+# the tile's place included. Ours drew the tile (IMGUI, over every canvas) on top of the
 # window, as it hid the tile only for KModalScreen and KModalButtonMenu. With the window open the
 # frame matches the original's, unmasked: nothing of the tile shows. Once its CloseButton closes
 # it, the tile is back (masked in the comparison, as in every main menu shot).
@@ -21,4 +21,4 @@ steps:
   - ui_wait: {path: "**/MenuWindowTest", cond: gone, frames: 600}
   - expect_state:
       "KScreenManager.Instance.screenStack": {save_as: stack_menu}
-  - shot: {name: menu, mask: [[210, 510, 270, 195]]}
+  - shot: {name: menu, mask: [[998, 322, 264, 194]]}

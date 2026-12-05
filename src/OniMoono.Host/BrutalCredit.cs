@@ -78,7 +78,7 @@ namespace OniMoono.Host
             return false;
         }
 
-        Transform? motd;
+        Transform? motd, buttons;
 
         /// The screen rects (GUI space, from the top left) of the main menu's news tiles, the
         /// children of its "MOTD" row or column.
@@ -158,6 +158,21 @@ namespace OniMoono.Host
             return true;
         }
 
+        /// The screen rect (GUI space) of the main menu's column of buttons, "MainMenuButtons";
+        /// null when there is none shown.
+        Rect? ButtonColumn(MonoBehaviour menu)
+        {
+            if (buttons == null) buttons = Find(menu.transform, "MainMenuButtons");
+            if (buttons is not RectTransform column || !column.gameObject.activeInHierarchy) return null;
+            var corners = new Vector3[4];
+            column.GetWorldCorners(corners);
+            return new Rect(corners[0].x, Screen.height - corners[1].y, corners[2].x - corners[0].x, corners[1].y - corners[0].y);
+        }
+
+        /// Whether `tile` comes within `gap` of `column`.
+        static bool Overlaps(Rect tile, Rect? column, float gap) =>
+            column is { } c && tile.xMin < c.xMax + gap && tile.xMax > c.xMin - gap && tile.yMin < c.yMax + gap && tile.yMax > c.yMin - gap;
+
         static Transform? Find(Transform t, string name)
         {
             if (t.name == name) return t;
@@ -189,8 +204,9 @@ namespace OniMoono.Host
                 foreach (var t in tiles) if (t.x < first.x) first = t;
                 tile = new Rect(first.x - first.width - gap, first.y, first.width, first.height);
                 // On a narrow screen the row fills the bottom, its left end reaching under the menu's
-                // buttons: above its last tile instead, over the background.
-                if (tile.x < gap)
+                // buttons (#176: 1280x800, where the tile covered Options and Quit) or off the
+                // screen: above its last tile instead, over the background.
+                if (tile.x < gap || Overlaps(tile, ButtonColumn(menu), gap))
                 {
                     var last = tiles[0];
                     foreach (var t in tiles) if (t.x > last.x) last = t;

@@ -17,4 +17,4 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - expect_state:
       "all:MainMenu::[0].GetComponent<DemoModeController>": exists
-  - shot: {name: main-menu, mask: [[210, 525, 60, 195]], threshold: 0.04}
+  - shot: {name: main-menu, mask: [[998, 322, 264, 194]], threshold: 0.04}

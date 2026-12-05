@@ -1,0 +1,19 @@
+# BRUTAL's credit tile never covers the main menu's buttons (#176). Where the news tiles' row
+# reaches under the column of buttons (1280x720, and the Steam Deck's 1280x800), ours drew the
+# tile left of the row anyway, over the right half of OPTIONS and QUIT; it now goes above the
+# row's last tile, over the background. The column, shot unmasked, matches the original's (no
+# tile in it), and a click on OPTIONS where the tile was (1280x720's coordinates) opens the
+# options. E2E_SCREEN=1280x800 or 1920x1080 for a look at those sizes (at 1920x1080 the tile
+# stays left of the row); the click point is 1280x720's.
+from: main-menu
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MOTD/MOTDBox_A", cond: active, frames: 3000}
+  - ui_wait: {path: "**/MOTD", cond: stable, frames: 3000}
+  - shot: {name: column, crop: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons"}
+  - shot: {name: menu, mask: [[998, 322, 264, 194]]}
+  - click: {at: [240, 560]}
+  - ui_wait: {path: "**/OptionsMenu", cond: stable, frames: 600}

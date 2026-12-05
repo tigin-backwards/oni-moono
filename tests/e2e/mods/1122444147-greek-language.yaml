@@ -42,9 +42,7 @@ steps:
   - expect_ui:
       "**/MainMenuButtons/ButtonTemplate": {count: 8}
   - ui_dump: {name: menu, root: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons"}
-  # Ours draws BRUTAL's credit tile (IMGUI) left of the news tiles, over the lower buttons'
-  # right edge: masked.
-  - shot: {name: menu, crop: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", mask: [[210, 525, 60, 195]]}
+  - shot: {name: menu, crop: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons"}
   # Options (the seventh of New Game, Load Game, Colony Summaries, Supply Closet,
   # Translations, Mods, Options, Quit; Resume is apart), then its Game options.
   - click: {ui: "**/MainMenuButtons/ButtonTemplate", index: 6}
