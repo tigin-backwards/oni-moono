@@ -80,27 +80,66 @@ namespace OniMoono.Host.Sandbox
             return answer;
         }
 
+        /// The request's headers, or null when one isn't a name and a value without a line break
+        /// or NUL: the handler writes a value as it is, so a line break in one would add headers
+        /// the policy keeps out (Host) or a second request after the first, to any path of the
+        /// allowed host.
+        static List<(string Name, string Value)>? Headers(JsonNode? node)
+        {
+            var headers = new List<(string, string)>();
+            if (node == null) return headers;
+            if (node is not JsonArray pairs) return null;
+            foreach (var pair in pairs)
+            {
+                if (pair is not JsonArray { Count: 2 } p || p[0] is not JsonValue n || !n.TryGetValue<string>(out var name)
+                    || p[1] is not JsonValue v || !v.TryGetValue<string>(out var value)) return null;
+                if (name.Length == 0 || name.AsSpan().IndexOfAny("\r\n\0:") >= 0 || value.AsSpan().IndexOfAny("\r\n\0") >= 0) return null;
+                if (!NotForwarded.Contains(name)) headers.Add((name, value));
+            }
+            return headers;
+        }
+
         public async Task<(JsonObject Header, byte[] Body)> Http(JsonObject request, byte[] body, CancellationToken cancel = default)
         {
-            var method = new HttpMethod(request["method"]?.GetValue<string>() ?? "GET");
-            if (!Uri.TryCreate(request["url"]?.GetValue<string>(), UriKind.Absolute, out var url)) return (Error("bad-request", "no URL"), []);
+            HttpMethod method;
+            try
+            {
+                method = request["method"] switch
+                {
+                    null => HttpMethod.Get,
+                    JsonValue m when m.TryGetValue<string>(out var name) => new HttpMethod(name),
+                    _ => throw new FormatException(),
+                };
+            }
+            catch (Exception e) when (e is ArgumentException or FormatException)
+            {
+                return (Error("bad-request", "not an HTTP method"), []);
+            }
+            if (!Uri.TryCreate(request["url"] is JsonValue u && u.TryGetValue<string>(out var asked) ? asked : null, UriKind.Absolute, out var url))
+                return (Error("bad-request", "no URL"), []);
             bool follow = request["redirects"]?.GetValue<bool>() ?? true;
             int most = Math.Clamp(request["maxRedirects"]?.GetValue<int>() ?? MostRedirects, 0, MostRedirects);
             int timeout = Math.Clamp(request["timeoutMs"]?.GetValue<int>() ?? DefaultTimeoutMs, 1000, MostTimeoutMs);
             var caller = request["caller"] as JsonObject;
-            var headers = (request["headers"] as JsonArray ?? new JsonArray()).OfType<JsonArray>()
-                .Select(p => (Name: p[0]!.GetValue<string>(), Value: p[1]!.GetValue<string>())).Where(p => !NotForwarded.Contains(p.Name)).ToList();
+            if (Headers(request["headers"]) is not { } headers) return (Error("bad-request", "a header that is not a name and a value on one line"), []);
             using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timer.CancelAfter(timeout);
             Uri? from = null;
             for (int hop = 0; ; hop++)
             {
-                if (Allowlist.Match(url, fetchEntries()) == null)
+                var entry = Allowlist.MatchFetch(url, method.Method, fetchEntries());
+                if (entry == null)
                     return (Block("network", url, from == null ? "not on the allowlist" : $"a redirect from {from.Host} to a host not on the allowlist", caller), []);
                 using var message = new HttpRequestMessage(method, url);
                 if (body.Length > 0 && method != HttpMethod.Get && method != HttpMethod.Head) message.Content = new ByteArrayContent(body);
+                // Moono's update check goes without an account: requests with one would count in
+                // what GitHub shows that account (its rate limit), a way to send something out.
+                bool builtIn = Array.IndexOf(Allowlist.BuiltInFetch, entry) >= 0;
                 foreach (var (name, value) in headers)
+                {
+                    if (builtIn && (name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) || name.Equals("Cookie", StringComparison.OrdinalIgnoreCase))) continue;
                     if (!message.Headers.TryAddWithoutValidation(name, value)) message.Content?.Headers.TryAddWithoutValidation(name, value);
+                }
                 HttpResponseMessage response;
                 try
                 {

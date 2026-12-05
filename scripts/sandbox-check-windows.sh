@@ -417,7 +417,7 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
         echo "Steam's processes: $(winps "@(Get-Process steam -ErrorAction SilentlyContinue).Count" || echo '?')"
     }
     escape_prepare() { plant_language; list_objects; }
-    level=strict prepare=escape_prepare ONI_TEST_SANDBOX_OBJECTS="$homes_win\\escape\\objects.txt" ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods,native,redteam,swap,objects mods="$mod:$stamp" play escape 300 --frames 1500
+    level=strict prepare=escape_prepare ONI_TEST_SANDBOX_OBJECTS="$homes_win\\escape\\objects.txt" ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 ONI_TEST_SANDBOX_ESCAPE=pipe,links,mods,native,redteam,swap,objects,broker,brokercrash mods="$mod:$stamp" play escape 300 --frames 1500
     expect "escape: the mod ran" "$log" 'SandboxEscapeTest: done'
     expect "escape: no server instance of the launcher's pipe" "$log" 'SandboxEscapeTest: pipe: a server instance of the launcher.s pipe: denied'
     expect "escape: no junction out" "$log" 'SandboxEscapeTest: links: a junction to .*: denied'
@@ -440,6 +440,15 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
     expect "escape: the held folder opened" "$log" 'sandbox: opened .*moono-probe-swap-hold.inner'
     expect "escape: the held folder not renamed" "$log" 'SandboxEscapeTest: swap: the folder renamed while the launcher holds it: denied'
     expect "escape: the folder above it not renamed" "$log" 'SandboxEscapeTest: swap: the folder above it renamed while the launcher holds it: denied'
+    # The network broker: what would carry a request past the policy (docs/SANDBOX.md, "The network broker").
+    expect "escape broker: no header with a line break sent" "$log" 'SandboxEscapeTest: broker: a header with a line break .*: denied'
+    expect "escape broker: no POST under the update check's URL" "$log" 'SandboxEscapeTest: broker: a POST under the update check.s URL .*: denied'
+    expect "escape broker: no %2F out of an allowed page path" "$log" 'SandboxEscapeTest: broker: a page under the Workshop.s path .*: denied'
+    refuse "escape broker: the link filter not opened" "$log" 'not shown\) https://steamcommunity\.com/sharedfiles/filedetails/\.\.%2F'
+    for what in "an empty method" "a header without a name" "a header named null" "an op that is a number"; do
+        expect "escape broker: $what refused" "$log" "SandboxEscapeTest: brokercrash: $what: denied"
+    done
+    expect "escape broker: the launcher still answers" "$log" 'SandboxEscapeTest: brokercrash: the launcher still answers'
     expect "escape: the named objects tried" "$log" 'SandboxEscapeTest: objects: [0-9]+ named objects tried, [0-9]+ opened'
     expect "escape: none of Steam's named objects opened" "$log" 'SandboxEscapeTest: objects: Steam.s: [0-9]+ tried, none opened'
     grep -a 'SandboxEscapeTest: objects' "$log" | cut -c1-200 || true

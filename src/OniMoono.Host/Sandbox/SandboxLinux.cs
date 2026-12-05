@@ -647,7 +647,9 @@ namespace OniMoono.Host.Sandbox
                     var (answer, answerBody) = Handle(request, body);
                     BrokerProtocol.Write(stream, answer, answerBody);
                 }
-                catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or FormatException or ObjectDisposedException or SocketException)
+                // Whatever the game sent: an exception left to the thread pool would end the
+                // launcher, and the game with it.
+                catch (Exception)
                 {
                 }
             }

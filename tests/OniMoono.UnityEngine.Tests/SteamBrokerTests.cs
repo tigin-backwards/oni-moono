@@ -575,6 +575,12 @@ namespace OniMoono.Tests
             Assert.Null(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/app/457140"), 0]).Reason);
             Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://evil.example/"), 0]).Reason);
             Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("steam://run/570"), 0]).Reason);
+            // A browser drops the tabs (and reads `\` as `/`): the link filter, past the Workshop's path.
+            b.Checks.OpenEntries = () => ["https://steamcommunity.com/sharedfiles/filedetails"];
+            Assert.Null(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/sharedfiles/filedetails/?id=1"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/sharedfiles/filedetails/.\t./.\t./linkfilter/?url=https://evil.example/"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/sharedfiles/filedetails/.\n./.\n./linkfilter/"), 0]).Reason);
+            Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlayToWebPage", [0, Utf8("https://steamcommunity.com/sharedfiles/filedetails/..%2F..%2Flinkfilter/"), 0]).Reason);
             Assert.NotNull(b.Call("SteamAPI_ISteamFriends_ActivateGameOverlay", [0, Utf8("steam://launch")]).Reason);
             Assert.Null(b.Call("SteamAPI_ISteamApps_MarkContentCorrupt", [0, 0]).Reason);
             Assert.NotNull(b.Call("SteamAPI_ISteamApps_MarkContentCorrupt", [0, 0]).Reason);

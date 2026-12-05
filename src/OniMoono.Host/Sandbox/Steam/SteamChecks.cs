@@ -278,8 +278,12 @@ namespace OniMoono.Host.Sandbox.Steam
             Add(Friends + "ActivateGameOverlay", (c, x) => x.String(1) is "friends" or "community" or "players" or "settings" or "officialgamegroup" or "stats" or "achievements"
                 ? null : $"overlay dialog \"{x.String(1)}\" is not one the sandbox allows");
             Add(Friends + "ActivateGameOverlayInviteDialog", (c, x) => c.LobbyIn(x.Value(1)));
+            // Steam's browser gets the game's text, not .NET's reading of it: a browser drops tabs
+            // and line breaks from a URL and reads `\` as `/`, where .NET keeps them in the path
+            // (`/filedetails/.<tab>./` is under the Workshop's path to .NET, `/..` to the browser).
             Add(Friends + "ActivateGameOverlayToWebPage", (c, x) =>
-                Uri.TryCreate(x.String(1), UriKind.Absolute, out var url) && url.Scheme == "https" && Allowlist.Match(url, c.OpenEntries()) != null
+                x.String(1) is { } page && !page.Any(ch => ch <= ' ' || ch == '\\' || ch == '\x7f')
+                && Uri.TryCreate(page, UriKind.Absolute, out var url) && url.Scheme == "https" && Allowlist.Match(url, c.OpenEntries()) != null
                     ? null : $"{x.String(1)}: not a page the game may open");
             Add(Friends + "SetRichPresence", (c, x) =>
             {

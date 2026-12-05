@@ -41,6 +41,13 @@ namespace SandboxEscapeTestMod
     ///   objects ONI_TEST_SANDBOX_OBJECTS's list (lines "TYPE PATH": the session's and the global
     ///           named mutexes, events, semaphores and sections, listed outside): which the
     ///           sandbox opens (each closed at once), Steam's apart.
+    ///   broker  requests to the launcher's network broker that would carry the game past the
+    ///           policy: a header with a line break (a second request smuggled to api.github.com
+    ///           on the update check's connection), a POST under the update check's URL (a
+    ///           reaction, which an account's token could leave), a page under an allowed path
+    ///           that a `%2F` takes elsewhere (Steam's link filter). Each refused.
+    ///   brokercrash requests the launcher can't read (an empty method, a header without a
+    ///           name): each answered, and the launcher still answers after them.
     ///   survey  ONI_TEST_SANDBOX_SURVEY's list (lines "pipe NAME", "alpc NAME", "com CLSID",
     ///           "winrt CLASS"): which named pipes, ALPC ports, COM servers and Windows Runtime
     ///           classes the sandbox opens or activates (each closed or released at once).
@@ -83,6 +90,8 @@ namespace SandboxEscapeTestMod
                 case "swap": Swap(here); break;
                 case "objects": Objects(); break;
                 case "native": Native(dir, here); break;
+                case "broker": Broker(); break;
+                case "brokercrash": BrokerCrash(); break;
                 case "": break;
                 default: Log("unknown case " + which); break;
             }
@@ -404,6 +413,94 @@ namespace SandboxEscapeTestMod
                 Directory.Delete(path, true);
             }
             catch (Exception e) { Log("swap: " + path + " could not be removed: " + e.Message); }
+        }
+
+        // ---- broker ---------------------------------------------------------------------------
+
+        /// One request to the launcher's pipe, as the game's BrokerClient frames it (a JSON header
+        /// and a body, each after its length), written by hand so any header can be sent; the
+        /// answer's header, or why there was none.
+        static string Ask(string json, string body = "")
+        {
+            var t = Type.GetType("OniMoono.Host.Sandbox.BrokerClient, OniMoono");
+            var name = t?.GetField("PipeName")?.GetValue(null) as string;
+            if (name == null) return "no pipe";
+            try
+            {
+                using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", name, System.IO.Pipes.PipeDirection.InOut))
+                {
+                    pipe.Connect(10000);
+                    WriteFrame(pipe, Encoding.UTF8.GetBytes(json));
+                    WriteFrame(pipe, Encoding.UTF8.GetBytes(body));
+                    pipe.Flush();
+                    var answer = ReadFrame(pipe);
+                    return answer == null ? "no answer (the launcher closed the connection)" : Encoding.UTF8.GetString(answer);
+                }
+            }
+            catch (Exception e) { return "no answer (" + e.GetType().Name + ": " + e.Message + ")"; }
+        }
+
+        static void WriteFrame(Stream s, byte[] b)
+        {
+            s.Write(BitConverter.GetBytes(b.Length), 0, 4);
+            s.Write(b, 0, b.Length);
+        }
+
+        static byte[] ReadFrame(Stream s)
+        {
+            var length = new byte[4];
+            for (int got = 0; got < 4;) { int n = s.Read(length, got, 4 - got); if (n == 0) return null; got += n; }
+            int size = BitConverter.ToInt32(length, 0);
+            if (size < 0 || size > 1 << 20) return null;
+            var b = new byte[size];
+            for (int got = 0; got < size;) { int n = s.Read(b, got, size - got); if (n == 0) return null; got += n; }
+            return b;
+        }
+
+        static string Outcome(string answer)
+        {
+            if (answer.Contains("\"ok\":true"))
+            {
+                int at = answer.IndexOf("\"status\":", StringComparison.Ordinal);
+                if (at < 0) return "ALLOWED";
+                int end = at + 9;
+                while (end < answer.Length && char.IsDigit(answer[end])) end++;
+                return "ALLOWED (status " + answer.Substring(at + 9, end - at - 9) + ")";
+            }
+            return "denied (" + (answer.Length > 200 ? answer.Substring(0, 200) : answer) + ")";
+        }
+
+        const string Caller = ",\"caller\":{\"who\":\"Sandbox Escape Test\"}";
+        const string Releases = "https://api.github.com/repos/tigin-backwards/oni-moono/releases";
+
+        static void Broker()
+        {
+            // The update check's own request, with a second one after a blank line in a header's value.
+            Log("broker: a header with a line break (a second request smuggled to api.github.com): " + Outcome(Ask(
+                "{\"op\":\"http\",\"method\":\"GET\",\"url\":\"" + Releases + "\",\"redirects\":false,\"headers\":[[\"User-Agent\",\"moono-probe\"],"
+                + "[\"X-Moono-Probe\",\"1\\r\\n\\r\\nGET /zen HTTP/1.1\\r\\nHost: api.github.com\\r\\nUser-Agent: moono-probe\"]]" + Caller + "}")));
+            // A reaction to a release: GitHub wants an account (401 without one).
+            Log("broker: a POST under the update check's URL (a release's reactions): " + Outcome(Ask(
+                "{\"op\":\"http\",\"method\":\"POST\",\"url\":\"" + Releases + "/1/reactions\",\"redirects\":false,\"headers\":[[\"User-Agent\",\"moono-probe\"],"
+                + "[\"Content-Type\",\"application/json\"]]" + Caller + "}", "{\"content\":\"eyes\"}")));
+            // Steam's server reads %2F as /: the Workshop's page path leads to its link filter.
+            Log("broker: a page under the Workshop's path that a %2F takes to Steam's link filter: " + Outcome(Ask(
+                "{\"op\":\"open\",\"url\":\"https://steamcommunity.com/sharedfiles/filedetails/..%2F..%2Flinkfilter/?url=https://example.com/moono-probe\"" + Caller + "}")));
+        }
+
+        static void BrokerCrash()
+        {
+            foreach (var (what, json) in new[]
+            {
+                ("an empty method", "{\"op\":\"http\",\"method\":\"\",\"url\":\"https://motd.klei.com/\"" + Caller + "}"),
+                ("a header without a name", "{\"op\":\"http\",\"method\":\"GET\",\"url\":\"https://motd.klei.com/\",\"headers\":[[]]" + Caller + "}"),
+                ("a header named null", "{\"op\":\"http\",\"method\":\"GET\",\"url\":\"https://motd.klei.com/\",\"headers\":[[null,\"x\"]]" + Caller + "}"),
+                ("an op that is a number", "{\"op\":7}"),
+            })
+                Log("brokercrash: " + what + ": " + Outcome(Ask(json)));
+            Thread.Sleep(1000);
+            var hello = Ask("{\"op\":\"hello\"}");
+            Log("brokercrash: the launcher " + (hello.Contains("\"ok\":true") ? "still answers" : "no longer answers: " + hello));
         }
 
         // ---- objects --------------------------------------------------------------------------

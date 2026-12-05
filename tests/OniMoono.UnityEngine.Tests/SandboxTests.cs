@@ -875,6 +875,70 @@ namespace OniMoono.Tests
             Assert.Single(opened);
         }
 
+        /// The handler writes a header's value as it is: a line break in one would add a Host
+        /// header or a second request (to any path of the host) after the first. Such a request,
+        /// and one the launcher can't read, is refused before the network, never thrown.
+        [Theory]
+        [InlineData("""{ "method": "GET", "headers": [["X-A", "1\r\n\r\nPOST /gists HTTP/1.1"]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [["X-A", "1\nHost: evil.example"]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [["X-A\r\nHost", "evil.example"]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [["X-A", "a\u0000b"]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [[]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [[null, "x"]] }""")]
+        [InlineData("""{ "method": "GET", "headers": [["X-A", 1]] }""")]
+        [InlineData("""{ "method": "GET", "headers": "X-A: 1" }""")]
+        [InlineData("""{ "method": "" }""")]
+        [InlineData("""{ "method": "G T" }""")]
+        [InlineData("""{ "method": 7 }""")]
+        public async Task TheBrokerRefusesARequestItCannotSendAsIs(string json)
+        {
+            var (broker, network, _, _) = Broker(r => new HttpResponseMessage(HttpStatusCode.OK));
+            var request = JsonNode.Parse(json)!.AsObject();
+            request["url"] = "https://motd.klei.com/motd.json";
+            var (header, _) = await broker.Http(request, [], TestContext.Current.CancellationToken);
+            Assert.Equal("bad-request", header["error"]!.GetValue<string>());
+            Assert.Empty(network.Seen);
+        }
+
+        /// Moono's update check, always allowed, is a GET of its URL alone, with no account:
+        /// under it GitHub's API takes a POST from any account (a reaction to a release).
+        [Theory]
+        [InlineData("GET", "https://api.github.com/repos/tigin-backwards/oni-moono/releases", true)]
+        [InlineData("HEAD", "https://api.github.com/repos/tigin-backwards/oni-moono/releases", true)]
+        [InlineData("POST", "https://api.github.com/repos/tigin-backwards/oni-moono/releases/1/reactions", false)]
+        [InlineData("GET", "https://api.github.com/repos/tigin-backwards/oni-moono/releases/1/reactions", false)]
+        [InlineData("POST", "https://api.github.com/repos/tigin-backwards/oni-moono/releases", false)]
+        [InlineData("GET", "https://api.github.com/repos/tigin-backwards/oni-moono/releases?per_page=1", false)]
+        public async Task TheUpdateCheckIsAGetOfItsUrl(string method, string url, bool allowed)
+        {
+            var (broker, network, _, _) = Broker(r => new HttpResponseMessage(HttpStatusCode.OK));
+            var request = Get(url);
+            request["method"] = method;
+            var (header, _) = await broker.Http(request, [], TestContext.Current.CancellationToken);
+            Assert.Equal(allowed, header["ok"]!.GetValue<bool>());
+            Assert.Equal(allowed ? 1 : 0, network.Seen.Count);
+            if (allowed) Assert.False(network.Seen[0].Headers.Contains("Authorization"));
+            // A host the policy names is the policy's, whatever the method.
+            (broker, network, _, _) = Broker(r => new HttpResponseMessage(HttpStatusCode.OK), """{ "hosts": ["api.github.com"] }""");
+            (header, _) = await broker.Http(request, [], TestContext.Current.CancellationToken);
+            Assert.True(header["ok"]!.GetValue<bool>());
+            Assert.True(network.Seen[0].Headers.Contains("Authorization"));
+        }
+
+        /// A `/` or `\` written as %2F or %5C stays in .NET's path but not in the server's:
+        /// Steam's site reads `/sharedfiles/filedetails/..%2F..%2Flinkfilter/` as its link filter.
+        [Theory]
+        [InlineData("https://steamcommunity.com/sharedfiles/filedetails/?id=1", true)]
+        [InlineData("https://steamcommunity.com/sharedfiles/filedetails/..%2F..%2Flinkfilter/?url=https://evil.example/", false)]
+        [InlineData("https://steamcommunity.com/sharedfiles/filedetails/..%2f..%2flinkfilter/?url=https://evil.example/", false)]
+        [InlineData("https://steamcommunity.com/workshop/browse/..%5C..%5Clinkfilter/", false)]
+        [InlineData("https://steamcommunity.com/sharedfiles/filedetails/%2e%2e/%2e%2e/linkfilter/", false)]
+        [InlineData("https://forums.kleientertainment.com/a%2Fb", true)]
+        public void APrefixHoldsAgainstEncodedSeparators(string url, bool allowed)
+        {
+            Assert.Equal(allowed, Allowlist.Match(new Uri(url), new SandboxPolicy().OpenEntries(SandboxLevel.Strict)) != null);
+        }
+
         [Fact]
         public void ProtocolMessagesRoundTripAndRefuseOversizedParts()
         {

@@ -346,7 +346,9 @@ needs a site works once its host is added here by hand.
   - a host name, `api.example.com`: https and http on their usual ports;
   - a wildcard for one domain's subdomains, `*.cdn.example.net` (not the domain itself);
   - a URL prefix, `https://example.org/files/`: that scheme, host and port, and paths under it
-    (at a `/`: `https://example.org/files` covers `/files/a`, not `/filesystem`).
+    (at a `/`: `https://example.org/files` covers `/files/a`, not `/filesystem`). A path with a
+    `/` or `\` written as `%2F` or `%5C` is refused: servers read it as a separator, so
+    `/files/..%2F..%2Fother` would reach any path of the host.
 - `openHosts`: the pages the game may open in the browser, as `hosts`.
 - `folders`: more folders for the sandbox, `read` or `read-write`. A folder that holds a program
   (an `.exe`, `.dll`, script or shortcut, in the first 20,000 files) is shared to read only, and
@@ -357,7 +359,10 @@ needs a site works once its host is added here by hand.
   friends-only; `true` allows public ones.
 
 Always allowed: Moono's own update check
-(`https://api.github.com/repos/tigin-backwards/oni-moono/releases`).
+(`https://api.github.com/repos/tigin-backwards/oni-moono/releases`), a GET or HEAD of that URL
+alone, without an `Authorization` or `Cookie` header. Paths under it take a POST from any GitHub
+account (a reaction to a release), and an account's requests count in what GitHub shows it (its
+rate limit): either would carry data out.
 
 The default `hosts`, each from the game's code:
 
@@ -674,6 +679,26 @@ mutexes, events, semaphores and sections in the session's and the global `BaseNa
 (the text services' `MSCTF.*` and `CTF.*`, the shell's caches, the COM catalog's and the running
 object table's, Defender's and the service manager's events) or `FSync*V1`'s.
 
+### The network broker's review
+
+A red-team round on the launcher's pipe and network broker (2026-12-05), with the escape check's
+`broker` and `brokercrash` cases (`scripts/sandbox-check-windows.sh escape`, at Strict):
+
+| Found | Fix | The probe, before and after |
+|---|---|---|
+| A header's value with a line break was sent as it was: .NET's handler writes a value added without validation unchanged, line breaks too. A blank line in one ended the request and began a second, to any path of the allowed host on the same connection (GitHub's API answers both), so the update check's URL reached all of `api.github.com` at every level, `POST /gists` with a token in a mod among it; a `Host` line could also front another site on the same servers (GitHub Pages through `raw.githubusercontent.com`) | a header whose name or value holds a line break or NUL is refused, as is a request the launcher can't read | sent (status 200); refused |
+| The update check's entry was a prefix: a POST under it (`/releases/ID/reactions`) reached GitHub, which takes one from any account | a GET or HEAD of that URL alone, with no account | sent (status 401, GitHub asking for an account); refused |
+| A prefix entry held only for .NET's reading of the path: `https://steamcommunity.com/sharedfiles/filedetails/..%2F..%2Flinkfilter/?url=…` is under the Workshop's path to .NET, and Steam's link filter to Steam's server, which goes on to any page (the browser, and Steam's overlay through `ActivateGameOverlayToWebPage`) | a prefix refuses `%2F` and `%5C` in the path | opened; refused |
+| Steam's overlay (`ActivateGameOverlayToWebPage`) gets the game's text, not .NET's reading of it: a browser drops tabs and line breaks from a URL, so `/sharedfiles/filedetails/.<tab>./.<tab>./linkfilter/` was under the Workshop's path to the check (`.%09.`) and Steam's link filter to the overlay | a page with whitespace, a control character or `\` is refused | (unit test: passed; refused) |
+| A request the launcher couldn't read (an empty method, a header without a name) threw an exception the pipe's thread didn't catch, which ends the launcher, and the game with it (its own grants then wait for the next start's revoke; Linux's and macOS's launchers had the same filter) | answered as a bad request; the pipe's threads catch everything | (unit test: ArgumentException, NullReferenceException); answered, the launcher still answers |
+
+What held: a URL with user information (`https://allowed@evil`) is refused, `%2e%2e` segments are
+taken out by .NET before the check (`/releases/%2e%2e/…` is checked as the path it leads to, and
+GitHub's API doesn't read `%2F` as a separator), an IDN or a trailing dot is compared in its
+ASCII form, a redirect is checked again, and the network handler sends no credentials of the
+player's (no default credentials, no cookies). Fronting through the other allowed hosts' servers
+was refused by them (CloudFront: 421, Akamai: 400 and 403).
+
 ## How it's built
 
 ### The launcher
@@ -978,6 +1003,8 @@ there. The request goes over the pipe with its method, URL, headers and body, an
 (the mod on the stack). The launcher:
 
 - refuses a URL the policy doesn't allow, and records it;
+- refuses a header whose name or value holds a line break or NUL (it would be sent as it is: a
+  second request after the first, or a `Host` of its own), and a request it can't read;
 - sends the request itself (TLS is the launcher's), with no redirects of its own: each redirect
   is checked against the policy again, a redirect to a host not allowed is refused, and
   `Authorization` and `Cookie` are dropped when the host changes;
@@ -1183,7 +1210,8 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   a language code naming a file of the game's, and the macOS review's cross-check (hard links
   at the files the launcher writes, a junction to `\RPC Control`, folders named with a class ID
   or holding a saved search, other programs' named objects: `scripts/sandbox-objects.ps1` lists
-  them outside).
+  them outside), and the network broker's review (a header with a line break, a POST under the
+  update check's URL, a `%2F` out of an allowed page's path, requests the launcher can't read).
   Steam goes through the broker there with the offline Steam double as the broker's library
   (runq stops a job whose game the user's Steam tracks), and the probe checks the Steam escapes:
   Valve's libraries not in the game, a Workshop download to the Desktop refused through the

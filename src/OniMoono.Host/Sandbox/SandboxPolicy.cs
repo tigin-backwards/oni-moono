@@ -271,6 +271,20 @@ namespace OniMoono.Host.Sandbox
             return null;
         }
 
+        /// The entry that allows `method` on `url` for the game's requests, or null: the entries
+        /// as Match reads them, but Moono's own update check (BuiltInFetch) only for a GET or HEAD
+        /// of its URL itself, as UpdateCheck asks it. Under it, GitHub's API takes a POST from any
+        /// account (a reaction to a release), which would carry the game's data out.
+        public static string? MatchFetch(Uri url, string method, IEnumerable<string> entries)
+        {
+            var list = entries as IReadOnlyCollection<string> ?? entries.ToList();
+            if (Match(url, list.Where(e => Array.IndexOf(BuiltInFetch, e) < 0)) is { } entry) return entry;
+            if (method is not ("GET" or "HEAD") || url.Query.Length > 0) return null;
+            foreach (var builtIn in BuiltInFetch)
+                if (list.Contains(builtIn) && Match(url, [builtIn]) != null && url.AbsolutePath == new Uri(builtIn).AbsolutePath) return builtIn;
+            return null;
+        }
+
         /// The entry that allows `url`, or null.
         public static string? Match(Uri url, IEnumerable<string> entries)
         {
@@ -284,6 +298,10 @@ namespace OniMoono.Host.Sandbox
                     if (prefix.Scheme != url.Scheme || prefix.Port != url.Port || !string.Equals(prefix.IdnHost.TrimEnd('.'), host, StringComparison.OrdinalIgnoreCase)) continue;
                     var path = prefix.AbsolutePath;
                     var asked = url.AbsolutePath;
+                    // A `/` or `\` written as %2F or %5C stays in the path, and servers read it as a
+                    // separator: `PREFIX/..%2F..%2Fother` would reach any path of the host (Steam's
+                    // link filter, from the Workshop's).
+                    if (asked.Contains("%2F", StringComparison.OrdinalIgnoreCase) || asked.Contains("%5C", StringComparison.OrdinalIgnoreCase)) continue;
                     if (asked == path || path.EndsWith('/') && asked.StartsWith(path, StringComparison.Ordinal)
                         || !path.EndsWith('/') && asked.StartsWith(path + "/", StringComparison.Ordinal))
                         return entry;
