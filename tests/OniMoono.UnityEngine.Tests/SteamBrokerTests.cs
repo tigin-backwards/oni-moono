@@ -342,7 +342,7 @@ namespace OniMoono.Tests
                     .Cast<System.Security.AccessControl.FileSystemAccessRule>().Any(r => r.IdentityReference.Equals(packages) && r.IsInherited);
                 Assert.False(Granted(staged));
                 var target = Path.Combine(game, "a.zip");
-                Assert.Null(SteamDelivery.Deliver(staged, target, GrantedPaths.Normalize([game])));
+                Assert.Null(SteamDelivery.Deliver(staged, target, SteamDelivery.RealRoots(GrantedPaths.Normalize([game]))));
                 Assert.Equal("zip", File.ReadAllText(target));
                 Assert.True(Granted(target));
                 Assert.False(new FileInfo(target).GetAccessControl().AreAccessRulesProtected);
@@ -743,7 +743,7 @@ namespace OniMoono.Tests
                 Directory.CreateDirectory(Path.Combine(game, "mods"));
                 Directory.CreateDirectory(outside);
                 Directory.CreateDirectory(staging);
-                var roots = GrantedPaths.Normalize([game]);
+                var roots = SteamDelivery.RealRoots(GrantedPaths.Normalize([game]));
                 string Stage(string name)
                 {
                     var f = Path.Combine(staging, name);
@@ -757,6 +757,69 @@ namespace OniMoono.Tests
                 Assert.Contains("a link", SteamDelivery.Unix(Stage("b"), Path.Combine(game, "swapped", "b.zip"), roots));
                 Assert.Contains("outside", SteamDelivery.Unix(Stage("c"), Path.Combine(outside, "c.zip"), roots));
                 Assert.Empty(Directory.GetFiles(outside));
+            }
+            finally
+            {
+                Directory.Delete(top, true);
+            }
+        }
+
+        /// A root granted through a link (macOS's /var is /private/var; a game folder reached
+        /// through one on Linux): a download into it is moved, the root resolved once.
+        [Fact]
+        public void ADownloadMovesIntoARootReachedThroughALink()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var top = Directory.CreateTempSubdirectory("moono-deliver-").FullName;
+            try
+            {
+                var real = Path.Combine(top, "Real");
+                var via = Path.Combine(top, "Via");
+                var staging = Path.Combine(top, "Staging");
+                Directory.CreateDirectory(Path.Combine(real, "Game", "mods"));
+                Directory.CreateDirectory(staging);
+                Directory.CreateSymbolicLink(via, real);
+                var game = Path.Combine(via, "Game");
+                var lexical = GrantedPaths.Normalize([game, Path.Combine(game, "later")]);
+                var roots = SteamDelivery.RealRoots(lexical);
+                var realGame = SteamDelivery.RealRoots(GrantedPaths.Normalize([Path.Combine(real, "Game")]))[0];
+                // A root not made yet: its existing part resolved, the rest kept.
+                Assert.Equal([realGame, Path.Combine(realGame, "later")], roots);
+                var staged = Path.Combine(staging, "a");
+                File.WriteAllText(staged, "a");
+                // Compared with the roots as granted (the link kept), the folder's real path is outside.
+                Assert.Contains("outside", SteamDelivery.Unix(staged, Path.Combine(game, "mods", "a.zip"), lexical));
+                Assert.Null(SteamDelivery.Unix(staged, Path.Combine(game, "mods", "a.zip"), roots));
+                Assert.Equal("a", File.ReadAllText(Path.Combine(real, "Game", "mods", "a.zip")));
+            }
+            finally
+            {
+                Directory.Delete(top, true);
+            }
+        }
+
+        /// A link inside a root to a folder outside it, below the target's last part (which
+        /// O_NOFOLLOW doesn't cover): the folder's real path is outside, refused.
+        [Fact]
+        public void ADownloadIsNotMovedThroughALinkInsideARoot()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var top = Directory.CreateTempSubdirectory("moono-deliver-").FullName;
+            try
+            {
+                var game = Path.Combine(top, "Game");
+                var outside = Path.Combine(top, "Desktop");
+                var staging = Path.Combine(top, "Staging");
+                Directory.CreateDirectory(game);
+                Directory.CreateDirectory(Path.Combine(outside, "mods"));
+                Directory.CreateDirectory(staging);
+                Directory.CreateSymbolicLink(Path.Combine(game, "out"), outside);
+                var roots = SteamDelivery.RealRoots(GrantedPaths.Normalize([game]));
+                var staged = Path.Combine(staging, "a");
+                File.WriteAllText(staged, "a");
+                Assert.Contains("outside", SteamDelivery.Unix(staged, Path.Combine(game, "out", "mods", "a.zip"), roots));
+                Assert.Empty(Directory.GetFiles(Path.Combine(outside, "mods")));
+                Assert.True(File.Exists(staged));
             }
             finally
             {

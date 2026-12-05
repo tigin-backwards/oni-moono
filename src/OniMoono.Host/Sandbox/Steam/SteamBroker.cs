@@ -120,6 +120,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 lines.Add($"sandbox: the game's Steamworks bindings could not be read ({e.Message}); the table applies as recorded");
             }
             var roots = GrantedPaths.Normalize(writable);
+            // Delivery compares the folder's resolved path: against the roots resolved too.
+            var realRoots = SteamDelivery.RealRoots(roots);
             var checks = new SteamChecks
             {
                 Writable = roots,
@@ -128,7 +130,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 OpenEntries = () => policy.OpenEntries(level),
                 PublicLobbies = policy.SteamPublicLobbies,
                 Staging = staging,
-                Deliver = (from, to) => SteamDelivery.Deliver(from, to, roots),
+                Deliver = (from, to) => SteamDelivery.Deliver(from, to, realRoots),
             };
             return new SteamBroker(library, policy, checks, changed, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); }, privateFolder);
         }

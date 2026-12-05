@@ -273,7 +273,7 @@ broker's; what differs:
   declaration order, overloads included), where Windows' follow MSVC's.
 - **A finished download** is moved into place through a descriptor of its folder: opened with
   `O_DIRECTORY | O_NOFOLLOW` (a folder, not a link), its real path checked to be under a folder
-  shared for writing and to be the descriptor's own folder (the same device and inode), then
+  shared for writing (by that folder's real path too: `/var` is `/private/var`) and to be the descriptor's own folder (the same device and inode), then
   `renameat` into that descriptor's folder. A folder swapped for a link after the check isn't
   followed. The broker's downloads folder is `~/Library/Application
   Support/oni-moono/sandbox/steam-downloads`, which the profile refuses the game.

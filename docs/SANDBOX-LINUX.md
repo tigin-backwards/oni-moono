@@ -282,7 +282,8 @@ broker's; what differs:
   grouped in reverse). A call through a token's table is the export's call either way.
 - **A finished download** is moved into place through a descriptor of its folder: opened with
   `O_DIRECTORY | O_NOFOLLOW` (a folder, not a link), its path read back from `/proc/self/fd`
-  and checked to be under a folder shared for writing, then `renameat` into that descriptor's
+  and checked to be under a folder shared for writing (those folders' real paths, resolved
+  once when the broker starts, so one granted through a link counts), then `renameat` into that descriptor's
   folder. A folder swapped for a link after the check isn't followed. The broker's downloads
   folder is `~/.local/share/oni-moono/sandbox/steam-downloads`, which the game can't reach; a
   game folder on another file system than it is refused, as another drive is on Windows.

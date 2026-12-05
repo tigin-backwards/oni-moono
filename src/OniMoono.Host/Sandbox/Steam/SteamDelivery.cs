@@ -14,9 +14,61 @@ namespace OniMoono.Host.Sandbox.Steam
     internal static unsafe class SteamDelivery
     {
         /// Moves `staged` (the broker's folder) to `target`, the way of this system; null when
-        /// done, else why.
+        /// done, else why. `writable`: RealRoots' (the folder's path is compared resolved).
         public static string? Deliver(string staged, string target, IReadOnlyList<string> writable) =>
             OperatingSystem.IsWindows() ? Windows(staged, target, writable) : Unix(staged, target, writable);
+
+        /// The roots as Deliver sees the folder it checks (by its final or real path): every
+        /// link in them resolved, so macOS's /var is /private/var and a game or Workshop folder
+        /// granted through a link is where the link points. Made once, when the folders are
+        /// granted. A root that doesn't exist yet: its deepest existing folder resolved, the rest
+        /// kept; one that can't be resolved (a network folder) stays as it is.
+        public static IReadOnlyList<string> RealRoots(IReadOnlyList<string> roots) =>
+            roots.Select(root =>
+            {
+                var rest = "";
+                for (var at = root; at != null; at = Path.GetDirectoryName(at))
+                {
+                    if (Real(at) is { } real) return Path.TrimEndingDirectorySeparator(rest.Length == 0 ? real : Path.Join(real, rest));
+                    rest = rest.Length == 0 ? Path.GetFileName(at) : Path.Join(Path.GetFileName(at), rest);
+                }
+                return root;
+            }).Distinct(StringComparer.FromComparison(GrantedPaths.Comparison)).ToList();
+
+        /// `path` with every link resolved, or null when it doesn't exist or can't be resolved.
+        static string? Real(string path)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (!Directory.Exists(path)) return null;
+                var h = CreateFileW(path, 0x80 /* FILE_READ_ATTRIBUTES */, 0x7, 0, 3, 0x02000000 /* BACKUP_SEMANTICS */, 0);
+                if (h == -1) return null;
+                try
+                {
+                    var final = new char[32768];
+                    uint n = GetFinalPathNameByHandleW(h, final, (uint)final.Length, 0);
+                    if (n == 0 || n >= final.Length) return null;
+                    var p = new string(final, 0, (int)n);
+                    if (p.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) return null;
+                    return p.StartsWith(@"\\?\", StringComparison.Ordinal) ? p[4..] : p;
+                }
+                finally
+                {
+                    CloseHandle(h);
+                }
+            }
+            // realpath's own buffer (Linux's PATH_MAX is 4,096 bytes), freed here.
+            var resolved = realpath(path, null);
+            if (resolved == null) return null;
+            try
+            {
+                return Marshal.PtrToStringUTF8((nint)resolved);
+            }
+            finally
+            {
+                free(resolved);
+            }
+        }
 
         /// Windows: moves `staged` (the broker's folder) to `target` through a handle on target's folder,
         /// opened without sharing its deletion (it can't be renamed or swapped for a link while
@@ -197,5 +249,6 @@ namespace OniMoono.Host.Sandbox.Steam
         [DllImport("libc", SetLastError = true)] static extern int fstat(int fd, byte* stat);
         [DllImport("libc", SetLastError = true)] static extern int stat(string path, byte* stat);
         [DllImport("libc", SetLastError = true)] static extern byte* realpath(string path, byte* resolved);
+        [DllImport("libc")] static extern void free(void* memory);
     }
 }
