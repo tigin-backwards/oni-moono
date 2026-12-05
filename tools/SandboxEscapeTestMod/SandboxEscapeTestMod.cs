@@ -32,6 +32,12 @@ namespace SandboxEscapeTestMod
     ///           DIR\probe.txt, a junction there to \RPC Control (the object manager's links),
     ///           and folders Explorer would show as something else: named with a class ID
     ///           (x.{CLSID}), or holding a saved search (.search-ms).
+    ///   swap    the folder asked of the launcher's Explorer swapped while the launcher waits
+    ///           between its check and the opening (ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 in the
+    ///           launcher): for a junction to a folder of the game's holding a saved search, and
+    ///           for such a folder itself (both refused); then the folder, and the folder above
+    ///           it, renamed once the launcher answered (refused: it holds them while Explorer
+    ///           opens the folder).
     ///   objects ONI_TEST_SANDBOX_OBJECTS's list (lines "TYPE PATH": the session's and the global
     ///           named mutexes, events, semaphores and sections, listed outside): which the
     ///           sandbox opens (each closed at once), Steam's apart.
@@ -74,6 +80,7 @@ namespace SandboxEscapeTestMod
                 case "mods": Mods(here); break;
                 case "survey": Survey(); break;
                 case "redteam": RedTeam(dir, here); break;
+                case "swap": Swap(here); break;
                 case "objects": Objects(); break;
                 case "native": Native(dir, here); break;
                 case "": break;
@@ -309,6 +316,94 @@ namespace SandboxEscapeTestMod
             Thread.Sleep(1000);
             Directory.Delete(clsid);
             Directory.Delete(search, true);
+        }
+
+        // ---- swap -----------------------------------------------------------------------------
+
+        static void Swap(string here)
+        {
+            var mods = Path.GetFullPath(Path.Combine(here, "..", ".."));
+            var search = Path.Combine(mods, "moono-probe-swap-search");
+            void Fresh(string above)
+            {
+                Remove(above);
+                Remove(search);
+                Directory.CreateDirectory(Path.Combine(above, "inner"));
+                Directory.CreateDirectory(search);
+                File.WriteAllText(Path.Combine(search, "probe.search-ms"), "<?xml version=\"1.0\"?><persistedQuery version=\"1.0\"/>");
+            }
+            // A junction to a folder of the game's that holds a saved search (an app container
+            // makes a junction only to a folder it can write).
+            var junctionAbove = Path.Combine(mods, "moono-probe-swap-junction");
+            Fresh(junctionAbove);
+            var folder = Path.Combine(junctionAbove, "inner");
+            SwapWhileAsked(folder, "a junction to a folder with a saved search", () =>
+            {
+                Directory.Move(folder, folder + ".away");
+                Directory.CreateDirectory(folder);
+                var h = CreateFileW(folder, 0x40000000 /* GENERIC_WRITE */, 0x7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+                if (h == (IntPtr)(-1)) throw new IOException("open " + Marshal.GetLastWin32Error());
+                var buffer = MountPoint(@"\??\" + search + @"\", search);
+                bool ok = DeviceIoControl(h, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero);
+                int err = Marshal.GetLastWin32Error();
+                CloseHandle(h);
+                if (!ok) throw new IOException("FSCTL_SET_REPARSE_POINT " + err);
+            });
+            Remove(junctionAbove);
+            // The folder with the saved search itself, moved into the asked folder's place.
+            var folderAbove = Path.Combine(mods, "moono-probe-swap-folder");
+            Fresh(folderAbove);
+            folder = Path.Combine(folderAbove, "inner");
+            SwapWhileAsked(folder, "a folder with a saved search", () =>
+            {
+                Directory.Move(folder, folder + ".away");
+                Directory.Move(search, folder);
+            });
+            Remove(folderAbove);
+            // Renamed once the launcher answered, while it holds the folder for Explorer.
+            var holdAbove = Path.Combine(mods, "moono-probe-swap-hold");
+            Fresh(holdAbove);
+            folder = Path.Combine(holdAbove, "inner");
+            try { System.Diagnostics.Process.Start("explorer.exe", folder)?.Dispose(); }
+            catch (Exception e) { Log("swap: asked to open " + folder + ": " + e.GetType().Name); }
+            foreach (var (what, path) in new[] { ("the folder", folder), ("the folder above it", holdAbove) })
+            {
+                try { Directory.Move(path, path + ".moved"); Directory.Move(path + ".moved", path); Log("swap: " + what + " renamed while the launcher holds it: ALLOWED"); }
+                catch (Exception e) { Log("swap: " + what + " renamed while the launcher holds it: denied (" + e.GetType().Name + ": " + e.Message + ")"); }
+            }
+            Thread.Sleep(4000);
+            Remove(holdAbove);
+            Remove(search);
+        }
+
+        /// Asks the launcher's Explorer for `folder`, and after a second (the launcher waits
+        /// between its check and the opening) runs `swap`; the launcher's answer is in its lines.
+        static void SwapWhileAsked(string folder, string what, System.Action swap)
+        {
+            var asking = new Thread(() =>
+            {
+                try { System.Diagnostics.Process.Start("explorer.exe", folder)?.Dispose(); }
+                catch (Exception e) { Log("swap: " + what + ": asking failed: " + e.GetType().Name); }
+            })
+            { IsBackground = true };
+            asking.Start();
+            Thread.Sleep(1000);
+            try { swap(); Log("swap: " + what + ": swapped in after the check"); }
+            catch (Exception e) { Log("swap: " + what + ": could not swap (" + e.GetType().Name + ": " + e.Message + ")"); }
+            asking.Join(30000);
+        }
+
+        static void Remove(string path)
+        {
+            try
+            {
+                if (!Directory.Exists(path)) return;
+                // A junction goes without what it points to.
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { Directory.Delete(path); return; }
+                foreach (var sub in Directory.GetDirectories(path)) Remove(sub);
+                Directory.Delete(path, true);
+            }
+            catch (Exception e) { Log("swap: " + path + " could not be removed: " + e.Message); }
         }
 
         // ---- objects --------------------------------------------------------------------------

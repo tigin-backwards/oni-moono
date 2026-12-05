@@ -16,6 +16,10 @@
 #            temporary file or Player.log's name, no line of the game's in the launcher's lines,
 #            no .desktop file or program of the game's opened or run, no POSIX or System V IPC
 #            with another program (System V objects made by ipcmk; refused with a sound server)
+#   swap     the folder the game asked to open swapped for a .desktop file once the launcher
+#            answered, with no file manager on the session bus (dbus-send and xdg-open stand-ins
+#            on PATH; folders shown, ONI_MOONO_SANDBOX_NO_OPEN unset): the launcher hands
+#            nothing to xdg-open, which would open the file with its type's program
 #   strict   the probe at strict: the mod host refused too
 #   relaxed  the probe at relaxed: the internet reached directly, the local machine not
 #   open     a test mod's unguarded Process.Start("explorer.exe", its mods folder) opens it
@@ -29,7 +33,7 @@
 #            execs after the watcher's fork, then takes up the sandbox, and runs its frames; the
 #            overlay is taken out of its LD_PRELOAD (Steam runs in the launcher's broker)
 #   revoke   --sandbox-revoke: nothing to take back on Linux
-#   scripts/sandbox-check-linux.sh [menu|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
@@ -197,6 +201,22 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: no System V shared memory of another's" "$log" 'sandbox probe: attach System V shared memory another program made \(shmat\): denied'
     expect "menu: no System V semaphore of another's" "$log" 'sandbox probe: read a System V semaphore another program made \(semctl\): denied'
     expect "menu: no System V message queue of another's" "$log" 'sandbox probe: read a System V message queue another program made \(msgctl\): denied'
+fi
+
+if [ "$which" = swap ] || [ "$which" = all ]; then
+    # No FileManager1 (dbus-send fails), and an xdg-open that records what it was given, and what
+    # was at that path a second later (as xdg-open's start-up takes before gio reads it).
+    mkdir -p "$work/opener"
+    printf '#!/bin/sh\nexit 1\n' > "$work/opener/dbus-send"
+    # shellcheck disable=SC2016  # the stand-in's own $1
+    printf '#!/bin/sh\nsleep 1\nif [ -f "${1%%/}" ]; then t="a file"; elif [ -d "$1" ]; then t="a folder"; else t="nothing"; fi\necho "$t at $1" >> "%s/xdg-open.log"\n' "$work" > "$work/opener/xdg-open"
+    chmod +x "$work/opener/dbus-send" "$work/opener/xdg-open"
+    PATH="$work/opener:$PATH" ONI_MOONO_SANDBOX_NO_OPEN='' ONI_TEST_SANDBOX_FOLDER_SWAP=1 play swap "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
+    sleep 2
+    expect "swap: the folder swapped once the launcher answered" "$log" 'sandbox probe: a folder swapped after the launcher.s check \(a \.desktop file\): the launcher answered'
+    if [ -f "$work/xdg-open.log" ]; then fail "swap: xdg-open was given the folder: $(tr '\n' ' ' < "$work/xdg-open.log")"; else pass "swap: nothing handed to xdg-open"; fi
+    [ -n "${RUNQ_OUT:-}" ] && cp "$work/xdg-open.log" "$RUNQ_OUT/swap-xdg-open.log" 2> /dev/null || true
+    expect "swap: the refusal says why" "$log" 'sandbox blocked: folder .*moono-swap.*no file manager answered'
 fi
 
 if [ "$which" = strict ] || [ "$which" = all ]; then

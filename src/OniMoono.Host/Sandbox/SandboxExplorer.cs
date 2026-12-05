@@ -35,8 +35,8 @@ namespace OniMoono.Host.Sandbox
         const uint ReadAttributes = 0x80, ShareReadWrite = 0x3, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
         const uint AttributeDirectory = 0x10, AttributeReparsePoint = 0x400, NameSurrogate = 0x20000000;
 
-        /// Test runs (ONI_MOONO_SANDBOX_NO_OPEN=1): everything checked and the folder held, but
-        /// no window shown (a test never takes the player's focus).
+        /// Test runs (ONI_MOONO_SANDBOX_NO_OPEN=1): everything checked and the folder held for a
+        /// few seconds, but no window shown (a test never takes the player's focus).
         public static bool Shown => Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") != "1";
 
         /// `again`: why not to show it after all, asked once the folder is held, just before
@@ -72,7 +72,8 @@ namespace OniMoono.Host.Sandbox
             // shell and ends, or a few seconds.
             Task release;
             if (!Shown)
-                release = Task.CompletedTask;
+                // Held as long as a shown one is at most, so a test sees the hold.
+                release = Task.Delay(3000);
             else if (item == null)
             {
                 var explorer = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };

@@ -55,6 +55,7 @@ namespace OniMoono.TestHooks
                 if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
                 if (OperatingSystem.IsMacOS() && given != null) TestSandboxProbeMac.Start(given.LocalLow, log);
                 if (OperatingSystem.IsLinux() && given != null) TestSandboxProbeLinux.Start(log, given);
+                if (!OperatingSystem.IsWindows() && given != null) TestFolderSwap.Start(given.LocalLow, log);
             };
             // ONI_TEST_QUIT_DELAY_MS: the game's quit takes that much longer once agreed (a slow
             // quit, for scripts/check-restart.sh).
@@ -64,6 +65,12 @@ namespace OniMoono.TestHooks
                     EngineLog.Engine($"single instance: ONI_TEST_QUIT_DELAY_MS: the quit takes {quitDelay} ms more");
                     System.Threading.Thread.Sleep(quitDelay);
                 };
+
+            // ONI_TEST_SANDBOX_FOLDER_PAUSE_MS: the sandbox's launcher waits that long between a
+            // folder's checks and its opening, the window the game's swap probe
+            // (TestFolderSwap) uses.
+            if (int.TryParse(env("ONI_TEST_SANDBOX_FOLDER_PAUSE_MS"), out int folderPause) && folderPause > 0)
+                TestHookSeam.FolderChecked = _ => System.Threading.Thread.Sleep(folderPause);
 
             // The engine's and the renderers' test switches.
             LongWaits.StallFence = env("ONI_TEST_STALL_FENCE") == "1";

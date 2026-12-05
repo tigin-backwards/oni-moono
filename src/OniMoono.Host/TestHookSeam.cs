@@ -41,6 +41,9 @@ namespace OniMoono.Host
         public static Func<IEnumerable<(string Name, string Value)>>? FirstGameEnvironment;
         /// The game's quit, once agreed and marked (SingleInstance).
         public static Action? QuitAgreed;
+        /// The sandbox's launcher, once a folder the game asked for passed its checks and before
+        /// it is opened (BrokerService.Folder): the folder.
+        public static Action<string>? FolderChecked;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

@@ -205,6 +205,7 @@ namespace OniMoono.Host.Sandbox
             if (Folders == null) return Block("folder", asked, null, "the sandbox opens no folders here", caller);
             var (ok, why) = Folders.Check(asked, select);
             if (ok == null) return Block("folder", asked, null, why!, caller);
+            TestHookSeam.FolderChecked?.Invoke(ok.Folder);
             try
             {
                 Folders.Open(ok.Folder, ok.Item, ok.Root);

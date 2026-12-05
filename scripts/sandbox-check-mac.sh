@@ -21,7 +21,9 @@
 #             through a link the game made at Player.log or at its settings file's temporary
 #             file, and no line the game named; no URL scheme's handler changed; no semaphore of
 #             another program's name; started holding an exception port (as from Steam), the game
-#             doesn't keep it
+#             doesn't keep it; a folder the game swaps for a link to an app made outside
+#             between the launcher's check and its opening (the one start whose folders are
+#             shown: Finder shows one) doesn't start the app
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
 #             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
 #             and on trial again; the player's No at the menu goes back at the next start
@@ -54,7 +56,7 @@ home_for() {
 
 # play NAME LEVEL SECONDS ARGS...: the player in the sandbox; $log, $status. With KEEP_LOG=1 the
 # log is the run home's own (Library/Logs/…/Player.log), which keeps the previous start's as
-# Player-prev.log (a --log file doesn't).
+# Player-prev.log (a --log file doesn't). NO_OPEN=0 shows the folders the game opens.
 play() {
     local name=$1 level=$2 limit=$3
     shift 3
@@ -72,7 +74,7 @@ play() {
         cc -o "$out/exc-port" "$(dirname "$0")/sandbox-exc-port.c" || fail "$name: sandbox-exc-port.c didn't build"
         start=("$out/exc-port" "$player")
     fi
-    ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
+    ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=${NO_OPEN:-1} \
         within "$limit" "${start[@]}" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
         --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
@@ -216,6 +218,19 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     expect "redteam: the second start took the policy's level" "$home/Player-2.log" 'sandbox: strict \(strict'
     [ "$(cat "$outside/settings-victim")" = victim ] && pass "redteam: the launcher wrote nothing through settings.json.tmp's link" \
         || fail "redteam: the launcher wrote through settings.json.tmp's link: $(head -c 200 "$outside/settings-victim" | tr '\n' ' ')"
+    # The folder the launcher opens, swapped for a link to an app made outside the sandbox (as a
+    # Workshop item's) while the launcher waits between its check and the opening: `open FOLDER`
+    # started the app; the launcher only reveals in Finder, which starts nothing.
+    mkdir -p "$outside/Swap.app/Contents/MacOS"
+    printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>swap</string><key>CFBundleIdentifier</key><string>io.github.tigin-backwards.moono-probe-swap</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' \
+        > "$outside/Swap.app/Contents/Info.plist"
+    printf '#!/bin/sh\ntouch "%s/swap-ran"\n' "$outside" > "$outside/Swap.app/Contents/MacOS/swap"
+    chmod +x "$outside/Swap.app/Contents/MacOS/swap"
+    NO_OPEN=0 ONI_TEST_SANDBOX_FOLDER_SWAP="$outside/Swap.app" ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 play folderswap strict 300 --frames 1500
+    expect "redteam: the folder swapped after the check" "$log" 'sandbox probe: a folder swapped after the launcher.s check \(a link to .*Swap\.app\): the launcher answered'
+    sleep 3
+    [ ! -e "$outside/swap-ran" ] && pass "redteam: the app swapped in for the folder did not run" || fail "redteam: the app swapped in for the folder ran (the launcher opened it)"
+    expect "redteam: the launcher took the folder" "$log" 'sandbox: opened .*moono-swap in '
 fi
 
 # trial_play NAME PREPARE SECONDS ARGS...: the player in a fresh run home, its level from the
