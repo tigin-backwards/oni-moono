@@ -309,7 +309,14 @@ Nothing from the zip is run. Then it prints:
   release, taken from its `windows-x64.zip` asset and kept in `out/moono-cache/symbols/`, and
   Microsoft's symbol server for the rest. It runs `.ecxr`, `!analyze -v`, `!runaway`, `~*k` and
   `!handle 0 0`. For a hang dump, it also gets the main thread's stack and the GC's state
-  (`SVR::gc_heap` and `gc_t_join`). The raw output goes beside the zip as `cdb-DUMP.txt`. A
+  (`SVR::gc_heap` and `gc_t_join`). SOS names the managed frames: `!clrstack` of the main
+  thread (a hang) or the faulting thread (a crash), with the release's `mscordaccore.dll`, and
+  `!clrthreads`. The summary's first dump line says what the main thread was doing in managed
+  code ("busy hang in managed code: TOP FRAMES", or waiting in it when it is in a system
+  call), or why SOS read no frames (a dump without the runtime's data). SOS is the
+  Windows `sos.dll` of a `dotnet-sos` install on the Windows side, else of a `dotnet-sos` or
+  `dotnet-dump` global tool here, else of the `dotnet-sos` package, fetched from NuGet once into
+  `out/moono-cache/sos/`. The raw output goes beside the zip as `cdb-DUMP.txt`. A
   Linux createdump core gets its signal, its thread count and the files it mapped, the
   graphics drivers among them, plus its `crashreport.json` when the zip has one. gdb or lldb
   runs on it when installed.

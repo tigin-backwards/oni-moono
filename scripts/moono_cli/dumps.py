@@ -1,14 +1,21 @@
 """The dumps in a crash zip: a Windows minidump's own streams (system, comment, exception,
-threads, modules) read as bytes, then a standard cdb pass with the release's symbols; a Linux
+threads, modules) read as bytes, then a standard cdb pass with the release's symbols and SOS for
+the managed frames; a Linux
 createdump core's notes (signal, threads, mapped files) and its crashreport.json when there is
 one. Nothing here runs anything from the zip: cdb reads the dump as data."""
 
-import contextlib, glob, json, os, re, shutil, struct, subprocess, zipfile
+import contextlib, glob, hashlib, json, os, re, shutil, struct, subprocess, urllib.request, zipfile
 
 from .common import CACHE, REPO, Failure, gh, run, say, wpath, wsl_windows_temp
 
 ARCH = {0: 'x86', 5: 'ARM', 9: 'x64', 12: 'ARM64'}
 SYMBOL_SERVER = 'https://msdl.microsoft.com/download/symbols'
+# The dotnet-sos package fetched when no SOS is installed here (its Windows x64 sos.dll).
+SOS_VERSION = '10.0.750501'
+SOS_PACKAGE = 'https://api.nuget.org/v3-flatcontainer/dotnet-sos/{0}/dotnet-sos.{0}.nupkg'
+# SOS is loaded under its own name, so WinDbg's own SOS (loaded with the runtime's data library)
+# never answers in its place: !moonosos.clrstack.
+SOS_NAME = 'moonosos'
 
 
 def kind_of(path):
@@ -123,19 +130,95 @@ def release_symbols(version, cache=CACHE):
     return folder
 
 
-def cdb_commands(hang, main_tid=None):
+def version_key(path):
+    """A sortable key of the first all-digits version folder in PATH (10.0.750501 after 9.0.13)."""
+    for part in path.replace('\\', '/').split('/'):
+        if re.fullmatch(r'\d+(\.\d+)+', part):
+            return [int(n) for n in part.split('.')]
+    return []
+
+
+def installed_sos(home=None, windows_users='/mnt/c/Users'):
+    """The newest Windows x64 sos.dll installed here: dotnet-sos's install on the Windows side
+    (%USERPROFILE%\\.dotnet\\sos), else the win-x64 one in a dotnet-sos or dotnet-dump global
+    tool here. None without one."""
+    found = sorted(glob.glob(os.path.join(windows_users, '*', '.dotnet', 'sos', 'sos.dll')))
+    if found:
+        return found[0]
+    store = os.path.join(home or os.path.expanduser('~'), '.dotnet', 'tools', '.store')
+    found = [
+        p for tool in ('dotnet-sos', 'dotnet-dump') for p in glob.glob(os.path.join(store, tool, '*', tool, '*', 'tools', '*', 'any', 'win-x64', 'sos.dll'))
+    ]
+    return max(found, key=version_key) if found else None
+
+
+def fetched_sos(cache=CACHE, version=SOS_VERSION):
+    """The dotnet-sos package's Windows x64 sos.dll, fetched from NuGet once into
+    CACHE/sos/VERSION."""
+    folder = os.path.join(cache, 'sos', version)
+    target = os.path.join(folder, 'sos.dll')
+    if os.path.exists(os.path.join(folder, '.complete')):
+        return target
+    say(f'sos: downloading dotnet-sos {version} from NuGet')
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    package = os.path.join(folder, 'dotnet-sos.nupkg')
+    request = urllib.request.Request(SOS_PACKAGE.format(version), headers={'User-Agent': 'moono-crash/1'})
+    with urllib.request.urlopen(request, timeout=300) as r, open(package, 'wb') as f:
+        shutil.copyfileobj(r, f)
+    with zipfile.ZipFile(package) as z:
+        for info in z.infolist():
+            parts = info.filename.split('/')
+            # tools/TFM/any/win-x64/NAME: the files beside sos.dll, no folders below.
+            if len(parts) != 5 or parts[0] != 'tools' or parts[2:4] != ['any', 'win-x64'] or not parts[4] or parts[4] in ('.', '..'):
+                continue
+            with z.open(info) as src, open(os.path.join(folder, parts[4]), 'wb') as out:
+                shutil.copyfileobj(src, out)
+    os.remove(package)
+    if not os.path.exists(target):
+        raise Failure(f'dotnet-sos {version} has no win-x64 sos.dll')
+    open(os.path.join(folder, '.complete'), 'w').close()
+    return target
+
+
+def staged_sos(temp):
+    """SOS staged in Windows' TEMP as SOS_NAME.dll with the files beside it, as a WSL path; the
+    installed one, else the fetched one."""
+    sos = installed_sos() or fetched_sos()
+    source = os.path.dirname(sos)
+    stage = os.path.join(temp, 'moono', 'sos', hashlib.sha1(source.encode()).hexdigest()[:12])
+    target = os.path.join(stage, SOS_NAME + '.dll')
+    if not os.path.exists(os.path.join(stage, '.complete')):
+        shutil.rmtree(stage, ignore_errors=True)
+        os.makedirs(stage)
+        for name in os.listdir(source):
+            path = os.path.join(source, name)
+            if os.path.isfile(path) and name.lower().endswith('.dll'):
+                shutil.copyfile(path, target if name.lower() == 'sos.dll' else os.path.join(stage, name))
+        open(os.path.join(stage, '.complete'), 'w').close()
+    return target
+
+
+def cdb_commands(hang, main_tid=None, sos=None, dac=None):
     """cdb's commands, each part after an `.echo ==== NAME` marker: the exception's context and
     !analyze for a crash; for a hang the main thread and the GC's state (server and workstation
-    GC: the set of the GC not in use reads zeros). Then the busiest threads, every thread's
-    stack and the handle summary."""
+    GC: the set of the GC not in use reads zeros). With SOS (its staged sos.dll) and DAC (the
+    folder of the release's mscordaccore.dll), the managed stack of the main thread (a hang) or
+    of the faulting thread (a crash) and the managed threads. Then the busiest threads, every
+    thread's stack and the handle summary."""
 
     def part(name, *commands):
         return [f'.echo ==== {name}', *commands]
 
+    main = f'~~[0x{main_tid:x}]s' if main_tid else '~0s'
+    managed = []
+    if sos:
+        load = [f'.cordll -ve -u -lp {dac}'] if dac else []
+        load.append(f'.load {sos}')
+        managed = [*load, *part('managed stack', main if hang else '.ecxr', f'!{SOS_NAME}.clrstack'), *part('managed threads', f'!{SOS_NAME}.clrthreads')]
     common = [*part('runaway', '!runaway 7'), *part('threads', '~*k 25'), *part('handles', '!handle 0 0')]
     if not hang:
-        return ['.lines -d', *part('exception', '.ecxr', 'kc 40'), *part('analyze', '!analyze -v'), *common]
-    main = f'~~[0x{main_tid:x}]s' if main_tid else '~0s'
+        return ['.lines -d', *part('exception', '.ecxr', 'kc 40'), *managed, *part('analyze', '!analyze -v'), *common]
     gc = [
         'dx coreclr!SVR::gc_heap::gc_started',
         'dx coreclr!SVR::gc_heap::internal_gc_done',
@@ -145,7 +228,7 @@ def cdb_commands(hang, main_tid=None):
         'dx coreclr!WKS::gc_heap::gc_started',
         'dx -r1 coreclr!WKS::gc_heap::settings',
     ]
-    return ['.lines -d', *part('main thread', main, 'kc 60'), *part('gc', *gc), *common, *part('analyze', '!analyze -v -hang')]
+    return ['.lines -d', *part('main thread', main, 'kc 60'), *managed, *part('gc', *gc), *common, *part('analyze', '!analyze -v -hang')]
 
 
 def cdb_parts(text):
@@ -166,13 +249,70 @@ GC_FIELDS = re.compile(
 )
 
 
-def cdb_highlights(text):
-    """The lines of cdb's output worth printing: the bucket, faulting symbol and module, the
-    exception, the main thread's or the faulting stack's top frames, the GC's state, the busiest
-    threads and the handle summary."""
+CLR_FRAME = re.compile(r'^\s*[0-9A-Fa-f]{8,16} [0-9A-Fa-f]{8,16} (.+?)\s*$')
+SOS_FAILURE = re.compile(r'Failed|Unable|failed|No export|not a managed|Error', re.I)
+
+
+def clrstack_frames(lines):
+    """The methods of SOS's !clrstack output, top first: a runtime frame's method after its
+    `[KindFrame: ADDRESS]` (a P/Invoke's), the source as (File.cs:LINE); frames that name no
+    method left out, a repeat of the one before too."""
+    frames = []
+    for line in lines:
+        m = CLR_FRAME.match(line)
+        if not m:
+            continue
+        site = re.sub(r'^\[\w+: [0-9A-Fa-f]+\]\s*', '', m.group(1))
+        if not site or site.startswith('['):
+            continue
+        site = re.sub(r'\s*\[[^\]]*?([^\\/\]]+) @ (\d+)\]$', r' (\1:\2)', site)
+        if not frames or frames[-1] != site:
+            frames.append(site)
+    return frames
+
+
+def method_name(frame):
+    """A !clrstack frame without its parameters and source: Namespace.Type.Method."""
+    return re.sub(r'\(.*$', '', frame).strip()
+
+
+def managed_lines(parts, hang):
+    """The managed stack's lines for the highlights: a one-line summary (a hang's kind: busy in
+    managed code unless the main thread's top native frame is a system call's), then the
+    frames; or why there were none."""
+    lines = parts.get('managed stack')
+    if lines is None:
+        return []
+    frames = clrstack_frames(lines)
+    if not frames:
+        failures = [ln.strip() for ln in lines + parts.get('managed threads', []) if SOS_FAILURE.search(ln) and not ln.startswith('SOS_HOSTING')]
+        lacking = next((f for f in failures if 'ThreadStore' in f or 'stack walk' in f), None)
+        if lacking:
+            return [f"managed stack: none read: the dump lacks the runtime's data (SOS: {lacking})"]
+        return [f'managed stack: none read: {failures[0] if failures else "SOS named no frame"}']
+    top = ' <- '.join(method_name(f) for f in frames[:4])
+    if hang:
+        native = [ln.strip() for ln in parts.get('main thread', []) if ln.strip() and not ln.strip().endswith(':')]
+        native = native[native.index('Call Site') + 1 :] if 'Call Site' in native else []
+        # Busy unless the thread is in a system call (a wait, a sleep): its top native frame is
+        # managed code, unnamed (JIT-compiled) or named (ReadyToRun), or the runtime's own.
+        busy = bool(native) and not re.match(r'(ntdll|win32u|KERNELBASE|kernel32)!', native[0], re.I)
+        head = f'busy hang in managed code: {top}' if busy else f'hang, the main thread waiting in managed code: {top}'
+    else:
+        head = f"faulting thread's managed stack: {top}"
+    return [head, f'managed stack (top 15 of {len(frames)} frames):', *('  ' + f[:200] for f in frames[:15])]
+
+
+def cdb_highlights(text, hang=None):
+    """The lines of cdb's output worth printing: the managed stack's summary, the bucket,
+    faulting symbol and module, the exception, the main thread's or the faulting stack's top
+    frames (native, then managed), the GC's state, the busiest threads and the handle summary."""
     lines = text.replace('\r', '').splitlines()
     parts = cdb_parts(text)
-    picks = []
+    if hang is None:
+        hang = 'main thread' in parts
+    managed = managed_lines(parts, hang)
+    picks = managed[:1]
     for key in ('FAILURE_BUCKET_ID', 'SYMBOL_NAME', 'MODULE_NAME', 'EXCEPTION_CODE_STR', 'FAULTING_THREAD'):
         for line in lines:
             if line.startswith(key + ':'):
@@ -190,6 +330,7 @@ def cdb_highlights(text):
                 picks.append('STACK_TEXT (top 12):')
                 picks += ['  ' + f[:200] for f in frames]
                 break
+    picks += managed[1:]
     gc = [ln.strip() for ln in parts.get('gc', []) if GC_FIELDS.search(ln) and 'Unable to read memory' not in ln]
     if 'gc' in parts and not gc:
         picks.append('GC state: not in the dump (its memory was not saved)')
@@ -231,7 +372,12 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash')
     shutil.copyfile(dump, staged)
     wstage = wpath(stage)
     sympath = f'srv*{wpath(os.path.join(temp, "SymbolCache"))}*{SYMBOL_SERVER};{wstage}'
-    commands = '; '.join([*cdb_commands(hang, main_tid), 'q'])
+    try:
+        sos = wpath(staged_sos(temp))
+    except (Failure, OSError) as e:
+        say(f'sos: none, so no managed frames ({e})')
+        sos = None
+    commands = '; '.join([*cdb_commands(hang, main_tid, sos, wstage), 'q'])
     say(f'cdb: {os.path.basename(dump)} ({"hang" if hang else "crash"}; symbols v{version}); this can take minutes the first time')
     try:
         done = subprocess.run([cdb, '-z', wpath(staged), '-y', sympath, '-i', wstage, '-c', commands], capture_output=True, timeout=1200, cwd='/mnt/c')
@@ -243,7 +389,7 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash')
         f.write(text)
     with contextlib.suppress(OSError):
         os.remove(staged)
-    return raw, cdb_highlights(text)
+    return raw, cdb_highlights(text, hang)
 
 
 # ---------------------------------------------------------------- Linux cores

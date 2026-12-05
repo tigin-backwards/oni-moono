@@ -2,7 +2,7 @@
 names, the duplicate scoring, cdb's highlights, minidump and core notes read as bytes, and the
 compare's spec and table. Synthetic fixtures only: no player's log or dump is kept here."""
 
-import os, stat, struct, tempfile, unittest, zipfile
+import io, os, stat, struct, tempfile, unittest, zipfile
 from unittest import mock
 
 import helpers  # noqa: F401  (puts scripts/ on the path)
@@ -311,6 +311,58 @@ ERROR: !handle: extension exception 0x80004002.
 """
 
 
+# A busy hang: the main thread's top frames are managed code cdb can't name (0x0); SOS's
+# !clrstack names them.
+CDB_BUSY = """\
+FAILURE_BUCKET_ID:  APPLICATION_HANG_BusyHang_cfffffff_coreclr.dll!CallDescrWorkerInternal
+==== main thread
+00007ffd`951b4efd 498b4f08        mov     rcx,qword ptr [r15+8]
+Call Site
+0x0
+0x0
+coreclr!CallDescrWorkerInternal
+==== managed stack
+SOS_HOSTING: Fail to create hosting delegate 80070002
+OS Thread Id: 0x3fb8 (0)
+        Child SP               IP Call Site
+000000CE97AFCB30 00007FFD951B4EFD AttachableBuilding.GetAttachedAbove(AttachableBuilding, System.Collections.Generic.List`1<UnityEngine.GameObject> ByRef)
+000000CE97AFCBC0 00007FFD98BEA35D AttachableBuilding.OnCleanUp() [C:\\src\\Game\\AttachableBuilding.cs @ 186]
+000000CE97AFCC50 00007FFD94827536 KMonoBehaviour.OnDestroy()
+000000CE97AFCC90 00007FFD93EC5C63 OniMoono.Engine.Messages.Send(UnityEngine.Object)
+000000CE97AFEB60 00007ffdeccc3b73 [DebuggerU2MCatchHandlerFrame: 000000ce97afeb60]
+==== managed threads
+ThreadCount:      85
+==== gc
+"""
+
+# A waiting hang (the main thread in a P/Invoke under managed code), and a dump without the
+# runtime's data.
+CDB_WAIT = """\
+==== main thread
+Call Site
+ntdll!NtWaitForMultipleObjects
+coreclr!Monitor_Wait
+==== managed stack
+        Child SP               IP Call Site
+00000072A117DC70 00007ff9c59d6f34 [InlinedCallFrame: 00000072a117dc70] System.Threading.Monitor.<Wait>g____PInvoke|24_0(System.Runtime.CompilerServices.ObjectHandleOnStack, Int32)
+00000072A117DC70 00007ff8ea225548 [InlinedCallFrame: 00000072a117dc70] System.Threading.Monitor.<Wait>g____PInvoke|24_0(System.Runtime.CompilerServices.ObjectHandleOnStack, Int32)
+00000072A117DC40 00007FF8EA225548 OniMoono.Desktop.Gl.GlWorker.Submit()
+==== gc
+"""
+
+CDB_NO_DATA = """\
+==== main thread
+Call Site
+0x0
+==== managed stack
+SOS_HOSTING: ICLRRuntimeHost::ExecuteInDefaultAppDomain failed 80070002
+Unable to walk the managed stack. The current thread is likely not a
+Failed to start stack walk: 80131c49
+==== managed threads
+Failed to request ThreadStore
+"""
+
+
 class Debugger(unittest.TestCase):
     def test_highlights(self):
         h = dumps.cdb_highlights(CDB)
@@ -327,6 +379,71 @@ class Debugger(unittest.TestCase):
         self.assertIn('~~[0x1d3c]s', hang)
         self.assertIn('dx -r2 coreclr!SVR::gc_t_join', hang)
         self.assertIn('!analyze -v', dumps.cdb_commands(False))
+        self.assertFalse(any('clrstack' in c for c in hang))
+
+    def test_commands_with_sos(self):
+        hang = dumps.cdb_commands(True, 7484, 'C:\\T\\moonosos.dll', 'C:\\T\\symbols')
+        self.assertLess(hang.index('.cordll -ve -u -lp C:\\T\\symbols'), hang.index('.load C:\\T\\moonosos.dll'))
+        at = hang.index('.echo ==== managed stack')
+        self.assertEqual(hang[at + 1 : at + 3], ['~~[0x1d3c]s', '!moonosos.clrstack'])
+        self.assertIn('!moonosos.clrthreads', hang)
+        crash = dumps.cdb_commands(False, None, 'C:\\T\\moonosos.dll', 'C:\\T\\symbols')
+        at = crash.index('.echo ==== managed stack')
+        self.assertEqual(crash[at + 1 : at + 3], ['.ecxr', '!moonosos.clrstack'])
+
+    def test_busy_hang_in_managed_code(self):
+        h = dumps.cdb_highlights(CDB_BUSY, True)
+        self.assertEqual(
+            h[0],
+            'busy hang in managed code: AttachableBuilding.GetAttachedAbove <- AttachableBuilding.OnCleanUp <- KMonoBehaviour.OnDestroy <- OniMoono.Engine.Messages.Send',
+        )
+        self.assertIn('managed stack (top 15 of 4 frames):', h)
+        self.assertIn('  AttachableBuilding.OnCleanUp() (AttachableBuilding.cs:186)', h)
+        self.assertFalse(any('DebuggerU2MCatchHandlerFrame' in line for line in h))
+
+    def test_waiting_hang_and_no_runtime_data(self):
+        h = dumps.cdb_highlights(CDB_WAIT, True)
+        self.assertEqual(
+            h[0], 'hang, the main thread waiting in managed code: System.Threading.Monitor.<Wait>g____PInvoke|24_0 <- OniMoono.Desktop.Gl.GlWorker.Submit'
+        )
+        self.assertIn('managed stack (top 15 of 2 frames):', h)
+        # ReadyToRun code at the top: cdb names it, and the hang is busy all the same.
+        r2r = CDB_WAIT.replace('ntdll!NtWaitForMultipleObjects\ncoreclr!Monitor_Wait', 'OniMoono_TestHooks!OniMoono.Host.TestHang.Spin')
+        self.assertTrue(dumps.cdb_highlights(r2r, True)[0].startswith('busy hang in managed code: '))
+        h = dumps.cdb_highlights(CDB_NO_DATA, True)
+        self.assertEqual(h[0], "managed stack: none read: the dump lacks the runtime's data (SOS: Failed to start stack walk: 80131c49)")
+        self.assertEqual(dumps.cdb_highlights(CDB)[0], 'FAILURE_BUCKET_ID: APPLICATION_HANG_cfffffff_coreclr.dll!SVR::gc_heap::wait_for_gc_done')
+
+    def test_installed_sos(self):
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as users:
+            self.assertIsNone(dumps.installed_sos(home, users))
+            store = os.path.join(home, '.dotnet', 'tools', '.store')
+            for tool, version in (('dotnet-dump', '9.0.13'), ('dotnet-dump', '10.0.750501'), ('dotnet-sos', '9.1.0')):
+                folder = os.path.join(store, tool, version, tool, version, 'tools', 'net8.0', 'any', 'win-x64')
+                os.makedirs(folder)
+                open(os.path.join(folder, 'sos.dll'), 'wb').close()
+            self.assertIn(os.sep.join(['dotnet-dump', '10.0.750501', 'tools']), dumps.installed_sos(home, users))
+            mine = os.path.join(users, 'someone', '.dotnet', 'sos')
+            os.makedirs(mine)
+            open(os.path.join(mine, 'sos.dll'), 'wb').close()
+            self.assertEqual(dumps.installed_sos(home, users), os.path.join(mine, 'sos.dll'))
+
+    def test_fetched_sos_takes_win_x64_alone(self):
+        package = io.BytesIO()
+        with zipfile.ZipFile(package, 'w') as z:
+            z.writestr('tools/net8.0/any/win-x64/sos.dll', b'MZ sos')
+            z.writestr('tools/net8.0/any/win-x64/Microsoft.DiaSymReader.Native.amd64.dll', b'MZ dia')
+            z.writestr('tools/net8.0/any/linux-x64/libsosplugin.so', b'ELF')
+            z.writestr('tools/net8.0/any/win-x64/../../../../evil.dll', b'MZ')
+            z.writestr('tools/net8.0/any/win-x64/sub/deeper.dll', b'MZ')
+        with tempfile.TemporaryDirectory() as cache, mock.patch('urllib.request.urlopen', return_value=io.BytesIO(package.getvalue())) as get:
+            sos = dumps.fetched_sos(cache, '1.2.3')
+            with open(sos, 'rb') as f:
+                self.assertEqual(f.read(), b'MZ sos')
+            self.assertEqual(sorted(os.listdir(os.path.dirname(sos))), ['.complete', 'Microsoft.DiaSymReader.Native.amd64.dll', 'sos.dll'])
+            self.assertIn('/dotnet-sos/1.2.3/dotnet-sos.1.2.3.nupkg', get.call_args[0][0].full_url)
+            dumps.fetched_sos(cache, '1.2.3')
+            self.assertEqual(get.call_count, 1)
 
     def test_minidump_streams(self):
         # A minidump with a system info stream (x86 CPU information) and a comment.
