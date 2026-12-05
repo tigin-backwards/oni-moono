@@ -96,8 +96,9 @@ Stated plainly, so it can be weighed:
   folders (it still can't run it).
 - **The crash watcher reads the game's memory.** For its dumps it parses the game's memory with
   dbghelp and the runtime's own data library (mscordaccore.dll, from Moono's folder, see
-  [The crash watcher](#the-crash-watcher)), outside the sandbox. A bug in either that the
-  game's memory can trigger would run in the watcher.
+  [The crash watcher](#the-crash-watcher)), outside the sandbox. A mod could shape the game's
+  memory to hit a bug in either library, and its code would then run in the watcher, outside the
+  sandbox.
 - **The State Repository.** `lpacAppExperience` lets the game add app execution aliases and
   Start tiles of the user's; the launcher checks for them after the game ([The State
   Repository](#the-state-repository)).
