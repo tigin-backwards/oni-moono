@@ -435,8 +435,25 @@ PY
     [ "$out" = "Player.log,big-hang-20261130-210200.dmp,big-hang-20261130-210100.dmp" ] && [ "$(file_size "$st/hd-big.zip")" -le $((24 << 20)) ] \
         && pass "${platform:-windows} crash window: the zip for GitHub takes the hang dumps that fit" || fail "${platform:-windows} crash window: zip for GitHub: ${out:-none}"
 }
+# start_xvfb [ARGS...]: an Xvfb on a display no other server holds (its lock file names this one),
+# taking connections: $display and $xpid; 1 when none started. Not 300 + the lane: a check job
+# has none, and the e2e lanes' Xvfbs are :300 and up.
+start_xvfb() {
+    local n
+    for _ in $(seq 10); do
+        n=$((600 + RANDOM % 300))
+        [ -e "/tmp/.X$n-lock" ] && continue
+        Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp "$@" > /dev/null 2>&1 & xpid=$!
+        if [ "$(xvfb ":$n" ready)" = yes ] && kill -0 "$xpid" 2> /dev/null && [ "$(tr -d ' ' < "/tmp/.X$n-lock" 2> /dev/null)" = "$xpid" ]; then
+            display=":$n"; return 0
+        fi
+        kill "$xpid" 2> /dev/null || true
+    done
+    xpid=""; return 1
+}
 # xvfb DISPLAY keys KEY... (X keysym names, text:WORDS) or xvfb DISPLAY shown FBDIR: XTest key
-# presses, or whether Xvfb's frame buffer (its -fbdir XWD file) shows anything on its black root.
+# presses, or whether Xvfb's frame buffer (its -fbdir XWD file) shows anything on its black root;
+# or xvfb DISPLAY ready: yes once the server takes a connection (up to 5 s).
 xvfb() {
     python3 -I - "$@" <<'PY'
 import ctypes, struct, sys, time
@@ -447,6 +464,13 @@ if what == 'shown':
     print('yes' if d[f[0] + f[19] * 12:].strip(b'\0') else 'no'); sys.exit()
 x = ctypes.CDLL('libX11.so.6'); xt = ctypes.CDLL('libXtst.so.6')
 x.XOpenDisplay.restype = ctypes.c_void_p; x.XStringToKeysym.restype = ctypes.c_ulong
+if what == 'ready':
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    for _ in range(50):
+        dpy = x.XOpenDisplay(display.encode())
+        if dpy: x.XCloseDisplay(dpy); print('yes'); sys.exit()
+        time.sleep(0.1)
+    print('no'); sys.exit()
 x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XFlush.argtypes = [ctypes.c_void_p]
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 dpy = x.XOpenDisplay(display.encode())
@@ -796,11 +820,9 @@ linux_crash_window() {
     upload_input "$lstage/up-in"
     upload_cases lrender "$lstage" "$lstage" /
     if ! command -v Xvfb > /dev/null; then echo "linux crash window live: skipped, no Xvfb"; return; fi
-    local lane="${RUNQ_LANES%%,*}" display xpid gpid status=0 shown=no
-    display=":$((300 + ${lane:-9}))"
+    local display xpid gpid status=0 shown=no
     mkdir -p "$lstage/fb" "$lstage/home/Downloads" "$lstage/live"
-    Xvfb "$display" -screen 0 1280x800x24 -fbdir "$lstage/fb" -nolisten tcp > /dev/null 2>&1 & xpid=$!
-    sleep 1
+    start_xvfb -fbdir "$lstage/fb" || { fail "linux crash window live: Xvfb did not start"; return; }
     # The upload on, to the stub: the debug player is a commit build, no release, so nothing is
     # sent and the zip is offered as before. The save the game gave (ONI_MOONO_TEST_SAVE stands in
     # for SaveLoader) is in it.
@@ -810,7 +832,8 @@ linux_crash_window() {
         ONI_MOONO_TEST_SAVE="$lstage/up-in/Moo Colony (2).sav" \
         "$player" --game "$game" --run-home "$lstage/live" --log "$lstage/live/Player.log" --headless --frames 300 --game-tweak none --splash none \
         --test-native-crash main > /dev/null 2>&1 < /dev/null & gpid=$!
-    for _ in $(seq 150); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; done
+    # Until the window shows or the game has ended: a loaded machine takes its time.
+    for _ in $(seq 600); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; kill -0 $gpid 2> /dev/null || break; done
     [ "$shown" = yes ] && pass "linux crash window live: shown" || fail "linux crash window live: not shown"
     sleep 0.5
     xvfb "$display" keys "text:Checking the crash window" Return; sleep 1.5
@@ -818,7 +841,7 @@ linux_crash_window() {
     for _ in $(seq 100); do kill -0 $gpid 2> /dev/null || break; sleep 0.1; done
     kill -0 $gpid 2> /dev/null && { fail "linux crash window live: Esc did not close it"; kill $gpid; }
     wait $gpid || status=$?
-    kill $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
+    kill "$xpid" 2> /dev/null; wait "$xpid" 2> /dev/null || true
     [ $status -eq 139 ] && pass "linux crash window live: the watcher ends with the game's 139" || fail "linux crash window live: exit $status"
     local zip; zip=$(ls "$lstage"/live/OniMoono-crash-*.zip 2> /dev/null | head -1) || true
     if [ -n "$zip" ] && python3 -I -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); sys.exit(z.testzip() is not None or sorted(n[:6] for n in z.namelist()) != ['Moo Co', 'Player', 'crash-'])" "$zip"; then
@@ -832,15 +855,15 @@ linux_crash_window() {
     # watcher's lines hide the name as the log's own lines do (`<user>`), the dump's path too.
     local me live2; me=$(id -un); live2="$lstage/$me/live2"
     mkdir -p "$lstage/home2/Downloads" "$live2"
-    Xvfb "$display" -screen 0 1280x800x24 -fbdir "$lstage/fb" -nolisten tcp > /dev/null 2>&1 & xpid=$!
-    sleep 1
+    start_xvfb -fbdir "$lstage/fb" || { fail "linux crash window live send: Xvfb did not start"; return; }
     status=0 shown=no
     DISPLAY="$display" HOME="$lstage/home2" ONI_MOONO_CRASH_DIALOG=on ONI_MOONO_CRASH_OPEN="$lstage/opened2.txt" \
         ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="http://127.0.0.1:$stub_port/linux/ok-live/api/moono" ONI_MOONO_CRASH_UPLOAD_VERSION=v2026.11.06.01 \
         ONI_MOONO_TEST_SAVE="$lstage/up-in/Moo Colony (2).sav" \
         "$player" --game "$game" --run-home "$live2" --log "$live2/Player.log" --headless --frames 300 --game-tweak none --splash none \
         --test-native-crash main > /dev/null 2>&1 < /dev/null & gpid=$!
-    for _ in $(seq 150); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; done
+    # Until the window shows or the game has ended: a loaded machine takes its time.
+    for _ in $(seq 600); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; kill -0 $gpid 2> /dev/null || break; done
     [ "$shown" = yes ] && pass "linux crash window live send: shown" || fail "linux crash window live send: not shown"
     sleep 0.5
     # from the note: the dump's box, Close, Report, the link
@@ -851,7 +874,7 @@ linux_crash_window() {
     for _ in $(seq 100); do kill -0 $gpid 2> /dev/null || break; sleep 0.1; done
     kill -0 $gpid 2> /dev/null && { fail "linux crash window live send: Esc did not close it"; kill $gpid; }
     wait $gpid || status=$?
-    kill $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
+    kill "$xpid" 2> /dev/null; wait "$xpid" 2> /dev/null || true
     local verdict; verdict=$(python3 -I - "$stub_dir" "$me" "$lstage/opened2.txt" <<'PY'
 import json, os, sys, urllib.parse
 d, me, opened = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -954,8 +977,7 @@ linux_crash_window_a11y() {
         || ! python3 -I -c 'import ctypes; ctypes.CDLL("libatspi.so.0")' 2> /dev/null; then
         echo "linux crash window accessibility: skipped, no at-spi2-core"; return
     fi
-    local lstage="$tmp/a11y" lane="${RUNQ_LANES%%,*}" display xpid gpid bpid lpid mpid status=0 addr
-    display=":$((300 + ${lane:-9}))"
+    local lstage="$tmp/a11y" display xpid gpid bpid lpid mpid status=0 addr
     mkdir -p "$lstage/home/Downloads" "$lstage/live" "$lstage/run"
     chmod 700 "$lstage/run"
     dbus-daemon --session --fork --nopidfile --print-address=3 --print-pid=4 3> "$lstage/bus.txt" 4> "$lstage/bus.pid" || { fail "linux crash window accessibility: no session bus"; return; }
@@ -965,7 +987,7 @@ linux_crash_window_a11y() {
         # at-spi's settings in memory (never the user's dconf), its socket in a folder of the check's
         unset AT_SPI_BUS_ADDRESS
         export GSETTINGS_BACKEND=memory XDG_RUNTIME_DIR="$lstage/run"
-        Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp > /dev/null 2>&1 & xpid=$!
+        start_xvfb || { echo "FAIL Xvfb did not start"; exit; }
         "$launcher" --launch-immediately > /dev/null 2>&1 & lpid=$!
         for _ in $(seq 50); do addr=$(gdbus call --session -d org.a11y.Bus -o /org/a11y/bus -m org.a11y.Bus.GetAddress 2> /dev/null) && break; sleep 0.1; done
         addr=$(sed -E "s/^\('(.*)',\)$/\1/" <<< "$addr")
@@ -1067,7 +1089,7 @@ PY
         sleep 0.3
         grep -q 'string "focused"' "$lstage/events.txt" && grep -q 'string "checked"' "$lstage/events.txt" && grep -q 'string "insert"' "$lstage/events.txt" \
             && echo "ok   the focus, check and text events" || echo "FAIL the events: $(grep -c member= "$lstage/events.txt") signals"
-        kill $mpid $lpid $xpid 2> /dev/null; wait $xpid 2> /dev/null || true
+        kill "$mpid" "$lpid" "$xpid" 2> /dev/null; wait "$xpid" 2> /dev/null || true
     ) > "$lstage/results.txt"
     kill "$bpid" 2> /dev/null || true
     local line
