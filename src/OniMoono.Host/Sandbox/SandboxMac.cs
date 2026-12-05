@@ -106,6 +106,22 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        [DllImport(LibSystem)] static extern int task_set_exception_ports(uint task, uint mask, uint port, int behavior, int flavor);
+
+        /// Every task exception port but the system's crash reporting (EXC_RESOURCE and
+        /// EXC_CORPSE_NOTIFY, launchd's) set to none: exception ports are inherited by spawn and
+        /// exec, and a game started by Steam held a send right to a handler of Steam's chain's
+        /// (EXC_BAD_ACCESS and EXC_BAD_INSTRUCTION, measured), a Mach port outside the sandbox
+        /// that the profile never sees, as no lookup is made for it. Before the profile: null, or
+        /// why not.
+        public static string? DropExceptionPorts()
+        {
+            uint task = (uint)Marshal.ReadInt32(NativeLibrary.GetExport(NativeLibrary.Load(LibSystem), "mach_task_self_"));
+            // EXC_MASK_ALL (0x3FFE) less EXC_MASK_RESOURCE (0x800) and EXC_MASK_CORPSE_NOTIFY (0x2000).
+            int kr = task_set_exception_ports(task, 0x17FE, 0 /* MACH_PORT_NULL */, 1 /* EXCEPTION_DEFAULT */, 0 /* THREAD_STATE_NONE */);
+            return kr == 0 ? null : $"task_set_exception_ports: {kr}";
+        }
+
         /// The process runs in a sandbox (any profile): sandbox_check with no operation.
         public static bool IsSandboxed(int pid) => sandbox_check_none(pid, null, 0) == 1;
 

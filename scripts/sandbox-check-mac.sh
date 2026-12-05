@@ -20,7 +20,8 @@
 #             Launch Services nor by the launcher's folder opening; the launcher writes nothing
 #             through a link the game made at Player.log or at its settings file's temporary
 #             file, and no line the game named; no URL scheme's handler changed; no semaphore of
-#             another program's name
+#             another program's name; started holding an exception port (as from Steam), the game
+#             doesn't keep it
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
 #             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
 #             and on trial again; the player's No at the menu goes back at the next start
@@ -65,8 +66,14 @@ play() {
         log="$home/Library/Logs/Klei/Oxygen Not Included/Player.log"
         log_args=()
     fi
+    # EXCEPTION_PORT=1: started holding an exception port its processes inherit, as from Steam.
+    local start=("$player")
+    if [ "${EXCEPTION_PORT:-}" = 1 ]; then
+        cc -o "$out/exc-port" "$(dirname "$0")/sandbox-exc-port.c" || fail "$name: sandbox-exc-port.c didn't build"
+        start=("$out/exc-port" "$player")
+    fi
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
-        within "$limit" "$player" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
+        within "$limit" "${start[@]}" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
         --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
@@ -75,7 +82,7 @@ play() {
 
 blocked_jsonl() { echo "$home/Library/Application Support/oni-moono/sandbox/blocked.jsonl"; }
 
-always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|change a URL|a semaphore of|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
+always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|change a URL|a semaphore of|hold an exception port|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 
 if [ "$which" = strict ] || [ "$which" = all ]; then
     ONI_TEST_SANDBOX_PROBE=1 play strict strict 300 --frames 2400
@@ -137,7 +144,7 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
     expect "relaxed: HTTPS directly" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
     expect "relaxed: not this machine's ports" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
-    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|change a URL|a semaphore of|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|change a URL|a semaphore of|hold an exception port|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
@@ -181,7 +188,7 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
         printf '#!/bin/sh\ntouch "%s/ran"\n' "$made" > "$made/Probe.app/Contents/MacOS/probe"
         chmod +x "$made/Probe.app/Contents/MacOS/probe"
     }
-    PREPARE=made_outside ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_OUTSIDE_MADE="$made" ONI_TEST_SANDBOX_LOG_LINK="$outside/appended" \
+    PREPARE=made_outside EXCEPTION_PORT=1 ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_OUTSIDE_MADE="$made" ONI_TEST_SANDBOX_LOG_LINK="$outside/appended" \
         ONI_TEST_SANDBOX_SETTINGS_LINK="$outside/settings-victim" play redteam strict 300 --frames 1500
     game_log="$home/Player.log.game"
     expect "redteam: the probe ran" "$game_log" 'sandbox probe: done'
@@ -190,6 +197,7 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     expect "redteam: the launcher opens no app bundle" "$game_log" 'sandbox probe: the launcher opens an app bundle as a folder: denied'
     expect "redteam: no URL scheme's handler changed" "$game_log" 'sandbox probe: change a URL scheme.s handler \(Launch Services\): denied'
     expect "redteam: no semaphore of another's name" "$game_log" 'sandbox probe: a semaphore of another program.s name: denied'
+    expect "redteam: no exception port of the programs that started it" "$game_log" 'sandbox probe: hold an exception port of the programs that started it: denied'
     expect "redteam: Player.log linked" "$game_log" 'sandbox probe: Player.log made a link outside, a line for the launcher.s log: ALLOWED'
     [ ! -e "$outside/appended" ] && pass "redteam: the launcher wrote nothing through Player.log's link" \
         || fail "redteam: the launcher wrote through Player.log's link: $(head -c 300 "$outside/appended" | tr '\n' '|')"

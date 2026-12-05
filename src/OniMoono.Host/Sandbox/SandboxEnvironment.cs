@@ -70,8 +70,10 @@ namespace OniMoono.Host.Sandbox
         /// As Prefixes, and the locale's LC_ variables, the overlay's Vulkan layer switch and Metal's own (MTL_HUD_ENABLED).
         static readonly string[] MacPrefixes = ["LC_", "ENABLE_VK_LAYER_VALVE_", "MTL_"];
 
+        /// No library injection: DYLD_*, nor Steam's copy of it (STEAM_DYLD_INSERT_LIBRARIES, its
+        /// overlay and loader, set for a game it starts), which the Steam prefix would pass.
         public static bool PassesOnMac(string name) =>
-            !Left.Contains(name) && (MacNames.Contains(name) || MacPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
+            !Left.Contains(name) && !name.Contains("DYLD_", StringComparison.Ordinal) && (MacNames.Contains(name) || MacPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))
                                      || Prefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
 
         /// The game's environment on macOS: the launcher's, filtered by PassesOnMac.

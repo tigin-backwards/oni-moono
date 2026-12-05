@@ -73,7 +73,8 @@ namespace OniMoono.Host.Sandbox
         }
 
         /// The launcher's profile (SandboxLauncherMac.ProfileVariable: its text and parameters),
-        /// after quarantining every file this process writes (SandboxMac.QuarantineWrites).
+        /// after dropping the exception ports it was started with (SandboxMac.DropExceptionPorts)
+        /// and quarantining every file this process writes (SandboxMac.QuarantineWrites).
         [SupportedOSPlatform("macos")]
         static void EnterMac()
         {
@@ -85,7 +86,8 @@ namespace OniMoono.Host.Sandbox
                 var given = JsonNode.Parse(json ?? "") as JsonObject ?? throw new FormatException("not a JSON object");
                 var text = given["text"]?.GetValue<string>() ?? throw new FormatException("no profile");
                 var parameters = (given["parameters"] as JsonArray ?? throw new FormatException("no parameters")).Select(p => p?.GetValue<string>() ?? "").ToArray();
-                why = SandboxMac.QuarantineWrites("io.github.tigin-backwards.OniMoono") is { } q ? "the quarantine of what it writes: " + q
+                why = SandboxMac.DropExceptionPorts() is { } x ? "the exception ports it was started with: " + x
+                    : SandboxMac.QuarantineWrites("io.github.tigin-backwards.OniMoono") is { } q ? "the quarantine of what it writes: " + q
                     : SandboxMac.Apply(text, parameters) is { } a ? "the profile: " + a
                     : !SandboxMac.IsSandboxed(Environment.ProcessId) ? "the profile was applied but sandbox_check says no sandbox"
                     : null;

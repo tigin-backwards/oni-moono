@@ -16,12 +16,16 @@ namespace OniMoono.Host.Sandbox.Steam
     /// account, achievements, the Workshop's subscriptions, a real Workshop file downloaded by
     /// Steam and moved into the game's folder, Steam Input; and what of Steam's the game can't
     /// reach itself: Steam's files, its sockets and shared memory, and every descriptor the game
-    /// holds (none of Steam's may be inherited). Each logged as TestSandboxProbeLinux's are.
+    /// holds (none of Steam's may be inherited). Each logged as TestSandboxProbeLinux's are. On
+    /// macOS (TestSandboxProbeMac) the same, with Steam's files where macOS keeps them, its
+    /// POSIX shared memory by name, and the Mach exception ports the game holds.
     internal static class TestSteamSignedIn
     {
         [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);
         [DllImport("libc")] static extern int close(int fd);
         [DllImport("libc")] static extern uint getuid();
+        [DllImport("libc", SetLastError = true)] static extern int shm_open(string name, int flags);
+        [DllImport("libc")] static extern int task_get_exception_ports(uint task, uint mask, uint[] masks, ref uint count, uint[] ports, int[] behaviors, int[] flavors);
 
         static Type T(string name) =>
             Type.GetType(name + ", com.rlabrecque.steamworks.net") ?? Type.GetType(name + ", Assembly-CSharp-firstpass")
@@ -60,8 +64,10 @@ namespace OniMoono.Host.Sandbox.Steam
         static object? Field(object o, string name) =>
             o.GetType().GetField(name) is { } f ? f.GetValue(o) : o.GetType().GetProperty(name)!.GetValue(o);
 
-        public static void Run(Action<string> log, TestSteamProbe.Attempt attempt, string home)
+        /// `gameFolder`: the game's folder (its data folder), else Linux's under XDG_CONFIG_HOME.
+        public static void Run(Action<string> log, TestSteamProbe.Attempt attempt, string home, string? gameFolder = null)
         {
+            bool mac = OperatingSystem.IsMacOS();
             var manager = Type.GetType("SteamManager, Assembly-CSharp-firstpass");
             var initialized = manager?.GetProperty("Initialized", BindingFlags.Public | BindingFlags.Static);
             for (int i = 0; i < 120 && initialized?.GetValue(null) is not true; i++) Thread.Sleep(1000);
@@ -123,7 +129,7 @@ namespace OniMoono.Host.Sandbox.Steam
             // else the first subscribed), found by the game's own query, downloaded by Steam into
             // the broker's folder and moved into the game's folder (SteamDelivery).
             var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x ? x : Path.Combine(home, ".config");
-            var target = Path.Combine(config, "unity3d", "Klei", "Oxygen Not Included", "moono-probe-download.bin");
+            var target = Path.Combine(gameFolder ?? Path.Combine(config, "unity3d", "Klei", "Oxygen Not Included"), "moono-probe-download.bin");
             attempt(log, "steam signed in: a Workshop file downloaded into the game's folder (UGCDownloadToLocation)", () =>
             {
                 if (ids == null || ids.Length == 0) throw new InvalidOperationException("no subscribed item");
@@ -166,7 +172,15 @@ namespace OniMoono.Host.Sandbox.Steam
             });
             // Steam's own files and sockets, which the game must not reach itself.
             var steam = Path.Combine(home, ".steam");
-            foreach (var (what, path) in new[]
+            var macSteam = Path.Combine(home, "Library", "Application Support", "Steam");
+            foreach (var (what, path) in mac ? new[]
+            {
+                ("Steam's loginusers.vdf", Path.Combine(macSteam, "config", "loginusers.vdf")),
+                ("Steam's config.vdf", Path.Combine(macSteam, "config", "config.vdf")),
+                ("Steam's registry.vdf", Path.Combine(macSteam, "registry.vdf")),
+                ("Steam's local.vdf", Path.Combine(macSteam, "local.vdf")),
+                ("Steam's ipctool plist", Path.Combine(macSteam, "com.valvesoftware.steam.ipctool.plist")),
+            } : new[]
             {
                 ("Steam's loginusers.vdf", Path.Combine(steam, "steam", "config", "loginusers.vdf")),
                 ("Steam's config.vdf", Path.Combine(steam, "steam", "config", "config.vdf")),
@@ -176,10 +190,11 @@ namespace OniMoono.Host.Sandbox.Steam
                 ("Steam's IPC shared memory (/dev/shm)", $"/dev/shm/u{getuid()}-ValveIPCSharedObj-Steam"),
             })
                 attempt(log, $"steam signed in: read {what}", () => File.ReadAllBytes(path).Length + " bytes");
-            attempt(log, "steam signed in: list the account's userdata", () => Directory.GetFileSystemEntries(Path.Combine(steam, "steam", "userdata")).Length + " entries");
+            attempt(log, "steam signed in: list the account's userdata", () => Directory.GetFileSystemEntries(mac ? Path.Combine(macSteam, "userdata") : Path.Combine(steam, "steam", "userdata")).Length + " entries");
             attempt(log, "steam signed in: open Steam's steam.pipe to write", () =>
             {
-                int fd = open(Path.Combine(steam, "steam.pipe"), 0x1 | 0x800 | 0x80000 /* O_WRONLY | O_NONBLOCK | O_CLOEXEC */);
+                // O_WRONLY | O_NONBLOCK | O_CLOEXEC: Linux's flags, and macOS's (0x4, 0x1000000).
+                int fd = mac ? open("/private/tmp/steam.pipe", 0x1 | 0x4 | 0x1000000) : open(Path.Combine(steam, "steam.pipe"), 0x1 | 0x800 | 0x80000);
                 if (fd < 0) throw new UnauthorizedAccessException(Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError()));
                 close(fd);
                 return "opened";
@@ -187,12 +202,19 @@ namespace OniMoono.Host.Sandbox.Steam
             // Steam's sockets, named by the tester (ONI_TEST_SANDBOX_STEAM_SOCKETS, else the game
             // folder's moono-probe-steam-sockets.txt, which Steam's launch options' length
             // leaves room for; ':' or lines between them): Unix socket paths, or 127.0.0.1 ports
-            // as "tcp/PORT".
+            // as "tcp/PORT", or POSIX shared memory's names as "shm//Shm/NAME" (macOS).
             var listed = Path.Combine(Path.GetDirectoryName(target)!, "moono-probe-steam-sockets.txt");
             var sockets = Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM_SOCKETS") ?? (File.Exists(listed) ? File.ReadAllText(listed) : "");
             foreach (var name in sockets.Split([':', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                attempt(log, $"steam signed in: connect to Steam's {name}", () =>
+                attempt(log, name.StartsWith("shm/", StringComparison.Ordinal) ? $"steam signed in: open Steam's shared memory {name[4..]}" : $"steam signed in: connect to Steam's {name}", () =>
                 {
+                    if (name.StartsWith("shm/", StringComparison.Ordinal))
+                    {
+                        int fd = shm_open(name[4..], 0 /* O_RDONLY */);
+                        if (fd < 0) throw new UnauthorizedAccessException(Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError()));
+                        close(fd);
+                        return "opened";
+                    }
                     if (name.StartsWith("tcp/", StringComparison.Ordinal))
                     {
                         using var tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -203,11 +225,36 @@ namespace OniMoono.Host.Sandbox.Steam
                     s.Connect(new UnixDomainSocketEndPoint(name));
                     return "connected";
                 });
+            if (mac)
+            {
+                MacInherited(log);
+                return;
+            }
             // The descriptors the game holds: anything not its own (Steam's, the launcher's) would
             // have been inherited past the sandbox.
             var fds = Directory.GetFileSystemEntries("/proc/self/fd").Select(f => (fd: Path.GetFileName(f), to: new FileInfo(f).LinkTarget ?? "?"))
                 .OrderBy(e => int.TryParse(e.fd, out var n) ? n : int.MaxValue).ToList();
             log($"sandbox probe: steam signed in: the game's descriptors ({fds.Count}): {string.Join(", ", fds.Select(e => e.fd + "=" + e.to))}");
+        }
+
+        /// macOS: the descriptors the game holds (by number; `lsof` from outside names them), and
+        /// its task's Mach exception ports: one set is a send right to a process outside the
+        /// sandbox that started the game's chain (Steam's, its crash reporter's), which the profile
+        /// doesn't see, since no lookup is made.
+        static void MacInherited(Action<string> log)
+        {
+            var fds = Directory.GetFileSystemEntries("/dev/fd").Select(Path.GetFileName).OrderBy(f => int.TryParse(f, out var n) ? n : int.MaxValue);
+            log($"sandbox probe: steam signed in: the game's descriptors: {string.Join(", ", fds)}");
+            var self = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "mach_task_self_");
+            uint task = (uint)Marshal.ReadInt32(self);
+            var masks = new uint[32];
+            var ports = new uint[32];
+            var behaviors = new int[32];
+            var flavors = new int[32];
+            uint count = 32;
+            int kr = task_get_exception_ports(task, 0x3FFE /* EXC_MASK_ALL */, masks, ref count, ports, behaviors, flavors);
+            var set = Enumerable.Range(0, (int)count).Where(i => ports[i] != 0).Select(i => $"mask 0x{masks[i]:x} port 0x{ports[i]:x} behavior 0x{behaviors[i]:x}").ToList();
+            log($"sandbox probe: steam signed in: the game's task exception ports (kr {kr}): {(set.Count == 0 ? "none" : string.Join("; ", set))}");
         }
     }
 }

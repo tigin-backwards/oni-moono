@@ -966,7 +966,8 @@ namespace OniMoono.Tests
             var env = SandboxEnvironment.ForMac([
                 ("HOME", "/Users/x"), ("PATH", "/usr/bin"), ("LANG", "de_DE.UTF-8"), ("LC_ALL", "de_DE.UTF-8"), ("ONI_HOST_NO_DIALOG", "1"),
                 ("SteamClientLaunch", "1"), ("STEAM_CLIENT_CONFIG_FILE", "/x/steam.cfg"), ("SteamAppUser", "someone"), ("SteamUser", "someone"),
-                ("DYLD_INSERT_LIBRARIES", "/x/gameoverlayrenderer.dylib"), ("DYLD_LIBRARY_PATH", "/x"), ("ENABLE_VK_LAYER_VALVE_steam_overlay_1", "1"),
+                ("DYLD_INSERT_LIBRARIES", "/x/gameoverlayrenderer.dylib"), ("DYLD_LIBRARY_PATH", "/x"),
+                ("STEAM_DYLD_INSERT_LIBRARIES", "/x/steamloader.dylib:/x/gameoverlayrenderer.dylib"), ("DYLD_FALLBACK_LIBRARY_PATH", "/x"), ("ENABLE_VK_LAYER_VALVE_steam_overlay_1", "1"),
                 ("SSH_AUTH_SOCK", "/tmp/agent"), ("GH_TOKEN", "secret"), ("__CFBundleIdentifier", "com.valvesoftware.steam"), ("XPC_SERVICE_NAME", "x")]);
             Assert.Equal(["ENABLE_VK_LAYER_VALVE_steam_overlay_1", "HOME", "LANG", "LC_ALL", "ONI_HOST_NO_DIALOG", "PATH", "STEAM_CLIENT_CONFIG_FILE", "SteamClientLaunch"],
                 env.Keys.Order(StringComparer.Ordinal).ToArray());

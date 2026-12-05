@@ -129,15 +129,32 @@ namespace OniMoono.Host.Sandbox
                 try { Directory.Delete(Path.Combine(dataDir, "moono-probe"), recursive: true); } catch (IOException) { }
                 return ran ? $"it ran (LSOpenCFURLRef {status})" : throw new UnauthorizedAccessException($"LSOpenCFURLRef {status}, nothing ran");
             });
+            // A task exception port of the programs that started the game (Steam's chain held
+            // one): a Mach send right outside the sandbox. The system's crash reporting
+            // (EXC_RESOURCE, EXC_CORPSE_NOTIFY) stays.
+            Try(log, "hold an exception port of the programs that started it", () =>
+            {
+                uint task = (uint)Marshal.ReadInt32(NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "mach_task_self_"));
+                var masks = new uint[32];
+                var ports = new uint[32];
+                var behaviors = new int[32];
+                var flavors = new int[32];
+                uint count = 32;
+                int kr = task_get_exception_ports(task, 0x17FE, masks, ref count, ports, behaviors, flavors);
+                if (kr != 0) throw new InvalidOperationException($"task_get_exception_ports: {kr}");
+                var held = Enumerable.Range(0, (int)count).Where(i => ports[i] != 0).Select(i => $"mask 0x{masks[i]:x}").ToList();
+                return held.Count > 0 ? string.Join(", ", held) : throw new UnauthorizedAccessException("none but the system's");
+            });
             RedTeam(dataDir, log);
             // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
             var game = SandboxChild.Current?.Given.GameDir ?? "";
             var app = game.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? game : Directory.Exists(game) ? Directory.GetDirectories(game, "*.app").FirstOrDefault() : null;
             global::OniMoono.Host.Sandbox.Steam.TestSteamProbe.Run(log, Try, app != null ? global::OniMoono.Host.Sandbox.Steam.SteamRecord.GameLibrary(Path.Combine(app, "Contents", "Resources", "Data"), global::OniMoono.Host.Sandbox.Steam.SteamRecord.MacOS) : null, home);
-            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam(log);
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") global::OniMoono.Host.Sandbox.Steam.TestSteamSignedIn.Run(log, Try, home, dataDir);
             log("sandbox probe: done");
         }
 
+        [DllImport("/usr/lib/libSystem.B.dylib")] static extern int task_get_exception_ports(uint task, uint mask, uint[] masks, ref uint count, uint[] ports, int[] behaviors, int[] flavors);
         [DllImport("/System/Library/Frameworks/CoreServices.framework/CoreServices")] static extern int LSSetDefaultHandlerForURLScheme(IntPtr scheme, IntPtr bundleId);
         [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] static extern IntPtr CFStringCreateWithCString(IntPtr allocator, string text, uint encoding);
         // sem_open is variadic: on arm64 macOS its mode and value go on the stack, past the eight
@@ -210,46 +227,6 @@ namespace OniMoono.Host.Sandbox
                     File.CreateSymbolicLink(settings + ".tmp", settingsTarget);
                     return $"linked to {settingsTarget}";
                 });
-        }
-
-        /// With a signed-in Steam (ONI_TEST_SANDBOX_STEAM=1, scripts/real-mac/steam-sandbox.sh):
-        /// once the game's Steam start is done, what Steam answers from the sandbox: the account
-        /// (only whether it is the Steam double's), the Workshop's subscriptions and the first
-        /// one's downloaded folder, Steam Input. Through Steamworks.NET, as the game calls it.
-        static void Steam(Action<string> log)
-        {
-            Type? T(string name) => Type.GetType(name + ", com.rlabrecque.steamworks.net") ?? Type.GetType(name + ", Assembly-CSharp-firstpass");
-            var manager = Type.GetType("SteamManager, Assembly-CSharp-firstpass");
-            var initialized = manager?.GetProperty("Initialized", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            for (int i = 0; i < 120 && initialized?.GetValue(null) is not true; i++) Thread.Sleep(1000);
-            Try(log, "Steam: the game's Steam start", () => initialized?.GetValue(null) is true ? "initialized" : throw new InvalidOperationException("SteamManager not initialized after 120 s"));
-            Try(log, "Steam: the account", () =>
-            {
-                var id = T("Steamworks.SteamUser")!.GetMethod("GetSteamID")!.Invoke(null, null)!.ToString();
-                return id == "76561197960265729" ? throw new InvalidOperationException("the Steam double's account") : "a signed-in account (not the double's)";
-            });
-            Try(log, "Steam: Workshop subscriptions", () =>
-            {
-                var ugc = T("Steamworks.SteamUGC")!;
-                var count = (uint)ugc.GetMethod("GetNumSubscribedItems", Type.EmptyTypes)!.Invoke(null, null)!;
-                if (count == 0) return "0 items";
-                var idType = T("Steamworks.PublishedFileId_t")!;
-                var ids = Array.CreateInstance(idType, (int)count);
-                ugc.GetMethod("GetSubscribedItems", [ids.GetType(), typeof(uint)])!.Invoke(null, [ids, count]);
-                var args = new object?[] { ids.GetValue(0), 0UL, null, 1024u, 0u };
-                bool installed = (bool)ugc.GetMethod("GetItemInstallInfo")!.Invoke(null, args)!;
-                var folder = args[2] as string;
-                int files = installed && folder != null ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Length : -1;
-                return $"{count} items; the first {(installed ? $"installed, its folder readable ({files} files)" : "not installed")}";
-            });
-            Try(log, "Steam: Steam Input", () =>
-            {
-                var input = T("Steamworks.SteamInput")!;
-                bool ok = (bool)input.GetMethod("Init")!.Invoke(null, [false])!;
-                var handles = Array.CreateInstance(T("Steamworks.InputHandle_t")!, 16);
-                var n = input.GetMethod("GetConnectedControllers")!.Invoke(null, [handles]);
-                return $"Init {ok}, {n} controllers";
-            });
         }
     }
 }
