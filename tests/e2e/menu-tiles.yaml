@@ -9,4 +9,5 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - ui_wait: {path: "**/MOTD", cond: stable, frames: 3000}
   - ui_dump: {name: motd, root: "**/MOTD"}
-  - shot: menu
+  # BRUTAL's tile, ours alone, masked where issue-176-credit-tile-buttons.yaml places it.
+  - shot: {name: menu, mask: [[998, 322, 264, 194]]}
