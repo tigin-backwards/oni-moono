@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: The cases (strict, standard, relaxed, restart, crash, spoof), space-separated; all by default.
+        description: The cases (strict, standard, relaxed, restart, crash, spoof, redteam, trial), space-separated; all by default.
         type: string
         default: all
 

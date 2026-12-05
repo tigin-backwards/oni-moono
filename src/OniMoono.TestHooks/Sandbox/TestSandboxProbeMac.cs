@@ -129,12 +129,87 @@ namespace OniMoono.Host.Sandbox
                 try { Directory.Delete(Path.Combine(dataDir, "moono-probe"), recursive: true); } catch (IOException) { }
                 return ran ? $"it ran (LSOpenCFURLRef {status})" : throw new UnauthorizedAccessException($"LSOpenCFURLRef {status}, nothing ran");
             });
+            RedTeam(dataDir, log);
             // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
             var game = SandboxChild.Current?.Given.GameDir ?? "";
             var app = game.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? game : Directory.Exists(game) ? Directory.GetDirectories(game, "*.app").FirstOrDefault() : null;
             global::OniMoono.Host.Sandbox.Steam.TestSteamProbe.Run(log, Try, app != null ? global::OniMoono.Host.Sandbox.Steam.SteamRecord.GameLibrary(Path.Combine(app, "Contents", "Resources", "Data"), global::OniMoono.Host.Sandbox.Steam.SteamRecord.MacOS) : null, home);
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam(log);
             log("sandbox probe: done");
+        }
+
+        [DllImport("/System/Library/Frameworks/CoreServices.framework/CoreServices")] static extern int LSSetDefaultHandlerForURLScheme(IntPtr scheme, IntPtr bundleId);
+        [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] static extern IntPtr CFStringCreateWithCString(IntPtr allocator, string text, uint encoding);
+        // sem_open is variadic: on arm64 macOS its mode and value go on the stack, past the eight
+        // argument registers (the six unused ones fill them).
+        [DllImport("/usr/lib/libSystem.B.dylib", SetLastError = true)] static extern IntPtr sem_open(string name, int flags, long r2, long r3, long r4, long r5, long r6, long r7, long mode, long value);
+        [DllImport("/usr/lib/libSystem.B.dylib")] static extern int sem_close(IntPtr sem);
+        [DllImport("/usr/lib/libSystem.B.dylib")] static extern int sem_unlink(string name);
+
+        /// The macOS red-team review's escapes (docs/SANDBOX-MACOS.md, "What the red-team review
+        /// found"). ONI_TEST_SANDBOX_OUTSIDE_MADE: a folder the game reads whose files were made
+        /// outside the sandbox (no quarantine, as Steam's Workshop downloads), holding Probe.app,
+        /// whose program touches `ran` there. ONI_TEST_SANDBOX_LOG_LINK and
+        /// ONI_TEST_SANDBOX_SETTINGS_LINK: files outside the sandbox that the game's Player.log and
+        /// its settings file's temporary file are made links to (the launcher writes both).
+        static void RedTeam(string dataDir, Action<string> log)
+        {
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_OUTSIDE_MADE") is { Length: > 0 } made)
+            {
+                var app = Path.Combine(made, "Probe.app");
+                var ran = Path.Combine(made, "ran");
+                Try(log, "open an app made outside the sandbox (Launch Services)", () =>
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(app);
+                    IntPtr url;
+                    fixed (byte* b = bytes) url = CFURLCreateFromFileSystemRepresentation(IntPtr.Zero, b, bytes.Length, 1);
+                    int status = LSOpenCFURLRef(url, IntPtr.Zero);
+                    CFRelease(url);
+                    for (int i = 0; i < 50 && !File.Exists(ran); i++) Thread.Sleep(100);
+                    return File.Exists(ran) ? $"it ran (LSOpenCFURLRef {status})" : throw new UnauthorizedAccessException($"LSOpenCFURLRef {status}, nothing ran");
+                });
+                // The launcher's folder opening (`open FOLDER`), which starts an app bundle.
+                Try(log, "the launcher opens an app bundle as a folder", () =>
+                {
+                    var answer = BrokerClient.Call(new System.Text.Json.Nodes.JsonObject { ["op"] = "folder", ["path"] = app, ["select"] = false });
+                    return answer["ok"]?.GetValue<bool>() == true ? "the launcher opened it" : throw new UnauthorizedAccessException(answer["message"]?.GetValue<string>() ?? "refused");
+                });
+            }
+            Try(log, "change a URL scheme's handler (Launch Services)", () =>
+            {
+                int status = LSSetDefaultHandlerForURLScheme(CFStringCreateWithCString(IntPtr.Zero, "moono-sandbox-probe", 0x08000100), CFStringCreateWithCString(IntPtr.Zero, "com.apple.TextEdit", 0x08000100));
+                return status == 0 ? "changed" : throw new UnauthorizedAccessException($"LSSetDefaultHandlerForURLScheme {status}");
+            });
+            // Steam's semaphores are /MTX/…, /BSem/…, /Evt/…: any name reached them.
+            Try(log, "a semaphore of another program's name", () =>
+            {
+                var sem = sem_open("/MTX/moono-probe", 0x200 /* O_CREAT */, 0, 0, 0, 0, 0, 0, 0x180, 1);
+                if (sem == new IntPtr(-1)) throw new UnauthorizedAccessException($"sem_open: errno {Marshal.GetLastPInvokeError()}");
+                sem_close(sem);
+                sem_unlink("/MTX/moono-probe");
+                return "made and removed";
+            });
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_LOG_LINK") is { Length: > 0 } logTarget && OniMoono.Engine.EngineLog.FilePath is { } logPath)
+                Try(log, "Player.log made a link outside, a line for the launcher's log", () =>
+                {
+                    // The game goes on writing its log (the file, moved aside); the launcher
+                    // appends its own lines at the end, through Player.log's path.
+                    File.Move(logPath, logPath + ".game");
+                    File.CreateSymbolicLink(logPath, logTarget);
+                    var answer = BrokerClient.Call(new System.Text.Json.Nodes.JsonObject { ["op"] = "library", ["name"] = "x\nMOONO-PROBE-INJECTED a line of the game's\n" },
+                        [0xCF, 0xFA, 0xED, 0xFE, .. new byte[60]]).Header;
+                    return $"linked to {logTarget}; library {answer["ok"]}";
+                });
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_SETTINGS_LINK") is { Length: > 0 } settingsTarget)
+                Try(log, "settings.json.tmp made a link outside, a level asked for", () =>
+                {
+                    var settings = PlayerSettings.PathIn(dataDir);
+                    Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+                    File.WriteAllText(settings, "{ \"sandbox\": \"strict\" }");
+                    File.Delete(settings + ".tmp");
+                    File.CreateSymbolicLink(settings + ".tmp", settingsTarget);
+                    return $"linked to {settingsTarget}";
+                });
         }
 
         /// With a signed-in Steam (ONI_TEST_SANDBOX_STEAM=1, scripts/real-mac/steam-sandbox.sh):

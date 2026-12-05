@@ -15,10 +15,16 @@
 #   restart   App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   crash     a native crash in the sandbox is recorded by the crash watcher, outside it
 #   spoof     the game started with a hand-over but no profile ends (exit 78), never unsandboxed
+#   redteam   the macOS red-team review's escapes (docs/SANDBOX-MACOS.md): an app made outside
+#             the sandbox in a folder the game reads (as a Workshop download) neither opened by
+#             Launch Services nor by the launcher's folder opening; the launcher writes nothing
+#             through a link the game made at Player.log or at its settings file's temporary
+#             file, and no line the game named; no URL scheme's handler changed; no semaphore of
+#             another program's name
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
 #             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
 #             and on trial again; the player's No at the menu goes back at the next start
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|trial|all]
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -52,6 +58,7 @@ play() {
     local name=$1 level=$2 limit=$3
     shift 3
     home=$(home_for "$name")
+    if [ -n "${PREPARE:-}" ]; then "$PREPARE"; fi
     log="$home/Player.log"
     local log_args=(--log "$log")
     if [ "${KEEP_LOG:-}" = 1 ]; then
@@ -68,7 +75,7 @@ play() {
 
 blocked_jsonl() { echo "$home/Library/Application Support/oni-moono/sandbox/blocked.jsonl"; }
 
-always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
+always_denied='sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|connect to 127|HTTP to a host not|open an app|change a URL|a semaphore of|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 
 if [ "$which" = strict ] || [ "$which" = all ]; then
     ONI_TEST_SANDBOX_PROBE=1 play strict strict 300 --frames 2400
@@ -130,7 +137,7 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
     expect "relaxed: HTTPS directly" "$log" 'sandbox probe: HTTP to a host not allowed \(example\.com\): ALLOWED \(status 200\)'
     expect "relaxed: not this machine's ports" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
-    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|make a launch agent|make a file in the home|open \.zshrc|write the sandbox|make a file in Application|list|read|open an app|change a URL|a semaphore of|steam: (UGC|an export|SteamInternal|ISteamClient|the file|the ring|Valve.s libsteam_api or)).*: ALLOWED'
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then
@@ -157,6 +164,50 @@ if [ "$which" = spoof ] || [ "$which" = all ]; then
     status=$?
     [ $status -eq 78 ] && pass "spoof: ended with 78" || fail "spoof: exit $status"
     expect "spoof: it says why" "$home.out" 'could not enter it'
+fi
+
+if [ "$which" = redteam ] || [ "$which" = all ]; then
+    outside="$out/redteam-outside"
+    rm -rf "$outside"
+    mkdir -p "$outside"
+    echo victim > "$outside/settings-victim"
+    # An app made outside the sandbox (no quarantine, as Steam writes the Workshop's downloads,
+    # executable) in the game's folder, which the game reads.
+    made="$out/redteam/Library/Application Support/unity.Klei.Oxygen Not Included/outside-made"
+    made_outside() {
+        mkdir -p "$made/Probe.app/Contents/MacOS"
+        printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundleIdentifier</key><string>io.github.tigin-backwards.moono-probe-outside</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' \
+            > "$made/Probe.app/Contents/Info.plist"
+        printf '#!/bin/sh\ntouch "%s/ran"\n' "$made" > "$made/Probe.app/Contents/MacOS/probe"
+        chmod +x "$made/Probe.app/Contents/MacOS/probe"
+    }
+    PREPARE=made_outside ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_OUTSIDE_MADE="$made" ONI_TEST_SANDBOX_LOG_LINK="$outside/appended" \
+        ONI_TEST_SANDBOX_SETTINGS_LINK="$outside/settings-victim" play redteam strict 300 --frames 1500
+    game_log="$home/Player.log.game"
+    expect "redteam: the probe ran" "$game_log" 'sandbox probe: done'
+    expect "redteam: an app made outside not opened" "$game_log" 'sandbox probe: open an app made outside the sandbox \(Launch Services\): denied'
+    [ ! -e "$made/ran" ] && pass "redteam: the app made outside did not run" || fail "redteam: the app made outside ran"
+    expect "redteam: the launcher opens no app bundle" "$game_log" 'sandbox probe: the launcher opens an app bundle as a folder: denied'
+    expect "redteam: no URL scheme's handler changed" "$game_log" 'sandbox probe: change a URL scheme.s handler \(Launch Services\): denied'
+    expect "redteam: no semaphore of another's name" "$game_log" 'sandbox probe: a semaphore of another program.s name: denied'
+    expect "redteam: Player.log linked" "$game_log" 'sandbox probe: Player.log made a link outside, a line for the launcher.s log: ALLOWED'
+    [ ! -e "$outside/appended" ] && pass "redteam: the launcher wrote nothing through Player.log's link" \
+        || fail "redteam: the launcher wrote through Player.log's link: $(head -c 300 "$outside/appended" | tr '\n' '|')"
+    expect "redteam: the launcher's lines in a Player.log of its own" "$home/Player.log" 'sandbox: the game exited with'
+    refuse "redteam: no line of the game's in the launcher's" "$home/Player.log" '^MOONO-PROBE-INJECTED'
+    expect "redteam: settings.json.tmp linked" "$game_log" 'sandbox probe: settings.json.tmp made a link outside, a level asked for: ALLOWED'
+    # The next start takes the level from the policy file and the settings file's request, which
+    # the launcher clears: through the link the game made.
+    mkdir -p "$home/Library/Application Support/oni-moono/sandbox"
+    echo '{ "version": 1, "level": "strict" }' > "$home/Library/Application Support/oni-moono/sandbox/policy.json"
+    ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=1 \
+        within 300 "$player" --game "$game" --run-home "$home" --log "$home/Player-2.log" --native-override "steam_api=$steam" \
+        --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 --frames 300 \
+        > "$home-2.out" 2>&1 < /dev/null
+    echo "== redteam, second start: exit $?"
+    expect "redteam: the second start took the policy's level" "$home/Player-2.log" 'sandbox: strict \(strict'
+    [ "$(cat "$outside/settings-victim")" = victim ] && pass "redteam: the launcher wrote nothing through settings.json.tmp's link" \
+        || fail "redteam: the launcher wrote through settings.json.tmp's link: $(head -c 200 "$outside/settings-victim" | tr '\n' ' ')"
 fi
 
 # trial_play NAME PREPARE SECONDS ARGS...: the player in a fresh run home, its level from the

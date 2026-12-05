@@ -543,6 +543,13 @@ namespace OniMoono.Tests
             Assert.Contains("a file, not a folder", opening.Check(Path.Combine(f.Mods, "a.sav"), false).Why);
             Assert.Contains("no such folder", opening.Check(Path.Combine(f.Mods, "none"), false).Why);
             Assert.Contains("comma", opening.Check(Path.Combine(f.Mods, "a,b"), false).Why);
+            // An app bundle opened as a folder starts on macOS: refused, but selected in its folder.
+            var app = Directory.CreateDirectory(Path.Combine(f.Mods, "Some.app")).FullName;
+            Assert.Contains("bundle", opening.Check(app, false).Why);
+            Assert.Equal(app, opening.Check(app, true).Ok!.Item);
+            var hidden = Directory.CreateDirectory(Path.Combine(f.Mods, "plain", "Contents")).Parent!.FullName;
+            File.WriteAllText(Path.Combine(hidden, "Contents", "Info.plist"), "<plist/>");
+            Assert.Contains("bundle", opening.Check(hidden, false).Why);
             Assert.Contains("full path", opening.Check("mods", false).Why);
             Assert.NotNull(opening.Check(@"\\server\share\x", false).Why);
             Assert.NotNull(opening.Check(@"\\?\C:\x", false).Why);

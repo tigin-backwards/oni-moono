@@ -180,12 +180,19 @@ namespace OniMoono.Host
         }
 
         /// Writes the file whole: to a temporary file beside it, then moved over it, so a crash
-        /// mid-write leaves the previous file.
+        /// mid-write leaves the previous file. The temporary file is made new, never opened
+        /// through what is at its path (the sandbox's launcher writes this file in the game's
+        /// folder, where a mod could have put a link there).
         public void Write(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + ".tmp";
-            File.WriteAllText(temporary, ToJson(), new UTF8Encoding(false));
+            File.Delete(temporary);
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                var bytes = new UTF8Encoding(false).GetBytes(ToJson());
+                file.Write(bytes);
+            }
             File.Move(temporary, path, overwrite: true);
         }
 

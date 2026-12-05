@@ -147,6 +147,29 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void WriteNeverFollowsALinkAtItsTemporaryFile()
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var dir = Path.Combine(Path.GetTempPath(), "oni-moono-settings-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var path = PlayerSettings.PathIn(dir);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var victim = Path.Combine(dir, "victim");
+                File.WriteAllText(victim, "victim");
+                File.CreateSymbolicLink(path + ".tmp", victim);
+                new PlayerSettings { Sandbox = "strict" }.Write(path);
+                Assert.Equal("victim", File.ReadAllText(victim));
+                Assert.Null(new FileInfo(path).LinkTarget);
+                Assert.Equal("strict", PlayerSettings.Read(path, out _).Sandbox);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
         public void FileRoundTrip()
         {
             var dir = Path.Combine(Path.GetTempPath(), "oni-moono-settings-" + Guid.NewGuid().ToString("N"));

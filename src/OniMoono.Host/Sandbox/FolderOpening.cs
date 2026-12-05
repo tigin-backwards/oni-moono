@@ -81,6 +81,12 @@ namespace OniMoono.Host.Sandbox
 
         public sealed record Checked(string Folder, string? Item, string Root);
 
+        /// A folder macOS treats as a package (an app, a plug-in): its name has a bundle's
+        /// extension, or it holds Contents/Info.plist.
+        public static bool IsBundle(string folder) =>
+            Path.GetExtension(Path.TrimEndingDirectorySeparator(folder)).ToLowerInvariant() is ".app" or ".bundle" or ".plugin" or ".framework" or ".appex" or ".xpc" or ".workflow" or ".prefpane" or ".saver" or ".mpkg"
+            || File.Exists(Path.Combine(folder, "Contents", "Info.plist"));
+
         /// The folder to show (and the item to select), or why not.
         public (Checked? Ok, string? Why) Check(string? asked, bool select)
         {
@@ -98,6 +104,9 @@ namespace OniMoono.Host.Sandbox
             }
             if (!Directory.Exists(folder)) return (null, File.Exists(folder) ? "a file, not a folder: the sandbox opens folders and runs nothing" : "no such folder");
             if (item != null && !File.Exists(item) && !Directory.Exists(item)) return (null, "no such file or folder to select");
+            // macOS opens an app bundle (`open FOLDER`) by starting it, outside the sandbox: one in
+            // the Workshop's downloads or made before the sandbox carries no quarantine.
+            if (item == null && IsBundle(folder)) return (null, "an app or other bundle: the sandbox opens folders and runs nothing");
             if (Again(folder) is { } shellFile) return (null, shellFile);
             return (new Checked(folder, item, root!), null);
         }

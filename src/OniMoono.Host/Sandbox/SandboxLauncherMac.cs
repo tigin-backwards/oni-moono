@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
@@ -95,8 +96,7 @@ namespace OniMoono.Host.Sandbox
                 if (back != null && c.Settings.Sandbox != null)
                 {
                     c.Settings.Sandbox = null;
-                    try { c.Settings.Write(c.SettingsPath); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+                    WriteSettings(c);
                 }
             }
             var decision = SandboxStart.Decide(true, o.Sandbox, policyLevel, c.Settings.Sandbox, notHere);
@@ -130,8 +130,7 @@ namespace OniMoono.Host.Sandbox
             if (decision.TakesRequest && c.Settings.Sandbox != null)
             {
                 c.Settings.Sandbox = null;
-                try { c.Settings.Write(c.SettingsPath); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
+                WriteSettings(c);
             }
             if (level == SandboxLevel.Off)
             {
@@ -153,7 +152,7 @@ namespace OniMoono.Host.Sandbox
                 policy.Level = SandboxLevel.Off;
                 WritePolicy(policy, policyPath);
                 c.Settings.Sandbox = null;
-                try { c.Settings.Write(c.SettingsPath); } catch (Exception w) when (w is IOException or UnauthorizedAccessException) { }
+                WriteSettings(c);
                 LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {e.Message})");
                 return null;
             }
@@ -198,14 +197,55 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        [DllImport("libc", SetLastError = true)] static extern int open(string path, int flags);
+
+        /// Appends the launcher's lines to Player.log, which is in the game's folder: a link, a
+        /// named pipe or anything else the game put at its path is removed, never followed (this
+        /// process runs outside the sandbox: a link would have it write any file of the user's),
+        /// and each line stays one line (the game names part of some of them).
         static void AppendToLog(string path, IEnumerable<string> lines)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.AppendAllText(path, string.Concat(lines.Select(l => "[engine] " + l + "\n")), new UTF8Encoding(false));
+                var text = Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => "[engine] " + OneLine(l) + "\n")));
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    // O_WRONLY | O_APPEND | O_NOFOLLOW | O_NONBLOCK (a pipe without a reader fails) | O_CLOEXEC
+                    int fd = open(path, 0x1 | 0x8 | 0x100 | 0x4 | 0x1000000);
+                    if (fd >= 0)
+                    {
+                        using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(fd, ownsHandle: true);
+                        RandomAccess.Write(handle, text, RandomAccess.GetLength(handle));
+                        return;
+                    }
+                    else if (Marshal.GetLastPInvokeError() == 2 /* ENOENT */)
+                    {
+                        try { new FileStream(path, FileMode.CreateNew, FileAccess.Write).Dispose(); } catch (IOException) { }
+                        continue;
+                    }
+                    // A link (ELOOP), a pipe without a reader (ENXIO), a socket: removed, then a file.
+                    File.Delete(path);
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        /// Control characters (a new line among them) as spaces.
+        internal static string OneLine(string line) => line.Any(char.IsControl) ? new string(line.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray()) : line;
+
+        /// The settings file written by the launcher, which runs outside the sandbox: only when no
+        /// folder from the game's folder down to it is a link (the game could make one), and through
+        /// a temporary file made new (PlayerSettings.Write).
+        static void WriteSettings(LaunchContext c)
+        {
+            if (GrantedPaths.Check(Path.GetFullPath(c.SettingsPath), [Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.PersistentDataPath))]) is { Full: null, Why: var why })
+            {
+                LaunchStep.Log.Add($"sandbox: {c.SettingsPath} not written: {why}");
+                return;
+            }
+            try { c.Settings.Write(c.SettingsPath); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
         }
 
         /// A folder made if missing, then its real path (links resolved: what the profile matches).
@@ -718,7 +758,7 @@ namespace OniMoono.Host.Sandbox
                 File.SetUnixFileMode(file + ".tmp", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
                 File.Move(file + ".tmp", file, overwrite: true);
             }
-            log($"sandbox: wrote {name} for the game ({image.Length} bytes): {file}");
+            log($"sandbox: wrote {BlockLog.Clean(name, 200)} for the game ({image.Length} bytes): {file}");
             return new JsonObject { ["ok"] = true, ["path"] = file };
         }
 

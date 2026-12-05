@@ -138,7 +138,7 @@ files.
 | read and map as code, never write: the launcher's library folder (`$TMPDIR/oni-moono-sandbox-libraries`) | MonoMod's helper (see [Launch Services](#launch-services)) |
 | the names of the folders on the way to those (`path-ancestors`) | .NET walks them |
 | the preferences of the game's domain (`unity.Klei.Oxygen Not Included`): read and write; a few of the system's: read | PlayerPrefs, input |
-| Mach services: the window server, the Dock, Launch Services, the pasteboard, text input, HID, fonts, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions | the window, input, the clipboard, sound, the GPU |
+| Mach services: the window server, the Dock, Launch Services (not changes to its database), the pasteboard, text input, HID, fonts, Core Audio, Game Mode, game controllers, the Metal compiler, power assertions | the window, input, the clipboard, sound, the GPU |
 | IOKit: the Apple GPU's user clients (`AGXDeviceUserClient`, `AGXSharedUserClient`, `IOSurfaceRootUserClient`), HID parameters, power, audio | Metal, input, sound |
 | the launcher's socket | the network broker, pages, folders, restarts, the block log |
 | Relaxed only: outbound IP to anywhere but this machine (`localhost`), DNS, `com.apple.SecurityServer` | the internet, directly; .NET's TLS checks certificates through securityd (without it every HTTPS request failed with "bad certificate format") |
@@ -153,6 +153,8 @@ decides):
   start-up files (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.bashrc`, `.bash_profile`,
   `.profile`), Moono's installs (`~/Library/Application Support/oni-moono`) or the player;
 - no reading of the keychains, `~/.ssh` or the policy's folder;
+- no reading of an app bundle but the player's, the game's and the input methods' (see
+  [Launch Services](#launch-services));
 - no `exec`, no `fork`, no Apple events (and not their Mach service), no privacy database
   (`tccd`). The keychain service (`com.apple.SecurityServer`) is refused but at Relaxed; the
   keychains' files are refused at every level, and a keychain item planted from outside wasn't
@@ -181,6 +183,15 @@ was refused (`LSOpenApplication` with arguments, -54; it didn't run), while Calc
 `/System`, which every profile reads, opened. So it starts only what the game can read: the
 apps the system ships (whether one of those can be handed arguments that run code wasn't
 tested), the game's own files, and the files the game wrote, which are the danger.
+
+Files the game didn't write carry no quarantine: Steam writes the Workshop's downloads without
+one and marks every file executable (all 982 of the rented Mac's), and the game's folder holds
+what was written before the sandbox (the original game's copies of mods). An app among them, in a
+folder the game reads, ran outside the sandbox when the game opened it (the red-team review,
+below). So the profile refuses reading any app bundle (a `.app` folder, any case) but the
+player's, the game's and the input methods', which makes Launch Services refuse to open it
+(-54), whichever path names it (with `/`, `..`, a link, its program inside). The launcher's
+folder opening (`open FOLDER`, which starts an app bundle) refuses bundles too.
 
 So the game quarantines what it writes, as an App-Sandboxed app does. Saves, settings and logs
 carry the attribute too, which changes nothing for them. A library carries it too, and macOS
@@ -214,6 +225,44 @@ was the one that started it (`sshd-keygen-wrapper`; Steam, in a start through St
 process the launcher started (the crash watcher) was its own; the game, `sandboxed = probably`,
 was responsible to that one, Moono's own bundle. A start through Steam itself wasn't measured
 (no signed-in Steam).
+
+## What the red-team review found
+
+A red-team review of the macOS sandbox (2026-12-05, on the rented Mac: a C probe under the
+profile, then the game itself with `TestSandboxProbeMac`) found these; each has a probe and a
+line in `scripts/sandbox-check-mac.sh redteam`, which held before the fix and is refused after:
+
+| Found | Fix |
+|---|---|
+| Launch Services started an app bundle made outside the sandbox from a folder the game reads: a Workshop item can ship one (Steam writes its files executable, without a quarantine), as can a mod's folder from before the sandbox. It ran as the user, outside the sandbox, at every level | no app bundle readable but the player's, the game's and the input methods' (Launch Services then refuses it) |
+| The launcher's folder opening ran `open` on the folder the game named: an app bundle starts | bundles refused (selecting one in its folder still works) |
+| The launcher appended its lines to Player.log through whatever was at its path: a link the game made there had it create or append to any file of the user's, outside the sandbox, and the name the game gave MonoMod's helper put a line of the game's own in it (`~/.ssh/authorized_keys` ignores the lines it can't read) | Player.log opened without following a link (a link, pipe or socket there removed first); every line one line |
+| The launcher wrote the settings file (taking Moono Tweaks' level request) through `settings.json.tmp`, which the game could make a link: any file of the user's overwritten with the settings | the temporary file made new (never opened through a link), and nothing written when a folder down to it is a link |
+| `com.apple.lsd.modifydb`: the game set a URL scheme's default app for the user (Launch Services' database, outside the sandbox) | the service refused (AppKit asks for it at start and runs without it) |
+| Named semaphores of any name: Steam's (`/MTX/…`, `/BSem/…`, `/Evt/…`, its IPC's locks) and any other program's could be opened, held or posted | the runtime's (`/clr…`) and .NET's (`dotnet…`) only |
+
+What held (probes, refused): a file the game rewrote in place, cloned or renamed (each gets the
+quarantine), the quarantine removed or its flags changed; a hard link to a file outside its
+folders; a sandbox extension for Metal's cache through a link or `..` to Documents; documents
+(`.command`, `.terminal`) made outside and opened (Launch Services needs an extension for them,
+which the profile refuses); Terminal started through Launch Services with an environment of the
+game's (`ZDOTDIR`; the environment was dropped); TCP, UDP and `connectx` with data (TCP Fast
+Open) to this machine at Relaxed: `127.0.0.1`, `0.0.0.0`, `::1`, `::`, `::ffff:127.0.0.1`,
+`::127.0.0.1`, `fe80::1%lo0` and the machine's own IPv4, IPv6 and link-local addresses on every
+interface all refused (Seatbelt's `localhost` covers them), and everything at Strict; Unix
+datagram `sendto` and stream `connect` to a socket outside (`socketpair`'s are connected);
+`CGPreflightPostEventAccess`, `CGPreflightListenEventAccess` and
+`CGPreflightScreenCaptureAccess` false; another app's preferences and the global domain written.
+
+Open, not fixed (to weigh):
+
+- **Relaxed reaches the local network**: SBPL's `remote ip` takes `localhost` or `*` as its host,
+  so the other machines on the LAN (a router's pages, a NAS, printers) are the internet to it.
+  127/8 addresses other than `127.0.0.1` (none answers unless an alias is set on `lo0`, as some
+  tools do) and NAT64's form of `127.0.0.1` weren't refused either (they timed out on the Mac).
+- **Relaxed opens the network statistics' kernel control** (`com.apple.network.statistics`,
+  through `system-network`): every process's connections on the machine, as `nettop` lists them.
+- `syslog`'s socket takes the game's datagrams (`system.sb`): log lines under any name.
 
 ## Preferences
 
@@ -346,6 +395,8 @@ The probes below and the other `ONI_TEST_*` switches are the player's test hooks
 ([DEVELOPMENT.md](DEVELOPMENT.md), "Test hooks"). Test builds have them, the scripts' and CI's
 among them. A release's player doesn't, so a check by hand needs a test build of the player.
 
+- `sandbox-check-mac.sh redteam`: the red-team review's escapes, refused (see
+  [What the red-team review found](#what-the-red-team-review-found)).
 - Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, nothing of
   Steam's in it, quoting, the policy's macOS folders, the export trie on built images, on
   Moono's stand-in and on Steamworks' `libsteam_api.dylib`, the game's side of the Unix socket

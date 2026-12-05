@@ -130,6 +130,23 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void LaunchServicesStartsNoAppOfTheGamesAndChangesNothing()
+        {
+            var (text, _) = MacProfile.Make(Inputs(folders: [new PolicyFolder("/Users/ann", true)]));
+            var tail = text[text.IndexOf("; ----- never", StringComparison.Ordinal)..];
+            // An app bundle the game can read is one Launch Services starts outside the sandbox:
+            // none but the player's and the game's, after every folder.
+            Assert.Contains("(regex #\"\\.[aA][pP][pP]$\")", tail);
+            Assert.Contains("(require-not (path-ancestors (param \"PLAYER\")))", tail);
+            Assert.Contains("(require-not (subpath (param \"GAME\")))", tail);
+            Assert.DoesNotContain("(global-name \"com.apple.lsd.modifydb\")", text);
+            Assert.Contains("com.apple.coreservices.launchservicesd", text);
+            // Named semaphores: the runtime's, not every program's (Steam's /MTX/, /BSem/).
+            Assert.DoesNotContain("(allow ipc-posix-sem)", text);
+            Assert.Contains("(ipc-posix-name-prefix \"/clr\")", text);
+        }
+
+        [Fact]
         public void TheNetworkIsTheBrokersButAtRelaxed()
         {
             var (text, _) = MacProfile.Make(Inputs());

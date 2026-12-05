@@ -62,8 +62,12 @@ namespace OniMoono.Host.Sandbox
 (allow system-socket)
 (allow mach-register (local-name-prefix ""))
 (allow iokit-get-properties)
-; .NET's named semaphores and shared memory.
-(allow ipc-posix-sem)
+; .NET's named semaphores (the runtime's start-up ones, /clrst and /clrco) and shared memory;
+; not every name: Steam's semaphores (/MTX/…, /BSem/…, /Evt/…) are named too.
+(allow ipc-posix-sem
+       (ipc-posix-name-prefix "/clr")
+       (ipc-posix-name-prefix "/dotnet")
+       (ipc-posix-name-prefix "dotnet"))
 (allow ipc-posix-shm-read* ipc-posix-shm-write-data ipc-posix-shm-write-create ipc-posix-shm-write-unlink
        (ipc-posix-name-prefix "/dotnet")
        (ipc-posix-name-prefix "dotnet"))
@@ -150,7 +154,9 @@ namespace OniMoono.Host.Sandbox
 ; ----- the window, input, sound, the GPU -----
 ; Launch Services: AppKit checks the app in at its start (without it NSApplication aborts).
 ; It could also start a program the game wrote; the launcher quarantines every file the game
-; writes, which Launch Services won't start (docs/SANDBOX.md, "Launch Services").
+; writes, which Launch Services won't start, and an app made outside the sandbox (a Workshop
+; download) is refused below (Never) (docs/SANDBOX-MACOS.md, "Launch Services"). Not its database's
+; changes (com.apple.lsd.modifydb): the game set a URL scheme's handler for the user with it.
 (allow mach-lookup
        (global-name "com.apple.windowserver.active")
        (global-name "com.apple.windowmanager.server")
@@ -159,7 +165,6 @@ namespace OniMoono.Host.Sandbox
        (global-name "com.apple.coreservices.launchservicesd")
        (global-name "com.apple.CoreServices.coreservicesd")
        (global-name "com.apple.lsd.mapdb")
-       (global-name "com.apple.lsd.modifydb")
        (global-name "com.apple.distributed_notifications@Uv3")
        (global-name "com.apple.pasteboard.1")
        (global-name "com.apple.tsm.uiserver")
@@ -246,6 +251,20 @@ namespace OniMoono.Host.Sandbox
       (subpath (home-path "/Library/Keychains"))
       (subpath (home-path "/Library/Application Support/oni-moono/sandbox"))
       (subpath (home-path "/.ssh")))
+; Launch Services starts an app the game can read, outside the sandbox: an app bundle made
+; outside it (Steam writes the Workshop's downloads executable and without a quarantine, a
+; mod's folder made before the sandbox) is not readable, but the player's, the game's and the
+; input methods' (text input reads them; the system's and those the user installed).
+(deny file-read* file-map-executable
+      (require-all
+       (regex #"\.[aA][pP][pP]$")
+       (require-not (subpath (param "PLAYER")))
+       (require-not (subpath (param "GAME")))
+       (require-not (subpath "/System/Library/Input Methods"))
+       (require-not (subpath "/Library/Input Methods"))
+       (require-not (subpath (home-path "/Library/Input Methods")))
+       (require-not (path-ancestors (param "PLAYER")))
+       (require-not (path-ancestors (param "GAME")))))
 (deny process-exec* process-fork)
 (deny appleevent-send)
 (deny mach-lookup
