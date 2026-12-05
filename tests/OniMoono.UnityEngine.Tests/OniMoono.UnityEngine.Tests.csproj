@@ -101,6 +101,7 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/MachOExports.cs" Link="Host/Sandbox/MachOExports.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerClient.cs" Link="Host/Sandbox/BrokerClient.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxLinuxPlan.cs" Link="Host/Sandbox/SandboxLinuxPlan.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxSound.cs" Link="Host/Sandbox/SandboxSound.cs" />
     <!-- The main menu's "Updated" badge: the last version run and its notes (UpdatedNoticeTests). -->
     <Compile Include="../../src/OniMoono.Host/UpdatedNotice.cs" Link="Host/UpdatedNotice.cs" />
     <!-- Unity's player arguments, read or ignored (UnityArgumentsTests). -->

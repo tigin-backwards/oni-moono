@@ -1593,7 +1593,7 @@ namespace OniMoono.Tests
             new(level, "/p/player", "/s/common/OxygenNotIncluded", "/s/workshop/content/457140", "/h/.config/unity3d/Klei/Oxygen Not Included",
                 "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp", "/run/user/1000/oni-moono-sandbox-x/broker", "/h",
                 name => env != null && env.TryGetValue(name, out var v) ? v : null, folders ?? [], [], path => !path.Contains("missing", StringComparison.Ordinal),
-                programs ?? (_ => null), resolvers ?? [], null);
+                programs ?? (_ => null), resolvers ?? [], null, SoundFilter: "/run/user/1000/oni-moono-sandbox-x/sound");
 
         [Fact]
         public void TheLinuxPlanReadsTheGameAndWritesItsFolderOnly()
@@ -1620,7 +1620,10 @@ namespace OniMoono.Tests
             Assert.Contains("unix /tmp/.X11-unix/X1", plan.Rules);
             Assert.Contains("abstract /tmp/.X11-unix/X1", plan.Rules);
             Assert.Contains("unix /run/user/1000/wayland-0", plan.Rules);
-            Assert.Contains("unix /run/user/1000/pulse/native", plan.Rules);
+            // The sound server through the launcher's filter, never its own sockets.
+            Assert.Contains("unix /run/user/1000/oni-moono-sandbox-x/sound", plan.Rules);
+            Assert.Equal("/run/user/1000/pulse/native", plan.SoundServer);
+            Assert.DoesNotContain(plan.Rules, r => r.Contains("pulse/native", StringComparison.Ordinal) || r.Contains("pipewire-0", StringComparison.Ordinal));
             Assert.Contains("unix /run/user/1000/oni-moono-sandbox-x/broker", plan.Rules);
             // Nothing of the home folder but the game's and the few files libraries read.
             Assert.DoesNotContain(plan.Rules, r => r is "ro /h" or "rw /h" || r.StartsWith("rw /h/.config ", StringComparison.Ordinal) || r == "ro /h/.config");
@@ -1645,6 +1648,98 @@ namespace OniMoono.Tests
             var none = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["XDG_RUNTIME_DIR"] = "/missing", ["PULSE_SERVER"] = "unix:/missing/pulse" }));
             Assert.Contains("sysv alsa", none.Rules);
             Assert.Contains(none.Log, l => l.Contains("System V IPC allowed", StringComparison.Ordinal));
+        }
+
+        /// The sound server: PULSE_SERVER's or the runtime folder's, through the filter; PipeWire's
+        /// own socket never, so with PipeWire but no pipewire-pulse the game has no sound.
+        [Fact]
+        public void TheSoundServerIsReachedThroughTheFilterOnly()
+        {
+            var named = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Relaxed, new() { ["PULSE_SERVER"] = "unix:/tmp/pulse tcp:localhost", ["XDG_RUNTIME_DIR"] = "/run/user/1000" }));
+            Assert.Equal("/tmp/pulse", named.SoundServer);
+            Assert.Equal("/run/user/1000/oni-moono-sandbox-x/sound", named.SoundFilter);
+            Assert.DoesNotContain(named.Rules, r => r.Contains("/tmp/pulse", StringComparison.Ordinal) || r.Contains("pipewire-0", StringComparison.Ordinal));
+            Assert.Contains(named.Log, l => l.StartsWith("sandbox: sound: the game plays through the launcher's filter to /tmp/pulse", StringComparison.Ordinal));
+            // PipeWire alone: no sound, and no System V IPC (ALSA would go to PipeWire too).
+            var inputs = LinuxInputs(SandboxLevel.Standard, new() { ["PULSE_SERVER"] = "unix:/missing/pulse", ["XDG_RUNTIME_DIR"] = "/run/user/1000" });
+            var pipewireOnly = SandboxLinuxPlan.Make(inputs with { Exists = p => p == "/run/user/1000/pipewire-0" });
+            Assert.Null(pipewireOnly.SoundServer);
+            Assert.DoesNotContain(pipewireOnly.Rules, r => r.StartsWith("unix /run/user/1000/", StringComparison.Ordinal) && !r.Contains("oni-moono-sandbox-x/broker", StringComparison.Ordinal));
+            Assert.DoesNotContain("sysv alsa", pipewireOnly.Rules);
+            Assert.Contains(pipewireOnly.Log, l => l.Contains("so the game has no sound", StringComparison.Ordinal));
+        }
+
+        static byte[] Tags(params object[] values)
+        {
+            var o = new List<byte>();
+            void U32(uint v) => o.AddRange([(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v]);
+            foreach (var v in values)
+                switch (v)
+                {
+                    case uint u: o.Add((byte)'L'); U32(u); break;
+                    case byte b: o.Add((byte)'B'); o.Add(b); break;
+                    case bool b: o.Add(b ? (byte)'1' : (byte)'0'); break;
+                    case string t: o.Add((byte)'t'); o.AddRange(System.Text.Encoding.UTF8.GetBytes(t)); o.Add(0); break;
+                    case null: o.Add((byte)'N'); break;
+                    case char c: o.Add((byte)c); break;
+                    case byte[] raw: o.AddRange(raw); break;
+                    case Dictionary<string, string> props:
+                        o.Add((byte)'P');
+                        foreach (var (k, val) in props)
+                        {
+                            var bytes = System.Text.Encoding.UTF8.GetBytes(val + "\0");
+                            o.Add((byte)'t'); o.AddRange(System.Text.Encoding.UTF8.GetBytes(k)); o.Add(0);
+                            o.Add((byte)'L'); U32((uint)bytes.Length);
+                            o.Add((byte)'x'); U32((uint)bytes.Length); o.AddRange(bytes);
+                        }
+                        o.Add((byte)'N');
+                        break;
+                    default: throw new ArgumentException(v.GetType().Name);
+                }
+            return o.ToArray();
+        }
+
+        static byte[] ControlHeader(int length) => PulseFilter.Frame(PulseFilter.ControlChannel, 0, 0, 0, new byte[length])[..PulseFilter.HeaderSize];
+
+        /// The filter refuses LOAD_MODULE and recording with an access error of the command's tag,
+        /// sending nothing on; drops AUTH's shared memory flags both ways; keeps a stream's own
+        /// properties and a format's, not module-filter-apply's.
+        [Fact]
+        public void TheSoundFilterPassesOnPlaybackOnly()
+        {
+            var filter = new PulseFilter();
+            var load = Tags(PulseCommands.LoadModule, 7u, "module-ladspa-sink", "plugin=/h/evil.so label=x");
+            var v = filter.FromGame(ControlHeader(load.Length), load);
+            Assert.Null(v.ToServer);
+            Assert.False(v.Close);
+            Assert.Equal("LOAD_MODULE", v.Refused);
+            Assert.Equal(PulseFilter.AccessError(7), v.ToGame);
+            Assert.Equal(Tags(0u, 7u, 1u), v.ToGame![PulseFilter.HeaderSize..]);
+            var record = Tags(5u, 8u);
+            Assert.Equal("CREATE_RECORD_STREAM", filter.FromGame(ControlHeader(record.Length), record).Refused);
+
+            var auth = Tags(PulseCommands.Auth, 1u, 0xC0000023u);
+            v = filter.FromGame(ControlHeader(auth.Length), auth);
+            Assert.Equal(Tags(PulseCommands.Auth, 1u, 0x23u), v.ToServer![PulseFilter.HeaderSize..]);
+            var reply = Tags(PulseCommands.Reply, 1u, 0x80000023u);
+            Assert.Equal(Tags(PulseCommands.Reply, 1u, 0x23u), filter.FromServer(ControlHeader(reply.Length), reply)[PulseFilter.HeaderSize..]);
+
+            var stream = Tags(PulseCommands.CreatePlaybackStream, 2u, null, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, false,
+                new Dictionary<string, string> { ["media.name"] = "Moono", ["filter.apply"] = "ladspa-sink", ["filter.apply.ladspa-sink.parameters"] = "plugin=/h/evil.so", ["media.class"] = "Audio/Sink" },
+                (byte)1, 'f', (byte)1, new Dictionary<string, string> { ["format.rate"] = "48000" });
+            v = filter.FromGame(ControlHeader(stream.Length), stream);
+            Assert.Null(v.Refused);
+            Assert.Equal(Tags(PulseCommands.CreatePlaybackStream, 2u, null, 'a', new byte[] { 5, 2, 0, 0, 0xBB, 0x80 }, false,
+                new Dictionary<string, string> { ["media.name"] = "Moono" }, (byte)1, 'f', (byte)1, new Dictionary<string, string> { ["format.rate"] = "48000" }),
+                v.ToServer![PulseFilter.HeaderSize..]);
+
+            // Audio as it is; audio in shared memory, a malformed command: the connection closed.
+            var audio = PulseFilter.Frame(0, 0, 0, 0, [1, 2, 3, 4]);
+            Assert.Equal(audio, filter.FromGame(audio[..PulseFilter.HeaderSize], audio[PulseFilter.HeaderSize..]).ToServer);
+            var shared = PulseFilter.Frame(0, 0, 0, 0x80000000, [1, 2, 3, 4]);
+            Assert.True(filter.FromGame(shared[..PulseFilter.HeaderSize], shared[PulseFilter.HeaderSize..]).Close);
+            var broken = Tags(PulseCommands.CreatePlaybackStream, 3u).Concat(new byte[] { (byte)'P', (byte)'t', (byte)'k' }).ToArray();
+            Assert.True(filter.FromGame(ControlHeader(broken.Length), broken).Close);
         }
 
         /// A sysfs capability bitmap with `bits` set (hexadecimal words, the highest first).

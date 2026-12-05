@@ -42,8 +42,8 @@ The game can:
   (`~/.config/vulkan`, `~/.local/share/vulkan`);
 - use the GPU (`/dev/dri`, NVIDIA's devices, WSL's `/dev/dxg`), sound (`/dev/snd`) and game
   controllers (their `/dev/input` devices alone: never a keyboard's or a mouse's);
-- connect to the display (X11's socket, Wayland's), the sound server (PulseAudio's or PipeWire's)
-  and the launcher;
+- connect to the display (X11's socket, Wayland's) and the launcher, and play sound through the
+  launcher's filter (see [Sound](#sound));
 - use Steam (see [Steam](#steam));
 - reach the hosts the policy allows, through the launcher, and open the pages it allows in the
   browser and the game's own folders in the file manager, through the launcher.
@@ -92,13 +92,10 @@ Stated plainly, so it can be weighed:
   XWayland program, still sees the other XWayland programs. wlroots' compositors (Sway,
   Hyprland) offer screen capture, a virtual keyboard and the clipboard to every client (not
   measured; see [What the red-team review found](#what-the-red-team-review-found)).
-- **The sound server, and through it programs.** The game connects to PulseAudio (or PipeWire's
-  PulseAudio service, or PipeWire itself) to play sound. That connection can also record the
-  microphone and what other programs play. It can also have the server load a library: any
-  client may load a module, and `module-ladspa-sink`'s `plugin` takes a library's path. PipeWire's
-  `spa-node-factory` takes a `library.name` with `../` in it. Measured on PulseAudio 16 and
-  PipeWire 1.0: a library the game wrote to its own folder then runs in the sound server, outside
-  the sandbox. Not fixed yet (see [What the red-team review found](#what-the-red-team-review-found)).
+- **The sound server, as far as playing goes.** The game plays through the launcher's filter
+  (see [Sound](#sound)): it can play sound at any time, and it sees the server's sinks, sources
+  and cards (the names of the sound devices) and its own streams. It can't record, load modules,
+  change the server's settings or touch other programs' streams.
 - **Public Steamworks calls, by design**, as on Windows: the game is connected to the user's
   Steam through the launcher's broker, and the calls its table forwards reach it, each checked
   ([SANDBOX.md](SANDBOX.md), "Steam"). Steam's internal interfaces, ISteamHTTP and every call the
@@ -149,7 +146,7 @@ session to confirm.
 | The Steam overlay | off | `gameoverlayrenderer.so` is taken out of the game's `LD_PRELOAD`: Steam's client runs in the launcher's broker, so the overlay would have no Steam to talk to |
 | OBS | capture from outside works; the in-game layer doesn't | obs-vkcapture's layer talks to OBS over an abstract socket the sandbox doesn't share (OBS would take what the game sends it). OBS's own window or screen capture (XComposite, PipeWire) runs outside and is unaffected |
 | GameMode | off | `gamemoderun` asks gamemoded over D-Bus, which the sandbox doesn't share: the session bus also reaches systemd (`StartTransientUnit` starts any program) and the portal (opens files and URIs), so it stays closed |
-| Sound | as outside | PulseAudio's or PipeWire's socket, `~/.config/pulse` (the cookie, client settings) read only; the default sink is the server's to change. `/dev/shm` isn't shared: PulseAudio's clients (10.0 and later) and PipeWire's share their buffers as memfds, and fall back to the socket. Not measured with a sound server (the tests are silent) |
+| Sound | played; no recording | through the launcher's filter to PulseAudio or pipewire-pulse (see [Sound](#sound)); `~/.config/pulse` (client settings) read only; the default sink is the server's to change. No memory or descriptors shared with the server: the audio goes over the socket. Measured in a container (PipeWire 1.0.5): the game's own stream reached the server |
 | Controllers | as outside, when plugged in before the game starts | `/dev/input`'s joysticks and gamepads (by their capabilities: a joystick's or gamepad's buttons, or X and Y axes; nothing of a keyboard's keys, a mouse's buttons or relative axes, or a touchpad's or pen's tools), their event and joystick devices read, write (rumble) and ioctl; the folder's names listed, nothing else in it. A keyboard's or mouse's device is never shared, whatever groups the player is in: written to, it types and clicks into every program (Wayland's too), and read, it logs keys. Landlock's rules are made at the start, so a controller plugged in later is seen at the next start. `/dev/hidraw*` not shared (writing to a HID device can reach its firmware). Steam Input reaches the game through the broker, not these devices |
 | Accessibility (AT-SPI) | not used by the game | the AT-SPI bus is reached through the session bus; the crash window, which speaks to screen readers, runs outside the sandbox |
 
@@ -268,8 +265,8 @@ systemd start a program. So the game's `connect` and `bind` wait for the watcher
 address and:
 
 - allows the sockets the launcher named: the X display's (`/tmp/.X11-unix/XN` and Linux's
-  abstract twin), Wayland's, the sound server's (`PULSE_SERVER`, `$XDG_RUNTIME_DIR/pulse/native`,
-  `pipewire-0`) and the launcher's broker; at Relaxed also nscd's and systemd-resolved's;
+  abstract twin), Wayland's, and the launcher's broker and sound filter (never the sound
+  server's own: `PULSE_SERVER`, `$XDG_RUNTIME_DIR/pulse/native`, `pipewire-0`); at Relaxed also nscd's and systemd-resolved's;
 - allows the internet at Relaxed, but not the local machine or network (loopback, private and
   link-local addresses, multicast, those through NAT64's and 6to4's prefixes, and the machine's
   own addresses and the networks its interfaces are on: a global IPv6 address reaches the local
@@ -297,6 +294,61 @@ the sandbox refuses, so the game's fault handler asks the watcher, which runs th
 the one the launcher names, beside the runtime it runs on, never one found from the game's
 memory map: a mod can map a file named `libcoreclr.so` from its own folder. The record, the dump and
 the crash window are then the watcher's as outside the sandbox.
+
+### Sound
+
+Every sound server the game could reach loads a library a client names, and a library the game
+writes to its own folder then runs outside the sandbox (measured in Ubuntu 24.04 and Fedora 41
+containers):
+
+| Server | How a client has it load a library |
+|---|---|
+| PulseAudio 16 | `LOAD_MODULE` (`pactl load-module module-ladspa-sink plugin=PATH`); and, with no module loaded by the client, a playback stream's properties: `module-filter-apply` (in Ubuntu's `default.pa`) loads the module `filter.apply` names, with `filter.apply.NAME.parameters` as its arguments |
+| PipeWire's pipewire-pulse 1.0.5, 1.2.8 | `LOAD_MODULE`, as PulseAudio's (`module-ladspa-sink` is PipeWire's filter-chain, loaded into pipewire-pulse) |
+| PipeWire 1.0.5, 1.2.8 (its own protocol, `pipewire-0`) | `spa-node-factory` with a `library.name` holding `../` |
+
+PipeWire's own sandboxing doesn't close it. A restricted client (`pipewire.access =
+"restricted"`, as Flatpak's are) gets WirePlumber's `rx` permissions, and creating an object
+from a factory takes only `r`: the restricted client's `create-node` still had PipeWire 1.0.5
+load the library (WirePlumber 0.4.17), and so did one on a security context's socket (PipeWire
+1.2, `pw-container`, WirePlumber 0.5.11). pipewire-pulse's `client.access` restricts only the
+connection it makes to PipeWire for a client: `LOAD_MODULE` runs in pipewire-pulse itself, and
+nothing checks it per client (`pulse.allow-module-loading`, from 1.2, is for every client of
+the server). PipeWire 1.6.3 (April 2026) loads libraries from its search paths only, which
+closes the `../` and the absolute paths; no distribution named here ships it yet.
+
+So the game reaches none of the server's sockets. The launcher listens on one of its own, in
+its folder in `$XDG_RUNTIME_DIR` (`.../oni-moono-sandbox-*/sound`), the game's `PULSE_SERVER`,
+and passes each connection the game's watcher makes on to the server `PULSE_SERVER` named
+outside (or `$XDG_RUNTIME_DIR/pulse/native`): PulseAudio, or PipeWire's pipewire-pulse. It reads
+the PulseAudio protocol frame by frame (`SandboxSoundFilter`, `PulseFilter`) and passes on:
+
+- the commands a game playing sound sends: `AUTH`, the client's name and properties, playback
+  streams (create, write, drain, cork, flush, latency, buffer sizes, sample rate, their names and
+  properties), and the server's, sinks', sources', cards', its own client's and its own streams'
+  details (the game's sound engine asks for the sources: their names, not their sound);
+- property lists filtered to `application.*`, `media.*` (but `media.class`, `media.category` and
+  `media.type`), `window.*` and `format.*`: never `filter.*`, `module-*`, `node.*`, `target.*`,
+  `library.*` or any other a module or PipeWire acts on;
+- `AUTH`'s version without its shared-memory and memfd flags, so no memory and no descriptors
+  are shared: the audio goes over the socket.
+
+Everything else gets the protocol's access error (`PA_ERR_ACCESS`), told in the block log and
+Player.log (`sandbox blocked: socket sound server: LOAD_MODULE by the game`): loading and
+unloading modules, recording (the microphone, and what other programs play), the sample cache,
+modules' own commands (`EXTENSION`, `SEND_OBJECT_MESSAGE`), defaults, other streams' volumes,
+moves and kills, suspends, profiles and ports. A frame in shared memory or one that doesn't
+parse ends the connection. PulseAudio sees the launcher as the client (the same user, its
+credentials), so the game needs no cookie.
+
+PipeWire's own socket (`pipewire-0`) isn't shared at all. Where it is the only server (PipeWire
+without pipewire-pulse), the game has no sound in the sandbox, at every level, and the launcher
+says so in Player.log (`sandbox: sound: no PulseAudio server ...`). With no server at all the
+game's sound goes through ALSA's devices, as before. Measured: PipeWire 1.0.5 with
+pipewire-pulse (Ubuntu 24.04's, in a container: `scripts/sandbox-check-linux.sh sound`) and
+PulseAudio 16.1 (by hand). Not measured: the PipeWire and PulseAudio of other distributions
+(Debian 12's 0.3.65, Fedora 41's and SteamOS's 1.2 and later, Ubuntu 22.04's and Mint 21's
+PulseAudio 15), which speak the same protocol, and the game's sound heard on real hardware.
 
 ### Steam
 
@@ -413,17 +465,10 @@ the fix:
 | Before Linux 6.2 (Landlock's ABI 3), truncation: `truncate` emptied any file of the user's, and an open for reading with `O_TRUNC` one the game may read (the X server's key, the game's files) | seccomp refuses those, and `openat2`, whose flags it can't see, there | `oldabi` (ABI 2 on this Linux, a test switch): a file outside truncated, the X server's key's stand-in emptied; now both refused |
 | At Relaxed, `listen` on a TCP socket bound to nothing took a port of its own (the kernel's autobind), on every interface: past the watcher's bind check and Landlock's TCP rule | `listen` refused | `relaxed`: listening on a port; now refused |
 
+| The sound server loads a library a client names: PulseAudio 16 and pipewire-pulse 1.0 through `LOAD_MODULE` (`module-ladspa-sink plugin=PATH`), PulseAudio also through a playback stream's `filter.apply` properties, PipeWire 1.0 through `spa-node-factory`'s `library.name` with `../`; the sandbox shared `pulse/native`, `pipewire-0` and `PULSE_SERVER` as they were | the launcher's filter in between, playback only, and no socket of the server's (see [Sound](#sound)) | measured in containers before (each a constructor run in the server: `pulseaudio`, `pipewire-pulse`, `pipewire`); `sound` (PipeWire 1.0.5 and pipewire-pulse): the server's sockets refused, `LOAD_MODULE` and recording answered access denied, the probe's stream played without its `filter.apply` properties, the server's modules unchanged |
+
 Open, not fixed (to weigh):
 
-- **The sound server loads what a client names**: see [What still gets through](#what-still-gets-through).
-  PulseAudio 16 and PipeWire-Pulse 1.0 loaded a library from a path a client gave
-  (`pactl load-module module-ladspa-sink plugin=/path/lib.so`, its constructor run in the server),
-  and PipeWire 1.0 one through `spa-node-factory`'s `library.name` with `../` in it
-  (`pw-cli create-node`). Measured in a container with each server and its own client, not
-  from the sandbox (the test runs have no sound server); the sandbox shares `pulse/native`,
-  `pipewire-0` and `PULSE_SERVER` as they are. Closing it takes a sound server the game can't
-  reach as it is: the launcher answering the PulseAudio protocol and passing on only what plays
-  and records sound, and no `pipewire-0`.
 - **Wayland compositors with protocols for every client**: wlroots' (Sway, Hyprland) offer
   screen capture, a virtual keyboard and pointer and the clipboard to any client, so the X11
   hole is there for a Wayland client too. Wayland's `security-context-v1` (a socket the
@@ -481,7 +526,8 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
   achievement unlocked (the probe sets none), lobbies and networking, Steam Cloud's sync of a
   sandboxed game's save, and Steam's Flatpak and snap builds signed in.
 - Wayland: the test runs use Xvfb.
-- Sound through a real PulseAudio or PipeWire: the test runs are silent (no sound server).
+- Sound on a desktop's own PulseAudio or PipeWire, heard (see [Sound](#sound) for the versions
+  measured in containers).
 - NVIDIA's and AMD's drivers on real hardware (the test machine is WSL's GPU).
 
 ## Testing
@@ -492,7 +538,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
 
 - Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, nothing of Steam's in it,
   the policy's Linux folders, Linux's case-sensitive paths, the routes of `xdg-open` and the
-  Restarter, a folder shown through FileManager1 only, System V IPC only without a sound server) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
+  Restarter, a folder shown through FileManager1 only, System V IPC only without a sound server, the sound server through the filter only and the filter's commands and properties) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the
   ring; and Linux's own: the stand-in loaded and jumping through its slots, the Itanium
   function tables, the memfd sent over a socket and its seals, a download moved through its
   folder's descriptor and refused through a link).
@@ -507,7 +553,10 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   the game can't end its watcher or make a seccomp listener of its own, and ends with the
   watcher (`watcher`), also as an older Linux's Landlock (`oldabi`, ABI 2 by the test switch
   `ONI_TEST_SANDBOX_LANDLOCK_ABI`: no file outside truncated, the watcher signaled and the game
-  gone with it).
+  gone with it); with a sound server (`sound`: PipeWire 1.0.5 and pipewire-pulse in Docker,
+  `scripts/sandbox-sound-server.sh`, which also starts PulseAudio 16) the game's own stream and
+  the probe's (`TestSandboxSoundProbe`) reach the server through the filter, and the probe can't
+  reach the server's sockets, load a module, record or pass `filter.apply` on.
   Steam goes through the broker with the offline Steam double as the broker's library, and the
   probe (`TestSteamProbe`) checks the Steam escapes: Valve's libraries not in the game, a Workshop
   download to the Desktop refused through the export and through the interface's function

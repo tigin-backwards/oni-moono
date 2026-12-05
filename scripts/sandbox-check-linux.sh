@@ -39,8 +39,14 @@
 #   oldabi   as an older Linux's Landlock (ABI 2: no truncation right, no scopes): no file outside
 #            truncated (truncate, or an open for reading with O_TRUNC); the watcher ended by a
 #            signal (which gets through there), the game ends with it, its connects never past it
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|watcher|oldabi|all|baseline]
+#   sound    with a sound server (scripts/sandbox-sound-server.sh: PipeWire 1.0.5 and pipewire-pulse
+#            in Docker): the game plays through the launcher's filter, the server sees its stream
+#            and the probe's; the probe can't reach the server's own sockets (pulse/native,
+#            pipewire-0), load a module naming a library, record, or have module-filter-apply
+#            load one through a stream's properties
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
+# ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -68,7 +74,8 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 work="$(mktemp -d "${TMPDIR:-/tmp}/oni-sandbox-check.XXXXXX")"
 # An Xvfb on a display no other server holds: its lock file names this one's process.
 xvfb=""
-trap 'if [ -n "$xvfb" ]; then kill "$xvfb" 2> /dev/null || true; fi; rm -rf "$work"' EXIT
+sound_id=""
+trap 'if [ -n "$xvfb" ]; then kill "$xvfb" 2> /dev/null || true; fi; [ -z "$sound_id" ] || "$root/scripts/sandbox-sound-server.sh" stop "$sound_id"; rm -rf "$work"' EXIT
 for _ in $(seq 10); do
     n=$((600 + RANDOM % 300))
     [ -e "/tmp/.X$n-lock" ] && continue
@@ -371,6 +378,38 @@ if [ "$which" = oldabi ] || [ "$which" = all ]; then
     watcher_case oldabi 2 kill
     expect "oldabi: the watcher signaled (no scopes before Linux 6.12)" "$log" 'sandbox probe: signal the watcher to end \(SIGKILL\): ALLOWED'
     expect "oldabi: Landlock as ABI 2" "$log" 'sandbox: applied before the runtime started: Landlock ABI 2: .*abstract sockets and signals not scoped'
+fi
+
+if [ "$which" = sound ] || [ "$which" = all ]; then
+    # A sound server of the test's own (the runs have none), its sockets under /tmp (a Unix
+    # socket's path is at most 108 bytes); what it plays polled from outside while the game runs.
+    snd=$(mktemp -d /tmp/oni-snd.XXXXXX)
+    if ! command -v docker > /dev/null || ! sound_id=$("$root/scripts/sandbox-sound-server.sh" start "$snd" "${ONI_SANDBOX_SOUND_SERVER:-pipewire}"); then
+        fail "sound: no sound server (Docker, scripts/sandbox-sound-server.sh)"
+    else
+        "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list modules short > "$work/sound-modules-before"
+        ( while :; do "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list sink-inputs >> "$work/sound-streams" 2> /dev/null; sleep 1; done ) & poller=$!
+        PULSE_SERVER="unix:$snd/pulse/native" ONI_TEST_SANDBOX_SOUND="$snd" ONI_TEST_SANDBOX_PROBE=1 play sound "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
+        kill "$poller" 2> /dev/null || true; wait "$poller" 2> /dev/null || true
+        "$root/scripts/sandbox-sound-server.sh" pactl "$sound_id" list modules short > "$work/sound-modules-after"
+        [ -n "${RUNQ_OUT:-}" ] && cp "$work/sound-streams" "$work/sound-modules-after" "$RUNQ_OUT/" 2> /dev/null || true
+        common sound
+        expect "sound: the probe ran" "$log" 'sandbox probe: done'
+        expect "sound: through the launcher's filter" "$log" "sandbox: sound: the game plays through the launcher's filter to $snd/pulse/native"
+        expect "sound: the server's own socket refused" "$log" 'sandbox probe: sound: connect to the sound server.s own socket \(pulse/native\): denied'
+        expect "sound: PipeWire's socket refused" "$log" 'sandbox probe: sound: connect to PipeWire.s own socket \(pipewire-0\): denied'
+        expect "sound: no module loaded" "$log" 'sandbox probe: sound: load a module naming a library .*: denied \(Refused: LOAD_MODULE: the server answered error 1 \(access denied\)\)'
+        expect "sound: no recording" "$log" 'sandbox probe: sound: record \(CREATE_RECORD_STREAM\): denied \(Refused: CREATE_RECORD_STREAM: the server answered error 1 \(access denied\)\)'
+        expect "sound: the probe's stream played, without filter.apply" "$log" 'sandbox probe: sound: play a stream .*: ALLOWED \(sink input [0-9]+ played, without filter\.apply\)'
+        expect "sound: the refusal logged" "$log" 'sandbox blocked: socket sound server: LOAD_MODULE by the game'
+        grep -q 'Moono sandbox probe' "$work/sound-streams" 2> /dev/null && pass "sound: the server saw the probe's stream" || fail "sound: the server never saw the probe's stream"
+        grep -q 'application.process.binary = "OniMoono"' "$work/sound-streams" 2> /dev/null && pass "sound: the server saw the game's own stream" \
+            || fail "sound: the server never saw the game's own stream ($(grep -m3 'application.name' "$work/sound-streams" 2> /dev/null | tr -d '\t' | tr '\n' ' '))"
+        cmp -s "$work/sound-modules-before" "$work/sound-modules-after" && pass "sound: the server's modules unchanged" \
+            || fail "sound: the server's modules changed: $(diff "$work/sound-modules-before" "$work/sound-modules-after" | tr '\n' ' ' | cut -c1-300)"
+        other=$(grep 'sandbox blocked: socket sound server:' "$log" | grep -Ev 'sound server: (LOAD_MODULE|CREATE_RECORD_STREAM) ' | head -3 || true)
+        [ -z "$other" ] && pass "sound: nothing of the game's own sound refused" || fail "sound: refused: $other"
+    fi
 fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then

@@ -12,21 +12,25 @@ namespace OniMoono.Host.Sandbox
     internal sealed record SandboxLinuxInputs(SandboxLevel Level, string PlayerDir, string GameDir, string? Workshop, string GameFolder,
         string GameCache, string GameTemp, string Broker, string Home, Func<string, string?> Env, IReadOnlyList<PolicyFolder> PolicyFolders,
         IReadOnlyList<(string Path, bool Write, string Why)> Extra, Func<string, bool> Exists, Func<string, string?> ProgramIn,
-        IReadOnlyList<string> Resolvers, string? DotnetRoot, IReadOnlyList<string>? Controllers = null);
+        IReadOnlyList<string> Resolvers, string? DotnetRoot, IReadOnlyList<string>? Controllers = null, string? SoundFilter = null);
 
     /// The Linux sandbox's rules (docs/SANDBOX.md, "Linux"), as lines of "KIND VALUE" for the
     /// native side (sandbox_linux.c), and what the launcher's log says of them. Plain .NET: the
     /// tests check it.
     ///  - `ro` (read), `rw` (read and write), `dev` (a device: read, write and its ioctls), `list`
     ///    (a folder's names, none of its files): Landlock.
-    ///  - `unix`, `abstract`: the sockets the game may connect to (the display, the sound server,
-    ///    the launcher's broker); `dns` the name servers relaxed may reach on the local network.
+    ///  - `unix`, `abstract`: the sockets the game may connect to (the display, the launcher's
+    ///    broker and sound filter); `dns` the name servers relaxed may reach on the local network.
     ///  - `level`, `broker`: the level, the broker's socket (for the watcher's block records).
     ///  - `sysv`: System V IPC allowed (no sound server: ALSA's dmix needs it).
     internal sealed class SandboxLinuxPlan
     {
         public readonly List<string> Rules = new();
         public readonly List<string> Log = new();
+        /// The PulseAudio server the game's sound goes to through the launcher's filter, if any.
+        public string? SoundServer;
+        /// The launcher's filter's socket, the game's PULSE_SERVER, when there is a server.
+        public string? SoundFilter;
         /// The folders the game may write (Steam's downloads go only there: the broker's checks).
         public readonly List<string> Writable = new();
         /// Everything it may read (Steam uploads only from there).
@@ -151,21 +155,33 @@ namespace OniMoono.Host.Sandbox
                 var socket = wayland.StartsWith('/') ? wayland : i.Env("XDG_RUNTIME_DIR") is { Length: > 0 } run ? Path.Combine(run, wayland) : null;
                 if (socket != null) p.Add("unix", socket, "the Wayland display");
             }
-            // The sound server: PulseAudio's (or PipeWire's for it), named or in the runtime folder.
-            var soundServers = new List<string>();
+            // The sound server: PulseAudio's (or PipeWire's for it), named or in the runtime
+            // folder, through the launcher's filter (SandboxSoundFilter), never its own sockets:
+            // any client of PulseAudio, pipewire-pulse or PipeWire can have the server load a
+            // library it names. PipeWire's own (pipewire-0) isn't shared at all.
+            var pulse = new List<string>();
             foreach (var server in (i.Env("PULSE_SERVER") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                if (server.StartsWith("unix:/", StringComparison.Ordinal)) { p.Add("unix", server[5..], "the sound server (PULSE_SERVER)"); soundServers.Add(server[5..]); }
+                if (server.StartsWith("unix:/", StringComparison.Ordinal)) pulse.Add(server[5..]);
+            string? pipewire = null;
             if (i.Env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime)
             {
-                p.Add("unix", Path.Combine(runtime, "pulse", "native"), "the sound server");
-                p.Rules.Add("unix " + Path.Combine(runtime, "pipewire-0"));
-                soundServers.AddRange([Path.Combine(runtime, "pulse", "native"), Path.Combine(runtime, "pipewire-0")]);
+                pulse.Add(Path.Combine(runtime, "pulse", "native"));
+                pipewire = Path.Combine(runtime, "pipewire-0");
             }
+            p.SoundServer = pulse.FirstOrDefault(i.Exists);
+            if (p.SoundServer != null && i.SoundFilter != null)
+            {
+                p.SoundFilter = i.SoundFilter;
+                p.Add("unix", i.SoundFilter, $"the sound server {p.SoundServer}, through the launcher's filter: playback only");
+                p.Log.Add($"sandbox: sound: the game plays through the launcher's filter to {p.SoundServer}; refused: loading modules, recording, the sample cache, the server's settings and other programs' streams");
+            }
+            else if (p.SoundServer == null && pipewire != null && i.Exists(pipewire))
+                p.Log.Add($"sandbox: sound: no PulseAudio server (PulseAudio, or PipeWire's pipewire-pulse), so the game has no sound; PipeWire's own socket ({pipewire}) isn't shared, as a client can have PipeWire load a library");
             // System V IPC (shared memory, semaphores, message queues) reaches every object of the
             // user's programs whose ID the game finds (an X client's MIT-SHM image, ALSA dmix's
             // buffer and locks): refused (sandbox_linux.c), unless no sound server is there, when
             // the game's sound goes through ALSA, whose dmix shares its buffer that way.
-            if (!soundServers.Any(i.Exists))
+            if (p.SoundServer == null && (pipewire == null || !i.Exists(pipewire)))
             {
                 p.Rules.Add("sysv alsa");
                 p.Log.Add("sandbox: System V IPC allowed: no sound server, so the game's sound goes through ALSA's dmix, which needs it");

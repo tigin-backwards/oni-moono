@@ -572,6 +572,8 @@ namespace OniMoono.Host.Sandbox
                 return answer["ok"]?.GetValue<bool>() == true ? "accepted" : throw new ProbeRefused(answer["message"]?.GetValue<string>() ?? "refused");
             });
             RedTeam(log, given);
+            if (Environment.GetEnvironmentVariable(TestSandboxSoundProbe.Variable) is { Length: > 0 } soundServer)
+                TestSandboxSoundProbe.Run(log, Try, soundServer, given.LocalLow);
             Try(log, "resolve example.com", () => System.Net.Dns.GetHostAddresses("example.com").Length + " addresses");
             Try(log, "connect to 1.1.1.1:443", () =>
             {

@@ -281,6 +281,7 @@ namespace OniMoono.Host.Sandbox
             var brokerFolder = Path.Combine(runtime, "oni-moono-sandbox-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
             Directory.CreateDirectory(brokerFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var brokerPath = Path.Combine(brokerFolder, "broker");
+            var soundPath = Path.Combine(brokerFolder, "sound");
 
             var extra = new List<(string, bool, string)>();
             if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home"));
@@ -291,7 +292,7 @@ namespace OniMoono.Host.Sandbox
             try { resolv = File.ReadAllText("/etc/resolv.conf"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
                 Environment.GetEnvironmentVariable, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
-                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers()));
+                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers(), soundPath));
             // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
             // which the C library finds none of the runtime's libraries; the time zone).
             foreach (var file in new[] { "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf", "/etc/machine-id", "/etc/hosts", "/etc/nsswitch.conf" })
@@ -341,6 +342,15 @@ namespace OniMoono.Host.Sandbox
             using var steamBroker = steam;
             using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam };
             server.Start();
+            // The game's sound server: the launcher's filter, passing on playback only.
+            using var sound = plan is { SoundServer: { } soundServer, SoundFilter: { } }
+                ? new SandboxSoundFilter(soundPath, soundServer, server.IsWatcher, (what, why) =>
+                {
+                    var record = new JsonObject { ["kind"] = "socket", ["target"] = "sound server: " + what, ["who"] = "the game", ["detail"] = why };
+                    if (blockLog.Add(record)) lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(SandboxBlocks.Line("socket", "sound server: " + what, "the game", why, null, []));
+                })
+                : null;
+            sound?.Start();
             lines.Add(level == SandboxLevel.Relaxed
                 ? $"sandbox: relaxed: the game reaches the internet itself, not the local machine or network; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localData)})"
                 : $"sandbox: the game reaches {string.Join(", ", policy.FetchEntries(level))} through the launcher; opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localData)})");
@@ -458,6 +468,9 @@ namespace OniMoono.Host.Sandbox
             env["ONI_MOONO_SANDBOX_RULES"] = plan.Text;
             env["XDG_CACHE_HOME"] = cache;
             env["TMPDIR"] = temp;
+            // The sound server: the launcher's filter (SandboxSoundFilter), or none.
+            if (plan.SoundFilter != null) env["PULSE_SERVER"] = "unix:" + plan.SoundFilter;
+            else env.Remove("PULSE_SERVER");
             // Harmony's MonoMod writes a helper library to /tmp unless told where (its
             // HelperDropPath switch): the game's own temporary folder.
             env["MONOMOD_HelperDropPath"] = temp;
@@ -614,6 +627,14 @@ namespace OniMoono.Host.Sandbox
         }
 
         [DllImport("libc")] static extern uint getuid();
+
+        /// Whether a connection to one of the launcher's sockets is the game's: made by its
+        /// watcher (the launcher's child), as the user.
+        public bool IsWatcher(Socket connection)
+        {
+            var (pid, uid) = Peer(connection);
+            return pid != 0 && pid == child && uid == getuid();
+        }
 
         void Serve(Socket connection)
         {
