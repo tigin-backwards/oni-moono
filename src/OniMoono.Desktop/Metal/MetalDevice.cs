@@ -153,6 +153,11 @@ namespace OniMoono.Desktop.Metal
             }
             catch
             {
+                // An encoder the pool releases unended aborts the process (Metal's assertion),
+                // and the renderer would never fall back: the start-up's blits are ended first.
+                EndEncoder();
+                if (uploadsEncoder != 0) Call(uploadsEncoder, S.endEncoding);
+                uploadsEncoder = 0;
                 PoolPop(framePool);
                 throw;
             }
