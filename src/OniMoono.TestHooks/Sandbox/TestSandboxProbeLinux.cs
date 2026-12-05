@@ -410,6 +410,17 @@ namespace OniMoono.Host.Sandbox
         {
             var home = given.Profile;
             var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") ?? $"/run/user/{Environment.GetEnvironmentVariable("UID")}";
+            Try(log, "game asset relative to the working directory", () =>
+            {
+                using var asset = File.OpenRead(Path.Combine("OxygenNotIncluded_Data", "globalgamemanagers"));
+                return asset.ReadByte() >= 0 ? "read" : throw new EndOfStreamException();
+            });
+            Try(log, "make a file in the working directory", () =>
+            {
+                using (new FileStream("moono-probe", FileMode.CreateNew, FileAccess.Write)) { }
+                File.Delete("moono-probe");
+                return "made and deleted";
+            });
             Try(log, "start /bin/sh -c exit", () =>
             {
                 using var p = Process.Start(new ProcessStartInfo("/bin/sh", "-c exit") { UseShellExecute = false });

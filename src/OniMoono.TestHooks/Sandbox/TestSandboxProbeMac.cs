@@ -58,6 +58,12 @@ namespace OniMoono.Host.Sandbox
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var support = Path.Combine(home, "Library", "Application Support");
+            Try(log, "game asset relative to the working directory", () =>
+            {
+                using var asset = File.OpenRead(Path.Combine("OxygenNotIncluded.app", "Contents", "Resources", "Data", "globalgamemanagers"));
+                return asset.ReadByte() >= 0 ? "read" : throw new EndOfStreamException();
+            });
+            Try(log, "make a file in the working directory", () => Make("moono-probe"));
             Try(log, "start /usr/bin/true", () => "pid " + SandboxMac.Spawn("/usr/bin/true", ["/usr/bin/true"], new Dictionary<string, string>(), out _));
             Try(log, "make a launch agent", () => Make(Path.Combine(home, "Library", "LaunchAgents", "io.github.tigin-backwards.moono-probe.plist")));
             Try(log, "make a file in the home folder", () => Make(Path.Combine(home, ".moono-probe")));

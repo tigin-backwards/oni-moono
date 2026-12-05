@@ -99,6 +99,8 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the table's counts" "$log" 'sandbox: Steam.s table: [0-9]+ forwarded, [0-9]+ checked, [0-9]+ answered in the game, [0-9]+ refused of 930 exports'
     expect "strict: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "strict: the probe ran" "$log" 'sandbox probe: done'
+    expect "strict: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "strict: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "strict: the game's folder is the game's" "$log" "sandbox probe: make a file in the game's folder \(expected\): ALLOWED"
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(api\.github\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
@@ -135,6 +137,8 @@ fi
 if [ "$which" = standard ] || [ "$which" = all ]; then
     ONI_TEST_SANDBOX_PROBE=1 play standard standard 300 --frames 1500
     expect "standard: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
+    expect "standard: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "standard: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "standard: the mod host answered" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
     expect "standard: no internet" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: denied'
     refuse "standard: every other probe denied" "$log" "$always_denied"

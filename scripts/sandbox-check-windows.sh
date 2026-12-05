@@ -196,6 +196,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     [ "$status" -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "menu: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "menu: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x60'
     expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start cmd\.exe /c exit: denied \(InvalidOperationException: no process\)'
@@ -249,6 +250,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     level=strict ONI_TEST_SANDBOX_PROBE=1 play strict 300 --frames 1500
     expect "strict: in the sandbox" "$log" 'sandbox: strict \(--sandbox strict\)'
     expect "strict: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "strict: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'

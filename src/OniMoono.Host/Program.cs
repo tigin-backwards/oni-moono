@@ -264,13 +264,15 @@ namespace OniMoono.Host
             if (options.TraceExceptions) ExceptionTrace.Install();
             if (sandboxChild != null)
             {
-                if (OperatingSystem.IsWindows())
-                {
-                    // Steam starts the game in its install folder. Resolve relative game assets
-                    // there, after host startup and under the child's own filesystem permissions.
-                    Directory.SetCurrentDirectory(sandboxChild.Given.GameDir);
-                    sandboxChild.RedirectFolders();
-                }
+                // The original game's working directory, where mods resolve relative game paths:
+                // Steam starts it in its install folder (Windows, Linux; neither player changes
+                // it), and Unity's Mac player changes to the folder holding its .app wherever it
+                // starts. Set after host startup and under the child's own filesystem permissions;
+                // the sandbox shares these folders to read only.
+                Directory.SetCurrentDirectory(OniMoono.Engine.Platform.GameLayout.Find(sandboxChild.Given.GameDir)?.App is { } app
+                    ? Path.GetDirectoryName(app)!
+                    : sandboxChild.Given.GameDir);
+                if (OperatingSystem.IsWindows()) sandboxChild.RedirectFolders();
                 // Linux's folders are the user's own in the sandbox too (a test run's under its run home).
                 else if (OperatingSystem.IsLinux() && options.RunHome != null) RunHome.Install(options.RunHome);
                 sandboxChild.Install(dataDir, EngineLog.Engine);

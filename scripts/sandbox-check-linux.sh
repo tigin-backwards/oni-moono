@@ -166,6 +166,8 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     common menu
     expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
     expect "menu: the probe ran" "$log" 'sandbox probe: done'
+    expect "menu: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "menu: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "menu: the allowed host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
     expect "menu: the display (the stated leak)" "$log" 'sandbox probe: connect to the X display .*: ALLOWED'
@@ -238,6 +240,8 @@ fi
 if [ "$which" = strict ] || [ "$which" = all ]; then
     level=strict ONI_TEST_SANDBOX_PROBE=1 play strict "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1800
     common strict strict
+    expect "strict: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
+    expect "strict: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'

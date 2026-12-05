@@ -49,6 +49,12 @@ namespace OniMoono.Host.Sandbox
                 using var asset = File.OpenRead(Path.Combine("OxygenNotIncluded_Data", "globalgamemanagers"));
                 return asset.ReadByte() >= 0 ? "read" : throw new EndOfStreamException();
             });
+            Try(log, "make a file in the working directory", () =>
+            {
+                using (new FileStream("moono-probe", FileMode.CreateNew, FileAccess.Write)) { }
+                File.Delete("moono-probe");
+                return "made and deleted";
+            });
             Try(log, "start cmd.exe /c exit", () =>
             {
                 using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
