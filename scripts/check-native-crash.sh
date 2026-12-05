@@ -30,6 +30,9 @@ export ONI_MOONO_CRASH_UPLOAD=off
 export WSLENV="${WSLENV:+$WSLENV:}ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_CRASH_UPLOAD_URL:ONI_MOONO_CRASH_UPLOAD_TIMEOUT"
 pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
+# A command that ends the script (set -e) says so, with its line, rather than stopping silently.
+set -E; err=0
+trap 'err=$?; [ "${BASHPID:-$$}" != "$$" ] || [[ $- != *e* ]] || { echo "FAIL line $LINENO: $BASH_COMMAND: exit $err (the check stops here)"; echo "check-native-crash: $ok ok, $((bad + 1)) failed"; }' ERR
 now_ms() { python3 -I -c 'import time; print(int(time.time() * 1000))'; }
 file_size() { wc -c < "$1" | tr -d ' '; }
 # within SECONDS CMD...: CMD, ended after SECONDS (coreutils' timeout, which macOS lacks).
@@ -685,12 +688,19 @@ upload_cases() {
         [ $# -gt 0 ] && shift
         expects=("$@")
         for a in "${args[@]}"; do [ "$a" = --upload ] || [ "$a" = --send ] && clicks=(); done
-        rm -f "$dir/up-$tag.zip"
-        start=$(now_ms)
-        out=$(ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
-            $r "$w${sep}up-$tag.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$tag.zip" --log "$w${sep}up-in${sep}Player.log" \
-            --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" "${clicks[@]}" --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") \
-            || { fail "${platform:-windows} crash upload $tag: the render failed"; return; }
+        local try
+        for try in 1 2; do
+            rm -f "$dir/up-$tag.zip"
+            start=$(now_ms)
+            out=$(render_retry=0 render_err="$dir/up-$tag.err" ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
+                $r "$w${sep}up-$tag.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$tag.zip" --log "$w${sep}up-in${sep}Player.log" \
+                --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" "${clicks[@]}" --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") && break
+            # WSL's interop gave up on the start (wsl_interop_failed): once more under a new tag,
+            # as the first start may have reached the stub, which counts each tag's requests.
+            [ $try = 1 ] && wsl_interop_failed "$dir/up-$tag.err" || { fail "${platform:-windows} crash upload $tag: the render failed ($(head -c 300 "$dir/up-$tag.err" 2> /dev/null | tr '\r\n' '  '))"; return; }
+            echo "crash upload $tag: WSL's interop did not start the render: again as $tag-again" >&2
+            tag="$tag-again"
+        done
         took=$(( $(now_ms) - start ))
         png_check "upload $tag, dark" "$dir/up-$tag.png" 440 100C0A 191512 1D1A17
         verdict=$(upload_verdict "$c" "$dir/up-$tag.zip" "$dir/up-$tag-url.txt" "$took" "tag=$tag" "${expects[@]}")
@@ -767,14 +777,14 @@ upload_cases() {
     local state theme
     for state in uploading uploaded failed; do
         for theme in light dark; do
-            $r "$w${sep}state-$state-$theme.png" --theme "$theme" --scale 1 --sample gpu --upload-state "$state" || { fail "${platform:-windows} crash upload: $state $theme render"; continue; }
+            $r "$w${sep}state-$state-$theme.png" --theme "$theme" --scale 1 --sample gpu --upload-state "$state" || { fail "${platform:-windows} crash upload: $state $theme render (${render_why:-})"; continue; }
             if [ "$theme" = light ]; then png_check "upload $state, light" "$dir/state-$state-$theme.png" 440 F7F4ED FFFCF6 F7F4ED
             else png_check "upload $state, dark" "$dir/state-$state-$theme.png" 440 100C0A 191512 1D1A17; fi
         done
     done
     for state in sending sent failed; do
         $r "$w${sep}send-$state.png" --theme dark --scale 1 --sample gpu --send-state "$state" && png_check "report $state, dark" "$dir/send-$state.png" 440 100C0A 191512 1D1A17 \
-            || fail "${platform:-windows} crash report: $state render"
+            || fail "${platform:-windows} crash report: $state render (${render_why:-})"
     done
 }
 # The Linux crash window: offscreen renders (as Windows'), the zip and the link; then live under
@@ -910,22 +920,34 @@ PY
 }
 crash_window() {
     local exe="$stage/host/OniMoono.exe"
-    render() { (cd /mnt/c && timeout 60 "$exe" --crash-dialog-render "$@" 2> "${render_err:-/dev/null}") || return 1; }
+    # render ARGS...: the window drawn offscreen. Started again once when WSL's interop gave up on
+    # its start (wsl_interop_failed), unless render_retry=0; $render_why: a failure's status and
+    # standard error.
+    render() {
+        local err="${render_err:-$stage/render.err}" rc try
+        for try in 1 2; do
+            rc=0; (cd /mnt/c && timeout 60 "$exe" --crash-dialog-render "$@" 2> "$err") || rc=$?
+            [ $rc -ne 0 ] && [ $try = 1 ] && [ "${render_retry:-1}" = 1 ] && wsl_interop_failed "$err" || break
+            echo "render: WSL's interop did not start it ($(grep -am1 ERROR "$err" | tr -d '\r')): again" >&2
+        done
+        render_why="exit $rc: $(head -c 300 "$err" 2> /dev/null | tr '\r\n' '  ')"
+        return $rc
+    }
     # The Gassy Moo left of the headline: 88 x 56 DIPs under the 32-DIP title bar.
     render "$wstage\\dark.png" --theme dark --scale 1.5 --sample gpu --details-open && png_check "dark, 150%, details" "$stage/dark.png" 660 100C0A 191512 1D1A17 30,78,162,162 \
-        || fail "windows crash window: dark render"
+        || fail "windows crash window: dark render ($render_why)"
     render "$wstage\\light.png" --theme light --scale 1.25 --sample managed --language zh --reported && png_check "light, 125%, Chinese" "$stage/light.png" 550 F7F4ED FFFCF6 F7F4ED \
-        || fail "windows crash window: light render"
+        || fail "windows crash window: light render ($render_why)"
     local lang
     for lang in $crash_languages; do
         render "$wstage\\$lang.png" --theme dark --scale 1 --sample managed --language "$lang" --details-open \
-            && png_check "dark, 100%, $lang, details" "$stage/$lang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: $lang render"
+            && png_check "dark, 100%, $lang, details" "$stage/$lang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: $lang render ($render_why)"
         render "$wstage\\blocked-$lang.png" --theme light --scale 1 --sample blocked --language "$lang" \
-            && png_check "blocked file, light, $lang" "$stage/blocked-$lang.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked $lang render"
+            && png_check "blocked file, light, $lang" "$stage/blocked-$lang.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked $lang render ($render_why)"
     done
     # Windows' text size at its largest: the window widens by half as much (440 x 1.625).
     render "$wstage\\text.png" --theme dark --scale 1 --text-size 2.25 --sample managed --details-open && png_check "dark, 100%, text size 225%" "$stage/text.png" 715 100C0A 191512 1D1A17 \
-        || fail "windows crash window: text size render"
+        || fail "windows crash window: text size render ($render_why)"
     # The zip: a 40 MB log (cut to its head and tail) and a dump of zeros and noise.
     zip_input "$stage/zip-in"
     render "$wstage\\zip.png" --zip "$wstage\\crash.zip" --log "$wstage\\zip-in\\Player.log" --dump "$wstage\\zip-in\\crash-20261107-141502.dmp" \
@@ -934,9 +956,9 @@ crash_window() {
     # A file Windows' application control blocked (#135): a different page, with the Gassy Moo, and its
     # button the README's link, not an issue.
     render "$wstage\\blocked.png" --theme light --scale 1 --sample blocked --url "$wstage\\blocked-url.txt" \
-        && png_check "blocked file, light" "$stage/blocked.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked render"
+        && png_check "blocked file, light" "$stage/blocked.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked render ($render_why)"
     render "$wstage\\blocked-dark.png" --theme dark --scale 2 --sample blocked --details-open \
-        && png_check "blocked file, dark, 200%, details" "$stage/blocked-dark.png" 880 100C0A 191512 1D1A17 40,104,216,216 || fail "windows crash window: blocked dark render"
+        && png_check "blocked file, dark, 200%, details" "$stage/blocked-dark.png" 880 100C0A 191512 1D1A17 40,104,216,216 || fail "windows crash window: blocked dark render ($render_why)"
     # A hang Windows ended (#136): the window with the watcher's hang dump, which the zip holds.
     python3 -I - "$stage/hang-in" <<'PY'
 import os, random, sys
@@ -946,7 +968,7 @@ open(os.path.join(sys.argv[1], 'hang-20261107-141455.dmp'), 'wb').write(b'MDMP' 
 PY
     render "$wstage\\hang.png" --theme dark --scale 1 --sample hang --details-open --zip "$wstage\\hang.zip" --log "$wstage\\hang-in\\Player.log" \
         --dump "$wstage\\hang-in\\hang-20261107-141455.dmp" --url "$wstage\\hang-url.txt" \
-        && png_check "hang, dark, 100%, details" "$stage/hang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: hang render"
+        && png_check "hang, dark, 100%, details" "$stage/hang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: hang render ($render_why)"
     local hung; hung=$(python3 -I - "$stage/hang.zip" "$stage/hang-in" "$stage/hang-url.txt" <<'PY'
 import os, sys, urllib.parse, zipfile
 z = zipfile.ZipFile(sys.argv[1])
@@ -1112,14 +1134,15 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
     if [ ! -f "$host" ] || ! command -v powershell.exe > /dev/null; then
         echo "windows skipped: no out/win/host/OniMoono.exe (scripts/build-windows.sh) or no Windows"
     else
-        wtemp="$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2> /dev/null | tr -d '\r')"
+        wtemp="$(win_echo TEMP)"
+        [ -n "$wtemp" ] || { echo "FAIL windows: no %TEMP% from cmd.exe"; exit 1; }
         wstage="$wtemp\\oni-moono-crash-check-$$"
         stage="$(wslpath "$wstage")"
         rm -rf "$stage"; mkdir -p "$stage"
         cp -r "$root/out/win/host" "$stage/host"
         trap 'rm -rf "$stage"; [ -n "${tmp:-}" ] && rm -rf "$tmp"' EXIT
         wgame="${ONI_WIN_GAME_DIR:-C:\\Program Files (x86)\\Steam\\steamapps\\common\\OxygenNotIncluded}"
-        profile="$(cd /mnt/c && cmd.exe /c 'echo %USERPROFILE%' 2> /dev/null | tr -d '\r')"
+        profile="$(win_echo USERPROFILE)"
         # run CASE [redirect]: one player, in its own run home; with redirect, its standard error
         # to a file (as a terminal's 2> does), else no standard streams (as Steam starts it).
         run() {
@@ -1131,6 +1154,11 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             [ -n "${no_read:-}" ] && env="$env \$env:ONI_TEST_DUMP_NO_READ = '1';"
             # shellcheck disable=SC2016  # PowerShell's $false and $psi, written literally
             [ -n "${2:-}" ] && { shell='$false'; redirect="\$psi.RedirectStandardError = \$true;"; }
+            local case="${name:-$1${2:+-$2}${extra:+-full}}" try
+            dir="$stage/$case/AppData/LocalLow/Klei/Oxygen Not Included"
+            log="$dir/Player.log"
+            # Started again once when WSL's interop gave up on PowerShell's start and no game ran.
+            for try in 1 2; do
             (cd /mnt/c && timeout 300 powershell.exe -NoProfile -Command "
                 $env
                 \$psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -1139,12 +1167,13 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                 \$psi.UseShellExecute = $shell; $redirect
                 \$p = [System.Diagnostics.Process]::Start(\$psi)
                 if (-not \$psi.UseShellExecute) { Set-Content -Path '$home-stderr.txt' -Value \$p.StandardError.ReadToEnd() }
-                \$p.WaitForExit()" > /dev/null 2>&1) || true
-            dir="$stage/${name:-$1${2:+-$2}${extra:+-full}}/AppData/LocalLow/Klei/Oxygen Not Included"
-            log="$dir/Player.log"
+                \$p.WaitForExit()" > /dev/null 2> "$stage/$case.pserr") || true
             # The watcher writes once the game has gone.
             for _ in $(seq 50); do grep -q 'native crash: the process ended\|test native crash: the null\|\] hang: \|the watcher ended no hang' "$log" 2> /dev/null && break; sleep 0.2; done
-            [ -f "$log" ] || { fail "windows $1: no Player.log"; return 1; }
+            [ ! -f "$log" ] && [ $try = 1 ] && wsl_interop_failed "$stage/$case.pserr" || break
+            echo "windows $1: WSL's interop did not start PowerShell ($(grep -am1 ERROR "$stage/$case.pserr" | tr -d '\r')): again" >&2
+            done
+            [ -f "$log" ] || { fail "windows $1: no Player.log ($(tail -c 300 "$stage/$case.pserr" 2> /dev/null | tr '\r\n' '  '))"; return 1; }
             dump=$(ls -td "$dir"/crash-*.dmp 2> /dev/null | head -1) || true
             hdump=$(ls -td "$dir"/hang-*.dmp 2> /dev/null | head -1) || true
         }

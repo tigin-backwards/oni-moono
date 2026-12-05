@@ -15,7 +15,8 @@ source "$root/scripts/runq-submit.sh"
 runq_self_submit --kind windows --label "sandbox-audit-windows.sh" -- "$root/scripts/sandbox-audit-windows.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
-win_temp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
+win_temp="$(win_echo TEMP)"
+[ -n "$win_temp" ] || { echo "no %TEMP% from cmd.exe"; exit 1; }
 stage_win="$win_temp\\oni-sandbox-audit"
 stage="$(wslpath "$stage_win")"
 mkdir -p "$stage"

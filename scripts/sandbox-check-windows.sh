@@ -66,9 +66,13 @@ fail() { echo "FAIL $1"; bad=$((bad + 1)); }
 expect() { if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi; }
 refuse() { if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2" | cut -c1-300)"; else pass "$1"; fi; }
 once() { local n; n=$(grep -Ec -- "$3" "$2" || true); if [ "$n" = 1 ]; then pass "$1"; else fail "$1: $n lines matching $3"; fi; }
+# A command that ends the script (set -e) says so, with its line, rather than stopping silently.
+set -E; err=0
+trap 'err=$?; [ "${BASHPID:-$$}" != "$$" ] || [[ $- != *e* ]] || { echo "FAIL line $LINENO: $BASH_COMMAND: exit $err (the check stops here)"; echo "sandbox-check-windows: $ok passed, $((bad + 1)) failed"; }' ERR
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
-win_temp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
+win_temp="$(win_echo TEMP)"
+[ -n "$win_temp" ] || { echo "FAIL no %TEMP% from cmd.exe"; exit 1; }
 stage_win="${ONI_WIN_STAGE:-$win_temp\\oni-sandbox-check}"
 stage="$(wslpath "$stage_win")"
 mkdir -p "$stage"
@@ -82,18 +86,32 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY"
-winps() { powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r'; }
+# winps SCRIPT: PowerShell's output and status. A start that fails (WSL's interop now and then on
+# a loaded machine) is tried once more after 2 s; a second failure is told on standard error, with
+# the output, and its status returned. Every script here may run twice.
+winps() {
+    local out rc=0 try
+    for try in 1 2; do
+        rc=0; out=$(powershell.exe -NoProfile -NonInteractive -Command "$1" 2>&1 | tr -d '\r') || rc=$?
+        [ $rc -ne 0 ] && [ $try = 1 ] && sleep 2 || break
+    done
+    [ $rc -eq 0 ] || echo "winps: exit $rc twice: $(head -c 120 <<< "$1" | tr '\n' ' '): $(tail -3 <<< "$out" | tr '\n' ' ')" >&2
+    [ -z "$out" ] || printf '%s\n' "$out"
+    return $rc
+}
 # The GPU preference for the staged executable (never the user's own entries), taken back at the end.
 gpu_key='HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 gpu_back() { winps "Remove-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -ErrorAction SilentlyContinue" > /dev/null || true; }
 trap gpu_back EXIT
 
+# win_now CASE: $since, Windows' clock now; empty, and told, when PowerShell failed twice.
+win_now() { since=$(winps "(Get-Date).ToString('o')") && [ -n "$since" ] || { fail "$1: Windows' clock not read: $since"; since=; }; }
 # No Windows hard-error box for a crash in the sandbox: the System log's Application Popup events
-# (id 26) for OniMoono.exe since SINCE (the case's start, Windows' clock).
-win_now() { winps "(Get-Date).ToString('o')"; }
+# (id 26) for OniMoono.exe since SINCE (the case's start, Windows' clock; none checked without it).
 no_popup() {
     local name=$1 since=$2 seen
-    seen=$(winps "@(Get-WinEvent -FilterHashtable @{LogName='System'; Id=26; StartTime=[datetime]'$since'} -ErrorAction SilentlyContinue | Where-Object { \$_.Message -match 'OniMoono\.exe' }).Count")
+    [ -n "$since" ] || return 0
+    seen=$(winps "@(Get-WinEvent -FilterHashtable @{LogName='System'; Id=26; StartTime=[datetime]'$since'} -ErrorAction SilentlyContinue | Where-Object { \$_.Message -match 'OniMoono\.exe' }).Count") || true
     [ "$seen" = 0 ] && pass "$name: no hard-error box on the desktop" || fail "$name: $seen Application Popup event(s) for OniMoono.exe since $since"
 }
 
@@ -111,9 +129,15 @@ play() {
     set +e
     local sandbox=(--sandbox "${level:-standard}")
     [ "${level:-}" != none ] || sandbox=()
-    timeout "$limit" "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
-        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
-    status=$?
+    local try
+    # Started again once when WSL's interop gave up on the start and no game ran.
+    for try in 1 2; do
+        timeout "$limit" "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+            --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
+        status=$?
+        [ $status -ne 0 ] && [ $try = 1 ] && [ ! -f "$log" ] && wsl_interop_failed "$home.out" || break
+        echo "== $name: WSL's interop did not start it ($(grep -am1 ERROR "$home.out" | tr -d '\r')): again"
+    done
     set -e
     echo "== $name: exit $status"
     # Kept with the job (runq removes the run home).
@@ -155,16 +179,16 @@ foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests', 'HKCU:\\Software\
     echo "$left" | grep -q '^left 0$' && pass "$name: no entry of the container's on the folders and keys" || fail "$name: $(echo "$left" | tr '\n' ' ')"
     [ ! -e "$home/AppData/Local/oni-moono/sandbox/grants.json" ] && pass "$name: the ledger is gone" || fail "$name: the ledger remains"
     # The run home's PlayerPrefs test key (PrefsStore.RegistryKeyFor), which the launcher made.
-    winps "[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\\OniMoonoTests\\$home_win', \$false)" > /dev/null
+    winps "[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\\OniMoonoTests\\$home_win', \$false)" > /dev/null || fail "$name: the PlayerPrefs test key not deleted"
 }
 
 if [ "$which" = menu ] || [ "$which" = all ]; then
-    winps "if (-not (Test-Path '$gpu_key')) { New-Item -Path '$gpu_key' | Out-Null }; New-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null" > /dev/null
+    winps "if (-not (Test-Path '$gpu_key')) { New-Item -Path '$gpu_key' | Out-Null }; New-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null" > /dev/null || fail "menu: the GPU preference not set"
     ONI_TEST_SANDBOX_PROBE=1 play menu 300 --frames 2400
     # The fixture's colony logs two errors of the game's, in or out of the sandbox, so the game
     # exits with 1 (baseline): the end that counts is its frames run out.
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
-    [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
+    [ "$status" -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x60'
     expect "menu: the mod host answered (standard)" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): ALLOWED \(status 200\)'
@@ -365,7 +389,7 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
 
     # The runtime's data library from the game's loader list: not loaded; the dump still written.
     fresh
-    since=$(win_now)
+    win_now escape-dac
     ONI_TEST_SANDBOX_ESCAPE=dac mods="$mod:$stamp" play escape-dac 300 --frames 6000
     no_popup escape-dac "$since"
     expect "escape dac: the mod renamed coreclr.dll" "$log" 'SandboxEscapeTest: dac: coreclr.dll renamed in the loader list to .*: True'
@@ -500,7 +524,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     state | grep -Eq '^plain Klei\\OxygenNotIncluded\\cloud_save_files\\76561197960265729\\[^\\]+\\savetest-1-game\.sav 0x' \
         && pass "cloud: the new save is in the sync root" || fail "cloud: the new save: $(state | grep -F savetest-1-game.sav || echo missing)"
     sid=$(grep -oE 'S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 || true)
-    inherited=$(winps "if ((Get-Acl -LiteralPath '$home_win\\Documents\\Klei\\OxygenNotIncluded\\untouched.bin').Sddl -match '\\(A;ID;0x1301bf;;;$sid\\)') { 'yes' } else { 'no' }")
+    inherited=$(winps "if ((Get-Acl -LiteralPath '$home_win\\Documents\\Klei\\OxygenNotIncluded\\untouched.bin').Sddl -match '\\(A;ID;0x1301bf;;;$sid\\)') { 'yes' } else { 'no' }") || true
     [ "$inherited" = yes ] && pass "cloud: an online-only file holds the inherited grant" || fail "cloud: no inherited grant on untouched.bin: $inherited"
     # The keep-grants check on the placeholder tree: a second start keeps them.
     rm -f "$d/mods/Local/PerfProbe/savetest.txt"
@@ -531,11 +555,11 @@ if [ "$which" = baseline ]; then
 fi
 
 if [ "$which" = crash ] || [ "$which" = all ]; then
-    since=$(win_now)
+    win_now crash
     play crash 300 --test-native-crash main:300
     no_popup crash "$since"
     refuse "crash: the game ended itself" "$log" 'still running 20 s after its fatal error'
-    [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
+    [ "$status" -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
     expect "crash: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "crash: the watcher's fault line" "$log" 'native crash: 0xC0000005 .* in [A-Za-z0-9_.]+\+0x[0-9A-F]+'
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with 0xC0000005'
@@ -547,9 +571,9 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     # The other ends: the runtime's fatal errors (Environment.FailFast, a managed access
     # violation) and a fast fail; each recorded, with no hard-error box either.
     for kind in failfast managed-av fastfail; do
-        since=$(win_now)
+        win_now "crash-$kind"
         play "crash-$kind" 300 --test-native-crash "$kind:300"
-        [ $status -ne 0 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit 0"
+        [ "$status" -ne 0 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit 0"
         # The watcher may finish its record after the launcher has exited (a fast fail's looks
         # for Windows Error Reporting's event for up to 4 s first).
         for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
@@ -563,9 +587,9 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     # its own unhandled-exception filter: set aside, ours first, so each is recorded and ends
     # the game rather than parking the faulting thread for good.
     for kind in thread thread-async sim; do
-        since=$(win_now)
+        win_now "crash-$kind"
         play "crash-$kind" 300 --test-native-crash "$kind:300"
-        [ $status -ne 0 ] && [ $status -ne 124 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit $status"
+        [ "$status" -ne 0 ] && [ "$status" -ne 124 ] && pass "crash-$kind: the game crashed (exit $status)" || fail "crash-$kind: exit $status"
         for _ in $(seq 20); do grep -q 'native crash: the process ended with ' "$log" && break; sleep 0.5; done
         expect "crash-$kind: SimDLL's filter set aside" "$log" 'test native crash: crash filters set aside, ours first: SimDLL\.dll [0-9]+'
         [ "$kind" = sim ] && where='SimDLL\.dll' || where='OniMoono\.exe'
@@ -581,7 +605,7 @@ fi
 if [ "$which" = restart ] || [ "$which" = all ]; then
     ONI_TEST_APP_RESTART=200 play restart 420 --frames 1500
     expect "restart: the second start ran its frames" "$log" 'Exiting after 1500 frames'
-    [ $status -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
+    [ "$status" -le 1 ] && pass "restart: exit $status" || fail "restart: exit $status"
     first="$(dirname "$log")/Player-prev.log"
     expect "restart: the game asked" "$first" 'the game asked to restart \(Restarter\.exe\); the launcher starts it again'
     expect "restart: the launcher started it again" "$first" 'asked to restart; starting it again'

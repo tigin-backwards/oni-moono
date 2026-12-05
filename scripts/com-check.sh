@@ -20,7 +20,8 @@ fi
 if [ -n "$native" ]; then
     stage="$(cygpath -u "$TEMP")/oni-moono-comcheck-$$"
 else
-    win_temp="$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')"
+    win_temp="$(win_echo TEMP)"
+    [ -n "$win_temp" ] || { echo "com-check: no %TEMP% from cmd.exe"; exit 1; }
     stage="$(wslpath "$win_temp")/oni-moono-comcheck-$$"
 fi
 rm -rf "$stage"; mkdir -p "$stage"

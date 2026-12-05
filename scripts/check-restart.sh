@@ -224,7 +224,8 @@ if [ "$which" = windows ]; then
     # The frozen Windows build of the Linux game this branch tests (~/projects/oni-linux is U59's).
     build="$(basename "$game" | sed -n 's/^oni-linux-\([0-9]*\)$/\1/p')"
     wgame="${ONI_WIN_GAME_DIR:-E:\\oni-builds\\oni-win-${build:-744825}}"
-    wtemp="$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2> /dev/null | tr -d '\r')"
+    wtemp="$(win_echo TEMP)"
+    [ -n "$wtemp" ] || { echo "windows: no %TEMP% from cmd.exe"; exit 1; }
     wtmp="$wtemp\\oni-moono-restart-check-$$"
     tmp="$(wslpath "$wtmp")"
     wcommon="$wtmp\\Program Files (x86)\\Steam\\steamapps\\common"
