@@ -274,12 +274,16 @@ namespace OniMoono.Desktop.Metal
         }
 
         /// The next drawable (+1) within DrawableWaitLimit, counted and timed for the occlusion
-        /// check: Done false when the layer has not given one by then.
+        /// check: Done false when the layer has not given one by then. The time is the wait's, a
+        /// garbage collection's pause meanwhile left out (the runner's paused both the wait and
+        /// the fetch for 100 to 200 ms past the limit).
         (bool Done, nint Drawable) TakeDrawable()
         {
             long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            var paused = GC.GetTotalPauseDuration();
             var taken = drawables.Take(DrawableWaitLimit);
-            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000.0 / System.Diagnostics.Stopwatch.Frequency
+                        - (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
             if (ms > MetalOcclusion.LongestDrawableWaitMs) MetalOcclusion.LongestDrawableWaitMs = ms;
             MetalOcclusion.LongestFetchMs = drawables.LongestFetchMs;
             if (taken.Done) Interlocked.Increment(ref MetalOcclusion.Drawables);

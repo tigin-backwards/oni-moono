@@ -72,8 +72,11 @@ namespace OniMoono.Desktop.Metal
                     if (stopping) return;
                 }
                 long t = Stopwatch.GetTimestamp();
+                var paused = GC.GetTotalPauseDuration();
                 var d = acquire();
-                double ms = (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency;
+                // A garbage collection's pause meanwhile left out: the return from nextDrawable
+                // waits it out, which is not the layer's time.
+                double ms = (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency - (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
                 lock (gate)
                 {
                     Fetches++;

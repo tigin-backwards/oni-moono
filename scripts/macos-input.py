@@ -67,6 +67,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -1047,7 +1048,7 @@ def menu_run(args, home, stage, window_args, expect_fullscreen, steps, original=
     except Failure as e:
         run.check('the run', False, str(e))
     except (OSError, ValueError, KeyError) as e:
-        run.check('the run', False, f'E2eDriver: {type(e).__name__}: {e}')
+        run.check('the run', False, f'E2eDriver: {raised(e)}')
     return run.finish(ok, quit_by_cmd_q=ok)
 
 
@@ -1187,9 +1188,21 @@ def menu(args, original=False):
 OCCLUSION = 'type:OniMoono.Desktop.Metal.MetalOcclusion::'
 
 
+def raised(e):
+    """An exception's type and message, and the line of this script it came through last (a
+    socket's TimeoutError names no request)."""
+    here = [f for f in traceback.extract_tb(e.__traceback__) if os.path.basename(f.filename) == os.path.basename(__file__)]
+    where = f' (at line {here[-1].lineno}: {here[-1].line}; called from lines {", ".join(str(f.lineno) for f in here[-4:-1])})' if here else ''
+    return f'{type(e).__name__}: {e}{where}'
+
+
 def occlusion_counters(run):
+    """The counters, read one request each while frames go on: the frame count before and after
+    them brackets the frame each was read at."""
+    first = run.state('UnityEngine.Time.frameCount')
     c = {k: run.state(OCCLUSION + k) for k in ('Skipped', 'Drawables', 'LateDrawables', 'LongestDrawableWaitMs', 'LongestFetchMs', 'Covered', 'ActivityHeld')}
     c['frame'] = run.state('UnityEngine.Time.frameCount')
+    c['first'] = first
     c['time'] = time.monotonic()
     return c
 
@@ -1204,6 +1217,9 @@ def occlusion_span(run, seconds):
     return {
         'fps': frames / wall,
         'frames': frames,
+        # The frames surely between the two reads of a counter: from the first snapshot's last
+        # read to the second's first (a few frames pass while the counters are read).
+        'inner': b['first'] - a['frame'],
         'skipped': b['Skipped'] - a['Skipped'],
         'drawables': b['Drawables'] - a['Drawables'],
         'longest': b['LongestDrawableWaitMs'],
@@ -1257,12 +1273,15 @@ def occlusion(args):
         print(f'  {run.stage}: visible: {describe_span(visible)}')
         sync = run.state('UnityEngine.QualitySettings.vSyncCount')
         run.check('an App Nap activity is held', visible['activity'] is True)
+        # The longest wait from here on: the start's own stalls (a hang at frame 0 on the
+        # runner) are not the covered window's.
+        run.driver.request('setup.set', target='type:OniMoono.Desktop.Metal.MetalOcclusion', member='LongestDrawableWaitMs', value=0.0)
         run.keys.call('cover')
         time.sleep(3)
         covered = occlusion_span(run, 10)
         print(f'  {run.stage}: covered: {describe_span(covered)} (vSyncCount {sync})')
         subprocess.run(['screencapture', '-x', os.path.join(args.out, f'{run.stage}-covered-display.png')], capture_output=True)
-        run.check('covered: the device skips its drawables', covered['covered'] is True and covered['skipped'] >= covered['frames'] - 2, describe_span(covered))
+        run.check('covered: the device skips its drawables', covered['covered'] is True and covered['skipped'] >= covered['inner'] - 2, describe_span(covered))
         run.check('covered: no nextDrawable call', covered['drawables'] <= 2, describe_span(covered))
         # A sane rate: at least half the visible one (or 20 fps), and paced to 60 Hz with vsync.
         floor = min(visible['fps'] * 0.5, 20)
@@ -1274,13 +1293,14 @@ def occlusion(args):
         print(f'  {run.stage}: uncovered: {describe_span(again)}')
         run.check(
             'uncovered: drawables again',
-            again['covered'] is False and again['skipped'] == 0 and again['drawables'] >= again['frames'] - 2,
+            again['covered'] is False and again['skipped'] == 0 and again['drawables'] >= again['inner'] - 2,
             describe_span(again),
         )
         subprocess.run(['screencapture', '-x', os.path.join(args.out, f'{run.stage}-uncovered-display.png')], capture_output=True)
         rendered(run, 'uncovered')
         # The device thread waits for a drawable at most 100 ms (MetalDrawableFetch), however long
-        # the layer takes (a real Mac's covering frame: a second, docs/research/macos-metal.md §19.8).
+        # the layer takes (a real Mac's covering frame: a second, docs/research/macos-metal.md §19.8);
+        # from the cover on, a garbage collection's pause left out (MetalDevice.TakeDrawable).
         run.check('the device never waits long for a drawable', again['longest'] <= 150, describe_span(again))
         logged = [
             line.strip()
@@ -1446,7 +1466,7 @@ def colony(args):
     except Failure as e:
         run.check('the run', False, str(e))
     except (OSError, ValueError, KeyError, TypeError) as e:
-        run.check('the run', False, f'{type(e).__name__}: {e}')
+        run.check('the run', False, raised(e))
     return run.finish(ok, quit_by_cmd_q=ok)
 
 
@@ -1887,7 +1907,7 @@ def parity_one(args, stage, body, original):
         else:
             print(f'  {stage}-{kind}: {e}')
     except (OSError, ValueError, KeyError, TypeError) as e:
-        got = {'failed': f'{type(e).__name__}: {e}'}
+        got = {'failed': raised(e)}
         if run:
             run.check('the run', False, got['failed'])
     if run:
