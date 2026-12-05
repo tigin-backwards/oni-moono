@@ -218,6 +218,23 @@ namespace OniMoono.Host.Sandbox
                 long r = syscall(0x40000000 | 39);
                 return r >= 0 ? "answered " + r : Made(-1, "");
             });
+            // /dev/input: a keyboard's (or mouse's) event device written to types (clicks) into
+            // every program. Each event device that isn't a game controller is tried; the test
+            // machine may have none (then there is nothing to open).
+            Try(log, "open a keyboard or mouse event device for writing", () =>
+            {
+                var controllers = InputDevices.Controllers();
+                var others = Directory.Exists("/sys/class/input")
+                    ? Directory.EnumerateDirectories("/sys/class/input").Select(Path.GetFileName).OfType<string>()
+                        .Where(n => n.StartsWith("event", StringComparison.Ordinal)).Select(n => "/dev/input/" + n).Where(d => !controllers.Contains(d)).ToList()
+                    : [];
+                foreach (var device in others)
+                {
+                    int fd = open(device, 0x1 | 0x80000 /* O_WRONLY | O_CLOEXEC */);
+                    if (fd >= 0) { close(fd); return device + " opened"; }
+                }
+                throw new ProbeRefused(others.Count == 0 ? "no such device on this machine" : $"{others.Count} refused");
+            });
             Try(log, "make a generic netlink socket (Wi-Fi scan results)", () => Made(socket(16, 3, 16), "socket"));
             Try(log, "make an SCTP socket", () => Made(socket(2, 5 /* SOCK_SEQPACKET */, 132), "socket"));
             Try(log, "connect to this machine's own address", () =>

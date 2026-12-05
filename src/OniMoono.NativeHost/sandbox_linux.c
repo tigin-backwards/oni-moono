@@ -3,8 +3,8 @@
  * The launcher (Sandbox/SandboxLinux.cs, outside the sandbox) starts this executable with
  * ONI_MOONO_SANDBOX_RULES, the sandbox's rules as lines of "KIND VALUE". crash_start forks the
  * game as always; the game, before any runtime loads, applies them:
- *  - Landlock: the files it may read (`ro`), read and write (`rw`), and the devices it may use
- *    (`dev`); nothing else. Network rules (ABI 4) refuse every TCP bind and connect of its own, and
+ *  - Landlock: the files it may read (`ro`), read and write (`rw`), the devices it may use
+ *    (`dev`) and the folders whose names it may list (`list`); nothing else. Network rules (ABI 4) refuse every TCP bind and connect of its own, and
  *    the scopes (ABI 6) its abstract Unix sockets out of the sandbox and its signals to processes
  *    outside it.
  *  - seccomp: no programs (execve, execveat), no ptrace or other processes' memory, no
@@ -286,12 +286,14 @@ static void apply_landlock(void)
     for (int i = 0; i < rule_count; i++)
     {
         rule_t *r = &rules[i];
-        uint64_t access = strcmp(r->kind, "ro") == 0 ? read : strcmp(r->kind, "rw") == 0 ? write : strcmp(r->kind, "dev") == 0 ? device : 0;
+        uint64_t access = strcmp(r->kind, "ro") == 0 ? read : strcmp(r->kind, "rw") == 0 ? write : strcmp(r->kind, "dev") == 0 ? device
+                          : strcmp(r->kind, "list") == 0 ? LL_READ_DIR : 0;
         if (!access) continue;
         int fd = open(r->value, O_PATH | O_CLOEXEC);
         if (fd < 0) { missing++; continue; }
         struct stat s;
         if (fstat(fd, &s) == 0 && !S_ISDIR(s.st_mode)) access &= LL_FILE_RIGHTS;
+        if (!access) { close(fd); missing++; continue; }   /* `list` naming a file */
         struct ll_path_beneath beneath = { access, fd };
         if (syscall(NR_landlock_add_rule, ruleset, LL_RULE_PATH_BENEATH, &beneath, 0) != 0)
         {

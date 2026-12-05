@@ -39,7 +39,7 @@ The game can:
   (`.Xauthority`, `XAUTHORITY`), X and Mesa settings, the sound server's key, Vulkan's layers
   (`~/.config/vulkan`, `~/.local/share/vulkan`);
 - use the GPU (`/dev/dri`, NVIDIA's devices, WSL's `/dev/dxg`), sound (`/dev/snd`) and game
-  controllers (`/dev/input`);
+  controllers (their `/dev/input` devices alone: never a keyboard's or a mouse's);
 - connect to the display (X11's socket, Wayland's), the sound server (PulseAudio's or PipeWire's)
   and the launcher;
 - use Steam (see [Steam](#steam));
@@ -138,7 +138,7 @@ session to confirm.
 | OBS | capture from outside works; the in-game layer doesn't | obs-vkcapture's layer talks to OBS over an abstract socket the sandbox doesn't share (OBS would take what the game sends it). OBS's own window or screen capture (XComposite, PipeWire) runs outside and is unaffected |
 | GameMode | off | `gamemoderun` asks gamemoded over D-Bus, which the sandbox doesn't share: the session bus also reaches systemd (`StartTransientUnit` starts any program) and the portal (opens files and URIs), so it stays closed |
 | Sound | as outside | PulseAudio's or PipeWire's socket, `~/.config/pulse` (the cookie, client settings) read only; the default sink is the server's to change. `/dev/shm` isn't shared: PulseAudio's clients (10.0 and later) and PipeWire's share their buffers as memfds, and fall back to the socket. Not measured with a sound server (the tests are silent) |
-| Controllers | as outside | `/dev/input` (GLFW's joysticks, Steam Input's virtual pads) read, write and ioctl; `/dev/hidraw*` not shared (writing to a HID device can reach its firmware) |
+| Controllers | as outside, when plugged in before the game starts | `/dev/input`'s joysticks and gamepads (by their capabilities: a joystick's or gamepad's buttons, or X and Y axes; nothing of a keyboard's keys, a mouse's buttons or relative axes, or a touchpad's or pen's tools), their event and joystick devices read, write (rumble) and ioctl; the folder's names listed, nothing else in it. A keyboard's or mouse's device is never shared, whatever groups the player is in: written to, it types and clicks into every program (Wayland's too), and read, it logs keys. Landlock's rules are made at the start, so a controller plugged in later is seen at the next start. `/dev/hidraw*` not shared (writing to a HID device can reach its firmware). Steam Input reaches the game through the broker, not these devices |
 | Accessibility (AT-SPI) | not used by the game | the AT-SPI bus is reached through the session bus; the crash window, which speaks to screen readers, runs outside the sandbox |
 
 ## The policy file
@@ -337,6 +337,7 @@ line in `scripts/sandbox-check-linux.sh`, which held before the fix and is refus
 | At Relaxed, TCP Fast Open (`sendto` with `MSG_FASTOPEN`) connected to the local machine: past the watcher, and past Landlock's TCP rule, whose hook is connect's | `MSG_FASTOPEN` refused |
 | At Relaxed, SCTP's associations (in `sendmsg`, `setsockopt`) pass the watcher too | TCP and UDP only |
 | At Relaxed, the machine's own global IPv6 (or public IPv4) address, the local network's global IPv6 ones, and NAT64's and 6to4's forms of local addresses counted as the internet | refused |
+| `/dev/input` was shared whole, read, write and ioctl: for a player who can open a keyboard's event device (the `input` group, as some gaming distributions set up), writing events typed into any program, Wayland's too, and reading them logged keys | the game controllers' devices alone, by their capabilities (`InputDevices`); the folder listed (`list`), nothing else in it |
 | Any netlink family: generic netlink (nl80211's scan results: the Wi-Fi networks around, so where the machine is), sock_diag | route and uevent only |
 
 What held (probes, refused): what the watcher's `/proc/PID/fd` entries name, its `environ` and
@@ -352,11 +353,6 @@ right for it), and no process outside the sandbox runs a file from them while th
 
 Open, not fixed (to weigh):
 
-- **`/dev/input` is shared read, write and ioctl** for controllers. Writing events to an event
-  device injects them as that device's: for a keyboard the user can open (a member of the
-  `input` group, as some gaming distributions make the player), that is typing into any program,
-  Wayland's too. Usual systems give the user only joysticks (the `uaccess` rule). Rumble needs
-  write, so the fix would be the plan sharing only the joysticks' event devices.
 - **createdump and the runtime's DAC run outside on the game's memory**, which a mod controls:
   a parsing bug in them would be a way out. The dump could be written by a process inside the
   sandbox (refused programs aside), or not at all at Strict.
@@ -372,7 +368,7 @@ Measured on Linux 6.18 (Landlock ABI 7, Yama 1):
 
 | Environment | Result |
 |---|---|
-| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts; Steam through the broker with the offline double as its library, its escapes refused (2026-12-04: `sandbox-check-linux.sh all`, 98 of 98 after the red-team review's fixes) |
+| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts; Steam through the broker with the offline double as its library, its escapes refused (2026-12-04: `sandbox-check-linux.sh all`, 99 of 99 after the red-team review's fixes) |
 | Snap Steam (`snap run --shell steam`) | the rules apply and the watcher answers connects (a native probe: files, programs, sockets, internet refused; the display allowed). That machine (WSL) enforces no AppArmor or seccomp of snapd's, so a desktop's snap confinement was not part of it |
 | A Docker container (its default seccomp profile; the Steam Runtime's sniper image) | the rules apply, but the profile refuses `pidfd_getfd`, so the watcher can't answer connects: the launcher's check says so and the sandbox doesn't start there |
 | pressure-vessel (the Steam client's own `steamrt3c` runtime, its `run` script) | the game ran sandboxed there: the menu, the fixture save, 2,400 frames, the escape probe all denied but the allowed hosts and the display. Two things were needed and are in the plan: the targets of `/etc`'s links (`ld.so.cache` lives in `/var/pressure-vessel`) and the `LD_LIBRARY_PATH` folders. That runtime is the client's and lacks the C++ library .NET needs; the test lent it the host's. The games' runtime (sniper) was not installed |

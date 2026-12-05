@@ -1452,6 +1452,68 @@ namespace OniMoono.Tests
             Assert.Equal(["/h/.config/unity3d/Klei/Oxygen Not Included", "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp"], plan.Writable);
         }
 
+        /// A sysfs capability bitmap with `bits` set (hexadecimal words, the highest first).
+        static string Bitmap(params int[] bits)
+        {
+            if (bits.Length == 0) return "0\n";
+            var words = new ulong[bits.Max() / 64 + 1];
+            foreach (var b in bits) words[b / 64] |= 1UL << (b % 64);
+            return string.Join(" ", words.Reverse().Select(w => w.ToString("x", System.Globalization.CultureInfo.InvariantCulture))) + "\n";
+        }
+
+        [Fact]
+        public void OnlyGameControllersOfDevInputAreShared()
+        {
+            int[] gamepad = [0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e];
+            // An Xbox pad (as xpad reports it), a flight stick (BTN_TRIGGER and axes), an
+            // axes-only wheel's pedals.
+            Assert.True(InputDevices.IsController(Bitmap(gamepad), Bitmap(0, 1, 2, 3, 4, 5, 16, 17), Bitmap()));
+            Assert.True(InputDevices.IsController(Bitmap(0x120, 0x121, 0x122), Bitmap(0, 1, 6), Bitmap()));
+            Assert.True(InputDevices.IsController(Bitmap(), Bitmap(0, 1, 2), Bitmap()));
+            // A keyboard, a keyboard with a gamepad's buttons, a mouse, an absolute mouse (a VM's
+            // tablet), a touchpad (a DualSense's), a pen tablet: never.
+            Assert.False(InputDevices.IsController(Bitmap(Enumerable.Range(1, 120).ToArray()), Bitmap(), Bitmap()));
+            Assert.False(InputDevices.IsController(Bitmap([30, .. gamepad]), Bitmap(0, 1), Bitmap()));
+            Assert.False(InputDevices.IsController(Bitmap(0x110, 0x111, 0x112), Bitmap(), Bitmap(0, 1, 8)));
+            Assert.False(InputDevices.IsController(Bitmap(0x110, 0x111), Bitmap(0, 1), Bitmap()));
+            Assert.False(InputDevices.IsController(Bitmap(0x110, 0x145, 0x14a), Bitmap(0, 1, 0x35, 0x36), Bitmap()));
+            Assert.False(InputDevices.IsController(Bitmap(0x140, 0x14a, 0x14b), Bitmap(0, 1, 0x18), Bitmap()));
+            // A device with no capabilities read (an unknown one).
+            Assert.False(InputDevices.IsController("", "", ""));
+
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard) with { Controllers = ["/dev/input/event7", "/dev/input/js0"] });
+            Assert.Contains("list /dev/input", plan.Rules);
+            Assert.Contains("dev /dev/input/event7", plan.Rules);
+            Assert.Contains("dev /dev/input/js0", plan.Rules);
+            Assert.DoesNotContain("dev /dev/input", plan.Rules);
+            Assert.DoesNotContain(plan.Rules, r => r is "ro /dev/input" or "rw /dev/input");
+        }
+
+        [Fact]
+        public void InputDevicesReadsSysfs()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            using var f = new Folders();
+            var sys = Path.Combine(f.Top, "sys");
+            var dev = Path.Combine(f.Top, "dev");
+            Directory.CreateDirectory(dev);
+            void Device(string name, string key, string abs, string rel)
+            {
+                var caps = Path.Combine(sys, name, "device", "capabilities");
+                Directory.CreateDirectory(caps);
+                File.WriteAllText(Path.Combine(caps, "key"), key);
+                File.WriteAllText(Path.Combine(caps, "abs"), abs);
+                File.WriteAllText(Path.Combine(caps, "rel"), rel);
+                File.WriteAllText(Path.Combine(dev, name), "");
+            }
+            Device("event0", Bitmap(Enumerable.Range(1, 120).ToArray()), Bitmap(), Bitmap());
+            Device("event1", Bitmap(0x110, 0x111), Bitmap(), Bitmap(0, 1));
+            Device("event2", Bitmap(0x130, 0x131), Bitmap(0, 1), Bitmap());
+            Device("js0", Bitmap(0x130, 0x131), Bitmap(0, 1), Bitmap());
+            Device("mouse0", Bitmap(0x110), Bitmap(), Bitmap(0, 1));
+            Assert.Equal([Path.Combine(dev, "event2"), Path.Combine(dev, "js0")], InputDevices.Controllers(sys, dev));
+        }
+
         [Fact]
         public void RelaxedOnLinuxReachesItsNameServers()
         {

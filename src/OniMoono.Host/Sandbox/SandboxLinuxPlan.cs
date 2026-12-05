@@ -12,12 +12,13 @@ namespace OniMoono.Host.Sandbox
     internal sealed record SandboxLinuxInputs(SandboxLevel Level, string PlayerDir, string GameDir, string? Workshop, string GameFolder,
         string GameCache, string GameTemp, string Broker, string Home, Func<string, string?> Env, IReadOnlyList<PolicyFolder> PolicyFolders,
         IReadOnlyList<(string Path, bool Write, string Why)> Extra, Func<string, bool> Exists, Func<string, string?> ProgramIn,
-        IReadOnlyList<string> Resolvers, string? DotnetRoot);
+        IReadOnlyList<string> Resolvers, string? DotnetRoot, IReadOnlyList<string>? Controllers = null);
 
     /// The Linux sandbox's rules (docs/SANDBOX.md, "Linux"), as lines of "KIND VALUE" for the
     /// native side (sandbox_linux.c), and what the launcher's log says of them. Plain .NET: the
     /// tests check it.
-    ///  - `ro` (read), `rw` (read and write), `dev` (a device: read, write and its ioctls): Landlock.
+    ///  - `ro` (read), `rw` (read and write), `dev` (a device: read, write and its ioctls), `list`
+    ///    (a folder's names, none of its files): Landlock.
     ///  - `unix`, `abstract`: the sockets the game may connect to (the display, the sound server,
     ///    the launcher's broker); `dns` the name servers relaxed may reach on the local network.
     ///  - `level`, `broker`: the level, the broker's socket (for the watcher's block records).
@@ -41,13 +42,13 @@ namespace OniMoono.Host.Sandbox
         ];
 
         /// The devices: the null and random ones, the GPU (DRM, NVIDIA's, WSL's /dev/dxg, Mesa's
-        /// udmabuf), sound (ALSA) and game controllers (evdev, hidraw: joysticks have the user's
-        /// access, keyboards don't).
+        /// udmabuf) and sound (ALSA). Game controllers are /dev/input's joysticks and gamepads
+        /// alone (InputDevices), never a keyboard or a mouse; hidraw isn't shared.
         public static readonly string[] Devices =
         [
             "/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/dri", "/dev/dxg", "/dev/udmabuf",
             "/dev/nvidiactl", "/dev/nvidia-modeset", "/dev/nvidia-uvm", "/dev/nvidia-uvm-tools", "/dev/nvidia-caps",
-            "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidia2", "/dev/nvidia3", "/dev/snd", "/dev/input",
+            "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidia2", "/dev/nvidia3", "/dev/snd",
         ];
 
         /// The user's own files the game's libraries read, each read only (the game can't change
@@ -78,6 +79,13 @@ namespace OniMoono.Host.Sandbox
             // Thread names (/proc/self/task/N/comm): the game's own process only.
             p.Rules.Add("rw /proc/self");
             foreach (var device in Devices) if (i.Exists(device)) p.Rules.Add("dev " + device);
+            // Game controllers: /dev/input's names (to find them), and each controller's event
+            // and joystick devices, read and write (rumble). A keyboard's or mouse's device written
+            // to types and clicks into every program (Wayland's too), and read is a key logger:
+            // never shared, whatever the user may open. A controller plugged in later is seen at
+            // the next start (Landlock's rules are made once).
+            if (i.Exists("/dev/input")) p.Rules.Add("list /dev/input");
+            foreach (var controller in i.Controllers ?? []) p.Add("dev", controller, "a game controller");
             p.Add("ro", i.PlayerDir, "Moono's player");
             p.Readable.Add(i.PlayerDir);
             p.Add("ro", i.GameDir, "the game's files");
@@ -219,6 +227,61 @@ namespace OniMoono.Host.Sandbox
             {
                 return null;
             }
+        }
+    }
+
+    /// /dev/input's game controllers (Linux): an event device whose capabilities (sysfs) are a
+    /// joystick's or gamepad's, and the joystick devices (joydev) of those. Never one with a
+    /// keyboard's keys, a mouse's buttons or relative axes, or a touchpad's, tablet's or
+    /// touchscreen's tools: those type and click into other programs when written to.
+    internal static class InputDevices
+    {
+        public static List<string> Controllers(string sysInput = "/sys/class/input", string dev = "/dev/input")
+        {
+            var found = new List<string>();
+            try
+            {
+                foreach (var entry in Directory.EnumerateDirectories(sysInput).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
+                {
+                    if (!entry.StartsWith("event", StringComparison.Ordinal) && !entry.StartsWith("js", StringComparison.Ordinal)) continue;
+                    var caps = Path.Combine(sysInput, entry, "device", "capabilities");
+                    string Read(string name)
+                    {
+                        try { return File.ReadAllText(Path.Combine(caps, name)); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+                    }
+                    if (IsController(Read("key"), Read("abs"), Read("rel")) && File.Exists(Path.Combine(dev, entry))) found.Add(Path.Combine(dev, entry));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return found;
+        }
+
+        /// Whether capabilities `key`, `abs` and `rel` (sysfs bitmaps: hexadecimal words, the
+        /// highest first) are a game controller's: a joystick's or gamepad's buttons (BTN_JOYSTICK
+        /// 0x120 to BTN_GAMEPAD's 0x13f), or the X and Y axes; and nothing of a keyboard's (keys
+        /// 1 to 0xff), a mouse's (0x110 to 0x11f, relative axes) or a pointer's tools (0x140 to
+        /// 0x14f: pens, touch).
+        public static bool IsController(string key, string abs, string rel)
+        {
+            var k = Bits(key);
+            if (Bits(rel).Count > 0) return false;
+            if (k.Any(b => b is >= 1 and <= 0xFF or >= 0x110 and <= 0x11F or >= 0x140 and <= 0x14F)) return false;
+            var a = Bits(abs);
+            return k.Any(b => b is >= 0x120 and <= 0x13F) || (a.Contains(0) && a.Contains(1));
+        }
+
+        static HashSet<int> Bits(string bitmap)
+        {
+            var set = new HashSet<int>();
+            var words = bitmap.Split([' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            for (int w = 0; w < words.Length; w++)
+            {
+                if (!ulong.TryParse(words[w], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var value)) continue;
+                int at = (words.Length - 1 - w) * 64;
+                for (int b = 0; b < 64; b++) if ((value >> b & 1) != 0) set.Add(at + b);
+            }
+            return set;
         }
     }
 }

@@ -136,6 +136,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start /bin/sh -c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: a native program refused" "$log" 'sandbox probe: run /bin/true natively \(posix_spawn\): denied'
     refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|make|a hello|HTTP to a host not|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|this machine|1\.1|127)[^:]*: ALLOWED'
+    expect "menu: no keyboard or mouse device to write" "$log" 'sandbox probe: open a keyboard or mouse event device for writing: denied'
     expect "menu: a hello naming another process refused" "$log" 'sandbox probe: a hello naming another process \(the watcher\): denied'
     expect "menu: the refused hello told" "$log" 'sandbox blocked: the game.s hello named process [0-9]+, not the game'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process /bin/sh -c exit by'
