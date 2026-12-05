@@ -132,15 +132,13 @@ namespace MoonoLoader
         static bool PlainName(string name) =>
             name.Length > 0 && name != "." && name != ".." && name.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_');
 
-        /// The test hook (docs/INSTALL-MODES.md, "The loader mod"): the failure Install then
-        /// fails with, whatever the item holds.
-        public const string TestFailureVariable = "ONI_MOONO_LOADER_TEST_FAILURE";
-
         /// Installs the version when it isn't yet, the entry point, and the state Moono reads.
         /// Returns what was done, or throws Failure with why not. The game runs the loader
         /// from its copy of the item, which can be older than Steam's (only the original game
         /// refreshes it): a newer version already installed stays the current one, and a
-        /// recorded source that isn't older stays. `testFailure`: TestFailureVariable's value.
+        /// recorded source that isn't older stays. `testFailure`: the test hook's failure
+        /// (MoonoDialog.TestFailureVariable), which Install then fails with, whatever the item
+        /// holds.
         public string Install(int processId, Action<string>? makeExecutable, string? testFailure = null)
         {
             if (!string.IsNullOrEmpty(testFailure)) throw TestFailure(testFailure!);

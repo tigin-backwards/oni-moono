@@ -16,9 +16,11 @@ namespace OniMoono.GameTweaks
         /// Whether sampled checks run: not off, and not replaced by the full verify mode.
         internal static readonly bool On = Environment.GetEnvironmentVariable("ONI_TWEAK_SAMPLE_VERIFY") != "0"
                                            && Environment.GetEnvironmentVariable("ONI_TWEAK_VERIFY") != "1";
-        /// Test runs: each tweak spoils one of its shortcuts' results once, at a sampled check,
-        /// which must then report a mismatch.
-        internal static readonly bool TestCorrupt = Environment.GetEnvironmentVariable("ONI_TWEAK_TEST_SAMPLE_CORRUPT") == "1";
+        /// Set by the test hooks (ONI_TWEAK_TEST_SAMPLE_CORRUPT=1): each tweak spoils one of its
+        /// shortcuts' results once, at a sampled check, which must then report a mismatch.
+#pragma warning disable CS0649 // set by reflection
+        internal static bool TestCorrupt;
+#pragma warning restore CS0649
         static readonly bool timing = Environment.GetEnvironmentVariable("ONI_TWEAK_TIMING") == "1";
 
         const int Detailed = 5;

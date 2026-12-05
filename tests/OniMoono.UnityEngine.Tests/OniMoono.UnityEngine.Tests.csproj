@@ -51,8 +51,9 @@
     <Compile Include="../../src/OniMoono.Host/GameTweaks/PeImageHash.cs" Link="Host/GameTweaks/PeImageHash.cs" />
     <!-- The GPU option's decisions and its native environment (GpuChoiceTests). -->
     <Compile Include="../../src/OniMoono.Host/GpuChoice.cs" Link="Host/GpuChoice.cs" />
-    <Compile Include="../../src/OniMoono.Host/DxgiFaultOption.cs" Link="Host/DxgiFaultOption.cs" />
-    <Compile Include="../../src/OniMoono.Host/NativeCrashTestOption.cs" Link="Host/NativeCrashTestOption.cs" />
+    <Compile Include="../../src/OniMoono.TestHooks/DxgiFaultOption.cs" Link="TestHooks/DxgiFaultOption.cs" />
+    <Compile Include="../../src/OniMoono.TestHooks/NativeCrashTestOption.cs" Link="TestHooks/NativeCrashTestOption.cs" />
+    <Compile Include="../../src/OniMoono.TestHooks/HookOptions.cs" Link="TestHooks/HookOptions.cs" />
     <!-- The garbage collection option's decisions (GcModeTests). -->
     <Compile Include="../../src/OniMoono.Host/GcMode.cs" Link="Host/GcMode.cs" />
     <!-- The Auto HDR option's registry values (AutoHdrTests). -->
@@ -114,6 +115,7 @@
     <Compile Include="../../src/MoonoLoader/InstallRun.cs" Link="MoonoLoader/InstallRun.cs" />
     <!-- The player's options and the game's command line (GameCommandLineTests). -->
     <Compile Include="../../src/OniMoono.Host/Options.cs" Link="Host/Options.cs" />
+    <Compile Include="../../src/OniMoono.Host/TestHookSeam.cs" Link="Host/TestHookSeam.cs" />
     <Compile Include="../../src/OniMoono.Host/GameCommandLine.cs" Link="Host/GameCommandLine.cs" />
     <!-- One game at a time, and App.Restart once (SingleInstanceTests). -->
     <Compile Include="../../src/OniMoono.Host/SingleInstance.cs" Link="Host/SingleInstance.cs" />

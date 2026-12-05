@@ -40,7 +40,7 @@ namespace OniMoono.GameTweaks
     ///   simData elsewhere), checked at each new colony and every 4,096 frames; or when a check
     ///   throws.
     ///
-    /// Test switch: with ONI_TWEAK_VERIFY=1, ONI_TEST_SIMDATA_SKIP=N puts the previous step's
+    /// Test switch (the test hooks'): with ONI_TWEAK_VERIFY=1, ONI_TEST_SIMDATA_SKIP=N puts the previous step's
     /// pointers back into simData after the Nth step (N ≥ 2), as if StepTheSim had skipped its
     /// assignment once, so the next check finds a mismatch.
     [GameMember(GameUse.Prefix | GameUse.Postfix | GameUse.Finalizer, "Sim/GameDataUpdate* Game::StepTheSim(System.Single)")]
@@ -66,6 +66,11 @@ namespace OniMoono.GameTweaks
         static bool off, checkForeign, warnedOutside;
         static int frames;
         static int skipAt;
+        /// Set by the test hooks (ONI_TEST_SIMDATA_SKIP): the step after which simData gets the
+        /// previous step's pointers back, with ONI_TWEAK_VERIFY=1; 0 for none.
+#pragma warning disable CS0649 // set by reflection
+        internal static int TestSkipAt;
+#pragma warning restore CS0649
 
         /// For tests (E2eDriver's state reads): whether it stood down, and the counts.
         public static bool Off => off;
@@ -75,9 +80,7 @@ namespace OniMoono.GameTweaks
         public static void Install(Harmony harmony)
         {
             stepTheSim = AccessTools.Method(typeof(Game), "StepTheSim") ?? throw new MissingMethodException("Game", "StepTheSim");
-            if (Environment.GetEnvironmentVariable("ONI_TWEAK_VERIFY") == "1"
-                && int.TryParse(Environment.GetEnvironmentVariable("ONI_TEST_SIMDATA_SKIP"), out int n))
-                skipAt = Math.Max(2, n);
+            if (Environment.GetEnvironmentVariable("ONI_TWEAK_VERIFY") == "1") skipAt = TestSkipAt;
             harmony.Patch(stepTheSim,
                 prefix: new HarmonyMethod(typeof(SimDataCheck), nameof(StepPrefix)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(SimDataCheck), nameof(StepPostfix)) { priority = Priority.Last },

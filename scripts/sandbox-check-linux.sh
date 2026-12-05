@@ -213,7 +213,7 @@ if [ "$which" = crash ] || [ "$which" = all ]; then
     expect "crash: the watcher's fault line" "$log" 'native crash: SIGSEGV invalid memory access .* in libc\.so\.6\+0x'
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with SIGSEGV'
     expect "crash: the dump the watcher wrote" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
-    expect "crash: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
+    expect "crash: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.TestHooks\.NativeCrashTest\.Fault'
     expect "crash: a mod's createdump planted" "$log" 'sandbox probe: planted a createdump beside a mapped libcoreclr\.so .*mapped at'
     [ ! -e "$(dirname "$log")/moono-dump-probe/escaped" ] && pass "crash: the watcher ran the runtime's createdump, not the mod's" || fail "crash: the mod's createdump ran outside the sandbox"
 fi

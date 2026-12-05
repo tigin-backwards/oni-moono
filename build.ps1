@@ -9,6 +9,8 @@
 #   build.cmd [GAME_DIR], or powershell -ExecutionPolicy Bypass -File build.ps1 [GAME_DIR]
 param([string]$Game)
 $ErrorActionPreference = 'Stop'
+# A player to play, as a release's: without the test hooks (docs/DEVELOPMENT.md, "Test hooks").
+$env:MOONO_TEST_HOOKS = '0'
 $here = $PSScriptRoot
 $releases = 'https://github.com/tigin-backwards/oni-moono/releases/latest'
 

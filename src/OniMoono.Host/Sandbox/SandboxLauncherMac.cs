@@ -490,7 +490,8 @@ namespace OniMoono.Host.Sandbox
             env[ProfileVariable] = new JsonObject { ["text"] = profile, ["parameters"] = new JsonArray(parameters.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()) }.ToJsonString();
             // The game's own temporary folder (the runtime's sockets, Unity's cache, MonoMod's).
             env["TMPDIR"] = temp + "/";
-            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
+            if (first && TestHookSeam.FirstGameEnvironment != null)
+                foreach (var (name, value) in TestHookSeam.FirstGameEnvironment()) env[name] = value;
             int pid;
             bool disclaimed;
             try

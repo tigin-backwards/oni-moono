@@ -4,7 +4,8 @@ using OniMoono.Desktop.Vulkan;
 
 namespace OniMoono.Desktop.D3d11
 {
-    /// Fault injection for tests (ONI_D3D11_FAIL, comma-separated), as ONI_VULKAN_FAIL (VkFault)
+    /// Fault injection for tests (ONI_D3D11_FAIL, comma-separated, which the test hooks read and
+    /// pass to Use; a player without them has no fault), as ONI_VULKAN_FAIL (VkFault)
     /// for the Vulkan device. Each is made up in place of a call, never by changing the driver:
     /// - start-up steps, which fail after the step's own call, as a driver failing there would,
     ///   and fall back (Renderers.Open: the others as auto): `factory` (CreateDXGIFactory2),
@@ -33,7 +34,11 @@ namespace OniMoono.Desktop.D3d11
         public static readonly string[] Steps = ["factory", "adapter", "device", "debug", "swapchain", "presenter", "screen", "exclusive-refused"];
         public static readonly string[] Valued = ["removed-after", "mode-changed-after", "enter-hold", "crash-at", "guard-build"];
 
-        static readonly Dictionary<string, string> faults = VkFault.Parse(Environment.GetEnvironmentVariable(Variable));
+        static Dictionary<string, string> faults = new(StringComparer.Ordinal);
+        static string given;
+
+        /// The test hooks' faults, before the renderer starts.
+        internal static void Use(string text) => faults = VkFault.Parse(given = text);
 
         public static bool Has(string name) => faults.ContainsKey(name);
 
@@ -57,7 +62,7 @@ namespace OniMoono.Desktop.D3d11
             return unknown;
         }
 
-        public static List<string> Unknown() => Unknown(Environment.GetEnvironmentVariable(Variable));
+        public static List<string> Unknown() => Unknown(given);
 
         /// Start-up fails at `step` (after it has made what it makes): the fallback's test.
         public static void FailAt(string step)

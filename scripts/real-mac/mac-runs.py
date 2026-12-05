@@ -58,7 +58,7 @@ publish), --driver DIR (E2eDriver's build), --probe DIR (PerfProbe's build), --h
 - appnap: per player at the main menu, windowed: frames a second visible, covered by an opaque
   window (tools/MacInput `cover`) for --covered seconds, sampled every 10 s, and uncovered; `pmset
   -g assertions` while covered (an activity held against App Nap shows there).
-- dumps: ours resumes the save on Metal, plays 30 s, then crashes on purpose (NativeCrashes.Test
+- dumps: ours resumes the save on Metal, plays 30 s, then crashes on purpose (NativeCrashTest.Test
   "main" through E2eDriver, else SIGSEGV from outside); the crash watcher's dump (createdump
   --normal when the system lets it read the game, else the game's own core), its size and
   createdump's time (ONI_MOONO_CRASH_DEBUG), and the wall time from the crash to the watcher's end.
@@ -886,7 +886,7 @@ def dumps(args):
         try:
             driver.sock.settimeout(15)
             driver.request('setup.call', target='type:OniMoono.Host.NativeCrashes', method='Test', args=['main'])
-            got['crash'] = 'NativeCrashes.Test answered (no crash)'
+            got['crash'] = 'NativeCrashTest.Test answered (no crash)'
         except (hs.StageFailure, OSError, ValueError) as e:
             got['crash'] = f'through E2eDriver ({type(e).__name__})'
         time.sleep(5)

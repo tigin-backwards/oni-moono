@@ -197,8 +197,8 @@ name), and one with entries for `ALL APPLICATION PACKAGES` and `ALL RESTRICTED A
 PACKAGES` opened. The sandbox gives no such entries on other programs' objects, but NVIDIA's settings
 section to read (above): each is that program's attack surface.
 
-**The trace.** `ONI_TEST_SANDBOX_AUDIT` loads `tools/SandboxAudit` into the game (test runs
-only): it patches ntdll's system calls that open registry keys, files and named objects, and logs
+**The trace.** `ONI_TEST_SANDBOX_AUDIT` loads `tools/SandboxAudit` into the game (the test
+hooks', in test builds only): it patches ntdll's system calls that open registry keys, files and named objects, and logs
 each refused open with the modules on the caller's stack. What the sandboxed game is still refused
 (start-up, the menu, loading a save, play), by component, beside the rows above:
 
@@ -1106,6 +1106,10 @@ The DLC screen restarts through Steam (`Application.OpenURL("steam://rungameid/4
 App.Quit): the same `restart`. Other `steam://` links are refused.
 
 ## Testing
+
+The probes below and the other `ONI_TEST_*` switches are the player's test hooks
+([DEVELOPMENT.md](DEVELOPMENT.md), "Test hooks"). Test builds have them, the scripts' and CI's
+among them. A release's player doesn't, so a check by hand needs a test build of the player.
 
 - Unit tests: `SteamBrokerTests` (the generated stand-in's exports, descriptors and function
   tables; the table's defaults, the policy's `steamUnknown` and the version gate's refusals; the

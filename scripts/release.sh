@@ -18,7 +18,11 @@
 # scripts/run.sh) need none: they check for no updates.
 # The build compiles against the game's assemblies, so it runs where the game is installed
 # (ONI_GAME_DIR); nothing of the game goes into the archives.
+# No test hooks (docs/DEVELOPMENT.md, "Test hooks"): MOONO_TEST_HOOKS=0 leaves the
+# OniMoono.TestHooks assembly out of the players and builds the executables without theirs
+# (MOONO_NO_TEST_HOOKS); scripts/check-release-clean.py checks each archive's folder for them.
 set -euo pipefail
+export MOONO_TEST_HOOKS=0
 tag="${MOONO_RELEASE:-}"
 if [ "$tag" != none ] && ! [[ "$tag" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}$ ]]; then
     echo "MOONO_RELEASE must be the tag this release will get, like v2026.11.03.01 (got '${tag}'):" >&2
@@ -68,12 +72,13 @@ cp "$root/out/bin/OniMoono.Restarter/release_win-x64/Restarter."{exe,dll,deps.js
 # OniMoono.exe: our native host, which exports the GPU hints (ARCHITECTURE §2), in place of
 # the SDK's apphost; built with MSVC on the Windows side (from WSL, or on a Windows runner).
 "$root/scripts/build-native-host.sh" "$win/player/OniMoono.exe"
-check=$($py -I "$root/scripts/check-windows-host.py" "$win/player/OniMoono.exe") || { echo "$check"; exit 1; }
+check=$($py -I "$root/scripts/check-windows-host.py" --no-test-hooks "$win/player/OniMoono.exe") || { echo "$check"; exit 1; }
 # vma.dll and shaderc_shared.dll built from source with the static C runtime, in place of the
 # packages', which need an MSVCP140.dll of 14.40 or later (#126).
 "$root/scripts/build-native-libs.sh" "$win/player"
 $py -I "$root/scripts/check-windows-natives.py" "$win/player"
 for po in zh ko ru de pt ja fr es; do [ -f "$win/player/translations/$po.po" ] || { echo "$win/player/translations/$po.po missing"; exit 1; }; done
+$py -I "$root/scripts/check-release-clean.py" "$win"
 manifest "$win" "$out/oni-moono-$version-windows-x64.SHA256SUMS"
 # zip for Windows (the archive's paths with /, as from WSL); tar.gz for Linux, which keeps the
 # executable bits.
@@ -103,6 +108,7 @@ rm -f "$lin/player/"FacadeGen*
 chmod +x "$lin/setup.sh" "$lin/oni-moono.desktop" "$lin/player/OniMoono" "$lin/player/Restarter"
 # The Moono Tweaks screen's translations (translations/*.po from the build).
 for po in zh ko ru de pt ja fr es; do [ -f "$lin/player/translations/$po.po" ] || { echo "$lin/player/translations/$po.po missing"; exit 1; }; done
+$py -I "$root/scripts/check-release-clean.py" "$lin"
 manifest "$lin" "$out/oni-moono-$version-linux-x64.SHA256SUMS"
 tar -C "$out/linux" -czf "$out/oni-moono-$version-linux-x64.tar.gz" oni-moono
 $py -I "$root/scripts/check-linux-archive.py" "$out/oni-moono-$version-linux-x64.tar.gz"
@@ -121,6 +127,7 @@ rm -f "$mac/player/"FacadeGen*
 "$root/scripts/build-native-host-mac.sh" "$mac/player/OniMoono"
 chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter" "$mac/player/OniMoono.app/Contents/MacOS/"*
 for po in zh ko ru de pt ja fr es; do [ -f "$mac/player/translations/$po.po" ] || { echo "$mac/player/translations/$po.po missing"; exit 1; }; done
+$py -I "$root/scripts/check-release-clean.py" "$mac"
 manifest "$mac" "$out/oni-moono-$version-osx-arm64.SHA256SUMS"
 (cd "$out/macos" && $py -I -c "
 import os, sys, tarfile

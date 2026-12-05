@@ -148,6 +148,33 @@
     <Copy SourceFiles="@(UiPackage);@(UiPackage->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)packages" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(GameTweaksAssembly);@(GameTweaksAssembly->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
+  <!-- The test hooks (src/OniMoono.TestHooks, docs/DEVELOPMENT.md "Test hooks"), built against
+       this build's output and put beside the player, for test runs; MoonoTestHooks=false
+       (scripts/release.sh, build.sh, build.ps1) leaves them out, and removes a copy an earlier
+       build left there. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="OniMoono.TestHooks" />
+  </ItemGroup>
+  <Target Name="TestHooks" AfterTargets="Build" Condition="'$(MoonoTestHooks)' != 'false'">
+    <!-- Restored in an evaluation of its own (a restore's results are read when a project is
+         evaluated), then built. -->
+    <MSBuild Projects="../OniMoono.TestHooks/OniMoono.TestHooks.csproj" Targets="Restore"
+             Properties="Configuration=$(Configuration);HostOutDir=$(OutDir);OniGameDir=$(OniGameDir);ArtifactsPivots=$(ArtifactsPivots);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="RuntimeIdentifier;SelfContained" />
+    <MSBuild Projects="../OniMoono.TestHooks/OniMoono.TestHooks.csproj" Targets="Build"
+             Properties="Configuration=$(Configuration);HostOutDir=$(OutDir);OniGameDir=$(OniGameDir);ArtifactsPivots=$(ArtifactsPivots)" RemoveProperties="RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="TestHooksAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(TestHooksAssembly);@(TestHooksAssembly->'%(RootDir)%(Directory)%(Filename).pdb')" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="NoTestHooks" AfterTargets="Build" Condition="'$(MoonoTestHooks)' == 'false'">
+    <Delete Files="$(OutDir)OniMoono.TestHooks.dll;$(OutDir)OniMoono.TestHooks.pdb" />
+  </Target>
+  <Target Name="PublishTestHooks" AfterTargets="Publish" Condition="'$(MoonoTestHooks)' != 'false'">
+    <Copy SourceFiles="$(OutDir)OniMoono.TestHooks.dll;$(OutDir)OniMoono.TestHooks.pdb" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishNoTestHooks" AfterTargets="Publish" Condition="'$(MoonoTestHooks)' == 'false'">
+    <Delete Files="$(PublishDir)OniMoono.TestHooks.dll;$(PublishDir)OniMoono.TestHooks.pdb" />
+  </Target>
   <!-- The release this build is (-p:MoonoRelease=vYYYY.MM.DD.NN, from scripts/release.sh), for
        the main menu's update check (UpdateCheck); a build without it checks nothing. -->
   <ItemGroup Condition="'$(MoonoRelease)' != ''">

@@ -206,7 +206,8 @@ namespace OniMoono.Host.Sandbox
                 if (m == null) continue;
                 // The telling's own frames (the exception watch) are not the caller.
                 if (frames.Count == 0 && m.DeclaringType?.FullName == "System.Runtime.EH") continue;
-                if (frames.Count == 0 && m.DeclaringType?.Namespace == typeof(SandboxBlocks).Namespace && m.DeclaringType?.FullName?.StartsWith("OniMoono.Host.Sandbox.TestSandboxProbe", StringComparison.Ordinal) != true) continue;
+                // The sandbox's own frames (not the test hooks' probes, in an assembly of their own).
+                if (frames.Count == 0 && m.DeclaringType is { } own && own.Namespace == typeof(SandboxBlocks).Namespace && own.Assembly == typeof(SandboxBlocks).Assembly) continue;
                 var assembly = m.DeclaringType?.Assembly ?? m.Module.Assembly;
                 // Harmony's replacement of a patched method: the patches it calls are frames of
                 // their own.

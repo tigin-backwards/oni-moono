@@ -145,17 +145,19 @@ namespace OniMoono.Host.GameTweaks
             }
         }
 
+        /// Set by the test hooks (ONI_TWEAK_TEST_UNREVIEWED, ONI_TWEAK_TEST_MISSING; TestHookSeam):
+        /// tweaks whose reviewed fingerprints are ignored, as on a game build whose bodies nobody
+        /// reviewed yet (the screen's spec), and tweaks whose declared members are taken as gone
+        /// from the game, as after a game update that removed them (the menu's spec).
+        internal static string[] TestUnreviewed = [], TestMissing = [];
+
         /// The checks of each tweak in `tweaks`. `bodies`: keep each fingerprinted member's
         /// listing (the review); else only the problems.
         public static Dictionary<string, TweakCheck> Run(GameFiles game, IReadOnlyList<Assembly> assemblies, IEnumerable<string> tweaks, bool bodies = false)
         {
             var result = new Dictionary<string, TweakCheck>(StringComparer.Ordinal);
-            // Test runs (ONI_TWEAK_TEST_UNREVIEWED=NAME,…): those tweaks' reviewed fingerprints are
-            // ignored, as on a game build whose bodies nobody reviewed yet (the screen's spec).
-            var unreviewed = (Environment.GetEnvironmentVariable("ONI_TWEAK_TEST_UNREVIEWED") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
-            // ONI_TWEAK_TEST_MISSING=NAME,…: those tweaks' declared members are taken as gone from
-            // the game, as a game update that removed them (the menu's spec).
-            var missing = (Environment.GetEnvironmentVariable("ONI_TWEAK_TEST_MISSING") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            var unreviewed = TestUnreviewed;
+            var missing = TestMissing;
             foreach (var tweak in tweaks)
             {
                 var check = new TweakCheck(tweak);

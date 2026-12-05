@@ -402,6 +402,10 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
 
 ## Testing
 
+The probes below and the other `ONI_TEST_*` switches are the player's test hooks
+([DEVELOPMENT.md](DEVELOPMENT.md), "Test hooks"). Test builds have them, the scripts' and CI's
+among them. A release's player doesn't, so a check by hand needs a test build of the player.
+
 - Unit tests: `SandboxTests` (the Linux plan, its folders and sockets, nothing of Steam's in it,
   the policy's Linux folders, Linux's case-sensitive paths, the routes of `xdg-open` and the
   Restarter) and `SteamBrokerTests` (shared with Windows: the table, the wire, the checks, the

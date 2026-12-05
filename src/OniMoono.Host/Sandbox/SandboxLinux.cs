@@ -471,7 +471,8 @@ namespace OniMoono.Host.Sandbox
                 if (kept.Count == 0) env.Remove("LD_PRELOAD");
                 else env["LD_PRELOAD"] = string.Join(':', kept);
             }
-            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
+            if (first && TestHookSeam.FirstGameEnvironment != null)
+                foreach (var (name, value) in TestHookSeam.FirstGameEnvironment()) env[name] = value;
             Process game;
             try
             {

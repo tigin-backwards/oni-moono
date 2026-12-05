@@ -1480,14 +1480,21 @@ static int on_path(const char *name)
     return 0;
 }
 
-/* ONI_MOONO_CRASH_OPEN=FILE (tests): what would be opened, a line each, instead of opening it. */
+/* ONI_MOONO_CRASH_OPEN=FILE (tests; not in release builds, MOONO_NO_TEST_HOOKS): what would be
+ * opened, a line each, instead of opening it. */
 static int recorded(const char *what, const char *value)
 {
+#ifdef MOONO_NO_TEST_HOOKS
+    (void)what;
+    (void)value;
+    return 0;
+#else
     const char *file = getenv("ONI_MOONO_CRASH_OPEN");
     if (!file || !file[0]) return 0;
     FILE *f = fopen(file, "a");
     if (f) { fprintf(f, "%s %s\n", what, value); fclose(f); }
     return 1;
+#endif
 }
 
 /* The issue in the browser: Steam's own in Gaming Mode (steam://openurl/), else the Steam

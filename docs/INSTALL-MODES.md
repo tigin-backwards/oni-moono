@@ -624,7 +624,8 @@ list anyway.
   has `[MoonoLoader] not installed (KIND): …`. Shown again from the Mods screen after a failure,
   the dialog asks again with the steps.
 
-  **Test hook:** `ONI_MOONO_LOADER_TEST_FAILURE` fails the installs the dialog starts, in turn,
+  **Test hook:** in a test build of the loader (not the Workshop item's, built with
+  `-p:MoonoTestHooks=false`), `ONI_MOONO_LOADER_TEST_FAILURE` fails the installs the dialog starts, in turn,
   one way each, through the same classification as a real failure (`ItemInstall.TestFailure`):
   a comma-separated list of `damaged`, `no-player`, `antivirus`, `permission`, `disk-full` and
   `other`. Once

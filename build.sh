@@ -10,6 +10,8 @@
 #   ./build.sh [--menu | --no-menu | --remove-menu] [GAME_DIR]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# A player to play, as a release's: without the test hooks (docs/DEVELOPMENT.md, "Test hooks").
+export MOONO_TEST_HOOKS=0
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'build: %s\n' "$*" >&2; exit 1; }

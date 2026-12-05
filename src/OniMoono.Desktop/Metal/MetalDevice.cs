@@ -108,7 +108,7 @@ namespace OniMoono.Desktop.Metal
         long failedCommands;
         readonly HashSet<string> failuresLogged = new();
         /// What Metal refused to make (nil from a creation call), logged once per kind.
-        readonly MetalRefusals refusals = MetalRefusals.FromEnvironment(EngineLog.Engine);
+        readonly MetalRefusals refusals = MetalRefusals.FromHooks(EngineLog.Engine);
 
         public string Name { get; }
         public ulong WorkingSet { get; }

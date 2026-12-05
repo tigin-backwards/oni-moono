@@ -124,7 +124,7 @@ load at all, in both players, comes first from [Load sweeps](#load-sweeps).
   The tools are .NET global tools (`dotnet tool install -g dotnet-stack dotnet-dump`), and the
   original player gets only the non-.NET parts. A held player (`--hold`) is never hung.
   `ONI_TEST_HANG=FRAME[:spin|wait]` makes our player's main thread spin, or block forever,
-  after that frame (`src/OniMoono.Host/TestHang.cs`), to try the watchdog. `scripts/qa.sh`'s
+  after that frame (`src/OniMoono.TestHooks/TestHang.cs`, the test hooks), to try the watchdog. `scripts/qa.sh`'s
   U57 runs have the same watchdog, keyed to PerfProbe's PERF lines (`QA_HANG_MIN`).
 - **Paused time.** The fixture loads paused. Time passes only in `run` steps. Take all UI evidence
   before the first `run`, or right after an expectation that pins the state. After the load the

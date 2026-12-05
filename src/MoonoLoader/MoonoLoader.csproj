@@ -16,6 +16,9 @@
          than netstandard2.1's; nothing here uses them. -->
     <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
     <OniManaged Condition="'$(OniManaged)' == ''">$(OniGameDir)/OxygenNotIncluded_Data/Managed</OniManaged>
+    <!-- The install failures on purpose (MoonoDialog.TestFailureVariable) in test builds only;
+         the Workshop item's is built with MoonoTestHooks=false (.github/workflows/workshop.yml). -->
+    <DefineConstants Condition="'$(MoonoTestHooks)' != 'false'">$(DefineConstants);MOONO_TEST_HOOKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <!-- The player copy Moono's installer makes, the same code (src/OniMoono.Host/Install). -->

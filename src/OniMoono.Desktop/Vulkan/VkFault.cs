@@ -5,7 +5,8 @@ using Brutal.VulkanApi;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// Fault injection for tests (ONI_VULKAN_FAIL, comma-separated):
+    /// Fault injection for tests (ONI_VULKAN_FAIL, comma-separated, which the test hooks read and
+    /// pass to Use; a player without them has no fault):
     /// - `context`, `device`, `presenter`: start-up fails at that step (the OpenGL fallback);
     /// - `presenter-create`: the presenter's constructor fails after making its objects;
     /// - `present-after:N`: at frame N presenting fails for good (a lost surface);
@@ -25,7 +26,10 @@ namespace OniMoono.Desktop.Vulkan
     /// - `guard-build:X`: the start-up guard keys this run's build as X.
     internal static class VkFault
     {
-        static readonly Dictionary<string, string> faults = Parse(Environment.GetEnvironmentVariable("ONI_VULKAN_FAIL"));
+        static Dictionary<string, string> faults = new(StringComparer.Ordinal);
+
+        /// The test hooks' faults, before the renderer starts.
+        internal static void Use(string text) => faults = Parse(text);
         static readonly Dictionary<string, int> counts = new();
 
         internal static Dictionary<string, string> Parse(string text)

@@ -43,7 +43,6 @@ namespace OniMoono.Host
                 if (options.NoUiReorder) OniMoono.Engine.UI.CanvasSystem.Reorder = false;
                 OniMoono.Desktop.Gl.GlBindless.Forced = options.Bindless;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Enabled = options.Dxgi != false;
-                OniMoono.Desktop.Gl.DxgiSwapChain.Fault = options.DxgiFault;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Repeats = options.StallRepeats != false;
                 (platform, var device) = OpenDevice(options);
                 OniMoono.Engine.Platform.PlatformLoop.Install(platform);
@@ -93,7 +92,7 @@ namespace OniMoono.Host
                 foreach (var (dumpFrame, path) in options.HierarchyDumps)
                     if (dumpFrame == frame) EngineLog.Engine($"mouse {Input.mousePosition} dt {Time.unscaledDeltaTime}\n" + HierarchyDump(path));
                 options.Input.Apply(frame);
-                if (frame == options.TestNativeCrashFrame) NativeCrashes.Test(options.TestNativeCrash!);
+                TestHookSeam.FrameStarting?.Invoke(frame);
                 PlayerLoop.RunFrame(dt);
                 StartupStats.FrameEnd(frame);
                 if (frame == 0 && OniMoono.Engine.Platform.MainThreadPump.FirstFrameEnded() is { } startupGaps) EngineLog.Engine(startupGaps);
@@ -102,8 +101,7 @@ namespace OniMoono.Host
                 if (StartupProgress.Done) CachePrune.StartOnce();
                 if (options.LogPointerHits) PointerHitLog.Frame(frame);
                 NativeCrashes.Frame(frame);
-                TestHang.Frame(frame);
-                TestAppRestart.Frame(frame);
+                TestHookSeam.FrameEnded?.Invoke(frame);
                 frame++;
                 Throttle(clock, now, platform != null, frame <= options.MaxFrameRateFrames ? options.MaxFrameRate : 0);
             }

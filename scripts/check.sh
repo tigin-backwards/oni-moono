@@ -45,10 +45,16 @@ echo "scripts: $(tail -1 <<< "$scripts_log")"
 grep -A12 -E '^(FAIL|ERROR): ' <<< "$scripts_log" | sed 's/^/  /' || true
 # Each publish carries what the host's build adds to its output: the UI packages, the game
 # tweaks, the engine facades (as many as the debug build's), the Restarter, NOTICE.txt and the
-# Moono Tweaks screen's translations. An earlier publish's are removed first, so they cannot
-# stand in.
+# Moono Tweaks screen's translations; and the test hooks unless the publish is a release's
+# (MoonoTestHooks=false: none, checked by scripts/check-release-clean.py). An earlier publish's
+# are removed first, so they cannot stand in.
 host_files() {
     local f facades
+    if [ "${2:-}" = release ]; then
+        python3 -I "$root/scripts/check-release-clean.py" "$1" > /dev/null || { python3 -I "$root/scripts/check-release-clean.py" "$1"; return 1; }
+    else
+        [ -f "$1/OniMoono.TestHooks.dll" ] || { echo "$1/OniMoono.TestHooks.dll missing"; return 1; }
+    fi
     for f in packages/UnityEngine.UI.dll packages/Unity.TextMeshPro.dll packages/Unity.Timeline.dll \
              OniMoono.GameTweaks.dll engine/UnityEngine.CoreModule.dll Restarter NOTICE.txt \
              translations/{zh,ko,ru,de,pt,ja,fr,es}.po; do
@@ -57,13 +63,14 @@ host_files() {
     facades=$(ls "$root/out/bin/OniMoono.Host/debug/engine" | wc -l)
     [ "$(ls "$1/engine" | wc -l)" = "$facades" ] || { echo "$1/engine: $(ls "$1/engine" | wc -l) files, the build has $facades"; return 1; }
 }
-clean_publish() { rm -rf "$1/packages" "$1/engine" "$1/OniMoono.GameTweaks."* "$1/Restarter" "$1/NOTICE.txt" "$1/translations"; }
+clean_publish() { rm -rf "$1/packages" "$1/engine" "$1/OniMoono.GameTweaks."* "$1/OniMoono.TestHooks."* "$1/Restarter" "$1/NOTICE.txt" "$1/translations"; }
 # The host cross-published for macOS (x86_64, run under Rosetta on Apple Silicon): it must build,
-# and its apphost must be an x86_64 Mach-O executable (magic feedfacf, CPU type 0x01000007).
+# and its apphost must be an x86_64 Mach-O executable (magic feedfacf, CPU type 0x01000007). Built
+# as a release's player is (MoonoTestHooks=false), it must hold none of the test hooks.
 osx="$root/out/publish/osx-x64"; clean_publish "$osx"
-if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-x64 --self-contained -o "$osx" -v q -nologo > "$root/out/publish-osx-x64.log" 2>&1 \
-    && [ "$(od -An -tx4 -N8 "$osx/OniMoono" | tr -s ' ')" = " feedfacf 01000007" ] && host_files "$osx"; then
-    echo "osx-x64 publish: $(ls "$osx" | wc -l) files, x86_64 Mach-O apphost, the host's files"
+if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-x64 --self-contained -p:MoonoTestHooks=false -o "$osx" -v q -nologo > "$root/out/publish-osx-x64.log" 2>&1 \
+    && [ "$(od -An -tx4 -N8 "$osx/OniMoono" | tr -s ' ')" = " feedfacf 01000007" ] && host_files "$osx" release; then
+    echo "osx-x64 publish: $(ls "$osx" | wc -l) files, x86_64 Mach-O apphost, the host's files, no test hooks"
 else
     failed+=(osx-x64-publish); echo "osx-x64 publish failed: out/publish-osx-x64.log"
 fi

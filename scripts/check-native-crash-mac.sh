@@ -81,7 +81,7 @@ else
     expect "mac: the start-up line" "$log" 'native crashes: recorded in this log by a watcher process, with a dump beside it'
     mrun main; mexit main 139; mcrashed main SIGSEGV 'invalid memory access' ' \(main\)'
     expect "mac main: in libSystem's strlen, reading" "$log" 'native crash: SIGSEGV invalid memory access \((address not mapped|no access), reading 0x[01]\) in libsystem_[a-z]+\.dylib\+0x'
-    if [ -n "$report" ]; then expect "mac main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
+    if [ -n "$report" ]; then expect "mac main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.TestHooks\.NativeCrashTest\.Fault'
     else echo "mac main: no crash report (createdump may not read the game here), so no managed frames"; fi
     refuse "mac main: no home path (hidden as ~)" "$log" "$HOME/"
     # The core is one lldb reads: the crashed thread first, in libSystem's strlen, the images from

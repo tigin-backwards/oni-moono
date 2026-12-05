@@ -225,7 +225,7 @@ if [ "$which" = linux ] || [ "$which" = both ]; then
         refuse "linux managed-null: no crash line" "$log" '\[engine\] native crash:'
         lrun main; lexit main 139; lcrashed main SIGSEGV 'invalid memory access' ' \(main\)'
         expect "linux main: in libc, reading" "$log" 'native crash: SIGSEGV invalid memory access \(address not mapped, reading 0x1\) in libc\.so\.6\+0x'
-        expect "linux main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
+        expect "linux main: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.TestHooks\.NativeCrashTest\.Fault'
         refuse "linux main: no home path (hidden as ~)" "$log" "$HOME/"
         lrun worker; lexit worker 139; lcrashed worker SIGSEGV 'invalid memory access' ' "Test worker"'
         lrun thread; lexit thread 139; lcrashed thread SIGSEGV 'invalid memory access' '$'
@@ -1195,7 +1195,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             else fail "windows $1: no dump"; fi
         }
         # shellcheck disable=SC1003,SC2001  # backslashes in a regex, not quote escapes; sed escapes each one
-        run main && { crashed main 0xC0000005 ' \(main\)'; expect "windows main: runtime text" "$log" 'native crash: runtime:    at OniMoono.Host.NativeCrashes.Fault'
+        run main && { crashed main 0xC0000005 ' \(main\)'; expect "windows main: runtime text" "$log" 'native crash: runtime:    at OniMoono.TestHooks.NativeCrashTest.Fault'
             expect "windows main: paths hidden" "$log" 'in OniMoono.exe\+0x[0-9A-F]+ \([0-9.]+, %USERPROFILE%\\'
             refuse "windows main: no profile path" "$log" "$(sed 's/[\\.]/\\&/g' <<< "$profile")"
             [ -n "$dump" ] && { data=$(dump_runtime_data "$dump"); [[ "$data" == coreclr\ data* ]] && pass "windows main: dump holds the runtime's statics ($data)" || fail "windows main: dump: $data"; }; }

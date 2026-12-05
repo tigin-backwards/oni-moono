@@ -90,8 +90,6 @@ namespace OniMoono.Host
         /// DLC screen's, which Steam may start while our quit still runs: seconds, with saves).
         public static readonly TimeSpan QuittingWait = TimeSpan.FromSeconds(15);
 
-        public const string QuitDelayVariable = "ONI_TEST_QUIT_DELAY_MS";
-
         /// Makes the check: null to go on (this process holds it from now on, or skips it), else
         /// the exit code for this start, which ends (another game runs). A game that holds it
         /// and is quitting (it marks that once its quit is agreed) is waited for, up to
@@ -113,7 +111,7 @@ namespace OniMoono.Host
                 if (taken != null)
                 {
                     held = taken;
-                    PlayerLoopQuit.Watch(taken, env(QuitDelayVariable));
+                    PlayerLoopQuit.Watch(taken);
                     log.Add($"single instance: this is the only Moono game running ({name}){(waited.Elapsed.TotalSeconds >= 0.5 ? $", after waiting {waited.Elapsed.TotalSeconds:0.0} s for the one before to quit" : "")}; --allow-multiple starts another");
                     return null;
                 }
@@ -136,18 +134,17 @@ namespace OniMoono.Host
         }
 
         /// Marks the held check as quitting once the game's quit is agreed (PlayerLoop.QuitAgreed),
-        /// so a start that meets it waits instead of ending. ONI_TEST_QUIT_DELAY_MS: the quit then
-        /// takes that much longer (a slow quit, for scripts/check-restart.sh).
+        /// so a start that meets it waits instead of ending. The test hooks may then make the quit
+        /// take longer (a slow quit, for scripts/check-restart.sh).
         static class PlayerLoopQuit
         {
-            public static void Watch(IHeld taken, string? delay)
+            public static void Watch(IHeld taken)
             {
-                int ms = int.TryParse(delay, out int d) && d > 0 ? d : 0;
                 OniMoono.Engine.PlayerLoop.QuitAgreed += () =>
                 {
                     taken.MarkQuitting();
-                    OniMoono.Engine.EngineLog.Engine($"single instance: quitting; a start meanwhile waits for this game to exit{(ms > 0 ? $" ({QuitDelayVariable}: {ms} ms more)" : "")}");
-                    if (ms > 0) Thread.Sleep(ms);
+                    OniMoono.Engine.EngineLog.Engine("single instance: quitting; a start meanwhile waits for this game to exit");
+                    TestHookSeam.QuitAgreed?.Invoke();
                 };
             }
         }

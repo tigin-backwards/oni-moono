@@ -6,7 +6,7 @@ namespace OniMoono.Host
 {
     /// `--dxgi-fault WHAT[,WHAT]` (OniMoono.Desktop.Gl.DxgiSwapChain.Fault): the made-up DXGI
     /// failures this build has: OpenGL's and Vulkan's (import and importview:N are Vulkan's).
-    /// The tests compile it in.
+    /// One of the test hooks' options (HookOptions).
     internal static class DxgiFaultOption
     {
         /// At start-up, and once DXGI runs (with N, the Nth time), "norestart" and "vsyncoff".

@@ -4819,7 +4819,7 @@ runtime's own text, how the process ended and a dump beside the log. On Windows:
 [engine] native crash stack: OniMoono.exe+0x41FE, 2 frames of generated code, System.Private.CoreLib.dll+0x3C5A1B, 1 frame of generated code, coreclr.dll+0x188BE3, ..., KERNEL32.DLL+0x2DDA7, ntdll.dll+0x7EE4C
 [engine] native crash: runtime: Fatal error.
 [engine] native crash: runtime: 0xC0000005
-[engine] native crash: runtime:    at OniMoono.Host.NativeCrashes.Fault(System.String)
+[engine] native crash: runtime:    at OniMoono.TestHooks.NativeCrashTest.Fault(System.String)
 [engine] native crash: the process ended with 0xC0000005 (access violation)
 [engine] native crash: system commit 124.3 of 191.7 GB, kernel pool 1.5 GB paged / 2.5 GB nonpaged, 279,617 handles at the end
 [engine] native crash dump: %USERPROFILE%\AppData\LocalLow\Klei\Oxygen Not Included\crash-20261105-100100.dmp (3795 KB)
@@ -5107,7 +5107,7 @@ memory under the kernel's default ptrace rule (Yama scope 1).
 ```
 [engine] native crash: SIGSEGV invalid memory access (address not mapped, reading 0x1) in libc.so.6+0x19BC5C (build-id 8cebda42…, /usr/lib/x86_64-linux-gnu/libc.so.6) on thread 208715 "Test worker"
 [engine] native crash stack: libc.so.6+0x19BC5C, 5 frames of generated code, libcoreclr.so+0x458835, …
-[engine] native crash: managed:    at OniMoono.Host.NativeCrashes.Fault(System.String)
+[engine] native crash: managed:    at OniMoono.TestHooks.NativeCrashTest.Fault(System.String)
 [engine] native crash: the process ended with SIGSEGV (invalid memory access)
 [engine] native crash: system commit 12.3 of 40.1 GB at the end
 [engine] native crash dump: ~/.config/unity3d/Klei/Oxygen Not Included/crash-20261121-214530.dmp (10740 KB)
@@ -5195,7 +5195,7 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
 ```
 [engine] native crash: SIGSEGV invalid memory access (address not mapped, reading 0x1) in libsystem_platform.dylib+0x1234 (uuid 0A1B…, /usr/lib/system/libsystem_platform.dylib) on thread 3456789 (main)
 [engine] native crash stack: libsystem_platform.dylib+0x1234, 4 frames of generated code, libcoreclr.dylib+0x…, …
-[engine] native crash: managed:    at OniMoono.Host.NativeCrashes.Fault(System.String)
+[engine] native crash: managed:    at OniMoono.TestHooks.NativeCrashTest.Fault(System.String)
 [engine] native crash: the process ended with SIGSEGV (invalid memory access)
 [engine] native crash dump: ~/Library/Logs/Klei/Oxygen Not Included/crash-20261130-231502.dmp (… KB)
 ```
@@ -5763,6 +5763,12 @@ Build settings in `Directory.Build.props`: `net10.0`, nullable, `AllowUnsafeBloc
 suppressions only), central package versions in `Directory.Packages.props`.
 
 ## 9. Verification
+
+The switches and probes only tests use (`--test-native-crash`, `--dxgi-fault`, `--audio-wav`,
+the `ONI_TEST_*`, `ONI_TWEAK_TEST_*` and `ONI_*_FAIL` variables, the sandbox probes) are the
+test hooks' ([DEVELOPMENT.md](DEVELOPMENT.md), "Test hooks"): a test build's
+`OniMoono.TestHooks.dll`, which release packages never hold. Where this document names one, it is
+there only in test builds.
 
 1. **Conformance:** `tools/ApiCheck` over the consumer set; the count of missing members only
    goes down. Each milestone states which areas must reach zero.

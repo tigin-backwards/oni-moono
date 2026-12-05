@@ -18,5 +18,10 @@
          use it), else the frozen Linux 766087 install. -->
     <OniGameDir Condition="'$(OniGameDir)' == '' and '$(ONI_GAME_DIR)' != ''">$(ONI_GAME_DIR)</OniGameDir>
     <OniGameDir Condition="'$(OniGameDir)' == ''">$(HOME)/projects/oni-linux-766087</OniGameDir>
+    <!-- The test hooks (docs/DEVELOPMENT.md, "Test hooks"): built beside the player, and the
+         loader mod's test failures compiled in, unless -p:MoonoTestHooks=false or
+         MOONO_TEST_HOOKS=0 in the environment (release builds: scripts/release.sh). -->
+    <MoonoTestHooks Condition="'$(MoonoTestHooks)' == '' and '$(MOONO_TEST_HOOKS)' == '0'">false</MoonoTestHooks>
+    <MoonoTestHooks Condition="'$(MoonoTestHooks)' == ''">true</MoonoTestHooks>
   </PropertyGroup>
 </Project>

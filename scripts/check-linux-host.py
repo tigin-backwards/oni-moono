@@ -5,8 +5,10 @@ its newest glibc symbol version at most 2.31 (the Steam Runtime's sniper, so it 
 why something else fails), no C++ runtime, no RPATH or RUNPATH, only libc's own libraries needed,
 immediate binding and a non-executable stack; and the exports the player looks up
 (NativeCrashes.cs, Sandbox/SandboxLinux.cs) in its dynamic symbol table, and nothing else exported.
+With --no-test-hooks (a release build, MOONO_NO_TEST_HOOKS), the test hooks' moono_crash_test is
+not exported; else it is.
 
-    scripts/check-linux-host.py OniMoono
+    scripts/check-linux-host.py [--no-test-hooks] OniMoono
 
 Exits 1 on a failed check.
 """
@@ -18,10 +20,11 @@ EXPORTS = (
     "moono_crash_install",
     "moono_crash_describe",
     "moono_crash_exiting",
-    "moono_crash_test",
     "moono_sandbox_applied",
     "moono_sandbox_support",
 )
+# The test hooks' (NativeCrashTest), which release builds leave out.
+TEST_EXPORTS = ("moono_crash_test",)
 NEWEST_GLIBC = (2, 31)
 ALLOWED_NEEDED = {"libc.so.6", "libdl.so.2", "libpthread.so.0", "libm.so.6", "ld-linux-x86-64.so.2"}
 INTERPRETER = "/lib64/ld-linux-x86-64.so.2"
@@ -65,7 +68,7 @@ class Elf:
             at += 16
 
 
-def check(path):
+def check(path, test_hooks=True):
     elf = Elf(path)
     problems, notes = [], []
     if elf.machine != 62:
@@ -128,25 +131,29 @@ def check(path):
             # Defined functions (glibc's environ and stderr come in as copied data objects).
             if st_shndx != 0 and st_info >> 4 in (1, 2) and st_info & 15 == 2 and st_other & 3 == 0 and st_name:
                 exported.add(elf.cstring(strs + st_name))
-    missing = [e for e in EXPORTS if e not in exported]
+    wanted = EXPORTS + (TEST_EXPORTS if test_hooks else ())
+    missing = [e for e in wanted if e not in exported]
     if missing:
         problems.append(f"does not export {', '.join(missing)}")
-    extra = sorted(e for e in exported - set(EXPORTS) if not e.startswith("_"))
+    extra = sorted(e for e in exported - set(wanted) if not e.startswith("_"))
     if extra:
         problems.append(f"exports more than the player looks up: {', '.join(extra[:8])}")
-    notes.append(f"glibc {'.'.join(map(str, glibc[-1])) if glibc else 'none'}, needs {', '.join(needed)}, {len(EXPORTS) - len(missing)} exports")
+    hooks = "" if test_hooks else ", no test hooks"
+    notes.append(f"glibc {'.'.join(map(str, glibc[-1])) if glibc else 'none'}, needs {', '.join(needed)}, {len(wanted) - len(missing)} exports{hooks}")
     return problems, notes
 
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: scripts/check-linux-host.py OniMoono", file=sys.stderr)
+    test_hooks = "--no-test-hooks" not in argv
+    args = [a for a in argv[1:] if a != "--no-test-hooks"]
+    if len(args) != 1:
+        print("usage: scripts/check-linux-host.py [--no-test-hooks] OniMoono", file=sys.stderr)
         return 2
-    problems, notes = check(argv[1])
+    problems, notes = check(args[0], test_hooks)
     for p in problems:
         print(f"FAIL {p}")
     for n in notes:
-        print(f"{'ok  ' if not problems else '    '} {argv[1]}: {n}")
+        print(f"{'ok  ' if not problems else '    '} {args[0]}: {n}")
     return 1 if problems else 0
 
 

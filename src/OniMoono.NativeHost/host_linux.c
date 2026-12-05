@@ -207,15 +207,18 @@ void moono_sched_install(void);
 
 /* The running macOS older than MOONO_MACOS_MIN: the message on standard error and in Player.log
  * (fail), and an alert (CoreFoundation's, which needs no application of ours) unless test runs
- * ask for no dialog (ONI_HOST_NO_DIALOG=1). ONI_MOONO_TEST_MACOS_VERSION stands in for the
- * running version, for the tests; ONI_MOONO_TEST_ALERT_SECONDS closes the alert after that many
- * seconds and prints whether it was shown. 0 when the macOS is new enough. */
+ * ask for no dialog (ONI_HOST_NO_DIALOG=1). In test builds (not MOONO_NO_TEST_HOOKS)
+ * ONI_MOONO_TEST_MACOS_VERSION stands in for the running version, and
+ * ONI_MOONO_TEST_ALERT_SECONDS closes the alert after that many seconds and prints whether it
+ * was shown. 0 when the macOS is new enough. */
 static int macos_too_old(void)
 {
     char running[64] = "";
+#ifndef MOONO_NO_TEST_HOOKS
     const char *given = getenv("ONI_MOONO_TEST_MACOS_VERSION");
     if (given && given[0]) snprintf(running, sizeof running, "%s", given);
     else
+#endif
     {
         size_t size = sizeof running - 1;
         if (sysctlbyname("kern.osproductversion", running, &size, NULL, 0) != 0) return 0;
@@ -234,7 +237,11 @@ static int macos_too_old(void)
              MACOS_MIN, running);
     CFStringRef header = CFStringCreateWithCString(NULL, "Moono can't start", kCFStringEncodingUTF8);
     CFStringRef message = CFStringCreateWithCString(NULL, text, kCFStringEncodingUTF8);
+#ifndef MOONO_NO_TEST_HOOKS
     const char *seconds = getenv("ONI_MOONO_TEST_ALERT_SECONDS");
+#else
+    const char *seconds = NULL;
+#endif
     CFOptionFlags response = 0;
     SInt32 shown = CFUserNotificationDisplayAlert(seconds && seconds[0] ? atof(seconds) : 0, kCFUserNotificationStopAlertLevel, NULL, NULL, NULL,
                                                   header, message, NULL, NULL, NULL, &response);

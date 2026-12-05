@@ -58,6 +58,10 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "System.Boolean RestartWarning::ShouldWarn")]
     public static class FailedLoadDialog
     {
+        /// Set by the test hooks (ONI_TEST_FAILED_LOAD_IDS): more missing IDs to show, for the
+        /// dialog's layout checks.
+        internal static string[] TestExtraIds = new string[0];
+
         public const string Name = "failed-load-dialog";
 
         static AccessTools.FieldRef<SaveLoader, bool> mustRestartOnFail;
@@ -122,8 +126,7 @@ namespace OniMoono.GameTweaks
                     held.Clear();
                     toShow = new List<string>(missing);
                     // For layout checks: more IDs, as if the save named them first.
-                    if (Environment.GetEnvironmentVariable("ONI_TEST_FAILED_LOAD_IDS") is { Length: > 0 } extra)
-                        toShow.InsertRange(0, extra.Split(',', StringSplitOptions.RemoveEmptyEntries));
+                    toShow.InsertRange(0, TestExtraIds);
                     missing.Clear();
                     if (!failed)
                     {

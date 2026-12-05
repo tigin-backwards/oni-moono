@@ -12,7 +12,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Waits for FENCE (SITE names the wait; SLOT, when not -1, the frame slot or presenter
         /// slot it belongs to) and returns the result that ended the wait. A STALLABLE wait never
-        /// ends under ONI_TEST_STALL_FENCE=1 (LongWaits.StallFence).
+        /// ends under the test hooks' LongWaits.StallFence.
         public static VkResult Wait(VkContext vk, VkFence fence, string site, int slot = -1, bool stallable = false)
         {
             var wait = new LongWait();
@@ -20,7 +20,7 @@ namespace OniMoono.Desktop.Vulkan
                 while (true)
                 {
                     System.Threading.Thread.Sleep(100);
-                    wait.Slice(site, Describe(fence, slot) + ", stalled by ONI_TEST_STALL_FENCE");
+                    wait.Slice(site, Describe(fence, slot) + ", stalled by the test hooks");
                 }
             VkResult r;
             while ((r = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, SliceNanoseconds)) == VkResult.Timeout)

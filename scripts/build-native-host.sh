@@ -5,6 +5,7 @@
 # (VCVARS64, or what vswhere finds), then copies the exe to DEST, over the SDK's apphost, and
 # OniMoonoWer.dll beside it.
 #   scripts/build-native-host.sh DEST/OniMoono.exe
+# MOONO_TEST_HOOKS=0 (scripts/release.sh): a release build, without the test hooks (build.cmd).
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 dest="$1"
@@ -37,7 +38,8 @@ cp "$root/src/OniMoono.NativeHost/"{host.c,sandbox_blocks.c,sandbox_blocks.h,cra
 "$root/scripts/com-check.sh" --emit "$stage/com_check.cpp"
 cp "$root/src/OniMoono.NativeHost/com_check.cmd" "$stage/"
 # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
-(cd "$stage" && MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
+export MOONO_TEST_HOOKS="${MOONO_TEST_HOOKS:-}"
+(cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_TEST_HOOKS" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
 [ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoWer.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 cp "$stage/OniMoono.exe" "$dest"
 # Windows Error Reporting's helper (wer_helper.c) beside it: the game registers it from there.

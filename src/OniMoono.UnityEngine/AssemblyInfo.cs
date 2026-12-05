@@ -15,3 +15,6 @@ using System.Runtime.CompilerServices;
 
 // The host configures the engine (paths, log, player loop).
 [assembly: InternalsVisibleTo("OniMoono")]
+
+// The test hooks set the test-only switches (LongWaits.StallFence, the capture's forced sizes).
+[assembly: InternalsVisibleTo("OniMoono.TestHooks")]

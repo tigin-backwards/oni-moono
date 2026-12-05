@@ -647,9 +647,10 @@ namespace OniMoono.Host.Sandbox
             env.Remove("ONI_MOONO_STDERR");
             env[SandboxChild.Variable] = handover.ToJson();
             env["ONI_MOONO_LOCALLOW"] = handover.LocalLow;
-            // A restart test's (TestAppRestart) for the first start only, as the Restarter's start
-            // goes without it.
-            if (first && TestAppRestart.At >= 0) env["ONI_TEST_APP_RESTART"] = TestAppRestart.Value;
+            // The test hooks' (a restart test's) for the first start only, as the Restarter's
+            // start goes without them.
+            if (first && TestHookSeam.FirstGameEnvironment != null)
+                foreach (var (name, value) in TestHookSeam.FirstGameEnvironment()) env[name] = value;
 
             // The crash watcher's record and pipes, made here for the game (crash.c).
             var main = NativeLibrary.GetMainProgramHandle();

@@ -517,15 +517,15 @@ namespace OniMoono.Engine.Rendering
         /// quarter, an eighth of the screen) keep the whole capture's grid.
         const int TileAlign = 8;
 
-        /// Diagnostics and tests (ONI_CAPTURE_WINDOW=WxH): super-sized captures render in
-        /// windows of this size, however small.
-        static (int Width, int Height)? forcedWindow = ParseWindow(Environment.GetEnvironmentVariable("ONI_CAPTURE_WINDOW"));
+        /// Tests (the test hooks' ONI_CAPTURE_WINDOW=WxH): super-sized captures render in windows
+        /// of this size, however small.
+        internal static (int Width, int Height)? forcedWindow;
 
-        /// Diagnostics and tests (ONI_CAPTURE_MAX_TEXTURE=N): captures take the GPU's texture
+        /// Tests (the test hooks' ONI_CAPTURE_MAX_TEXTURE=N): captures take the GPU's texture
         /// size limit as at most N pixels, so a small screen's capture goes past it.
-        static readonly int? forcedMaxTexture = int.TryParse(Environment.GetEnvironmentVariable("ONI_CAPTURE_MAX_TEXTURE"), out int maxTexture) && maxTexture > 0 ? maxTexture : null;
+        internal static int? forcedMaxTexture;
 
-        static (int, int)? ParseWindow(string value)
+        internal static (int, int)? ParseWindow(string value)
         {
             var parts = value?.Split('x');
             return parts is { Length: 2 } && int.TryParse(parts[0], out int w) && int.TryParse(parts[1], out int h) && w > 0 && h > 0 ? (w, h) : null;

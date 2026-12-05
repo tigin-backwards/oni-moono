@@ -1,0 +1,57 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Loader;
+
+namespace OniMoono.Host
+{
+    /// The player's one way to its test hooks (src/OniMoono.TestHooks, docs/DEVELOPMENT.md "Test
+    /// hooks"): the switches and probes only tests use. Test builds put OniMoono.TestHooks.dll
+    /// beside the player; release packages never hold it (scripts/release.sh, checked by
+    /// scripts/check-release-clean.py). Load finds it there and lets it fill the hooks below.
+    /// Without it each hook stays null: no test option is known, no test variable is read, and
+    /// each call below costs one null check.
+    internal static class TestHookSeam
+    {
+        public const string FileName = "OniMoono.TestHooks.dll";
+
+        /// Reads one of the hooks' command-line options at args[at] into `options`: the index of
+        /// its last argument, or -1 when it is not theirs.
+        public delegate int OptionReader(string[] args, int at, Options options);
+
+        // Assigned by the hooks' assembly (InternalsVisibleTo), not in this one.
+#pragma warning disable CS0649
+        public static OptionReader? Option;
+        /// The hooks' options, for the usage line ("" without them).
+        public static string Usage = "";
+        /// Main's first step, once the sandbox's hand-over is read: whether this is the sandboxed game.
+        public static Action<bool>? Started;
+        /// Once the Restarter's arguments are set in the environment.
+        public static Action? RestartArgumentsSet;
+        /// Once the native crash records are installed: true ends the run here (exit code 0).
+        public static Func<Options, bool>? CrashesInstalled;
+        /// Before the game's patches are made, once the run home's folders are in place.
+        public static Action<Options>? GameStarting;
+        /// The start of a frame, before the game's loop runs it, and its end.
+        public static Action<int>? FrameStarting, FrameEnded;
+        /// The sandboxed game, once its Steam stand-in is in: the log's writer.
+        public static Action<Action<string>>? SandboxedGame;
+        /// The sandbox's launcher, for the game's first start: variables for its environment.
+        public static Func<IEnumerable<(string Name, string Value)>>? FirstGameEnvironment;
+        /// The game's quit, once agreed and marked (SingleInstance).
+        public static Action? QuitAgreed;
+#pragma warning restore CS0649
+
+        /// Loads the hooks when their assembly is beside the player, and lets them register.
+        /// The line for the launch step's log, or null without them.
+        public static string? Load()
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, FileName);
+            if (!File.Exists(path)) return null;
+            var register = AssemblyLoadContext.Default.LoadFromAssemblyPath(path).GetType("OniMoono.TestHooks.Hooks", throwOnError: true)!.GetMethod("Register")!;
+            register.Invoke(null, null);
+            return $"test hooks: {path}";
+        }
+    }
+}

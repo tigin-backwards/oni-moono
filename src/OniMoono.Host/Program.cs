@@ -19,12 +19,15 @@ namespace OniMoono.Host
             // folders read come from it.
             // On macOS the game enters its sandbox here, before anything else (SandboxChild).
             var sandboxChild = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux() ? Sandbox.SandboxChild.FromEnvironment() : null;
-            if (OperatingSystem.IsWindows()) Sandbox.TestSandboxAudit.Load(sandboxChild != null);
+            // The test hooks, in a test build (TestHookSeam): none in a release.
+            var testHooks = TestHookSeam.Load();
+            TestHookSeam.Started?.Invoke(sandboxChild != null);
             WindowsConsole.AttachToParent();
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
             var options = Options.Parse(args);
             if (options == null) return 2;
+            if (testHooks != null) Launch.LaunchStep.Log.Add(testHooks);
             if (options.NativeOverridesForTestsOnly(Environment.GetEnvironmentVariable) is { } ignored)
             {
                 Launch.LaunchStep.Log.Add(ignored);
@@ -69,7 +72,7 @@ namespace OniMoono.Host
             Environment.SetEnvironmentVariable("ONI_MOONO_RESTART_PID", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
             // The versioned install's entry point, which a restart starts in place of this
             // executable (RestartEntry).
-            TestAppRestart.Take();
+            TestHookSeam.RestartArgumentsSet?.Invoke();
             var restartEntry = Install.RestartEntry.Record();
             Launch.LaunchStep.Log.Add($"restart: starts {(restartEntry != null ? "the entry point " + restartEntry : "this executable")}, arguments {Environment.GetEnvironmentVariable("ONI_MOONO_RESTART_ARGV")}");
             // One Moono game at a time, as the original's player (SingleInstance): a second start
@@ -160,11 +163,7 @@ namespace OniMoono.Host
             }.Install();
             EngineLog.Engine(NativeCrashes.Install(logPath, options.CrashDumps, scrubber, UpdateCheck.CurrentTag() ?? $"commit {commit}",
                 NativeCrashes.Dialog(options.CrashDialog, options.RunHome), testRun: options.RunHome != null));
-            if (options.TestNativeCrash != null && options.TestNativeCrashFrame < 0)
-            {
-                NativeCrashes.Test(options.TestNativeCrash);
-                return 0;
-            }
+            if (TestHookSeam.CrashesInstalled?.Invoke(options) == true) return 0;
             if (migrated != null) EngineLog.Engine($"settings: copied {migrated} (from before the Moono name) to {settingsPath}");
             if (migrateProblem != null) EngineLog.Engine($"settings: could not copy {PlayerSettings.OldPathIn(EngineConfig.PersistentDataPath)} to {settingsPath}: {migrateProblem}");
             EngineLog.Engine(settingsProblem != null ? $"settings: {settingsPath} could not be read, so defaults apply: {settingsProblem}"
@@ -271,8 +270,7 @@ namespace OniMoono.Host
                 sandboxChild.Install(dataDir, EngineLog.Engine);
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);
-            if (OperatingSystem.IsMacOS()) Sandbox.TestPrefsProbeMac.Start(EngineLog.Engine);
-            if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
+            TestHookSeam.GameStarting?.Invoke(options);
             // The patches of the game's and Harmony's own methods are made on another thread while
             // the player opens its window (no game code runs before they are all in: Player.Run
             // waits for them before the first scene). Those of the runtime's own methods, which the

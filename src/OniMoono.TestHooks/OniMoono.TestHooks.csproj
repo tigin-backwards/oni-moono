@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The player's test hooks (docs/DEVELOPMENT.md, "Test hooks"): the switches and probes only
+       tests use (the ONI_TEST_* variables, the native crash test option, the sandbox probes …),
+       out of the player's own assemblies. The host's build builds this after its own, against its output (HostOutDir),
+       and puts OniMoono.TestHooks.dll beside the player, where TestHookSeam finds it; a build
+       with MoonoTestHooks=false (scripts/release.sh, build.sh, build.ps1) leaves it out, and the
+       player then reads no test switch. Not in OniMoono.slnx: it builds only through the host. -->
+  <PropertyGroup>
+    <AssemblyName>OniMoono.TestHooks</AssemblyName>
+    <RootNamespace>OniMoono.TestHooks</RootNamespace>
+    <HostOutDir Condition="'$(HostOutDir)' == ''">$(ArtifactsPath)/bin/OniMoono.Host/$(Configuration.ToLowerInvariant())/</HostOutDir>
+    <!-- Its references are the player's, beside it at run time. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- The player references System.Runtime.Serialization.Formatters' package, newer than the
+         framework's reference assembly; nothing here uses it. -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OniMoono.Analyzers/OniMoono.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(HostOutDir)OniMoono.dll" Private="false" />
+    <Reference Include="$(HostOutDir)OniMoono.UnityEngine.dll" Private="false" />
+    <Reference Include="$(HostOutDir)OniMoono.Desktop.dll" Private="false" />
+    <Reference Include="$(OniGameDir)/OxygenNotIncluded_Data/Managed/0Harmony.dll" Private="false" />
+    <Reference Include="$(OniGameDir)/OxygenNotIncluded_Data/Managed/FMODUnity.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -3,8 +3,8 @@ using System;
 
 namespace OniMoono.Host
 {
-    /// `--test-native-crash WHERE[:FRAME]` (NativeCrashes.Test): the crashes on purpose there are.
-    /// The tests compile it in.
+    /// `--test-native-crash WHERE[:FRAME]` (NativeCrashTest): the crashes on purpose there are.
+    /// One of the test hooks' options (HookOptions).
     internal static class NativeCrashTestOption
     {
         public static readonly string[] Choices =

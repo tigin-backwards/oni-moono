@@ -29,7 +29,10 @@ minos=$(otool -l "$exe" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" {
 sdk=$(otool -l "$exe" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "sdk" { print $2; exit }')
 [ "$sdk" = 13.1 ] || { echo "build-native-host-mac: SDK ${sdk:-?} recorded, not 13.1" >&2; exit 1; }
 exports=$(nm -gU "$exe" | awk '{print $3}' | grep -c '^_moono_crash_') || true
-[ "$exports" = 5 ] || { echo "build-native-host-mac: $exports moono_crash_ exports, not 5" >&2; exit 1; }
+# Five, or four without the test hooks' moono_crash_test (MOONO_TEST_HOOKS=0: a release build).
+crash_exports=5; [ "${MOONO_TEST_HOOKS:-}" != 0 ] || crash_exports=4
+[ "$exports" = "$crash_exports" ] || { echo "build-native-host-mac: $exports moono_crash_ exports, not $crash_exports" >&2; exit 1; }
+if [ "${MOONO_TEST_HOOKS:-}" = 0 ] && nm -gU "$exe" | grep -q '_moono_crash_test$'; then echo "build-native-host-mac: a release build exports moono_crash_test" >&2; exit 1; fi
 plist=$(otool -X -s __TEXT __info_plist "$exe" | wc -l | tr -d ' ')
 [ "$plist" -gt 0 ] || { echo "build-native-host-mac: no __TEXT,__info_plist section" >&2; exit 1; }
 libraries=$(otool -L "$exe" | tail -n +2 | awk '{print $1}' | grep -v -E '^/usr/lib/|^/System/Library/' || true)

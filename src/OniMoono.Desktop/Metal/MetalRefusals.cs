@@ -16,7 +16,8 @@ namespace OniMoono.Desktop.Metal
     /// without a command buffer or drawable shows nothing new. Nothing refused is remembered: the
     /// next use asks again.
     ///
-    /// Fault injection for tests (ONI_METAL_FAIL, comma-separated `NAME:N`): every Nth creation of
+    /// Fault injection for tests (ONI_METAL_FAIL, comma-separated `NAME:N`, which the test hooks
+    /// read and set as Faults; a player without them has no fault): every Nth creation of
     /// that kind is refused, as Metal refuses it. Names: texture-every, buffer-every, depth-every,
     /// sampler-every, pipeline-every, library-every, commandbuffer-every, renderpass-every,
     /// drawable-every.
@@ -49,7 +50,10 @@ namespace OniMoono.Desktop.Metal
             }
         }
 
-        public static MetalRefusals FromEnvironment(Action<string> log) => new(Environment.GetEnvironmentVariable("ONI_METAL_FAIL"), log);
+        /// The test hooks' faults, before the renderer starts.
+        internal static string Faults;
+
+        public static MetalRefusals FromHooks(Action<string> log) => new(Faults, log);
 
         /// Refusals so far, of every kind.
         public long Total => Interlocked.Read(ref total);

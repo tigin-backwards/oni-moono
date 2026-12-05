@@ -97,7 +97,8 @@ jobs:
           ContinuousIntegrationBuild: "true"
           DOTNET_CLI_TELEMETRY_OPTOUT: "1"
           DOTNET_NOLOGO: "1"
-        run: dotnet build src/MoonoLoader -c Release -p:OniGameDir="$GAME_DIR" -v q -nologo "-clp:ErrorsOnly;NoSummary"
+        # Without its test hook (docs/DEVELOPMENT.md, "Test hooks").
+        run: dotnet build src/MoonoLoader -c Release -p:OniGameDir="$GAME_DIR" -p:MoonoTestHooks=false -v q -nologo "-clp:ErrorsOnly;NoSummary"
       # The releases' notes as published (a dry run's release is not among them): the item's
       # release-notes.json keeps those up to its own.
       - name: Fetch the releases list
@@ -106,6 +107,7 @@ jobs:
         run: |
           python3 -I scripts/workshop-item.py --assets "$RUNNER_TEMP/assets" --tag "$TAG" \
             --loader out/bin/MoonoLoader/release/MoonoLoader.dll --notes "$RUNNER_TEMP/releases.json" workshop-item
+          python3 -I scripts/check-release-clean.py workshop-item
       - id: sums
         run: |
           echo "checksums=$(sha256sum workshop-item/SHA256SUMS | sed 's|workshop-item/||')" >> "$GITHUB_OUTPUT"

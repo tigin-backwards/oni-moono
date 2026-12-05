@@ -342,6 +342,10 @@ a start through Steam's launch option with the broker.
 
 ## Testing
 
+The probes below and the other `ONI_TEST_*` switches are the player's test hooks
+([DEVELOPMENT.md](DEVELOPMENT.md), "Test hooks"). Test builds have them, the scripts' and CI's
+among them. A release's player doesn't, so a check by hand needs a test build of the player.
+
 - Unit tests: `MacSandboxTests` (the profile's text, parameters and rule order, nothing of
   Steam's in it, quoting, the policy's macOS folders, the export trie on built images, on
   Moono's stand-in and on Steamworks' `libsteam_api.dylib`, the game's side of the Unix socket

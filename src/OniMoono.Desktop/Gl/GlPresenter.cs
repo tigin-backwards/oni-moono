@@ -605,7 +605,7 @@ namespace OniMoono.Desktop.Gl
                 while (true)
                 {
                     System.Threading.Thread.Sleep(100);
-                    wait.Slice("presenter: the frame's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, frame {b.DrawnFrame}, stalled by ONI_TEST_STALL_FENCE");
+                    wait.Slice("presenter: the frame's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, frame {b.DrawnFrame}, stalled by the test hooks");
                 }
             while (N.glClientWaitSync(fence, default, WaitSliceNanoseconds) == TimeoutExpired)
                 wait.Slice("presenter: the frame's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, frame {b.DrawnFrame}");

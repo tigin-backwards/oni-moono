@@ -869,6 +869,10 @@ EXPORT void moono_crash_exiting(uint32_t code)
 
 /* ---- the test hook (--test-native-crash) ---------------------------------------------------- */
 
+/* Release builds leave it out (MOONO_NO_TEST_HOOKS: scripts/release.sh, docs/DEVELOPMENT.md
+ * "Test hooks"); the player's test hooks find no moono_crash_test then. */
+#ifndef MOONO_NO_TEST_HOOKS
+
 static volatile int *volatile nowhere;
 
 __attribute__((noinline)) static int recurse(volatile int depth)
@@ -922,6 +926,8 @@ EXPORT int moono_crash_test(const uint16_t *what)
     else return 0;
     return 1;
 }
+
+#endif
 
 /* ---- the watcher ---------------------------------------------------------------------------- */
 

@@ -8,7 +8,10 @@ application manifest and the version information; the crash window's manifest (r
 fonts, and that the exe imports nothing the game's process would not load anyway (the crash window
 loads its graphics and UI libraries itself, in the watcher).
 
-    scripts/check-windows-host.py out/win/host/OniMoono.exe [--like OTHER.exe]
+    scripts/check-windows-host.py out/win/host/OniMoono.exe [--like OTHER.exe] [--no-test-hooks]
+
+The test hooks' export (moono_crash_test) is checked present, or with --no-test-hooks (a release
+build, MOONO_NO_TEST_HOOKS) absent.
 
 --like compares the subsystem, manifest, icon and version strings with another executable (the
 SDK apphost's OniMoono.exe, or the original game's exports with --exports-only). Exits 1 on a
@@ -24,12 +27,13 @@ EXPORTS = ("NvOptimusEnablement", "AmdPowerXpressRequestHighPerformance")
 CRASH_EXPORTS = (
     "moono_crash_install",
     "moono_crash_exiting",
-    "moono_crash_test",
     "moono_crash_describe",
     "moono_crash_child_prepare",
     "moono_crash_child_watch",
     "moono_crash_child_trust",
 )
+# The test hooks' (NativeCrashTest), which release builds leave out (MOONO_NO_TEST_HOOKS).
+TEST_EXPORTS = ("moono_crash_test",)
 # The sandbox's watch of mods' native calls (sandbox_blocks.c, Sandbox/NativeBlocks.cs).
 SANDBOX_EXPORTS = ("moono_sandbox_blocks_install",)
 RT_ICON, RT_RCDATA, RT_GROUP_ICON, RT_VERSION, RT_MANIFEST = 3, 10, 14, 16, 24
@@ -167,6 +171,7 @@ def main():
     ap.add_argument("exe")
     ap.add_argument("--like", help="another exe to compare the subsystem, manifest, icon and version strings with")
     ap.add_argument("--exports-only", action="store_true", help="check only the two exports")
+    ap.add_argument("--no-test-hooks", action="store_true", help="a release build: the test hooks' exports must be absent")
     a = ap.parse_args()
     pe = Pe(a.exe)
     failed = []
@@ -194,6 +199,12 @@ def main():
 
     crash = [name for name in CRASH_EXPORTS if name not in exports]
     check(not crash, f"crash record exports (NativeCrashes.cs): {'missing ' + ', '.join(crash) if crash else ', '.join(CRASH_EXPORTS)}")
+    if a.no_test_hooks:
+        present = [name for name in TEST_EXPORTS if name in exports]
+        check(not present, f"no test hooks' exports: {'but ' + ', '.join(present) if present else 'none of ' + ', '.join(TEST_EXPORTS)}")
+    else:
+        absent = [name for name in TEST_EXPORTS if name not in exports]
+        check(not absent, f"test hooks' exports (NativeCrashTest): {'missing ' + ', '.join(absent) if absent else ', '.join(TEST_EXPORTS)}")
     sandbox = [name for name in SANDBOX_EXPORTS if name not in exports]
     check(not sandbox, f"sandbox block exports (NativeBlocks.cs): {'missing ' + ', '.join(sandbox) if sandbox else ', '.join(SANDBOX_EXPORTS)}")
     check(

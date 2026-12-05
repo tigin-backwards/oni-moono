@@ -22,8 +22,8 @@ namespace OniMoono.Host
         /// paths, and on Windows the Documents and local application data folders the game reads)
         /// under DIR instead of the user's (RunHome).
         public string? RunHome;
-        /// Test runs (`--audio-wav DIR`): the game's audio written to DIR/fmodoutput.wav instead of
-        /// the sound device (AudioCapture).
+        /// Test runs (the test hooks' `--audio-wav DIR`, TestHookSeam): the game's audio written to
+        /// DIR/fmodoutput.wav instead of the sound device; the sandbox grants the folder.
         public string? AudioWav;
         public string? LogPath;
         public bool Headless;
@@ -118,8 +118,6 @@ namespace OniMoono.Host
         /// --sandbox-revoke: Windows, take back everything of the sandbox's (its kept folder
         /// grants, its profile) and exit; before deleting Moono (docs/SANDBOX.md).
         public bool SandboxRevoke;
-        /// Diagnostics (--dxgi-fault WHAT): a made-up DXGI failure (DxgiSwapChain.Fault).
-        public string? DxgiFault;
         /// --crash-dumps on|off|full: a minidump beside Player.log when the player crashes in
         /// native code or its window hangs (Windows; NativeCrashes), the two newest of each kind
         /// kept. On by default; `full` adds the process's memory to a crash's (diagnostics: as
@@ -130,8 +128,9 @@ namespace OniMoono.Host
         /// crash_dialog.cpp). On by default, off for a run with --run-home (test runs, which no
         /// window may wait on); ONI_MOONO_CRASH_DIALOG=on|off|inactive takes the place of both.
         public string? CrashDialog;
-        /// Diagnostics (--test-native-crash WHERE[:FRAME]): a crash on purpose once the log is
-        /// open, or at the start of frame FRAME on the main thread (NativeCrashes.Test).
+        /// The test hooks' `--test-native-crash WHERE[:FRAME]` (TestHookSeam): a crash on purpose
+        /// once the log is open, or at the start of frame FRAME on the main thread; a check run,
+        /// which the sandbox and the single-instance check leave alone.
         public string? TestNativeCrash;
         public int TestNativeCrashFrame = -1;
         /// --no-tweaks-menu: the main menu without our Moono Tweaks button, as the original's (test
@@ -296,7 +295,6 @@ namespace OniMoono.Host
                     // (one of ours too, or a `--` option the game or a mod reads).
                     case "--game-arg" when at < gameFrom: o.GameArguments.Add(args[++i]); break;
                     case "--run-home": o.RunHome = Path.GetFullPath(args[++i]); break;
-                    case "--audio-wav": o.AudioWav = Path.GetFullPath(args[++i]); break;
                     case "--headless": o.Headless = true; break;
                     case "--batchmode": o.BatchMode = true; break;
                     case "--check-types": o.CheckTypes = true; break;
@@ -448,14 +446,6 @@ namespace OniMoono.Host
                             return false;
                         }
                         break;
-                    case "--dxgi-fault":
-                        o.DxgiFault = args[++i];
-                        if (DxgiFaultOption.Unknown(o.DxgiFault) is { } fault)
-                        {
-                            Console.Error.WriteLine($"Unknown dxgi fault {fault}; known: {DxgiFaultOption.Known}");
-                            return false;
-                        }
-                        break;
                     case "--crash-dumps":
                     {
                         var value = args[++i];
@@ -478,19 +468,6 @@ namespace OniMoono.Host
                         o.CrashDialog = value;
                         break;
                     }
-                    case "--test-native-crash":
-                        o.TestNativeCrash = args[++i];
-                        if (o.TestNativeCrash.IndexOf(':') is int frameAt and > 0)
-                        {
-                            o.TestNativeCrashFrame = int.Parse(o.TestNativeCrash[(frameAt + 1)..]);
-                            o.TestNativeCrash = o.TestNativeCrash[..frameAt];
-                        }
-                        if (!NativeCrashTestOption.IsChoice(o.TestNativeCrash))
-                        {
-                            Console.Error.WriteLine($"Unknown test native crash {o.TestNativeCrash}; known: {NativeCrashTestOption.Known}");
-                            return false;
-                        }
-                        break;
                     case "--no-tweaks-menu": o.NoTweaksMenu = true; break;
                     case "--max-frame-rate":
                     {
@@ -600,9 +577,15 @@ namespace OniMoono.Host
                     case var _ when at >= gameFrom:
                         o.ArgumentNotes.Add($"{args[i]}: not read by this player; passed to the game");
                         break;
+                    // One of the test hooks' options, in a test build (TestHookSeam).
+                    // (-1: not theirs; -2: theirs, with a wrong value they told.)
+                    case var _ when TestHookSeam.Option is { } hook && hook(args, i, o) is int last and (>= 0 or -2):
+                        if (last == -2) return false;
+                        i = last;
+                        break;
                     default:
                         Console.Error.WriteLine($"Unknown option {args[i]}");
-                        Console.Error.WriteLine("usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--audio-wav DIR] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-revoke] [--dxgi-fault WHAT] [--crash-dumps on|off|full] [--crash-dialog on|off] [--test-native-crash WHERE[:FRAME]] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|all|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG] [-- STEAM-COMMAND [ARG...]]");
+                        Console.Error.WriteLine($"usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-revoke] [--crash-dumps on|off|full] [--crash-dialog on|off] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|all|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG]{TestHookSeam.Usage} [-- STEAM-COMMAND [ARG...]]");
                         return false;
                 }
                 // Unity's player arguments and stray words among ours, with their values: the

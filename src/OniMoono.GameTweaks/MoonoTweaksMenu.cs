@@ -48,6 +48,9 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "KButton KleiInventoryScreen::clearSearchButton", Optional = true)]
     public static class MoonoTweaksMenu
     {
+        /// Set by the test hooks (ONI_TWEAK_TEST_MENU_MISSING): the menu's parts taken as missing.
+        internal static string[] TestMissing = new string[0];
+
         /// What the host checks and installs this as (OniMoono.Host.GameTweaks.GameTweakNames.Menu).
         public const string Name = "moono-tweaks-menu";
 
@@ -206,12 +209,12 @@ namespace OniMoono.GameTweaks
         /// menu's button prefab, parent and style, and the Mods screen's prefab with its parts and
         /// its rows' references (each of its type). Why not, or null. Checked once, when the first
         /// main menu is made, so that a game update that renamed one leaves the menu out rather
-        /// than failing while it is built or opened. `ONI_TWEAK_TEST_MENU_MISSING=NAME,…` (test
-        /// runs) takes those parts as missing.
+        /// than failing while it is built or opened. TestMissing (the test hooks'
+        /// `ONI_TWEAK_TEST_MENU_MISSING=NAME,…`) takes those parts as missing.
         [NameLookupReviewed("The menu's parts, declared and checked here at run time")]
         internal static string Problem(MainMenu menu)
         {
-            var missing = (Environment.GetEnvironmentVariable("ONI_TWEAK_TEST_MENU_MISSING") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var missing = TestMissing;
             T Part<T>(Traverse owner, string name) where T : class => Array.IndexOf(missing, name) >= 0 ? null : owner.Field(name).GetValue<T>();
             var parts = Traverse.Create(menu);
             var prefab = Part<KButton>(parts, "buttonPrefab");

@@ -209,9 +209,7 @@ namespace OniMoono.Host.Sandbox
             // Steam through the broker on every system: the game binds Moono's stand-in.
             Steam.SteamLayout.Use();
             Steam.SteamStandIn.Install(Given.PlayerDir, log);
-            if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
-            if (OperatingSystem.IsMacOS()) TestSandboxProbeMac.Start(Given.LocalLow, log);
-            if (OperatingSystem.IsLinux()) TestSandboxProbeLinux.Start(log, Given);
+            TestHookSeam.SandboxedGame?.Invoke(log);
         }
 
         static Exception? RegistryFinalizer(object __instance, System.Reflection.MethodBase __originalMethod, object[] __args, Exception? __exception)

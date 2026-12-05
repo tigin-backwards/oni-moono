@@ -1268,6 +1268,10 @@ __declspec(dllexport) void moono_crash_exiting(DWORD code)
 
 /* ---- the test hook (--test-native-crash) ---------------------------------------------------- */
 
+/* Release builds leave it out (MOONO_NO_TEST_HOOKS: scripts/release.sh, docs/DEVELOPMENT.md
+ * "Test hooks"); the player's test hooks find no moono_crash_test then. */
+#ifndef MOONO_NO_TEST_HOOKS
+
 static volatile int *volatile nowhere;
 
 #pragma warning(push)
@@ -1424,6 +1428,8 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
     return 1;
 }
 
+#endif
+
 /* ---- the watcher ---------------------------------------------------------------------------- */
 
 typedef BOOL (WINAPI *mini_dump_write_dump_fn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
@@ -1445,8 +1451,8 @@ static ULONG64 dump_size;
  * that memory out and goes on) and the first one's status; and the error of our own read of the
  * main thread's stack after it (0: read), as dbghelp reports no failure reading the stacks, which
  * it leaves out without a word (oni-moono-crashes#2's dump had none of them). ONI_TEST_DUMP_NO_READ
- * writes and reads through a handle without PROCESS_VM_READ, as security software that strips
- * that right would leave us. */
+ * (test builds: MOONO_NO_TEST_HOOKS leaves it out) writes and reads through a handle without
+ * PROCESS_VM_READ, as security software that strips that right would leave us. */
 static ULONG dump_read_failures;
 static HRESULT dump_read_status;
 static DWORD dump_stack_error;
@@ -2044,10 +2050,12 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     dump_read_failures = 0;
     dump_read_status = S_OK;
     HANDLE target = game, unreadable = NULL;
+#ifndef MOONO_NO_TEST_HOOKS
     if (GetEnvironmentVariableW(L"ONI_TEST_DUMP_NO_READ", NULL, 0)
         && DuplicateHandle(GetCurrentProcess(), game, GetCurrentProcess(), &unreadable,
                            SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_SUSPEND_RESUME, FALSE, 0))
         target = unreadable;
+#endif
     BOOL ok = write(target, GetProcessId(game), file, type, fault_at ? &fault : NULL, comment ? &streams : NULL, &callback);
     dump_stack_error = 0;
 #if defined(_M_X64)
@@ -2562,7 +2570,11 @@ static int wer_record(DWORD code)
      * event would (scripts/check-native-crash.sh). */
     static const DWORD positions[VALUES] = { 8, 9, 6, 3, 4, 7, 11 };
     EVT_HANDLE ordered = evt.context_of(0, NULL, EvtRenderContextUser);
+#ifndef MOONO_NO_TEST_HOOKS
     int named = GetEnvironmentVariableW(L"ONI_TEST_WER_POSITIONAL", NULL, 0) == 0;
+#else
+    int named = 1;
+#endif
     static BYTE buffer[16384];
     for (int attempt = 0; context && !found && attempt < 16; attempt++)
     {

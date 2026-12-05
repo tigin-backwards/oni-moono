@@ -546,7 +546,7 @@ namespace OniMoono.Tests
             finally { File.SetUnixFileMode(Root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
         }
 
-        /// The test hook (ItemInstall.TestFailureVariable) fails each way without touching the
+        /// The test hook (MoonoDialog.TestFailureVariable) fails each way without touching the
         /// item or the install folder.
         [Fact]
         public void TestHookFailsEachWay()

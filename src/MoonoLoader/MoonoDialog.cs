@@ -287,15 +287,23 @@ namespace MoonoLoader
             }
         }
 
-        /// The test hook's failures (ItemInstall.TestFailureVariable, comma-separated), one per
-        /// install started, in turn; none once they are used up.
+#if MOONO_TEST_HOOKS
+        /// The test hook (docs/INSTALL-MODES.md, "The loader mod"): the failures the installs
+        /// fail with (comma-separated), one per install started, in turn; none once they are
+        /// used up. Test builds only: the Workshop item's loader is built without it
+        /// (MoonoTestHooks=false, docs/DEVELOPMENT.md "Test hooks").
+        public const string TestFailureVariable = "ONI_MOONO_LOADER_TEST_FAILURE";
+
         static int testInstalls;
 
         static string? NextTestFailure()
         {
-            var names = Environment.GetEnvironmentVariable(ItemInstall.TestFailureVariable)?.Split(',');
+            var names = Environment.GetEnvironmentVariable(TestFailureVariable)?.Split(',');
             return names != null && testInstalls < names.Length ? names[testInstalls++].Trim() : null;
         }
+#else
+        static string? NextTestFailure() => null;
+#endif
 
         /// The dialog's muted style: the hint's and the error's details.
         static void Muted(LocText text)

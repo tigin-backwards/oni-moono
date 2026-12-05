@@ -194,7 +194,7 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   VCRUNTIME140_1.dll and that the two export the packages' C API; `build-windows.sh` and
   `release.sh` run both.
 - **Crash check.** `scripts/check-native-crash.sh` (also in `check.sh`) crashes the player on
-  purpose with `--test-native-crash WHERE` and checks the crash lines and minidump in its log
+  purpose with the test hooks' `--test-native-crash WHERE` ("Test hooks" below) and checks the crash lines and minidump in its log
   (ARCHITECTURE §7, "Native crashes"). It runs on Linux, and on Windows with `out/win/host`, in
   run homes under `%TEMP%`, before any window opens (`ONI_WIN_GAME_DIR` names the game, as for
   `run-windows.sh`). On Windows it also checks hangs: `hang`, `hang-recover` and `hang-later` make a
@@ -224,7 +224,7 @@ data, Steam account and speakers:
   Windows Error Reporting helper's, which Windows reads from one key only; the watcher removes
   it when the run's game added it (ARCHITECTURE §7, "Native crashes")
 - the Steam stub replaces `steam_api64.dll` (`ONI_STEAM_STUB` names another one)
-- `--audio-wav` writes the game's sound to `fmodoutput.wav` there
+- `--audio-wav` (the test hooks') writes the game's sound to `fmodoutput.wav` there
 
 To compare against the original Windows player under the same isolation:
 
@@ -307,7 +307,7 @@ Details:
   skipped without it.
 - **Hangs.** A large-colony run that logs no frame rate for `QA_HANG_MIN` minutes (default 5) is
   hung. Its stacks go to the stage's `hang` folder (`scripts/hang-dump.sh`) before it is killed.
-  `ONI_TEST_HANG=FRAME[:spin|wait]` hangs one on purpose.
+  `ONI_TEST_HANG=FRAME[:spin|wait]` (the test hooks') hangs one on purpose.
 - **Memory.** The `memory` stage (`--memory`, or `QA_MEMORY_ONLY=1`, runs it alone) measures the
   large colony's peak memory only. It takes no perf lock and waits for no quiet machine (memory
   does not depend on the load). It stops once the first autosave has passed and memory has not
@@ -359,6 +359,66 @@ reviewed by onimaxxing yet: upload N is not analyzed"), and waits for onimaxxing
 `scripts/mod-gate.py ID...` checks mods without playing them. onimaxxing's data is cached in
 `out/modgate/cache/BUILD/` with its fetch time, for an hour. The build is the game folder's
 (766087 for `oni-linux-766087`, else U59's 744825), or `ONI_GAME_BUILD`.
+
+### Test hooks
+
+The switches and probes that only tests use live in their own assembly,
+`OniMoono.TestHooks` (`src/OniMoono.TestHooks`), never in the player's. The player reaches them
+through one seam, `TestHookSeam` (`src/OniMoono.Host/TestHookSeam.cs`): at the start of `Main`
+it looks for `OniMoono.TestHooks.dll` beside the player, loads it when it is there, and lets it
+set the seam's hooks. Without the file every hook stays null. The player then knows none of the
+hooks' options, reads none of their variables, and has none of the probes' code.
+
+The hooks hold:
+
+- The options `--test-native-crash WHERE[:FRAME]`, `--dxgi-fault WHAT` and `--audio-wav DIR`.
+- Every `ONI_TEST_*` variable: hangs, restarts and the slow quit (`ONI_TEST_HANG`,
+  `ONI_TEST_APP_RESTART`, `ONI_TEST_QUIT_DELAY_MS`), and `ONI_TEST_STALL_FENCE`.
+- The sandbox probes, the audit loader and the macOS preferences probe (`ONI_TEST_SANDBOX_*`,
+  `ONI_TEST_PREFS_PROBE*`).
+- The game tweaks' test switches (`ONI_TWEAK_TEST_*`, `ONI_TEST_FAILED_LOAD_IDS`,
+  `ONI_TEST_SIMDATA_SKIP`).
+- The renderers' fault injection (`ONI_VULKAN_FAIL`, `ONI_D3D11_FAIL`, `ONI_METAL_FAIL`), and
+  the capture's forced sizes (`ONI_CAPTURE_WINDOW`, `ONI_CAPTURE_MAX_TEXTURE`).
+
+The code these switches test stays in the player: the crash watcher and its records, the
+sandbox, the fault points in the renderers, the single-instance check. Only what triggers them
+moved. Three things stay in the player on purpose:
+
+- `--run-home` and `--native-override` (the Steam double). CI runs the release archives
+  themselves with them (`macos-package.yml`, `macos-update.yml`: setup.sh's install, the
+  Workshop item's, the loader's versioned install, which copies only the release manifest's
+  files). `--native-override` works only in a test run's environment (`Options.IsTestRun`).
+- Diagnostics that only observe or drive the game as a player would: `--input`, `--capture`, the
+  dumps, `ONI_VERIFY_*`, `ONI_UPDATE_*`. A package test sets `ONI_UPDATE_RELEASES_URL=none` to
+  stay offline.
+- The crash window's render mode, `--crash-dialog-render`: a check mode that draws the shipped
+  window code from sample facts and starts no game.
+
+**Builds.** The host's build builds the hooks against its own output and copies the DLL beside
+the player, in `dotnet build` and `dotnet publish` alike. So `check.sh`, runq jobs, e2e,
+`sandbox-check-*`, `check-native-crash*.sh` and the CI workflows that build the host all run with
+them. `-p:MoonoTestHooks=false`, or `MOONO_TEST_HOOKS=0` in the environment, leaves them out and
+deletes a copy an earlier build left. `scripts/release.sh` sets `MOONO_TEST_HOOKS=0`, and so do
+`build.sh` and `build.ps1`. The same switch builds the native executables with
+`MOONO_NO_TEST_HOOKS` (`build-linux.sh`, `build-mac.sh`, `build.cmd`). That define leaves out
+`moono_crash_test` and its export, which `--test-native-crash` calls, and the native test
+variables: `ONI_TEST_DUMP_NO_READ`, `ONI_TEST_WER_POSITIONAL`, `ONI_MOONO_TEST_MACOS_VERSION`,
+`ONI_MOONO_TEST_ALERT_SECONDS` and the crash window's `ONI_MOONO_CRASH_OPEN`. It also compiles
+the loader mod without `ONI_MOONO_LOADER_TEST_FAILURE`: the Workshop workflow builds it with
+`-p:MoonoTestHooks=false`.
+
+The native checks run the test build of the executables, which differs from the release build
+only in those `#ifndef MOONO_NO_TEST_HOOKS` blocks. `check-windows-host.py --no-test-hooks` and
+`check-linux-host.py --no-test-hooks` check that a release build has no `moono_crash_test`
+export.
+
+**The packaging check.** `scripts/check-release-clean.py PACKAGE...` fails a folder, zip or
+tar.gz that holds `OniMoono.TestHooks.dll` or `.pdb`. It also fails one with any of these in any
+file, as UTF-8 or UTF-16 (native strings, .NET names and string literals): `ONI_TEST_`,
+`ONI_TWEAK_TEST_`, `ONI_MOONO_TEST_`, `ONI_MOONO_LOADER_TEST_`, `moono_crash_test`,
+`sandbox probe:`, `prefs probe:`, `example.com`. `release.sh` runs it on each archive's folder,
+and `workshop.yml` on the Workshop item.
 
 ### Game tests in CI
 

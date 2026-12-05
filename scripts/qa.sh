@@ -29,7 +29,7 @@
 # (default 5; the longest normal gaps are about 140 s of load before the first and 110 s between
 # two in the overlay sweep) is hung: scripts/hang-dump.sh writes every thread's managed stack,
 # CPU and wait state and the log's tail to STAGE/hang, the player is stopped and the stage fails,
-# naming that folder. ONI_TEST_HANG=FRAME[:spin|wait] (src/OniMoono.Host/TestHang.cs) hangs a
+# naming that folder. ONI_TEST_HANG=FRAME[:spin|wait] (src/OniMoono.TestHooks/TestHang.cs) hangs a
 # player on purpose, to try it.
 # --bless stores this run's captures, signatures and frame rate as the references
 # (out/qa/reference), once they have been looked at; --bless-from=RUN stores a past run's.
