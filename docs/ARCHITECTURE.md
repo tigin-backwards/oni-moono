@@ -3850,13 +3850,22 @@ one render target.
 - **Full-screen passes.** The game's screen-to-world vectors of its full-screen passes
   (`_WsToCs`, `_WsToCcs`) are narrowed to each window.
 
-On Vulkan, Unity's programs cannot take these changes (`RenderDevice.CaptureTileShaders`), and the
-GLCore programs compiled instead read the world's property textures, which the Vulkan programs draw,
-turned over. So:
+On Vulkan, Direct3D 11 and Metal, the shipped programs cannot take these changes
+(`RenderDevice.CaptureTileShaders`), and the GLCore programs compiled instead read the world's
+property textures, which the Vulkan programs draw, turned over. So:
 
 - A capture is one render target up to the GPU's texture size.
-- Past that size the windows render without the changes, with the original's seams in the water and
-  in kanims lit from beyond a window's edge.
+- Past that size it is interleaved (`RenderInterleaved`): k x k renders of the whole screen, each k
+  times smaller (k the smallest divisor of the scale that fits), the window's origin moved by
+  `((i + 0.5) / k − 0.5, (j + 0.5) / k − 0.5)` of a pixel in render (i, j), so that its pixel
+  (x, y) is the capture's (k·x + i, k·y + j). Every render is the whole screen, so the stars, the
+  light buffer, the water's reads and the full-screen passes need no change. The renders are made
+  again for each band of 128 MB, which holds every render's share of it. Windows without the
+  changes squeezed the space background into each band of rows and darkened the edge of each
+  window (issue #175); they remain for captures that would take more than 256 renders (32x of a
+  large screen). Textures sampled with mipmaps pick their level for the render's size, one level
+  coarser at k = 2 where the world is minified.
+- `ONI_CAPTURE_MAX_TEXTURE=N` (diagnostics, tests) takes the texture size limit down to N.
 
 `ONI_CAPTURE_TWICE=tiles:WxH` renders each super-sized capture again in windows of that size,
 for a pixel comparison of the two.
@@ -3867,7 +3876,7 @@ for a pixel comparison of the two.
 - **Filter.** Each row gets libpng's filter choice (the filter whose output, its bytes taken
   signed, sums to the least in absolute value).
 - **Deflate.** The rows are deflated with zlib's filtered strategy, at level 9 for `EncodeTo*`
-  and 6 for captures.
+  and 6 for captures. Captures are written as RGB, their alpha dropped, as the original's are.
 - **Bands.** The rows are cut into bands of about 2 MB, each filtered and deflated on its own
   pool thread (half the cores, at most 8) and written as one IDAT ending in a sync flush, so a
   band's output follows the last one's in the zlib stream. The Adler-32 is combined from the

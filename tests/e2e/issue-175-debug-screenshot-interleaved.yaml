@@ -1,0 +1,24 @@
+# Issue #175: the debug high-resolution screenshot past the GPU's texture size, on a device whose
+# programs cannot take CaptureTiles' changes (Vulkan, Direct3D 11, Metal).
+#
+# Alt+3 at 2560x1440 asks for 20480x11520 pixels, past a GPU's 16384. Ours rendered that in
+# windows, each a part of the screen, and the game's programs that place things by screen
+# position drew each window as the whole screen: the space background was squeezed into every
+# band of rows ("glassy" streaks), and the window edge left a dark band down the map. It is now
+# interleaved from 2x2 renders of the whole screen, each half the size and offset by a fraction
+# of a pixel. ONI_CAPTURE_MAX_TEXTURE takes the limit down to 8192 so that the lanes' 1280x720
+# screen (10240x5760 at 8x) goes past it; the original, which ignores it, writes the same size.
+# The camera is moved up to the space above the colony.
+from: early-base
+env: {ONI_CAPTURE_MAX_TEXTURE: "8192"}
+setup:
+  # As debug_enable.txt in the game folder would (DebugHandler reads it at start-up).
+  - driver: {setup.call: {type: "DebugHandler", method: "SetDebugEnabled", args: [true]}}
+  # The fog of war lifted, as the debug paint screen does, for the space above the colony.
+  - driver: {setup.set: {target: "type:PropertyTextures", member: FogOfWarScale, value: 1}}
+steps:
+  - driver: {camera.set: {cell: [120, 290], ortho: 60}}
+  - key: {code: "Alt+S"}
+  - key: {code: "Alt+3"}
+  - wait_state: {state: {"file:save_files/e2e/screenshot": ">= 1"}, seconds: 600}
+  - file_shot: {name: screenshot-8x, path: "save_files/e2e/screenshot/*.png", wait: 600}

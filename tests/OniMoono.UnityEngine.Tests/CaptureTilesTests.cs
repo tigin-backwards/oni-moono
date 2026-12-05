@@ -56,6 +56,39 @@ namespace OniMoono.Tests
             Assert.True(w == 10240 && h < 1000, $"{w}x{h}");
         }
 
+        [Fact]
+        public void DevicesWithoutTheChangesInterleaveCapturesPastTheirTextures()
+        {
+            // Fits: one target.
+            Assert.Equal(1, FrameRenderer.InterleaveFactor(10240, 5760, 8, 16384));
+            // 8x of 2560x1440 (issue #175): 2x2 renders of 10240x5760.
+            Assert.Equal(2, FrameRenderer.InterleaveFactor(20480, 11520, 8, 16384));
+            // 8x of 1280x720 under an 8192 limit; 3x of 3840x2160 can only split by 3.
+            Assert.Equal(2, FrameRenderer.InterleaveFactor(10240, 5760, 8, 8192));
+            Assert.Equal(3, FrameRenderer.InterleaveFactor(11520, 6480, 3, 8192));
+            // 32x of 2560x1440 would take thousands of renders: windows.
+            Assert.Equal(1, FrameRenderer.InterleaveFactor(81920, 46080, 32, 16384));
+        }
+
+        [Fact]
+        public void AnInterleavedRendersPixelsAreTheCapturesPixelsTheyStandFor()
+        {
+            // Render (i, j) of k x k, each pixel k of the capture's wide: its pixel (x, y) center
+            // lands on the capture's pixel (k·x + i, k·y + j) center.
+            const int k = 2, rw = 500, rh = 300;
+            for (int i = 0; i < k; i++)
+                for (int j = 0; j < k; j++)
+                {
+                    var c = new FrameRenderer.CaptureWindow { Scale = 8, VirtualWidth = rw, VirtualHeight = rh, Width = rw, Height = rh, JitterX = (i + 0.5f) / k - 0.5f, JitterY = (j + 0.5f) / k - 0.5f };
+                    var clip = c.Clip(0f, 0f, rw, rh);
+                    // The capture's pixel (k·37 + i, k·11 + j), in the whole screen's clip space.
+                    float cx = (k * 37 + i + 0.5f) / (rw * k) * 2f - 1f, cy = (k * 11 + j + 0.5f) / (rh * k) * 2f - 1f;
+                    var p = clip * new Vector4(cx, cy, 0f, 1f);
+                    Assert.Equal(37.5f / rw * 2f - 1f, p.x, 5);
+                    Assert.Equal(11.5f / rh * 2f - 1f, p.y, 5);
+                }
+        }
+
         static FrameRenderer.CaptureWindow Window(int x, int y) => new() { Scale = 4, VirtualWidth = 4000, VirtualHeight = 2000, X = x, Y = y, Width = 1000, Height = 500 };
 
         [Fact]

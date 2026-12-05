@@ -515,6 +515,10 @@ namespace OniMoono.Engine.Rendering
         /// windows of this size, however small.
         static (int Width, int Height)? forcedWindow = ParseWindow(Environment.GetEnvironmentVariable("ONI_CAPTURE_WINDOW"));
 
+        /// Diagnostics and tests (ONI_CAPTURE_MAX_TEXTURE=N): captures take the GPU's texture
+        /// size limit as at most N pixels, so a small screen's capture goes past it.
+        static readonly int? forcedMaxTexture = int.TryParse(Environment.GetEnvironmentVariable("ONI_CAPTURE_MAX_TEXTURE"), out int maxTexture) && maxTexture > 0 ? maxTexture : null;
+
         static (int, int)? ParseWindow(string value)
         {
             var parts = value?.Split('x');
@@ -526,6 +530,9 @@ namespace OniMoono.Engine.Rendering
         internal sealed class CaptureWindow
         {
             public int Scale, VirtualWidth, VirtualHeight, X, Y, Width, Height;
+            /// A fraction of a pixel the window's origin lies past X, Y: an interleaved
+            /// capture's sub-pixel offset of one of its renders (RenderInterleaved).
+            public float JitterX, JitterY;
 
             public bool Tiled => Width != VirtualWidth || Height != VirtualHeight;
 
@@ -541,8 +548,8 @@ namespace OniMoono.Engine.Rendering
                 var m = Matrix4x4.identity;
                 m.m00 = width / Width;
                 m.m11 = height / Height;
-                m.m03 = (2f * (x - X) + width) / Width - 1f;
-                m.m13 = (2f * (y - Y) + height) / Height - 1f;
+                m.m03 = (2f * (x - X - JitterX) + width) / Width - 1f;
+                m.m13 = (2f * (y - Y - JitterY) + height) / Height - 1f;
                 return m;
             }
         }
@@ -619,7 +626,7 @@ namespace OniMoono.Engine.Rendering
             var device = GraphicsDevice.Current;
             long failed = device.FailedCommands;
             var partial = $"{path}.{Environment.ProcessId}.tmp";
-            int maxTexture = SystemInfo.maxTextureSize;
+            int maxTexture = forcedMaxTexture is > 0 and var forcedMax ? Math.Min(forcedMax, SystemInfo.maxTextureSize) : SystemInfo.maxTextureSize;
             // As the original: a super-sized capture has the cameras only, without the overlay
             // UI (and IMGUI) the frame shows (measured: a 2x capture of a 1280x720 screen, which
             // fits one target, leaves out a Screen Space - Overlay canvas the frame has).
@@ -633,7 +640,7 @@ namespace OniMoono.Engine.Rendering
             {
                 using var file = new System.IO.FileStream(partial, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None, 1 << 20);
                 // The capture is written on the main thread, in the frame it is taken.
-                using var png = new PngWriter(file, w, h, 4, level: PngWriter.FrameLevel);
+                using var png = new PngWriter(file, w, h, 3, inputChannels: 4, level: PngWriter.FrameLevel);
                 if (scale == 1)
                 {
                     // The finished frame, as it is about to be presented.
@@ -642,22 +649,36 @@ namespace OniMoono.Engine.Rendering
                 else
                 {
                     bool changes = device.CaptureTileShaders;
-                    var (ww, wh) = WindowSize(w, h, maxTexture, forcedWindow, changes ? WindowPixels : (long)maxTexture * maxTexture);
-                    window = new CaptureWindow { Scale = scale, VirtualWidth = w, VirtualHeight = h, Width = ww, Height = wh };
-                    (int Width, int Height) light = window.Tiled && changes ? LightSize(w, h, maxTexture) : (ww, wh);
-                    ResizeScreenTextures(sw, sh, ww, wh, light, resized);
-                    rt = new RenderTexture(ww, wh, 24, RenderTextureFormat.ARGB32);
-                    screenOverride = (RenderTextureNative)rt.NativeOrThrow;
-                    if (window.Tiled && changes) RenderLightBufferWhole(resized, light);
-                    if (!window.Tiled)
+                    int k = changes || forcedWindow != null ? 1 : InterleaveFactor(w, h, scale, maxTexture);
+                    if (k > 1)
                     {
-                        RenderWindow(overlays, wsToCs, wsToCcs);
-                        ReadBands(device, screenOverride, w, h, png, failed);
+                        int sw2 = w / k, sh2 = h / k;
+                        window = new CaptureWindow { Scale = scale, VirtualWidth = sw2, VirtualHeight = sh2, Width = sw2, Height = sh2 };
+                        ResizeScreenTextures(sw, sh, sw2, sh2, (sw2, sh2), resized);
+                        rt = new RenderTexture(sw2, sh2, 24, RenderTextureFormat.ARGB32);
+                        screenOverride = (RenderTextureNative)rt.NativeOrThrow;
+                        EngineLog.Engine($"capture: {w}x{h} pixels interleaved from {k}x{k} renders of {sw2}x{sh2}");
+                        RenderInterleaved(device, png, k, wsToCs, wsToCcs, failed);
                     }
                     else
                     {
-                        EngineLog.Engine($"capture: {w}x{h} pixels in windows of {ww}x{wh}, the light buffer {light.Width}x{light.Height}");
-                        RenderTiles(device, png, overlays, wsToCs, wsToCcs, failed);
+                        var (ww, wh) = WindowSize(w, h, maxTexture, forcedWindow, changes ? WindowPixels : (long)maxTexture * maxTexture);
+                        window = new CaptureWindow { Scale = scale, VirtualWidth = w, VirtualHeight = h, Width = ww, Height = wh };
+                        (int Width, int Height) light = window.Tiled && changes ? LightSize(w, h, maxTexture) : (ww, wh);
+                        ResizeScreenTextures(sw, sh, ww, wh, light, resized);
+                        rt = new RenderTexture(ww, wh, 24, RenderTextureFormat.ARGB32);
+                        screenOverride = (RenderTextureNative)rt.NativeOrThrow;
+                        if (window.Tiled && changes) RenderLightBufferWhole(resized, light);
+                        if (!window.Tiled)
+                        {
+                            RenderWindow(overlays, wsToCs, wsToCcs);
+                            ReadBands(device, screenOverride, w, h, png, failed);
+                        }
+                        else
+                        {
+                            EngineLog.Engine($"capture: {w}x{h} pixels in windows of {ww}x{wh}, the light buffer {light.Width}x{light.Height}");
+                            RenderTiles(device, png, overlays, wsToCs, wsToCcs, failed);
+                        }
                     }
                 }
                 if (device.FailedCommands == failed)
@@ -746,6 +767,84 @@ namespace OniMoono.Engine.Rendering
                     if (device.FailedCommands != failed) return;
                 }
                 for (int r = rows - 1; r >= 0; r--) png.WriteRow(band.AsSpan(r * stride, stride));
+            }
+        }
+
+        /// Bytes of an interleaved capture's band of rows: each of its renders' share of the band
+        /// is read before the band is put together and written.
+        const int InterleaveBandBytes = 128 << 20;
+
+        /// Renders an interleaved capture takes at most; past that it renders in windows.
+        const int InterleaveRenders = 256;
+
+        /// How many times smaller in each direction an interleaved capture's renders are (k, of
+        /// k x k renders), on a device whose programs cannot take CaptureTiles' changes: 1 when
+        /// the capture fits one render target, or when the renders it would take are too many.
+        /// k divides the scale, so each render is a whole number of pixels.
+        internal static int InterleaveFactor(int w, int h, int scale, int maxTextureSize)
+        {
+            if (w <= maxTextureSize && h <= maxTextureSize) return 1;
+            for (int k = 2; k <= scale; k++)
+            {
+                if (scale % k != 0 || w / k > maxTextureSize || h / k > maxTextureSize) continue;
+                int bandRows = InterleaveBandRows(w, h / k, k);
+                long renders = (long)(h / k + bandRows - 1) / bandRows * k * k;
+                return renders <= InterleaveRenders ? k : 1;
+            }
+            return 1;
+        }
+
+        /// The rows of each render an interleaved capture's band holds.
+        static int InterleaveBandRows(int w, int renderRows, int k) => Math.Clamp(InterleaveBandBytes / (w * 4 * k), 1, renderRows);
+
+        /// A capture past the GPU's texture size on a device whose programs cannot take
+        /// CaptureTiles' changes, as k x k renders of the whole screen each k times smaller, the
+        /// window's origin moved by a fraction of a pixel in each, their pixels interleaved: the
+        /// capture's pixel (k·x + i, k·y + j) is render (i, j)'s (x, y). Every render shows the
+        /// whole screen, so what the game's programs derive from screen positions (the stars,
+        /// the water's refraction, the light buffer and its reads, the full-screen passes) stays
+        /// whole; windows each a part of the screen gave them seams (issue #175). The renders
+        /// are made again for each band of rows, so only the band is held.
+        static void RenderInterleaved(RenderDevice device, PngWriter png, int k, Vector4 wsToCs, Vector4 wsToCcs, long failed)
+        {
+            var c = window;
+            int rw = c.Width, rh = c.Height, w = rw * k;
+            int renderStride = rw * 4;
+            int bandRows = InterleaveBandRows(w, rh, k);
+            var band = new byte[(long)bandRows * renderStride * k * k];
+            var row = new byte[(long)w * 4];
+            var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(row.AsSpan());
+            try
+            {
+                for (int top = 0; top < rh; top += bandRows)
+                {
+                    int rows = Math.Min(bandRows, rh - top);
+                    int share = rows * renderStride;
+                    for (int j = 0; j < k; j++)
+                        for (int i = 0; i < k; i++)
+                        {
+                            c.JitterX = (i + 0.5f) / k - 0.5f;
+                            c.JitterY = (j + 0.5f) / k - 0.5f;
+                            RenderWindow(false, wsToCs, wsToCcs);
+                            device.ReadPixelsRgba8(screenOverride, new RectInt(0, rh - top - rows, rw, rows), band, (j * k + i) * share, renderStride);
+                            if (device.FailedCommands != failed) return;
+                        }
+                    // The band's rows from the top: each render row is k rows of the capture.
+                    for (int r = rows - 1; r >= 0; r--)
+                        for (int j = k - 1; j >= 0; j--)
+                        {
+                            for (int i = 0; i < k; i++)
+                            {
+                                var source = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(band.AsSpan((j * k + i) * share + r * renderStride, renderStride));
+                                for (int x = 0; x < rw; x++) pixels[x * k + i] = source[x];
+                            }
+                            png.WriteRow(row);
+                        }
+                }
+            }
+            finally
+            {
+                c.JitterX = c.JitterY = 0f;
             }
         }
 

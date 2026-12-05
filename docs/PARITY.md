@@ -193,13 +193,17 @@ the shipped package on both sides showed it too.
   pieces' seams (lines across it, a misplaced glow) at any size; ours renders one target where it
   fits and windows past it, with the water's, the light buffer's and the screen-space shaders'
   positions mapped into each window, so its captures are seamless (issue #75; ARCHITECTURE §3.5,
-  Super-sized captures). On Vulkan, captures past the GPU's texture size keep seams like the original's.
+  Super-sized captures). On Vulkan, Direct3D 11 and Metal, a capture past the GPU's texture size
+  is put together from renders of the whole screen, each smaller and offset by a fraction of a
+  pixel, their pixels interleaved (issue #175).
 - PNGs (`EncodeToPNG`, `EncodeArrayToPNG`, captures) decode to the same texels as the original's,
   but their bytes differ: rows take libpng's filter choice and level-9 deflate (captures: level 6)
   in bands of about 2 MB, where the original's use zlib's fastest level, and an 8-bit RGBA image
   whose every alpha is 255 is written as RGB, where the original writes RGBA. `LoadImage`, the
   game's only reader of them, gives the same texels for both (ARCHITECTURE §3.5, PNG encoding).
-  Two 512×768 colony snapshots came out 14 % and 20 % smaller than the original's.
+  Two 512×768 colony snapshots came out 14 % and 20 % smaller than the original's. Captures are
+  RGB, as the original's are; an 8x capture of a 1280×720 screen came out 52.2 MB in the
+  original and 42.4 MB in ours on Direct3D 11 (issue #175).
 - A write the system refuses in the game's settings folder (`Documents\Klei\OxygenNotIncluded`
   on Windows) also gets a Moono message box, once per start, naming the likely cause: Windows
   Security's Controlled folder access or an antivirus's ransomware protection, which let Klei's
