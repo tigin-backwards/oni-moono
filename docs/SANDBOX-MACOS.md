@@ -134,6 +134,7 @@ files.
 | read: the player, the game, the system's and the user's fonts, keyboard layouts, input methods, the global preferences | the executable, the runtime, Moono's and the game's files, text input |
 | map as code: the player, the game, the game's folder | the libraries, mods' native libraries |
 | read and write: the game's folder, its log folder, its own temporary folder, Metal's shader caches, AppKit's saved window state | saves, mods, settings, Player.log |
+| sandbox extensions for Metal's shader caches (read and write) and the player (read) | Metal's compiler (`MTLCompilerService`, in a sandbox of the system's) writes the caches and reads the app bundle only through them; refused, no program compiled from source and the Metal device didn't start |
 | read and map as code, never write: the launcher's library folder (`$TMPDIR/oni-moono-sandbox-libraries`) | MonoMod's helper (see [Launch Services](#launch-services)) |
 | the names of the folders on the way to those (`path-ancestors`) | .NET walks them |
 | the preferences of the game's domain (`unity.Klei.Oxygen Not Included`): read and write; a few of the system's: read | PlayerPrefs, input |

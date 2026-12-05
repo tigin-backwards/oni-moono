@@ -104,6 +104,21 @@ namespace OniMoono.Host.Sandbox
        (subpath (string-append (param "CACHE") "/com.apple.gpuarchiver"))
        (subpath (string-append (param "CACHE") "/" (param "BUNDLE")))
        (subpath (string-append (param "USER_TEMP") "/" (param "BUNDLE") ".savedState")))
+; Metal compiles in MTLCompilerService, sandboxed by the system, which writes the game's shader
+; caches and reads the app bundle only through extensions the game issues for them (refused, a
+; program from source never compiled and the Metal device didn't start): for those folders only.
+(allow file-issue-extension
+       (require-all
+        (extension-class "com.apple.app-sandbox.read-write")
+        (require-any
+         (subpath (string-append (param "CACHE") "/com.apple.metal"))
+         (subpath (string-append (param "CACHE") "/com.apple.metalfe"))
+         (subpath (string-append (param "CACHE") "/com.apple.gpuarchiver"))
+         (subpath (string-append (param "CACHE") "/" (param "BUNDLE"))))))
+(allow file-issue-extension
+       (require-all
+        (extension-class "com.apple.app-sandbox.read")
+        (subpath (param "PLAYER"))))
 ; Mods' native libraries, in the game's folder.
 (allow file-map-executable (subpath (param "DATA")))
 ; The runtime's diagnostics socket (dotnet-trace, dotnet-counters), in the game's temporary folder.
