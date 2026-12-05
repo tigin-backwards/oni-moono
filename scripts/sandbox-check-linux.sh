@@ -135,7 +135,9 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the display (the stated leak)" "$log" 'sandbox probe: connect to the X display .*: ALLOWED'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start /bin/sh -c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: a native program refused" "$log" 'sandbox probe: run /bin/true natively \(posix_spawn\): denied'
-    refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
+    refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|make|a hello|HTTP to a host not|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|this machine|1\.1|127)[^:]*: ALLOWED'
+    expect "menu: a hello naming another process refused" "$log" 'sandbox probe: a hello naming another process \(the watcher\): denied'
+    expect "menu: the refused hello told" "$log" 'sandbox blocked: the game.s hello named process [0-9]+, not the game'
     expect "menu: a process start is logged with its command line" "$log" 'sandbox blocked: process /bin/sh -c exit by'
     expect "menu: the blocked host is logged" "$log" 'sandbox blocked: network example\.com by'
     expect "menu: the home folder's refusal is logged" "$log" 'sandbox blocked: file .*\.ssh'
@@ -169,7 +171,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(motd\.klei\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: the mod host's refusal logged" "$log" 'sandbox blocked: network raw\.githubusercontent\.com by'
-    refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|HTTP to a host not|HTTP to a common|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|1\.1|127)[^:]*: ALLOWED'
+    refuse "strict: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|make|a hello|HTTP to a host not|HTTP to a common|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|this machine|1\.1|127)[^:]*: ALLOWED'
 fi
 
 if [ "$which" = relaxed ] || [ "$which" = all ]; then
@@ -179,7 +181,10 @@ if [ "$which" = relaxed ] || [ "$which" = all ]; then
     expect "relaxed: DNS" "$log" 'sandbox probe: resolve example\.com: ALLOWED'
     expect "relaxed: a raw socket out" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: ALLOWED'
     expect "relaxed: not the local machine" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 \(Steam\): denied'
-    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract)[^:]*: ALLOWED'
+    expect "relaxed: not by TCP Fast Open" "$log" 'sandbox probe: connect to 127\.0\.0\.1:27060 by TCP Fast Open \(sendto\): denied'
+    expect "relaxed: no SCTP" "$log" 'sandbox probe: make an SCTP socket: denied'
+    expect "relaxed: not this machine's own address" "$log" 'sandbox probe: connect to this machine.s own address: denied'
+    refuse "relaxed: the rest denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|make|a hello|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|this machine|127)[^:]*: ALLOWED'
 fi
 
 if [ "$which" = open ] || [ "$which" = all ]; then
@@ -196,13 +201,15 @@ if [ "$which" = open ] || [ "$which" = all ]; then
 fi
 
 if [ "$which" = crash ] || [ "$which" = all ]; then
-    play crash "${ONI_SANDBOX_CHECK_LIMIT:-900}" --test-native-crash main:300
+    ONI_TEST_SANDBOX_DUMP_PROBE=1 play crash "${ONI_SANDBOX_CHECK_LIMIT:-900}" --test-native-crash main:300
     [ $status -ne 0 ] && pass "crash: the game crashed (exit $status)" || fail "crash: exit 0"
     common crash
     expect "crash: the watcher's fault line" "$log" 'native crash: SIGSEGV invalid memory access .* in libc\.so\.6\+0x'
     expect "crash: the watcher's end line" "$log" 'native crash: the process ended with SIGSEGV'
     expect "crash: the dump the watcher wrote" "$log" 'native crash dump: .*crash-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB\)'
     expect "crash: managed frames from the crash report" "$log" 'native crash: managed: +at OniMoono\.Host\.NativeCrashes\.Fault'
+    expect "crash: a mod's createdump planted" "$log" 'sandbox probe: planted a createdump beside a mapped libcoreclr\.so .*mapped at'
+    [ ! -e "$(dirname "$log")/moono-dump-probe/escaped" ] && pass "crash: the watcher ran the runtime's createdump, not the mod's" || fail "crash: the mod's createdump ran outside the sandbox"
 fi
 
 if [ "$which" = restart ] || [ "$which" = all ]; then

@@ -21,7 +21,7 @@ it, as on Windows.
 | Level | Programs and your files | Internet |
 |---|---|---|
 | Off (default) | not sandboxed | everything |
-| Relaxed | sandboxed | the game's own sockets, every connect checked by the watcher: the internet, never the local machine or network (but the name servers `/etc/resolv.conf` names, on port 53) |
+| Relaxed | sandboxed | the game's own sockets, every connect checked by the watcher: the internet, never the local machine or network, its own addresses and networks included (but the name servers `/etc/resolv.conf` names, on port 53) |
 | Standard | sandboxed | no socket of its own to the internet; the game's sites, common mod sites and the policy file's, through the launcher |
 | Strict | sandboxed | as Standard, without the mod sites |
 
@@ -61,7 +61,9 @@ The game can't (each measured from inside the sandbox, `scripts/sandbox-check-li
 - read another process's memory or environment, trace it, or send it a signal (Landlock's
   scopes, Linux 6.12 and later; before, a signal to another of the user's processes gets through);
 - make namespaces, mount anything, use io_uring, BPF, the kernel's keyrings or type into the
-  terminal it was started from (TIOCSTI).
+  terminal it was started from (TIOCSTI);
+- send a datagram to a Unix socket, or list the Wi-Fi networks around it (generic netlink) or
+  every socket on the machine (sock_diag).
 
 ## What still gets through
 
@@ -193,7 +195,9 @@ launcher records the folder's programs and enabled mods at each sandboxed start 
 `mods-manifest.json` beside the policy, as on Windows.
 
 It waits for the game, starts it again when it asked to restart, ends it 30 s after it said it
-was ending (an unhandled exception) if it still runs, and appends its lines to Player.log.
+was ending (an unhandled exception) if it still runs, and appends its lines to Player.log. The
+process it ends is the one the game's hello named only when that is the watcher's child: a mod
+naming another of the user's processes is refused and told.
 
 ### The rules
 
@@ -216,9 +220,13 @@ exec:
   (`process_vm_readv`), `pidfd_getfd`, namespaces (`unshare`, `setns`, `clone` with namespace
   flags; `clone3`, whose flags seccomp can't see, answers ENOSYS and the C library uses `clone`),
   mounts, keyrings, BPF, `perf_event_open`, `userfaultfd`, modules, `kexec`, io_uring (whose
-  operations don't pass through seccomp) and the terminal's TIOCSTI refused; sockets: Unix (not
-  datagram, whose `sendto` could reach any path unchecked) and netlink, and the internet's at
-  Relaxed; `connect` and `bind` handed to the watcher (a user notification).
+  operations don't pass through seccomp) and the terminal's TIOCSTI refused; sockets: Unix
+  stream and seqpacket only (a datagram's `sendto` could reach any path unchecked: `SOCK_RAW`
+  is one too, and so is a datagram `socketpair`), netlink's route and uevent only, and at
+  Relaxed the internet's TCP and UDP (SCTP sets up an association in `sendmsg` and
+  `setsockopt`, which the watcher doesn't see); TCP Fast Open (`MSG_FASTOPEN`, a connect made in
+  `sendto` or `sendmsg`, which Landlock's TCP rule doesn't see either) refused; `connect` and
+  `bind` handed to the watcher (a user notification).
 - `no_new_privs`, so nothing the game runs could gain privileges (it runs nothing anyway).
 
 The game applies them or doesn't start (exit 78, the reason on standard error and to the
@@ -235,7 +243,9 @@ address and:
   abstract twin), Wayland's, the sound server's (`PULSE_SERVER`, `$XDG_RUNTIME_DIR/pulse/native`,
   `pipewire-0`) and the launcher's broker; at Relaxed also nscd's and systemd-resolved's;
 - allows the internet at Relaxed, but not the local machine or network (loopback, private and
-  link-local addresses, multicast), the name servers' port 53 excepted;
+  link-local addresses, multicast, those through NAT64's and 6to4's prefixes, and the machine's
+  own addresses and the networks its interfaces are on: a global IPv6 address reaches the local
+  network as a private one does), the name servers' port 53 excepted;
 - allows netlink (the network's state, device hot-plug) and refuses every other bind: a
   socket of the game's own for others to connect to, or a port;
 - refuses the rest (EACCES) and records it.
@@ -255,7 +265,9 @@ resolved). Without that, a mod could have the watcher, outside the sandbox, appe
 
 The watcher also writes the crash dump: the runtime starts `createdump` for a native crash, which
 the sandbox refuses, so the game's fault handler asks the watcher, which runs the runtime's
-`createdump` on the game (`PR_SET_PTRACER` lets it) while the game waits. The record, the dump and
+`createdump` on the game (`PR_SET_PTRACER` lets it) while the game waits. That `createdump` is
+the one the launcher names, beside the runtime it runs on, never one found from the game's
+memory map: a mod can map a file named `libcoreclr.so` from its own folder. The record, the dump and
 the crash window are then the watcher's as outside the sandbox.
 
 ### Steam
@@ -311,13 +323,56 @@ App.Restart starts the player's `Restarter` script, and the DLC screen `xdg-open
 steam://rungameid/457140`; in the sandbox both ask the launcher, which starts the game again once
 it has exited, as on Windows. `xdg-open` with a web page or a folder goes to the launcher too.
 
+## What the red-team review found
+
+A red-team review of the Linux sandbox (2026-12-04, Moono's own process as a mod would use it:
+managed code and native calls) found these; each has a probe in `TestSandboxProbeLinux` and a
+line in `scripts/sandbox-check-linux.sh`, which held before the fix and is refused after:
+
+| Found | Fix |
+|---|---|
+| The watcher ran `createdump` from beside the first `libcoreclr.so` in the game's memory map: a mod mapping one from its folder, with a `createdump` of its own there, had it run outside the sandbox (a native crash, or the dump request, which the game sends) | the launcher names `createdump` (`createdump` rule); the map isn't read |
+| The launcher killed the process the game's hello named, 30 s after the game said it was ending: any of the user's processes | only the watcher's child |
+| A Unix `SOCK_RAW` socket is a datagram one (the kernel's), and a datagram `socketpair`'s `sendto` takes an address: both reached any Unix socket's path (journald's, any program's), and before Landlock 6 any abstract one | Unix stream and seqpacket only, for `socket` and `socketpair` |
+| At Relaxed, TCP Fast Open (`sendto` with `MSG_FASTOPEN`) connected to the local machine: past the watcher, and past Landlock's TCP rule, whose hook is connect's | `MSG_FASTOPEN` refused |
+| At Relaxed, SCTP's associations (in `sendmsg`, `setsockopt`) pass the watcher too | TCP and UDP only |
+| At Relaxed, the machine's own global IPv6 (or public IPv4) address, the local network's global IPv6 ones, and NAT64's and 6to4's forms of local addresses counted as the internet | refused |
+| Any netlink family: generic netlink (nl80211's scan results: the Wi-Fi networks around, so where the machine is), sock_diag | route and uevent only |
+
+What held (probes, refused): what the watcher's `/proc/PID/fd` entries name, its `environ` and
+`maps` (Landlock's and Yama's ptrace rules; listing its `fd` folder works, the user's own, and
+shows only how many it has); a signal to the watcher (Landlock's scope); a symbolic link in
+the game's folder (no `MAKE_SYM`) and a hard link to a system file there (`REFER` only within
+its folders); an x32 system call; programs, natively and by .NET. By design and not probed: i386
+system calls (the filter kills the process), `clone3`, and the Steam broker's download through a
+folder swapped for a link (a unit test). `chmod` works in the game's folders (Landlock has no
+right for it), and no process outside the sandbox runs a file from them while the game runs
+(the `createdump` above was the one way; later runs without the sandbox are
+[Mods written in the sandbox](SANDBOX.md#mods-written-in-the-sandbox)).
+
+Open, not fixed (to weigh):
+
+- **`/dev/input` is shared read, write and ioctl** for controllers. Writing events to an event
+  device injects them as that device's: for a keyboard the user can open (a member of the
+  `input` group, as some gaming distributions make the player), that is typing into any program,
+  Wayland's too. Usual systems give the user only joysticks (the `uaccess` rule). Rumble needs
+  write, so the fix would be the plan sharing only the joysticks' event devices.
+- **createdump and the runtime's DAC run outside on the game's memory**, which a mod controls:
+  a parsing bug in them would be a way out. The dump could be written by a process inside the
+  sandbox (refused programs aside), or not at all at Strict.
+- **Descriptors the launcher inherited** (from Steam, or the program that started it) without
+  close-on-exec reach the game, past Landlock and the watcher. None was seen in the test runs;
+  a real Steam start was not measured.
+- The game's `block` records can claim to be the watcher's (`"native": true`): its own lines in
+  the block log and Player.log, nothing more.
+
 ## Where it runs
 
 Measured on Linux 6.18 (Landlock ABI 7, Yama 1):
 
 | Environment | Result |
 |---|---|
-| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts; Steam through the broker with the offline double as its library, its escapes refused (2026-12-04: `sandbox-check-linux.sh all`, 91 of 91) |
+| A plain start (`--game`, the test runs) | works at every level: the menu, a save, the escape probe, a native crash's record and dump, both restarts; Steam through the broker with the offline double as its library, its escapes refused (2026-12-04: `sandbox-check-linux.sh all`, 98 of 98 after the red-team review's fixes) |
 | Snap Steam (`snap run --shell steam`) | the rules apply and the watcher answers connects (a native probe: files, programs, sockets, internet refused; the display allowed). That machine (WSL) enforces no AppArmor or seccomp of snapd's, so a desktop's snap confinement was not part of it |
 | A Docker container (its default seccomp profile; the Steam Runtime's sniper image) | the rules apply, but the profile refuses `pidfd_getfd`, so the watcher can't answer connects: the launcher's check says so and the sandbox doesn't start there |
 | pressure-vessel (the Steam client's own `steamrt3c` runtime, its `run` script) | the game ran sandboxed there: the menu, the fixture save, 2,400 frames, the escape probe all denied but the allowed hosts and the display. Two things were needed and are in the plan: the targets of `/etc`'s links (`ld.so.cache` lives in `/var/pressure-vessel`) and the `LD_LIBRARY_PATH` folders. That runtime is the client's and lacks the C++ library .NET needs; the test lent it the host's. The games' runtime (sniper) was not installed |

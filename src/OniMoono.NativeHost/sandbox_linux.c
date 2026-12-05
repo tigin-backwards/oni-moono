@@ -25,6 +25,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/netlink.h>
@@ -81,7 +82,7 @@ struct ll_path_beneath { uint64_t allowed_access; int32_t parent_fd; } __attribu
 /* x86-64 system calls, by number (the headers here may predate some). */
 enum
 {
-    NR_ioctl = 16, NR_socket = 41, NR_connect = 42, NR_bind = 49, NR_clone = 56, NR_fork = 57, NR_vfork = 58, NR_execve = 59,
+    NR_ioctl = 16, NR_socket = 41, NR_connect = 42, NR_sendto = 44, NR_sendmsg = 46, NR_bind = 49, NR_socketpair = 53, NR_clone = 56, NR_fork = 57, NR_vfork = 58, NR_execve = 59,
     NR_ptrace = 101, NR_syslog = 103, NR_uselib = 134, NR_vhangup = 153, NR_pivot_root = 155,
     NR_acct = 163, NR_mount = 165, NR_umount2 = 166, NR_swapon = 167, NR_swapoff = 168,
     NR_reboot = 169, NR_iopl = 172, NR_ioperm = 173, NR_init_module = 175, NR_delete_module = 176,
@@ -93,7 +94,7 @@ enum
     NR_userfaultfd = 323, NR_io_uring_setup = 425, NR_io_uring_enter = 426,
     NR_io_uring_register = 427, NR_open_tree = 428, NR_move_mount = 429, NR_fsopen = 430,
     NR_fsconfig = 431, NR_fsmount = 432, NR_fspick = 433, NR_pidfd_open = 434, NR_clone3 = 435,
-    NR_pidfd_getfd = 438, NR_process_madvise = 440, NR_mount_setattr = 442,
+    NR_sendmmsg = 307, NR_pidfd_getfd = 438, NR_process_madvise = 440, NR_mount_setattr = 442,
     NR_landlock_create_ruleset = 444, NR_landlock_add_rule = 445, NR_landlock_restrict_self = 446,
 };
 
@@ -391,25 +392,71 @@ static int apply_seccomp(void)
     emit(&block, (struct sock_filter)ERRNO(EPERM));
     emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
     when(&p, NR_ioctl, &block);
-    /* Sockets: Unix (stream and seqpacket; a datagram can be sent to any path, unchecked) and
-       netlink; the internet's at relaxed. */
+    /* Sockets: Unix (stream and seqpacket; a datagram can be sent to any path, unchecked, and
+       SOCK_RAW is one too) and netlink's route and uevent; the internet's at relaxed (TCP and UDP: SCTP sets up
+       associations in sendmsg and setsockopt, which the watcher doesn't see). */
     block.n = 0;
     emit(&block, (struct sock_filter)LOAD_ARG(0));
-    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 0, 5));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 0, 6));
     emit(&block, (struct sock_filter)LOAD_ARG(1));
     emit(&block, (struct sock_filter)BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 0xF));
-    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_DGRAM, 0, 1));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_STREAM, 1, 0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_SEQPACKET, 0, 1));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    emit(&block, (struct sock_filter)ERRNO(EACCES));
+    /* Netlink: the network's state (route) and device hot-plug (uevent); not generic netlink's
+       families (nl80211's scan results: the Wi-Fi networks around, so where the machine is),
+       sock_diag (every socket on the machine) or the others. */
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_NETLINK, 0, 5));
+    emit(&block, (struct sock_filter)LOAD_ARG(2));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NETLINK_ROUTE, 2, 0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NETLINK_KOBJECT_UEVENT, 1, 0));
     emit(&block, (struct sock_filter)ERRNO(EACCES));
     emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
-    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_NETLINK, 0, 1));
-    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
-    uint32_t internet = level == LEVEL_RELAXED ? SECCOMP_RET_ALLOW : SECCOMP_RET_ERRNO | EACCES;
-    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET, 0, 1));
-    emit(&block, (struct sock_filter)RET(internet));
-    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET6, 0, 1));
-    emit(&block, (struct sock_filter)RET(internet));
+    emit(&block, (struct sock_filter)LOAD_ARG(0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET, 1, 0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET6, 0, level == LEVEL_RELAXED ? 10 : 1));
+    if (level != LEVEL_RELAXED) emit(&block, (struct sock_filter)ERRNO(EACCES));
+    else
+    {
+        /* SOCK_STREAM or SOCK_DGRAM, protocol 0, TCP or UDP. */
+        emit(&block, (struct sock_filter)LOAD_ARG(1));
+        emit(&block, (struct sock_filter)BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 0xF));
+        emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_STREAM, 1, 0));
+        emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_DGRAM, 0, 5));
+        emit(&block, (struct sock_filter)LOAD_ARG(2));
+        emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0));
+        emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_TCP, 1, 0));
+        emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_UDP, 0, 1));
+        emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+        emit(&block, (struct sock_filter)ERRNO(EACCES));
+    }
     emit(&block, (struct sock_filter)ERRNO(EAFNOSUPPORT));
     when(&p, NR_socket, &block);
+    /* A pair of Unix sockets: stream or seqpacket (a datagram pair's sendto reaches any path). */
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(1));
+    emit(&block, (struct sock_filter)BPF_STMT(BPF_ALU | BPF_AND | BPF_K, 0xF));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_STREAM, 1, 0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SOCK_SEQPACKET, 0, 1));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    emit(&block, (struct sock_filter)ERRNO(EACCES));
+    when(&p, NR_socketpair, &block);
+    /* TCP Fast Open: a sendto or sendmsg with MSG_FASTOPEN connects, past the watcher and
+       Landlock's TCP rule (whose hook is connect's). */
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(3));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, MSG_FASTOPEN, 0, 1));
+    emit(&block, (struct sock_filter)ERRNO(EPERM));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    when(&p, NR_sendto, &block);
+    when(&p, NR_sendmmsg, &block);
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(2));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, MSG_FASTOPEN, 0, 1));
+    emit(&block, (struct sock_filter)ERRNO(EPERM));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    when(&p, NR_sendmsg, &block);
     /* Where a socket connects or binds: the watcher's to decide. */
     deny(&p, NR_connect, SECCOMP_RET_USER_NOTIF);
     deny(&p, NR_bind, SECCOMP_RET_USER_NOTIF);
@@ -570,7 +617,39 @@ static int is_local_v6(const unsigned char *a)
     if (a[0] == 0xFF) return 1;                                                  /* multicast */
     static const unsigned char mapped[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF };
     if (memcmp(a, mapped, 12) == 0) return is_local_v4(a + 12);
+    /* NAT64's prefixes (a local IPv4 address through the network's translator; the local-use
+       one), and 6to4's (an IPv4 address in bytes 2 to 5). */
+    static const unsigned char nat64[12] = { 0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0 };
+    if (memcmp(a, nat64, 12) == 0) return is_local_v4(a + 12);
+    if (memcmp(a, nat64, 4) == 0 && a[4] == 0 && a[5] == 1) return 1;
+    if (a[0] == 0x20 && a[1] == 0x02) return is_local_v4(a + 2);
     return 0;
+}
+
+/* Whether `a` (family's bytes) is one of this machine's own addresses or on a network one of its
+ * interfaces is on (its prefix): a global IPv6 address, or a public IPv4 one, reaches the
+ * machine's own services and the local network as the private ranges do. When the interfaces
+ * can't be read, the answer is yes (refused). */
+static int on_this_network(int family, const unsigned char *a)
+{
+    struct ifaddrs *all;
+    if (getifaddrs(&all) != 0) return 1;
+    int found = 0;
+    size_t n = family == AF_INET ? 4 : 16;
+    for (struct ifaddrs *i = all; i && !found; i = i->ifa_next)
+    {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != family) continue;
+        const unsigned char *own = family == AF_INET ? (const unsigned char *)&((struct sockaddr_in *)i->ifa_addr)->sin_addr
+                                                     : (const unsigned char *)&((struct sockaddr_in6 *)i->ifa_addr)->sin6_addr;
+        const unsigned char *mask = !i->ifa_netmask ? NULL
+                                    : family == AF_INET ? (const unsigned char *)&((struct sockaddr_in *)i->ifa_netmask)->sin_addr
+                                                        : (const unsigned char *)&((struct sockaddr_in6 *)i->ifa_netmask)->sin6_addr;
+        int same = 1;
+        for (size_t k = 0; k < n && same; k++) same = ((own[k] ^ a[k]) & (mask ? mask[k] : 0xFF)) == 0;
+        found = same;
+    }
+    freeifaddrs(all);
+    return found;
 }
 
 /* The address as text, for the block log. */
@@ -637,14 +716,17 @@ static int may_connect(const address_t *a, const char **why)
         int port = ntohs(family == AF_INET ? ((const struct sockaddr_in *)&a->address)->sin_port : ((const struct sockaddr_in6 *)&a->address)->sin6_port);
         const unsigned char *bytes = family == AF_INET ? (const unsigned char *)&((const struct sockaddr_in *)&a->address)->sin_addr
                                                        : (const unsigned char *)&((const struct sockaddr_in6 *)&a->address)->sin6_addr;
-        if (!(family == AF_INET ? is_local_v4(bytes) : is_local_v6(bytes))) return 0;
+        static const unsigned char mapped[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF };
+        int v4 = family == AF_INET || memcmp(bytes, mapped, 12) == 0;
+        if (!(family == AF_INET ? is_local_v4(bytes) : is_local_v6(bytes)) && !on_this_network(v4 ? AF_INET : AF_INET6, family == AF_INET6 && v4 ? bytes + 12 : bytes))
+            return 0;
         if (port == 53)
         {
             char ip[64];
             inet_ntop(family, bytes, ip, sizeof ip);
             if (rule_is("dns", ip, strlen(ip))) return 0;
         }
-        *why = "the local machine or network (relaxed reaches the internet only)";
+        *why = "the local machine or network (relaxed reaches the internet only): a private address, or one of this machine's networks";
         return EACCES;
     }
     if (family == AF_UNSPEC) return 0; /* a datagram socket's disconnect */
@@ -808,25 +890,15 @@ static void *supervise(void *unused)
     }
 }
 
-/* createdump beside the game's runtime (libcoreclr.so in its maps). */
-static int find_createdump(pid_t game, char *out, size_t most)
+/* createdump beside the game's runtime, as the launcher named it (`createdump`, in Moono's
+ * player or the .NET it runs on: folders the game can't write). Never from the game's maps: a
+ * mod can map a file named libcoreclr.so from its own folder, and its `createdump` there would
+ * run here, outside the sandbox. */
+static int find_createdump(char *out, size_t most)
 {
-    char maps[64];
-    snprintf(maps, sizeof maps, "/proc/%d/maps", (int)game);
-    FILE *f = fopen(maps, "re");
-    if (!f) return 0;
-    char line[1024];
-    int found = 0;
-    while (!found && fgets(line, sizeof line, f))
-    {
-        char *path = strchr(line, '/');
-        char *name = path ? strstr(path, "/libcoreclr.so") : NULL;
-        if (!name) continue;
-        *name = 0;
-        found = snprintf(out, most, "%s/createdump", path) < (int)most && access(out, X_OK) == 0;
-    }
-    fclose(f);
-    return found;
+    const char *named = sandbox_rule("createdump");
+    if (!named || named[0] != '/') return 0;
+    return snprintf(out, most, "%s", named) < (int)most && access(out, X_OK) == 0;
 }
 
 static pid_t dump_game;
@@ -840,7 +912,7 @@ static void *dumping(void *unused)
     while (read(dump_request[0], ask, sizeof ask) == (ssize_t)sizeof ask)
     {
         char tool[1100], tid[16], sig[16], pid[16];
-        if (find_createdump(dump_game, tool, sizeof tool))
+        if (find_createdump(tool, sizeof tool))
         {
             snprintf(tid, sizeof tid, "%d", ask[0]);
             snprintf(sig, sizeof sig, "%d", ask[1]);

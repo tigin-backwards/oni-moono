@@ -308,6 +308,11 @@ namespace OniMoono.Host.Sandbox
             // What the watcher trusts once the game has gone (not the game's own say).
             plan.Rules.Add("log " + Path.GetFullPath(c.LogPath));
             plan.Rules.Add("game " + gameFolder);
+            // The runtime's createdump, which the watcher runs for a native crash's dump: named
+            // here, in the folder of the runtime this player runs on (the game's too), never found
+            // from the game's own memory map, where a mod can map a libcoreclr.so of its own.
+            var core = Path.GetDirectoryName(typeof(object).Assembly.Location);
+            plan.Rules.Add("createdump " + Path.Combine(string.IsNullOrEmpty(core) ? playerDir : core, "createdump"));
             lines.Add($"sandbox: Landlock ABI {abi}; seccomp; the game's connect and bind answered by its watcher; {plan.Rules.Count} rules");
             lines.AddRange(plan.Log);
 
@@ -486,7 +491,7 @@ namespace OniMoono.Host.Sandbox
                     if (server.ExitingSince is { } since && DateTime.UtcNow - since > ExitGrace)
                     {
                         lock (log) log.Add($"sandbox: the game said it was ending ({server.ExitingWhy}) and still ran {ExitGrace.TotalSeconds:0} s later; the launcher ended it");
-                        if (server.GamePid > 0) kill(server.GamePid, 9);
+                        if (server.GamePid > 0 && server.IsGame(server.GamePid)) kill(server.GamePid, 9);
                         game.WaitForExit(10_000);
                         break;
                     }
@@ -651,7 +656,16 @@ namespace OniMoono.Host.Sandbox
             switch (request["op"]?.GetValue<string>())
             {
                 case "hello":
-                    GamePid = request["pid"]?.GetValue<int>() ?? 0;
+                    // The game's word for its process, kept only when it is the watcher's child:
+                    // the launcher ends that process if it hangs (kill), and a mod could name any
+                    // other of the user's.
+                    int said = request["pid"]?.GetValue<int>() ?? 0;
+                    if (IsGame(said)) GamePid = said;
+                    else
+                    {
+                        lock (nativeBlocks) nativeBlocks.Add($"sandbox blocked: the game's hello named process {said}, not the game (the watcher's child): refused");
+                        return (new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "not the game's process" }, []);
+                    }
                     Hello = true;
                     lock (hello) return (new JsonObject { ["ok"] = true, ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }, []);
                 case "http":
@@ -687,6 +701,24 @@ namespace OniMoono.Host.Sandbox
                     return (Ok(), []);
                 default:
                     return (new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "unknown op" }, []);
+            }
+        }
+
+        /// Whether `pid` is the game: a child of the watcher, the launcher's child.
+        public bool IsGame(int pid) => pid > 0 && child > 0 && ParentOf(pid) == child;
+
+        /// A process's parent (/proc/PID/stat's fourth field, after the name in parentheses), or 0.
+        static int ParentOf(int pid)
+        {
+            try
+            {
+                var stat = File.ReadAllText($"/proc/{pid}/stat");
+                var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+                return fields.Length > 1 && int.TryParse(fields[1], out var parent) ? parent : 0;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return 0;
             }
         }
 
