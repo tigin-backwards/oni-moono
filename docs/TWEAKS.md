@@ -28,7 +28,7 @@ A **General** section holds ten options of the player:
 - On Windows, presenting through Direct3D as the original does (on by default).
 - [Garbage collection](#garbage-collection) (fast by default).
 - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-- On Windows and macOS, [running in a sandbox](#the-sandbox): off (the default), relaxed, standard or strict.
+- [Running in a sandbox](#the-sandbox), experimental: off (the default), relaxed, standard or strict.
 
 Using the screen:
 
@@ -240,11 +240,11 @@ unless the command line gives `--auto-hdr`.
 
 ## The sandbox
 
-**Run in a sandbox** (off by default) runs the game in a sandbox, so mods can't start programs
-or read your files outside the game's folders: on Windows "Run in a sandbox (AppContainer)",
-named after the system's sandbox to tell it apart from the game's own Sandbox mode. On macOS
-("Seatbelt") and Linux ("Landlock") it is in testing and not shown yet. Its levels
-differ in the internet:
+**Run in a sandbox** (experimental, off by default) runs the game in a sandbox, so mods can't
+start programs or read your files outside the game's folders. The row is named after the
+system's sandbox, to tell it apart from the game's own Sandbox mode: "Run in a sandbox
+(AppContainer)" on Windows, "(Seatbelt)" on macOS and "(Landlock)" on Linux. Its levels differ in
+the internet:
 
 - **Off** (the default): no sandbox.
 - **Relaxed**: mods reach any website.
@@ -254,7 +254,8 @@ differ in the internet:
 
 Steam still works, and so does a mod made to misuse it. A level applies from the next start; a
 looser one asks you to confirm at the next start. What it stops and what it doesn't:
-[SANDBOX.md](SANDBOX.md); on Linux, [SANDBOX-LINUX.md](SANDBOX-LINUX.md).
+[SANDBOX.md](SANDBOX.md); on macOS, [SANDBOX-MACOS.md](SANDBOX-MACOS.md); on Linux,
+[SANDBOX-LINUX.md](SANDBOX-LINUX.md).
 
 ## When the game crashes
 

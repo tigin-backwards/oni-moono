@@ -1,8 +1,9 @@
 # The sandbox on Linux
 
-**In testing:** Moono Tweaks doesn't show the sandbox's row on Linux yet. It works through the
-policy file's `level` and the launch option `--sandbox off|relaxed|standard|strict`, which the
-tests and the checks with a real Steam use.
+**Experimental, off by default.** Turn it on with Moono Tweaks' "Run in a sandbox (Landlock)"
+(General), the policy file's `level`, or the launch option `--sandbox off|relaxed|standard|strict`.
+A looser level chosen in Moono Tweaks asks at the next start, in a zenity or kdialog dialog outside
+the sandbox; with neither installed, the level stays as it was.
 
 The Linux sandbox has the Windows one's levels, policy file, block log, Moono Tweaks row ("Run in
 a sandbox (Landlock)" here) and `--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It

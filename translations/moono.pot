@@ -1345,7 +1345,7 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr ""
 
-#. Question with Yes and No (Windows, Linux) when the sandbox (Moono Tweaks' "Run in a sandbox") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS
+#. Question with Yes and No when the sandbox (Moono Tweaks' "Run in a sandbox") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
 msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
 msgstr ""
@@ -1355,27 +1355,27 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr ""
 
-#. Windows question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks
+#. Question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
 msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
 msgstr ""
 
-#. Windows question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+#. Question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
 msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
 msgstr ""
 
-#. Windows message box when the game is started a second time while it runs in the sandbox
+#. Message box when the game is started a second time while it runs in the sandbox
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr ""
 
-#. Windows question with Yes and No, shown once the game reaches its main menu after the sandbox was turned on or made stricter; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+#. Question with Yes and No, shown once the game reaches its main menu after the sandbox was turned on or made stricter; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
 msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
 msgstr ""
 
-#. Windows question with Yes (go back) and No (the default), shown after No to SANDBOX_KEEP; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+#. Question with Yes (go back) and No (the default), shown after No to SANDBOX_KEEP; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
 msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
 msgstr ""
@@ -1385,12 +1385,12 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
 msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
 msgstr ""
 
-#. Windows question with Yes and No before the game starts, when the first start after the sandbox was turned on ended (a crash, or closed) before the player kept it; {0}: the level, as the Moono Tweaks row names it (CHOICES.SANDBOX)
+#. Question with Yes and No before the game starts, when the first start after the sandbox was turned on ended (a crash, or closed) before the player kept it; {0}: the level, as the Moono Tweaks row names it (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
 msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
 msgstr ""
 
-#. Windows question with Yes and No before the game starts, when the first start at a stricter sandbox level ended (a crash, or closed) before the player kept it; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
+#. Question with Yes and No before the game starts, when the first start at a stricter sandbox level ended (a crash, or closed) before the player kept it; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
 msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
 msgstr ""

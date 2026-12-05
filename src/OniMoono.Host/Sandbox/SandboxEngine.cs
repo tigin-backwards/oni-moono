@@ -8,14 +8,13 @@ namespace OniMoono.Host.Sandbox
     /// mode. Plain .NET (the catalog's tests compile it in).
     internal static class SandboxEngine
     {
-        /// The systems whose Moono Tweaks screen offers the sandbox (TweakInfo.OnlyOn). macOS's and
-        /// Linux's are in testing: reachable through the policy file and `--sandbox LEVEL`, not
-        /// shown yet (docs/SANDBOX-MACOS.md, docs/SANDBOX-LINUX.md).
-        public static readonly string[] Systems = ["windows"];
+        /// The systems whose Moono Tweaks screen offers the sandbox (TweakInfo.OnlyOn): all three,
+        /// off by default (docs/SANDBOX.md, docs/SANDBOX-MACOS.md, docs/SANDBOX-LINUX.md).
+        public static readonly string[] Systems = ["windows", "macos", "linux"];
 
         /// Each system's engine, for the docs: (system, name, offered in Moono Tweaks).
         public static readonly (string System, string Name, bool Offered)[] All =
-            [("Windows", "AppContainer", true), ("macOS", "Seatbelt", false), ("Linux", "Landlock", false)];
+            [("Windows", "AppContainer", true), ("macOS", "Seatbelt", true), ("Linux", "Landlock", true)];
 
         /// This system's engine.
         public static string Name => OperatingSystem.IsMacOS() ? "Seatbelt" : OperatingSystem.IsLinux() ? "Landlock" : "AppContainer";
