@@ -3113,6 +3113,65 @@ class Watchdog(threading.Thread):
         return (result.stdout.splitlines() or ['hang-dump.sh printed nothing'])[0]
 
 
+class MemorySampler(threading.Thread):
+    """E2E_SAMPLE_MEMORY=SECONDS: every SECONDS, one JSON line in the run's memory-samples.jsonl
+    of the game process's memory (scripts/moono compare --sample memory reads them): up
+    (seconds since the first sample saw it), private (VmData, as our memory line reads it on
+    Linux), ws (VmRSS), rss_anon, swap, handles (open file descriptors) and threads."""
+
+    def __init__(self, player, interval):
+        super().__init__(daemon=True)
+        self.player, self.interval = player, max(1.0, float(interval))
+        self.path = os.path.join(player.out, 'memory-samples.jsonl')
+        self.stopping = threading.Event()
+        self.first = None
+
+    @staticmethod
+    def read(pid):
+        """{private, ws, rss_anon, swap, threads, handles} of PID from /proc, or None."""
+        fields = {'VmData': 'private', 'VmRSS': 'ws', 'RssAnon': 'rss_anon', 'VmSwap': 'swap', 'Threads': 'threads'}
+        out = {}
+        try:
+            with open(f'/proc/{pid}/status') as f:
+                for line in f:
+                    key, _, value = line.partition(':')
+                    if key in fields:
+                        parts = value.split()
+                        out[fields[key]] = int(parts[0]) * (1024 if parts[1:] == ['kB'] else 1)
+            out['handles'] = len(os.listdir(f'/proc/{pid}/fd'))
+        except (OSError, ValueError, IndexError):
+            return None
+        return out
+
+    def sample(self):
+        pid = self.player.game_pid()
+        row = self.read(pid) if pid else None
+        if not row:
+            return
+        now = time.time()
+        self.first = self.first or now
+        row = {'t': time.strftime('%Y-%m-%dT%H:%M:%S'), 'up': int(now - self.first), 'pid': pid, **row}
+        with open(self.path, 'a') as f:
+            f.write(json.dumps(row) + '\n')
+
+    def run(self):
+        while not self.stopping.wait(self.interval):
+            self.sample()
+
+    def stop(self):
+        self.stopping.set()
+
+
+def start_memory_sampler(player):
+    """A MemorySampler for PLAYER when E2E_SAMPLE_MEMORY names an interval, else None."""
+    interval = os.environ.get('E2E_SAMPLE_MEMORY')
+    if not interval:
+        return None
+    sampler = MemorySampler(player, interval)
+    sampler.start()
+    return sampler
+
+
 def keyboard_server_options(keyboard):
     """The X server's keyboard options. Every server: keys are pressed and released a frame
     apart, and a frame can outlast the default autorepeat delay (660 ms) at a colony's frame
@@ -3202,6 +3261,7 @@ class Player:
         self.display = self.xauthority = None
         self.process = self.xvfb = self.wm = self.scope = None
         self.watchdog = Watchdog(self)
+        self.sampler = None
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(os.path.join(self.profile, 'mods', 'Local'))
         os.makedirs(self.save_dir)
@@ -3573,6 +3633,7 @@ class Player:
         with open(os.path.join(self.out, 'lane.json'), 'w') as f:
             json.dump(self.lane_record(), f)
         self.watchdog.start()
+        self.sampler = start_memory_sampler(self)
         deadline = time.time() + 900
         while not port_open(self.lane.mcp_port):
             if self.process.poll() is not None:
@@ -3719,6 +3780,8 @@ class Player:
 
     def stop(self):
         self.watchdog.stop()
+        if self.sampler:
+            self.sampler.stop()
         # The player outlives xvfb-run when its X server goes first: every descendant is known
         # before anything is signaled, and whatever survives SIGTERM gets SIGKILL. The game
         # quits first, alone: xvfb-run's group holds its X server too.

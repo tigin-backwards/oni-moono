@@ -179,6 +179,7 @@ In the environment, or in `out/local-tools/qa.env`:
 | `E2E_ORIGINAL_ARGS` | More Unity player arguments for the original (`-force-glcore`). |
 | `E2E_PLAYER_ARGS` | More host arguments for ours (`--renderer vulkan`). |
 | `E2E_SCREEN=WxH`, `E2E_UI_SCALE=PERCENT` | Another screen size and UI scale for both players, for a look at a layout there. Comparisons with references want the default 1280x720 at 100. |
+| `E2E_SAMPLE_MEMORY=SECONDS` | Each player's memory every SECONDS into its run folder's `memory-samples.jsonl`: on Linux the game's VmData, VmRSS, RssAnon, swap, open descriptors and threads; on Windows (`scripts/e2e-windows/sampler.ps1`) its private bytes, working set, handles, GDI and USER objects, and the system's commit. `scripts/moono compare --sample memory` sets it. |
 | `E2E_CLOUD_SAVES=DIR` | Each player's profile gets DIR's tree as its cloud saves, hard-linked (`load-screen-many-saves.yaml`). Never a real saves folder. |
 | `ONI_RESULTS_DIR` | Where `--record` writes (absolute, or relative to the checkout). `tests/e2e/results-u60` holds the records played on another game update; `scripts/modtable.py` reads both. |
 

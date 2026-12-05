@@ -588,6 +588,33 @@ class WinPlayer(e2e.Player):
         with open(os.path.join(self.out, 'lane.json'), 'w') as f:
             json.dump(self.lane_record(), f)
         self.watchdog.start()
+        # E2E_SAMPLE_MEMORY: sampler.ps1 samples the game by its run home, into the home (a
+        # Windows path), copied into the run folder when the player stops.
+        self.win_sampler = None
+        if os.environ.get('E2E_SAMPLE_MEMORY'):
+            self.win_sampler = subprocess.Popen(
+                [
+                    'powershell.exe',
+                    '-NoProfile',
+                    '-ExecutionPolicy',
+                    'Bypass',
+                    '-File',
+                    wpath(os.path.join(HERE, 'sampler.ps1')),
+                    '-Out',
+                    wpath(os.path.join(self.whome_u, 'memory-samples.jsonl')),
+                    '-Match',
+                    self.whome,
+                    '-Interval',
+                    str(int(float(os.environ['E2E_SAMPLE_MEMORY']))),
+                    '-MaxSeconds',
+                    '14400',
+                    '-PostSeconds',
+                    '5',
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
         deadline = time.time() + 900
         while not win_port_open(self.lane.mcp_port):
             if self.process.poll() is not None:
@@ -621,11 +648,17 @@ class WinPlayer(e2e.Player):
         if self.guard:
             with contextlib.suppress(Exception):
                 self.guard.wait(15)
+        if getattr(self, 'win_sampler', None):
+            try:
+                self.win_sampler.wait(60)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(OSError):
+                    os.killpg(self.win_sampler.pid, 9)
         deadline = time.time() + 30
         while (win_port_open(self.lane.mcp_port) or win_port_open(self.lane.driver_port)) and time.time() < deadline:
             time.sleep(1)
         # The evidence keeps the logs; the home's other files stay on the Windows side.
-        for name in ('player.log', 'Player.log', 'guard.txt'):
+        for name in ('player.log', 'Player.log', 'guard.txt', 'memory-samples.jsonl'):
             p = os.path.join(self.whome_u, name)
             if os.path.exists(p):
                 shutil.copy(p, os.path.join(self.out, 'win-' + name))
@@ -677,6 +710,9 @@ def runq_self_submit(argv):
         '180m',
         '--label',
         'e2e-windows ' + ' '.join(a for a in argv if not a.startswith('-'))[:50],
+        # The settings above (WIN_GAME, WIN_ORIG, WIN_RENDERER, ...) are not in runq's
+        # environment allowlist: each one set goes along by name.
+        *(a for name in sorted(os.environ) if name.startswith('WIN_') for a in ('--env', name)),
     ]
     os.execv(sys.executable, cmd + ['--', sys.executable, os.path.abspath(__file__), *argv])
 
