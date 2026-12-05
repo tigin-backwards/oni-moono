@@ -40,7 +40,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
   # The onimaxxing data the mod gate reads is the Mac build's game build.
-  ONI_GAME_BUILD: "764961"
+  ONI_GAME_BUILD: "766087"
 
 jobs:
   e2e:
