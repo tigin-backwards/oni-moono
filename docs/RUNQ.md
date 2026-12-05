@@ -108,12 +108,15 @@ Windows slot, one perf slot.
   starts the job flagged noisy (`RUNQ_NOISY=1`, and `noisy` in its record). The 15 minutes start
   again when something else held the job up in between (the user's game, a hold, a resource).
   The CPU of runq's jobs is not outside runq: their units and the scopes their players run in.
-- **The user's game.** No job that needs the Windows slot starts while the user is in ONI, or
-  while the slot is held for them (`runq hold windows [--for 3h]`, `runq release windows`;
-  `runq status` shows the hold). Such a job waits holding nothing, and others run meanwhile. The
-  user is in ONI when a game of theirs runs: one started from a Steam library or Moono's own
-  install, `%LOCALAPPDATA%\oni-moono`, with no test run home. Steam's RunningAppID counts for
-  nothing, as test games set it and it outlives them.
+- **The user's game.** While the user is in ONI, no `win-perf` or `quiet` job starts: a
+  measurement beside their game is worthless. Functional Windows jobs (QA, repros, checks,
+  compares) still run, unfocused on monitor 2. When the user wants the machine to themselves,
+  `runq hold windows [--for 3h]` keeps every job that needs the Windows slot from starting until
+  `runq release windows` or the hold expires (`runq status` shows the hold). A job held back
+  either way waits holding nothing, and others run meanwhile. The user is in ONI when a game of
+  theirs runs: one started from a Steam library or Moono's own install,
+  `%LOCALAPPDATA%\oni-moono`, with no test run home. Steam's RunningAppID counts for nothing, as
+  test games set it and it outlives them.
 - **Background games.** Games run from the folders in `background_game_paths` (by default
   onimaxxing's copies under `E:\Development\`: TestingNotIncluded, SimNotIncluded,
   DataNotIncluded, u59bake, and OniSnapshot's) are a background load. They hold back only

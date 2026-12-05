@@ -245,14 +245,17 @@ class Reservations(unittest.TestCase):
         quiet = sched.plan(state([perf], ext_cpu=0.5, now=200))  # it starts
         self.assertEqual((granted(quiet), quiet.quiet_ended), (['perf'], ['perf']))
 
-    def test_win_perf_never_starts_beside_the_users_game_and_holds_nothing(self):
+    def test_only_measurements_wait_for_the_users_game_and_hold_nothing(self):
         wp = job('wp', 'a', level='issue', kind='win-perf')
+        lp = job('lp', 'c', kind='linux-perf', order=2)
         other = job('chk', 'b', kind='check', order=1)
-        p = sched.plan(state([wp, other], user_in_oni=True))
+        p = sched.plan(state([wp, other, lp], user_in_oni=True))
         self.assertEqual(granted(p), ['chk'])
         self.assertIn('user is in ONI', p.reasons['wp'])
-        # Nor does a functional Windows job.
-        self.assertEqual(granted(sched.plan(state([job('w', kind='windows')], user_in_oni=True))), [])
+        self.assertIn('user is in ONI', p.reasons['lp'])
+        self.assertEqual(p.starts['wp'], math.inf)  # holds no reservation
+        # A functional Windows job runs beside their game.
+        self.assertEqual(granted(sched.plan(state([job('w', kind='windows')], user_in_oni=True))), ['w'])
 
     def test_background_game_holds_back_measurements_only(self):
         jobs = [job('w', 'a', kind='windows'), job('wp', 'b', kind='win-perf', order=1), job('lp', 'c', kind='linux-perf', order=2)]

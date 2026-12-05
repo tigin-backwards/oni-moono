@@ -72,7 +72,7 @@ DEFAULTS = {
     'idle_flag_minutes': 10,
     'idle_stop_minutes': 20,
     # quiet: external CPU (outside runq) under quiet_cores, waited for at most quiet_wait_minutes;
-    # then the job starts flagged noisy. win-perf never starts while the user is in ONI.
+    # then the job starts flagged noisy. No win-perf or quiet job starts while the user is in ONI.
     'quiet_cores': 2.0,
     'quiet_wait_minutes': 15,
     # Nothing runs and a due job waits only on processes outside runq for this long: runq status

@@ -19,8 +19,9 @@ slot), perf (exclusive timing: while one runs, no other job that loads the machi
 with no resources at all, kind light, still does). quiet is a flag on perf: the external CPU must
 be under the configured cores, waited for at most quiet_wait_minutes in one stretch, then the job
 starts noisy.
-No job that needs the Windows slot starts while the user is in ONI or the slot is held for them
-(`runq hold windows`); such a job holds no reservation meanwhile (others keep running)."""
+No job that needs the Windows slot starts while the slot is held for the user (`runq hold
+windows`), and no job that measures (win-perf, quiet) while the user is in ONI; such a job holds
+no reservation meanwhile (others keep running)."""
 
 import dataclasses, math
 
@@ -274,13 +275,16 @@ def plan(state):
             blocked = 'perf-shared'
         gate = None
         noisy = False
-        # The user's own game, or the slot held for them: no job that needs the Windows slot
-        # starts, and none holds a reservation meanwhile (others keep running).
+        # The slot held for the user: no job that needs the Windows slot starts. The user's own
+        # game, or a background one: no job that measures (win-perf, quiet) starts; functional
+        # Windows jobs run beside it, unfocused on their monitor. None holds a reservation
+        # meanwhile (others keep running).
+        measures = job.needs.get('quiet') or (job.needs.get('perf') and job.needs.get('windows'))
         if job.needs.get('windows') and state.windows_hold:
             gate = 'hold'
-        elif job.needs.get('windows') and state.user_in_oni:
+        elif measures and state.user_in_oni:
             gate = 'user-in-oni'
-        elif state.background and (job.needs.get('quiet') or (job.needs.get('perf') and job.needs.get('windows'))):
+        elif measures and state.background:
             gate = 'background'
         elif not blocked and u[PERF] and job.needs.get('quiet') and state.ext_cpu >= float(cfg['quiet_cores']):
             since = job.quiet_since if job.quiet_since is not None else now
@@ -301,7 +305,7 @@ def plan(state):
                 running_per_owner[job.owner] = running_per_owner.get(job.owner, 0) + 1
             continue
         if gate == 'user-in-oni':
-            reasons[job.id] = 'the user is in ONI: no Windows job runs beside their game (waits, holds nothing)'
+            reasons[job.id] = 'the user is in ONI: a measurement beside their game is worthless (waits, holds nothing)'
             starts[job.id] = math.inf
             continue
         if gate == 'background':
