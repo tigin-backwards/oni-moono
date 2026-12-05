@@ -689,7 +689,7 @@ namespace OniMoono.Desktop.Vulkan
         /// row first, into `into` (w * h * 4 bytes, zeroed by the caller: what lies outside the
         /// image stays zero, and all of it once the device is lost, as ReadNow's floats do).
         /// False for any other image: nothing was read.
-        bool ReadBytesNow(DeviceTexture device, bool autoMips, int x, int y, int w, int h, int fbWidth, int fbHeight, byte* into)
+        bool ReadBytesNow(DeviceTexture device, bool autoMips, int x, int y, int w, int h, int fbWidth, int fbHeight, byte* into, long intoStride)
         {
             if (deviceLost) return true;
             var cb = OutsideRendering();
@@ -723,13 +723,14 @@ namespace OniMoono.Desktop.Vulkan
                 FlushStreams();
                 frames.Submit(endFrame: false);
                 vk.Queue.WaitIdle();
+                frames.ReuseFrame();
                 buffer.Invalidate(vk);
                 bool swap = image.Format == VkFormat.B8G8R8A8UNorm;
                 for (int row = 0; row < rh; row++)
                 {
                     int glRow = turned ? y1 - 1 - row : y0 + row;
                     byte* from = (byte*)buffer.Mapped + (long)row * rw * 4;
-                    byte* to = into + ((long)(glRow - y) * w + (x0 - x)) * 4;
+                    byte* to = into + (long)(glRow - y) * intoStride + (long)(x0 - x) * 4;
                     if (!swap) System.Buffer.MemoryCopy(from, to, (long)rw * 4, (long)rw * 4);
                     else
                         for (int col = 0; col < rw; col++)
@@ -782,6 +783,7 @@ namespace OniMoono.Desktop.Vulkan
                 FlushStreams();
                 frames.Submit(endFrame: false);
                 vk.Queue.WaitIdle();
+                frames.ReuseFrame();
                 buffer.Invalidate(vk);
                 for (int row = 0; row < rh; row++)
                     for (int col = 0; col < rw; col++)

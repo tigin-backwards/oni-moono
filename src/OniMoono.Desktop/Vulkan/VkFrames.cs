@@ -401,6 +401,33 @@ namespace OniMoono.Desktop.Vulkan
             Staged = 0;
         }
 
+        /// All of the frame's transient memory taken again from its start, as at the slot's next
+        /// use: its command buffers, stream, staging and uniform chunks, descriptor sets, and
+        /// what was retired. ReuseStaging's condition holds: the caller has submitted everything
+        /// recorded and the GPU has finished it (a readback waits for it), and nothing recorded
+        /// later names what was taken before (each draw writes its own uniforms, geometry and
+        /// sets). A frame that renders many times between readbacks (a super-sized capture's
+        /// windows, thousands of renders) otherwise holds every render's share until it ends:
+        /// tens of GB of host-visible memory and descriptor pools (#175).
+        public void ReuseFrame()
+        {
+            if (mainOpen || uploadsOpen) return;
+            var s = Current;
+            Release(s.Retired);
+            Release(s.RetiredStorage);
+            vk.Device.PInvoke.vkResetCommandPool.Invoke(vk.Device.Handle, s.Pool, 0);
+            s.NextBuffer = 0;
+            foreach (var c in s.Chunks) c.Used = 0;
+            s.ChunkIndex = 0;
+            foreach (var c in s.Staging) c.Used = 0;
+            s.StagingIndex = 0;
+            Staged = 0;
+            foreach (var c in s.Uniforms) c.Used = 0;
+            s.UniformIndex = 0;
+            foreach (var pool in s.DescriptorPools) vk.Device.PInvoke.vkResetDescriptorPool.Invoke(vk.Device.Handle, pool, 0);
+            s.DescriptorPoolIndex = 0;
+        }
+
         /// A texture's replaced storage, released as Retire does, or sooner by ReleaseStorage.
         public void RetireStorage(Action release) => Current.RetiredStorage.Add(release);
 

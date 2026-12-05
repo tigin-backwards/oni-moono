@@ -3863,9 +3863,16 @@ property textures, which the Vulkan programs draw, turned over. So:
   again for each band of 128 MB, which holds every render's share of it. Windows without the
   changes squeezed the space background into each band of rows and darkened the edge of each
   window (issue #175); they remain for captures that would take more than 256 renders (32x of a
-  large screen). Textures sampled with mipmaps pick their level for the render's size, one level
+  large screen), in bands of 128 MB as tall as that allows (32x of 2560x1440: 678 windows of
+  16384x545). Textures sampled with mipmaps pick their level for the render's size, one level
   coarser at k = 2 where the world is minified.
 - `ONI_CAPTURE_MAX_TEXTURE=N` (diagnostics, tests) takes the texture size limit down to N.
+- **Long captures.** Between renders the window takes its messages (`MainThreadPump`), so a capture
+  of minutes is not "not responding", and the log gives the renders made every 10 s. On Vulkan
+  each readback, which waits for the GPU, takes the frame's transient memory again from its
+  start (`VkFrames.ReuseFrame`: command buffers, stream and uniform chunks, descriptor sets);
+  until it did, a frame of thousands of renders held every render's share until its end. An
+  8-bit target is read back as bytes, not converted through floats.
 
 `ONI_CAPTURE_TWICE=tiles:WxH` renders each super-sized capture again in windows of that size,
 for a pixel comparison of the two.

@@ -497,6 +497,12 @@ namespace OniMoono.Engine.Rendering
         /// window, then written.
         const int TileBandBytes = 16 << 20;
 
+        /// The band of a capture in windows on a device whose programs cannot take CaptureTiles'
+        /// changes, whose windows are as large as its textures: taller windows, so fewer of them
+        /// and less of each spent on its guard. 32x of 2560x1440 (81920x46080) took 4,320
+        /// windows of 16384x200, each rendering the whole frame's queue; now 678 of 16384x545.
+        internal const int WideTileBandBytes = 128 << 20;
+
         /// Pixels of one window at most (each screen-sized render texture is made this size
         /// for the capture): a capture larger than this, or than the GPU's textures, renders in
         /// windows.
@@ -584,13 +590,13 @@ namespace OniMoono.Engine.Rendering
         /// The window size of a capture of vw x vh pixels: the whole, when it fits one render
         /// target and the window budget; else bands of the whole width (in windows as wide as
         /// the GPU's textures allow) a few hundred rows tall.
-        internal static (int Width, int Height) WindowSize(int vw, int vh, int maxTextureSize, (int Width, int Height)? forced, long budget = WindowPixels)
+        internal static (int Width, int Height) WindowSize(int vw, int vh, int maxTextureSize, (int Width, int Height)? forced, long budget = WindowPixels, int bandBytes = TileBandBytes)
         {
             if (forced is { } f) return (Math.Min(f.Width, vw), Math.Min(f.Height, vh));
             if (vw <= maxTextureSize && vh <= maxTextureSize && (long)vw * vh <= budget) return (vw, vh);
-            int rows = Math.Max(64, TileBandBytes / (vw * 4));
+            int rows = Math.Max(64, bandBytes / (vw * 4));
             int height = Math.Min(vh, Math.Min(maxTextureSize, rows + 2 * TileGuard + TileAlign));
-            int width = (int)Math.Min(Math.Min(vw, maxTextureSize), Math.Max(4L * TileGuard, WindowPixels / height));
+            int width = (int)Math.Min(Math.Min(vw, maxTextureSize), Math.Max(4L * TileGuard, budget / height));
             return (width, height);
         }
 
@@ -662,7 +668,9 @@ namespace OniMoono.Engine.Rendering
                     }
                     else
                     {
-                        var (ww, wh) = WindowSize(w, h, maxTexture, forcedWindow, changes ? WindowPixels : (long)maxTexture * maxTexture);
+                        var (ww, wh) = changes
+                            ? WindowSize(w, h, maxTexture, forcedWindow)
+                            : WindowSize(w, h, maxTexture, forcedWindow, (long)maxTexture * maxTexture, WideTileBandBytes);
                         window = new CaptureWindow { Scale = scale, VirtualWidth = w, VirtualHeight = h, Width = ww, Height = wh };
                         (int Width, int Height) light = window.Tiled && changes ? LightSize(w, h, maxTexture) : (ww, wh);
                         ResizeScreenTextures(sw, sh, ww, wh, light, resized);
@@ -741,6 +749,7 @@ namespace OniMoono.Engine.Rendering
                 device.ReadPixelsRgba8(source, new RectInt(0, h - top - rows, w, rows), band, 0, stride);
                 if (device.FailedCommands != failed) return;
                 for (int r = rows - 1; r >= 0; r--) png.WriteRow(band.AsSpan(r * stride, stride));
+                Platform.MainThreadPump.Maybe();
             }
         }
 
@@ -755,6 +764,7 @@ namespace OniMoono.Engine.Rendering
             int bandRows = 0;
             foreach (var b in bands) bandRows = Math.Max(bandRows, b.Length);
             var band = new byte[(long)bandRows * stride];
+            var progress = new CaptureProgress(columns.Count * bands.Count);
             for (int i = bands.Count - 1; i >= 0; i--)
             {
                 var (y, rows, wy) = bands[i];
@@ -765,8 +775,29 @@ namespace OniMoono.Engine.Rendering
                     RenderWindow(overlays, wsToCs, wsToCcs);
                     device.ReadPixelsRgba8(screenOverride, new RectInt(x - wx, y - wy, columnsWide, rows), band, x * 4, stride);
                     if (device.FailedCommands != failed) return;
+                    progress.Rendered();
                 }
                 for (int r = rows - 1; r >= 0; r--) png.WriteRow(band.AsSpan(r * stride, stride));
+            }
+        }
+
+        /// A capture's renders so far: between them the window answers the system (a capture of
+        /// hundreds of renders takes minutes, and a window silent that long is "not responding",
+        /// which players end), and every ten seconds the log says how far it is.
+        sealed class CaptureProgress(int total)
+        {
+            readonly long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            long logged = System.Diagnostics.Stopwatch.GetTimestamp();
+            int done;
+
+            public void Rendered()
+            {
+                done++;
+                Platform.MainThreadPump.Maybe();
+                long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (now - logged < 10 * System.Diagnostics.Stopwatch.Frequency) return;
+                logged = now;
+                EngineLog.Engine($"capture: {done} of {total} renders, {(now - started) / System.Diagnostics.Stopwatch.Frequency} s");
             }
         }
 
@@ -814,6 +845,7 @@ namespace OniMoono.Engine.Rendering
             var band = new byte[(long)bandRows * renderStride * k * k];
             var row = new byte[(long)w * 4];
             var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(row.AsSpan());
+            var progress = new CaptureProgress((rh + bandRows - 1) / bandRows * k * k);
             try
             {
                 for (int top = 0; top < rh; top += bandRows)
@@ -828,6 +860,7 @@ namespace OniMoono.Engine.Rendering
                             RenderWindow(false, wsToCs, wsToCcs);
                             device.ReadPixelsRgba8(screenOverride, new RectInt(0, rh - top - rows, rw, rows), band, (j * k + i) * share, renderStride);
                             if (device.FailedCommands != failed) return;
+                            progress.Rendered();
                         }
                     // The band's rows from the top: each render row is k rows of the capture.
                     for (int r = rows - 1; r >= 0; r--)

@@ -516,7 +516,7 @@ namespace OniMoono.Desktop.Vulkan
                     // Texels outside the image read as zeros, as the float path's do.
                     NativeMemory.Clear(bytes, (nuint)((long)w * rows * 4));
                     nint at = (nint)bytes;
-                    if (!worker.Call(() => ReadBytesNow(device, autoMips, rect.x, rect.y + bandY, w, rows, fbWidth, fbHeight, (byte*)at))) return false;
+                    if (!worker.Call(() => ReadBytesNow(device, autoMips, rect.x, rect.y + bandY, w, rows, fbWidth, fbHeight, (byte*)at, w * 4L))) return false;
                     TextureFormats.StoreRgba8(destination.Format, destination.Memory.Slice(destination.MipOffset(0), destination.MipSize(0)), destination.Width,
                         destX, destY + y0, new ReadOnlySpan<byte>(bytes, w * rows * 4), w, rows);
                 }
@@ -544,6 +544,12 @@ namespace OniMoono.Desktop.Vulkan
                 float[] pixels;
                 try
                 {
+                    // An 8-bit image (a capture's target): its bytes as they are, the rows at
+                    // the array's stride. The float path converted every channel of every pixel
+                    // (seconds for a large capture's billions).
+                    for (int y = 0; y < h; y++) destination.AsSpan(offset + y * stride, w * 4).Clear();
+                    fixed (byte* into = destination)
+                        if (ReadBytesNow(device, autoMips, rect.x, rect.y, w, h, fbWidth, fbHeight, into + offset, stride)) return 0;
                     pixels = ReadNow(device, autoMips, rect.x, rect.y, w, h, fbWidth, fbHeight);
                 }
                 catch (Exception e)

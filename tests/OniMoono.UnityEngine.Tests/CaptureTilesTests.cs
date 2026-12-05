@@ -68,6 +68,11 @@ namespace OniMoono.Tests
             Assert.Equal(3, FrameRenderer.InterleaveFactor(11520, 6480, 3, 8192));
             // 32x of 2560x1440 would take thousands of renders: windows.
             Assert.Equal(1, FrameRenderer.InterleaveFactor(81920, 46080, 32, 16384));
+            // Its windows are as large as the textures and the wide band allow: 6 columns of 113
+            // bands, not 4,320 windows of 200 rows (#175).
+            var (w, h) = FrameRenderer.WindowSize(81920, 46080, 16384, null, 16384L * 16384, FrameRenderer.WideTileBandBytes);
+            Assert.Equal((16384, 545), (w, h));
+            Assert.Equal(6 * 113, FrameRenderer.Spans(81920, w, FrameRenderer.TileGuard, 8).Count * FrameRenderer.Spans(46080, h, FrameRenderer.TileGuard, 8).Count);
         }
 
         [Fact]
