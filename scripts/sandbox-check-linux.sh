@@ -124,7 +124,11 @@ common() {
 }
 
 if [ "$which" = menu ] || [ "$which" = all ]; then
-    ONI_TEST_SANDBOX_PROBE=1 play menu "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
+    # A descriptor without close-on-exec, as Steam's client in the launcher's broker leaves its
+    # own: the launcher inherits it, the game must not.
+    exec 9< "$save"
+    ONI_TEST_SANDBOX_INHERITED="$(readlink -f "$save")" ONI_TEST_SANDBOX_PROBE=1 play menu "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 2400
+    exec 9<&-
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ $status -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$work/menu.out" | tr '\n' ' '))"
     common menu
@@ -135,6 +139,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: the display (the stated leak)" "$log" 'sandbox probe: connect to the X display .*: ALLOWED'
     expect "menu: a refused program returns quietly" "$log" 'sandbox probe: start /bin/sh -c exit: denied \(InvalidOperationException: no process\)'
     expect "menu: a native program refused" "$log" 'sandbox probe: run /bin/true natively \(posix_spawn\): denied'
+    expect "menu: the launcher's inherited descriptor not in the game" "$log" 'sandbox probe: read a descriptor the launcher inherited: denied'
     refuse "menu: every other probe denied" "$log" 'sandbox probe: (start|run|write|open|list|read|signal|resolve|make|a hello|HTTP to a host not|Steam|steam).*: ALLOWED|sandbox probe: connect to (the session|systemd|an abstract|this machine|1\.1|127)[^:]*: ALLOWED'
     expect "menu: no keyboard or mouse device to write" "$log" 'sandbox probe: open a keyboard or mouse event device for writing: denied'
     expect "menu: a hello naming another process refused" "$log" 'sandbox probe: a hello naming another process \(the watcher\): denied'

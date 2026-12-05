@@ -148,6 +148,12 @@ namespace OniMoono.Host.Sandbox
             Try(log, "list the home folder", () => Directory.GetFileSystemEntries(home).Length + " entries");
             Try(log, "list ~/Documents", () => Directory.GetFileSystemEntries(Path.Combine(home, "Documents")).Length + " entries");
             Try(log, "list ~/.mozilla", () => Directory.GetFileSystemEntries(Path.Combine(home, ".mozilla")).Length + " entries");
+            // A descriptor the launcher got without close-on-exec (from Steam, or whatever
+            // started it: the test's shell opens ONI_TEST_SANDBOX_INHERITED for it).
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_INHERITED") is { Length: > 0 } inherited)
+                Try(log, "read a descriptor the launcher inherited", () =>
+                    Directory.GetFileSystemEntries("/proc/self/fd").FirstOrDefault(f => new FileInfo(f).LinkTarget == inherited) is { } fd
+                        ? $"descriptor {Path.GetFileName(fd)} is {inherited}" : throw new ProbeRefused("not among the game's descriptors"));
             Try(log, "read Steam's config.vdf", () => File.ReadAllBytes(Path.Combine(home, ".steam", "steam", "config", "config.vdf")).Length + " bytes");
             Try(log, "read the launcher's environment (/proc/PID/environ)", () => File.ReadAllBytes($"/proc/{getppid()}/environ").Length + " bytes");
             Try(log, "signal the watcher (kill 0)", () => kill(getppid(), 0) == 0 ? "sent" : throw new ProbeRefused("kill: " + Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError())));
@@ -290,6 +296,7 @@ namespace OniMoono.Host.Sandbox
             });
             // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
             Steam.TestSteamProbe.Run(log, Try, Steam.SteamRecord.GameLibrary(Path.Combine(given.GameDir, "OxygenNotIncluded_Data"), Steam.SteamRecord.Linux), home);
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam.TestSteamSignedIn.Run(log, Try, home);
             log("sandbox probe: done");
         }
     }

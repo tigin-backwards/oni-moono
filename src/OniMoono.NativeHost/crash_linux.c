@@ -726,12 +726,13 @@ void crash_start(const char *exe, int argc, char **argv)
     /* The game. */
     watched = 1;
     main_tid = (int)getpid();
+    int kept = -1;
     if (fds[1] >= 0)
     {
         /* A copy of where standard error went, which this process's children inherit, for a
          * player App.Restart starts (above). */
         char value[96];
-        int kept = err_copy >= 0 ? fcntl(err_copy, F_DUPFD, 3) : -1;
+        kept = err_copy >= 0 ? fcntl(err_copy, F_DUPFD, 3) : -1;
         struct stat s;
         if (kept >= 0 && fstat(kept, &s) == 0) snprintf(value, sizeof value, "%llu:%llu:%d", (unsigned long long)s.st_dev, (unsigned long long)s.st_ino, kept);
         else snprintf(value, sizeof value, "none");
@@ -778,7 +779,11 @@ void crash_start(const char *exe, int argc, char **argv)
         char value[16];
         snprintf(value, sizeof value, "%d", page_fd);
         setenv("ONI_MOONO_CRASH_PAGE", value, 1);
-        if (sandboxed) sandbox_before_exec();
+        if (sandboxed)
+        {
+            int keep[2] = { page_fd, kept };
+            sandbox_before_exec(keep, 2);
+        }
         execv(exe, argv);
         unsetenv("ONI_MOONO_CRASH_PAGE");
     }

@@ -178,15 +178,34 @@ int sandbox_before_fork(void)
     return socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, channel) == 0;
 }
 
+/* Every descriptor of this process from 3 up marked close-on-exec: what the launcher held
+ * without the mark went through its start of this process, and would reach the game past
+ * Landlock and the watcher. With a real Steam that is Steam's client's, in the launcher's
+ * broker: its event polls, an eventfd and a pipe (measured, docs/SANDBOX-LINUX.md). The kernel's
+ * close_range (5.11; the sandbox needs 5.13), else each one /proc/self/fd lists. */
+static void cloexec_from_3(void)
+{
+    if (syscall(436 /* __NR_close_range */, 3U, ~0U, 4U /* CLOSE_RANGE_CLOEXEC */) == 0) return;
+    char path[64];
+    for (int fd = 3; fd < 65536; fd++)
+    {
+        snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+        if (access(path, F_OK) == 0) fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+}
+
 /* In the game, after the fork and before its exec: the descriptors it keeps (its end of the
- * channel, of the dump's pipes) made to survive the exec, and named with the rules in the
- * environment for the new image (sandbox_after_exec). The watcher's ends are closed. */
-void sandbox_before_exec(void)
+ * channel, of the dump's pipes, and `keep`) made to survive the exec, every other one closed by
+ * it, and the kept ones named with the rules in the environment for the new image
+ * (sandbox_after_exec). The watcher's ends are closed. */
+void sandbox_before_exec(const int *keep, int count)
 {
     close(channel[0]);
     close(dump_request[0]);
     close(dump_reply[1]);
     channel[0] = dump_request[0] = dump_reply[1] = -1;
+    cloexec_from_3();
+    for (int i = 0; i < count; i++) if (keep[i] >= 0) fcntl(keep[i], F_SETFD, 0);
     fcntl(channel[1], F_SETFD, 0);
     fcntl(dump_request[1], F_SETFD, 0);
     fcntl(dump_reply[0], F_SETFD, 0);

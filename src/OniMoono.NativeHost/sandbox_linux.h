@@ -22,8 +22,9 @@ int sandbox_before_fork(void);
 void sandbox_failed(const char *what, int error) __attribute__((noreturn));
 
 /* In the game, after the fork, before it starts this executable again (crash_start's exec): what
- * the sandbox needs goes through the exec. */
-void sandbox_before_exec(void);
+ * the sandbox needs goes through the exec, and with it only `keep` (`count` descriptors of the
+ * watcher's: its record's page, the kept standard error) and standard input, output and error. */
+void sandbox_before_exec(const int *keep, int count);
 
 /* In the game's new image: 1 when the sandbox was handed through the exec (then
  * sandbox_in_game applies it); a hand-over that can't be taken up ends the game. */

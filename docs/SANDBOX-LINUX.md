@@ -111,8 +111,8 @@ Stated plainly, so it can be weighed:
   [Restart](#restart)).
 - The Steam overlay (preloaded by Steam, `gameoverlayrenderer.so`): the launcher takes it out of
   the game's `LD_PRELOAD`, as Windows leaves it out: it has no Steam to talk to in the sandbox.
-  Steam Input runs in the broker and its state reaches the game (not measured with a
-  controller).
+  Steam Input runs in the broker and its state reaches the game (its start measured with a real
+  Steam, no controller attached; not measured with a controller).
 
 ## Preferences and integrations
 
@@ -228,6 +228,11 @@ exec:
   `sendto` or `sendmsg`, which Landlock's TCP rule doesn't see either) refused; `connect` and
   `bind` handed to the watcher (a user notification).
 - `no_new_privs`, so nothing the game runs could gain privileges (it runs nothing anyway).
+- No descriptor but its own: before the exec every one from 3 up is marked close-on-exec
+  (`close_range`) but the watcher's channel, the dump's pipes, the crash record's page and a
+  copy of standard error, so nothing the launcher held (Steam's libraries', in it, or the
+  program that started it) goes through. Standard input, output and error stay (with Steam, its
+  log's pipe).
 
 The game applies them or doesn't start (exit 78, the reason on standard error and to the
 launcher). A game handed the sandbox's hand-over that finds no rules in place ends too.
@@ -299,6 +304,11 @@ broker's; what differs:
   folder. A folder swapped for a link after the check isn't followed. The broker's downloads
   folder is `~/.local/share/oni-moono/sandbox/steam-downloads`, which the game can't reach; a
   game folder on another file system than it is refused, as another drive is on Windows.
+  The game itself asks for such a download only to replace a corrupt mod's file
+  (`SteamUGCService.ForceDownloadContent`), beside Steam's own copy in the Workshop's folder,
+  which the sandbox shares to read: that one is refused, and the mod stays corrupt until Steam
+  downloads it again. Mods are installed from Steam's own download (`DownloadItem`, into the
+  Workshop's folder), which the game reads.
 - **The version gate** reads the Linux build's Steamworks.NET bindings and `libsteam_api.so`
   (its exports, and its SHA-256 for a version: Linux's has no version resource) against
   `steam-record-linux.json`.
@@ -339,6 +349,7 @@ line in `scripts/sandbox-check-linux.sh`, which held before the fix and is refus
 | At Relaxed, the machine's own global IPv6 (or public IPv4) address, the local network's global IPv6 ones, and NAT64's and 6to4's forms of local addresses counted as the internet | refused |
 | `/dev/input` was shared whole, read, write and ioctl: for a player who can open a keyboard's event device (the `input` group, as some gaming distributions set up), writing events typed into any program, Wayland's too, and reading them logged keys | the game controllers' devices alone, by their capabilities (`InputDevices`); the folder listed (`list`), nothing else in it |
 | Any netlink family: generic netlink (nl80211's scan results: the Wi-Fi networks around, so where the machine is), sock_diag | route and uevent only |
+| Descriptors the launcher held without close-on-exec reached the game, past Landlock and the watcher (the review's open item, measured with a real Steam's start): once Steam's libraries run in the launcher (its broker's client, the overlay Steam preloads), it holds two event polls, an eventfd and a pipe without the mark, and the game held them all | the game marks every descriptor but its own close-on-exec before its exec into the sandbox (`close_range`): none of them in the game, measured again from Steam; the probe checks one the test's shell opens |
 
 What held (probes, refused): what the watcher's `/proc/PID/fd` entries name, its `environ` and
 `maps` (Landlock's and Yama's ptrace rules; listing its `fd` folder works, the user's own, and
@@ -356,9 +367,6 @@ Open, not fixed (to weigh):
 - **createdump and the runtime's DAC run outside on the game's memory**, which a mod controls:
   a parsing bug in them would be a way out. The dump could be written by a process inside the
   sandbox (refused programs aside), or not at all at Strict.
-- **Descriptors the launcher inherited** (from Steam, or the program that started it) without
-  close-on-exec reach the game, past Landlock and the watcher. None was seen in the test runs;
-  a real Steam start was not measured.
 - The game's `block` records can claim to be the watcher's (`"native": true`): its own lines in
   the block log and Player.log, nothing more.
 
@@ -372,7 +380,8 @@ Measured on Linux 6.18 (Landlock ABI 7, Yama 1):
 | Snap Steam (`snap run --shell steam`) | the rules apply and the watcher answers connects (a native probe: files, programs, sockets, internet refused; the display allowed). That machine (WSL) enforces no AppArmor or seccomp of snapd's, so a desktop's snap confinement was not part of it |
 | A Docker container (its default seccomp profile; the Steam Runtime's sniper image) | the rules apply, but the profile refuses `pidfd_getfd`, so the watcher can't answer connects: the launcher's check says so and the sandbox doesn't start there |
 | pressure-vessel (the Steam client's own `steamrt3c` runtime, its `run` script) | the game ran sandboxed there: the menu, the fixture save, 2,400 frames, the escape probe all denied but the allowed hosts and the display. Two things were needed and are in the plan: the targets of `/etc`'s links (`ld.so.cache` lives in `/var/pressure-vessel`) and the `LD_LIBRARY_PATH` folders. That runtime is the client's and lacks the C++ library .NET needs; the test lent it the host's. The games' runtime (sniper) was not installed |
-| Native Steam, Flatpak Steam | not measured: no Steam session, no Flatpak on the test machine |
+| Native Steam (Valve's installer, signed in; Xvfb), started from Steam with the launch option `"…/OniMoono" --sandbox standard -- %command%` | works at Standard and Strict (2026-12-04): the broker's `SteamAPI_Init` (28 interfaces), the game's Steam start and account, its Klei login through Steam's ticket, the menu and a save, `RequestCurrentStats` (a `SetAchievement` of a name not the game's refused by the check), Steam Input's `Init` (no controller), the Workshop's 36 subscriptions read, one item subscribed through the broker, installed by Steam and unsubscribed again, and its file downloaded by Steam and moved into the game's folder by the broker (564 KB, read back). Steam's files (`loginusers.vdf`, `config.vdf`, `registry.vdf`, `steam.token`, `userdata`), its `/dev/shm` IPC, `steam.pipe`, its Unix sockets and local ports refused; the escape probe denied all but the display and the allowed hosts. Steam's command runs the game in its runtime (sniper's entry point); Moono, before it in the launch option, starts the game itself on the host. Descriptors: see [What the red-team review found](#what-the-red-team-review-found) |
+| Flatpak Steam | not measured: no Flatpak on the test machine |
 
 What should hold for the games' runtime, by design: pressure-vessel adds no seccomp filter of its
 own and keeps the host's kernel (measured above), and its sockets are named in `DISPLAY` and
@@ -384,9 +393,9 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
 
 ### What was not measured
 
-- A real Steam: the broker's `SteamAPI_Init` in the launcher (outside the sandbox, so as any
-  game's), Steam Input, and a Workshop download moved into place. The broker, the stand-in and
-  their checks were measured on the offline Steam double as the broker's library.
+- With a real Steam: Steam Input with a controller, the overlay's absence on a desktop, an
+  achievement unlocked (the probe sets none), lobbies and networking, Steam Cloud's sync of a
+  sandboxed game's save, and Steam's Flatpak and snap builds signed in.
 - Wayland: the test runs use Xvfb.
 - Sound through a real PulseAudio or PipeWire: the test runs are silent (no sound server).
 - NVIDIA's and AMD's drivers on real hardware (the test machine is WSL's GPU).
@@ -412,3 +421,12 @@ and put it in the game's place, `SECCOMP_IOCTL_NOTIF_ADDFD`, reading the address
   table, an export the table doesn't list refused and told, `CLIENTENGINE_*` and `IClient*`
   lookups null, the ring's pages refused write access (`mprotect`), and Valve's own library,
   loaded by the game from its folder, not starting.
+- With a real, signed-in Steam (by hand): the game's launch option set to
+  `ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_STEAM=1 "…/OniMoono" --sandbox standard -- %command%`
+  (and `ONI_TEST_SANDBOX_STEAM_SUBSCRIBE=ID`, an item not subscribed, to subscribe to it and
+  unsubscribe again), started from Steam: the probe then also tries Steam as the game calls it
+  (`TestSteamSignedIn`: the account, achievements, the Workshop, a download moved into place,
+  Steam Input) and what of Steam's it must not reach (its files, `/dev/shm`, `steam.pipe`, the
+  sockets listed in the game folder's `moono-probe-steam-sockets.txt`), and lists the game's
+  descriptors. Keep the save to load out of `save_files`: the game moves a save there into
+  Steam Cloud's folder, which Steam uploads when the game ends.
