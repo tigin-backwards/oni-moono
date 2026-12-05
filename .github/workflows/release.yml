@@ -59,8 +59,11 @@ jobs:
 
   build:
     needs: plan
+    # attestations: read: the Windows job verifies the previous release's OniMoono.exe
+    # (scripts/stub-reuse.py).
     permissions:
       contents: read
+      attestations: read
     uses: ./.github/workflows/build.yml
     with:
       release_tag: ${{ inputs.tag }}
@@ -166,7 +169,7 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [plan, digests, attest]
+    needs: [plan, build, digests, attest]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -178,7 +181,13 @@ jobs:
       TITLE: ${{ needs.plan.outputs.title }}
       CHECKSUMS: ${{ needs.digests.outputs.checksums }}
       SIGNER: ${{ github.repository }}/.github/workflows/attest.yml
+      STUB_FROM: ${{ needs.build.outputs.stub_from }}
+      MSVC: ${{ needs.build.outputs.msvc }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -192,10 +201,30 @@ jobs:
           for f in dist/*; do
             gh attestation verify "$f" -R "$GH_REPO" --signer-workflow "$SIGNER" --source-digest "$GITHUB_SHA"
           done
-      - name: Write the notes
+      # The Windows archive's OniMoono.exe: byte for byte the release's it was taken from
+      # (scripts/stub-reuse.py), or built here when no release has the stub's sources.
+      - id: stub
+        name: Check OniMoono.exe
         run: |
+          mkdir stub-new stub-prev
+          python3 -I -c 'import sys, zipfile; open(sys.argv[2], "wb").write(zipfile.ZipFile(sys.argv[1]).read("oni-moono/player/OniMoono.exe"))' dist/oni-moono-*-windows-x64.zip stub-new/OniMoono.exe
+          digest="$(sha256sum stub-new/OniMoono.exe | cut -c1-64)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if [ -n "$STUB_FROM" ]; then
+            gh release download "$STUB_FROM" -p 'oni-moono-*-windows-x64.zip' -D stub-prev
+            python3 -I -c 'import sys, zipfile; open(sys.argv[2], "wb").write(zipfile.ZipFile(sys.argv[1]).read("oni-moono/player/OniMoono.exe"))' stub-prev/oni-moono-*-windows-x64.zip stub-prev/OniMoono.exe
+            cmp stub-new/OniMoono.exe stub-prev/OniMoono.exe || { echo "::error::OniMoono.exe is not $STUB_FROM's"; exit 1; }
+            echo "OniMoono.exe ($digest): byte for byte $STUB_FROM's; MSVC $MSVC" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "OniMoono.exe ($digest): built from this commit with MSVC $MSVC; no release had its stub sources" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Write the notes
+        env:
+          STUB_DIGEST: ${{ steps.stub.outputs.digest }}
+        run: |
+          if [ -n "$STUB_FROM" ]; then exe="the same file as in $STUB_FROM"; else exe="new in this release"; fi
           cat > notes.md <<EOF
-          Built by GitHub Actions from commit $GITHUB_SHA ([build]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)) and attested. [How to verify a download]($GITHUB_SERVER_URL/$GH_REPO/blob/master/docs/RELEASES.md#verifying-a-release).
+          Built by GitHub Actions from commit $GITHUB_SHA ([build]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)) and attested. [How to verify a download]($GITHUB_SERVER_URL/$GH_REPO/blob/master/docs/RELEASES.md#verifying-a-release). Windows native code built with MSVC $MSVC; \`OniMoono.exe\` is $exe (SHA-256 \`$STUB_DIGEST\`).
 
           Install or update: download the archive for your system and extract it.
           - Windows: double-click \`oni-moono\\player\\OniMoono.exe\` to play, or run \`setup.cmd\` once to start Moono from Steam's Play button instead.
@@ -255,6 +284,14 @@ jobs:
             echo "::error::a changed OniMoono.exe verified"; exit 1
           fi
           echo "Dry run: single files verified, a changed one refused" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The next release's view: this draft as the newest release, its OniMoono.exe found,
+      # verified and taken by scripts/stub-reuse.py, byte for byte the draft's.
+      - name: Reuse this draft's OniMoono.exe (dry run)
+        if: inputs.dry_run
+        run: |
+          python3 -I src/scripts/stub-reuse.py --repo "$GH_REPO" --out reused/OniMoono.exe --include-draft "$DRAFT_TAG"
+          cmp reused/OniMoono.exe extracted/oni-moono/player/OniMoono.exe
+          echo "Dry run: stub-reuse.py took this draft's OniMoono.exe ($(sha256sum reused/OniMoono.exe | cut -c1-64)), byte for byte the draft's" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Delete the draft (dry run)
         if: always() && inputs.dry_run && steps.create.outputs.id != ''
         env:

@@ -184,6 +184,10 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   `build-stub.cmd`, the manifest, `Moo.ico`) fails `check.sh` until it is recorded on purpose
   with `scripts/stub-lock.py --update`: a new `OniMoono.exe` starts its reputation and Windows'
   per-exe settings afresh for every player. Everything else goes in `OniMoonoHost.dll`.
+  Releases ship the previous release's exe while the sources match, and CI builds with the MSVC
+  toolset `stub.lock` pins ([RELEASES.md](RELEASES.md#reproducibility)). A local `release.sh`
+  builds a new exe; `MOONO_STUB_EXE=EXE` ships EXE instead (`scripts/stub-reuse.py --repo
+  tigin-backwards/oni-moono --out EXE` fetches and verifies the release's, with gh signed in).
 - **PE check.** `scripts/check-windows-host.py EXE [--like OTHER.exe]` checks a built stub and
   the DLL beside it from their PE files (the two GPU exports present, writable and 1 and the
   stub's only exports; its icon, manifest, version, subsystem and imports; the DLL's exports and

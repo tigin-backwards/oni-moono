@@ -2,6 +2,9 @@
 # antivirus software keep what they learned of it (ARCHITECTURE §2, "The Windows executable").
 # A change to its sources is a new exe for every player: make it on purpose, then record it with
 # scripts/stub-lock.py --update. check.sh fails while the sources differ from this record.
+# "msvc VERSION": the MSVC toolset CI builds the Windows native code with (MOONO_MSVC_PIN=1). A new
+# one is a deliberate one-line change here, with its "built" line from that build's summary.
 # "built TOOLSET SHA256": the exe that MSVC TOOLSET built from them (scripts/build-native-host.sh).
 sources a31bb8d3579a276df0d87e91468669690c2b597a0ed8a3bd103d73fc865244c4
+msvc 14.44.35207
 built 14.44.35207 4fcc589443e36889111e7ddd0b74e2ac5b399a7fa33028920647d486978081d9

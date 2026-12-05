@@ -18,7 +18,20 @@ if not exist "%VCVARS64%" (
     echo build.cmd: no Visual Studio C++ build tools found ^(set VCVARS64 to vcvars64.bat^) 1>&2
     exit /b 3
 )
-call "%VCVARS64%" >nul || exit /b 1
+rem MOONO_MSVC (scripts/build-native-host.sh and build-native-libs.sh with MOONO_MSVC_PIN=1: the
+rem toolset stub.lock pins) selects that exact MSVC toolset; without it the build fails.
+set "VCVARS_VER="
+if defined MOONO_MSVC set "VCVARS_VER=-vcvars_ver=%MOONO_MSVC%"
+call "%VCVARS64%" %VCVARS_VER% >nul
+set "VCVARS_ERR=%ERRORLEVEL%"
+if not defined MOONO_MSVC goto :msvc_any
+if "%VCToolsVersion%"=="%MOONO_MSVC%" goto :msvc_ok
+echo build.cmd: MSVC %MOONO_MSVC% is pinned ^(stub.lock^), but this machine's Visual Studio does not have it ^(vcvars gave "%VCToolsVersion%"^): install that toolset, or change the pin on purpose; this Visual Studio has: 1>&2
+for %%v in ("%VCVARS64%") do dir /b "%%~dpv..\..\Tools\MSVC" 1>&2
+exit /b 4
+:msvc_any
+if not "%VCVARS_ERR%"=="0" exit /b 1
+:msvc_ok
 if not exist out mkdir out
 rem vma.dll: VMA's header-only implementation, its C API exported (vma.cpp). /Brepro: no
 rem timestamps, so a build of the same sources is the same.

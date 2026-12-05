@@ -11,7 +11,9 @@
 # (.github/workflows/build.yml, docs/RELEASES.md) builds each on its own runner, the Windows one
 # natively there; "macos" adds the osx-arm64 archive, built on a Mac (build.yml's macOS job for
 # a release, .github/workflows/macos-package.yml on master pushes). MOONO_RELEASE=none builds a
-# development player (it checks for no updates).
+# development player (it checks for no updates). MOONO_STUB_EXE=EXE ships EXE as the Windows
+# player's OniMoono.exe (the previous release's stub, scripts/stub-reuse.py); by default, the one
+# built here.
 # MOONO_RELEASE is the tag the release will have: the player compares it with the releases on
 # GitHub for the main menu's update badge (src/OniMoono.Host/UpdateCheck.cs), so a release
 # build without it (or with another form) fails here. Development builds (dotnet build,
@@ -73,6 +75,14 @@ cp "$root/out/bin/OniMoono.Restarter/release_win-x64/Restarter."{exe,dll,deps.js
 # hints and stays the same between releases, and OniMoonoHost.dll beside it (ARCHITECTURE §2);
 # built with MSVC on the Windows side (from WSL, or on a Windows runner).
 "$root/scripts/build-native-host.sh" "$win/player/OniMoono.exe"
+# MOONO_STUB_EXE=EXE: ship EXE as OniMoono.exe instead, the previous release's stub, which
+# scripts/stub-reuse.py found and verified (build.yml does for a release; locally, run it with gh
+# signed in). The new one is still built above, so a toolset that cannot build it still fails.
+if [ -n "${MOONO_STUB_EXE:-}" ]; then
+    [ -f "$MOONO_STUB_EXE" ] || { echo "MOONO_STUB_EXE: no file $MOONO_STUB_EXE" >&2; exit 1; }
+    echo "OniMoono.exe: $(sha256sum "$MOONO_STUB_EXE" | cut -c1-64) ($MOONO_STUB_EXE) in place of the new build's $(sha256sum "$win/player/OniMoono.exe" | cut -c1-64)"
+    cp "$MOONO_STUB_EXE" "$win/player/OniMoono.exe"
+fi
 check=$($py -I "$root/scripts/check-windows-host.py" --no-test-hooks "$win/player/OniMoono.exe") || { echo "$check"; exit 1; }
 # vma.dll and shaderc_shared.dll built from source with the static C runtime, in place of the
 # packages', which need an MSVCP140.dll of 14.40 or later (#126).

@@ -24,6 +24,13 @@ on:
     secrets:
       REFS_APP_KEY:
         required: true
+    outputs:
+      stub_from:
+        description: The release whose OniMoono.exe the Windows archive ships (scripts/stub-reuse.py); empty when built here.
+        value: ${{ jobs.windows.outputs.stub_from }}
+      msvc:
+        description: The MSVC toolset the Windows native code was built with (stub.lock's pin).
+        value: ${{ jobs.windows.outputs.msvc }}
 
 permissions: {}
 
@@ -88,8 +95,13 @@ jobs:
   windows:
     name: Windows release
     runs-on: windows-2025
+    # attestations: read: gh attestation verify of the previous release's OniMoono.exe.
     permissions:
       contents: read
+      attestations: read
+    outputs:
+      stub_from: ${{ steps.stub.outputs.from }}
+      msvc: ${{ steps.msvc.outputs.msvc }}
     defaults:
       run:
         shell: bash
@@ -130,12 +142,35 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/native-libs
-          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/build.cmd', 'scripts/build-native-libs.sh') }}
+          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/build.cmd', 'scripts/build-native-libs.sh', 'src/OniMoono.NativeHost/stub.lock') }}
+      # The MSVC toolset stub.lock pins (MOONO_MSVC_PIN below): the build fails when the image
+      # lacks it (docs/RELEASES.md, "Reproducibility").
+      - id: msvc
+        run: |
+          py=python3; python3 -c "" 2>/dev/null || py=python
+          msvc="$($py -I scripts/stub-lock.py --msvc)"
+          echo "msvc=$msvc" >> "$GITHUB_OUTPUT"
+          echo "MSVC toolset (stub.lock's pin): $msvc" | tee -a "$GITHUB_STEP_SUMMARY"
+      # A release ships the newest published release's OniMoono.exe while the stub's sources are
+      # the same (scripts/stub-reuse.py): its archive and exe verified against their provenance,
+      # or the release fails. With none, the exe built here.
+      - id: stub
+        name: The previous release's OniMoono.exe
+        if: inputs.release_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          py=python3; python3 -c "" 2>/dev/null || py=python
+          exe="${RUNNER_TEMP//\\//}/stub/OniMoono.exe"
+          $py -I scripts/stub-reuse.py --repo "$GITHUB_REPOSITORY" --out "$exe"
+          if [ -f "$exe" ]; then echo "exe=$exe" >> "$GITHUB_OUTPUT"; fi
       - name: Build the Windows archive
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
           MOONO_RELEASE: ${{ inputs.release_tag || 'none' }}
           MOONO_PLATFORMS: windows
+          MOONO_MSVC_PIN: "1"
+          MOONO_STUB_EXE: ${{ steps.stub.outputs.exe }}
           # Deterministic, CI-mapped builds: source paths in the symbols are /_/..., not the
           # runner's. (Not for the tests, which find the repository from their source paths.)
           ContinuousIntegrationBuild: "true"

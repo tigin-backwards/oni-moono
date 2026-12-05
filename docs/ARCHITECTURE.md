@@ -126,7 +126,9 @@ which can't export data. It is two files:
   `src/OniMoono.NativeHost/stub.lock` records its sources' hash, and per MSVC version the exe's;
   check.sh fails when the sources differ from the record (`scripts/stub-lock.py --update` makes a
   new stub on purpose), and `scripts/build-native-host.sh` fails when a recorded compiler builds
-  other bytes. `moono_host_main`'s signature is the stub's contract with every later DLL: a change
+  other bytes. A release ships the previous release's exe while the sources stay the same
+  (`scripts/stub-reuse.py`), so a new MSVC on the build machine changes nothing for players.
+  `moono_host_main`'s signature is the stub's contract with every later DLL: a change
   takes a new export name and a new stub.
 - **`OniMoonoHost.dll`, the native host** (`host.c`, `crash.c`, `crash_dialog.cpp`,
   `sandbox_blocks.c` and the rest), which may change in every release: starting .NET, the crash

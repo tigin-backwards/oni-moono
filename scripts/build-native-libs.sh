@@ -19,7 +19,15 @@ dir="$root/src/OniMoono.NativeLibs"
 # shellcheck source=../src/OniMoono.NativeLibs/sources.sh
 source "$dir/sources.sh"
 case "$(uname -s)" in MINGW*|MSYS*) native=1 ;; *) native= ;; esac
-key="$(cat "$dir/sources.sh" "$dir/vma.cpp" "$dir/build.cmd" "$0" | sha256sum | cut -c1-16)"
+# MOONO_MSVC_PIN=1 (GitHub Actions' Windows jobs): the MSVC toolset stub.lock pins, or a failed
+# build (build.cmd); otherwise the newest one.
+py=python3; python3 -c "" 2>/dev/null || py=python
+export MOONO_MSVC=""
+if [ "${MOONO_MSVC_PIN:-0}" = 1 ]; then
+    MOONO_MSVC="$($py -I "$root/scripts/stub-lock.py" --msvc)"
+    [ -n "$MOONO_MSVC" ] || { echo "build-native-libs: MOONO_MSVC_PIN=1, but stub.lock pins no MSVC toolset" >&2; exit 1; }
+fi
+key="$( (cat "$dir/sources.sh" "$dir/vma.cpp" "$dir/build.cmd" "$0"; echo "msvc=$MOONO_MSVC") | sha256sum | cut -c1-16)"
 built="$root/out/native-libs/$key"
 libs=(vma.dll shaderc_shared.dll)
 if ! [ -f "$built/vma.dll" ] || ! [ -f "$built/shaderc_shared.dll" ]; then
@@ -51,7 +59,7 @@ if ! [ -f "$built/vma.dll" ] || ! [ -f "$built/shaderc_shared.dll" ]; then
     done
     cp "$dir/vma.cpp" "$dir/build.cmd" "$stage/"
     # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
-    (cd "$stage" && MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd "${NATIVE_LIBS_JOBS:-0}" 2>&1 | tr -d '\r') || true
+    (cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_MSVC" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd "${NATIVE_LIBS_JOBS:-0}" 2>&1 | tr -d '\r') || true
     for lib in "${libs[@]}"; do
         [ -f "$stage/out/$lib" ] || { echo "build-native-libs: the build failed ($lib missing)" >&2; exit 1; }
     done

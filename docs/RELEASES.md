@@ -12,7 +12,7 @@ commit of `master`, for the game's current update (U60 since the
 | Workflow | What it does |
 |---|---|
 | `.github/workflows/build.yml` | On every push to `master` (and when run by hand): the Linux archive on Ubuntu, the Windows archive natively on Windows (MSVC builds `OniMoono.exe`), and the unit tests that need no game; for a release also the macOS (osx-arm64) archive on a Mac runner (clang builds `OniMoono`; `.github/workflows/macos-package.yml` builds and tests the same archive on pushes). Every archive comes from `scripts/release.sh` (`MOONO_PLATFORMS` picks one), so they are the archives a local `release.sh` makes. |
-| `.github/workflows/release.yml` | Run by hand with the release's tag. Calls `build.yml` without caches, checks each archive against its manifest, has `attest.yml` sign provenance for the archives, the manifests and every file in the archives, and creates a **draft** release with the archives and manifests. It never publishes. |
+| `.github/workflows/release.yml` | Run by hand with the release's tag. Calls `build.yml` without caches (its Windows job ships the previous release's `OniMoono.exe` when the stub is unchanged: [Reproducibility](#reproducibility)), checks each archive against its manifest, has `attest.yml` sign provenance for the archives, the manifests and every file in the archives, and creates a **draft** release with the archives and manifests. It never publishes. |
 | `.github/workflows/attest.yml` | Signs SLSA build provenance for the digests it is given, and does nothing else. |
 | `.github/workflows/workshop.yml` | Run by hand with a release tag (or, for a dry run, the release.yml run that built it). Downloads the release's assets and verifies their provenance from master, lays out the Workshop item (that release alone) (`scripts/workshop-item.py`, [INSTALL-MODES.md](INSTALL-MODES.md#workshop-item)), has `attest.yml` attest its `SHA256SUMS` and every file in it, puts the bundle for `SHA256SUMS` in the item (`attestation/`), checks it with gh, and keeps it as the `workshop-item` artifact. Nothing is uploaded to Steam. |
 | `.github/workflows/workshop-upload.yml` | Run by hand with a `workshop.yml` run's number. Checks that run's item as `verify.sh` does and that its attestation is that run's, writes the VDF, and (mode `upload`, in the `steam-workshop` environment, which alone holds the Steam secrets) signs in with a cached steamcmd session and uploads it to the Steam Workshop. [WORKSHOP-UPLOAD.md](WORKSHOP-UPLOAD.md). |
@@ -44,7 +44,9 @@ The draft's notes start with where it was built and how to verify it. Keep that 
 1. Downloads the draft's assets again.
 2. Verifies them and a few single files from the extracted Windows archive, and checks that a
    changed file fails.
-3. Deletes the draft.
+3. Has `scripts/stub-reuse.py` take the draft's `OniMoono.exe` as the next release would (the
+   draft as the newest release) and checks it is byte for byte the draft's.
+4. Deletes the draft.
 
 Its draft is tagged `vtest-<tag>-<run id>` and titled `TEST …`. A draft's tag is only made when
 it is published, and the workflow checks that none is left. Dry runs do sign provenance, so
@@ -217,6 +219,19 @@ gh attestation verify oni-moono-YYYY.MM.DD.NN-linux-x64.SHA256SUMS -R tigin-back
 ```
 
 On macOS, `shasum -a 256 -c` stands in for `sha256sum -c`.
+
+`OniMoono.exe` stays the same file from release to release while its stub is unchanged
+([Reproducibility](#reproducibility)). Each release that ships it attests it again, in that
+release's own provenance, so the command above verifies it, and `--source-digest COMMIT` ties it to
+any one of those releases' commits. A release's notes name the release it took the file from and
+its SHA-256. Each release verified the previous one's attestation before taking the file, back
+to the release that built it. To list the commits of the releases that attest it:
+
+```sh
+gh attestation verify oni-moono/player/OniMoono.exe -R tigin-backwards/oni-moono \
+  --signer-workflow tigin-backwards/oni-moono/.github/workflows/attest.yml --format json \
+  --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest' | sort -u
+```
 
 Verification shows the commit and workflow run that built a file. `--source-ref
 refs/heads/master` also checks the branch (`refs/heads/u60` for the U60 beta's pre-releases;
@@ -401,9 +416,38 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
 
   Reproducing them takes a Windows machine with the same toolset. Both are built with `/Brepro`
   and no debug information, so they hold no timestamps or paths, and neither embeds the commit.
+- **CI builds the Windows native code with a pinned MSVC toolset.** `stub.lock`'s `msvc` line
+  (14.44.35207, Visual Studio 2022 17.14's) is the toolset `build.yml`'s Windows job selects for
+  `OniMoono.exe`, `OniMoonoHost.dll`, `OniMoonoWer.dll`, `vma.dll` and `shaderc_shared.dll`
+  (`MOONO_MSVC_PIN=1`: `vcvars64.bat -vcvars_ver=VERSION`). The build fails when the runner lacks
+  it, rather than using another. The job's summary and the draft's notes name it.
+  - Bump it on purpose: change the `msvc` line, run `build.yml` by hand, and add the `built` line
+    for the new toolset from its summary (`scripts/stub-lock.py --built OniMoono.exe --toolset
+    VERSION --record`).
+  - `windows-2025` is a Visual Studio 2026 image as of 2026-12 (default MSVC 14.52). It keeps
+    Visual Studio 2022's last toolset (14.44) side by side (the
+    `Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64` component, in that image since it
+    was added in 2026-02), as images kept Visual Studio 2019's (14.29, v142) through the whole
+    Visual Studio 2022 era. A minor-version toolset (14.52, 14.5x) would last only until the next
+    Visual Studio update replaces it in the image, usually within weeks. The label moves to a
+    Visual Studio 2027 image from 2026-12; if that image drops 14.44, the build fails here with
+    the pin named. Then either install the component in the job (`vs_installer.exe modify
+    --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64`, a few minutes on each Windows
+    build), or move the pin to a toolset the image keeps.
 - **`OniMoono.exe` stays the same file between releases.** It is a stub (ARCHITECTURE §2, "The
   Windows executable"): everything that changes is `OniMoonoHost.dll` beside it. A new exe hash
   starts SmartScreen's and the antivirus' reputation afresh and loses Windows' per-exe settings, so:
+  - A release ships the previous release's exe while the stub's sources are the same, whatever
+    the toolset (`scripts/stub-reuse.py`, in `build.yml`'s Windows job). It takes the newest
+    published release (no drafts or pre-releases) whose commit has the same sources. It
+    downloads that release's Windows archive and verifies it and its `OniMoono.exe` against
+    `attest.yml`'s provenance from master at that commit. Then `release.sh` ships that file
+    (`MOONO_STUB_EXE`) in place of the one it still builds, so a toolset that can't build the stub
+    still fails. A verification failure fails the release, rather than shipping a new exe. With
+    no matching release (the first release after a stub change), the exe built here ships, and
+    the next release takes it. The job's summary says which and why, and the draft job checks the
+    shipped exe is byte for byte that release's. A local `release.sh` builds a new one unless
+    given `MOONO_STUB_EXE`.
   - `src/OniMoono.NativeHost/stub.lock` records the stub's sources; check.sh fails when they
     differ. A new stub is a decision: `scripts/stub-lock.py --update`, and a line in the notes.
   - `scripts/build-native-host.sh` prints the stub's SHA-256 against the one `stub.lock` records

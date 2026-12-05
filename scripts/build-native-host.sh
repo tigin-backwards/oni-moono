@@ -7,8 +7,16 @@
 # stub's hash is checked against src/OniMoono.NativeHost/stub.lock (scripts/stub-lock.py).
 #   scripts/build-native-host.sh DEST/OniMoono.exe
 # MOONO_TEST_HOOKS=0 (scripts/release.sh): a release build, without the test hooks (build.cmd).
+# MOONO_MSVC_PIN=1 (GitHub Actions' Windows jobs): build with the MSVC toolset stub.lock pins
+# ("msvc VERSION"), and fail when Visual Studio lacks it (build.cmd); otherwise the newest one.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
+py=python3; python3 -c "" 2>/dev/null || py=python
+export MOONO_MSVC=""
+if [ "${MOONO_MSVC_PIN:-0}" = 1 ]; then
+    MOONO_MSVC="$($py -I "$root/scripts/stub-lock.py" --msvc)"
+    [ -n "$MOONO_MSVC" ] || { echo "build-native-host: MOONO_MSVC_PIN=1, but stub.lock pins no MSVC toolset" >&2; exit 1; }
+fi
 dest="$1"
 case "$(uname -s)" in MINGW*|MSYS*) native=1 ;; *) native= ;; esac
 [ -n "$native" ] || command -v cmd.exe >/dev/null || { echo "build-native-host: needs Windows (WSL's cmd.exe, or Git Bash) and its Visual Studio C++ build tools" >&2; exit 3; }
@@ -40,11 +48,10 @@ cp "$root/src/OniMoono.NativeHost/"{stub.c,stub.rc,build-stub.cmd,host.c,sandbox
 cp "$root/src/OniMoono.NativeHost/com_check.cmd" "$stage/"
 # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
 export MOONO_TEST_HOOKS="${MOONO_TEST_HOOKS:-}"
-(cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_TEST_HOOKS" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
+(cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_TEST_HOOKS:MOONO_MSVC" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
 [ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 # The stub against its record: the same sources and compiler must give the same bytes.
 # (A release build in Actions puts the line in the job's summary: the hash to record for its MSVC.)
-py=python3; python3 -c "" 2>/dev/null || py=python
 lock=$($py -I "$root/scripts/stub-lock.py" --built "$stage/OniMoono.exe" --toolset "$(tr -d '\r ' < "$stage/toolset.txt")") || { echo "$lock" >&2; exit 1; }
 echo "$lock" >&2
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$lock" >> "$GITHUB_STEP_SUMMARY"
