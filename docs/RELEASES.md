@@ -420,10 +420,14 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
   (14.44.35207, Visual Studio 2022 17.14's) is the toolset `build.yml`'s Windows job selects for
   `OniMoono.exe`, `OniMoonoHost.dll`, `OniMoonoWer.dll`, `vma.dll` and `shaderc_shared.dll`
   (`MOONO_MSVC_PIN=1`: `vcvars64.bat -vcvars_ver=VERSION`). The build fails when the runner lacks
-  it, rather than using another. The job's summary and the draft's notes name it.
+  it, rather than using another. The job's summary and the draft's notes name it. The pin
+  doesn't cover the Windows SDK: the stub links its static UCRT, `kernel32.lib` and `user32.lib`,
+  and servicing updates change them under the same version number (10.0.26100.0). The same
+  14.44.35207 built the exe with other bytes on the runner than on a local machine with another
+  servicing build. So the stub's record is keyed by both (below), and reusing the previous
+  release's exe is what keeps its identity across image updates.
   - Bump it on purpose: change the `msvc` line, run `build.yml` by hand, and add the `built` line
-    for the new toolset from its summary (`scripts/stub-lock.py --built OniMoono.exe --toolset
-    VERSION --record`).
+    the note prints in its summary.
   - `windows-2025` is a Visual Studio 2026 image as of 2026-12 (default MSVC 14.52). It keeps
     Visual Studio 2022's last toolset (14.44) side by side (the
     `Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64` component, in that image since it
@@ -451,10 +455,12 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
   - `src/OniMoono.NativeHost/stub.lock` records the stub's sources; check.sh fails when they
     differ. A new stub is a decision: `scripts/stub-lock.py --update`, and a line in the notes.
   - `scripts/build-native-host.sh` prints the stub's SHA-256 against the one `stub.lock` records
-    for that MSVC (in the Windows job's summary on GitHub) and fails when the same compiler built
-    other bytes. A compiler with no record is noted: the runner image's new MSVC (its linker
-    version and static C runtime are in the exe) changes the stub's bytes once. Record it with
-    `scripts/stub-lock.py --built OniMoono.exe --toolset VERSION --record` from the release's exe.
+    for that compiler and SDK (in the Windows job's summary on GitHub) and fails when the same
+    ones built other bytes. The key is `VCToolsVersion+sdk.HASH`, HASH over the SDK files the stub
+    links and `rc.exe` (each listed with its SHA-256 in the build's log). A key with no record is
+    noted: a new MSVC or SDK servicing build changes the stub's bytes once. Record it with
+    `scripts/stub-lock.py --built OniMoono.exe --toolset KEY --record` from the release's exe, or
+    add the `built` line the note prints.
 - **The macOS archive** is built on a Mac (`MOONO_PLATFORMS=macos`): its `OniMoono` comes from
   the runner image's Xcode clang, signed ad-hoc by the linker, so reproducing it takes a Mac with
   the same Xcode.

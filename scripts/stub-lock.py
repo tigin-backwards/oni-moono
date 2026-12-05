@@ -9,7 +9,8 @@ src/OniMoono.NativeHost/stub.lock records the SHA-256 of the stub's sources (SOU
 MSVC toolset GitHub Actions builds the Windows player's native code with ("msvc VERSION", the
 pin: scripts/build-native-host.sh and build-native-libs.sh select it with MOONO_MSVC_PIN=1 and
 fail without it), and, per compiler (MSVC's VCToolsVersion), the SHA-256 of the OniMoono.exe that
-compiler built from them. Releases ship the previous release's exe while the sources stay the
+compiler built from them (its key: VCToolsVersion+sdk.HASH, HASH over the Windows SDK files the
+stub links, which SDK servicing updates change under the same version). Releases ship the previous release's exe while the sources stay the
 same (scripts/stub-reuse.py), whatever the toolset.
 
     scripts/stub-lock.py                    the sources as recorded (check.sh); exit 1 otherwise
@@ -45,7 +46,8 @@ HEADER = """# OniMoono.exe, the Windows player's stub (stub.c): the same file in
 # scripts/stub-lock.py --update. check.sh fails while the sources differ from this record.
 # "msvc VERSION": the MSVC toolset CI builds the Windows native code with (MOONO_MSVC_PIN=1). A new
 # one is a deliberate one-line change here, with its "built" line from that build's summary.
-# "built TOOLSET SHA256": the exe that MSVC TOOLSET built from them (scripts/build-native-host.sh).
+# "built TOOLSET SHA256": the exe that MSVC TOOLSET built from them (scripts/build-native-host.sh);
+# TOOLSET is VCToolsVersion+sdk.HASH, HASH over the Windows SDK files the stub links.
 """
 
 
@@ -150,7 +152,7 @@ def main(argv=None, root=ROOT, lock=LOCK):
         exe = hashlib.sha256(f.read()).hexdigest()
     want = built.get(a.toolset)
     msvc = read_all(lock)[2]
-    if want is None and a.toolset == msvc and not a.record:
+    if want is None and a.toolset.split("+")[0] == msvc and not a.record:
         print(
             f"stub-lock: OniMoono.exe {exe}, MSVC {a.toolset}: the pinned toolset has no hash recorded; record it with "
             f"scripts/stub-lock.py --built OniMoono.exe --toolset {a.toolset} --record (or add the line 'built {a.toolset} {exe}')"

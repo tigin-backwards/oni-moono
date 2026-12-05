@@ -52,6 +52,17 @@ link /nologo /Brepro /DLL /OUT:OniMoonoHost.dll /MANIFEST:NO /GUARD:CF /DYNAMICB
     host.obj sandbox_blocks.obj crash.obj crash_common.obj crash_window.obj crash_upload.obj crash_dialog.obj host.res libnethost.lib shell32.lib ole32.lib advapi32.lib user32.lib gdi32.lib || exit /b 1
 rem The compiler that built them, for the stub's recorded hash (scripts/stub-lock.py).
 >toolset.txt echo %VCToolsVersion%
+rem The Windows SDK libraries the stub links (its static UCRT among them) and rc.exe: a servicing
+rem update of the same SDK version changes them, and so the stub's bytes (scripts/build-native-host.sh
+rem hashes them into the record's key).
+>libs.txt echo %UniversalCRTSdkDir%Lib\%UCRTVersion%\ucrt\x64\libucrt.lib
+>>libs.txt echo %WindowsSdkDir%Lib\%WindowsSDKLibVersion%um\x64\kernel32.lib
+>>libs.txt echo %WindowsSdkDir%Lib\%WindowsSDKLibVersion%um\x64\user32.lib
+for /f "delims=" %%r in ('where rc') do (
+    >>libs.txt echo %%r
+    goto :rc_listed
+)
+:rc_listed
 rem OniMoonoWer.dll (wer_helper.c): Windows Error Reporting's helper, which WerFault.exe loads
 rem when the game crashes past its own handlers; the static C runtime too, and nothing but kernel32.
 cl /nologo /Brepro /O2 /W4 /WX /MT /GS /guard:cf /DUNICODE /D_UNICODE /c wer_helper.c || exit /b 1

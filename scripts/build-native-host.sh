@@ -52,7 +52,21 @@ export MOONO_TEST_HOOKS="${MOONO_TEST_HOOKS:-}"
 [ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 # The stub against its record: the same sources and compiler must give the same bytes.
 # (A release build in Actions puts the line in the job's summary: the hash to record for its MSVC.)
-lock=$($py -I "$root/scripts/stub-lock.py" --built "$stage/OniMoono.exe" --toolset "$(tr -d '\r ' < "$stage/toolset.txt")") || { echo "$lock" >&2; exit 1; }
+# Its key: MSVC's version and a hash of the Windows SDK files it links (build.cmd's libs.txt: the
+# static UCRT, kernel32.lib, user32.lib, rc.exe), which change with SDK servicing updates under
+# the same version number: "14.44.35207+sdk.0123456789ab".
+sdk_hashes=""
+while IFS= read -r lib; do
+    lib="${lib%$'\r'}"; lib="${lib% }"
+    [ -n "$lib" ] || continue
+    if [ -n "$native" ]; then path="$(cygpath -u "$lib")"; else path="$(wslpath -u "$lib")"; fi
+    [ -f "$path" ] || { echo "build-native-host: $lib (build.cmd's libs.txt) is missing" >&2; exit 1; }
+    h="$(sha256sum "$path" | cut -c1-64)"
+    echo "build-native-host: stub input $h $lib" >&2
+    sdk_hashes+="$h $(basename "$path")"$'\n'
+done < "$stage/libs.txt"
+toolset="$(tr -d '\r ' < "$stage/toolset.txt")+sdk.$(printf '%s' "$sdk_hashes" | sha256sum | cut -c1-12)"
+lock=$($py -I "$root/scripts/stub-lock.py" --built "$stage/OniMoono.exe" --toolset "$toolset") || { echo "$lock" >&2; exit 1; }
 echo "$lock" >&2
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$lock" >> "$GITHUB_STEP_SUMMARY"
 cp "$stage/OniMoono.exe" "$dest"
