@@ -55,6 +55,12 @@ jobs:
             scripts/sandbox-check-mac.sh "$MAC_HOST" "$MAC_GAME" "$STEAM_DOUBLE" tests/e2e/fixtures/early-base.sav "$RUNNER_TEMP/sandbox" "$c" || status=1
           done
           exit $status
+      # Seatbelt's refusals of the game, from the system log, for a case that fails.
+      - if: ${{ !cancelled() }}
+        name: The sandbox's refusals
+        run: |
+          log show --last 60m --style compact --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "OniMoono"' > "$RUNNER_TEMP/sandbox/refusals.out" 2>&1 || true
+          grep -oE 'deny\([0-9]+\) .*' "$RUNNER_TEMP/sandbox/refusals.out" | sort | uniq -c | sort -rn | head -60
       # The launcher's lines and the probe's verdicts (Player.log holds no game file).
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
