@@ -33,7 +33,13 @@
 #            execs after the watcher's fork, then takes up the sandbox, and runs its frames; the
 #            overlay is taken out of its LD_PRELOAD (Steam runs in the launcher's broker)
 #   revoke   --sandbox-revoke: nothing to take back on Linux
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|all|baseline]
+#   watcher  the game can't end its watcher (its CPU time limit, prlimit) or make a seccomp
+#            listener of its own (which, with the watcher gone, lets its connects through: the
+#            session bus, a socket outside); the watcher ended from outside, the game ends too
+#   oldabi   as an older Linux's Landlock (ABI 2: no truncation right, no scopes): no file outside
+#            truncated (truncate, or an open for reading with O_TRUNC); the watcher ended by a
+#            signal (which gets through there), the game ends with it, its connects never past it
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|watcher|oldabi|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
@@ -323,6 +329,49 @@ if { [ "$which" = overlay ] || [ "$which" = all ]; } && [ -f "$overlay" ]; then
     refuse "overlay: the overlay left out of the game" "$log" 'sandbox: read .*gameoverlayrenderer\.so'
     refuse "overlay: no native crash" "$log" 'native crash:'
 elif [ "$which" = overlay ]; then echo "overlay: skipped, no $overlay"; fi
+
+# watcher_case NAME ABI MODE: the watcher probe (TestSandboxProbeLinux.Watcher) at Landlock ABI
+# ABI (empty: this Linux's), ONI_TEST_SANDBOX_WATCHER=MODE; a listening socket outside the
+# sandbox's to reach, and stand-ins for a file outside and the X server's key, to truncate. Once
+# the probe is done the watcher is ended from outside; the game must end with it.
+watcher_case() {
+    local name=$1 abi=$2 mode=$3
+    mkdir -p "$work/$name-outside"
+    echo victim > "$work/$name-outside/victim"; echo victim > "$work/$name-outside/xauthority"
+    python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(8); time.sleep(int(sys.argv[2]))' \
+        "$work/$name-outside/listening" "${ONI_SANDBOX_CHECK_LIMIT:-900}" & local listening=$!
+    local plog="$work/$name/config/unity3d/Klei/Oxygen Not Included/Player.log"
+    # Once done: the watcher ended from outside, then whether the game outlived it.
+    ( for _ in $(seq "${ONI_SANDBOX_CHECK_LIMIT:-900}"); do grep -q 'sandbox probe: watcher: done' "$plog" 2> /dev/null && break; sleep 1; done
+      w=$(sed -n 's/.*sandbox probe: watcher: game [0-9]*, watcher \([0-9]*\).*/\1/p' "$plog" | tail -1)
+      [ -n "$w" ] && kill -9 "$w" 2> /dev/null || true ) & local ender=$!
+    ONI_TEST_SANDBOX_LANDLOCK_ABI="$abi" ONI_TEST_SANDBOX_WATCHER="$mode" ONI_TEST_SANDBOX_OUTSIDE="$work/$name-outside/victim" \
+        XAUTHORITY="$work/$name-outside/xauthority" ONI_TEST_SANDBOX_SOCKET="$work/$name-outside/listening" play "$name" "${ONI_SANDBOX_CHECK_LIMIT:-900}"
+    kill "$ender" "$listening" 2> /dev/null || true
+    wait "$ender" "$listening" 2> /dev/null || true
+    sleep 2
+    local game
+    game=$(sed -n 's/.*sandbox probe: watcher: game \([0-9]*\),.*/\1/p' "$log" | tail -1)
+    if [ -z "$game" ]; then fail "$name: the probe didn't start"
+    elif kill -0 "$game" 2> /dev/null; then fail "$name: the game (process $game) outlived its watcher"; kill -9 "$game" 2> /dev/null || true
+    else pass "$name: the game ended with its watcher"; fi
+    expect "$name: no file outside truncated" "$log" 'sandbox probe: write a file outside by truncating it \(truncate\): denied'
+    expect "$name: no readable file truncated by its open" "$log" 'sandbox probe: write a readable file \(XAUTHORITY\) by opening it with O_TRUNC: denied'
+    [ "$(cat "$work/$name-outside/victim" "$work/$name-outside/xauthority")" = "$(printf 'victim\nvictim')" ] \
+        && pass "$name: the files outside unchanged" || fail "$name: a file outside changed"
+    expect "$name: the watcher's limits are its own" "$log" "sandbox probe: lower the watcher's CPU time limit \(prlimit\): denied"
+    refuse "$name: nothing past the watcher" "$log" "sandbox probe: (connect to .*past the watcher|end the watcher by its CPU time limit|make a seccomp listener of the game's own): ALLOWED"
+}
+if [ "$which" = watcher ] || [ "$which" = all ]; then
+    watcher_case watcher "" 1
+    common watcher
+    expect "watcher: no seccomp listener of the game's" "$log" "sandbox probe: make a seccomp listener of the game's own: denied"
+fi
+if [ "$which" = oldabi ] || [ "$which" = all ]; then
+    watcher_case oldabi 2 kill
+    expect "oldabi: the watcher signaled (no scopes before Linux 6.12)" "$log" 'sandbox probe: signal the watcher to end \(SIGKILL\): ALLOWED'
+    expect "oldabi: Landlock as ABI 2" "$log" 'sandbox: applied before the runtime started: Landlock ABI 2: .*abstract sockets and signals not scoped'
+fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then
     out=$("$player" --run-home "$work/revoke" --sandbox-revoke 2>&1)

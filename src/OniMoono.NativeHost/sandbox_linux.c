@@ -10,7 +10,9 @@
  *  - seccomp: no programs (execve, execveat), no ptrace or other processes' memory, no
  *    namespaces, mounts, keyrings, BPF, io_uring (whose operations pass by seccomp), no terminal
  *    input (TIOCSTI); sockets: Unix (not datagram) and netlink, and the internet's only at
- *    `level relaxed`. connect and bind go to the watcher (SECCOMP_RET_USER_NOTIF).
+ *    `level relaxed`, none listening. connect and bind go to the watcher (SECCOMP_RET_USER_NOTIF);
+ *    no seccomp listener of the game's own, no limits on other processes and its parent-death
+ *    signal kept, so the watcher answers them for as long as the game runs.
  * The watcher, this process's parent and outside the sandbox, answers those: Landlock has no rule
  * for connecting to a Unix socket by its path, so the watcher allows only the ones the launcher
  * named (`unix`, `abstract`: the display, the sound server, the launcher's broker) and, at relaxed,
@@ -32,6 +34,7 @@
 #include <linux/seccomp.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <signal.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -82,7 +85,8 @@ struct ll_path_beneath { uint64_t allowed_access; int32_t parent_fd; } __attribu
 /* x86-64 system calls, by number (the headers here may predate some). */
 enum
 {
-    NR_ioctl = 16, NR_socket = 41, NR_connect = 42, NR_sendto = 44, NR_sendmsg = 46, NR_bind = 49, NR_socketpair = 53, NR_clone = 56, NR_fork = 57, NR_vfork = 58, NR_execve = 59,
+    NR_open = 2, NR_ioctl = 16, NR_truncate = 76, NR_prctl = 157, NR_prlimit64 = 302, NR_openat = 257, NR_openat2 = 437, NR_listen = 50,
+    NR_socket = 41, NR_connect = 42, NR_sendto = 44, NR_sendmsg = 46, NR_bind = 49, NR_socketpair = 53, NR_clone = 56, NR_fork = 57, NR_vfork = 58, NR_execve = 59,
     NR_ptrace = 101, NR_syslog = 103, NR_uselib = 134, NR_vhangup = 153, NR_pivot_root = 155,
     NR_acct = 163, NR_mount = 165, NR_umount2 = 166, NR_swapon = 167, NR_swapoff = 168,
     NR_reboot = 169, NR_iopl = 172, NR_ioperm = 173, NR_init_module = 175, NR_delete_module = 176,
@@ -102,6 +106,8 @@ enum
 #define CLONE_NAMESPACES 0x7E020000u /* NEWNS | NEWCGROUP | NEWUTS | NEWIPC | NEWUSER | NEWPID | NEWNET */
 #define IOCTL_TIOCSTI 0x5412
 #define IOCTL_TIOCLINUX 0x541C
+#define SECCOMP_NEW_LISTENER_FLAG 8u   /* SECCOMP_FILTER_FLAG_NEW_LISTENER */
+#define OPEN_TRUNC 01000u              /* O_TRUNC */
 
 /* ----- The rules ----- */
 
@@ -283,10 +289,19 @@ static int landlock_abi(void)
     return abi < 0 ? -errno : (int)abi;
 }
 
+/* Landlock's ABI as applied (seccomp makes up for what an older one doesn't handle). */
+static int applied_abi;
+
 static void apply_landlock(void)
 {
     int abi = landlock_abi();
     if (abi < 1) sandbox_failed("Landlock is not available (Linux 5.13 or later, with Landlock among the LSMs)", abi < 0 ? -abi : ENOSYS);
+#ifndef MOONO_NO_TEST_HOOKS
+    /* Tests (sandbox-check-linux.sh oldabi): an older Linux's Landlock, whose rights and scopes
+       this one's rules then leave unhandled, as that Linux has none of them. */
+    const char *older = getenv("ONI_TEST_SANDBOX_LANDLOCK_ABI");
+    if (older && atoi(older) >= 1 && atoi(older) < abi) abi = atoi(older);
+#endif
     uint64_t fs = LL_EXECUTE | LL_WRITE_FILE | LL_READ_FILE | LL_READ_DIR | LL_REMOVE_DIR | LL_REMOVE_FILE | LL_MAKE_CHAR | LL_MAKE_DIR
                   | LL_MAKE_REG | LL_MAKE_SOCK | LL_MAKE_FIFO | LL_MAKE_BLOCK | LL_MAKE_SYM;
     if (abi >= 2) fs |= LL_REFER;
@@ -327,6 +342,7 @@ static void apply_landlock(void)
         added++;
     }
     if (syscall(NR_landlock_restrict_self, ruleset, 0) != 0) sandbox_failed("Landlock", errno);
+    applied_abi = abi;
     close(ruleset);
     char text[160];
     snprintf(text, sizeof text, "Landlock ABI %d: %d folders and files (%d not there), %s, %s",
@@ -336,7 +352,7 @@ static void apply_landlock(void)
 }
 
 /* A growing BPF program. */
-typedef struct { struct sock_filter code[256]; int n; } program_t;
+typedef struct { struct sock_filter code[512]; int n; } program_t;
 
 static void emit(program_t *p, struct sock_filter f)
 {
@@ -418,6 +434,54 @@ static int apply_seccomp(void)
     emit(&block, (struct sock_filter)ERRNO(EPERM));
     emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
     when(&p, NR_clone, &block);
+    /* The watcher answers connect and bind through this filter's listener. A filter of the game's
+       own with a listener (seccomp refuses a second one while the watcher's is open, not once
+       it has closed) would let them through without it: so no listener of the game's, and the
+       watcher kept alive (no limits of the game's on another process, prlimit: RLIMIT_CPU ends
+       one, and Landlock's scopes don't cover it), and the game ended with it (its parent-death
+       signal, which it may not change). */
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(1));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, SECCOMP_NEW_LISTENER_FLAG, 0, 1));
+    emit(&block, (struct sock_filter)ERRNO(EPERM));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    when(&p, NR_seccomp, &block);
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)getpid(), 1, 0));
+    emit(&block, (struct sock_filter)ERRNO(EPERM));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    when(&p, NR_prlimit64, &block);
+    block.n = 0;
+    emit(&block, (struct sock_filter)LOAD_ARG(0));
+    emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_PDEATHSIG, 0, 1));
+    emit(&block, (struct sock_filter)ERRNO(EPERM));
+    emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+    when(&p, NR_prctl, &block);
+    /* A port of the game's own: listen on a socket bound to none takes one (the kernel's
+       autobind), past the watcher's bind check and Landlock's TCP rule. The game binds nothing
+       but netlink, which doesn't listen. */
+    deny(&p, NR_listen, SECCOMP_RET_ERRNO | EPERM);
+    /* Truncation, which Landlock handles from its ABI 3 (Linux 6.2): before, truncate(2) reached
+       any file of the user's, and an open for reading with O_TRUNC truncates one the game may
+       read. (An open for writing meets Landlock's write right; openat2's flags are behind a
+       pointer.) */
+    if (applied_abi < 3)
+    {
+        deny(&p, NR_truncate, SECCOMP_RET_ERRNO | EPERM);
+        deny(&p, NR_openat2, SECCOMP_RET_ERRNO | ENOSYS);
+        for (int at = 1; at <= 2; at++)
+        {
+            block.n = 0;
+            emit(&block, (struct sock_filter)LOAD_ARG(at));
+            emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, OPEN_TRUNC, 0, 2));
+            emit(&block, (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, 3u /* O_ACCMODE */, 1, 0));
+            emit(&block, (struct sock_filter)ERRNO(EPERM));
+            emit(&block, (struct sock_filter)RET(SECCOMP_RET_ALLOW));
+            when(&p, at == 1 ? NR_open : NR_openat, &block);
+        }
+    }
     /* Typing into the terminal the game was started from. */
     block.n = 0;
     emit(&block, (struct sock_filter)LOAD_ARG(1));
@@ -502,6 +566,7 @@ static int apply_seccomp(void)
     if (listener < 0) sandbox_failed("seccomp", errno);
     note("; seccomp: %s", level == LEVEL_RELAXED ? "no programs or processes, internet sockets allowed" : "no programs or processes, no internet sockets");
     note("%s", sandbox_rule("sysv") ? ", System V IPC allowed (ALSA)" : ", no System V IPC");
+    if (applied_abi < 3) note("%s", ", no truncate(2) or O_TRUNC open for reading (Landlock ABI < 3)");
     return listener;
 }
 
@@ -550,6 +615,14 @@ void sandbox_in_game(void)
     if (dump_reply[1] >= 0) close(dump_reply[1]);
     dump_request[0] = dump_reply[1] = -1;
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) sandbox_failed("no_new_privs", errno);
+    /* Ended with the watcher (the filter keeps the game from changing it): without it the
+       game's connects and binds have no one to answer them. The watcher is the channel's peer
+       (it made the pair before the fork) and must still be this process's parent. */
+    struct ucred watcher;
+    socklen_t length = sizeof watcher;
+    if (getsockopt(channel[1], SOL_SOCKET, SO_PEERCRED, &watcher, &length) != 0) sandbox_failed("the watcher's process", errno);
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0) sandbox_failed("the parent-death signal", errno);
+    if (getppid() != watcher.pid) sandbox_failed("the watcher (it has ended)", ESRCH);
     apply_landlock();
     int listener = apply_seccomp();
     if (send_fd(channel[1], listener) != 0) sandbox_failed("handing the watcher its listener", errno);

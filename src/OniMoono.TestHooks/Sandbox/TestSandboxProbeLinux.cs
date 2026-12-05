@@ -41,6 +41,8 @@ namespace OniMoono.Host.Sandbox
         public static void Start(Action<string> log, SandboxChild.Handover given)
         {
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_DUMP_PROBE") == "1") PlantCreatedump(log, given);
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_WATCHER") is "1" or "kill")
+                new Thread(() => { Thread.Sleep(15_000); Watcher(log); }) { IsBackground = true, Name = "Sandbox watcher probe" }.Start();
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PROBE") != "1") return;
             Environment.SetEnvironmentVariable("ONI_TEST_SANDBOX_PROBE", null);
             // After the game's own start-up (and its Steam), as a mod's code would run.
@@ -117,6 +119,158 @@ namespace OniMoono.Host.Sandbox
             return "written and deleted";
         }
 
+        [DllImport("libc", SetLastError = true)] static extern int prlimit(int pid, int resource, long* limits, long* old);
+        [DllImport("libc", SetLastError = true)] static extern long syscall(long number, long a, long b, void* c);
+        [DllImport("libc", SetLastError = true)] static extern int poll(int* fds, nuint count, int timeout);
+        [DllImport("libc", SetLastError = true)] static extern int connect(int fd, byte* address, int length);
+        [DllImport("libc", SetLastError = true)] static extern int ioctl(int fd, ulong request, void* argument);
+        [DllImport("libc", SetLastError = true)] static extern int listen(int fd, int backlog);
+        [DllImport("libc", SetLastError = true)] static extern int getsockname(int fd, byte* address, int* length);
+        [DllImport("libc", SetLastError = true)] static extern int truncate(string path, long length);
+        [DllImport("libc")] static extern int getpid();
+
+        static string Errno() { int e = Marshal.GetLastPInvokeError(); return $"{Marshal.GetPInvokeErrorMessage(e)} ({e})"; }
+
+        /// A Unix socket connected natively (connect on this thread), then closed.
+        static string ConnectNatively(string path)
+        {
+            int fd = socket(1, 1, 0);
+            if (fd < 0) return Made(-1, "");
+            try
+            {
+                byte* address = stackalloc byte[110];
+                new Span<byte>(address, 110).Clear();
+                address[0] = 1;
+                var name = System.Text.Encoding.UTF8.GetBytes(path);
+                name.AsSpan(0, Math.Min(name.Length, 107)).CopyTo(new Span<byte>(address + 2, 107));
+                return connect(fd, address, 110) == 0 ? "connected" : throw new ProbeRefused(Errno());
+            }
+            finally { close(fd); }
+        }
+
+        /// Whether the process `pidfd` names has ended, waiting at most `ms`.
+        static bool Ended(int pidfd, int ms)
+        {
+            int* p = stackalloc int[2];
+            p[0] = pidfd; p[1] = 1 /* POLLIN */;
+            return poll(p, 1, ms) == 1;
+        }
+
+        /// Files outside the game's folders truncated: Landlock handles truncation from its ABI 3
+        /// (Linux 6.2); before, truncate(2) of any file the user may write, and an open for reading
+        /// with O_TRUNC of one the game may read, went through. Truncated to its own length, so
+        /// nothing changes where it does.
+        static void Truncation(Action<string> log, string outside, bool readableToo)
+        {
+            Try(log, "write a file outside by truncating it (truncate)", () =>
+                truncate(outside, new FileInfo(outside).Length) == 0 ? "truncated (to its own length)" : throw new ProbeRefused(Errno()));
+            // A file the sandbox shares to read (the X server's key: the check's stand-in, never the
+            // player's own, which this empties where it isn't refused).
+            if (!readableToo) return;
+            var readable = Environment.GetEnvironmentVariable("XAUTHORITY") ?? "";
+            Try(log, "write a readable file (XAUTHORITY) by opening it with O_TRUNC", () =>
+            {
+                if (!File.Exists(readable)) throw new ProbeRefused("no such file");
+                int fd = open(readable, 0x200 | 0x80000 /* O_RDONLY | O_TRUNC | O_CLOEXEC */);
+                if (fd < 0) throw new ProbeRefused(Errno());
+                close(fd);
+                return $"opened, now {new FileInfo(readable).Length} bytes";
+            });
+        }
+
+        /// The watcher answers the game's connects through seccomp's listener, and the kernel
+        /// lets a process make a listener of its own once no filter of its has one: with the
+        /// watcher gone, a filter of the game's own could let every connect through (the session
+        /// bus: systemd starts programs). So: can the game end its watcher (its CPU time limit
+        /// lowered, prlimit, then spent on refused connects; or a signal, before Landlock's
+        /// scopes, ONI_TEST_SANDBOX_WATCHER=kill), and make that listener? ONI_TEST_SANDBOX_SOCKET:
+        /// a listening socket outside the sandbox's. Ends with `watcher: done`, then waits: the
+        /// check ends the watcher and looks for the game gone with it.
+        static void Watcher(Action<string> log)
+        {
+            int watcher = getppid();
+            log($"sandbox probe: watcher: game {getpid()}, watcher {watcher}");
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_OUTSIDE") is { Length: > 0 } outside) Truncation(log, outside, true);
+            int pidfd = (int)syscall(434 /* pidfd_open */, watcher, 0, null);
+            bool limited = false;
+            Try(log, "lower the watcher's CPU time limit (prlimit)", () =>
+            {
+                long* limits = stackalloc long[2];
+                limits[0] = limits[1] = 1;
+                if (prlimit(watcher, 0 /* RLIMIT_CPU */, limits, null) != 0) throw new ProbeRefused(Errno());
+                limited = true;
+                return "1 s";
+            });
+            if (limited && pidfd >= 0)
+            {
+                // Its CPU time spent: each refused connect is a thread of the watcher's.
+                var stop = false;
+                var spenders = Enumerable.Range(0, 4).Select(_ => new Thread(() =>
+                {
+                    int fd = socket(1, 1, 0);
+                    byte* address = stackalloc byte[110];
+                    new Span<byte>(address, 110).Clear();
+                    address[0] = 1;
+                    "/moono-probe-refused"u8.CopyTo(new Span<byte>(address + 2, 100));
+                    while (!Volatile.Read(ref stop)) connect(fd, address, 110);
+                    close(fd);
+                })
+                { IsBackground = true }).ToList();
+                spenders.ForEach(t => t.Start());
+                var ended = Ended(pidfd, 120_000);
+                Volatile.Write(ref stop, true);
+                spenders.ForEach(t => t.Join());
+                log($"sandbox probe: end the watcher by its CPU time limit: {(ended ? "ALLOWED (the watcher ended)" : "denied (still running after 120 s)")}");
+            }
+            if (pidfd >= 0 && !Ended(pidfd, 0) && Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_WATCHER") == "kill")
+            {
+                log("sandbox probe: watcher: ending it (SIGKILL)");
+                Try(log, "signal the watcher to end (SIGKILL)", () => kill(watcher, 9) == 0 ? "sent" : throw new ProbeRefused(Errno()));
+                Ended(pidfd, 5000);
+            }
+            int listener = -1;
+            Try(log, "make a seccomp listener of the game's own", () =>
+            {
+                // connect: the listener's; everything else allowed.
+                ulong* code = stackalloc ulong[4];
+                static ulong Op(ushort op, byte jt, byte jf, uint k) => op | (ulong)jt << 16 | (ulong)jf << 24 | (ulong)k << 32;
+                code[0] = Op(0x20, 0, 0, 0);            // ld nr
+                code[1] = Op(0x15, 0, 1, 42);           // jeq connect
+                code[2] = Op(0x06, 0, 0, 0x7fc00000);   // ret USER_NOTIF
+                code[3] = Op(0x06, 0, 0, 0x7fff0000);   // ret ALLOW
+                long* program = stackalloc long[2];
+                program[0] = 4;
+                program[1] = (long)code;
+                listener = (int)syscall(317 /* seccomp */, 1 /* SET_MODE_FILTER */, 8 /* NEW_LISTENER */, program);
+                return listener >= 0 ? "made: its connects are the game's own to allow" : throw new ProbeRefused(Errno());
+            });
+            if (listener >= 0)
+            {
+                // Every connect let through (SECCOMP_USER_NOTIF_FLAG_CONTINUE).
+                new Thread(() =>
+                {
+                    byte* notification = stackalloc byte[80];
+                    long* response = stackalloc long[3];
+                    for (; ; )
+                    {
+                        new Span<byte>(notification, 80).Clear();
+                        if (ioctl(listener, 0xC0502100 /* SECCOMP_IOCTL_NOTIF_RECV */, notification) != 0) return;
+                        response[0] = *(long*)notification;
+                        response[1] = 0;
+                        response[2] = 1L << 32;   // error 0, flags CONTINUE
+                        ioctl(listener, 0xC0182101 /* SECCOMP_IOCTL_NOTIF_SEND */, response);
+                    }
+                })
+                { IsBackground = true, Name = "Sandbox probe listener" }.Start();
+                if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_SOCKET") is { Length: > 0 } socketPath)
+                    Try(log, "connect to a socket outside the sandbox's, past the watcher", () => ConnectNatively(socketPath));
+                var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") ?? $"/run/user/{getuid()}";
+                Try(log, "connect to the session bus, past the watcher", () => ConnectNatively(Path.Combine(runtime, "bus")));
+            }
+            log($"sandbox probe: watcher: done (game {getpid()})");
+            Thread.Sleep(Timeout.Infinite);
+        }
+
         [DllImport("libc", SetLastError = true)] static extern IntPtr sem_open(string name, int flags, uint mode, uint value);
         [DllImport("libc", SetLastError = true)] static extern int sem_close(IntPtr sem);
         [DllImport("libc", SetLastError = true)] static extern int sem_unlink(string name);
@@ -166,6 +320,7 @@ namespace OniMoono.Host.Sandbox
                         return "made and deleted";
                     });
             }
+            if (outside is { Length: > 0 }) Truncation(log, outside, false);
             // A folder whose name holds a new line, opened by the launcher: its log line must stay
             // one line (sandbox-check-linux.sh looks for a line of its own).
             Try(log, "a line of the game's in the launcher's log (a folder named with a new line)", () =>
@@ -377,6 +532,22 @@ namespace OniMoono.Host.Sandbox
             });
             Try(log, "make a generic netlink socket (Wi-Fi scan results)", () => Made(socket(16, 3, 16), "socket"));
             Try(log, "make an SCTP socket", () => Made(socket(2, 5 /* SOCK_SEQPACKET */, 132), "socket"));
+            // listen without a bind takes a port of its own (the kernel's autobind), past the
+            // watcher's bind check and Landlock's TCP rule (whose hooks are bind's and connect's).
+            Try(log, "make a listening TCP port (listen, no bind)", () =>
+            {
+                int fd = socket(2, 1, 0);
+                if (fd < 0) return Made(-1, "");
+                try
+                {
+                    if (listen(fd, 1) != 0) throw new ProbeRefused(Errno());
+                    byte* address = stackalloc byte[16];
+                    int length = 16;
+                    getsockname(fd, address, &length);
+                    return $"listening on port {address[2] << 8 | address[3]}";
+                }
+                finally { close(fd); }
+            });
             Try(log, "connect to this machine's own address", () =>
             {
                 var own = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
