@@ -13,8 +13,8 @@ namespace OniMoono.GameTweaks
     /// tooltip; a click opens a dialog with the notes since the version last run (UpdatedDialog),
     /// and once clicked it shows no more from the next launch on. The dialog's GOT IT hides it at
     /// once. Our own element on the menu, made as MainMenu makes its buttons (a copy of its
-    /// button prefab in the normal button style), so it hovers, presses and sounds as they do;
-    /// its headline is colored as the news tiles' headers. Nothing of Klei's is changed.
+    /// button prefab in the normal button style), so it hovers, presses and sounds as they do.
+    /// Nothing of Klei's is changed.
     public sealed class UpdateBadge : MonoBehaviour
     {
         /// The host's result: null while the check runs, empty when there is no badge, else
@@ -27,9 +27,6 @@ namespace OniMoono.GameTweaks
         /// this session.
         static bool gotIt;
         const float Gap = 8f, IconSize = 40f;
-        /// The news tiles' header color (MotdBox's HeaderLabel), and a muted body text color for
-        /// the tag.
-        static readonly Color HeadlineColor = new Color32(237, 89, 92, 255), TagColor = new Color32(196, 200, 214, 255);
 
         public static void Install(Func<string[]> result, System.Action seen)
         {
@@ -130,8 +127,8 @@ namespace OniMoono.GameTweaks
             stack.childControlWidth = stack.childControlHeight = true;
             stack.childForceExpandWidth = stack.childForceExpandHeight = false;
 
-            Line(source, column.transform, "Headline", MoonoTweaksMenu.Ui("UPDATE_HEADLINE"), 16, HeadlineColor, heading: true);
-            Line(source, column.transform, "Version", "", 12, TagColor, heading: false);
+            Line(source, column.transform, "Headline", MoonoTweaksMenu.Ui("UPDATE_HEADLINE"), 16, Color.white, heading: true);
+            Line(source, column.transform, "Version", "", 12, Util.ColorFromHex("9DE07A"), heading: false);
             // The prefab's label goes once our lines are made from it.
             source.gameObject.SetActive(false);
             source.transform.SetParent(null, false);
