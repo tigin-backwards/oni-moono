@@ -454,6 +454,8 @@ def step(self, kind, value, number):
             raise e2e.SpecFailure(f'save {value} failed: {json.dumps(saved)[:600]}')
         shutil.copy(path, os.path.join(self.out, value + '.sav'))
         self.saves.append(value)
+        # `load` hands the path back to OniMcp, in the player: the Windows one it answered.
+        self.save_paths[value] = saved['saved']
         return None
     if kind == 'click' and isinstance(value, dict) and value.get('quits'):
         # A quitting game keeps its socket open while it shuts down: the click's last frames
