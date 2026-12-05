@@ -321,7 +321,8 @@ class Player:
     def watch(self):
         """The runner has 7.5 GB, a small disk, and a VM that runs out of either loses its runner
         (the job ends with no log), so the player is killed when the machine's available memory
-        or free disk falls under MEMORY_FLOOR or DISK_FLOOR, or its log grows past LOG_CEILING;
+        falls under MEMORY_FLOOR while the kernel's memory pressure is past normal (or under
+        HARD_MEMORY_FLOOR), its free disk under DISK_FLOOR, or its log grows past LOG_CEILING;
         its peak resident size and the lowest available memory are kept for the report. A line
         every 30 s (and in OUT/heartbeat.txt) shows the run is alive."""
         last = 0.0
@@ -334,8 +335,9 @@ class Player:
             if free is not None:
                 self.low_available = free if self.low_available is None else min(self.low_available, free)
             reason = None
-            if free is not None and free < MEMORY_FLOOR:
-                reason = f'{free / 1e6:.0f} MB available, the player {rss / 1e6:.0f} MB'
+            level = pressure() if free is not None and free < MEMORY_FLOOR else None
+            if free is not None and (free < HARD_MEMORY_FLOOR or (free < MEMORY_FLOOR and level != 1)):
+                reason = f'{free / 1e6:.0f} MB available, the player {rss / 1e6:.0f} MB, memory pressure {PRESSURE.get(level, level)}'
             elif disk < DISK_FLOOR:
                 reason = f'{disk / 1e9:.1f} GB of disk left'
             elif log > LOG_CEILING:
@@ -348,7 +350,7 @@ class Player:
                 self.process.kill()
             if time.monotonic() - last > 30:
                 last = time.monotonic()
-                mem = '?' if free is None else f'{free / 1e6:.0f} MB'
+                mem = '?' if free is None else f'{free / 1e6:.0f} MB (pressure {PRESSURE.get(pressure(), "?")})'
                 line = f'{self.kind} {self.stage}: {self.seconds():.0f} s, player {rss / 1e6:.0f} MB, available {mem}, disk {disk / 1e9:.1f} GB, log {log / 1e6:.1f} MB'
                 print('  ' + line, flush=True)
                 with open(os.path.join(self.out, 'heartbeat.txt'), 'a') as f:
@@ -378,6 +380,11 @@ class Player:
 
 BATCH = ('-batchmode', '-nographics')
 MEMORY_FLOOR = 1500e6
+# Under MEMORY_FLOOR at normal pressure the system still has its compressor: the late colony's
+# stage ended at 1.4 to 1.9 GB available on runners whose baseline differs by a gigabyte, with
+# the players well under their usual peaks (runs 47481163700, 47482891674).
+HARD_MEMORY_FLOOR = 700e6
+PRESSURE = {1: 'normal', 2: 'warning', 4: 'critical', None: 'unknown'}
 DISK_FLOOR = 3e9
 LOG_CEILING = 300e6
 
@@ -386,6 +393,16 @@ def resident(pid):
     """A process's resident size in bytes (ps), 0 once it is gone."""
     out = subprocess.run(['ps', '-o', 'rss=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
     return int(out) * 1024 if out.isdigit() else 0
+
+
+def pressure():
+    """The kernel's memory pressure level (kern.memorystatus_vm_pressure_level: 1 normal,
+    2 warning, 4 critical), None when it can't be read."""
+    try:
+        out = subprocess.run(['sysctl', '-n', 'kern.memorystatus_vm_pressure_level'], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return int(out) if out.isdigit() else None
 
 
 def available():
