@@ -1491,6 +1491,25 @@ namespace OniMoono.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        /// The macOS launcher reveals a folder's first entry not hidden (Finder shows the folder),
+        /// the folder itself when it has none, or the item asked for: never the folder to open.
+        [Fact]
+        public void MacFoldersAreRevealed()
+        {
+            var dir = Directory.CreateTempSubdirectory("moono-reveal-").FullName;
+            try
+            {
+                Assert.Equal(dir, FolderOpening.RevealTarget(dir, null));
+                File.WriteAllText(Path.Combine(dir, ".DS_Store"), "");
+                Assert.Equal(dir, FolderOpening.RevealTarget(dir, null));
+                File.WriteAllText(Path.Combine(dir, "a.txt"), "");
+                Assert.Equal(Path.Combine(dir, "a.txt"), FolderOpening.RevealTarget(dir, null));
+                Assert.Equal(Path.Combine(dir, ".DS_Store"), FolderOpening.RevealTarget(dir, Path.Combine(dir, ".DS_Store")));
+                Assert.Equal(Path.Combine(dir, "gone"), FolderOpening.RevealTarget(Path.Combine(dir, "gone"), null));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         /// Linux's paths compare with their case: `Game` and `game` are two folders.
         [Fact]
         public void LinuxPathsKeepTheirCase()

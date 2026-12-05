@@ -364,9 +364,12 @@ namespace OniMoono.Host.Sandbox
             var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                 line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
             service.OpenPage = url => Process.Start(new ProcessStartInfo("/usr/bin/open", [url]) { UseShellExecute = false })?.Dispose();
+            // Finder reveals what it is given (`open -R`), which never starts it: `open FOLDER` would
+            // start an app the game put at the folder's path after the check (FolderOpening.RevealTarget).
+            service.FolderOpener = "Finder";
             service.Folders = new FolderOpening(new[] { data, logs, gameDir, workshop }.OfType<string>())
             {
-                Open = (folder, item, _) => Process.Start(new ProcessStartInfo("/usr/bin/open", item != null ? ["-R", item] : [folder]) { UseShellExecute = false })?.Dispose(),
+                Open = (folder, item, _) => Process.Start(new ProcessStartInfo("/usr/bin/open", ["-R", FolderOpening.RevealTarget(folder, item)]) { UseShellExecute = false })?.Dispose(),
             };
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
             {

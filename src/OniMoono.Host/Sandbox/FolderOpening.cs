@@ -95,6 +95,24 @@ namespace OniMoono.Host.Sandbox
             Path.GetExtension(Path.TrimEndingDirectorySeparator(folder)).ToLowerInvariant() is ".app" or ".bundle" or ".plugin" or ".framework" or ".appex" or ".xpc" or ".workflow" or ".prefpane" or ".saver" or ".mpkg"
             || File.Exists(Path.Combine(folder, "Contents", "Info.plist"));
 
+        /// macOS: what Finder reveals (`open -R`) to show `folder`, or `item` selected in it. A
+        /// reveal shows an item in its folder and never opens it, whatever is at its path by then:
+        /// the game can swap the folder for a link to an app bundle after the check, and `open
+        /// FOLDER` would start the app, outside the sandbox. So the folder's first entry not
+        /// hidden is revealed, which shows the folder with it selected; an empty folder is
+        /// revealed itself, selected in the folder above it.
+        public static string RevealTarget(string folder, string? item)
+        {
+            if (item != null) return item;
+            try
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(folder))
+                    if (!Path.GetFileName(entry).StartsWith('.')) return entry;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return folder;
+        }
+
         /// Linux: the folder shown by FileManager1.ShowFolders (the desktop's file manager, on the
         /// session bus), which starts nothing; its file: URI with every byte but the unreserved
         /// ones and `/` escaped, so dbus-send's commas split nothing. False when no file manager
@@ -138,8 +156,9 @@ namespace OniMoono.Host.Sandbox
             }
             if (!Directory.Exists(folder)) return (null, File.Exists(folder) ? "a file, not a folder: the sandbox opens folders and runs nothing" : "no such folder");
             if (item != null && !File.Exists(item) && !Directory.Exists(item)) return (null, "no such file or folder to select");
-            // macOS opens an app bundle (`open FOLDER`) by starting it, outside the sandbox: one in
-            // the Workshop's downloads or made before the sandbox carries no quarantine.
+            // An app bundle is a program to macOS, not a folder to show: one in the Workshop's
+            // downloads or made before the sandbox carries no quarantine. (The launcher only
+            // reveals in Finder, which starts nothing, RevealTarget.)
             if (item == null && IsBundle(folder)) return (null, "an app or other bundle: the sandbox opens folders and runs nothing");
             if (full[root!.Length..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => ClassId.IsMatch(p)) is { } named)
                 return (null, $"{named} is named with a class ID, which Explorer shows as that class's folder");

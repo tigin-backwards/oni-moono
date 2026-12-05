@@ -196,7 +196,8 @@ folder the game reads, ran outside the sandbox when the game opened it (the red-
 below). So the profile refuses reading any app bundle (a `.app` folder, any case) but the
 player's, the game's and the input methods', which makes Launch Services refuse to open it
 (-54), whichever path names it (with `/`, `..`, a link, its program inside). The launcher's
-folder opening (`open FOLDER`, which starts an app bundle) refuses bundles too.
+folder opening refuses bundles too, and only reveals in Finder (`open -R`), which shows an item
+and never starts it.
 
 So the game quarantines what it writes, as an App-Sandboxed app does. Saves, settings and logs
 carry the attribute too, which changes nothing for them. A library carries it too, and macOS
@@ -241,6 +242,7 @@ line in `scripts/sandbox-check-mac.sh redteam`, which held before the fix and is
 |---|---|
 | Launch Services started an app bundle made outside the sandbox from a folder the game reads: a Workshop item can ship one (Steam writes its files executable, without a quarantine), as can a mod's folder from before the sandbox. It ran as the user, outside the sandbox, at every level | no app bundle readable but the player's, the game's and the input methods' (Launch Services then refuses it) |
 | The launcher's folder opening ran `open` on the folder the game named: an app bundle starts | bundles refused (selecting one in its folder still works) |
+| The launcher's folder opening checked the folder, then ran `open FOLDER`: the game swapped the folder in between for a link to an app made outside the sandbox, and the app started, outside the sandbox (found after the review, 2026-12-05; the probe waits 3 s between the launcher's check and its opening) | Finder reveals instead (`open -R`): the folder's first entry not hidden, selected in the folder, or an empty folder itself, selected in the folder above it. A reveal starts nothing, whatever is at the path by then |
 | The launcher appended its lines to Player.log through whatever was at its path: a link the game made there had it create or append to any file of the user's, outside the sandbox, and the name the game gave MonoMod's helper put a line of the game's own in it (`~/.ssh/authorized_keys` ignores the lines it can't read) | Player.log opened without following a link (a link, pipe or socket there removed first); every line one line |
 | The launcher wrote the settings file (taking Moono Tweaks' level request) through `settings.json.tmp`, which the game could make a link: any file of the user's overwritten with the settings | the temporary file made new (never opened through a link), and nothing written when a folder down to it is a link |
 | `com.apple.lsd.modifydb`: the game set a URL scheme's default app for the user (Launch Services' database, outside the sandbox) | the service refused (AppKit asks for it at start and runs without it) |
