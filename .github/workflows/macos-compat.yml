@@ -41,7 +41,10 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
-  ONI_GAME_BUILD: "766087"
+  # The onimaxxing data the mod gate reads: 764961, the newest build it publishes (none for
+  # 766087 yet). The signature budget is the Mac build's, 766087.
+  ONI_GAME_BUILD: "764961"
+  BUDGET_BUILD: "766087"
 
 jobs:
   verify:
@@ -352,7 +355,7 @@ jobs:
         name: e2e
         timeout-minutes: 60
         run: |
-          "$E2E_PY" -I scripts/e2e-macos/run.py --budget-refs "$ONI_GAME_BUILD" --run-id macos-compat --list "$RUNNER_TEMP/macos.txt"
+          "$E2E_PY" -I scripts/e2e-macos/run.py --budget-refs "$BUDGET_BUILD" --run-id macos-compat --list "$RUNNER_TEMP/macos.txt"
       - if: ${{ !cancelled() && inputs.e2e != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

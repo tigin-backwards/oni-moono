@@ -29,7 +29,9 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
-  ONI_GAME_BUILD: "766087"
+  # The onimaxxing data the mod gate reads: 764961, the newest build it publishes (none for
+  # 766087 yet).
+  ONI_GAME_BUILD: "764961"
 
 jobs:
   soak:
