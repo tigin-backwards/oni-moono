@@ -19,6 +19,12 @@ A mod passes when
 A mod with no binaries at all (a translation, a world) passes on 3 alone. The gate reads
 onimaxxing's data as JSON and the mod's files as bytes; it never loads a mod's code.
 
+The fallback, when onimaxxing has no data for the mod on the game build (no mod/ID/index.json:
+it has not analyzed that build's uploads yet): the newest other build in REVIEWED_BUILDS whose
+data passes 1 to 3 for the same upload handle. The same handle is the same files, so its review
+holds on any build; the reason names the build whose review it took. A build that has data for
+the mod decides alone: its "not reviewed yet" is never overruled by another build's review.
+
 onimaxxing's data comes from https://cdn.onimaxxing.com/mods-data/BUILD/, cached in
 out/modgate/cache/BUILD/ with each file's fetch time and fetched again after an hour.
 
@@ -59,6 +65,8 @@ USER_EXCEPTIONS = {
         "the user's exception for loading-animation-pip-d3d11, 2026-11-24 (Pip Licks Butt 1.0.0.0)",
     ),
 }
+# The builds onimaxxing publishes data for, newest first: the fallback's order (see above).
+REVIEWED_BUILDS = (766087, 764961, 764025, 763796, 763023, 761654, 761211, 761015, 744825)
 BINARY_EXT = ('.dll', '.exe', '.so', '.dylib')
 BINARY_MAGIC = (b'\x7fELF', b'\xfe\xed\xfa\xce', b'\xfe\xed\xfa\xcf', b'\xce\xfa\xed\xfe', b'\xcf\xfa\xed\xfe')
 
@@ -136,6 +144,10 @@ class Onimaxxing:
         with open(path, encoding='utf-8') as f:
             return json.load(f)
 
+    def other(self, build):
+        """The same reader for another build, its cache beside this one's."""
+        return Onimaxxing(build, os.path.join(os.path.dirname(self.cache.rstrip(os.sep)), str(build)), self.fetch)
+
     def row(self, mid):
         """The catalog's row for MID ({column: value}), or None."""
         if self.rows is None:
@@ -177,7 +189,7 @@ def binaries(folder):
     return found
 
 
-def check(mid, oni, handles, ws=WS):
+def check(mid, oni, handles, ws=WS, builds=REVIEWED_BUILDS):
     """{id, verdict ('pass' or 'skip'), reason} for the unpacked mod MID."""
 
     def verdict(ok, reason):
@@ -188,8 +200,7 @@ def check(mid, oni, handles, ws=WS):
     folder = os.path.join(ws, mid)
     if not os.path.isdir(folder) or not os.listdir(folder):
         return verdict(False, 'not downloaded')  # an empty folder is what a failed unpack left
-    analysis = (oni.row(mid) or {}).get('analysis') or {}
-    flags = [k for k in FLAGS if analysis.get(k)]
+    flags = flagged(oni, mid)
     if flags:
         return verdict(False, 'onimaxxing flags it: ' + ', '.join(flags))
     have = binaries(folder)
@@ -205,26 +216,53 @@ def check(mid, oni, handles, ws=WS):
         if have != pinned:
             return verdict(False, f'{why}: the unpacked binaries are not the pinned ones')
         return verdict(True, f'{why}: upload {handle}, binaries as pinned')
+    ok, reason = review(oni, mid, handle, have)
+    if ok is not None:
+        return verdict(ok, reason)
+    # No data for the mod on this build: the newest other build that reviewed this upload.
+    for build in builds:
+        if build == oni.build:
+            continue
+        other = oni.other(build)
+        try:
+            flags = flagged(other, mid)
+            ok, why = review(other, mid, handle, have)
+        except (ConnectionError, ValueError, OSError):
+            continue
+        if ok and not flags:
+            return verdict(True, f'{why}, on build {build} (onimaxxing has no data for it on {oni.build})')
+    return verdict(False, f'not reviewed by onimaxxing yet: no data for it on {oni.build}, and no other build reviewed upload {handle}')
+
+
+def flagged(oni, mid):
+    """The flags onimaxxing's catalog row for MID raises on ONI's build."""
+    analysis = (oni.row(mid) or {}).get('analysis') or {}
+    return [k for k in FLAGS if analysis.get(k)]
+
+
+def review(oni, mid, handle, have):
+    """(True, why) when ONI's build reviewed upload HANDLE and the binaries HAVE are its files,
+    (False, why) when it did not, (None, None) when it has no data for the mod at all."""
     index = oni.get(f'mod/{mid}/index.json')
-    versions = [v for v in (index or {}).get('versions') or [] if isinstance(v, dict)]
+    if index is None:
+        return None, None
+    versions = [v for v in index.get('versions') or [] if isinstance(v, dict)]
     version = next((v for v in versions if str(v.get('file')) == handle), None)
     if not version:
-        return verdict(
-            False, f'not reviewed by onimaxxing yet: upload {handle} is not analyzed' + (f' (its current upload is {index.get("current")})' if index else '')
-        )
+        return False, f'not reviewed by onimaxxing yet: upload {handle} is not analyzed (its current upload is {index.get("current")})'
     if version.get('reviewed') is not True:
-        return verdict(False, f'not reviewed by onimaxxing yet: upload {handle} (version {version.get("version")}) is analyzed, not reviewed')
+        return False, f'not reviewed by onimaxxing yet: upload {handle} (version {version.get("version")}) is analyzed, not reviewed'
     facts = oni.get(f'mod/{mid}/{handle}.json') or {}
     if str(facts.get('hcontentFile')) != handle:
-        return verdict(False, f'onimaxxing has no facts for upload {handle}')
+        return False, f'onimaxxing has no facts for upload {handle}'
     hashes = set(have.values())
     differ = [str(m.get('path')) for m in facts.get('managed') or [] if isinstance(m, dict) and m.get('sha256') and m['sha256'] not in hashes]
     if differ:
-        return verdict(False, f'the unpacked copy is not upload {handle}: ' + ', '.join(differ) + ' differ')
-    return verdict(True, f'onimaxxing reviewed upload {handle} (version {version.get("version")})')
+        return False, f'the unpacked copy is not upload {handle}: ' + ', '.join(differ) + ' differ'
+    return True, f'onimaxxing reviewed upload {handle} (version {version.get("version")})'
 
 
-def gate(ids, build=None, ws=WS, acf=ACF, oni=None):
+def gate(ids, build=None, ws=WS, acf=ACF, oni=None, builds=REVIEWED_BUILDS):
     """{id: verdict} for the unpacked mods IDS (see check)."""
     oni = oni or Onimaxxing(build or game_build())
     handles = upload_handles(acf)
@@ -234,7 +272,7 @@ def gate(ids, build=None, ws=WS, acf=ACF, oni=None):
             results[mid] = {'id': mid, 'verdict': 'skip', 'reason': 'not a Workshop id'}
             continue
         try:
-            results[mid] = check(mid, oni, handles, ws)
+            results[mid] = check(mid, oni, handles, ws, builds)
         except (ConnectionError, ValueError, OSError) as e:
             results[mid] = {'id': mid, 'verdict': 'skip', 'reason': f'onimaxxing\'s data could not be read: {e}'}
     return results

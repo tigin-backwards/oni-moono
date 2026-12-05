@@ -176,6 +176,42 @@ class Gate(unittest.TestCase):
         result = gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni)[MID]
         self.assertEqual(result['verdict'], 'skip')
 
+    def run_builds(self, by_build, build=761015):
+        """The gate on BUILD with onimaxxing's data per build ({build: files})."""
+        urls = []
+
+        def fetch(url):
+            urls.append(url)
+            b, rel = url.split('/mods-data/', 1)[1].split('/', 1)
+            files = by_build.get(int(b), {})
+            return json.dumps(files[rel]).encode() if rel in files else None
+
+        cache = os.path.join(tempfile.mkdtemp(dir=self.temp.name), str(build))
+        oni = gate.Onimaxxing(build, cache=cache, fetch=fetch)
+        return gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni, builds=(766087, 764961, 761015, 744825))[MID]
+
+    def test_no_data_on_the_build_takes_the_newest_build_that_reviewed_the_upload(self):
+        result = self.run_builds({764961: onimaxxing(), 744825: onimaxxing()})
+        self.assertEqual(result['verdict'], 'pass')
+        self.assertIn('on build 764961 (onimaxxing has no data for it on 761015)', result['reason'])
+        # An older build's review serves when the newer ones have none.
+        self.assertIn('on build 744825', self.run_builds({744825: onimaxxing()})['reason'])
+
+    def test_the_fallback_needs_the_same_upload_and_files(self):
+        other = onimaxxing(versions=[{'file': '1', 'version': '0.9', 'reviewed': True}])
+        self.assertEqual(self.run_builds({764961: other})['verdict'], 'skip')
+        moved = onimaxxing(facts={'id': MID, 'hcontentFile': str(HANDLE), 'managed': [{'path': 'DirectOrders.dll', 'sha256': '0' * 64}]})
+        self.assertEqual(self.run_builds({764961: moved})['verdict'], 'skip')
+        flagged = onimaxxing(analysis={'malware': True})
+        self.assertEqual(self.run_builds({764961: flagged})['verdict'], 'skip')
+        self.assertIn('no other build reviewed', self.run_builds({})['reason'])
+
+    def test_a_build_with_data_decides_alone(self):
+        unreviewed = onimaxxing(versions=[{'file': str(HANDLE), 'version': '1.1.1', 'reviewed': False}])
+        result = self.run_builds({761015: unreviewed, 764961: onimaxxing()})
+        self.assertEqual(result['verdict'], 'skip')
+        self.assertIn('not reviewed', result['reason'])
+
     def test_build_from_game_folder(self):
         with mock.patch.dict(os.environ, {'ONI_GAME_BUILD': '', 'ONI_GAME_DIR': '/x/oni-linux-761015'}):
             self.assertEqual(gate.game_build(), 761015)
