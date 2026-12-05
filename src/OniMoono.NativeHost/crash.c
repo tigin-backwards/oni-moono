@@ -1634,6 +1634,42 @@ static int mapped_is(ULONG64 base, const wchar_t *path)
         && mapped.VolumeSerialNumber == own.VolumeSerialNumber && memcmp(&mapped.FileId, &own.FileId, sizeof own.FileId) == 0;
 }
 
+/* The game's runtime among this watcher's own files: its coreclr.dll is the image mapped in the
+ * game at `base` (mapped_is). The watcher's own folder holds it when the player was started from
+ * its folder; in the versioned install (host.c, docs/INSTALL-MODES.md) the watcher is the entry
+ * point ROOT\OniMoono.exe and the runtime is in one of ROOT\player\VERSION\ (or a bootstrap's
+ * copy, .bootstrap-PID). Never a folder the game names. The coreclr.dll's path into `path`; 0
+ * when none is the mapped one. */
+#define RUNTIME_FOLDERS_MOST 64
+static int own_runtime(ULONG64 base, wchar_t *path)
+{
+    if (!own_file(L"coreclr.dll", path)) return 0;
+    if (mapped_is(base, path)) return 1;
+    static wchar_t root[PATH_MOST], pattern[PATH_MOST];
+    wcscpy_s(root, PATH_MOST, path);
+    wchar_t *slash = wcsrchr(root, L'\\');
+    if (!slash) return 0;
+    *slash = 0;
+    size_t length = wcslen(root);
+    /* ROOT\player\NAME\coreclr.dll, NAME at most MAX_PATH. */
+    if (length + 32 + MAX_PATH >= PATH_MOST) return 0;
+    swprintf_s(pattern, PATH_MOST, L"%ls\\player\\*", root);
+    WIN32_FIND_DATAW found;
+    HANDLE find = FindFirstFileExW(pattern, FindExInfoBasic, &found, FindExSearchLimitToDirectories, NULL, 0);
+    if (find == INVALID_HANDLE_VALUE) return 0;
+    int ok = 0, seen = 0;
+    do
+    {
+        if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+            || !wcscmp(found.cFileName, L".") || !wcscmp(found.cFileName, L".."))
+            continue;
+        swprintf_s(path, PATH_MOST, L"%ls\\player\\%ls\\coreclr.dll", root, found.cFileName);
+        ok = mapped_is(base, path);
+    } while (!ok && ++seen < RUNTIME_FOLDERS_MOST && FindNextFileW(find, &found));
+    FindClose(find);
+    return ok;
+}
+
 static HRESULT STDMETHODCALLTYPE dac_locator_query(dac_locator *self, const GUID *iid, void **out)
 {
     if (same_guid(iid, &iid_unknown) || same_guid(iid, &iid_runtime_locator)) { *out = self; return S_OK; }
@@ -1797,14 +1833,17 @@ static void dac_memory(MINIDUMP_TYPE type)
 {
     dac_count = dac_next = 0;
     dac_bytes = 0;
-    /* The runtime's data library is loaded from this watcher's own folder alone, never from a
-     * path the game names (its loader list, which the game can rewrite), and only when the
-     * runtime mapped in the game is this folder's coreclr.dll (mapped_is). */
+    /* The runtime's data library is loaded from beside the runtime among this watcher's own
+     * files alone (own_runtime), never from a path the game names (its loader list, which the
+     * game can rewrite), and only when that coreclr.dll is the runtime mapped in the game. */
     dac_runtime_base = game_module(L"coreclr.dll", NULL);
     if (!dac_runtime_base) return;
-    if (!own_file(L"coreclr.dll", dac_runtime_path) || !mapped_is(dac_runtime_base, dac_runtime_path)) return;
+    if (!own_runtime(dac_runtime_base, dac_runtime_path)) return;
     static wchar_t dac_path[PATH_MOST];
-    if (!own_file(L"mscordaccore.dll", dac_path)) return;
+    wcscpy_s(dac_path, PATH_MOST, dac_runtime_path);
+    wchar_t *name = wcsrchr(dac_path, L'\\') + 1;
+    if ((size_t)(name - dac_path) + 17 > PATH_MOST) return;
+    wcscpy_s(name, PATH_MOST - (name - dac_path), L"mscordaccore.dll");
     HMODULE dac = LoadLibraryExW(dac_path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dac) return;
     clr_data_create_instance_fn create = (clr_data_create_instance_fn)GetProcAddress(dac, "CLRDataCreateInstance");

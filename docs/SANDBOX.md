@@ -1121,11 +1121,12 @@ Outside the sandbox the game can write anything the watcher can, so the record's
 as before; the text's cut and line rule hold there too.
 
 For a dump, the watcher reads the runtime's data with its data library, `mscordaccore.dll`. It
-loads it from its own folder (Moono's player) only, never from a path the game names (its loader
-list, which the game can rewrite), and only when the image the kernel has mapped where the game
-says its runtime is (`GetMappedFileName`, compared by volume and file id) is the `coreclr.dll` of
-that same folder. Otherwise the dump goes without the runtime's data. This holds in and out of
-the sandbox.
+loads it from its own folder (Moono's player) only, or in the versioned install, where the
+watcher is the entry point, from one of the version folders beside it (`player\VERSION`), never
+from a path the game names (its loader list, which the game can rewrite). It loads it only when
+the image the kernel has mapped where the game says its runtime is (`GetMappedFileName`,
+compared by volume and file id) is the `coreclr.dll` of that same folder. Otherwise the dump
+goes without the runtime's data. This holds in and out of the sandbox.
 
 A crashed game in the sandbox stayed alive for minutes: the runtime's fatal error goes to Windows
 Error Reporting, which can't do its work for an LPAC process and keeps it waiting. So the game

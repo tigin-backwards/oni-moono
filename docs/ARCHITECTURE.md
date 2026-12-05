@@ -5098,7 +5098,11 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
   1 MB, 150 ms at the main menu) through the dump's memory callback, with
   `MiniDumpWithoutAuxiliaryState` so dbghelp doesn't ask too. A full dump has that memory
   already. `ONI_MOONO_DUMP_DAC=off` leaves it out and `=system` leaves it to dbghelp, for
-  comparing.
+  comparing. In the versioned install the watcher is the entry point, `ROOT\OniMoono.exe`, and
+  the runtime is in `ROOT\player\VERSION\`: the watcher takes the version folder whose
+  `coreclr.dll` is the one mapped in the game. Before, it looked beside itself only, so every
+  dump from a versioned install (the Workshop's) lacked the runtime's data and SOS read no
+  managed stack from it (oni-moono-crashes#2's busy hang).
 - **The runtime's statics.** A small dump also holds `coreclr.dll`'s writable sections whole
   (`.data` with its zero-filled tail, where a `.bss` would be), so a debugger with the
   runtime's symbols reads its globals: the server GC's join state (`SVR::gc_t_join`), its heap
