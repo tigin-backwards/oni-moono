@@ -27,7 +27,7 @@ namespace OniMoono.Host.Sandbox
         /// fonts folder when it is shared (the container's LOCALAPPDATA is its own). Steam's state
         /// comes from the broker (SteamStandIn) on every system.
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string? UserFonts = null)
+            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string? UserFonts = null, string? GitHubVersion = null)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -69,6 +69,7 @@ namespace OniMoono.Host.Sandbox
             BrokerClient.PipeName = given.Pipe;
             AssemblyPolicy.PreloadSteam = false;
             OniMoono.Host.Install.VersionedStart.UpdatesFrom = given.UpdatesFrom;
+            OniMoono.Host.Install.VersionedStart.GitHubVersion = given.GitHubVersion;
             return Current = new SandboxChild(given);
         }
 

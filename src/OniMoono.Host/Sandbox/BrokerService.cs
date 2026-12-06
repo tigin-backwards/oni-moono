@@ -34,6 +34,17 @@ namespace OniMoono.Host.Sandbox
 
         /// The folders the game may open in Explorer (null: none).
         public FolderOpening? Folders;
+        /// The GitHub install's updater (Install.UpdaterService), which serves the game's
+        /// `update`, `use-version`, `update-cancel` and `update-status` requests here, outside
+        /// the sandbox; null for any other install, which refuses them.
+        public OniMoono.Host.Install.UpdaterService? Updater { get; set; }
+
+        /// The ops the updater serves (docs/SANDBOX.md, "The launcher's pipe"): version names,
+        /// never URLs, so the updater gives the game no network access.
+        public static bool IsUpdaterOp(string? op) => op is "update" or "use-version" or "update-cancel" or "update-status";
+
+        public JsonObject Update(JsonObject request) =>
+            Updater?.Handle(request) ?? new JsonObject { ["ok"] = false, ["error"] = "no-updater", ["message"] = "not a GitHub install" };
 
         /// What opens them, for the log: Explorer, or the Linux desktop's file manager.
         public string FolderOpener = "Explorer";

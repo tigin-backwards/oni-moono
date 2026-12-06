@@ -444,6 +444,7 @@ namespace OniMoono.Host.Sandbox
                 var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
                 var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                     line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+                service.Updater = OniMoono.Host.Install.UpdaterService.ForThisProcess(line => { lock (launcherLog) launcherLog.Add(line); });
                 // "Open folder": the game's own folders, in Explorer (FolderOpening).
                 var folders = new FolderOpening(new[] { gameDocuments, gameLocalLow, gameDir, workshop }.OfType<string>(), [gameDocuments, gameLocalLow], new[] { workshop }.OfType<string>());
                 folders.Open = (folder, item, root) => SandboxExplorer.Open(folder, item, root, () => folders.Again(folder));
@@ -465,7 +466,7 @@ namespace OniMoono.Host.Sandbox
 
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
                     BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
-                    UserFonts: preferences.Any(g => g.Target == userFonts) ? userFonts : null);
+                    UserFonts: preferences.Any(g => g.Target == userFonts) ? userFonts : null, GitHubVersion: OniMoono.Host.Install.VersionedStart.GitHubVersion);
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
                 // The first start at a level just turned on or made stricter is its trial: kept
                 // once the game reaches its menu and the player says so (SandboxProbation).
@@ -515,6 +516,13 @@ namespace OniMoono.Host.Sandbox
                     }
                     if (!server.RestartAsked || start >= MostRestarts) break;
                     server.RestartAsked = false;
+                    // A finished update or switch: the entry point starts that version (state/switch, exit 77).
+                    if (service.Updater?.RestartInto() == true)
+                    {
+                        lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart into Moono {service.Updater.SwitchTo}; the entry point starts it");
+                        code = OniMoono.Host.Install.VersionedInstall.SwitchExitCode;
+                        break;
+                    }
                     lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");
                     AppendToLog(c.LogPath, TakeLines(launcherLog).Select(c.Scrub));
                 }
@@ -864,6 +872,8 @@ namespace OniMoono.Host.Sandbox
                 case "restart":
                     RestartAsked = true;
                     return (Ok(), []);
+                case var op when BrokerService.IsUpdaterOp(op):
+                    return (service.Update(request), []);
                 case "menu":
                     if (!MenuReached)
                     {

@@ -363,6 +363,7 @@ namespace OniMoono.Host.Sandbox
             var launcherLog = new List<string>();
             var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                 line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+            service.Updater = OniMoono.Host.Install.UpdaterService.ForThisProcess(line => { lock (launcherLog) launcherLog.Add(line); });
             service.OpenPage = url => Process.Start(new ProcessStartInfo("/usr/bin/open", [url]) { UseShellExecute = false })?.Dispose();
             // Finder reveals what it is given (`open -R`), which never starts it: `open FOLDER` would
             // start an app the game put at the folder's path after the check (FolderOpening.RevealTarget).
@@ -396,7 +397,7 @@ namespace OniMoono.Host.Sandbox
             server.SteamBroker = steam;
             server.Start();
             var handover = new SandboxChild.Handover(socket, gameDir, Path.Combine(home, "Documents"), home, data, prefs, BlockLog.PathIn(support), playerDir,
-                OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level));
+                OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level), GitHubVersion: OniMoono.Host.Install.VersionedStart.GitHubVersion);
             // The crash watcher's paths, from here: never from the record the game writes
             // (crash_mac.c, take_trust).
             var hidden = new StringBuilder();
@@ -474,6 +475,13 @@ namespace OniMoono.Host.Sandbox
                     code = RunOnce(exe, c.Args, profile, parameters, handover, temp, trust, server, launcherLog, lines, first: start == 0);
                     if (!server.RestartAsked || start >= SandboxLauncher.MostRestarts) break;
                     server.RestartAsked = false;
+                    // A finished update or switch: the entry point starts that version (state/switch, exit 77).
+                    if (service.Updater?.RestartInto() == true)
+                    {
+                        lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart into Moono {service.Updater.SwitchTo}; the entry point starts it");
+                        code = OniMoono.Host.Install.VersionedInstall.SwitchExitCode;
+                        break;
+                    }
                     lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");
                     AppendToLog(c.LogPath, TakeLines(launcherLog).Select(c.Scrub));
                 }
@@ -720,6 +728,8 @@ namespace OniMoono.Host.Sandbox
                 case "restart":
                     RestartAsked = true;
                     return (Ok(), []);
+                case var op when BrokerService.IsUpdaterOp(op):
+                    return (service.Update(request), []);
                 case "menu":
                     if (!MenuReached)
                     {
