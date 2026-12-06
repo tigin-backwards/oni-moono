@@ -49,7 +49,7 @@ namespace OniMoono.Tests
                     "{{name}}": {
                       "folder": "{{name}}",
                       "manifest": "{{manifest}}",
-                      "archive": "oni-moono-{{version}}-{{name}}.tar.gz"
+                      "archive": "oni-moono-{{version}}-{{name}}.zip"
                     }
                   }
                 }

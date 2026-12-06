@@ -2,7 +2,7 @@
 run as a desktop would run it: its Exec read by the specification's rules, from a folder with
 spaces in its path, without a terminal (stdin /dev/null, output to a pipe, its own session)."""
 
-import io, os, subprocess, tarfile, tempfile, unittest
+import os, stat, subprocess, tempfile, unittest, zipfile
 
 import helpers
 
@@ -11,25 +11,30 @@ LAUNCHER = os.path.join(helpers.ROOT, 'oni-moono.desktop')
 
 
 def archive(path, skip=(), modes=None, host=b'\x7fELF..moono_crash_install\0..'):
-    """A tar.gz of the release's Linux layout; `skip`: files left out, `modes`: {name: mode};
-    `host`: player/OniMoono's bytes (by default, enough of Moono's own executable)."""
+    """A zip of the release's Linux layout, each entry with its Unix mode as release.sh writes it;
+    `skip`: files left out, `modes`: {name: mode} (None: no Unix mode recorded); `host`:
+    player/OniMoono's bytes (by default, enough of Moono's own executable)."""
     modes = modes or {}
     with open(LAUNCHER, 'rb') as f:
         launcher = f.read()
-    with tarfile.open(path, 'w:gz') as tar:
+    with zipfile.ZipFile(path, 'w') as z:
         for name in check.EXECUTABLE + check.PRESENT:
             if name in skip:
                 continue
             data = launcher if name == 'oni-moono.desktop' else host if name == 'player/OniMoono' else b'x'
-            info = tarfile.TarInfo(f'oni-moono/{name}')
-            info.size, info.mode = len(data), modes.get(name, 0o755 if name in check.EXECUTABLE else 0o644)
-            tar.addfile(info, io.BytesIO(data))
+            info = zipfile.ZipInfo(f'oni-moono/{name}')
+            mode = modes.get(name, 0o755 if name in check.EXECUTABLE else 0o644)
+            if mode is None:
+                info.create_system = 0
+            else:
+                info.create_system, info.external_attr = 3, (stat.S_IFREG | mode) << 16
+            z.writestr(info, data)
 
 
 class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.dir.name, 'a.tar.gz')
+        self.path = os.path.join(self.dir.name, 'a.zip')
 
     def tearDown(self):
         self.dir.cleanup()
@@ -41,6 +46,11 @@ class ArchiveTest(unittest.TestCase):
     def test_launcher_without_executable_bit_fails(self):
         archive(self.path, modes={'oni-moono.desktop': 0o644})
         self.assertEqual(check.check(self.path), ['oni-moono/oni-moono.desktop is not executable (mode 644)'])
+
+    def test_a_zip_without_unix_modes_fails(self):
+        # Python's zipfile writes none unless told: the executable bits would be lost.
+        archive(self.path, modes={'player/OniMoono': None})
+        self.assertEqual(check.check(self.path), ['oni-moono/player/OniMoono is not executable (mode 0)'])
 
     def test_missing_launcher_and_icon_fail(self):
         archive(self.path, skip=('oni-moono.desktop', 'player/Moo.png'))

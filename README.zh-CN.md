@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -23,7 +23,7 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 
 ### 通过 GitHub Releases 安装（方式 B）
 
-1. 从[发布页面](https://github.com/tigin-backwards/oni-moono/releases/latest)下载最新版本：`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.tar.gz` 或 `oni-moono-…-osx-arm64.tar.gz`，并解压到任意位置。也可以克隆本仓库，然后运行 `build.cmd`（Windows）或 `./build.sh`（Linux、macOS），它会构建 Moono 本体，然后运行安装脚本。发布版本适用于游戏当前的 U60 更新；U59 请使用 [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)。
+1. 从[发布页面](https://github.com/tigin-backwards/oni-moono/releases/latest)下载最新版本：`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.zip` 或 `oni-moono-…-osx-arm64.zip`，并解压到任意位置。也可以克隆本仓库，然后运行 `build.cmd`（Windows）或 `./build.sh`（Linux、macOS），它会构建 Moono 本体，然后运行安装脚本。发布版本适用于游戏当前的 U60 更新；U59 请使用 [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)。
 2. 在解压出的 `oni-moono` 文件夹中运行安装脚本：
    - Windows：双击 `setup.cmd`（它会运行 `setup.ps1` 并让窗口保持打开）
    - Linux：`./setup.sh`

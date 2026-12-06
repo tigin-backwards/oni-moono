@@ -154,7 +154,7 @@ game build's reference assemblies and how reproducible the builds are.
 `scripts/release.sh` still builds the same archives locally, against your game install:
 
 ```sh
-MOONO_RELEASE=vYYYY.MM.DD.NN scripts/release.sh   # out/release: the Windows zip and the Linux tar.gz
+MOONO_RELEASE=vYYYY.MM.DD.NN scripts/release.sh   # out/release: the Windows and Linux zips
 ```
 
 - `release.sh [VERSION]` names the archives by VERSION, by default the date of HEAD's commit.
@@ -521,8 +521,8 @@ only in those `#ifndef MOONO_NO_TEST_HOOKS` blocks. `check-windows-host.py --no-
 `check-linux-host.py --no-test-hooks` check that a release build has no `moono_crash_test`
 export.
 
-**The packaging check.** `scripts/check-release-clean.py PACKAGE...` fails a folder, zip or
-tar.gz that holds `OniMoono.TestHooks.dll` or `.pdb`. It also fails one with any of these in any
+**The packaging check.** `scripts/check-release-clean.py PACKAGE...` fails a folder or zip
+that holds `OniMoono.TestHooks.dll` or `.pdb`. It also fails one with any of these in any
 file, as UTF-8 or UTF-16 (native strings, .NET names and string literals): `ONI_TEST_`,
 `ONI_TWEAK_TEST_`, `ONI_MOONO_TEST_`, `ONI_MOONO_LOADER_TEST_`, `moono_crash_test`,
 `sandbox probe:`, `prefs probe:`, `example.com`. `release.sh` runs it on each archive's folder,

@@ -242,7 +242,7 @@ option, Steam's overlay, Steam Cloud, Game Mode and the crash window with its du
 ([research/macos-metal.md](research/macos-metal.md) §19.11), and ours ran a late-game
 colony at 57.5 fps where Klei's Mac player ran it at 9.3 (§19.6, §19.10).
 
-**The archive**, `oni-moono-<version>-osx-arm64.tar.gz` with its `…-osx-arm64.SHA256SUMS`
+**The archive**, `oni-moono-<version>-osx-arm64.zip` with its `…-osx-arm64.SHA256SUMS`
 manifest (`scripts/release.sh`, `MOONO_PLATFORMS=macos`; `scripts/check-macos-archive.py`):
 
 ```
@@ -270,8 +270,10 @@ it is; a copy that loses the executable bits gets them back as the player's own 
 Every Mach-O file in it is arm64 and signed: OniMoono (`scripts/build-native-host-mac.sh`,
 clang's linker signature) and BRUTAL's dylibs ad-hoc, the .NET runtime's by Microsoft. OniMoono
 is the native host with its crash watcher (`host_linux.c`'s macOS branches, `crash_mac.c`), with
-SDL 3 and SDL3_ttf beside it for the crash window, so the archive is built on a Mac. A tar.gz,
-written by Python: no AppleDouble `._` files or extended attributes, the executable bits kept.
+SDL 3 and SDL3_ttf beside it for the crash window, so the archive is built on a Mac. A zip,
+written by Python: no AppleDouble `._` files or extended attributes. Each entry records its Unix
+mode, which Archive Utility, `ditto`, `unzip` and `bsdtar` restore, so the executable bits are
+kept.
 
 **Finding the game.** The player finds the game's `OxygenNotIncluded.app` the way it does on
 Linux (`GameLayout`): from Steam's `%command%`, which names the bundle or its executable

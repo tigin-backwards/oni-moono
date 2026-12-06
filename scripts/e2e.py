@@ -24,7 +24,7 @@ waits, teardown, output), the settings in the environment, verdicts and the resu
 """
 
 import contextlib, ctypes, fcntl, glob, hashlib, importlib.util, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys
-import io, struct, tarfile, threading, time, urllib.error, urllib.request, zipfile, zlib
+import struct, threading, time, urllib.error, urllib.request, zipfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPECS = os.path.join(ROOT, 'tests', 'e2e')
@@ -3978,16 +3978,13 @@ def moono_test_item(dest, loader=None):
         base = os.path.join(assets, f'oni-moono-{version}-{platform}')
         with open(base + '.SHA256SUMS', 'w') as f:
             f.write(manifest)
-        if platform == 'windows-x64':
-            with zipfile.ZipFile(base + '.zip', 'w') as z:
-                for p, d in files.items():
-                    z.writestr('oni-moono/' + p, d)
-        else:
-            with tarfile.open(base + '.tar.gz', 'w:gz') as t:
-                for p, d in files.items():
-                    info = tarfile.TarInfo('oni-moono/' + p)
-                    info.size, info.mode = len(d), 0o755 if p == 'player/OniMoono' else 0o644
-                    t.addfile(info, io.BytesIO(d))
+        with zipfile.ZipFile(base + '.zip', 'w') as z:
+            for p, d in files.items():
+                info = zipfile.ZipInfo('oni-moono/' + p)
+                if platform != 'windows-x64':  # release.sh's Linux zip records Unix modes
+                    info.create_system = 3
+                    info.external_attr = (0o100755 if p == 'player/OniMoono' else 0o100644) << 16
+                z.writestr(info, d)
     shutil.rmtree(dest, ignore_errors=True)
     run = [sys.executable, '-I', os.path.join(ROOT, 'scripts', 'workshop-item.py'), '--assets', assets, '--tag', 'v2026.11.10.01']
     run += ['--loader', loader, dest]

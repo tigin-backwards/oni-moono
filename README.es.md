@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -40,7 +40,7 @@ luego sal del juego y pulsa Jugar. A partir de ahí, Moono se actualiza solo con
 
 1. Descarga la última versión desde la
    [página de versiones](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` u `oni-moono-…-osx-arm64.tar.gz`,
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip` u `oni-moono-…-osx-arm64.zip`,
    y extráela donde quieras.
    O clona este repositorio y ejecuta `build.cmd` (Windows) o `./build.sh` (Linux, macOS), que
    compila el reproductor y luego ejecuta la instalación. Las versiones son para la

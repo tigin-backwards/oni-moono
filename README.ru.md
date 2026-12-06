@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -40,7 +40,7 @@ Moono заменяет движок, а не патчит игру, поэтом
 
 1. Скачайте последний релиз со
    [страницы релизов](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` или `oni-moono-…-osx-arm64.tar.gz`,
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip` или `oni-moono-…-osx-arm64.zip`,
    и распакуйте куда угодно.
    Или клонируйте этот репозиторий и запустите `build.cmd` (Windows) или `./build.sh` (Linux, macOS):
    он соберет плеер и затем запустит установку. Релизы рассчитаны на текущее обновление игры, U60; для

@@ -87,7 +87,7 @@ jobs:
         with:
           name: release-macos
           path: |
-            out/release/oni-moono-*-osx-arm64.tar.gz
+            out/release/oni-moono-*-osx-arm64.zip
             out/release/oni-moono-*-osx-arm64.SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -110,7 +110,7 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Quarantined archive, extracted and started
         timeout-minutes: 25
-        run: scripts/macos-gatekeeper.sh "$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.tar.gz)" "$RUNNER_TEMP/gatekeeper"
+        run: scripts/macos-gatekeeper.sh "$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.zip)" "$RUNNER_TEMP/gatekeeper"
 
   install:
     name: setup.sh, the loader mod and the Workshop item
@@ -189,17 +189,18 @@ jobs:
           dotnet build tools/E2eDriver -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
           dotnet build src/MoonoLoader -c Release -v q -nologo -clp:ErrorsOnly -p:OniManaged="$managed"
           echo "STEAM_DOUBLE=$(tools/SteamStub/build.sh --dlc)" >> "$GITHUB_ENV"
-      # As from a browser: the archive quarantined, extracted with tar into Downloads.
+      # As from a browser: the archive quarantined, extracted with ditto (Archive Utility's engine)
+      # into Downloads.
       - if: steps.key.outputs.have == 'true'
         name: Download and extract the archive
         run: |
-          archive="$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.tar.gz)"
+          archive="$(ls "$RUNNER_TEMP"/release/oni-moono-*-osx-arm64.zip)"
           dl="$RUNNER_TEMP/home/Downloads"
           mkdir -p "$dl"
           cp "$archive" "$dl/"
           xattr -w com.apple.quarantine "$(printf '0083;%08x;Safari;%s' "$(date +%s)" "$(uuidgen)")" "$dl/$(basename "$archive")"
-          tar -xzf "$dl/$(basename "$archive")" -C "$dl"
-          echo "quarantined after tar: $(xattr -r "$dl/oni-moono" | grep -c com.apple.quarantine) attributes"
+          ditto -x -k "$dl/$(basename "$archive")" "$dl"
+          echo "quarantined after ditto: $(xattr -r "$dl/oni-moono" | grep -c com.apple.quarantine) attributes"
       - if: steps.key.outputs.have == 'true'
         name: setup.sh
         run: |

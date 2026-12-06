@@ -17,6 +17,13 @@ commit of `master`, for the game's current update (U60 since the
 | `.github/workflows/workshop.yml` | Run by hand with a release tag (or, for a dry run, the release.yml run that built it). Downloads the release's assets and verifies their provenance from master, lays out the Workshop item (that release alone) (`scripts/workshop-item.py`, [INSTALL-MODES.md](INSTALL-MODES.md#workshop-item)), has `attest.yml` attest its `SHA256SUMS` and every file in it, puts the bundle for `SHA256SUMS` in the item (`attestation/`), checks it with gh, and keeps it as the `workshop-item` artifact. Nothing is uploaded to Steam. |
 | `.github/workflows/workshop-upload.yml` | Run by hand with a `workshop.yml` run's number. Checks that run's item as `verify.sh` does and that its attestation is that run's, writes the VDF, and (mode `upload`, in the `steam-workshop` environment, which alone holds the Steam secrets) signs in with a cached steamcmd session and uploads it to the Steam Workshop. [WORKSHOP-UPLOAD.md](WORKSHOP-UPLOAD.md). |
 
+Every platform's archive is a zip: `oni-moono-<version>-windows-x64.zip`, `…-linux-x64.zip` and
+`…-osx-arm64.zip`. Its central directory lets the GitHub updater fetch single files. The Linux and
+macOS zips record each file's Unix mode (`create_system` 3), which `unzip`, `bsdtar`, `ditto`,
+Archive Utility and file managers restore, so the executable bits are kept. Python's `zipfile`
+doesn't restore them, so Moono's own scripts that extract a zip (`workshop-item.py`) do it
+themselves. Earlier releases shipped the Linux and macOS archives as tar.gz.
+
 `<version>` in the archives' names is the release tag without its `v`:
 `oni-moono-2026.11.20.05-…` for `v2026.11.20.05`, so each release of a day has names of its own.
 Releases up to `v2026.11.20.04` were named by the tag's date alone (`oni-moono-2026.11.10-…` for
@@ -464,5 +471,5 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
 - **The macOS archive** is built on a Mac (`MOONO_PLATFORMS=macos`): its `OniMoono` comes from
   the runner image's Xcode clang, signed ad-hoc by the linker, so reproducing it takes a Mac with
   the same Xcode.
-- **The archives themselves** record file times (the tar.gz also its owner and gzip time), so
+- **The archives themselves** record file times, so
   two builds of the same files give different archives. Compare their contents.

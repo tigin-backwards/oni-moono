@@ -2,7 +2,7 @@
 player/OniMoono.app that Game Mode needs (sealed, its Restarter Moono's executable), and what the
 check says when the bundle is missing, incomplete or not an application of the games category."""
 
-import io, os, plistlib, struct, tarfile, tempfile, unittest
+import os, plistlib, stat, struct, tempfile, unittest, zipfile
 
 import helpers
 
@@ -35,7 +35,7 @@ def bundle_info(**changes):
 
 
 def archive(path, skip=(), modes=None, data=None, extra=()):
-    """A tar.gz of the release's macOS layout; `skip`: files left out, `modes`: {name: mode},
+    """A zip of the release's macOS layout, with Unix modes as release.sh writes it; `skip`: files left out, `modes`: {name: mode},
     `data`: {name: bytes} in place of the defaults, `extra`: more files."""
     modes, data = modes or {}, data or {}
     defaults = {
@@ -47,20 +47,21 @@ def archive(path, skip=(), modes=None, data=None, extra=()):
         check.BUNDLE + 'Info.plist': bundle_info(),
         'player/libcoreclr.dylib': macho(),
     }
-    with tarfile.open(path, 'w:gz') as tar:
+    with zipfile.ZipFile(path, 'w') as z:
         for name in dict.fromkeys(check.EXECUTABLE + check.PRESENT + tuple(extra)):
             if name in skip:
                 continue
             body = data.get(name, defaults.get(name, b'x'))
-            info = tarfile.TarInfo(f'oni-moono/{name}')
-            info.size, info.mode = len(body), modes.get(name, 0o755 if name in check.EXECUTABLE else 0o644)
-            tar.addfile(info, io.BytesIO(body))
+            info = zipfile.ZipInfo(f'oni-moono/{name}')
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | modes.get(name, 0o755 if name in check.EXECUTABLE else 0o644)) << 16
+            z.writestr(info, body)
 
 
 class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.dir.name, 'a.tar.gz')
+        self.path = os.path.join(self.dir.name, 'a.zip')
 
     def tearDown(self):
         self.dir.cleanup()
@@ -120,14 +121,10 @@ class ArchiveTest(unittest.TestCase):
 
     def test_symbolic_link_fails(self):
         archive(self.path)
-        with tarfile.open(self.path, 'r:gz') as t:
-            members = [(m, t.extractfile(m).read() if m.isfile() else None) for m in t]
-        with tarfile.open(self.path, 'w:gz') as tar:
-            for m, body in members:
-                tar.addfile(m, io.BytesIO(body) if body is not None else None)
-            link = tarfile.TarInfo('oni-moono/player/Game')
-            link.type, link.linkname = tarfile.SYMTYPE, 'OniMoono.app/Contents/MacOS/OniMoono'
-            tar.addfile(link)
+        with zipfile.ZipFile(self.path, 'a') as z:
+            link = zipfile.ZipInfo('oni-moono/player/Game')
+            link.create_system, link.external_attr = 3, (stat.S_IFLNK | 0o777) << 16
+            z.writestr(link, 'OniMoono.app/Contents/MacOS/OniMoono')
         self.assertEqual(check.check(self.path)[0], ['oni-moono/player/Game: not a plain file'])
 
 

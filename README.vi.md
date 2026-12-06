@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -23,7 +23,7 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
 
 ### Cài từ GitHub Releases (Cách B)
 
-1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` hoặc `oni-moono-…-osx-arm64.tar.gz` rồi giải nén ra đâu cũng được.
+1. Tải bản mới nhất tại [trang Releases](https://github.com/tigin-backwards/oni-moono/releases/latest): chọn `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip` hoặc `oni-moono-…-osx-arm64.zip` rồi giải nén ra đâu cũng được.
    Hoặc clone repo này về rồi chạy `build.cmd` (Windows) hoặc `./build.sh` (Linux, macOS): script sẽ build player rồi chạy luôn phần cài đặt. Các bản release mới đang dành cho bản cập nhật U60; nếu bạn chơi bản U59 thì dùng bản [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).
 2. Chạy script cài đặt nằm trong thư mục `oni-moono` vừa giải nén:
    - **Windows:** nhấp đúp `setup.cmd` (nó sẽ gọi `setup.ps1` và giữ cửa sổ mở để bạn xem kết quả)

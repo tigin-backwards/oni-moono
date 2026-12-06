@@ -96,11 +96,11 @@ jobs:
             [[ "$f" == dist/oni-moono-"${TAG#v}"-* ]] || { echo "::error::$f is not named by ${TAG#v}"; exit 1; }
           done
           for plat in windows-x64 linux-x64 osx-arm64; do
-            files=(dist/oni-moono-*-"$plat".zip dist/oni-moono-*-"$plat".tar.gz dist/oni-moono-*-"$plat".SHA256SUMS)
+            files=(dist/oni-moono-*-"$plat".zip dist/oni-moono-*-"$plat".SHA256SUMS)
             [ "${#files[@]}" -eq 2 ] && [[ "${files[1]}" == *.SHA256SUMS ]] || { echo "::error::expected one $plat archive and manifest"; exit 1; }
             archive="${files[0]}"; manifest="${files[1]}"
             x="$RUNNER_TEMP/$plat"; mkdir "$x"
-            case "$archive" in *.zip) python3 -I -m zipfile -e "$archive" "$x" ;; *) tar -xzf "$archive" -C "$x" ;; esac
+            python3 -I -m zipfile -e "$archive" "$x"
             [ "$(ls -A "$x")" = oni-moono ] || { echo "::error::$archive has more than its oni-moono folder"; exit 1; }
             [ -z "$(find "$x/oni-moono" ! -type f ! -type d)" ] || { echo "::error::$archive holds links or special files"; exit 1; }
             diff <(cd "$x/oni-moono" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) <(cut -c67- "$manifest" | LC_ALL=C sort) \
@@ -270,7 +270,7 @@ jobs:
           mkdir extracted
           python3 -I -m zipfile -e again/oni-moono-*-windows-x64.zip extracted
           mkdir extracted-mac
-          tar -xzf again/oni-moono-*-osx-arm64.tar.gz -C extracted-mac
+          unzip -q again/oni-moono-*-osx-arm64.zip -d extracted-mac
           for f in extracted/oni-moono/player/OniMoono.exe extracted/oni-moono/player/OniMoono.dll \
                    extracted/oni-moono/setup.ps1 again/oni-moono-*-windows-x64.SHA256SUMS \
                    extracted-mac/oni-moono/player/OniMoono extracted-mac/oni-moono/player/OniMoono.app/Contents/MacOS/OniMoono \

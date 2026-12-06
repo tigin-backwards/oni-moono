@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the Linux release archive (scripts/release.sh) from the tar.gz alone: the files a player
+"""Checks the Linux release archive (scripts/release.sh) from the zip alone: the files a player
 starts are there and executable (setup.sh, the launcher oni-moono.desktop, player/OniMoono and
 player/Restarter), the menu entry's icon player/Moo.png is there, and the launcher is a desktop
 entry that runs player/OniMoono beside itself (its Exec read as the Desktop Entry Specification
@@ -7,13 +7,15 @@ says, with %k its own path) without a terminal (docs/INSTALL-MODES.md, Linux lau
 player/OniMoono is Moono's own executable (src/OniMoono.NativeHost, scripts/build-native-host-linux.sh),
 not the SDK's apphost, with SDL 3 and SDL3_ttf beside it for its crash window.
 
-    scripts/check-linux-archive.py out/release/oni-moono-VERSION-linux-x64.tar.gz
+    scripts/check-linux-archive.py out/release/oni-moono-VERSION-linux-x64.zip
 
-Exits 1 on a failed check.
+The modes are the Unix ones each entry records (create_system 3, external_attr's high 16 bits),
+which unzip, bsdtar and file managers restore. Exits 1 on a failed check.
 """
 
+import stat
 import sys
-import tarfile
+import zipfile
 
 TOP = 'oni-moono'
 EXECUTABLE = ('setup.sh', 'oni-moono.desktop', 'player/OniMoono', 'player/Restarter')
@@ -113,28 +115,37 @@ def launcher_problems(text):
     return problems
 
 
+def unix_mode(info):
+    """The Unix mode a zip entry records; 0 for one written without (create_system other than 3)."""
+    return (info.external_attr >> 16) if info.create_system == 3 else 0
+
+
 def check(path):
     problems = []
-    with tarfile.open(path) as archive:
-        members = {m.name.removeprefix('./'): m for m in archive.getmembers()}
+    with zipfile.ZipFile(path) as archive:
+        members = {i.filename.removeprefix('./'): i for i in archive.infolist()}
+
+        def is_file(info):
+            return not info.is_dir() and stat.S_IFMT(unix_mode(info)) in (0, stat.S_IFREG)
+
         for name in EXECUTABLE + PRESENT:
             member = members.get(f'{TOP}/{name}')
-            if member is None or not member.isfile():
+            if member is None or not is_file(member):
                 problems.append(f'{TOP}/{name} missing')
-            elif name in EXECUTABLE and member.mode & 0o111 != 0o111:
-                problems.append(f'{TOP}/{name} is not executable (mode {member.mode:o})')
+            elif name in EXECUTABLE and unix_mode(member) & 0o111 != 0o111:
+                problems.append(f'{TOP}/{name} is not executable (mode {unix_mode(member) & 0o7777:o})')
         host = members.get(f'{TOP}/player/OniMoono')
-        if host is not None and host.isfile() and b'moono_crash_install\0' not in archive.extractfile(host).read():
+        if host is not None and is_file(host) and b'moono_crash_install\0' not in archive.read(host):
             problems.append(f"{TOP}/player/OniMoono is the .NET SDK's apphost, not Moono's own executable")
         launcher = members.get(f'{TOP}/oni-moono.desktop')
-        if launcher is not None and launcher.isfile():
-            problems += [f'{TOP}/oni-moono.desktop: {p}' for p in launcher_problems(archive.extractfile(launcher).read().decode())]
+        if launcher is not None and is_file(launcher):
+            problems += [f'{TOP}/oni-moono.desktop: {p}' for p in launcher_problems(archive.read(launcher).decode())]
     return problems
 
 
 def main(argv):
     if len(argv) != 2:
-        print('usage: scripts/check-linux-archive.py ARCHIVE.tar.gz', file=sys.stderr)
+        print('usage: scripts/check-linux-archive.py ARCHIVE.zip', file=sys.stderr)
         return 2
     problems = check(argv[1])
     for p in problems:

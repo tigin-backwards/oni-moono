@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -23,7 +23,7 @@ Moonoはゲームにパッチを当てるのではなくエンジンを置き換
 
 ### GitHubのリリースから（方法B）
 
-1. [リリースページ](https://github.com/tigin-backwards/oni-moono/releases/latest)から最新のリリース（`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.tar.gz` または `oni-moono-…-osx-arm64.tar.gz`）をダウンロードし、好きな場所に展開します。このリポジトリをクローンして `build.cmd`（Windows）または `./build.sh`（Linux、macOS）を実行してもかまいません。プレイヤーをビルドしてからセットアップを実行します。リリースはゲームの現行アップデートU60向けです。U59では [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)を使ってください。
+1. [リリースページ](https://github.com/tigin-backwards/oni-moono/releases/latest)から最新のリリース（`oni-moono-…-windows-x64.zip`、`oni-moono-…-linux-x64.zip` または `oni-moono-…-osx-arm64.zip`）をダウンロードし、好きな場所に展開します。このリポジトリをクローンして `build.cmd`（Windows）または `./build.sh`（Linux、macOS）を実行してもかまいません。プレイヤーをビルドしてからセットアップを実行します。リリースはゲームの現行アップデートU60向けです。U59では [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03)を使ってください。
 2. 展開した `oni-moono` フォルダーでセットアップスクリプトを実行します：
    - Windows：`setup.cmd` をダブルクリック（`setup.ps1` を実行し、ウィンドウを開いたままにします）
    - Linux：`./setup.sh`

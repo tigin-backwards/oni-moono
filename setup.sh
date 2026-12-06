@@ -65,7 +65,7 @@ for arg in "$@"; do
     esac
 done
 
-if [ $mac -eq 1 ]; then platform=osx-arm64.tar.gz; else platform=linux-x64.tar.gz; fi
+if [ $mac -eq 1 ]; then platform=osx-arm64.zip; else platform=linux-x64.zip; fi
 if [ $print_game -eq 1 ]; then
     # For build.sh: everything but the game's folder goes to stderr.
     exec 3>&1 1>&2

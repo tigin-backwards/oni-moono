@@ -5,8 +5,8 @@
         [--platforms P,...] OUT
 
 DIR holds the release's assets as downloaded (and verified: .github/workflows/workshop.yml
-checks their attestations first): its Windows zip, Linux tarball and their SHA256SUMS manifests,
-and the macOS (osx-arm64) tarball when there is one (releases before the Mac player have none). --platforms lays out
+checks their attestations first): its Windows and Linux zips and their SHA256SUMS manifests,
+and the macOS (osx-arm64) zip when there is one (releases before the Mac player have none). --platforms lays out
 only those (a test item: .github/workflows/macos-package.yml lays out the Mac player alone).
 Each archive is extracted with every file checked against its manifest, and laid out as a mod's
 one version:
@@ -38,14 +38,14 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
-import tarfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "..", "ci", "workshop")
 MINIMUM_BUILD = 763796  # U60's release build; its hotfixes 764025, 764961 and 766087 (766087 is ci/game-refs.json's default_build) run the same Moono
-PLATFORMS = {"windows-x64": ".zip", "linux-x64": ".tar.gz", "osx-arm64": ".tar.gz"}
+PLATFORMS = {"windows-x64": ".zip", "linux-x64": ".zip", "osx-arm64": ".zip"}
 REQUIRED = ("windows-x64", "linux-x64")  # osx-arm64 is laid out when the assets have it
 TAG = re.compile(r"v([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2})")
 COMPONENT = re.compile(r"[A-Za-z0-9._+-]+")
@@ -80,31 +80,24 @@ def read_manifest(path):
 
 
 def members(archive):
-    """(path inside oni-moono/, bytes) for every file; links, devices and other paths refused."""
-    if archive.endswith(".zip"):
-        with zipfile.ZipFile(archive) as z:
-            for info in z.infolist():
-                if info.is_dir():
-                    continue
-                if (info.external_attr >> 16) & 0o170000 not in (0, 0o100000):
-                    fail(f"{archive}: {info.filename} is not a plain file")
-                yield info.filename, z.read(info)
-    else:
-        with tarfile.open(archive, "r:gz") as t:
-            for info in t:
-                if info.isdir():
-                    continue
-                if not info.isfile():
-                    fail(f"{archive}: {info.name} is not a plain file")
-                yield info.name, t.extractfile(info).read(), info.mode
+    """(path inside oni-moono/, bytes, Unix mode) for every file; links, devices and other paths
+    refused. The mode is the one the entry records (create_system 3, as release.sh writes the
+    Linux and macOS zips), else 0: Python's zipfile doesn't restore it, so extract does."""
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            mode = (info.external_attr >> 16) if info.create_system == 3 else 0
+            if stat.S_IFMT(mode) not in (0, stat.S_IFREG):
+                fail(f"{archive}: {info.filename} is not a plain file")
+            yield info.filename, z.read(info), mode
 
 
 def extract(archive, manifest, dest):
     """The archive's oni-moono folder into dest, every file as the manifest lists it."""
     expected = read_manifest(manifest)
     seen = set()
-    for item in members(archive):
-        name, data = item[0], item[1]
+    for name, data, mode in members(archive):
         if not name.startswith("oni-moono/") or not plain(name):
             fail(f"{archive}: {name} is outside its oni-moono folder")
         path = name[len("oni-moono/") :]
@@ -114,7 +107,7 @@ def extract(archive, manifest, dest):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, "wb") as f:
             f.write(data)
-        if len(item) > 2 and item[2] & 0o111:
+        if mode & 0o111:
             os.chmod(target, 0o755)
         seen.add(path)
     if seen != set(expected):

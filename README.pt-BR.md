@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -40,7 +40,7 @@ clique em Jogar. A partir daí, o Moono se atualiza junto com o item da Oficina.
 
 1. Baixe a versão mais recente na
    [página de versões](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` ou `oni-moono-…-osx-arm64.tar.gz`,
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip` ou `oni-moono-…-osx-arm64.zip`,
    e extraia onde quiser.
    Ou clone este repositório e rode `build.cmd` (Windows) ou `./build.sh` (Linux, macOS), que
    compila o player e depois roda a instalação. As versões são para a atualização atual do jogo, U60;

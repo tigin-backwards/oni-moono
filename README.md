@@ -38,8 +38,8 @@ updates itself with the Workshop item.
 
 1. Download the latest release from the
    [releases page](https://github.com/tigin-backwards/oni-moono/releases/latest):
-   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz`, or
-   `oni-moono-…-osx-arm64.tar.gz`, and extract it anywhere.
+   `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip`, or
+   `oni-moono-…-osx-arm64.zip`, and extract it anywhere.
    Or clone this repository and run `build.cmd` (Windows) or `./build.sh` (Linux, macOS),
    which builds the player and then runs the setup. Releases are for the game's current update,
    U60; for U59, use [2026.11.19.03](https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.11.19.03).

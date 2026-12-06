@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # What Gatekeeper does with Moono's macOS archive (docs/research/macos-metal.md §6), on a Mac
 # (.github/workflows/macos-package.yml runs it on macos-latest): the archive given the
-# com.apple.quarantine attribute a browser download gets, extracted by tar, ditto, Archive
-# Utility and Python's tarfile; then spctl's assessment, a direct exec and `open` of the player,
+# com.apple.quarantine attribute a browser download gets, extracted by tar (bsdtar), unzip,
+# ditto, Archive Utility and Python's zipfile; then spctl's assessment, a direct exec and `open` of the player,
 # setup.sh on a quarantined extraction, small ad-hoc-signed and unsigned arm64 programs with and
 # without quarantine, and which writers carry the attribute on (cp, ditto, a plain process's
 # writes). Prints one Markdown table per part (also to $GITHUB_STEP_SUMMARY when set); exits 0
@@ -82,31 +82,39 @@ out ""
 # The download: the archive with a browser's quarantine.
 dl="$work/download"
 rm -rf "$dl"; mkdir -p "$dl"
-cp "$archive" "$dl/moono.tar.gz"
-quarantine "$dl/moono.tar.gz"
-out "### Extraction of the quarantined archive (\`$(attr "$dl/moono.tar.gz")\`)"
+cp "$archive" "$dl/moono.zip"
+quarantine "$dl/moono.zip"
+out "### Extraction of the quarantined archive (\`$(attr "$dl/moono.zip")\`)"
 out ""
 out "| Extracted by | Files quarantined | player/OniMoono's attribute |"
 out "|---|---|---|"
-# tar (macOS's bsdtar)
+# tar (macOS's bsdtar reads zips, the Unix modes included)
 mkdir -p "$work/tar"
-tar -xzf "$dl/moono.tar.gz" -C "$work/tar"
-out "| tar -xzf (bsdtar $(tar --version | head -1 | cut -d' ' -f2)) | $(counted "$work/tar") | \`$(attr "$work/tar/oni-moono/player/OniMoono")\` |"
-# Python's tarfile: a writer that knows nothing of quarantine.
+tar -xf "$dl/moono.zip" -C "$work/tar"
+out "| tar -xf (bsdtar $(tar --version | head -1 | cut -d' ' -f2)) | $(counted "$work/tar") | \`$(attr "$work/tar/oni-moono/player/OniMoono")\` |"
+mkdir -p "$work/unzip"
+unzip -q "$dl/moono.zip" -d "$work/unzip"
+out "| unzip | $(counted "$work/unzip") | \`$(attr "$work/unzip/oni-moono/player/OniMoono")\` |"
+# Python's zipfile: a writer that knows nothing of quarantine (the modes restored by hand, as
+# zipfile drops them).
 mkdir -p "$work/python"
-python3 -I -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter="tar")' "$dl/moono.tar.gz" "$work/python"
-out "| Python tarfile | $(counted "$work/python") | \`$(attr "$work/python/oni-moono/player/OniMoono")\` |"
-# ditto (Archive Utility's engine) on a zip of the same files, quarantined the same way.
-(cd "$work/python" && ditto -c -k --keepParent oni-moono "$dl/moono.zip")
-quarantine "$dl/moono.zip"
+python3 -I -c '
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for i in z.infolist():
+        z.extract(i, sys.argv[2])
+        if i.create_system == 3 and (i.external_attr >> 16) & 0o111: os.chmod(os.path.join(sys.argv[2], i.filename), 0o755)
+' "$dl/moono.zip" "$work/python"
+out "| Python zipfile | $(counted "$work/python") | \`$(attr "$work/python/oni-moono/player/OniMoono")\` |"
+# ditto (Archive Utility's engine)
 mkdir -p "$work/ditto"
 ditto -x -k "$dl/moono.zip" "$work/ditto"
-out "| ditto -x -k (a zip of it) | $(counted "$work/ditto") | \`$(attr "$work/ditto/oni-moono/player/OniMoono")\` |"
+out "| ditto -x -k | $(counted "$work/ditto") | \`$(attr "$work/ditto/oni-moono/player/OniMoono")\` |"
 # Archive Utility itself, as a double-click in Finder opens it: it extracts beside the archive.
 mkdir -p "$work/au"
-cp "$dl/moono.tar.gz" "$work/au/moono.tar.gz"
-quarantine "$work/au/moono.tar.gz"
-open -g -a "Archive Utility" "$work/au/moono.tar.gz" 2> /dev/null
+cp "$dl/moono.zip" "$work/au/moono.zip"
+quarantine "$work/au/moono.zip"
+open -g -a "Archive Utility" "$work/au/moono.zip" 2> /dev/null
 for _ in $(seq 1 90); do [ -x "$work/au/oni-moono/player/OniMoono" ] && [ -f "$work/au/oni-moono/setup.sh" ] && break; sleep 1; done
 sleep 3
 osascript -e 'quit app "Archive Utility"' > /dev/null 2>&1
@@ -122,7 +130,7 @@ out "### Starting player/OniMoono (Moono's own executable, ad-hoc signed; \`$pro
 out ""
 out "| Extraction | Signature | spctl --assess | Direct exec | open (Launch Services) |"
 out "|---|---|---|---|---|"
-for name in tar ditto au python; do
+for name in tar unzip ditto au python; do
     p="$work/$name/oni-moono/player/OniMoono"
     [ -x "$p" ] || continue
     sig=$(codesign -dv "$p" 2>&1 | grep -E '^Signature=|^TeamIdentifier=' | oneline)
@@ -139,7 +147,7 @@ for name in tar ditto au python; do
 done
 out ""
 
-# setup.sh on the quarantined tar extraction, with a made-up Steam and game folder.
+# setup.sh on the quarantined bsdtar extraction, with a made-up Steam and game folder.
 out "### setup.sh on the quarantined extraction (tar)"
 out ""
 home="$work/home"

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 288f0ef8f5c9bd1d8756e78e56e268ef1fc34ca3 -->
+<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -38,8 +38,8 @@ Steam에서 시작합니다.
 ### GitHub 릴리스에서 (방법 B)
 
 1. [릴리스 페이지](https://github.com/tigin-backwards/oni-moono/releases/latest)에서 최신 릴리스를
-   내려받으세요: `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.tar.gz` 또는
-   `oni-moono-…-osx-arm64.tar.gz`. 압축은 아무
+   내려받으세요: `oni-moono-…-windows-x64.zip`, `oni-moono-…-linux-x64.zip` 또는
+   `oni-moono-…-osx-arm64.zip`. 압축은 아무
    곳에나 풀면 됩니다.
    또는 이 저장소를 클론하고 `build.cmd`(Windows)나 `./build.sh`(Linux, macOS)를 실행하세요.
    플레이어를 빌드한 뒤 설치 스크립트를 실행합니다. 릴리스는 게임의 현재 업데이트인 U60용입니다. U59에서는

@@ -86,7 +86,7 @@ jobs:
         with:
           name: release-linux
           path: |
-            out/release/oni-moono-*-linux-x64.tar.gz
+            out/release/oni-moono-*-linux-x64.zip
             out/release/oni-moono-*-linux-x64.SHA256SUMS
           if-no-files-found: error
           compression-level: 0
@@ -219,7 +219,7 @@ jobs:
           app-id: ${{ vars.REFS_APP_ID }}
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
-      # release.sh ends with scripts/check-macos-archive.py on the tar.gz.
+      # release.sh ends with scripts/check-macos-archive.py on the zip.
       - name: Build the macOS archive
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -242,7 +242,7 @@ jobs:
         with:
           name: release-macos
           path: |
-            out/release/oni-moono-*-osx-arm64.tar.gz
+            out/release/oni-moono-*-osx-arm64.zip
             out/release/oni-moono-*-osx-arm64.SHA256SUMS
           if-no-files-found: error
           compression-level: 0

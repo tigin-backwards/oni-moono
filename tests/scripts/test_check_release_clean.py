@@ -1,8 +1,8 @@
 """check-release-clean.py: a release package without the test hooks passes; their assembly, a
 test switch's name (UTF-8 or UTF-16, as .NET string literals are), the crash test's export or a
-probe's line fails it, in a folder, a zip and a tar.gz alike."""
+probe's line fails it, in a folder and a zip alike."""
 
-import os, tarfile, tempfile, unittest, zipfile
+import os, tempfile, unittest, zipfile
 
 import helpers
 
@@ -69,16 +69,12 @@ class CleanTest(unittest.TestCase):
     def test_archives(self):
         root = folder(self.dir.name, dict(CLEAN, **{'player/OniMoono.TestHooks.dll': b'MZ'}))
         zpath = os.path.join(self.dir.name, 'a.zip')
-        tpath = os.path.join(self.dir.name, 'a.tar.gz')
-        with zipfile.ZipFile(zpath, 'w') as z, tarfile.open(tpath, 'w:gz') as t:
+        with zipfile.ZipFile(zpath, 'w') as z:
             for d, _, names in os.walk(root):
                 for n in names:
                     path = os.path.join(d, n)
-                    arc = os.path.relpath(path, self.dir.name)
-                    z.write(path, arc)
-                    t.add(path, arc)
-        for path in (zpath, tpath):
-            self.assertEqual(check.check(path), ["oni-moono/player/OniMoono.TestHooks.dll: the test hooks' assembly"])
+                    z.write(path, os.path.relpath(path, self.dir.name))
+        self.assertEqual(check.check(zpath), ["oni-moono/player/OniMoono.TestHooks.dll: the test hooks' assembly"])
 
     def test_empty_fails(self):
         os.makedirs(os.path.join(self.dir.name, 'empty'))

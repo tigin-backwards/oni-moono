@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the macOS release archive (scripts/release.sh, MOONO_PLATFORMS=macos) from the tar.gz
+"""Checks the macOS release archive (scripts/release.sh, MOONO_PLATFORMS=macos) from the zip
 alone: one oni-moono folder of plain files (no links, no AppleDouble ._ files); setup.sh,
 player/OniMoono and player/Restarter executable; player/OniMoono an arm64 Mach-O executable, Moono's own (src/OniMoono.NativeHost: it exports
 moono_crash_install), with SDL 3 and SDL3_ttf beside it for its crash window; and
@@ -13,15 +13,16 @@ games category with LSSupportsGameMode; the seal Contents/_CodeSignature/CodeRes
 else in the bundle (no Contents/Resources, which GLFW would make the working folder). Whether the
 seal verifies takes codesign, on a Mac (scripts/mac-bundle-check.py). Runs on any OS.
 
-    scripts/check-macos-archive.py out/release/oni-moono-VERSION-osx-arm64.tar.gz
+    scripts/check-macos-archive.py out/release/oni-moono-VERSION-osx-arm64.zip
 
 Exits 1 on a failed check.
 """
 
 import plistlib
+import stat
 import struct
 import sys
-import tarfile
+import zipfile
 
 TOP = 'oni-moono'
 BUNDLE = 'player/OniMoono.app/Contents/'
@@ -98,22 +99,25 @@ def info_problems(data):
 def check(path):
     """The archive's problems, as messages; [] when it passes. Also the counts, for the summary."""
     errors, machos, files, info_data = [], 0, {}, None
-    with tarfile.open(path, 'r:gz') as t:
-        for info in t:
-            name = info.name
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            name = info.filename
             if name.split('/')[0] != TOP:
                 errors.append(f'{name}: outside {TOP}/')
                 continue
-            if info.isdir():
+            if info.is_dir():
                 continue
-            if not info.isfile():
+            # The Unix mode the entry records (create_system 3), which unzip, ditto and Archive
+            # Utility restore.
+            mode = (info.external_attr >> 16) if info.create_system == 3 else 0
+            if stat.S_IFMT(mode) not in (0, stat.S_IFREG):
                 errors.append(f'{name}: not a plain file')
                 continue
             rel = name[len(TOP) + 1 :]
             if rel.split('/')[-1].startswith('._'):
                 errors.append(f'{name}: an AppleDouble file')
-            files[rel] = info.mode
-            data = t.extractfile(info).read()
+            files[rel] = mode
+            data = z.read(info)
             if rel == BUNDLE + 'Info.plist':
                 info_data = data
             if rel in OWN and b'_moono_crash_install\0' not in data:

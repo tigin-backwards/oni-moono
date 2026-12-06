@@ -15,14 +15,13 @@ has the native host it loads, OniMoonoHost.dll, beside it (at a Workshop item's 
 windows-x64/player/ under it).
 
 A package is a folder (release.sh's staged oni-moono folder, a Workshop item) or an archive
-(.zip, .tar.gz). Exits 1 naming each hit.
+(.zip). Exits 1 naming each hit.
 
     scripts/check-release-clean.py PACKAGE...
 """
 
 import os
 import sys
-import tarfile
 import zipfile
 
 HOOKS_FILES = ("OniMoono.TestHooks.dll", "OniMoono.TestHooks.pdb")
@@ -44,13 +43,8 @@ def files(package):
             for info in z.infolist():
                 if not info.is_dir():
                     yield info.filename, z.read(info)
-    elif package.endswith((".tar.gz", ".tgz")):
-        with tarfile.open(package, "r:gz") as t:
-            for member in t:
-                if member.isfile():
-                    yield member.name, t.extractfile(member).read()
     else:
-        raise ValueError(f"{package}: not a folder, .zip or .tar.gz")
+        raise ValueError(f"{package}: not a folder or .zip")
 
 
 STUB_MARK = b"moono_host_main\0"

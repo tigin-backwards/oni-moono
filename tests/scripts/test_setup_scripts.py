@@ -83,7 +83,7 @@ class SetupScriptsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn('setup: this folder has no player', result.stderr)
         self.assertIn('https://github.com/tigin-backwards/oni-moono/releases/latest', result.stderr)
-        self.assertIn('oni-moono-…-linux-x64.tar.gz', result.stderr)
+        self.assertIn('oni-moono-…-linux-x64.zip', result.stderr)
         self.assertIn('./build.sh', result.stderr)
         self.assertNotIn('Game:', result.stdout)
         self.assertEqual(self.calls(), '')

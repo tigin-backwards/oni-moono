@@ -5,7 +5,7 @@ but the loader mod, and SHA256SUMS over every file. A tampered archive, one with
 its folder, a U60 beta build (-u60) and another release's assets are refused; older releases' date-only
 names are taken. With --notes, the root's release-notes.json holds the releases up to the item's."""
 
-import hashlib, io, json, os, subprocess, sys, tarfile, tempfile, unittest, zipfile
+import hashlib, json, os, stat, subprocess, sys, tempfile, unittest, zipfile
 
 import helpers
 
@@ -39,17 +39,13 @@ def release(folder, version, tamper=None, extra=None):
             files[tamper] = b'changed'
         if extra:
             files[extra] = b'x'
-        if plat == 'windows-x64':
-            with zipfile.ZipFile(base + '.zip', 'w') as z:
-                for p, d in files.items():
-                    z.writestr('oni-moono/' + p if not p.startswith('../') else p, d)
-        else:
-            with tarfile.open(base + '.tar.gz', 'w:gz') as t:
-                for p, d in files.items():
-                    info = tarfile.TarInfo('oni-moono/' + p)
-                    info.size = len(d)
-                    info.mode = 0o755 if p == 'player/OniMoono' else 0o644
-                    t.addfile(info, io.BytesIO(d))
+        with zipfile.ZipFile(base + '.zip', 'w') as z:
+            for p, d in files.items():
+                info = zipfile.ZipInfo('oni-moono/' + p if not p.startswith('../') else p)
+                if plat != 'windows-x64':  # release.sh's Linux and macOS zips record Unix modes
+                    info.create_system = 3
+                    info.external_attr = (stat.S_IFREG | (0o755 if p == 'player/OniMoono' else 0o644)) << 16
+                z.writestr(info, d)
 
 
 class WorkshopItemTests(unittest.TestCase):
@@ -102,6 +98,9 @@ class WorkshopItemTests(unittest.TestCase):
         self.assertFalse([p_ for p_ in self.check_sums(out) if p_.startswith('archived_versions/')])
         self.assertEqual(read(os.path.join(out, 'OniMoono.exe'), 'rb'), b'MZ exe')
         self.assertEqual(read(os.path.join(out, 'MoonoLoader.dll'), 'rb'), b'MZ loader')
+        # The Linux zip's modes are restored (Python's zipfile alone drops them).
+        self.assertTrue(os.access(os.path.join(out, 'linux-x64', 'player', 'OniMoono'), os.X_OK))
+        self.assertFalse(os.access(os.path.join(out, 'linux-x64', 'README.md'), os.X_OK))
 
         # The release manifests check the players as verify.sh checks them.
         subprocess.run(
@@ -156,7 +155,7 @@ class WorkshopItemTests(unittest.TestCase):
         release(os.path.join(self.dir, 'assets'), '2026.11.08')
         p, out = self.run_script()
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(json.loads(read(os.path.join(out, 'moono.json')))['platforms']['linux-x64']['archive'], 'oni-moono-2026.11.08-linux-x64.tar.gz')
+        self.assertEqual(json.loads(read(os.path.join(out, 'moono.json')))['platforms']['linux-x64']['archive'], 'oni-moono-2026.11.08-linux-x64.zip')
 
     def test_another_releases_assets_are_refused(self):
         release(os.path.join(self.dir, 'assets'), '2026.11.08.01')

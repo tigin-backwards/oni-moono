@@ -61,6 +61,29 @@ with open(sys.argv[1], 'wb') as out:
 " "$2")
 }
 
+# zip_folder DIR ZIP [unix]: DIR's oni-moono folder into ZIP, the paths with / and sorted. Every
+# platform's archive is a zip: its central directory lets the GitHub updater fetch single files
+# (src/OniMoono.Host/Install/GitHubSource.cs). With `unix`, each entry records its Unix mode
+# (create_system 3, the mode in external_attr's high 16 bits), as Info-ZIP's zip does: unzip,
+# bsdtar, ditto and Archive Utility restore the executable bits from it; Python's zipfile
+# doesn't write it otherwise and doesn't restore it (our own extracting scripts do).
+zip_folder() {
+    (cd "$1" && $py -I -c "
+import os, stat, sys, zipfile
+unix = sys.argv[2] == 'unix'
+paths = sorted(os.path.join(d, f).replace(os.sep, '/') for d, _, files in os.walk('oni-moono') for f in files)
+with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for p in paths:
+        info = zipfile.ZipInfo.from_file(p, p)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        if unix:
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | (0o755 if os.stat(p).st_mode & 0o111 else 0o644)) << 16
+        with open(p, 'rb') as f:
+            z.writestr(info, f.read(), compresslevel=9)
+" "$2" "${3:-}")
+}
+
 # Windows: OniMoono.exe with the Restarter.exe the game's App.Restart starts.
 if [[ " $platforms " == *" windows "* ]]; then
 build "$root/src/OniMoono.Host" win-x64
@@ -91,14 +114,7 @@ $py -I "$root/scripts/check-windows-natives.py" "$win/player"
 for po in zh ko ru de pt ja fr es; do [ -f "$win/player/translations/$po.po" ] || { echo "$win/player/translations/$po.po missing"; exit 1; }; done
 $py -I "$root/scripts/check-release-clean.py" "$win"
 manifest "$win" "$out/oni-moono-$version-windows-x64.SHA256SUMS"
-# zip for Windows (the archive's paths with /, as from WSL); tar.gz for Linux, which keeps the
-# executable bits.
-(cd "$out/windows" && $py -I -c "
-import os, sys, zipfile
-with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-    for d, _, files in os.walk('oni-moono'):
-        for f in files: z.write(os.path.join(d, f), os.path.join(d, f).replace(os.sep, '/'))
-" "$out/oni-moono-$version-windows-x64.zip")
+zip_folder "$out/windows" "$out/oni-moono-$version-windows-x64.zip"
 fi
 
 # Linux: OniMoono (ours) with the Restarter script, and the launcher.
@@ -121,14 +137,14 @@ chmod +x "$lin/setup.sh" "$lin/oni-moono.desktop" "$lin/player/OniMoono" "$lin/p
 for po in zh ko ru de pt ja fr es; do [ -f "$lin/player/translations/$po.po" ] || { echo "$lin/player/translations/$po.po missing"; exit 1; }; done
 $py -I "$root/scripts/check-release-clean.py" "$lin"
 manifest "$lin" "$out/oni-moono-$version-linux-x64.SHA256SUMS"
-tar -C "$out/linux" -czf "$out/oni-moono-$version-linux-x64.tar.gz" oni-moono
-$py -I "$root/scripts/check-linux-archive.py" "$out/oni-moono-$version-linux-x64.tar.gz"
+zip_folder "$out/linux" "$out/oni-moono-$version-linux-x64.zip" unix
+$py -I "$root/scripts/check-linux-archive.py" "$out/oni-moono-$version-linux-x64.zip"
 fi
 # macOS on Apple Silicon (docs/INSTALL-MODES.md, macOS): OniMoono is our own executable (the
 # native crash records and the crash window, host_linux.c's macOS branches and crash_mac.c),
 # built with clang, ad-hoc signed by the linker; so the archive is built on a Mac
-# (build.yml's macOS job, .github/workflows/macos-package.yml). tar.gz written by Python: no AppleDouble ._ files or extended
-# attributes (macOS's tar adds both), executable bits kept.
+# (build.yml's macOS job, .github/workflows/macos-package.yml). The zip is written by Python
+# (zip_folder): no AppleDouble ._ files or extended attributes, executable bits kept.
 if [[ " $platforms " == *" macos "* ]]; then
 build "$root/src/OniMoono.Host" osx-arm64
 mac="$out/macos/oni-moono"
@@ -140,16 +156,7 @@ chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter" "$mac/pl
 for po in zh ko ru de pt ja fr es; do [ -f "$mac/player/translations/$po.po" ] || { echo "$mac/player/translations/$po.po missing"; exit 1; }; done
 $py -I "$root/scripts/check-release-clean.py" "$mac"
 manifest "$mac" "$out/oni-moono-$version-osx-arm64.SHA256SUMS"
-(cd "$out/macos" && $py -I -c "
-import os, sys, tarfile
-def plain(info):
-    info.uid = info.gid = 0
-    info.uname = info.gname = ''
-    return info
-paths = sorted(os.path.join(d, f) for d, _, files in os.walk('oni-moono') for f in files)
-with tarfile.open(sys.argv[1], 'w:gz', format=tarfile.PAX_FORMAT) as t:
-    for p in paths: t.add(p, filter=plain)
-" "$out/oni-moono-$version-osx-arm64.tar.gz")
-$py -I "$root/scripts/check-macos-archive.py" "$out/oni-moono-$version-osx-arm64.tar.gz"
+zip_folder "$out/macos" "$out/oni-moono-$version-osx-arm64.zip" unix
+$py -I "$root/scripts/check-macos-archive.py" "$out/oni-moono-$version-osx-arm64.zip"
 fi
 ls -la "$out"/oni-moono-*
