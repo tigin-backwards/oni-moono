@@ -104,7 +104,9 @@ if [ "$player" = "$here/player" ]; then
     # macOS: a browser download is quarantined (com.apple.quarantine on every file the archive
     # held, as Archive Utility and tar extract it), and Gatekeeper then refuses to start the
     # player's ad-hoc-signed programs when Steam runs it. Running setup is the approval.
-    if [ $mac -eq 1 ] && xattr -r "$here" 2>/dev/null | grep -q 'com\.apple\.quarantine'; then
+    # grep reads to the end (no -q): with -q xattr dies of SIGPIPE at the first match, and
+    # pipefail then makes the test false.
+    if [ $mac -eq 1 ] && xattr -r "$here" 2>/dev/null | grep 'com\.apple\.quarantine' > /dev/null; then
         xattr -dr com.apple.quarantine "$here"
         say "Removed macOS's download quarantine from Moono's files ($here), so Steam can start the player."
     fi
