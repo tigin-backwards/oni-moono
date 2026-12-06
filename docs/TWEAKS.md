@@ -140,7 +140,11 @@ setup, a source checkout) makes one network request of its own:
   answer that doesn't list the running release is fetched again, for the "Updated" badge's notes.
 - **The badge.** When a newer release for your build is out, a Gassy Moo badge next to **Moono
   Tweaks** on the main menu says so. Hovering it lists what changed in each newer release.
-  Clicking it opens the release page in your browser.
+  Clicking it opens the release page in your browser. On a
+  [GitHub install](INSTALL-MODES.md#github-install) it opens the update dialog instead:
+  **Update** downloads only the files that changed, installs the new version beside the current
+  one and restarts into it; **Other versions…** lists the versions to switch to. The Moono
+  Tweaks screen's **Versions…** opens that list too.
 - **Workshop installs.** An install from the Steam Workshop item (a versioned install,
   [INSTALL-MODES.md](INSTALL-MODES.md#versioned-install)) asks nothing and shows no badge:
   Steam updates the item, and Moono installs the new version from it at the next start. The

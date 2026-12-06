@@ -7,6 +7,7 @@ How Moono starts and where it is installed. Three ways exist side by side:
 | Launch options | Steam: `"…\OniMoono.exe" -- %command%` | where setup installed it (`%LOCALAPPDATA%\oni-moono\player`, or `player/` of a release on Linux) | run a newer release's setup |
 | Standalone | `OniMoono.exe` itself (Explorer, a shortcut, a terminal; Linux: the launcher `oni-moono.desktop`) | the same, or a versioned install | as the folder it runs from |
 | Versioned install | its entry point, `…\oni-moono\versioned\OniMoono.exe` (a shortcut you make, a non-Steam game in Steam, Steam's launch options) | `versioned\player\<version>\` | from Steam's copy of the Workshop item at each start |
+| GitHub install | its entry point, `…\oni-moono\github\OniMoono.exe` (Steam's launch options, as setup copies them) | `github\player\<version>\` | from GitHub releases, when you press **Update** on the main menu |
 
 The other two don't change the launch-options route. With `-- %command%`, Moono still takes the
 game folder from Steam's command.
@@ -194,6 +195,150 @@ The Workshop item's `OniMoono.exe` is for the first start only.
 **Tests** of the native host set `ONI_HOST_NO_DIALOG=1`. A failure to start then shows no
 message box and touches no Player.log. Its line goes to stderr, and to `ONI_HOST_MESSAGES`' file
 when set. Without a redirected stderr, a failure is a message box on the desktop.
+
+## GitHub install
+
+A versioned install that takes its versions from GitHub releases instead of the Workshop item
+(`src/OniMoono.Host/Install/GitHubSource.cs`, `UpdaterService.cs`, `InstallCommand.cs`; issue
+#181). It updates only when you press **Update** in the game: no check, download or window at
+start-up.
+
+```
+%LOCALAPPDATA%\oni-moono\github\          ~/.local/share/oni-moono/github/ on Linux,
+  OniMoono.exe  OniMoonoHost.dll           ~/Library/Application Support/oni-moono/github/ on macOS
+  Restarter.exe
+  player\2026.12.20.01\  player\2026.12.05.01\
+  state\origin  current  pin  switch  github.json
+```
+
+It is laid out as the [versioned install](#versioned-install), in a root of its own.
+`state\origin` holds `github`.
+
+- **Its start** reads no source folder: not Steam's copy of the item, not `state\source`. It
+  plays the installed version for the game's build, or the pinned one. A pin that no longer suits
+  the game after a game update is cleared, with one message.
+- **A Workshop install** (`oni-moono\versioned\`) never shows the Update button or the versions
+  dialog and never takes a version from GitHub. With both on one machine they stay separate: the
+  launch option decides which one plays.
+
+### Making one
+
+Run by you outside the game, so it counts as your consent:
+
+- `setup.cmd` and `setup.sh` in a release ask "Keep Moono up to date from GitHub releases?
+  [y/N]". `setup.cmd -GitHub` or `setup.sh --github` answers yes without asking. Without a
+  terminal to ask on, the answer is no, and setup installs as before.
+- Yes runs `OniMoono.exe --install-versioned` (Linux, macOS: `OniMoono --install-versioned`)
+  from the release's `player` folder. It:
+  1. Fetches the release's `moono-release.json` and manifest from its tag over HTTPS
+     ([RELEASES.md](RELEASES.md#how-a-release-is-built)).
+  2. Copies the release's player into `github\player\<version>\`, every file checked against
+     that manifest. A changed file installs nothing.
+  3. Writes the entry point, `state\origin` and `state\current`.
+  4. Prints the launch-option line, and last `entry: <path>`, which setup puts in the launch
+     options it copies.
+- `--install-versioned DIR` installs into DIR instead. setup.sh passes the Flatpak's or snap's
+  folder when Steam runs in one.
+- Only releases with `moono-release.json` can be installed, starting with the first updater
+  release.
+
+### Pressing Update
+
+When a newer release for your game is out, the main menu's update badge shows, as for any
+install. On a GitHub install, clicking it opens a dialog with the release's notes and
+**Update**, **Other versions…** and **Close**. **Update**:
+
+1. **Resolves Latest itself.** It sends `GET https://github.com/tigin-backwards/oni-moono/releases/latest`
+   without following the redirect. The tag must be `vYYYY.MM.DD.NN`. The tag the badge showed is
+   display only. The release must be newer than the running version and for this game build (its
+   `minimumSupportedBuild` at or below the game's).
+2. **Plans.** It fetches the manifest (at most 16 MB) and checks it against
+   `moono-release.json`. Each player file whose hash an installed version already has is copied
+   from there. Copies, not hardlinks: the Windows sandbox grants each player folder on its own, and
+   a hardlink shares one access list.
+3. **Fetches the rest from the zip.** It resolves the asset's redirect once (to
+   `release-assets.githubusercontent.com` or `objects.githubusercontent.com` only), then:
+   - asks for byte 0 to learn the size and test Range;
+   - reads the last 64 KB and parses the central directory (Zip64 included);
+   - fetches each changed entry with one explicit range, from its local header to the next
+     entry. Ranges less than 256 KB apart are merged, and up to 4 run at once.
+   Each answer must be 206 with the expected `Content-Range`. A 403 resolves the redirect again.
+   Only Stored and Deflate entries are read, never encrypted ones. **Fallback:** a 200 to a
+   range, a 501, or a malformed central directory streams the whole zip once, checks it against
+   `archiveSha256`, and takes the manifest's files from it.
+4. **Verifies and installs.** Every file is hashed as it is written into
+   `player\.incoming-<version>-<pid>`. Then `SHA256SUMS`, `mod_info.yaml` and `moono.json` are
+   written from `moono-release.json`, and the folder is renamed into place.
+5. **Restarts into it.** The pin is cleared, and the game restarts into the new version.
+
+From one release to the next, about 7 MB of a 46 MB Windows zip changed (24 of 306 files).
+
+**In the game,** a dialog shows "Updating Moono to 2026.12.20.01…" and the megabytes, with
+**Cancel**. Cancel, or no data for 30 seconds, deletes the incoming folder. A failure shows the
+reason and keeps the current version: couldn't reach GitHub, GitHub is busy, a damaged download,
+the antivirus, no write permission, a full disk, or a version that can't be installed for the
+game. **Try again** shows where trying again can help. Player.log has the details.
+
+**Proxies:** requests use the system proxy (Windows' proxy settings; `HTTPS_PROXY` and
+`ALL_PROXY` on Linux and macOS), as .NET's `HttpClient` does by default. Mirrors are not
+supported, since the manifest would come from the same untrusted place as the files. Where
+GitHub's downloads are reachable only through a mirror, download releases by hand as before.
+
+**Trust:**
+- HTTPS to `github.com`, with redirects only to GitHub's asset hosts. No credentials or cookies;
+  `User-Agent: OniMoono-updater`.
+- The hashes chain: TLS, then `moono-release.json`, then the manifest, then each file.
+- No signature check; releases are immutable. Attestations stay a check by hand
+  ([RELEASES.md](RELEASES.md#verifying-a-release)).
+- The URL is a constant. A test build's hooks can point it at a local server
+  (`ONI_TEST_GITHUB_URL`); a release has no hooks.
+
+**Rate limits.** None of these requests are REST API calls, so GitHub's 60 an hour limit isn't
+touched. A 429, or a 403 from github.com, says "GitHub is busy" and holds the next try for an
+hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
+
+### Other versions
+
+**Other versions…** in the update dialog, and **Versions…** in the Moono Tweaks screen's footer
+(GitHub installs only), open the versions dialog:
+
+- Installed versions and the releases of the update check's list that have
+  `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.
+- Each row: the version, its date, the game update it is for when known, the labels
+  `playing`, `installed`, `pinned` and `latest`, and `download up to N MB` when it isn't
+  installed. A release known to be for another game update is grayed.
+- Selecting a row shows its notes. **Use this version** switches to it, downloading it first by
+  delta when needed. **Back to latest** unpins.
+- No question at any sandbox level: the button press is the confirmation.
+- A switch to the newest version for the build unpins; any other switch pins the version so the
+  next start doesn't move off it. The game restarts into it.
+- Pinned with a newer release out, the badge shows; its **Update** unpins and updates.
+- `--use-version X` keeps its meaning: it pins an installed version, or `latest`, and never
+  downloads.
+
+The updater checks every request itself, not the game: the version must be a strict release name,
+installed or a release whose `moono-release.json` it fetched from that tag, and for this game build
+(the highest `minimumSupportedBuild` at or below the game's among the versions it knows).
+
+**Disk use.** A start keeps the current version, one previous and a pinned one; with a pin also
+the newest for the build, so **Back to latest** needs no download. That is at most 4 versions of
+about 100 MB. Nothing held open is removed, and a pruned version can be downloaded again by delta.
+
+### In the sandbox
+
+The game only sends requests, carrying version names and never URLs, over the launcher's pipe
+(Windows) or socket (Linux, macOS): `update`, `use-version`, `update-cancel` and
+`update-status`. The unsandboxed launcher downloads, installs and writes the pin; `state\` and
+`github\player` are outside the game's grants. When the game then asks to restart, the launcher
+ends its run as on a normal end, writes `state\switch` and exits with 77, and the entry point
+starts the new version. At sandbox level Off the game process does the same work itself and
+restarts through App.Restart ([SANDBOX.md](SANDBOX.md#the-github-updater)).
+
+**Tests:** `GitHubUpdaterTests` (a local release server with Range support: a delta fetches only
+the changed entry, a 200 to a range falls back to the whole zip, a hash mismatch installs nothing,
+a redirect to another host and a bad tag are refused, Latest not newer and a release for another
+game build install nothing; the keep set; the install from a release folder),
+`InstallTests.GitHubStartReadsNoSource`, and `test_setup_scripts.py`.
 
 ## Linux launcher
 

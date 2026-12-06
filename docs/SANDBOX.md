@@ -1200,6 +1200,35 @@ game quits as before; the launcher starts it again with the same arguments once 
 The DLC screen restarts through Steam (`Application.OpenURL("steam://rungameid/457140")`, then
 App.Quit): the same `restart`. Other `steam://` links are refused.
 
+### The GitHub updater
+
+On a [GitHub install](INSTALL-MODES.md#github-install) the launcher serves four more requests
+(`BrokerService.IsUpdaterOp`, `Install.UpdaterService`):
+
+- `update`: install Latest, which the launcher resolves itself;
+- `use-version` with a version name, or `latest`: switch to it, downloading it when needed;
+- `update-cancel`;
+- `update-status`: the job's phase, bytes done and to fetch, the failure, and the install's
+  versions and pin, which the game's dialogs poll.
+
+They carry version names, never URLs, and are not HTTP requests through the network broker: the
+updater's GitHub hosts are never opened to the game, and the broker's entries are unchanged. The
+launcher validates every request (a strict release name; installed, or a release whose
+`moono-release.json` it fetched from that tag; for this game build) and asks nothing outside the
+game, rollbacks included. It writes the pin and the new player folder, which are outside the
+game's grants on all three systems. On the `restart` that follows a finished job it ends its run
+as on a normal end (grants revoked, log appended), writes `state\switch` and exits with 77, and the
+entry point starts the new version. A plain `restart` is unchanged. Any other install answers
+`no-updater`.
+
+| The game in the sandbox can't… | Because |
+|---|---|
+| install anything but a real release for this game build | the launcher resolves Latest itself and fetches each version's `moono-release.json` from its tag |
+| write the pin or the install | `state\` and `github\player` are outside its grants |
+| point the updater at another URL | the URL is a constant, redirects go only to GitHub's asset hosts, and the tag must have the strict form |
+| tamper with the download | it runs in the launcher into a folder the game can only read |
+| use the updater for network access | the requests carry a version name, never a URL |
+
 ## Testing
 
 The probes below and the other `ONI_TEST_*` switches are the player's test hooks
