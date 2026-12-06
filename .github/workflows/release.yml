@@ -1,5 +1,6 @@
 # Makes a release's draft (docs/RELEASES.md): builds the Windows, Linux and macOS (osx-arm64)
-# archives and their SHA256SUMS manifests on GitHub-hosted runners (build.yml, without caches), signs SLSA provenance for the
+# archives and their SHA256SUMS manifests on GitHub-hosted runners (build.yml, without caches), writes
+# moono-release.json (scripts/release-json.py), signs SLSA provenance for it, the
 # archives, the manifests and every file in them in attest.yml, which is given only names and
 # digests, and creates a draft release with the archives and manifests, its notes starting with
 # where it was built and how to verify it. It never publishes: the notes are written in the
@@ -79,7 +80,12 @@ jobs:
     outputs:
       checksums: ${{ steps.sums.outputs.checksums }}
       manifests: ${{ steps.sums.outputs.manifests }}
+      release_json: ${{ steps.sums.outputs.release_json }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -108,11 +114,22 @@ jobs:
             (cd "$x/oni-moono" && sha256sum --strict --quiet -c "$GITHUB_WORKSPACE/$manifest")
             echo "$archive: $(wc -l < "$manifest") files, as $manifest lists"
           done
+      # moono-release.json: what the GitHub updater reads first from the tag (each platform's
+      # archive and manifest, their sizes and digests; docs/RELEASES.md), attested with them.
+      - name: Write moono-release.json
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 -I src/scripts/release-json.py --tag "$TAG" dist
+          cat dist/moono-release.json
       - id: sums
         run: |
           cd dist
-          sha256sum oni-moono-* | tee "$RUNNER_TEMP/SHA256SUMS"
-          { echo "checksums<<SUMS_END"; cat "$RUNNER_TEMP/SHA256SUMS"; echo "SUMS_END"; } >> "$GITHUB_OUTPUT"
+          sha256sum oni-moono-* moono-release.json | tee "$RUNNER_TEMP/SHA256SUMS"
+          {
+            echo "checksums<<SUMS_END"; cat "$RUNNER_TEMP/SHA256SUMS"; echo "SUMS_END"
+            echo "release_json<<SUMS_END"; cat moono-release.json; echo "SUMS_END"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "manifests<<SUMS_END"
             for plat in windows-x64 linux-x64 osx-arm64; do sed "s/^/$plat /" oni-moono-*-"$plat".SHA256SUMS; done
@@ -128,6 +145,7 @@ jobs:
     with:
       checksums: ${{ needs.digests.outputs.checksums }}
       manifests: ${{ needs.digests.outputs.manifests }}
+      release_json: ${{ needs.digests.outputs.release_json }}
 
   # Has VirusTotal scan the Windows archive's own executables (scripts/virustotal.py), so new
   # digests are known (and gain reputation) as soon as the release is out, with the verdicts in
@@ -180,6 +198,7 @@ jobs:
       DRAFT_TAG: ${{ needs.plan.outputs.draft_tag }}
       TITLE: ${{ needs.plan.outputs.title }}
       CHECKSUMS: ${{ needs.digests.outputs.checksums }}
+      RELEASE_JSON: ${{ needs.digests.outputs.release_json }}
       SIGNER: ${{ github.repository }}/.github/workflows/attest.yml
       STUB_FROM: ${{ needs.build.outputs.stub_from }}
       MSVC: ${{ needs.build.outputs.msvc }}
@@ -195,6 +214,7 @@ jobs:
           path: dist
       - name: Check the archives against their digests and provenance
         run: |
+          printf '%s\n' "$RELEASE_JSON" > dist/moono-release.json
           printf '%s\n' "$CHECKSUMS" | sed '/^$/d' > SHA256SUMS
           [ "$(ls dist | sort)" = "$(awk '{print $2}' SHA256SUMS | sort)" ] || { echo "::error::the archives are not the attested ones"; exit 1; }
           (cd dist && sha256sum -c ../SHA256SUMS)
@@ -261,6 +281,9 @@ jobs:
           done
           [ "$(ls again | sort)" = "$(ls dist | sort)" ] || { echo "::error::the draft's assets differ"; exit 1; }
           (cd again && sha256sum -c ../SHA256SUMS)
+          # moono-release.json names the draft's archives and manifests, their sizes and digests.
+          python3 -I src/scripts/release-json.py --check again
+          echo "Dry run: moono-release.json matches the draft's assets" | tee -a "$GITHUB_STEP_SUMMARY"
           for f in again/*; do
             gh attestation verify "$f" -R "$GH_REPO" --signer-workflow "$SIGNER"
           done

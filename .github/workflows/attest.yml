@@ -1,5 +1,5 @@
-# Signs SLSA build provenance for a release's archives, their SHA256SUMS manifests and every file
-# the manifests list; or (kind workshop, .github/workflows/workshop.yml) for the Workshop item's
+# Signs SLSA build provenance for a release's archives, their SHA256SUMS manifests, every file
+# the manifests list and moono-release.json; or (kind workshop, .github/workflows/workshop.yml) for the Workshop item's
 # SHA256SUMS and every file it lists, the first attestation's Sigstore bundle (the one naming
 # SHA256SUMS) going back as the workshop-attestation artifact, which workshop.yml puts in the item
 # for checks by hand. It is given only names and SHA-256 digests, never the files or the build,
@@ -22,6 +22,13 @@ on:
           The manifests' lines, each prefixed with its platform (PLATFORM DIGEST  PATH), in the
           manifests' order (kind release). Kind workshop leaves it empty: the item's SHA256SUMS
           comes as the run's workshop-manifest artifact.
+        type: string
+        required: false
+        default: ""
+      release_json:
+        description: >-
+          moono-release.json's content (kind release): checked against the given digests, then
+          its own digest is signed with the archives'.
         type: string
         required: false
         default: ""
@@ -51,16 +58,22 @@ jobs:
         env:
           CHECKSUMS: ${{ inputs.checksums }}
           MANIFESTS: ${{ inputs.manifests }}
+          RELEASE_JSON: ${{ inputs.release_json }}
         run: |
           python3 -I - "$RUNNER_TEMP" <<'PY'
-          import hashlib, os, re, sys
+          import hashlib, json, os, re, sys
           def fail(msg):
               print(f"::error::{msg}"); sys.exit(1)
           platforms = {"windows-x64": "zip", "linux-x64": "zip", "osx-arm64": "zip"}
           given = {}
           version = None
+          release_json = None
           for line in os.environ["CHECKSUMS"].splitlines():
               if not line: continue
+              if line.endswith("  moono-release.json"):
+                  if release_json or not re.fullmatch(r"[0-9a-f]{64}  moono-release\.json", line): fail(f"unexpected subject line: {line!r}")
+                  release_json = line[:64]
+                  continue
               m = re.fullmatch(r"([0-9a-f]{64})  oni-moono-([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2})-(windows-x64|linux-x64|osx-arm64)\.(zip|SHA256SUMS)", line)
               if not m: fail(f"unexpected subject line: {line!r}")
               digest, v, plat, ext = m.groups()
@@ -71,6 +84,21 @@ jobs:
               if (plat, kind) in given: fail(f"two {kind}s for {plat}")
               given[plat, kind] = (digest, line[66:])
           if len(given) != 2 * len(platforms): fail(f"expected an archive and a manifest for each of {', '.join(platforms)}")
+          # moono-release.json (the GitHub updater's first read): its content is the digest given,
+          # and it names exactly the given archives and manifests.
+          if release_json is None: fail("no moono-release.json")
+          text = os.environ["RELEASE_JSON"].encode()
+          if not text.endswith(b"\n"): text += b"\n"
+          if hashlib.sha256(text).hexdigest() != release_json: fail("moono-release.json's content is not the one whose digest was given")
+          info = json.loads(text)
+          if info.get("version") != version or info.get("tag") != "v" + version: fail("moono-release.json names another version")
+          if not isinstance(info.get("minimumSupportedBuild"), int): fail("moono-release.json has no minimumSupportedBuild")
+          if set(info.get("platforms") or {}) != set(platforms): fail("moono-release.json names other platforms")
+          for plat, entry in info["platforms"].items():
+              if (entry.get("archiveSha256"), entry.get("archive")) != given[plat, "archive"] or (entry.get("manifestSha256"), entry.get("manifest")) != given[plat, "manifest"]:
+                  fail(f"moono-release.json's {plat} entry is not the given archive and manifest")
+          with open(os.path.join(sys.argv[1], "release.sha256"), "w", newline="\n") as out:
+              out.write(f"{release_json}  moono-release.json\n")
           component = re.compile(r"[A-Za-z0-9._+-]+")
           entries = {p: [] for p in platforms}
           for line in os.environ["MANIFESTS"].splitlines():
@@ -112,6 +140,11 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/osx-arm64.sha256
+      - name: Sign moono-release.json's provenance
+        if: inputs.kind == 'release'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/release.sha256
       # The Workshop item: its SHA256SUMS (the one checksums line) and every file it lists, in
       # attestations of at most 1000 subjects each (in the workspace, where hashFiles looks).
       # Its manifest comes as the workshop-manifest artifact (a step's environment can't hold it);

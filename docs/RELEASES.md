@@ -36,6 +36,26 @@ Each archive comes with a manifest, `oni-moono-<version>-windows-x64.SHA256SUMS`
 to its `oni-moono` folder, in `sha256sum`'s format. `release.sh` writes it from the staged
 folder just before archiving.
 
+Each release also has **`moono-release.json`**, written by `scripts/release-json.py` in
+release.yml once every archive is checked against its manifest. It is what the
+[GitHub updater](INSTALL-MODES.md#github-install) reads first from a release's tag:
+
+```json
+{ "version": "2026.12.20.01", "tag": "v2026.12.20.01", "minimumSupportedBuild": 763796,
+  "platforms": { "windows-x64": { "archive": "oni-moono-2026.12.20.01-windows-x64.zip", "archiveSize": 45919469,
+                                  "archiveSha256": "…", "manifest": "oni-moono-2026.12.20.01-windows-x64.SHA256SUMS",
+                                  "manifestSha256": "…" },
+                 "linux-x64": { … }, "osx-arm64": { … } } }
+```
+
+- `minimumSupportedBuild` is `scripts/workshop-item.py`'s `MINIMUM_BUILD`, the one the Workshop
+  item's `mod_info.yaml` gives.
+- `attest.yml` is given its content, checks that it names exactly the archives and manifests whose
+  digests it was given, and attests it with them.
+- The dry run checks it against the draft's assets (`release-json.py --check`).
+- Only releases with this file can be installed by the updater, so its versions list starts with
+  the first release that has it.
+
 The release is published by hand: write its notes in the draft on GitHub and press Publish.
 Publishing:
 
