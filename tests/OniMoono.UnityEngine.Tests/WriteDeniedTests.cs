@@ -104,6 +104,21 @@ namespace OniMoono.Tests
             Assert.False(w.Handle(Refused(mods)!));
         }
 
+        /// In the sandbox (Linux, macOS) the game starts no dialog program: the path goes to the
+        /// launcher, once, and no message of the game's own is shown.
+        [Fact]
+        public void InTheSandboxThePathGoesToTheLauncher()
+        {
+            var listed = Path.Combine(folder, "save_files", "colony", "auto_save");
+            string? sent = null, shown = null, logged = null;
+            var w = new WriteDenied(folder, windows: false, "/x/OniMoono") { Show = m => shown = m, Launcher = p => sent = p, Log = l => logged = l };
+            Assert.True(w.Handle(new UnauthorizedAccessException($"Access to the path '{listed}' is denied.")));
+            Assert.Equal(listed, sent);
+            Assert.Null(shown);
+            Assert.Contains("the launcher tells the player", logged);
+            Assert.False(w.Handle(new UnauthorizedAccessException($"Access to the path '{listed}' is denied.")));
+        }
+
         /// Installed, it sees an exception the thrower catches itself, as the game's FileUtil
         /// and SaveLoader.Save catch theirs; the exception goes on unchanged.
         [Fact]

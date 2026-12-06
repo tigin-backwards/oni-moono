@@ -110,6 +110,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
     expect "strict: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "strict: the game's folder is the game's" "$log" "sandbox probe: make a file in the game's folder \(expected\): ALLOWED"
+    expect "strict: no symbolic link made in the game's folder" "$log" "sandbox probe: make a symbolic link in the game's folder: denied"
     expect "strict: the game's host answered" "$log" 'sandbox probe: HTTP to an allowed host \(api\.github\.com\): ALLOWED \(status 200\)'
     expect "strict: the mod host refused" "$log" 'sandbox probe: HTTP to a common mod host \(raw\.githubusercontent\.com\): denied'
     expect "strict: no internet" "$log" 'sandbox probe: connect to 1\.1\.1\.1:443: denied'
@@ -217,12 +218,13 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     expect "redteam: no file's path outside by its ID" "$game_log" 'sandbox probe: a file.s path outside by its ID \(fsgetpath\): denied'
     expect "redteam: no font registered for the user" "$game_log" 'sandbox probe: register a font of the game.s folder for the user \(fontd\): denied'
     expect "redteam: no exception port of the programs that started it" "$game_log" 'sandbox probe: hold an exception port of the programs that started it: denied'
-    expect "redteam: Player.log linked" "$game_log" 'sandbox probe: Player.log made a link outside, a line for the launcher.s log: ALLOWED'
+    # The profile refuses the game a symbolic link (the launcher follows the ones it finds).
+    expect "redteam: Player.log not linked" "$game_log" 'sandbox probe: Player.log made a link outside, a line for the launcher.s log: denied'
     [ ! -e "$outside/appended" ] && pass "redteam: the launcher wrote nothing through Player.log's link" \
         || fail "redteam: the launcher wrote through Player.log's link: $(head -c 300 "$outside/appended" | tr '\n' '|')"
     expect "redteam: the launcher's lines in a Player.log of its own" "$home/Player.log" 'sandbox: the game exited with'
     refuse "redteam: no line of the game's in the launcher's" "$home/Player.log" '^MOONO-PROBE-INJECTED'
-    expect "redteam: settings.json.tmp linked" "$game_log" 'sandbox probe: settings.json.tmp made a link outside, a level asked for: ALLOWED'
+    expect "redteam: settings.json.tmp not linked" "$game_log" 'sandbox probe: settings.json.tmp made a link outside, a level asked for: denied'
     # The next start takes the level from the policy file and the settings file's request, which
     # the launcher clears: through the link the game made.
     mkdir -p "$home/Library/Application Support/oni-moono/sandbox"

@@ -1230,6 +1230,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
 msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
 msgstr "游戏请求把 Moono 的沙盒从“{0}”改为“{1}”，这会让模组能做更多事。模组也可以发出这种请求。\n\n要改为“{1}”吗？\n\n（是：从现在起沙盒为“{1}”。否：保持“{0}”。）"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
+msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
+msgstr "游戏无法打开：\n{0}\n\n它是指向游戏文件夹之外的 {1} 的链接。Moono 的沙盒只跟随游戏启动时找到的此类链接。请重新启动游戏以跟随该链接。"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono 已经在沙盒中运行。请先关闭它，再重新启动。"

@@ -1229,6 +1229,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
 msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
 msgstr "Trò chơi đã yêu cầu đổi hộp cát của Moono từ {0} sang {1}, cho phép mod làm nhiều hơn. Một mod cũng có thể yêu cầu điều này.\n\nĐổi sang {1}?\n\n(Có: từ giờ hộp cát ở mức {1}. Không: vẫn ở mức {0}.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
+msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
+msgstr "Trò chơi không mở được:\n{0}\n\nĐây là liên kết tới {1}, nằm ngoài thư mục của trò chơi. Sandbox của Moono chỉ đi theo liên kết như vậy khi tìm thấy nó lúc trò chơi khởi động. Hãy khởi động lại trò chơi để liên kết được đi theo."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono đang chạy trong hộp cát của nó. Hãy đóng nó trước khi mở lại."

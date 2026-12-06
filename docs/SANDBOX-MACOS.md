@@ -69,7 +69,12 @@ sandbox, as on Windows. It decides the level, then:
    (`~/Library/Logs/Klei/Oxygen Not Included`), a temporary folder of the game's own
    (`$TMPDIR/oni-moono-sandbox`) and the Workshop's downloads. The game's folder and its log
    folder are refused when they are a link (a mod in an earlier start could have made one, and
-   the profile would follow it).
+   the profile would follow it). A link inside the game's folder that points out of it (a
+   colony's `auto_save` moved to another drive) is followed: its final target is shared read and
+   write, as a policy folder ([SANDBOX.md](SANDBOX.md), "Links in the game's
+   folders"). The profile refuses the game a symbolic link of its own (`file-write-create` of a
+   `SYMLINK` vnode), so each one followed is the player's. A refused file or folder in the game's
+   folder is told by the launcher, which can start a dialog (the game can't run `osascript`).
 3. Records the mods folder (the game's folder's `mods`) in `oni-moono/sandbox/mods-manifest.json`
    at the start and the end, keeps each run's changes for the questions that lower the level
    (`mods-pending.json`) and puts back Moono's loader copy, as on Windows

@@ -357,6 +357,14 @@ namespace OniMoono.Host.Sandbox
             if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home (read, write)"));
             foreach (var (name, path) in o.NativeOverrides)
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && !extra.Any(e => e.Item1 == folder)) extra.Add((folder, false, $"--native-override {name}'s folder (read)"));
+            // Junctions and links in the game's folders out of them (saves moved to another drive):
+            // their targets, found again at each start (SandboxLinks; the game makes a junction only
+            // to a folder it may write already).
+            var links = SandboxLinks.Find(new SandboxLinks.Inputs([gameDocuments, gameLocalLow], IgnoreCase: true, entry => entry.ResolveLinkTarget(returnFinalTarget: true)?.FullName,
+                Unshareable: folder => SandboxWindows.Volume(folder) is { } v && (v.Flags & SandboxPlan.PersistentAcls) == 0
+                    ? $"it is on a drive with the {v.FileSystem} file system, which keeps no Windows permissions to share it with" : null));
+            lines.AddRange(SandboxLinks.Lines(links));
+            foreach (var target in SandboxLinks.Grants(links, ignoreCase: true)) extra.Add((target, true, "a junction or link in the game's folders (read, write)"));
             int session = SandboxWindows.Session();
             // Auto HDR's registry entries, which the game can't write from the sandbox; before the
             // plan, which shares the Direct3D key they make.

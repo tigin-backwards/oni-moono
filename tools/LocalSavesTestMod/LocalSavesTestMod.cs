@@ -24,7 +24,8 @@ namespace LocalSavesTestMod
     ///         its delete, and the colony moved to the cloud and back (ConvertColonyToCloud,
     ///         ConvertColonyToLocal); "menu open" also opens the local saves' folder as the load
     ///         screen's button does (App.OpenWebURL), for a sandboxed test run that shows nothing
-    /// Then the game quits.
+    /// Then the game quits. In every mode (and with none), the main menu's arrival logs the game's
+    /// start-up check of the save folder (InitializeCheck.savePathState: Ok, or the error it shows).
     public sealed class Mod : UserMod2
     {
         internal static string Mode = "";
@@ -38,6 +39,7 @@ namespace LocalSavesTestMod
             Mode = words.Length > 0 ? words[0] : "";
             OpenFolder = words.Contains("open");
             Debug.Log($"LocalSaves: mode {(Mode.Length == 0 ? "none" : Mode)}");
+            harmony.Patch(AccessTools.Method(typeof(MainMenu), "OnSpawn"), postfix: new HarmonyMethod(typeof(Mod), nameof(SavePathChecked)));
             if (Mode == "play" || Mode == "load")
                 harmony.Patch(AccessTools.Method(typeof(Game), "OnSpawn"), postfix: new HarmonyMethod(typeof(Mod), nameof(GameSpawned)));
             else if (Mode == "menu")
@@ -45,6 +47,8 @@ namespace LocalSavesTestMod
         }
 
         static void GameSpawned(Game __instance) => __instance.gameObject.AddComponent<Runner>();
+
+        static void SavePathChecked() => Debug.Log($"LocalSaves: the save folder's start-up check: {InitializeCheck.savePathState} ({SaveLoader.GetSavePrefix()})");
 
         static void MenuSpawned(MainMenu __instance) => __instance.gameObject.AddComponent<Runner>();
     }

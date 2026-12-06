@@ -247,6 +247,39 @@ namespace OniMoono.Host.Sandbox
 
         /// A folder for Explorer (`path`, or with `select` the item to show in its folder):
         /// opened when FolderOpening allows it, refused and recorded otherwise.
+        /// The game's folder, whose refused paths the launcher tells the player about (Denied);
+        /// null: none told.
+        public string? GameFolder;
+
+        /// The links out of the game's folder SandboxLinks found at the start, each with why it
+        /// was refused (null: followed).
+        public IReadOnlyDictionary<string, string?>? Links { get; set; }
+
+        /// Shows the player a message (the launcher's desktop dialog): the tool that showed it, or
+        /// null when none did (a test run, no display).
+        public Func<string, string?> Tell = _ => null;
+        int deniedTold;
+
+        /// A refused access in the game's folder (WriteDenied in the sandbox, Linux and macOS):
+        /// the first one of the launcher's run told to the player (SandboxDenied).
+        public JsonObject Denied(JsonObject request)
+        {
+            var asked = request["path"] is JsonValue v && v.TryGetValue<string>(out var p) ? p : "";
+            if (GameFolder == null || SandboxDenied.Message(GameFolder, asked, Links) is not { } message)
+                return new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "not a path in the game's folder" };
+            if (Interlocked.Exchange(ref deniedTold, 1) != 0) return new JsonObject { ["ok"] = true };
+            var path = BlockLog.Clean(asked, 1024);
+            new Thread(() =>
+            {
+                string? tool = null;
+                try { tool = Tell(message.Text); }
+                catch (Exception e) when (e is not OutOfMemoryException) { }
+                log($"sandbox: the game was refused {path} ({message.Name}): {(tool != null ? "told the player in " + tool : "no dialog shown")}");
+            })
+            { IsBackground = true, Name = "Sandbox denied message" }.Start();
+            return new JsonObject { ["ok"] = true };
+        }
+
         public JsonObject Folder(JsonObject request)
         {
             var asked = request["path"]?.GetValue<string>() ?? "";

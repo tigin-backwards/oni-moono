@@ -1230,6 +1230,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
 msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
 msgstr "게임이 Moono의 샌드박스를 {0}에서 {1}(으)로 바꾸도록 요청했습니다. 모드가 더 많은 일을 할 수 있게 됩니다. 모드도 이렇게 요청할 수 있습니다.\n\n{1}(으)로 바꿀까요?\n\n(예: 이제부터 샌드박스가 {1}입니다. 아니요: {0} 상태로 유지됩니다.)"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
+msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
+msgstr "게임이 열 수 없었습니다:\n{0}\n\n게임 폴더 밖의 {1}(으)로 연결되는 링크입니다. Moono의 샌드박스는 게임이 시작될 때 찾은 링크만 따라갑니다. 링크를 따라가게 하려면 게임을 다시 시작하세요."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono가 이미 샌드박스에서 실행 중입니다. 다시 시작하기 전에 닫아 주세요."

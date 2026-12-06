@@ -197,7 +197,16 @@ again, with the hand-over (`ONI_MOONO_SANDBOX`) and the rules (`ONI_MOONO_SANDBO
   layers', and Moono's and the runtime's. A token or key in the player's shell stays out, and so
   do `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK` and the keyring's address.
 
-The game's folder is refused when it is a link. The question before a looser level shows the
+The game's folder is refused when it is a link. A link inside it that points out of it (a
+colony's `auto_save` moved to another drive) is followed: at each start the launcher walks the
+game's folder (8 folders deep, 20,000 entries, 32 links at most), shares each link's final target
+read and write, as the folder holding it, and logs `sandbox: following link LINK → TARGET (read and
+write)`. The game can't make a link itself (no `MAKE_SYM`), so each one is the player's; one made
+while the game runs is followed from the next start. The game in the sandbox starts no programs,
+so it can't show a desktop dialog of its own: a file or folder refused in the game's folder goes
+to the launcher, which tells the player once a run (`SandboxDenied`), naming a link not followed
+yet and where it points, else with the usual "couldn't write" message. macOS does the same.
+The question before a looser level shows the
 English text beside the translation, and lists what changed in the mods folder since the last
 sandboxed start (see [Mods written in the sandbox](SANDBOX.md#mods-written-in-the-sandbox)): the
 launcher records the folder's programs and enabled mods at each sandboxed start and end, in
@@ -613,6 +622,11 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   off, through the game's own code (`tools/LocalSavesTestMod`, default game tweaks): a colony
   resumed from `save_files` and saved, then loaded again and saved. Each save whole
   (`scripts/save-intact.py`), nothing in `cloud_save_files`, no file refused.
+- `scripts/sandbox-check-linux.sh first`: at Strict, a first start with no save folder yet (as
+  Landlock ABI 1): the game's start-up check of the save folder passes (`tools/LocalSavesTestMod`
+  logs it); a colony's `auto_save` a link to a folder elsewhere: followed, the colony resumed and
+  autosaved there; a folder the player can't read: refused, and told by the launcher, with no
+  dialog program started in the game.
 - With a real, signed-in Steam (by hand): the game's launch option set to
   `ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_STEAM=1 "…/OniMoono" --sandbox standard -- %command%`
   (and `ONI_TEST_SANDBOX_STEAM_SUBSCRIBE=ID`, an item not subscribed, to subscribe to it and

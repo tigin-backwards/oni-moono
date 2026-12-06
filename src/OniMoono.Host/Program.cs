@@ -161,6 +161,10 @@ namespace OniMoono.Host
             new Launch.WriteDenied(gameSettings, OperatingSystem.IsWindows(), Environment.ProcessPath ?? "OniMoono.exe")
             {
                 Show = Launch.WriteDenied.PlayerMessage(Environment.GetEnvironmentVariable),
+                // In the sandbox (Linux, macOS) the game starts no dialog program: the launcher does.
+                Launcher = Sandbox.SandboxChild.Current != null && !OperatingSystem.IsWindows()
+                    ? path => Sandbox.BrokerClient.Post(new System.Text.Json.Nodes.JsonObject { ["op"] = "denied", ["path"] = path })
+                    : null,
                 Log = EngineLog.Engine,
             }.Install();
             EngineLog.Engine(NativeCrashes.Install(logPath, options.CrashDumps, scrubber, UpdateCheck.CurrentTag() ?? $"commit {commit}",

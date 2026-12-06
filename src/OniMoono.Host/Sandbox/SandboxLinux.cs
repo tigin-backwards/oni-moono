@@ -285,6 +285,11 @@ namespace OniMoono.Host.Sandbox
 
             var extra = new List<(string, bool, string)>();
             if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home"));
+            // Links in the game's folder out of it (saves moved to another drive): their targets,
+            // found again at each start (SandboxLinks; the game can't make a link).
+            var links = SandboxLinks.Find(new SandboxLinks.Inputs([gameFolder], IgnoreCase: false, SandboxLinks.RealPath));
+            lines.AddRange(SandboxLinks.Lines(links));
+            foreach (var target in SandboxLinks.Grants(links, ignoreCase: false)) extra.Add((target, true, "a link in the game's folder"));
             foreach (var (name, path) in o.NativeOverrides)
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } overrideFolder && !extra.Any(e => e.Item1 == overrideFolder)) extra.Add((overrideFolder, false, $"--native-override {name}'s folder"));
             if (o.AudioWav != null) extra.Add((Path.GetFullPath(o.AudioWav), true, "--audio-wav's folder"));
@@ -324,6 +329,14 @@ namespace OniMoono.Host.Sandbox
             {
                 OpenPage = url => Opener(url),
                 FolderOpener = "the file manager",
+                // The game's refused paths in its folder (WriteDenied): the game starts no dialog program.
+                GameFolder = gameFolder,
+                Links = SandboxLinks.ByLink(links),
+                Tell = message =>
+                {
+                    Console.Error.WriteLine(message);
+                    return new DesktopDialog().Tell(message, error: true, test: false);
+                },
                 Folders = new FolderOpening(new[] { gameFolder, gameDir, workshop }.OfType<string>(), [gameFolder]) { Open = (folderPath, _, root) => OpenFolder(folderPath, root) },
             };
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
@@ -710,6 +723,8 @@ namespace OniMoono.Host.Sandbox
                     return (service.Open(request), []);
                 case "folder":
                     return (service.Folder(request), []);
+                case "denied":
+                    return (service.Denied(request), []);
                 case "restart":
                     RestartAsked = true;
                     return (Ok(), []);

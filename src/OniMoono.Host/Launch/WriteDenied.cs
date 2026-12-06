@@ -33,6 +33,10 @@ namespace OniMoono.Host.Launch
         public Func<string, bool> ReadOnly = IsReadOnly;
         /// The player's message (a message box, a desktop dialog): null when none is shown.
         public Action<string>? Show;
+        /// In the sandbox on Linux and macOS, which starts no programs (no desktop dialog of the
+        /// game's own): the refused path goes to the launcher, which tells the player
+        /// (SandboxDenied). Show is then not used.
+        public Action<string>? Launcher;
         public Action<string> Log = _ => { };
         int told;
         [ThreadStatic] static bool inside;
@@ -63,6 +67,12 @@ namespace OniMoono.Host.Launch
         public bool Handle(UnauthorizedAccessException e)
         {
             if (PathIn(e.Message) is not { } path || Interlocked.Exchange(ref told, 1) != 0) return false;
+            if (Launcher is { } launcher)
+            {
+                Log($"write denied: {e.Message} (in the sandbox: the launcher tells the player)");
+                launcher(path);
+                return true;
+            }
             var (name, message) = Message(path);
             Log($"write denied: {e.Message} ({name}{(Show != null ? "; a message tells the player" : "; no message: " + DesktopDialog.NoDialogVariable + "=1")})");
             if (Show is { } show)

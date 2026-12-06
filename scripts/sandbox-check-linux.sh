@@ -36,6 +36,11 @@
 #   local    local saves (save_files) at standard with cloud saves off: a colony resumed from
 #            save_files and saved, then loaded again and saved; each save whole, none in
 #            cloud_save_files, no file refused (tools/LocalSavesTestMod)
+#   first    at strict: a first start with no save folder yet (cloud saves on or off, an older
+#            Linux's Landlock: ABI 1 and 2, as on a Steam Deck): the game's start-up check of the
+#            save folder passes (no "read-only" error); a colony's auto_save a link to a folder
+#            elsewhere: followed, the colony loaded and autosaved there; a folder the player
+#            can't read: refused and told by the launcher (the game starts no dialog program)
 #   watcher  the game can't end its watcher (its CPU time limit, prlimit) or make a seccomp
 #            listener of its own (which, with the watcher gone, lets its connects through: the
 #            session bus, a socket outside); the watcher ended from outside, the game ends too
@@ -50,7 +55,7 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|local|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
@@ -487,6 +492,59 @@ if [ "$which" = local ] || [ "$which" = all ]; then
     rm -rf "$gamedir/cloud_save_files"
     local_start local play
     local_start local load
+fi
+
+# A first start in the sandbox (ONI_SANDBOX_FIRST: LEVEL:ABI:SAVES words, ABI empty for this
+# Linux's), through the game's own code (tools/LocalSavesTestMod), cloud saves on (cloud) or off:
+#   cloud, local  no save folder yet: the game's start-up check (InitializeCheck: makes the save
+#                 folder, writes a test file in it) passes, as the test mod logs at the menu
+#   autolink      the player's case: a colony's auto_save a link to a folder elsewhere (saves
+#                 moved to another drive): followed, the colony resumed and autosaved there
+#   locked        a folder in save_files the player can't read: refused, and told by the
+#                 launcher (the game in the sandbox starts no dialog program)
+if [ "$which" = first ] || [ "$which" = all ]; then
+    [ -f "$local_mod/LocalSavesTestMod.dll" ] || dotnet build "$root/tools/LocalSavesTestMod" -c Release -v q -nologo > /dev/null
+    local_stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("LocalSavesTestMod"))' "$root/scripts/ws-mods.py")
+    for v in ${ONI_SANDBOX_FIRST:-strict:1:local strict::autolink strict::locked}; do
+        IFS=: read -r flevel fabi fsaves <<< "$v"
+        c="first-$flevel-${fabi:-this}-$fsaves"
+        mods="$local_mod:$local_stamp" make_home "$c"
+        gamedir=$(dirname "$log")
+        rm -rf "$gamedir/cloud_save_files"
+        resume="" mode=none frames=1500 elsewhere="$work/$c-elsewhere"
+        if [ "$fsaves" = autolink ]; then
+            mkdir -p "$elsewhere" "$gamedir/save_files/colony"
+            cp "$local_fixture" "$gamedir/save_files/colony/colony.sav"
+            ln -s "$elsewhere" "$gamedir/save_files/colony/auto_save"
+            resume="$gamedir/save_files/colony/colony.sav" mode=play frames=30000
+        fi
+        if [ "$fsaves" = locked ]; then mkdir -p "$gamedir/save_files/colony/locked"; chmod 000 "$gamedir/save_files/colony/locked"; fi
+        printf "strings:\n  AutoResumeSaveFile: '%s'\n  SavesDefaultToCloud: %s\nints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 0\n  EXPANSION1_ID.ENABLED: 0\nfloats:\n  Volume_Master: 0\n  Volume_SFX: 0\n  Volume_Music: 0\n  Volume_Ambience: 0\n  Volume_UI: 0\n  Volume_VO: 0\n" \
+            "${resume//\'/\'\'}" "$([ "$fsaves" = cloud ] && echo Enabled || echo Disabled)" > "$gamedir/kplayerprefs.yaml"
+        echo "$mode" > "$gamedir/mods/Local/LocalSavesTestMod/localsaves.txt"
+        ONI_TEST_SANDBOX_LANDLOCK_ABI="$fabi" level="$flevel" prepared=1 tweaks="" play "$c" "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames "$frames"
+        [ "$fsaves" != locked ] || chmod 700 "$gamedir/save_files/colony/locked"
+        expect "$c: in the sandbox" "$log" "sandbox: $flevel \(--sandbox $flevel\)"
+        [ -z "$fabi" ] || expect "$c: Landlock as ABI $fabi" "$log" "sandbox: applied before the runtime started: Landlock ABI $fabi:"
+        expect "$c: the save folder's start-up check passed" "$log" "LocalSaves: the save folder's start-up check: Ok "
+        refuse "$c: no dialog program started in the game" "$log" 'sandbox blocked: process (zenity|kdialog|notify-send|osascript)'
+        case "$fsaves" in
+            autolink)
+                expect "$c: the link followed" "$log" "sandbox: following link .*/save_files/colony/auto_save → .*/$c-elsewhere \(read and write\)"
+                expect "$c: the colony loaded" "$log" 'Loaded \[.*save_files/colony/colony\.sav\]'
+                expect "$c: the test mod's checks done" "$log" 'LocalSaves: done$'
+                refuse "$c: no check failed" "$log" 'LocalSaves: (FAIL|done, )'
+                refuse "$c: no file refused" "$log" 'sandbox blocked: (file|folder)'
+                [ -n "$(find "$elsewhere" -name '*.sav' 2> /dev/null)" ] && pass "$c: the autosave in the link's folder ($(find "$elsewhere" -name '*.sav' | wc -l) saves)" \
+                    || fail "$c: no save in the link's folder"
+                ;;
+            locked)
+                expect "$c: the locked folder refused" "$log" 'sandbox blocked: file .*/save_files/colony/locked'
+                expect "$c: the launcher tells the player" "$log" 'sandbox: the game was refused .*/save_files/colony/locked \(WRITE_DENIED_OTHER\): no dialog shown'
+                ;;
+            *) refuse "$c: no file refused" "$log" 'sandbox blocked: (file|folder)' ;;
+        esac
+    done
 fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then

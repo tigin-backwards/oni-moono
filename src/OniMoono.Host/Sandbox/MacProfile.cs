@@ -291,6 +291,9 @@ namespace OniMoono.Host.Sandbox
        (require-not (subpath (home-path "/Library/Input Methods")))
        (require-not (path-ancestors (param "PLAYER")))
        (require-not (path-ancestors (param "GAME")))))
+; No symbolic link of the game's: the launcher follows the links it finds in the game's folder
+; at each start (SandboxLinks), so each must be the player's.
+(deny file-write-create (vnode-type SYMLINK))
 (deny process-exec* process-fork)
 (deny appleevent-send)
 (deny mach-lookup

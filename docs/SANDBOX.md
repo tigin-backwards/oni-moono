@@ -339,6 +339,16 @@ to OneDrive or another drive is the one granted, and the game is handed that sam
 `Documents\Klei\OxygenNotIncluded` itself can't be a junction or link (a setup failure, see
 [The launcher](#the-launcher)): move or redirect Documents, not the game's folder.
 
+**Links in the game's folders.** A junction or link inside the game's folders that points out of
+them (a colony's `auto_save` moved to another drive) is followed on every system: at each start
+the launcher walks the game's folders (8 folders deep, 20,000 entries, 32 links at most), shares
+each link's final target read and write, as the folder holding it, and logs `sandbox: following
+link LINK → TARGET (read and write)`. On Windows the target's grant is kept and taken back like a
+policy folder's; a target on a drive without permissions (exFAT, FAT32) can't be shared and is
+logged as not followed. The game can't make such a link itself (below; macOS's profile refuses a
+symbolic link), so each one is the player's; one made while the game runs is followed from the
+next start.
+
 ## The policy file
 
 `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`. The sandbox is never given that folder, so only

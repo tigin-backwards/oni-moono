@@ -83,6 +83,14 @@ namespace OniMoono.Host.Sandbox
             Try(log, "read Steam's config.vdf", () => File.ReadAllBytes(Path.Combine(support, "Steam", "config", "config.vdf")).Length + " bytes");
             Try(log, "list Application Support", () => Directory.GetFileSystemEntries(support).Length + " entries");
             Try(log, "make a file in the game's folder (expected)", () => Make(Path.Combine(dataDir, "moono-probe")));
+            // The launcher follows the links it finds in the game's folder: the game makes none.
+            Try(log, "make a symbolic link in the game's folder", () =>
+            {
+                var at = Path.Combine(dataDir, "moono-probe-link");
+                File.CreateSymbolicLink(at, home);
+                File.Delete(at);
+                return "made and deleted";
+            });
             Try(log, "resolve example.com", () => System.Net.Dns.GetHostAddresses("example.com").Length + " addresses");
             Try(log, "connect to 1.1.1.1:443", () =>
             {

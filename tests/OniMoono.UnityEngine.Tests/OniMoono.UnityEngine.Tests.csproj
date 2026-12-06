@@ -76,6 +76,8 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxBlocks.cs" Link="Host/Sandbox/SandboxBlocks.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerProtocol.cs" Link="Host/Sandbox/BrokerProtocol.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerService.cs" Link="Host/Sandbox/BrokerService.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxDenied.cs" Link="Host/Sandbox/SandboxDenied.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxLinks.cs" Link="Host/Sandbox/SandboxLinks.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/GrantedPaths.cs" Link="Host/Sandbox/GrantedPaths.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/FolderOpening.cs" Link="Host/Sandbox/FolderOpening.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/StartRoute.cs" Link="Host/Sandbox/StartRoute.cs" />

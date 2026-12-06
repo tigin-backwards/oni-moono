@@ -25,7 +25,8 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING",
-            SandboxKeep = "SANDBOX_KEEP", SandboxUnfinished = "SANDBOX_UNFINISHED", SandboxUnfinishedOff = "SANDBOX_UNFINISHED_OFF", SandboxKeepConfirm = "SANDBOX_KEEP_CONFIRM", SandboxModCanAsk = "SANDBOX_MOD_CAN_ASK", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS";
+            SandboxKeep = "SANDBOX_KEEP", SandboxUnfinished = "SANDBOX_UNFINISHED", SandboxUnfinishedOff = "SANDBOX_UNFINISHED_OFF", SandboxKeepConfirm = "SANDBOX_KEEP_CONFIRM", SandboxModCanAsk = "SANDBOX_MOD_CAN_ASK", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
+            SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -100,6 +101,10 @@ namespace OniMoono.Host.Launch
                 "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\n" +
                 "Change it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)",
                 "Question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
+            (SandboxLinkOutside,
+                "The game couldn't open:\n{0}\n\n" +
+                "It is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed.",
+                "Linux or macOS dialog when the game in the sandbox was refused a file or folder in its own folder because it is a link the sandbox didn't follow: made after the game started (saves moved to another drive); {0}: the link, {1}: where it points"),
             (SandboxRunning,
                 "Moono is already running in its sandbox. Close it before starting it again.",
                 "Message box when the game is started a second time while it runs in the sandbox"),

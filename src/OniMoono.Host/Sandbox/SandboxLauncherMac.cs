@@ -351,6 +351,11 @@ namespace OniMoono.Host.Sandbox
                 }
                 else folders.Add(new PolicyFolder(real, f.Write));
             }
+            // Links in the game's folder out of it (saves moved to another drive): their targets,
+            // found again at each start (SandboxLinks; the profile refuses the game a link).
+            var links = SandboxLinks.Find(new SandboxLinks.Inputs([data], IgnoreCase: true, SandboxLinks.RealPath));
+            lines.AddRange(SandboxLinks.Lines(links));
+            folders.AddRange(SandboxLinks.Grants(links, ignoreCase: true).Select(target => new PolicyFolder(target, true)));
             var prefs = c.PrefsKey;
             var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, libraries, cache, userTemp, bundleId, prefs, level, socket,
                 workshop, folders, extra);
@@ -368,6 +373,10 @@ namespace OniMoono.Host.Sandbox
             // Finder reveals what it is given (`open -R`), which never starts it: `open FOLDER` would
             // start an app the game put at the folder's path after the check (FolderOpening.RevealTarget).
             service.FolderOpener = "Finder";
+            // The game's refused paths in its folder (WriteDenied): the game starts no dialog program.
+            service.GameFolder = data;
+            service.Links = SandboxLinks.ByLink(links);
+            service.Tell = message => new DesktopDialog().Tell(message, error: true, test: false);
             service.Folders = new FolderOpening(new[] { data, logs, gameDir, workshop }.OfType<string>())
             {
                 Open = (folder, item, _) => Process.Start(new ProcessStartInfo("/usr/bin/open", ["-R", FolderOpening.RevealTarget(folder, item)]) { UseShellExecute = false })?.Dispose(),
@@ -725,6 +734,8 @@ namespace OniMoono.Host.Sandbox
                     return (service.Open(request), []);
                 case "folder":
                     return (service.Folder(request), []);
+                case "denied":
+                    return (service.Denied(request), []);
                 case "restart":
                     RestartAsked = true;
                     return (Ok(), []);
