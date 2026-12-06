@@ -27,6 +27,9 @@
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's record
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
+#   github   a GitHub install at strict, through its entry point: the game's update request
+#            (ONI_TEST_GITHUB_UPDATE) installs a release from a local server in the launcher, the
+#            restart starts it; a version name with a path in it is refused
 #   trial    a level chosen in Moono Tweaks is on trial and kept at the menu; a trial that ended
 #            before the answer is asked about again (kept in a test run); a No goes back
 #   overlay  Steam's overlay preloaded (ONI_SANDBOX_OVERLAY, default the snap Steam's): the game
@@ -55,7 +58,7 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|github|trial|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
@@ -315,6 +318,38 @@ if [ "$which" = steam ] || [ "$which" = all ]; then
     expect "steam: the game asked through Steam's link" "$first" 'the game asked to restart \(steam://rungameid/457140\)'
     expect "steam: the launcher started it again" "$first" 'asked to restart; starting it again'
     refuse "steam: nothing went to Steam" "$first" 'sandbox blocked: process .*steam://'
+fi
+
+if [ "$which" = github ] || [ "$which" = all ]; then
+    # A GitHub install (state/origin github) playing this player as 2026.12.05.01, started through
+    # its entry point; the releases from e2e's local server (scripts/e2e.py github_install), whose
+    # 2026.12.20.01 player is a script that prints its version.
+    gh="$work/github-install"
+    mkdir -p "$gh/player" "$gh/state"
+    cp -r "$(dirname "$player")" "$gh/player/2026.12.05.01"
+    printf 'minimumSupportedBuild: 763796\nversion: 2026.12.05.01\nAPIVersion: 2\n' > "$gh/player/2026.12.05.01/mod_info.yaml"
+    cp "$player" "$gh/OniMoono"
+    echo github > "$gh/state/origin"; echo 2026.12.05.01 > "$gh/state/current"
+    python3 -I - "$root/scripts/e2e.py" "$work/github-server" > "$work/github-url" <<'PY' &
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location('e2e', sys.argv[1]); e2e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e2e)
+print(e2e.github_install({'latest': '2026.12.20.01'}, sys.argv[2])['ONI_TEST_GITHUB_URL'], flush=True)
+time.sleep(3600)
+PY
+    server=$!
+    for _ in $(seq 50); do [ -s "$work/github-url" ] && break; sleep 0.1; done
+    level=strict player="$gh/OniMoono" ONI_TEST_GITHUB_URL="$(cat "$work/github-url")" ONI_TEST_GITHUB_UPDATE=300 \
+        play github "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 3000
+    kill "$server" 2> /dev/null || true
+    common github strict
+    expect "github: a GitHub install" "$log" 'install: GitHub install, game build [0-9]+: playing version 2026\.12\.05\.01'
+    expect "github: a bad version name refused" "$log" 'ONI_TEST_GITHUB_UPDATE: use-version \.\./\.\./2026\.12\.20\.01 answered: failed .*Refused'
+    expect "github: the launcher installed the update" "$log" 'github: update: done; the next start plays 2026\.12\.20\.01'
+    expect "github: the restart goes to the entry point" "$log" 'asked to restart into Moono 2026\.12\.20\.01; the entry point starts it'
+    [ -f "$gh/player/2026.12.20.01/SHA256SUMS" ] && [ ! -e "$gh/player/../2026.12.20.01" ] && pass "github: 2026.12.20.01 installed" || fail "github: $(ls "$gh/player" | tr '\n' ' ')"
+    [ "$(cat "$gh/state/current")" = 2026.12.20.01 ] && pass "github: state/current names it" || fail "github: state/current $(cat "$gh/state/current")"
+    grep -qx 2026.12.20.01 "$work/github.out" && pass "github: the entry point started 2026.12.20.01" || fail "github: the new version did not start ($(tail -3 "$work/github.out" | tr '\n' ' '))"
+    [ $status -eq 0 ] && pass "github: exit 0" || fail "github: exit $status"
 fi
 
 # Probation: a level chosen in Moono Tweaks (the settings file's request) is on trial until the

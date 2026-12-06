@@ -57,10 +57,12 @@ namespace OniMoono.TestHooks
                     };
                 }
             };
+            TestGitHubUpdate.Take();
             TestHookSeam.FrameEnded = frame =>
             {
                 TestHang.Frame(frame);
                 TestAppRestart.Frame(frame);
+                TestGitHubUpdate.Frame(frame);
             };
             TestHookSeam.SandboxedGame = log =>
             {
