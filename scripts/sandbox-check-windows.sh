@@ -55,13 +55,15 @@
 #            save_files and saved, then loaded again and saved; each save whole, none in
 #            cloud_save_files, no file refused (tools/LocalSavesTestMod)
 #   local-drive  local, the run home (its Documents) on another drive (ONI_LOCAL_DRIVE, E:)
+#   autolink  local, with the colony's auto_save a junction to a folder outside the run home:
+#            followed, the colony resumed and autosaved there
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|local|local-drive|all|baseline|survey]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|local|local-drive|autolink|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -672,6 +674,32 @@ if { [ "$which" = local-drive ] || [ "$which" = all ]; } && [ -d "$(wslpath "$lo
     homes_win="$local_root\\homes" local_saves local-drive
     expect "local-drive: the game's folder on the other drive granted" "$log" "sandbox: (grant|kept) folder ${local_drive}.oni-sandbox-local-check.homes.local-drive.Documents.Klei.OxygenNotIncluded: modify"
     rm -rf "$(wslpath "$local_root")"
+fi
+# autolink: local, with the colony's auto_save a junction to a folder outside the run home (saves
+# moved to another drive): followed and shared, the colony resumed and autosaved there.
+if [ "$which" = autolink ] || [ "$which" = all ]; then
+    c=autolink
+    [ -f "$local_mod/LocalSavesTestMod.dll" ] || dotnet build "$root/tools/LocalSavesTestMod" -c Release -v q -nologo > /dev/null
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("LocalSavesTestMod"))' "$root/scripts/ws-mods.py")
+    home_win="$homes_win\\$c"; home="$(wslpath "$homes_win")/$c"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$local_fixture" "$local_mod:$stamp"
+    gamedir="$home/Documents/Klei/OxygenNotIncluded"
+    mkdir -p "$gamedir/save_files/colony"
+    mv "$gamedir/cloud_save_files/76561197960265729/vanilla-base/vanilla-base.sav" "$gamedir/save_files/colony/colony.sav"
+    rm -rf "$gamedir/cloud_save_files"
+    blocks="$home/AppData/Local/oni-moono/sandbox/blocked.jsonl"
+    elsewhere_win="$win_temp\\oni-sandbox-autolink-elsewhere"
+    rm -rf "$(wslpath "$elsewhere_win")"; mkdir -p "$(wslpath "$elsewhere_win")"
+    winps "New-Item -ItemType Junction -Path '$(wslpath -w "$gamedir/save_files/colony")\\auto_save' -Target '$elsewhere_win' | Out-Null" \
+        && pass "$c: the junction made" || fail "$c: no junction"
+    local_start "$c" play
+    expect "$c: the junction followed" "$log" "sandbox: following link .*save_files.colony.auto_save → .*oni-sandbox-autolink-elsewhere \(read and write\)"
+    n=$(find "$(wslpath "$elsewhere_win")" -name '*.sav' 2> /dev/null | wc -l)
+    [ "$n" -gt 0 ] && pass "$c: the autosave in the junction's folder ($n saves)" || fail "$c: no save in the junction's folder"
+    clean "$c"
+    winps "[IO.Directory]::Delete('$(wslpath -w "$gamedir/save_files/colony")\\auto_save')" > /dev/null 2>&1 || true
+    rm -rf "$(wslpath "$elsewhere_win")"
 fi
 
 # The same run outside the sandbox, for comparison (not in all).
