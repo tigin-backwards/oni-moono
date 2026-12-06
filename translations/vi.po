@@ -109,6 +109,142 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_GOT_IT"
 msgid "GOT IT"
 msgstr "ĐÃ HIỂU"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TITLE"
+msgid "MOONO UPDATE"
+msgstr "CẬP NHẬT MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_NEW_VERSION"
+msgid "Moono {0} is out. What changed:"
+msgstr "Moono {0} đã ra mắt. Những thay đổi:"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UPDATE"
+msgid "UPDATE"
+msgstr "CẬP NHẬT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_VERSIONS"
+msgid "OTHER VERSIONS…"
+msgstr "PHIÊN BẢN KHÁC…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CLOSE"
+msgid "CLOSE"
+msgstr "ĐÓNG"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CHECKING"
+msgid "Checking GitHub…"
+msgstr "Đang kiểm tra GitHub…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UPDATING"
+msgid "Updating Moono to {0}…"
+msgstr "Đang cập nhật Moono lên {0}…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
+msgid "{0} of {1} MB"
+msgstr "{0} / {1} MB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
+msgid "CANCEL"
+msgstr "HỦY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
+msgid "Moono {0} is ready. The game restarts now."
+msgstr "Moono {0} đã sẵn sàng. Trò chơi sẽ khởi động lại ngay."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
+msgid "COULDN'T UPDATE MOONO"
+msgstr "KHÔNG THỂ CẬP NHẬT MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_KEPT"
+msgid "You keep playing {0}."
+msgstr "Bạn tiếp tục chơi với {0}."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DETAILS"
+msgid "Details: {0}"
+msgstr "Chi tiết: {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TRY_AGAIN"
+msgid "TRY AGAIN"
+msgstr "THỬ LẠI"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub. Check your connection, then try again."
+msgstr "Không thể kết nối GitHub. Hãy kiểm tra kết nối rồi thử lại."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_BUSY"
+msgid "GitHub is busy. Try again in an hour."
+msgstr "GitHub đang quá tải. Hãy thử lại sau một giờ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DAMAGED"
+msgid "The download was incomplete or damaged."
+msgstr "Bản tải xuống bị thiếu hoặc bị hỏng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr "Phần mềm diệt virus đã chặn hoặc xóa nhầm một tệp của Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono không thể ghi vào thư mục cài đặt."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DISK_FULL"
+msgid "There isn't enough disk space for the new version."
+msgstr "Không đủ dung lượng đĩa cho phiên bản mới."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_REFUSED"
+msgid "This version can't be installed for your game."
+msgstr "Không thể cài phiên bản này cho trò chơi của bạn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER"
+msgid "Moono could not be updated."
+msgstr "Không thể cập nhật Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_VERSIONS_TITLE"
+msgid "MOONO VERSIONS"
+msgstr "CÁC PHIÊN BẢN MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_VERSIONS_BUTTON"
+msgid "VERSIONS…"
+msgstr "PHIÊN BẢN…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_NO_VERSIONS"
+msgid "No other versions yet. Releases from now on are listed here."
+msgstr "Chưa có phiên bản nào khác. Các bản phát hành từ nay sẽ hiện ở đây."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_USE_VERSION"
+msgid "USE THIS VERSION"
+msgstr "DÙNG PHIÊN BẢN NÀY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_BACK_TO_LATEST"
+msgid "BACK TO LATEST"
+msgstr "VỀ BẢN MỚI NHẤT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_PLAYING"
+msgid "playing"
+msgstr "đang chơi"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_INSTALLED"
+msgid "installed"
+msgstr "đã cài"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_PINNED"
+msgid "pinned"
+msgstr "đã ghim"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_LATEST"
+msgid "latest"
+msgstr "mới nhất"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
+msgid "for {0}"
+msgstr "cho {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOAD"
+msgid "download up to {0} MB"
+msgstr "tải xuống tối đa {0} MB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
+msgid "for another game update"
+msgstr "cho bản cập nhật trò chơi khác"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} cũng can thiệp vào {1} (mod này viết lại code của game)."

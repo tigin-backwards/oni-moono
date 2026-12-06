@@ -408,6 +408,17 @@ namespace OniMoono.GameTweaks
             resetRect.sizeDelta = new Vector2(166f, resetRect.sizeDelta.y);
             reset.onClick += ResetToDefaults;
             reset.gameObject.SetActive(true);
+            // A GitHub install: VERSIONS…, its versions dialog (GitHubDialogs), left of Reset.
+            if (GitHubDialogs.Installed)
+            {
+                var versions = Util.KInstantiateUI<KButton>(reset.gameObject, reset.transform.parent.gameObject, force_active: true);
+                versions.name = "MoonoVersionsButton";
+                versions.transform.SetSiblingIndex(reset.transform.GetSiblingIndex());
+                versions.ClearOnClick();
+                versions.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("GITHUB_VERSIONS_BUTTON");
+                versions.GetComponent<RectTransform>().sizeDelta = new Vector2(120f, resetRect.sizeDelta.y);
+                versions.onClick += () => GitHubDialogs.ShowVersions(transform.parent.gameObject);
+            }
             FooterNote(MoonoTweaksMenu.Ui("CHANGES_APPLY_ON_RESTART"));
             if (!string.IsNullOrEmpty(MoonoTweaksMenu.Version)) VersionLabel(MoonoTweaksMenu.Version);
             var list = entryParent.GetComponent<VerticalLayoutGroup>();

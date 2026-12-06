@@ -167,6 +167,7 @@ TOP_KEYS = {
     'window_manager',
     'workshop',
     'update_check',
+    'github',
     'game_tweaks',
     'ours_needs',
     'env',
@@ -555,6 +556,14 @@ def check_spec(spec):
             '`update_check` is {releases: FILE in tests/e2e/fixtures or none, tag: vYYYY.MM.DD.NN,'
             ' notes: FILE in tests/e2e/fixtures (optional), previous: YYYY.MM.DD.NN (optional)}'
         )
+    github = spec.get('github')
+    if github is not None and not (
+        isinstance(github, dict)
+        and set(github) <= {'latest', 'damaged'}
+        and re.fullmatch(r'\d{4}\.\d{2}\.\d{2}\.\d{2}', str(github.get('latest', '2026.01.01.01')))
+        and isinstance(github.get('damaged', False), bool)
+    ):
+        problems.append('`github` is {latest: YYYY.MM.DD.NN (a release the local server has), damaged: true or false}')
     if not isinstance(spec.get('steps'), list):
         problems.append('`steps` is a list')
     mods = spec.get('mods', [])
@@ -604,6 +613,96 @@ def check_spec(spec):
             ((kind, value),) = step.items()
             problems += check_step(where, kind, value, block == 'setup')
     return problems
+
+
+def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'), damaged=False):
+    """A made-up release for the GitHub updater's local server: {asset name: bytes}. Its zip holds
+    a small player (each platform's executable name and a text file), its manifest lists them
+    (one hash wrong when `damaged`), and moono-release.json names both."""
+    files = {
+        'setup.sh': b'#!/bin/sh\n',
+        'player/OniMoono': b'#!/bin/sh\necho ' + version.encode() + b'\n',
+        'player/OniMoono.exe': b'MZ ' + version.encode(),
+        'player/notes.txt': ('Moono ' + version + ' for the e2e GitHub update\n').encode() * 2000,
+    }
+    listed = dict(files)
+    if damaged:
+        listed['player/notes.txt'] = b'damaged'
+    manifest = ''.join(f'{hashlib.sha256(d).hexdigest()}  {p}\n' for p, d in sorted(listed.items())).encode()
+    buffer = __import__('io').BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as z:
+        for p, d in sorted(files.items()):
+            z.writestr('oni-moono/' + p, d)
+    archive = buffer.getvalue()
+    assets, entries = {}, {}
+    for platform in platforms:
+        name, sums = f'oni-moono-{version}-{platform}.zip', f'oni-moono-{version}-{platform}.SHA256SUMS'
+        assets[name], assets[sums] = archive, manifest
+        entries[platform] = {
+            'archive': name,
+            'archiveSize': len(archive),
+            'archiveSha256': hashlib.sha256(archive).hexdigest(),
+            'manifest': sums,
+            'manifestSha256': hashlib.sha256(manifest).hexdigest(),
+        }
+    assets['moono-release.json'] = json.dumps({'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'platforms': entries}).encode()
+    return assets
+
+
+def github_install(github, out):
+    """The spec's `github`: this player counts as a GitHub install rooted in the profile's github-install
+    (ONI_TEST_GITHUB_INSTALL), and the updater talks to a local server (ONI_TEST_GITHUB_URL) that
+    answers as GitHub does: releases/latest and the download links redirect, the assets answer
+    one explicit Range with 206. The server lives as long as the run. {} without `github`."""
+    if github is None:
+        return {}
+    import http.server
+
+    latest = str(github.get('latest', '2026.12.20.01'))
+    assets = {f'v{latest}/{n}': d for n, d in github_release(latest, damaged=bool(github.get('damaged'))).items()}
+    repo = '/tigin-backwards/oni-moono'
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            host = f'http://127.0.0.1:{self.server.server_address[1]}'
+            if self.path == repo + '/releases/latest':
+                self.send_response(302)
+                self.send_header('Location', f'{host}{repo}/releases/tag/v{latest}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            if self.path.startswith(repo + '/releases/download/') and self.path[len(repo + '/releases/download/') :] in assets:
+                self.send_response(302)
+                self.send_header('Location', f'{host}/assets/{self.path[len(repo + "/releases/download/") :]}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            body = assets.get(self.path[len('/assets/') :]) if self.path.startswith('/assets/') else None
+            if body is None:
+                self.send_response(404)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            m = re.fullmatch(r'bytes=(\d+)-(\d+)', self.headers.get('Range') or '')
+            if m:
+                start, end = int(m.group(1)), min(int(m.group(2)), len(body) - 1)
+                self.send_response(206)
+                self.send_header('Content-Range', f'bytes {start}-{end}/{len(body)}')
+                body = body[start : end + 1]
+            else:
+                self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    root = os.path.join(out, 'home', *PROFILE, 'github-install')
+    os.makedirs(root, exist_ok=True)
+    return {'ONI_TEST_GITHUB_URL': f'http://127.0.0.1:{server.server_address[1]}', 'ONI_TEST_GITHUB_INSTALL': root}
 
 
 def load_yaml(path):
@@ -5351,7 +5450,7 @@ class Run:
                 update_check=spec.get('update_check'),
                 player_args=spec.get('player_args', ()),
                 game_tweaks=spec.get('game_tweaks', ()),
-                extra_env=spec.get('env'),
+                extra_env={**(spec.get('env') or {}), **github_install(spec.get('github'), self.out)},
                 test_mods=spec.get('test_mods', ()),
                 game_args=spec.get('game_args', ()),
                 moono_item=spec.get('moono_item', False),

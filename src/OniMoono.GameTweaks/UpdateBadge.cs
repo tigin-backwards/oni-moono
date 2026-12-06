@@ -7,7 +7,7 @@ namespace OniMoono.GameTweaks
     /// The main menu's update badge (OniMoono.Host.UpdateCheck finds the release): a Gassy Moo
     /// with "Moo! An update is available" and the new release's tag, beside the Moono Tweaks
     /// button, or beside a button higher up when the news tiles take that place. Clicking it opens
-    /// the release's page; hovering it shows the notes of every newer release in the game's
+    /// the release's page (on a GitHub install, the update dialog: GitHubDialogs); hovering it shows the notes of every newer release in the game's
     /// tooltip. In the same slot, the "Updated" badge (OniMoono.Host.Updated), the first
     /// launches after Moono updated: "Moo! Moono was updated" and this build's tag, with no
     /// tooltip; a click opens a dialog with the notes since the version last run (UpdatedDialog),
@@ -252,7 +252,9 @@ namespace OniMoono.GameTweaks
         {
             if (!updated)
             {
-                if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
+                // A GitHub install updates itself: the update dialog in place of the page.
+                if (GitHubDialogs.Installed) GitHubDialogs.ShowUpdate(transform.parent.gameObject, release, notes);
+                else if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
                 return;
             }
             UpdatedDialog.Show(transform.parent.gameObject, release, notes, () =>

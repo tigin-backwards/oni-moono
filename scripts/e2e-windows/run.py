@@ -515,9 +515,16 @@ class WinPlayer(e2e.Player):
         env.update(self.workshop_env)
         # The spec's `env` reaches our player as on Linux (e2e.py's Player.start); WSLENV carries
         # it to the Windows process.
-        extra = self.extra_env if self.kind == 'ours' else {}
+        extra = dict(self.extra_env) if self.kind == 'ours' else {}
+        # The spec's `update_check`: the releases fixture as a Windows path, as this tag.
+        if self.kind == 'ours' and self.update_check and self.update_check['releases'] != 'none':
+            extra.update(ONI_UPDATE_RELEASES_URL=wpath(os.path.join(e2e.FIXTURES, self.update_check['releases'])), ONI_UPDATE_TAG=str(self.update_check['tag']))
+        # The spec's `github` install root: in the home moved to the Windows side, as a Windows path.
+        if 'ONI_TEST_GITHUB_INSTALL' in extra:
+            extra['ONI_TEST_GITHUB_INSTALL'] = wpath(os.path.join(self.whome_u, os.path.relpath(extra['ONI_TEST_GITHUB_INSTALL'], self.home)))
         env.update(extra)
-        env['WSLENV'] = ':'.join(filter(None, [os.environ.get('WSLENV'), 'E2E_DRIVER_PORT', *self.workshop_env.keys(), *extra.keys()]))
+        names = list(extra)
+        env['WSLENV'] = ':'.join(filter(None, [os.environ.get('WSLENV'), 'E2E_DRIVER_PORT', *self.workshop_env.keys(), *names]))
         size = ['-screen-width', str(e2e.WIDTH), '-screen-height', str(e2e.HEIGHT), '-screen-fullscreen', '0']
         stdout = open(os.path.join(self.out, 'stdout.txt'), 'w')
         if self.kind == 'original':

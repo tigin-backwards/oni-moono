@@ -35,6 +35,19 @@ namespace OniMoono.TestHooks
             {
                 if (OperatingSystem.IsMacOS()) TestPrefsProbeMac.Start(EngineLog.Engine);
                 if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
+                // ONI_TEST_GITHUB_INSTALL=ROOT: this player, run from wherever, counts as a GitHub
+                // install with ROOT as its root and ONI_UPDATE_TAG's version playing (the update
+                // and versions dialogs, and the updater writing into ROOT; tests/e2e/github-update.yaml).
+                if (env("ONI_TEST_GITHUB_INSTALL") is { Length: > 0 } githubRoot && SandboxChild.Current == null
+                    && OniMoono.Engine.Platform.GameLayout.Find(options.GameDir)?.DataDir is { } data
+                    && OniMoono.Host.Install.GameBuild.Read(System.IO.Path.Combine(data, "Managed")) is { } build
+                    && UpdateCheck.Version(UpdateCheck.CurrentTag() ?? "") is { } playing)
+                {
+                    var install = new OniMoono.Host.Install.VersionedInstall(githubRoot, OniMoono.Host.Install.VersionedInstall.ThisPlatform, EngineLog.Engine);
+                    OniMoono.Host.Install.VersionedStart.GitHub = new(install, build, playing);
+                    OniMoono.Host.Install.VersionedStart.GitHubVersion = playing;
+                    EngineLog.Engine($"test hooks: ONI_TEST_GITHUB_INSTALL: a GitHub install at {githubRoot}, {playing} playing, game build {build}");
+                }
                 if (options.TestNativeCrash != null && options.TestNativeCrashFrame >= 0)
                 {
                     var (what, at) = (options.TestNativeCrash, options.TestNativeCrashFrame);
@@ -71,6 +84,11 @@ namespace OniMoono.TestHooks
             // (TestFolderSwap) uses.
             if (int.TryParse(env("ONI_TEST_SANDBOX_FOLDER_PAUSE_MS"), out int folderPause) && folderPause > 0)
                 TestHookSeam.FolderChecked = _ => System.Threading.Thread.Sleep(folderPause);
+
+            // ONI_TEST_GITHUB_URL: the GitHub updater's releases from a local server in place of
+            // GitHub's (its web host and the asset host both; plain HTTP allowed).
+            if (env("ONI_TEST_GITHUB_URL") is { Length: > 0 } github && Uri.TryCreate(github, UriKind.Absolute, out var githubUri))
+                TestHookSeam.GitHub = () => new OniMoono.Host.Install.GitHubEndpoints(githubUri.GetLeftPart(UriPartial.Authority), "tigin-backwards/oni-moono", [githubUri.Host], PlainHttp: true);
 
             // The engine's and the renderers' test switches.
             LongWaits.StallFence = env("ONI_TEST_STALL_FENCE") == "1";

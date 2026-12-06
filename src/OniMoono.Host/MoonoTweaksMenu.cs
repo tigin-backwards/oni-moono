@@ -145,6 +145,25 @@ namespace OniMoono.Host
             if (notice != null)
                 notes = Updated.ReadNotes(Environment.GetEnvironmentVariable("ONI_UPDATE_NOTES") is { Length: > 0 } forced ? forced
                     : workshop != null ? Path.Combine(workshop, Updated.NotesFile) : null, EngineLog.Engine);
+            // A GitHub install: the update dialog, the versions dialog and their requests
+            // (GitHubUpdate), whatever the check's setting (the versions dialog is in Moono Tweaks too).
+            if (GitHubUpdate.Available)
+            {
+                Func<string, string, string[]> send = (op, version) => GitHubUpdate.Send(op, version, EngineLog.Engine);
+                Func<string[]> status = () => GitHubUpdate.Status(EngineLog.Engine);
+                Func<string[][]> versions = () => GitHubUpdate.Versions(UpdateCheck.Listed, EngineLog.Engine);
+                Action restart = GitHubUpdate.BeforeRestart;
+                try
+                {
+                    GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.GitHubDialogs", throwOnError: true)!.GetMethod("Install")!
+                        .Invoke(null, [send, status, versions, restart]);
+                }
+                catch (Exception e)
+                {
+                    var cause = e is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : e;
+                    EngineLog.Engine($"github: the update dialogs not installed: {cause.GetType().Name}: {cause.Message}");
+                }
+            }
             bool check = effective.UpdateCheck;
             if (!check && notice == null) return;
             bool beta = GameVersionCheck.ThisIsBeta;

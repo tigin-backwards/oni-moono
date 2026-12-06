@@ -1,0 +1,23 @@
+# The GitHub install's update when a file doesn't match the release's manifest (`github`'s
+# `damaged`): UPDATE ends in the error dialog with the reason and TRY AGAIN, nothing is installed,
+# and the current version stays. Ours only (`--player ours`).
+from: main-menu
+tweaks_menu: true
+update_check: {releases: github-releases.json, tag: v2026.12.05.01}
+github: {latest: 2026.12.20.01, damaged: true}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - click: {text: "UPDATE", under: "**/MoonoUpdateDialog"}
+  - ui_wait: {path: "**/MoonoUpdateFailed", cond: stable, frames: 3000}
+  - expect_ui:
+      "**/MoonoUpdateFailed/**/Header/Label": {text: "COULDN'T UPDATE MOONO"}
+      "**/MoonoUpdateFailed/**/RightButton_Prefab/Text": {text: "TRY AGAIN"}
+  - shot: {name: failed}
+  - expect_state:
+      "file:github-install/player/2026.12.20.01": missing

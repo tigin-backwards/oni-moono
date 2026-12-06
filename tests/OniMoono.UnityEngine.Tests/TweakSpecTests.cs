@@ -269,6 +269,12 @@ namespace OniMoono.Tests
             ("mod-overlaps-en.yaml", "~Overlap Test also patches KBatchedAnimUpdater.CleanUp (it can skip the game's code).", s => OverlapTip(s, "fast-anim-cleanup")),
             ("mod-overlaps-en.yaml", "~Overlap Test also patches Sublimates.OnSpawn.\nIf something looks wrong, turn this tweak off.", s => OverlapTip(s, "fast-sublimation")),
             ("mod-overlaps-en.yaml", "~Off while Overlap Test is loaded, as it patches StateMachineController.GetSMI.", s => OverlapTip(s, "fast-smi-lookups")),
+            ("github-update.yaml", "MOONO UPDATE", s => Ui(s)("GITHUB_TITLE")),
+            ("github-update.yaml", "OTHER VERSIONS…", s => Ui(s)("GITHUB_OTHER_VERSIONS")),
+            ("github-update.yaml", "UPDATE", s => Ui(s)("GITHUB_UPDATE")),
+            ("github-update-damaged.yaml", "UPDATE", s => Ui(s)("GITHUB_UPDATE")),
+            ("github-update-damaged.yaml", "COULDN'T UPDATE MOONO", s => Ui(s)("GITHUB_FAILED_TITLE")),
+            ("github-update-damaged.yaml", "TRY AGAIN", s => Ui(s)("GITHUB_TRY_AGAIN")),
             ("updated-badge.yaml", "Moo! Moono was updated", s => Ui(s)("UPDATED_HEADLINE")),
             ("updated-badge-zh.yaml", "哞！Moono 已更新", s => Ui(s)("UPDATED_HEADLINE")),
             ("updated-badge.yaml", "GOT IT", s => Ui(s)("UPDATED_GOT_IT")),
@@ -373,6 +379,7 @@ namespace OniMoono.Tests
             "MODS", // the game's main menu button
             "~OniMoono\" -- %command%", // the launch-option line, a path
             @"/^Moono (\d{4}\.\d\d\.\d\d\.\d\d|[0-9a-f]{1,9})$/", // the header's version (UpdateCheck.VersionLabel)
+            "~made-up newer release", // a release's notes in the GitHub update dialog (fixtures/github-releases.json)
             "~2026.11.22.02", // a release title in the "Updated" badge's notes (fixtures/update-notes.json)
             "OK", "好的", // the game's own OK (UI.CONFIRMDIALOG.OK), on the loader's error dialog
             "模组", // the game's main menu button, in Chinese

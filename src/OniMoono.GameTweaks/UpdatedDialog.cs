@@ -46,7 +46,7 @@ namespace OniMoono.GameTweaks
         /// The notes in a scroll view in the dialog's content: a copy of the dialog's plain text
         /// (its font and color) in a masked viewport, the Mods screen's scrollbar beside it while
         /// they are taller than MaxHeight (NotesFit sizes both once the dialog has its width).
-        static void AddNotes(InfoDialogScreen dialog, string notes)
+        internal static void AddNotes(InfoDialogScreen dialog, string notes)
         {
             dialog.AddUI(dialog.GetPlainTextPrefab(), out var item);
             var source = item.GetComponentInChildren<LocText>(true);

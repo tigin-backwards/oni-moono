@@ -1,0 +1,43 @@
+# The GitHub install's update dialog (docs/INSTALL-MODES.md, "GitHub install"): this player counts
+# as a GitHub install playing 2026.12.05.01 (`github`: ONI_TEST_GITHUB_INSTALL, a test hook), the
+# releases list (fixtures/github-releases.json) has 2026.12.20.01, and a local server answers as
+# GitHub does, its assets by Range. A click on the update badge opens the dialog with the notes
+# (no page in the browser); OTHER VERSIONS… lists the releases with moono-release.json; UPDATE
+# downloads 2026.12.20.01 with progress, installs it beside the current one and offers the
+# restart. Ours only (`--player ours`).
+from: main-menu
+tweaks_menu: true
+update_check: {releases: github-releases.json, tag: v2026.12.05.01}
+github: {latest: 2026.12.20.01}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
+  - expect_ui: {"**/MoonoUpdateBadge/**/Version": {text: "v2026.12.20.01"}}
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - expect_ui:
+      "**/MoonoUpdateDialog/**/Header/Label": {text: "MOONO UPDATE"}
+      "**/MoonoUpdateDialog/**/NotesScroll/Viewport/Notes": {text: "~made-up newer release"}
+  - expect_state: {"file:opened-urls.txt": missing}
+  - shot: {name: update-dialog}
+  # The versions dialog: 2026.12.20.01, 2026.12.05.01 (playing) and 2026.12.04.01.
+  - click: {text: "OTHER VERSIONS…", under: "**/MoonoUpdateDialog"}
+  - ui_wait: {path: "**/MoonoVersionsDialog", cond: stable, frames: 600}
+  - expect_ui:
+      "**/MoonoVersionsDialog/**/Version 2026.12.20.01": {active: true}
+      "**/MoonoVersionsDialog/**/Version 2026.12.04.01": {active: true}
+  - shot: {name: versions}
+  - key: {code: Escape, until: "**/MoonoVersionsDialog", cond: gone}
+  # UPDATE: the download's progress, then the restart.
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - click: {text: "UPDATE", under: "**/MoonoUpdateDialog"}
+  - ui_wait: {path: "**/MoonoUpdateRestart", cond: stable, frames: 3000}
+  - expect_ui: {"**/MoonoUpdateRestart/**/Header/Label": {text: "MOONO UPDATE"}}
+  - shot: {name: restart}
+  - expect_state:
+      "file:github-install/player/2026.12.20.01/SHA256SUMS": exists
+      "file:github-install/player/2026.12.20.01/notes.txt": {contains: "Moono 2026.12.20.01 for the e2e GitHub update"}

@@ -14,7 +14,17 @@ using System.Threading.Tasks;
 namespace OniMoono.Host
 {
     /// One release of Moono, as GitHub's releases API lists it.
-    internal sealed record MoonoRelease(string Tag, string Title, bool Prerelease, string Url, string Body);
+    /// `Assets`: its assets' names and sizes (the GitHub updater installs only a release with
+    /// moono-release.json); `Published`: when it was published (ISO 8601), "" when not known.
+    internal sealed record MoonoRelease(string Tag, string Title, bool Prerelease, string Url, string Body, IReadOnlyList<(string Name, long Size)>? Assets = null,
+        string Published = "")
+    {
+        /// Whether the GitHub updater can install it: its assets name moono-release.json.
+        public bool HasReleaseFile => Assets?.Any(a => a.Name == "moono-release.json") == true;
+
+        /// The size of its zip for `platform`, 0 when it has none.
+        public long ArchiveSize(string platform) => Assets?.FirstOrDefault(a => a.Name.EndsWith($"-{platform}.zip", StringComparison.Ordinal)).Size ?? 0;
+    }
 
     /// What the main menu's update badge shows: the newest release's tag and page, and the notes
     /// of every release newer than this build (TMP rich text, newest first); `Truncated` when
@@ -68,8 +78,13 @@ namespace OniMoono.Host
                 var tag = r["tag_name"]?.GetValue<string>();
                 var url = r["html_url"]?.GetValue<string>();
                 if (tag == null || url == null) continue;
+                var assets = new List<(string, long)>();
+                if (r["assets"] is JsonArray listed)
+                    foreach (var a in listed)
+                        if (a?["name"] is JsonValue name && name.TryGetValue<string>(out var n))
+                            assets.Add((n, a["size"] is JsonValue size && size.TryGetValue<long>(out var bytes) ? bytes : 0));
                 list.Add(new MoonoRelease(tag, r["name"]?.GetValue<string>() ?? tag, r["prerelease"]?.GetValue<bool>() ?? false, url,
-                    r["body"]?.GetValue<string>() ?? ""));
+                    r["body"]?.GetValue<string>() ?? "", assets, r["published_at"] is JsonValue p && p.TryGetValue<string>(out var published) ? published : ""));
             }
             return list;
         }
@@ -301,7 +316,15 @@ namespace OniMoono.Host
             {
                 var list = new JsonArray();
                 foreach (var r in releases)
-                    list.Add(new JsonObject { ["tag_name"] = r.Tag, ["name"] = r.Title, ["prerelease"] = r.Prerelease, ["html_url"] = r.Url, ["body"] = r.Body });
+                {
+                    var assets = new JsonArray();
+                    foreach (var (name, size) in r.Assets ?? []) assets.Add(new JsonObject { ["name"] = name, ["size"] = size });
+                    list.Add(new JsonObject
+                    {
+                        ["tag_name"] = r.Tag, ["name"] = r.Title, ["prerelease"] = r.Prerelease, ["html_url"] = r.Url, ["body"] = r.Body,
+                        ["published_at"] = r.Published, ["assets"] = assets
+                    });
+                }
                 var root = new JsonObject { ["checked"] = now.ToUniversalTime(), ["releases"] = list };
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path + ".tmp", root.ToJsonString(), new UTF8Encoding(false));

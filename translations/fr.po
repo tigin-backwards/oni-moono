@@ -110,6 +110,142 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.UPDATED_GOT_IT"
 msgid "GOT IT"
 msgstr "COMPRIS"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TITLE"
+msgid "MOONO UPDATE"
+msgstr "MISE À JOUR DE MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_NEW_VERSION"
+msgid "Moono {0} is out. What changed:"
+msgstr "Moono {0} est disponible. Nouveautés :"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UPDATE"
+msgid "UPDATE"
+msgstr "METTRE À JOUR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_VERSIONS"
+msgid "OTHER VERSIONS…"
+msgstr "AUTRES VERSIONS…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CLOSE"
+msgid "CLOSE"
+msgstr "FERMER"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CHECKING"
+msgid "Checking GitHub…"
+msgstr "Vérification sur GitHub…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UPDATING"
+msgid "Updating Moono to {0}…"
+msgstr "Mise à jour de Moono vers {0}…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
+msgid "{0} of {1} MB"
+msgstr "{0} sur {1} Mo"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
+msgid "CANCEL"
+msgstr "ANNULER"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
+msgid "Moono {0} is ready. The game restarts now."
+msgstr "Moono {0} est prêt. Le jeu redémarre maintenant."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
+msgid "COULDN'T UPDATE MOONO"
+msgstr "IMPOSSIBLE DE METTRE À JOUR MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_KEPT"
+msgid "You keep playing {0}."
+msgstr "Vous continuez avec {0}."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DETAILS"
+msgid "Details: {0}"
+msgstr "Détails : {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TRY_AGAIN"
+msgid "TRY AGAIN"
+msgstr "RÉESSAYER"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub. Check your connection, then try again."
+msgstr "Impossible de joindre GitHub. Vérifiez votre connexion, puis réessayez."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_BUSY"
+msgid "GitHub is busy. Try again in an hour."
+msgstr "GitHub est surchargé. Réessayez dans une heure."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DAMAGED"
+msgid "The download was incomplete or damaged."
+msgstr "Le téléchargement était incomplet ou endommagé."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_ANTIVIRUS"
+msgid "Your antivirus blocked or removed a Moono file by mistake."
+msgstr "Votre antivirus a bloqué ou supprimé un fichier de Moono par erreur."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PERMISSION"
+msgid "Moono can't write to its install folder."
+msgstr "Moono ne peut pas écrire dans son dossier d'installation."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DISK_FULL"
+msgid "There isn't enough disk space for the new version."
+msgstr "Il n'y a pas assez d'espace disque pour la nouvelle version."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_REFUSED"
+msgid "This version can't be installed for your game."
+msgstr "Cette version ne peut pas être installée pour votre jeu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER"
+msgid "Moono could not be updated."
+msgstr "Moono n'a pas pu être mis à jour."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_VERSIONS_TITLE"
+msgid "MOONO VERSIONS"
+msgstr "VERSIONS DE MOONO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_VERSIONS_BUTTON"
+msgid "VERSIONS…"
+msgstr "VERSIONS…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_NO_VERSIONS"
+msgid "No other versions yet. Releases from now on are listed here."
+msgstr "Pas encore d'autres versions. Les prochaines versions apparaîtront ici."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_USE_VERSION"
+msgid "USE THIS VERSION"
+msgstr "UTILISER CETTE VERSION"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_BACK_TO_LATEST"
+msgid "BACK TO LATEST"
+msgstr "REVENIR À LA DERNIÈRE"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_PLAYING"
+msgid "playing"
+msgstr "en cours"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_INSTALLED"
+msgid "installed"
+msgstr "installée"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_PINNED"
+msgid "pinned"
+msgstr "épinglée"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_LATEST"
+msgid "latest"
+msgstr "dernière"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
+msgid "for {0}"
+msgstr "pour {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOAD"
+msgid "download up to {0} MB"
+msgstr "téléchargement jusqu'à {0} Mo"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
+msgid "for another game update"
+msgstr "pour une autre mise à jour du jeu"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} modifie aussi {1} (il réécrit le code du jeu)."
