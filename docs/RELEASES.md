@@ -181,6 +181,12 @@ In a run without the game, a test that misses them still skips. A failure on a m
 under the game folder, or on loading a reference assembly, is reported as one of those skips
 (`NoGameSkips`, `ONI_TESTS_NO_GAME=1` only). Any other failure fails the build.
 
+## Before a release
+
+Run the full gate on the commit to release, `scripts/check.sh --full` (or `CHECK_FULL=1`): a
+plain `check.sh` runs only the steps the changes since `origin/master` need. Then the core e2e
+list ([DEVELOPMENT.md](DEVELOPMENT.md#releases)).
+
 ## Writing the release notes
 
 The workflow's draft holds only the build line and the install paragraph. The notes themselves

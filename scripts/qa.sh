@@ -2,8 +2,8 @@
 # The QA harness: exercises what the engine and the game tweaks do, and fails on a regression.
 #   scripts/qa.sh [--bless] [STAGE...]        (stages default to all of them, in this order)
 # Stages:
-#   unit     the release build and scripts/check.sh (the unit and script tests, API conformance,
-#            type loading, assets, binding).
+#   unit     the release build and scripts/check.sh --full (the unit and script tests, API
+#            conformance, type loading, assets, binding).
 #   dogfood  scripted sessions through the game, each a scenario (scripts/qa-scenarios, or a
 #            scripts/m9-scenarios name): the menu, a new game to embark, a colony's screens and
 #            overlays, typing, save and load, a window resize, clicks within one frame. Fails on a
@@ -160,7 +160,7 @@ stage_unit()
 {
     local log="$run/unit.txt"
     build_release || return
-    "$root/scripts/check.sh" > "$log" 2>&1; local status=$?
+    "$root/scripts/check.sh" --full > "$log" 2>&1; local status=$?
     [ "$status" -eq 0 ] || fail "unit: scripts/check.sh exited $status (see $log)"
     grep -E 'Total: [0-9]+, Errors: [0-9]+, Failed: [0-9]+' "$log" | sed 's/\x1b\[[0-9;]*m//g' | while read -r line; do echo "     $line"; done
     if grep -qE 'Errors: [1-9]|Failed: [1-9]' "$log"; then fail "unit: test failures (see $log)"; else ok "unit: tests"; fi

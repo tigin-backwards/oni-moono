@@ -296,6 +296,8 @@ code, and `runq status` and `runq doctor` say so in a WARNING line.
 >   turn; you are woken when they exit. `runq run` prints the job id and `~/oni-runs/ID/out`
 >   (`$RUNQ_OUT`) first; `runq wait ID` picks a job up again. Do not poll `runq status` in a loop,
 >   and do not hand back while a run of yours is queued or running.
+> - `scripts/check.sh` runs only the steps the changed files need (docs/DEVELOPMENT.md,
+>   "Testing"); release QA runs `scripts/check.sh --full`.
 > - Stop a run with `runq cancel ID`. Never `pkill -f`, `killall` or kill by name; never touch a
 >   Windows process except through runq.
 > - Windows runs: runq gives each its own stage folder and run home, ONI_HOST_NO_DIALOG in

@@ -125,7 +125,8 @@ download nothing:
 
 ## Releases
 
-Before a release, its e2e run is the core list, both players on two lanes (about 40 minutes):
+Before a release, run the full gate, `scripts/check.sh --full` (a plain `check.sh` runs only
+what the changes need). Its e2e run is the core list, both players on two lanes (about 40 minutes):
 `scripts/e2e.py --player both --lanes 2 --list tests/e2e/release.txt`. The specs it leaves out,
 in `tests/e2e/periodic.txt`, run periodically and do not block a release.
 
@@ -372,7 +373,8 @@ data for the mod decides alone. The rule is in the gate itself, so e2e, the swee
 ## Testing
 
 ```sh
-scripts/check.sh               # before every commit
+scripts/check.sh               # before every commit: the steps the changes need
+scripts/check.sh --full        # every step (also CHECK_FULL=1): before a release
 scripts/qa.sh [STAGE...]       # the full harness: unit, dogfood, verify, perf
 scripts/qa.sh --memory         # U57's peak memory alone, beside other runs
 scripts/e2e.py SPEC...         # end-to-end specs: tests/e2e
@@ -392,9 +394,34 @@ old way, directly with the locks.
 against the engine's API, and runs the host's type, asset, binding and native checks against the
 installed game. Some tests read shaders and fonts from the game, so it needs to be installed.
 
+**Only the steps the changes need.** `check.sh` runs the steps that the files changed since
+`origin/master` need: committed, uncommitted, and untracked files in the tracked folders.
+`scripts/check-plan.py` maps each file to its steps by the first rule it matches, and adds the
+steps they build on. `--base REF` compares with another branch (`--base origin/u60` on
+`u60`). It prints what changed and each step it skips, with why ("skipping
+check-windows-host: no native host changes"). Some of the rules:
+
+| Changed | Steps |
+|---|---|
+| `docs/**`, other `*.md` | none |
+| `README*.md` | the README translations' check |
+| `src/OniMoono.NativeHost/**` | the native builds, `stub-lock`, `check-windows-host`, `com-check`, `check-native-crash`, the build, lint and the script tests |
+| `src/OniMoono.GameTweaks/**`, `src/OniMoono.Host/GameTweaks/**` | the build, lint, `OniMoono.UnityEngine.Tests`, `check-types`, `check-tweaks` |
+| `translations/**` | the same without `check-types`, with the macOS publishes |
+| other `src/**`, the props files, `global.json`, `OniMoono.slnx` | every step but the script tests |
+| `tests/SUITE/**` | the build, lint and that suite; `tests/Shared/**` all three suites |
+| `tests/scripts/**`, `tests/e2e/**`, `scripts/**`, `.github/**`, `ci/**` | lint and the script tests, plus the step a script belongs to (`check-tweaks.sh`, `stub-lock.py`, ...) |
+| `scripts/check.sh`, `check-plan.py`, `env.sh`, `contain.sh` | every step |
+
+A file that matches no rule runs every step. So does `--full` or `CHECK_FULL=1`, and a tree with
+no changes against `origin/master` (a clean, pushed master). Releases and QA run the full gate:
+`qa.sh`'s `unit` stage runs `check.sh --full`, and so does a release's checklist
+([RELEASES.md](RELEASES.md#before-a-release)). A new step or file area adds its rule to
+`check-plan.py`, and `tests/scripts/test_check_plan.py` tests the mapping.
+
 `qa.sh` runs four stages, all by default:
 
-- `unit`: the build and `check.sh`.
+- `unit`: the build and `check.sh --full`.
 - `dogfood`: scripted play sessions compared against reference captures (menu, new game, colony,
   every main screen and overlay, typing, save, load, resize).
 - `verify`: a large colony with every tweak in verify mode.
