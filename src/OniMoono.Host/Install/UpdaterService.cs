@@ -1,0 +1,230 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace OniMoono.Host.Install
+{
+    /// The GitHub install's updater, as requests (docs/INSTALL-MODES.md, "GitHub install"): the
+    /// game's dialogs send `update`, `use-version` (a version name or `latest`), `update-cancel`
+    /// and `update-status`. Outside the sandbox the game process serves them itself; in the
+    /// sandbox the launcher does (its pipe or socket), and the game never writes the install.
+    /// Every request is checked here, not in the game: a version is a strict release name, installed
+    /// or a release whose moono-release.json this fetched from its own tag, and for this game
+    /// build. One job runs at a time, on a thread of its own; the status says how far it is.
+    /// A finished job leaves SwitchTo: the version the next start plays (the pin written or
+    /// cleared), which a restart then starts (RestartInto).
+    internal sealed class UpdaterService
+    {
+        readonly VersionedInstall install;
+        readonly long build;
+        readonly string running, platform;
+        readonly Action<string> log;
+        readonly Func<GitHubSource> source;
+        readonly object gate = new();
+        CancellationTokenSource? cancel;
+        GitHubSource? current;
+        string phase = "idle", target = "", message = "";
+        UpdateFailure? failure;
+
+        /// The version the next start plays, once a job finished; null before.
+        public string? SwitchTo { get; private set; }
+
+        public UpdaterService(VersionedInstall install, long build, string running, Action<string> log, GitHubEndpoints? endpoints = null,
+            Func<HttpMessageHandler>? handler = null, string? platform = null)
+        {
+            this.install = install;
+            this.build = build;
+            this.running = running;
+            this.log = log;
+            this.platform = platform ?? VersionedInstall.ThisPlatform;
+            source = () => new GitHubSource(install, this.platform, log, endpoints, handler?.Invoke());
+        }
+
+        /// This process's updater: the GitHub install VersionedStart is playing; null for any other
+        /// start (a Workshop install, launch options).
+        public static UpdaterService? ForThisProcess(Action<string> log) =>
+            VersionedStart.GitHub is { } g ? (Shared ??= new UpdaterService(g.Install, g.Build, g.Running, log)) : null;
+
+        static UpdaterService? Shared;
+
+        public JsonObject Handle(JsonObject request)
+        {
+            var op = (string?)request["op"];
+            switch (op)
+            {
+                case "update":
+                    return Start("update", null);
+                case "use-version":
+                    var version = request["version"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+                    return Start("use-version", version);
+                case "update-cancel":
+                    lock (gate) cancel?.Cancel();
+                    return Status();
+                case "update-status":
+                    return Status();
+                default:
+                    return new JsonObject { ["ok"] = false, ["error"] = "bad-request", ["message"] = "unknown op" };
+            }
+        }
+
+        /// The job's state, and the install's versions and pin, for the game's dialogs.
+        public JsonObject Status()
+        {
+            lock (gate)
+            {
+                var (done, total) = current?.Progress ?? (0, 0);
+                var installed = new JsonArray();
+                foreach (var v in install.InstalledVersions())
+                    installed.Add(new JsonObject { ["name"] = v.Name, ["minimumSupportedBuild"] = v.Info.MinimumSupportedBuild });
+                var known = new JsonObject();
+                foreach (var (version, minimum) in GitHubSource.CachedReleases(install, platform)) known[version] = minimum;
+                return new JsonObject
+                {
+                    ["ok"] = true,
+                    ["phase"] = phase,
+                    ["version"] = target,
+                    ["done"] = done,
+                    ["total"] = total,
+                    ["failure"] = failure?.ToString() ?? "",
+                    ["message"] = message,
+                    ["switchTo"] = SwitchTo ?? "",
+                    ["running"] = running,
+                    ["build"] = build,
+                    ["pin"] = install.ReadState("pin") ?? "",
+                    ["latestInstalled"] = install.Latest(build, NoDlc)?.Name ?? "",
+                    ["installed"] = installed,
+                    ["releases"] = known,
+                };
+            }
+        }
+
+        static readonly IReadOnlySet<string> NoDlc = new HashSet<string>();
+
+        JsonObject Start(string op, string? version)
+        {
+            lock (gate)
+            {
+                if (phase == "running") return Refuse("busy", "an update is running");
+                // Checked before anything runs: a name that is no release's (`latest` aside).
+                if (op == "use-version" && version != "latest" && !GitHubSource.IsReleaseVersion(version))
+                    return Refuse("bad-version", "not a release's version name");
+                phase = "running";
+                target = version ?? "";
+                failure = null;
+                message = "";
+                SwitchTo = null;
+                cancel = new CancellationTokenSource();
+                current = source();
+                var token = cancel.Token;
+                var s = current;
+                var thread = new Thread(() => Run(op, version, s, token)) { IsBackground = true, Name = "Moono updater" };
+                thread.Start();
+            }
+            return Status();
+        }
+
+        JsonObject Refuse(string error, string why)
+        {
+            var status = Status();
+            status["ok"] = false;
+            status["failure"] = nameof(UpdateFailure.Refused);
+            status["error"] = error;
+            status["message"] = why;
+            return status;
+        }
+
+        void Run(string op, string? version, GitHubSource s, CancellationToken token)
+        {
+            string? switchTo = null;
+            try
+            {
+                switchTo = op == "update" ? Update(s, token) : UseVersion(s, version!, token);
+                lock (gate)
+                {
+                    phase = "done";
+                    SwitchTo = switchTo;
+                    target = switchTo;
+                }
+                log($"github: {op}{(version != null ? " " + version : "")}: done; the next start plays {switchTo}");
+            }
+            catch (Exception e)
+            {
+                var kind = e is UpdateException u ? u.Kind : e is OperationCanceledException ? UpdateFailure.Canceled : UpdateFailure.Other;
+                lock (gate)
+                {
+                    phase = "failed";
+                    failure = kind;
+                    message = e.Message;
+                }
+                log($"github: {op}{(version != null ? " " + version : "")}: failed ({kind}): {e.GetType().Name}: {e.Message}");
+            }
+            finally
+            {
+                lock (gate) current = null;
+                s.Dispose();
+            }
+        }
+
+        /// Latest, resolved here: installed when it isn't, the pin cleared.
+        string Update(GitHubSource s, CancellationToken token)
+        {
+            var latest = s.ResolveLatest(token);
+            lock (gate) target = latest;
+            var installed = install.InstalledVersions().FirstOrDefault(v => v.Name == latest);
+            if (VersionedInstall.CompareVersions(latest, running) <= 0)
+                throw new UpdateException(UpdateFailure.Refused, $"{latest}, the latest release, is not newer than {running}");
+            var release = s.Release(latest, token);
+            if (release.MinimumSupportedBuild > build)
+                throw new UpdateException(UpdateFailure.Refused, $"{latest} is for game build {release.MinimumSupportedBuild} and later; this game is {build}");
+            if (installed == null) s.Install(release, token);
+            install.WriteState("pin", null);
+            return latest;
+        }
+
+        /// A switch to `version` (downloaded when it isn't installed), or back to the newest for
+        /// the build (`latest`): pinned unless it is the newest for the build.
+        string UseVersion(GitHubSource s, string version, CancellationToken token)
+        {
+            if (version == "latest")
+            {
+                install.WriteState("pin", null);
+                return install.Latest(build, NoDlc)?.Name ?? throw new UpdateException(UpdateFailure.Refused, $"no installed version is for game build {build}");
+            }
+            var installed = install.InstalledVersions().FirstOrDefault(v => v.Name == version);
+            long minimum;
+            ReleaseFile? release = null;
+            if (installed != null) minimum = installed.Info.MinimumSupportedBuild;
+            else
+            {
+                release = s.Release(version, token);
+                minimum = release.MinimumSupportedBuild;
+            }
+            // For this game build, by the game's rule among the versions known here (installed,
+            // and the releases this install read): the highest minimumSupportedBuild at or below it.
+            var known = install.InstalledVersions().Select(v => (long)v.Info.MinimumSupportedBuild).Concat(GitHubSource.CachedReleases(install, platform).Select(r => r.MinimumSupportedBuild)).Append(minimum);
+            long best = known.Where(m => m <= build).DefaultIfEmpty(-1).Max();
+            if (minimum > build || minimum != best)
+                throw new UpdateException(UpdateFailure.Refused, $"{version} is for game build {minimum}, not this game's ({build})");
+            if (release != null) s.Install(release, token);
+            var newest = install.Latest(build, NoDlc)?.Name;
+            install.WriteState("pin", version == newest ? null : version);
+            return version;
+        }
+
+        /// What a restart after a finished job does: state/current names SwitchTo, and
+        /// state/switch asks the entry point to start it (the launcher then exits with
+        /// SwitchExitCode). False when no job finished.
+        public bool RestartInto()
+        {
+            if (SwitchTo is not { } version) return false;
+            install.WriteState("current", version);
+            install.WriteState("switch", version);
+            return true;
+        }
+    }
+}

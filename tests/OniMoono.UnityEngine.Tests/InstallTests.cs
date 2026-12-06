@@ -486,6 +486,36 @@ namespace OniMoono.Tests
         /// it installs from Steam's copy once that is newer and records it as the source, with
         /// nothing for the player to do. Without Steam's copy it keeps updating from the
         /// recorded folder.
+        /// A GitHub install (state/origin github) reads no source folder: Steam's copy of the item
+        /// holds a newer version, and it isn't installed. It is the one start that offers the
+        /// Update button (GitHubVersion); a Workshop install's start never does.
+        [Fact]
+        public void GitHubStartReadsNoSource()
+        {
+            var game = Game((uint)U60);
+            const string a = "2026.11.13.01-u60", b = "2026.11.15.02-u60";
+            var told = new List<(string Message, bool Error)>();
+            // A Workshop install first: its start never sets GitHubVersion.
+            var steams = SteamCopy(a);
+            var bootstrap = Path.Combine(Root, "player", VersionedInstall.BootstrapPrefix + "1");
+            Directory.CreateDirectory(bootstrap);
+            Assert.Equal(VersionedInstall.SwitchExitCode, VersionedStart.Run(Install(), game, null, log, bootstrap, (m, e) => told.Add((m, e)), SteamItems(game, "steam")));
+            Assert.Null(VersionedStart.Run(Install(), game, null, log, Path.Combine(Root, "player", a), (m, e) => told.Add((m, e)), SteamItems(game, "steam")));
+            Assert.Null(VersionedStart.GitHubVersion);
+            Assert.Null(VersionedStart.GitHub);
+            // The same root made a GitHub install: Steam's newer copy is not read.
+            Install().WriteState("origin", VersionedStart.GitHubOrigin);
+            SteamCopy(b);
+            log.Clear();
+            Assert.Null(VersionedStart.Run(Install(), game, null, log, Path.Combine(Root, "player", a), (m, e) => told.Add((m, e)), SteamItems(game, "steam")));
+            Assert.Equal([a], Install().InstalledVersions().Select(v => v.Name).ToArray());
+            Assert.Equal(a, VersionedStart.GitHubVersion);
+            Assert.Null(VersionedStart.UpdatesFrom);
+            Assert.Contains(log, l => l.Contains("GitHub install, game build"));
+            Assert.Empty(told);
+            _ = steams;
+        }
+
         [Fact]
         public void StaleSourceHealsFromSteamsCopy()
         {

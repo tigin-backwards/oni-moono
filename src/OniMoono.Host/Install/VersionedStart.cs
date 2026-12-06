@@ -21,6 +21,19 @@ namespace OniMoono.Host.Install
         /// item with no version for this game). The update check skips such installs.
         public static string? UpdatesFrom { get; internal set; }
 
+        /// state/origin's value for a GitHub install (docs/INSTALL-MODES.md, "GitHub install"),
+        /// which `--install-versioned` writes: its versions come from GitHub releases alone, on
+        /// the player's request (UpdaterService), never from Steam's copy of the Workshop item.
+        public const string GitHubOrigin = "github";
+
+        /// The GitHub install this process plays (its install, the game's build, the version
+        /// playing); null for any other start. The sandboxed game has it from the hand-over.
+        public sealed record GitHubInstall(VersionedInstall Install, long Build, string Running);
+        public static GitHubInstall? GitHub { get; internal set; }
+        /// The version a GitHub install plays: set by its start, and in the sandboxed game from
+        /// the hand-over; null for any other install. What shows the game's Update button.
+        public static string? GitHubVersion { get; internal set; }
+
         /// The DLC subscribed is unknown before the game starts: versions are chosen as for a
         /// game with none, which only matters to one whose mod_info.yaml names DLC (Moono's don't).
         static readonly IReadOnlySet<string> NoDlc = new HashSet<string>();
@@ -82,6 +95,8 @@ namespace OniMoono.Host.Install
             Func<IReadOnlyList<SteamItem.Copy>>? steamItems = null, IReadOnlyList<string>? gameWrites = null)
         {
             UpdatesFrom = null;
+            GitHub = null;
+            GitHubVersion = null;
             var here = Path.GetFullPath(playerDir).TrimEnd(Path.DirectorySeparatorChar);
             string running = Path.GetFileName(here);
             bool inRoot = string.Equals(Path.GetDirectoryName(here), install.PlayerDir, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
@@ -104,6 +119,7 @@ namespace OniMoono.Host.Install
                 install.WriteState("pin", useVersion == "latest" ? null : useVersion);
                 log.Add(useVersion == "latest" ? "install: --use-version latest: no version pinned" : $"install: --use-version: {useVersion} pinned");
             }
+            if (install.ReadState("origin") == GitHubOrigin) return RunGitHub(install, build.Value, running, bootstrap, log, tell);
 
             // The folders to update from: the one this start was given (a first start from the
             // item) or the recorded one, and Steam's copies of the item. The recorded one can
@@ -241,6 +257,48 @@ namespace OniMoono.Host.Install
             install.Prune(chosen.Name, build.Value, NoDlc);
             UpdatesFrom = needsBuild == null ? install.ReadState("source") : null;
             log.Add($"install: game build {build}: playing version {chosen.Name} (installed: {string.Join(", ", install.InstalledVersions().Select(v => v.Name))})");
+            return null;
+        }
+
+        /// A GitHub install's start: no source folder is read (no Steam copy, no state/source);
+        /// it plays the installed version for the build (Choose), and a pin that no longer suits
+        /// the game (after a game update: a version for another game build is the one the game's
+        /// rule picks) is cleared, with one message.
+        static int? RunGitHub(VersionedInstall install, uint build, string running, bool bootstrap, List<string> log, Action<string, bool> tell)
+        {
+            if (install.ReadState("pin") is { Length: > 0 } pin && install.InstalledVersions().FirstOrDefault(v => v.Name == pin) is { } pinned
+                && install.Latest(build, NoDlc) is { } latest && (pinned.Info.MinimumSupportedBuild > build || pinned.Info.MinimumSupportedBuild < latest.Info.MinimumSupportedBuild))
+            {
+                install.WriteState("pin", null);
+                log.Add($"install: the pinned version {pin} is for game build {pinned.Info.MinimumSupportedBuild}, not this game's {build}; unpinned");
+                tell($"Moono {pin}, the version you chose, is not for this game update (build {build}). Moono {latest.Name} plays instead.", false);
+            }
+            var chosen = install.Choose(build, NoDlc);
+            if (chosen == null)
+            {
+                log.Add($"install: no installed version is for game build {build}; playing {running}");
+                return bootstrap ? Fail(log, tell, $"no version for game build {build}") : null;
+            }
+            if (VersionedInstall.MissingFiles(chosen.Dir) is { Count: > 0 } missing)
+            {
+                log.Add($"install: version {chosen.Name} at {chosen.Dir} is missing {missing.Count} files of its manifest: {string.Join(", ", missing)}");
+                tell(MissingMessage(chosen.Name, chosen.Dir, missing), true);
+                return 2;
+            }
+            Entry.Install(install, chosen.Dir, log);
+            install.WriteState("current", chosen.Name);
+            if (chosen.Name != running)
+            {
+                install.WriteState("switch", chosen.Name);
+                log.Add($"install: game build {build}: switching to version {chosen.Name}");
+                return VersionedInstall.SwitchExitCode;
+            }
+            held?.Dispose();
+            held = VersionedInstall.Hold(chosen.Dir);
+            install.Prune(chosen.Name, build, NoDlc);
+            GitHub = new GitHubInstall(install, build, chosen.Name);
+            GitHubVersion = chosen.Name;
+            log.Add($"install: GitHub install, game build {build}: playing version {chosen.Name} (installed: {string.Join(", ", install.InstalledVersions().Select(v => v.Name))})");
             return null;
         }
 

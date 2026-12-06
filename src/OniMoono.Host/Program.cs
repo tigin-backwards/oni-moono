@@ -46,6 +46,8 @@ namespace OniMoono.Host
                 foreach (var line in revoked) Console.WriteLine(line);
                 return clean ? 0 : 1;
             }
+            if (options.InstallVersioned)
+                return Install.InstallCommand.Run(options.InstallVersionedRoot, Console.WriteLine, line => Console.Error.WriteLine("Moono: " + line));
             if (options.CheckSteam != null)
             {
                 return Sandbox.Steam.SteamRecord.Tool(options.GameDir, options.CheckSteam);

@@ -338,13 +338,26 @@ namespace OniMoono.Host.Install
                 .OrderByDescending(v => v.Info.MinimumSupportedBuild)
                 .FirstOrDefault();
 
-        /// Deletes every version but the current one, one previous (Previous) and a pinned
-        /// one, and leftover bootstrap and incoming folders; never one in use (its lock is held).
-        public void Prune(string current, long gameBuild, IReadOnlySet<string> subscribedDlc)
+        /// The versions Prune keeps: the current one, one previous (Previous) and a pinned one;
+        /// with a pin also the newest for the build (Latest), so going back to it needs no
+        /// download. At most four.
+        public HashSet<string> Kept(string current, long gameBuild, IReadOnlySet<string> subscribedDlc)
         {
             var keep = new HashSet<string>(StringComparer.Ordinal) { current };
             if (Previous(current, gameBuild, subscribedDlc) is { } previous) keep.Add(previous.Name);
-            if (ReadState("pin") is { Length: > 0 } pin) keep.Add(pin);
+            if (ReadState("pin") is { Length: > 0 } pin)
+            {
+                keep.Add(pin);
+                if (Latest(gameBuild, subscribedDlc) is { } latest) keep.Add(latest.Name);
+            }
+            return keep;
+        }
+
+        /// Deletes every version but the kept ones (Kept), and leftover bootstrap and incoming
+        /// folders; never one in use (its lock is held).
+        public void Prune(string current, long gameBuild, IReadOnlySet<string> subscribedDlc)
+        {
+            var keep = Kept(current, gameBuild, subscribedDlc);
             if (!Directory.Exists(PlayerDir)) return;
             foreach (var dir in Directory.GetDirectories(PlayerDir))
             {

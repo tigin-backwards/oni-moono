@@ -1,0 +1,504 @@
+#nullable enable
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using OniMoono.Host.Install;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The GitHub install's updater (src/OniMoono.Host/Install/GitHubSource.cs, UpdaterService,
+    /// InstallCommand) against a local release server: GitHub's releases/latest and download
+    /// redirects, and an asset host that answers Range requests (or not, as GitHub's could),
+    /// serving zips laid out as scripts/release.sh writes them.
+    public sealed class GitHubUpdaterTests : IDisposable
+    {
+        const string Platform = "linux-x64";
+        const long Build = 766087;
+        readonly string dir = Path.Combine(Path.GetTempPath(), "oni-moono-github-" + Guid.NewGuid().ToString("N"));
+        readonly List<string> log = new();
+        readonly ReleaseServer server = new();
+        string Root => Path.Combine(dir, "github");
+        static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+        public GitHubUpdaterTests() => Directory.CreateDirectory(dir);
+
+        public void Dispose()
+        {
+            server.Dispose();
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+
+        VersionedInstall Install() => new(Root, Platform, log.Add);
+        GitHubSource Source() => new(Install(), Platform, log.Add, server.Endpoints);
+
+        /// A release's files (paths in its oni-moono folder): a player of `files` files, each
+        /// 20 KB of noise seeded by its name and `changed`'s marks.
+        static Dictionary<string, byte[]> Files(int files, params string[] changed)
+        {
+            var all = new Dictionary<string, byte[]> { ["setup.sh"] = Encoding.UTF8.GetBytes("#!/bin/sh\necho setup\n"), ["README.md"] = Encoding.UTF8.GetBytes("readme") };
+            all["player/" + VersionedInstall.EntryFileInPlayer] = Encoding.UTF8.GetBytes("#!/bin/sh\necho player\n");
+            for (int i = 0; i < files; i++)
+            {
+                var name = $"player/lib{i:D2}.dll";
+                var bytes = new byte[20 << 10];
+                new Random(name.GetHashCode(StringComparison.Ordinal) ^ (changed.Contains(name) ? 7 : 0)).NextBytes(bytes);
+                // Half of it compresses, as real files do.
+                Array.Clear(bytes, 0, bytes.Length / 2);
+                all[name] = bytes;
+            }
+            return all;
+        }
+
+        /// The player installed at `version` must hold exactly `files`' player files.
+        void AssertInstalled(string version, Dictionary<string, byte[]> files)
+        {
+            var folder = Path.Combine(Root, "player", version);
+            Assert.True(Directory.Exists(folder), string.Join("\n", log));
+            foreach (var (path, bytes) in files.Where(f => f.Key.StartsWith("player/", StringComparison.Ordinal)))
+                Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(folder, path["player/".Length..])));
+            Assert.Contains("minimumSupportedBuild: 763796", File.ReadAllText(Path.Combine(folder, "mod_info.yaml")));
+            Assert.True(File.Exists(Path.Combine(folder, "SHA256SUMS")));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player"), ".incoming-*"));
+            if (!OperatingSystem.IsWindows())
+                Assert.True((File.GetUnixFileMode(Path.Combine(folder, VersionedInstall.EntryFileInPlayer)) & UnixFileMode.UserExecute) != 0);
+        }
+
+        [Fact]
+        public void ADeltaFetchesOnlyTheChangedEntries()
+        {
+            var v1 = Files(30);
+            server.Add("2026.12.04.01", v1);
+            using (var s = Source()) s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            AssertInstalled("2026.12.04.01", v1);
+
+            var v2 = Files(30, "player/lib07.dll");
+            server.Add("2026.12.05.01", v2);
+            server.Requests.Clear();
+            using (var s = Source()) s.Install(s.Release("2026.12.05.01", Ct), Ct);
+            AssertInstalled("2026.12.05.01", v2);
+
+            // The probe, the zip's end (its central directory) and the one changed entry, by
+            // explicit ranges: nothing else of the zip.
+            var zip = server.Zip("2026.12.05.01");
+            var ranges = server.Requests.Where(r => r.Path.StartsWith("/assets/", StringComparison.Ordinal) && r.Path.EndsWith(".zip", StringComparison.Ordinal)).Select(r => r.Range).ToList();
+            Assert.All(ranges, r => Assert.NotNull(r));
+            var entry = zip.Entries["oni-moono/player/lib07.dll"];
+            Assert.Contains((entry.Offset, entry.End - 1), ranges.Select(r => r!.Value));
+            long fetched = ranges.Sum(r => r!.Value.To - r.Value.From + 1);
+            long tail = Math.Min(zip.Bytes.Length, 64 << 10);
+            Assert.Equal(1 + tail + (entry.End - entry.Offset), fetched);
+            Assert.Contains(log, l => l.Contains("30 of 31 files copied from installed versions, 1 fetched", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void A200ToARangeFallsBackToTheWholeZip()
+        {
+            var v1 = Files(10);
+            server.Add("2026.12.04.01", v1);
+            server.Ranges = false;
+            using (var s = Source()) s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            AssertInstalled("2026.12.04.01", v1);
+            Assert.Contains(log, l => l.Contains("the whole zip instead of ranges: a range request answered 200", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void AMalformedDirectoryFallsBackToTheWholeZip()
+        {
+            var v1 = Files(10);
+            server.Add("2026.12.04.01", v1, damageDirectory: true);
+            using (var s = Source())
+            {
+                var e = Assert.Throws<UpdateException>(() => s.Install(s.Release("2026.12.04.01", Ct), Ct));
+                // The whole zip then fails its digest: the directory was changed in it.
+                Assert.Equal(UpdateFailure.Damaged, e.Kind);
+            }
+            Assert.Contains(log, l => l.Contains("the whole zip instead of ranges", StringComparison.Ordinal));
+            Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.04.01")));
+        }
+
+        [Fact]
+        public void OneHashMismatchInstallsNothing()
+        {
+            var v1 = Files(10);
+            server.Add("2026.12.04.01", v1, tamper: "player/lib03.dll");
+            using var s = Source();
+            var e = Assert.Throws<UpdateException>(() => s.Install(s.Release("2026.12.04.01", Ct), Ct));
+            Assert.Equal(UpdateFailure.Damaged, e.Kind);
+            Assert.Contains("player/lib03.dll doesn't match the manifest", e.Message);
+            Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player")));
+        }
+
+        [Fact]
+        public void ARedirectToAnotherHostIsRefused()
+        {
+            server.Add("2026.12.04.01", Files(3));
+            server.AssetHost = "http://localhost.invalid:1/assets";
+            using var s = Source();
+            var e = Assert.Throws<UpdateException>(() => s.Release("2026.12.04.01", Ct));
+            Assert.Equal(UpdateFailure.Refused, e.Kind);
+            Assert.Contains("not GitHub's asset host", e.Message);
+        }
+
+        [Fact]
+        public void ABadTagFormIsRefused()
+        {
+            server.Latest = "2026.12.04.01-evil";
+            using var s = Source();
+            var e = Assert.Throws<UpdateException>(() => s.ResolveLatest(Ct));
+            Assert.Equal(UpdateFailure.Refused, e.Kind);
+            server.Latest = "2026.12.04.01";
+            Assert.Equal("2026.12.04.01", s.ResolveLatest(Ct));
+            // A version name that is no release's is refused before any request.
+            Assert.Equal(UpdateFailure.Refused, Assert.Throws<UpdateException>(() => s.Release("../2026.12.04.01", Ct)).Kind);
+        }
+
+        /// The updater's job to its end.
+        static JsonObject Finish(UpdaterService updater, JsonObject started)
+        {
+            Assert.True((bool)started["ok"]!, started.ToJsonString());
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (DateTime.UtcNow < until)
+            {
+                var status = updater.Status();
+                if ((string?)status["phase"] != "running") return status;
+                Thread.Sleep(20);
+            }
+            throw new TimeoutException();
+        }
+
+        UpdaterService Updater(string running) => new(Install(), Build, running, log.Add, server.Endpoints, platform: Platform);
+
+        [Fact]
+        public void UpdateInstallsLatestUnpinsAndSwitches()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            using (var s = Source()) s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            server.Add("2026.12.05.01", Files(5, "player/lib01.dll"));
+            server.Latest = "2026.12.05.01";
+            Install().WriteState("pin", "2026.12.04.01");
+            var updater = Updater("2026.12.04.01");
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.Equal("done", (string?)status["phase"]);
+            Assert.Equal("2026.12.05.01", updater.SwitchTo);
+            Assert.Null(Install().ReadState("pin"));
+            Assert.True(updater.RestartInto());
+            Assert.Equal("2026.12.05.01", Install().ReadState("switch"));
+            Assert.Equal("2026.12.05.01", Install().ReadState("current"));
+        }
+
+        [Fact]
+        public void LatestNotNewerInstallsNothing()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            server.Latest = "2026.12.04.01";
+            var updater = Updater("2026.12.05.01");
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.Equal(("failed", "Refused"), ((string?)status["phase"], (string?)status["failure"]));
+            Assert.Null(updater.SwitchTo);
+            Assert.False(Directory.Exists(Path.Combine(Root, "player")));
+        }
+
+        [Fact]
+        public void AReleaseForAnotherGameBuildIsRefused()
+        {
+            server.Add("2026.12.20.01", Files(5), minimumBuild: Build + 1);
+            server.Latest = "2026.12.20.01";
+            var updater = Updater("2026.12.05.01");
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.Equal(("failed", "Refused"), ((string?)status["phase"], (string?)status["failure"]));
+            Assert.Contains("for game build 766088", (string?)status["message"]);
+            // A switch to it too.
+            status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.20.01" }));
+            Assert.Equal(("failed", "Refused"), ((string?)status["phase"], (string?)status["failure"]));
+            Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.20.01")));
+        }
+
+        [Fact]
+        public void UseVersionPinsAnOlderVersionAndLatestUnpins()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            server.Add("2026.12.05.01", Files(5, "player/lib02.dll"));
+            using (var s = Source()) s.Install(s.Release("2026.12.05.01", Ct), Ct);
+            var updater = Updater("2026.12.05.01");
+            // A bad name is refused at once, with nothing started.
+            var bad = updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "../../x" });
+            Assert.Equal((false, "bad-version"), ((bool)bad["ok"]!, (string?)bad["error"]));
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.04.01" }));
+            Assert.Equal("done", (string?)status["phase"]);
+            Assert.Equal("2026.12.04.01", Install().ReadState("pin"));
+            Assert.True(Directory.Exists(Path.Combine(Root, "player", "2026.12.04.01")));
+            status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "latest" }));
+            Assert.Equal(("done", "2026.12.05.01"), ((string?)status["phase"], updater.SwitchTo));
+            Assert.Null(Install().ReadState("pin"));
+            // Switching to the newest for the build by name doesn't pin it.
+            Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.05.01" }));
+            Assert.Null(Install().ReadState("pin"));
+        }
+
+        [Fact]
+        public void PruneKeepsCurrentPreviousPinAndLatest()
+        {
+            var install = Install();
+            foreach (var v in new[] { "2026.12.01.01", "2026.12.02.01", "2026.12.03.01", "2026.12.04.01", "2026.12.05.01" })
+            {
+                var folder = Path.Combine(Root, "player", v);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "mod_info.yaml"), $"minimumSupportedBuild: 763796\nAPIVersion: 2\nversion: \"{v}\"\n");
+                File.WriteAllText(Path.Combine(folder, VersionedInstall.EntryFileInPlayer), "x");
+            }
+            install.WriteState("pin", "2026.12.02.01");
+            var kept = install.Kept("2026.12.02.01", Build, new HashSet<string>());
+            // Current (the pin), previous (the newest other) and the newest for the build: three.
+            Assert.Equal(new[] { "2026.12.02.01", "2026.12.05.01" }, kept.Order().ToArray());
+            install.WriteState("pin", null);
+            Assert.Equal(new[] { "2026.12.04.01", "2026.12.05.01" }, install.Kept("2026.12.05.01", Build, new HashSet<string>()).Order().ToArray());
+            install.WriteState("pin", "2026.12.01.01");
+            Assert.Equal(new[] { "2026.12.01.01", "2026.12.03.01", "2026.12.05.01" }, install.Kept("2026.12.03.01", Build, new HashSet<string>()).Order().ToArray());
+            install.Prune("2026.12.03.01", Build, new HashSet<string>());
+            Assert.Equal(new[] { "2026.12.01.01", "2026.12.03.01", "2026.12.05.01" }, Directory.GetDirectories(Path.Combine(Root, "player")).Select(Path.GetFileName).Order().ToArray());
+        }
+
+        [Fact]
+        public void InstallCommandMakesAGitHubInstallFromTheRelease()
+        {
+            var files = Files(5);
+            server.Add("2026.12.05.01", files);
+            // The release as extracted: its oni-moono folder.
+            var release = Path.Combine(dir, "download", "oni-moono");
+            foreach (var (path, bytes) in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(release, path))!);
+                File.WriteAllBytes(Path.Combine(release, path), bytes);
+            }
+            var said = new List<string>();
+            int code = InstallCommand.Run(Root, "2026.12.05.01", Path.Combine(release, "player"), Platform, server.Endpoints, said.Add, said.Add);
+            Assert.True(code == 0, string.Join("\n", said));
+            AssertInstalled("2026.12.05.01", files);
+            Assert.Equal(VersionedStart.GitHubOrigin, Install().ReadState("origin"));
+            Assert.Equal("2026.12.05.01", Install().ReadState("current"));
+            Assert.Equal("entry: " + Entry.PathIn(Path.GetFullPath(Root)), said[^1]);
+            // Nothing is downloaded but moono-release.json and the manifest.
+            Assert.DoesNotContain(server.Requests, r => r.Path.EndsWith(".zip", StringComparison.Ordinal));
+            // A changed file of the release installs nothing.
+            File.WriteAllText(Path.Combine(release, "player", "lib01.dll"), "changed");
+            Directory.Delete(Path.Combine(Root, "player", "2026.12.05.01"), true);
+            Assert.Equal(1, InstallCommand.Run(Root, "2026.12.05.01", Path.Combine(release, "player"), Platform, server.Endpoints, said.Add, said.Add));
+            Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.05.01")));
+        }
+
+        /// The Range delta against GitHub's real assets (ONI_TEST_REAL_GITHUB=1; not in check.sh):
+        /// Latest resolved from github.com, then two published Windows zips (from before
+        /// moono-release.json, so their entries are made up from the API's sizes and the real
+        /// manifests): the older one installed whole by ranges, the newer one by delta.
+        [Fact]
+        public void RealGitHubDelta()
+        {
+            if (Environment.GetEnvironmentVariable("ONI_TEST_REAL_GITHUB") != "1") Assert.Skip("ONI_TEST_REAL_GITHUB=1 runs it (downloads about 55 MB from GitHub)");
+            const string platform = "windows-x64";
+            var older = Environment.GetEnvironmentVariable("ONI_TEST_REAL_FROM") ?? "2026.12.04.01";
+            var newer = Environment.GetEnvironmentVariable("ONI_TEST_REAL_TO") ?? "2026.12.05.01";
+            var install = new VersionedInstall(Root, platform, log.Add);
+            using var s = new GitHubSource(install, platform, log.Add, GitHubEndpoints.Real);
+            log.Add("latest: " + s.ResolveLatest(Ct));
+            ReleaseFile Made(string version)
+            {
+                using var http = new System.Net.Http.HttpClient();
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-updater-test");
+                var assets = JsonNode.Parse(http.GetStringAsync($"https://api.github.com/repos/tigin-backwards/oni-moono/releases/tags/v{version}", Ct).Result)!["assets"]!.AsArray();
+                var archive = $"oni-moono-{version}-{platform}.zip";
+                long size = (long)assets.First(a => (string?)a!["name"] == archive)!["size"]!;
+                var sums = $"oni-moono-{version}-{platform}.SHA256SUMS";
+                var manifest = http.GetByteArrayAsync($"https://github.com/tigin-backwards/oni-moono/releases/download/v{version}/{sums}", Ct).Result;
+                return new ReleaseFile(version, "v" + version, 763796, archive, size, new string('0', 64), sums, Convert.ToHexStringLower(SHA256.HashData(manifest)));
+            }
+            var first = Made(older);
+            s.Install(first, Ct);
+            // A Windows player on this OS: the entry file InstalledVersions looks for.
+            File.WriteAllText(Path.Combine(Root, "player", older, VersionedInstall.EntryFileInPlayer), "");
+            var whole = s.Progress.Done;
+            s.Install(Made(newer), Ct);
+            var delta = s.Progress.Done;
+            Console.WriteLine(string.Join("\n", log));
+            Console.WriteLine($"real GitHub: {older} {whole} bytes by ranges, then {newer} by delta: {delta} bytes");
+            Assert.True(delta < whole / 2, $"the delta fetched {delta} bytes of {whole}");
+            Assert.True(File.Exists(Path.Combine(Root, "player", newer, "OniMoono.exe")));
+        }
+
+        [Fact]
+        public void ZipDirectoryReadsZip64Fields()
+        {
+            // An entry whose sizes and offset are in Zip64's extra field.
+            var name = Encoding.UTF8.GetBytes("oni-moono/player/big.dll");
+            var extra = new byte[4 + 24];
+            BitConverter.TryWriteBytes(extra.AsSpan(0), (ushort)1);
+            BitConverter.TryWriteBytes(extra.AsSpan(2), (ushort)24);
+            BitConverter.TryWriteBytes(extra.AsSpan(4), 5_000_000_000L);
+            BitConverter.TryWriteBytes(extra.AsSpan(12), 4_900_000_000L);
+            BitConverter.TryWriteBytes(extra.AsSpan(20), 4_000_000_000L);
+            var entry = new byte[46 + name.Length + extra.Length];
+            BitConverter.TryWriteBytes(entry.AsSpan(0), 0x02014b50u);
+            BitConverter.TryWriteBytes(entry.AsSpan(10), (ushort)8);
+            BitConverter.TryWriteBytes(entry.AsSpan(20), 0xFFFFFFFFu);
+            BitConverter.TryWriteBytes(entry.AsSpan(24), 0xFFFFFFFFu);
+            BitConverter.TryWriteBytes(entry.AsSpan(28), (ushort)name.Length);
+            BitConverter.TryWriteBytes(entry.AsSpan(30), (ushort)extra.Length);
+            BitConverter.TryWriteBytes(entry.AsSpan(42), 0xFFFFFFFFu);
+            name.CopyTo(entry, 46);
+            extra.CopyTo(entry, 46 + name.Length);
+            var read = Assert.Single(ZipRanges.ReadDirectory(entry, 1, 10_000_000_000L));
+            Assert.Equal((5_000_000_000L, 4_900_000_000L, 4_000_000_000L), (read.Size, read.CompressedSize, read.Offset));
+            Assert.Throws<FormatException>(() => ZipRanges.ReadDirectory(entry, 1, 8_000_000_000L));
+        }
+
+        /// GitHub as the updater sees it, on 127.0.0.1: releases/latest and the download links
+        /// redirect (the latter to /assets/, the asset host), and assets answer one explicit
+        /// range with 206 (or 200 with Ranges off).
+        sealed class ReleaseServer : IDisposable
+        {
+            readonly HttpListener listener = new();
+            readonly string url;
+            readonly Dictionary<string, (byte[] Bytes, string Type)> assets = new();
+            readonly Dictionary<string, BuiltZip> zips = new();
+            public readonly ConcurrentQueue<(string Path, (long From, long To)? Range)> Requests = new();
+            public string Latest = "2026.12.04.01";
+            public bool Ranges = true;
+            public string? AssetHost;
+            public GitHubEndpoints Endpoints { get; }
+
+            public sealed record BuiltZip(byte[] Bytes, Dictionary<string, (long Offset, long End)> Entries);
+
+            public ReleaseServer()
+            {
+                var probe = new TcpListener(IPAddress.Loopback, 0);
+                probe.Start();
+                int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+                probe.Stop();
+                url = $"http://127.0.0.1:{port}";
+                listener.Prefixes.Add(url + "/");
+                listener.Start();
+                Endpoints = new GitHubEndpoints(url, "tigin-backwards/oni-moono", ["127.0.0.1"], PlainHttp: true);
+                Task.Run(async () =>
+                {
+                    while (listener.IsListening)
+                    {
+                        HttpListenerContext ctx;
+                        try { ctx = await listener.GetContextAsync(); }
+                        catch { return; }
+                        _ = Task.Run(() =>
+                        {
+                            try { Serve(ctx); }
+                            catch { }
+                            finally { try { ctx.Response.Close(); } catch { } }
+                        });
+                    }
+                });
+            }
+
+            public void Dispose() => listener.Close();
+
+            public BuiltZip Zip(string version) => zips[version];
+
+            /// A release: its zip (as release.sh writes it), manifest and moono-release.json.
+            /// `tamper`: that file differs in the zip from the manifest; `damageDirectory`: the
+            /// zip's directory is broken after its digest was taken.
+            public void Add(string version, Dictionary<string, byte[]> files, string? tamper = null, bool damageDirectory = false, long minimumBuild = 763796)
+            {
+                var manifest = Encoding.UTF8.GetBytes(string.Concat(files.OrderBy(f => f.Key, StringComparer.Ordinal)
+                    .Select(f => $"{Convert.ToHexStringLower(SHA256.HashData(f.Value))}  {f.Key}\n")));
+                var zipped = new MemoryStream();
+                using (var zip = new ZipArchive(zipped, ZipArchiveMode.Create, leaveOpen: true))
+                    foreach (var (path, bytes) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+                    {
+                        using var s = zip.CreateEntry("oni-moono/" + path, CompressionLevel.Optimal).Open();
+                        s.Write(path == tamper ? Encoding.UTF8.GetBytes("tampered") : bytes);
+                    }
+                var zipBytes = zipped.ToArray();
+                var entries = new Dictionary<string, (long, long)>();
+                var all = ZipRanges.ReadDirectory(zipBytes.AsSpan((int)ZipRanges.FindDirectory(zipBytes, zipBytes.Length).Offset), files.Count, zipBytes.Length);
+                var directory = ZipRanges.FindDirectory(zipBytes, zipBytes.Length);
+                var offsets = all.Select(e => e.Offset).Append(directory.Offset).Order().ToArray();
+                foreach (var e in all) entries[e.Name] = (e.Offset, offsets[Array.IndexOf(offsets, e.Offset) + 1]);
+                var archive = $"oni-moono-{version}-{Platform}.zip";
+                var sums = $"oni-moono-{version}-{Platform}.SHA256SUMS";
+                var json = new JsonObject
+                {
+                    ["version"] = version,
+                    ["tag"] = "v" + version,
+                    ["minimumSupportedBuild"] = minimumBuild,
+                    ["platforms"] = new JsonObject
+                    {
+                        [Platform] = new JsonObject
+                        {
+                            ["archive"] = archive,
+                            ["archiveSize"] = zipBytes.Length,
+                            ["archiveSha256"] = Convert.ToHexStringLower(SHA256.HashData(zipBytes)),
+                            ["manifest"] = sums,
+                            ["manifestSha256"] = Convert.ToHexStringLower(SHA256.HashData(manifest)),
+                        },
+                    },
+                };
+                if (damageDirectory) zipBytes[directory.Offset] ^= 0xFF;
+                zips[version] = new BuiltZip(zipBytes, entries);
+                assets[$"v{version}/{archive}"] = (zipBytes, "application/zip");
+                assets[$"v{version}/{sums}"] = (manifest, "text/plain");
+                assets[$"v{version}/{GitHubSource.ReleaseFileName}"] = (Encoding.UTF8.GetBytes(json.ToJsonString()), "application/json");
+            }
+
+            void Serve(HttpListenerContext ctx)
+            {
+                var path = ctx.Request.Url!.AbsolutePath;
+                var response = ctx.Response;
+                const string repo = "/tigin-backwards/oni-moono";
+                if (path == repo + "/releases/latest")
+                {
+                    Requests.Enqueue((path, null));
+                    response.StatusCode = 302;
+                    response.RedirectLocation = $"{url}{repo}/releases/tag/v{Latest}";
+                    return;
+                }
+                if (path.StartsWith(repo + "/releases/download/", StringComparison.Ordinal))
+                {
+                    Requests.Enqueue((path, null));
+                    var asset = path[(repo + "/releases/download/").Length..];
+                    if (!assets.ContainsKey(asset)) { response.StatusCode = 404; return; }
+                    response.StatusCode = 302;
+                    response.RedirectLocation = $"{AssetHost ?? url + "/assets"}/{asset}";
+                    return;
+                }
+                if (path.StartsWith("/assets/", StringComparison.Ordinal) && assets.TryGetValue(path["/assets/".Length..], out var found))
+                {
+                    var bytes = found.Bytes;
+                    response.ContentType = found.Type;
+                    var range = ctx.Request.Headers["Range"];
+                    if (Ranges && range != null && System.Text.RegularExpressions.Regex.Match(range, @"^bytes=(\d+)-(\d+)$") is { Success: true } m)
+                    {
+                        long from = long.Parse(m.Groups[1].Value), to = Math.Min(long.Parse(m.Groups[2].Value), bytes.Length - 1);
+                        Requests.Enqueue((path, (from, to)));
+                        response.StatusCode = 206;
+                        response.AddHeader("Content-Range", $"bytes {from}-{to}/{bytes.Length}");
+                        response.ContentLength64 = to - from + 1;
+                        response.OutputStream.Write(bytes, (int)from, (int)(to - from + 1));
+                        return;
+                    }
+                    Requests.Enqueue((path, null));
+                    response.StatusCode = 200;
+                    response.ContentLength64 = bytes.Length;
+                    response.OutputStream.Write(bytes);
+                    return;
+                }
+                response.StatusCode = 404;
+            }
+        }
+    }
+}

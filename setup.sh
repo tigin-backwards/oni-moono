@@ -11,7 +11,11 @@
 # nothing else.
 # On macOS (docs/INSTALL-MODES.md, macOS) there is no menu entry, and the release's files lose
 # the quarantine a browser download gave them (docs/research/macos-metal.md §6).
-#   ./setup.sh [--menu | --no-menu | --remove-menu] [GAME_DIR]
+# A release asks whether to keep Moono up to date from GitHub releases (a GitHub install,
+# docs/INSTALL-MODES.md): yes runs the player's --install-versioned, and the launch options start
+# that install's entry point. --github answers yes without asking, --no-github no; without a
+# terminal, no.
+#   ./setup.sh [--menu | --no-menu | --remove-menu] [--github | --no-github] [GAME_DIR]
 # (--print-game, for build.sh: print the game's folder, found as above, and stop.)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,18 +53,20 @@ find_game()
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 menu_entry="$data/applications/oni-moono-player.desktop"
 menu_icon="$data/icons/hicolor/96x96/apps/oni-moono.png"
-menu=ask; given=""; print_game=0
+menu=ask; given=""; print_game=0; github=ask
 for arg in "$@"; do
     case "$arg" in
         --print-game) print_game=1 ;;
         --menu) menu=yes ;;
         --no-menu) menu=no ;;
+        --github) github=yes ;;
+        --no-github) github=no ;;
         --remove-menu)
             [ $mac -eq 0 ] || { say "On macOS Moono adds no menu entry."; exit 0; }
             rm -f "$menu_entry" "$menu_icon"
             say "Moono is no longer in the applications menu."
             exit 0 ;;
-        -*) die "unknown option $arg (./setup.sh [--menu | --no-menu | --remove-menu] [GAME_DIR])" ;;
+        -*) die "unknown option $arg (./setup.sh [--menu | --no-menu | --remove-menu] [--github | --no-github] [GAME_DIR])" ;;
         *) given=$arg ;;
     esac
 done
@@ -129,14 +135,33 @@ case "$sandbox" in
     snap) inside="$HOME/snap/steam/common/oni-moono/player" ;;
     *) inside="" ;;
 esac
-if [ -n "$inside" ]; then
+# A release (not a clone's build) can update itself from GitHub releases: a GitHub install.
+[ "$player" = "$here/player" ] || github=no
+if [ "$github" = ask ]; then
+    if [ -t 0 ]; then
+        read -r -p "Keep Moono up to date from GitHub releases? [y/N] " answer || answer=n
+        case "$answer" in [yY]*) github=yes ;; *) github=no ;; esac
+    else github=no
+    fi
+fi
+exe="$player/OniMoono"
+if [ "$github" = yes ]; then
+    # In the Steam sandbox's own folder too (the player's folder, with github for player).
+    root=()
+    [ -z "$inside" ] || root=("$(dirname "$inside")/github")
+    out=$("$player/OniMoono" --install-versioned ${root[@]+"${root[@]}"}) || { printf '%s\n' "$out"; die "Moono could not be installed for updates from GitHub (see above)"; }
+    printf '%s\n' "$out" | grep -v '^entry: ' || true
+    exe=$(printf '%s\n' "$out" | sed -n 's/^entry: //p' | tail -n 1)
+    [ -n "$exe" ] || die "Moono's --install-versioned named no entry point"
+elif [ -n "$inside" ]; then
     rm -rf "$inside"; mkdir -p "$(dirname "$inside")"
     cp -r "$player" "$inside"
     player="$inside"
+    exe="$player/OniMoono"
     say "Steam runs as a $sandbox here: the player is installed where it can see it ($player)."
 fi
 
-launch="\"$player/OniMoono\" -- %command%"
+launch="\"$exe\" -- %command%"
 
 # desktop_arg STRING: STRING as one argument of a desktop entry's Exec, as the specification
 # quotes it: in double quotes with \ " ` $ escaped, then the key file's own \ escaped, % doubled.
@@ -163,7 +188,7 @@ if [ "$menu" = yes ]; then
         [ -f "$icon" ] && { cp "$icon" "$menu_icon"; break; }
     done
     printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Oxygen Not Included (Moono)" "Comment=Oxygen Not Included on Moono" \
-        "Exec=$(desktop_arg "$player/OniMoono")" "Icon=$menu_icon" "Terminal=false" "Categories=Game;" \
+        "Exec=$(desktop_arg "$exe")" "Icon=$menu_icon" "Terminal=false" "Categories=Game;" \
         "StartupWMClass=OxygenNotIncluded" > "$menu_entry"
     say "In the applications menu: Oxygen Not Included (Moono). To remove it: ./setup.sh --remove-menu"
 fi
@@ -212,7 +237,7 @@ done
 # One Steam install can be reached through several of those paths (~/.steam/steam is a link).
 accounts=$(printf '%s' "$accounts" | sort -u)
 # Set: the options start this player for the game (other options of the user's may be there too).
-is_set() { [[ "$1" == *"\"$player/OniMoono\""* && "$1" == *"%command%"* ]]; }
+is_set() { [[ "$1" == *"\"$exe\""* && "$1" == *"%command%"* ]]; }
 # Old: the options start the player from before the Moono name (oni-brutal's OniBrutal).
 old_player() { [[ "$1" == *"/OniBrutal\""* && "$1" == *"%command%"* ]]; }
 found=0; unset_count=0

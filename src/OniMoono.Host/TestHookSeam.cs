@@ -44,6 +44,9 @@ namespace OniMoono.Host
         /// The sandbox's launcher, once a folder the game asked for passed its checks and before
         /// it is opened (BrokerService.Folder): the folder.
         public static Action<string>? FolderChecked;
+        /// The GitHub updater's endpoints in place of GitHub's (Install.GitHubEndpoints): a local
+        /// release server; null for GitHub's.
+        public static Func<OniMoono.Host.Install.GitHubEndpoints?>? GitHub;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.
