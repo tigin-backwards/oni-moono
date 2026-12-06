@@ -195,6 +195,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
     [ "$status" -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
+    [ -s "$home/fmodoutput.wav" ] && pass "menu: the game's audio in the run home (--audio-wav)" || fail "menu: no $home/fmodoutput.wav"
     expect "menu: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
     expect "menu: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
     expect "menu: LPAC with the capabilities" "$log" 'LPAC, capabilities registryRead, lpacCom, lpacMedia, lpacServicesManagement, lpacAppExperience, no child processes, job UI limits 0x60'
