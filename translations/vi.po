@@ -165,6 +165,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TRY_AGAIN"
 msgid "TRY AGAIN"
 msgstr "THỬ LẠI"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OPEN_PAGE"
+msgid "OPEN RELEASE PAGE"
+msgstr "MỞ TRANG PHÁT HÀNH"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPY_LINK"
+msgid "COPY DOWNLOAD LINK"
+msgstr "SAO CHÉP LIÊN KẾT TẢI"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LINK_COPIED"
+msgid "LINK COPIED"
+msgstr "ĐÃ SAO CHÉP LIÊN KẾT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RELEASE_PAGE"
+msgid "Release page"
+msgstr "Trang phát hành"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNREACHABLE"
 msgid "Couldn't reach GitHub. Check your connection, then try again."
 msgstr "Không thể kết nối GitHub. Hãy kiểm tra kết nối rồi thử lại."

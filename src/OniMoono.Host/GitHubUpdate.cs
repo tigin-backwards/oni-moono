@@ -129,6 +129,17 @@ namespace OniMoono.Host
             return rows.ToArray();
         }
 
+        /// A version's release page on github.com and its zip's download link for this platform,
+        /// for a player whose network can't reach GitHub's download host (the failure dialog's
+        /// OPEN RELEASE PAGE and COPY DOWNLOAD LINK, the update dialog's Release page): the
+        /// latest release's page when the version isn't known.
+        public static string[] Links(string? version)
+        {
+            var repo = GitHubEndpoints.Real.Web + "/" + GitHubEndpoints.Real.Repository;
+            if (string.IsNullOrEmpty(version) || UpdateCheck.Version("v" + version) == null) return [repo + "/releases/latest", ""];
+            return [$"{repo}/releases/tag/v{version}", $"{repo}/releases/download/v{version}/oni-moono-{version}-{VersionedInstall.ThisPlatform}.zip"];
+        }
+
         /// The game update a minimumSupportedBuild is for, as players know it.
         public static string GameUpdate(long build) => build switch
         {

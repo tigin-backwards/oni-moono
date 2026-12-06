@@ -21,6 +21,7 @@ steps:
   - expect_ui:
       "**/MoonoUpdateDialog/**/Header/Label": {text: "MOONO UPDATE"}
       "**/MoonoUpdateDialog/**/NotesScroll/Viewport/Notes": {text: "~made-up newer release"}
+      "**/MoonoUpdateDialog/**/TitleRow/ReleasePage": {text: "~Release page"}
   - expect_state: {"file:opened-urls.txt": missing}
   - ui_dump: {name: update-dialog, root: "**/MoonoUpdateDialog"}
   - shot: {name: update-dialog}

@@ -166,6 +166,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TRY_AGAIN"
 msgid "TRY AGAIN"
 msgstr "REINTENTAR"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OPEN_PAGE"
+msgid "OPEN RELEASE PAGE"
+msgstr "ABRIR PÁGINA DE LA VERSIÓN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPY_LINK"
+msgid "COPY DOWNLOAD LINK"
+msgstr "COPIAR ENLACE DE DESCARGA"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LINK_COPIED"
+msgid "LINK COPIED"
+msgstr "ENLACE COPIADO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RELEASE_PAGE"
+msgid "Release page"
+msgstr "Página de la versión"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNREACHABLE"
 msgid "Couldn't reach GitHub. Check your connection, then try again."
 msgstr "No se pudo conectar con GitHub. Comprueba tu conexión e inténtalo de nuevo."

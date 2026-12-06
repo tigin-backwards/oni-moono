@@ -22,6 +22,11 @@ namespace OniMoono.GameTweaks
         static Func<string[]> status;
         static Func<string[][]> versions;
         static System.Action beforeRestart;
+        /// The host's: a version's release page and its zip's download link (GitHubUpdate.Links).
+        static Func<string, string[]> links;
+        /// The version the update dialog showed (the badge's), for the failure's links when the
+        /// updater couldn't learn Latest.
+        static string shownVersion;
 
         /// The host's status of the running request.
         internal static string[] Poll() => status?.Invoke();
@@ -29,8 +34,10 @@ namespace OniMoono.GameTweaks
         /// Whether this is a GitHub install (the host installed the dialogs).
         internal static bool Installed => send != null;
 
-        public static void Install(Func<string, string, string[]> request, Func<string[]> poll, Func<string[][]> rows, System.Action restart)
+        public static void Install(Func<string, string, string[]> request, Func<string[]> poll, Func<string[][]> rows, System.Action restart,
+            Func<string, string[]> releaseLinks)
         {
+            links = releaseLinks;
             send = request;
             status = poll;
             versions = rows;
@@ -44,7 +51,9 @@ namespace OniMoono.GameTweaks
             var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
             dialog.name = "MoonoUpdateDialog";
             dialog.SetHeader(MoonoTweaksMenu.Ui("GITHUB_TITLE"));
-            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui("GITHUB_NEW_VERSION"), "<noparse>" + tag.Trim().TrimStart('v') + "</noparse>"));
+            shownVersion = tag.Trim().TrimStart('v');
+            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui("GITHUB_NEW_VERSION"), "<noparse>" + shownVersion + "</noparse>"));
+            ReleasePageLink(dialog, shownVersion);
             if (notes.Length > 0) UpdatedDialog.AddNotes(dialog, notes);
             // The secondary action at the left; CLOSE and UPDATE (the primary) at the right.
             Option(dialog, MoonoTweaksMenu.Ui("GITHUB_OTHER_VERSIONS"), primary: false, right: false, () =>
@@ -141,14 +150,83 @@ namespace OniMoono.GameTweaks
             dialog.AddPlainText(reason);
             dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui("GITHUB_FAILED_KEPT"), "<noparse>" + MoonoTweaksMenu.Version + "</noparse>"));
             if (s[5].Length > 0) dialog.AddPlainText("<color=#999999>" + string.Format(MoonoTweaksMenu.Ui("GITHUB_DETAILS"), "<noparse>" + s[5] + "</noparse>") + "</color>");
-            dialog.AddOption(MoonoTweaksMenu.Ui("GITHUB_CLOSE"), d => d.Deactivate(), rightSide: !again);
-            if (again)
-                dialog.AddOption(MoonoTweaksMenu.Ui("GITHUB_TRY_AGAIN"), d =>
+            // A download that failed: the release's page, and its zip's link for a download by
+            // hand or through a mirror (where github.com loads but its download host doesn't).
+            if (s[4] is "Unreachable" or "Busy" or "Damaged" or "Other" && links != null)
+            {
+                // Room for four buttons with the gap between the groups.
+                Widen(dialog, 700f);
+                var link = links(s[1].Length > 0 ? s[1] : version != null && version != "latest" ? version : shownVersion);
+                Option(dialog, MoonoTweaksMenu.Ui("GITHUB_OPEN_PAGE"), primary: false, right: false, () =>
                 {
-                    d.Deactivate();
+                    Debug.Log($"[Moono] github: the release page opened ({link[0]})");
+                    Application.OpenURL(link[0]);
+                });
+                if (link[1].Length > 0)
+                {
+                    KButton copy = null;
+                    copy = Option(dialog, MoonoTweaksMenu.Ui("GITHUB_COPY_LINK"), primary: false, right: false, () =>
+                    {
+                        // GUIUtility (IMGUI) isn't among this assembly's references: by name.
+                        Type.GetType("UnityEngine.GUIUtility, UnityEngine.IMGUIModule")?.GetProperty("systemCopyBuffer")?.SetValue(null, link[1]);
+                        copy.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("GITHUB_LINK_COPIED");
+                        Debug.Log($"[Moono] github: the download link copied ({link[1]})");
+                    });
+                }
+            }
+            Option(dialog, MoonoTweaksMenu.Ui("GITHUB_CLOSE"), primary: !again, right: true, dialog.Deactivate);
+            if (again)
+                Option(dialog, MoonoTweaksMenu.Ui("GITHUB_TRY_AGAIN"), primary: true, right: true, () =>
+                {
+                    dialog.Deactivate();
                     Run(parent, op, version);
-                }, rightSide: true);
+                });
             dialog.escapeCloses = true;
+        }
+
+        /// The info dialog `width` wide (its own is 520).
+        static void Widen(InfoDialogScreen dialog, float width)
+        {
+            if (dialog.transform.Find("Layout") is not RectTransform frame) return;
+            if (frame.GetComponent<LayoutElement>() is { } frameSize) frameSize.minWidth = frameSize.preferredWidth = width;
+            frame.sizeDelta = new Vector2(width, frame.sizeDelta.y);
+        }
+
+        /// The update dialog's small "Release page" link, beside its first line (the version):
+        /// opens the release's page on github.com.
+        static void ReleasePageLink(InfoDialogScreen dialog, string version)
+        {
+            if (links == null) return;
+            var content = dialog.contentContainer.transform;
+            var line = content.GetChild(content.childCount - 1);
+            var row = new GameObject("TitleRow", typeof(RectTransform));
+            row.transform.SetParent(content, worldPositionStays: false);
+            row.transform.SetSiblingIndex(line.GetSiblingIndex());
+            var across = row.AddComponent<HorizontalLayoutGroup>();
+            across.childControlWidth = across.childControlHeight = true;
+            across.childForceExpandWidth = across.childForceExpandHeight = false;
+            across.childAlignment = TextAnchor.MiddleLeft;
+            across.spacing = 12f;
+            line.SetParent(row.transform, worldPositionStays: false);
+            var lineSize = line.GetComponent<LayoutElement>() ?? line.gameObject.AddComponent<LayoutElement>();
+            lineSize.flexibleWidth = 1f;
+            var source = line.GetComponentInChildren<LocText>(true);
+            var link = UnityEngine.Object.Instantiate(source.gameObject, row.transform, worldPositionStays: false).GetComponent<LocText>();
+            link.name = "ReleasePage";
+            foreach (var fitter in link.GetComponents<ContentSizeFitter>()) UnityEngine.Object.DestroyImmediate(fitter);
+            link.text = "<u>" + MoonoTweaksMenu.Ui("GITHUB_RELEASE_PAGE") + "</u>";
+            link.fontSize = Mathf.Max(10f, source.fontSize - 2f);
+            link.color = new Color32(143, 184, 232, 255);
+            link.alignment = TMPro.TextAlignmentOptions.MidlineRight;
+            link.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            link.raycastTarget = true;
+            Fit(link, 2f);
+            var page = links(version)[0];
+            link.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                Debug.Log($"[Moono] github: the release page opened ({page})");
+                Application.OpenURL(page);
+            });
         }
 
         /// The versions dialog: each installed version and each release the updater can install,
@@ -187,11 +265,7 @@ namespace OniMoono.GameTweaks
             panesSize.preferredWidth = 860f;
             panesSize.flexibleWidth = 1f;
             // The dialog is 520 wide; the panes want more.
-            if (dialog.transform.Find("Layout") is RectTransform frame)
-            {
-                if (frame.GetComponent<LayoutElement>() is { } frameSize) frameSize.minWidth = frameSize.preferredWidth = 900f;
-                frame.sizeDelta = new Vector2(900f, frame.sizeDelta.y);
-            }
+            Widen(dialog, 900f);
             var listArea = new GameObject("ListScroll", typeof(RectTransform));
             listArea.transform.SetParent(panes.transform, worldPositionStays: false);
             listArea.AddComponent<Image>().color = Color.clear;

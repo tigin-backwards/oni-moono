@@ -166,6 +166,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_TRY_AGAIN"
 msgid "TRY AGAIN"
 msgstr "다시 시도"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OPEN_PAGE"
+msgid "OPEN RELEASE PAGE"
+msgstr "릴리스 페이지 열기"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPY_LINK"
+msgid "COPY DOWNLOAD LINK"
+msgstr "다운로드 링크 복사"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LINK_COPIED"
+msgid "LINK COPIED"
+msgstr "링크 복사됨"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RELEASE_PAGE"
+msgid "Release page"
+msgstr "릴리스 페이지"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNREACHABLE"
 msgid "Couldn't reach GitHub. Check your connection, then try again."
 msgstr "GitHub에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."

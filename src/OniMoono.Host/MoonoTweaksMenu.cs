@@ -153,10 +153,11 @@ namespace OniMoono.Host
                 Func<string[]> status = () => GitHubUpdate.Status(EngineLog.Engine);
                 Func<string[][]> versions = () => GitHubUpdate.Versions(UpdateCheck.Listed, EngineLog.Engine);
                 Action restart = GitHubUpdate.BeforeRestart;
+                Func<string, string[]> links = GitHubUpdate.Links;
                 try
                 {
                     GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.GitHubDialogs", throwOnError: true)!.GetMethod("Install")!
-                        .Invoke(null, [send, status, versions, restart]);
+                        .Invoke(null, [send, status, versions, restart, links]);
                 }
                 catch (Exception e)
                 {

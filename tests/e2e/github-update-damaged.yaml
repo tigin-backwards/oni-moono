@@ -1,6 +1,8 @@
 # The GitHub install's update when a file doesn't match the release's manifest (`github`'s
-# `damaged`): UPDATE ends in the error dialog with the reason and TRY AGAIN, nothing is installed,
-# and the current version stays. Ours only (`--player ours`).
+# `damaged`): UPDATE ends in the error dialog with the reason, OPEN RELEASE PAGE and COPY DOWNLOAD
+# LINK at the left (for a download by hand or through a mirror), CLOSE and TRY AGAIN at the
+# right; nothing is installed, and the current version stays. OPEN RELEASE PAGE opens the
+# release's github.com page; COPY DOWNLOAD LINK says LINK COPIED. Ours only (`--player ours`).
 from: main-menu
 tweaks_menu: true
 update_check: {releases: github-releases.json, tag: v2026.12.05.01}
@@ -17,7 +19,15 @@ steps:
   - ui_wait: {path: "**/MoonoUpdateFailed", cond: stable, frames: 3000}
   - expect_ui:
       "**/MoonoUpdateFailed/**/Header/Label": {text: "COULDN'T UPDATE MOONO"}
-      "**/MoonoUpdateFailed/**/RightButton_Prefab/Text": {text: "TRY AGAIN"}
+      "**/MoonoUpdateFailed/**/Primary TRY AGAIN/Text": {text: "TRY AGAIN"}
+      "**/MoonoUpdateFailed/**/Secondary OPEN RELEASE PAGE/Text": {text: "OPEN RELEASE PAGE"}
+      "**/MoonoUpdateFailed/**/Secondary COPY DOWNLOAD LINK/Text": {text: "COPY DOWNLOAD LINK"}
   - shot: {name: failed}
+  - click: {ui: "**/MoonoUpdateFailed/**/Secondary OPEN RELEASE PAGE"}
+  - wait_state:
+      state: {"file:opened-urls.txt": {contains: "https://github.com/tigin-backwards/oni-moono/releases/tag/v2026.12.20.01"}}
+      seconds: 30
+  - click: {ui: "**/MoonoUpdateFailed/**/Secondary COPY DOWNLOAD LINK"}
+  - expect_ui: {"**/MoonoUpdateFailed/**/Secondary COPY DOWNLOAD LINK/Text": {text: "LINK COPIED"}}
   - expect_state:
       "file:github-install/player/2026.12.20.01": missing

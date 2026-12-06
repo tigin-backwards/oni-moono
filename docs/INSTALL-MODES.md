@@ -292,7 +292,13 @@ From one release to the next, about 7 MB of a 46 MB Windows zip changed (24 of 3
 **Cancel**. Cancel, or no data for 30 seconds, deletes the incoming folder. A failure shows the
 reason and keeps the current version: couldn't reach GitHub, GitHub is busy, a damaged download,
 the antivirus, no write permission, a full disk, or a version that can't be installed for the
-game. **Try again** shows where trying again can help. Player.log has the details.
+game. **Try again** shows where trying again can help. Player.log has the details. After a failed
+download (GitHub unreachable or busy, a damaged download, another error) it also has **Open
+release page**, the release's github.com page, and **Copy download link**, the exact link of this
+platform's zip. Where github.com loads but its download host doesn't (often in mainland China),
+the zip can then be downloaded by hand or through a mirror and extracted as before. The update
+dialog has a small **Release page** link beside its first line too. In the sandbox the page opens
+through the launcher, as other links do.
 
 **Proxies:** requests use the system proxy (Windows' proxy settings; `HTTPS_PROXY` and
 `ALL_PROXY` on Linux and macOS), as .NET's `HttpClient` does by default. Mirrors are not
