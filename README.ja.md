@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -41,7 +41,7 @@ Moonoはゲームにパッチを当てるのではなくエンジンを置き換
 - Windows：`player\OniMoono.exe` をダブルクリック
 - Linux：`oni-moono.desktop` をダブルクリック
 
-MoonoはSteamからゲームを見つけ、Steamが起動していなければSteamも起動します。ショートカットを作っておくこともできます。使えなくなるのはSteamオーバーレイ（Shift+Tab）だけです。Steamは自分で起動したゲームにしかオーバーレイを追加しないためです。更新するには、新しいバージョンを古いフォルダーの代わりに展開します。Steamのプレイボタンは引き続きオリジナルのゲームを起動します。
+MoonoはSteamからゲームを見つけ、Steamが起動していなければSteamも起動します。ショートカットを作っておくこともできます。使えなくなるのはSteamオーバーレイ（Shift+Tab）だけです。Steamは自分で起動したゲームにしかオーバーレイを追加しないためです。更新するには、ゲームのメインメニューにある更新のお知らせで **Update** を押すか、新しいバージョンを古いフォルダーの代わりに展開します。Steamのプレイボタンは引き続きオリジナルのゲームを起動します。
 
 どちらの方法でも、オプションの調整項目（下記）は、ゲーム内のメインメニューのMODの下にある **Moono Tweaks** で選べます。
 
@@ -128,7 +128,7 @@ Vulkan 1.3のグラフィックドライバー、またはフォールバック�
 
 Steamでプレイを押します。ゲームが起動しない場合は、起動オプションのパスがプレイヤーの実際の場所と一致しているか、`OniMoono` に実行権限があるか、ゲームフォルダーにLinux版が入っているかを確認してください。それでもだめなら、ターミナルからSteamを起動し、プレイをクリックしたあとの出力にヒントがないか見てください。
 
-更新するときは、新しいリリースのアーカイブをダウンロードし、`player` フォルダーを置き換えて同じ手順を繰り返します。
+更新するときは、ゲームのメインメニューにある更新のお知らせで **Update** を押すか、新しいリリースのアーカイブをダウンロードし、`player` フォルダーを置き換えて同じ手順を繰り返します。
 
 Moonoを削除してオリジナルのゲームに戻すには、置いた場所から `player` フォルダーを削除し、Steamの起動オプションを空にします。
 

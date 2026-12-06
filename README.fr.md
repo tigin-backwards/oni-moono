@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -68,8 +68,8 @@ puis quittez et cliquez sur Jouer. Moono se met ensuite à jour avec l'objet du 
 
 Il trouve votre jeu via Steam, et lance Steam s'il n'est pas ouvert. Vous pouvez lui créer un
 raccourci. La seule chose que vous perdez est l'overlay Steam (Maj+Tab), car Steam ne l'ajoute
-qu'aux jeux qu'il lance lui-même. Pour mettre à jour, extrayez la nouvelle version à la place de
-l'ancien dossier ; le bouton Jouer de Steam lance toujours le jeu original.
+qu'aux jeux qu'il lance lui-même. Pour mettre à jour, appuyez sur **Update** sur l'avis de mise à
+jour du menu principal du jeu, ou extrayez la nouvelle version à la place de l'ancien dossier ; le bouton Jouer de Steam lance toujours le jeu original.
 
 Dans les deux cas, choisissez les options facultatives (ci-dessous) dans le jeu, dans **Moono Tweaks**
 au menu principal, sous Mods.
@@ -188,7 +188,8 @@ lancement correspond bien à l'emplacement du player, que `OniMoono` a son bit d
 dossier du jeu contient la version Linux. Si ça ne suffit pas, lancez Steam depuis un terminal et
 cherchez un indice dans la sortie après avoir cliqué sur Jouer.
 
-Pour les mises à jour, téléchargez la nouvelle archive et refaites les étapes, en remplaçant le
+Pour les mises à jour, appuyez sur **Update** sur l'avis de mise à jour du menu principal du jeu,
+ou téléchargez la nouvelle archive et refaites les étapes, en remplaçant le
 dossier `player`.
 
 Pour retirer Moono et revenir au jeu original, supprimez le dossier `player` de l'endroit où vous

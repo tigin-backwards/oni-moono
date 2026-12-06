@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -68,8 +68,8 @@ aktualisiert sich Moono mit dem Workshop-Objekt selbst.
 
 Moono findet dein Spiel über Steam und startet Steam, falls es nicht läuft. Du kannst dir eine
 Verknüpfung dazu anlegen. Verzichten musst du nur auf das Steam-Overlay (Umschalt+Tab), weil Steam es
-nur in Spiele einblendet, die es selbst startet. Zum Aktualisieren entpackst du die neue Version
-anstelle des alten Ordners; der „Spielen“-Knopf in Steam startet weiterhin das originale Spiel.
+nur in Spiele einblendet, die es selbst startet. Zum Aktualisieren drückst du **Update** auf dem
+Update-Hinweis im Hauptmenü des Spiels oder entpackst die neue Version anstelle des alten Ordners; der „Spielen“-Knopf in Steam startet weiterhin das originale Spiel.
 
 So oder so wählst du die optionalen Optimierungen (siehe unten) im Spiel aus, in **Moono Tweaks** im
 Hauptmenü, unter Mods.
@@ -184,7 +184,8 @@ Ort des Players passt, ob `OniMoono` ausführbar ist und ob der Spielordner die
 Linux-Version enthält. Hilft das nicht, starte Steam aus einem Terminal und achte nach dem Klick auf „Spielen“
 in der Ausgabe auf einen Hinweis.
 
-Für Updates lädst du das neue Release-Archiv herunter und wiederholst die Schritte, wobei du den Ordner `player` ersetzt.
+Für Updates drückst du **Update** auf dem Update-Hinweis im Hauptmenü des Spiels, oder du lädst das
+neue Release-Archiv herunter und wiederholst die Schritte, wobei du den Ordner `player` ersetzt.
 
 Um Moono zu entfernen und zum originalen Spiel zurückzukehren, lösche den Ordner `player` dort, wo du ihn
 abgelegt hast, und leere die Startoptionen in Steam.

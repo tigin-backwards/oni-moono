@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -66,7 +66,8 @@ Steam에서 시작합니다.
 
 Moono는 Steam을 통해 게임을 찾고, Steam이 실행 중이 아니면 Steam도 시작합니다. 바로 가기를 만들어
 둘 수도 있습니다. 포기하는 것은 Steam 오버레이(Shift+Tab) 하나뿐입니다. Steam은 직접 시작한
-게임에만 오버레이를 붙이기 때문입니다. 업데이트하려면 새 버전을 예전 폴더 자리에 압축을 푸세요.
+게임에만 오버레이를 붙이기 때문입니다. 업데이트하려면 게임 메인 메뉴의 업데이트 알림에서 **Update**를 누르거나,
+새 버전을 예전 폴더 자리에 압축을 푸세요.
 Steam의 플레이 버튼은 계속 원본 게임을 시작합니다.
 
 어느 쪽이든, 선택 사항인 조정(아래 참고)은 게임 안에서, 메인 메뉴의 모드 아래에 있는
@@ -179,7 +180,7 @@ Steam에서 플레이를 누르세요. 게임이 시작되지 않으면 시작 �
 같은지, `OniMoono`에 실행 권한이 있는지, 게임 폴더에 Linux 빌드가 있는지 확인하세요. 그래도 안
 되면 터미널에서 Steam을 실행하고, 플레이를 클릭한 뒤 출력에서 단서를 찾아보세요.
 
-업데이트하려면 새 릴리스 압축 파일을 내려받아 `player` 폴더를 교체하며 단계를 반복하세요.
+업데이트하려면 게임 메인 메뉴의 업데이트 알림에서 **Update**를 누르거나, 새 릴리스 압축 파일을 내려받아 `player` 폴더를 교체하며 단계를 반복하세요.
 
 Moono를 제거하고 원본 게임으로 돌아가려면, 넣어 둔 곳에서 `player` 폴더를 지우고 Steam에서 시작
 옵션을 비우세요.

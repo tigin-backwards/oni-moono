@@ -66,8 +66,9 @@ folder:
 
 It finds your game through Steam, and starts Steam if it isn't running. You can make a shortcut
 to it. The one thing you give up is Steam's overlay (Shift+Tab), because Steam only adds it to
-games it starts itself. To update, extract the new version in place of the old folder; Steam's
-Play button keeps starting the original game.
+games it starts itself. To update, press **Update** on the update badge in the game's main menu,
+or extract the new version in place of the old folder; Steam's Play button keeps starting the
+original game.
 
 Either way, choose the optional tweaks (below) in the game, in **Moono Tweaks** on the main
 menu, under Mods.
@@ -182,7 +183,8 @@ player's actual location, `OniMoono` has its execute bit set, and the game folde
 Linux build. If that doesn't help, launch Steam from a terminal and watch the output for a hint
 after clicking Play.
 
-For updates, download the new release archive and repeat the steps, replacing the `player` folder.
+For updates, press **Update** on the update badge in the game's main menu, or download the new
+release archive and repeat the steps, replacing the `player` folder.
 
 To remove Moono and return to the original game, remove the `player` folder from where you put
 it, and clear the launch options in Steam.

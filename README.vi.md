@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -42,7 +42,7 @@ Subscribe [Moono trên Steam Workshop](https://steamcommunity.com/sharedfiles/fi
 - **Windows:** nhấp đúp `player\OniMoono.exe`
 - **Linux:** nhấp đúp `oni-moono.desktop`
 
-Moono sẽ tự tìm game qua Steam, và tự mở Steam nếu Steam chưa chạy. Bạn có thể tạo shortcut cho nó. Thứ duy nhất bạn mất là Steam overlay (Shift+Tab), vì Steam chỉ gắn overlay vào game do chính Steam khởi chạy. Muốn cập nhật thì giải nén bản mới đè vào chỗ thư mục cũ; nút Play trên Steam vẫn mở game gốc như cũ.
+Moono sẽ tự tìm game qua Steam, và tự mở Steam nếu Steam chưa chạy. Bạn có thể tạo shortcut cho nó. Thứ duy nhất bạn mất là Steam overlay (Shift+Tab), vì Steam chỉ gắn overlay vào game do chính Steam khởi chạy. Muốn cập nhật thì bấm **Update** ở thông báo cập nhật trong menu chính của game, hoặc giải nén bản mới đè vào chỗ thư mục cũ; nút Play trên Steam vẫn mở game gốc như cũ.
 
 Dù chọn cách nào, muốn bật/tắt các tối ưu thêm thì vào mục **Moono Tweaks** ngay trong game, ở menu chính (bên dưới Mods).
 
@@ -129,7 +129,7 @@ Các đường dẫn ví dụ bên dưới khớp với cách `setup.sh` làm (g
 
 Bấm Play trên Steam. Nếu game không lên, kiểm tra lại xem đường dẫn trong Launch Options có đúng chỗ đặt `player` không, file `OniMoono` đã có quyền chạy chưa, và thư mục game có đúng là bản Linux không. Nếu vẫn tịt, hãy mở Steam từ terminal rồi bấm Play để xem log báo lỗi gì.
 
-Khi có bản mới, tải về và chép đè lại thư mục `player` là xong. Muốn gỡ bỏ thì xóa thư mục `player` và xóa sạch Launch Options trong Steam.
+Khi có bản mới, bấm **Update** ở thông báo cập nhật trong menu chính của game, hoặc tải về và chép đè lại thư mục `player` là xong. Muốn gỡ bỏ thì xóa thư mục `player` và xóa sạch Launch Options trong Steam.
 
 </details>
 

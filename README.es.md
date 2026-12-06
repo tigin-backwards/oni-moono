@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -69,8 +69,8 @@ luego sal del juego y pulsa Jugar. A partir de ahí, Moono se actualiza solo con
 
 Encuentra tu juego a través de Steam, y abre Steam si no está abierto. Puedes crearle un acceso
 directo. Lo único que pierdes es la superposición de Steam (Shift+Tab), porque Steam solo la añade
-a los juegos que inicia él mismo. Para actualizar, extrae la nueva versión en lugar de la carpeta
-anterior; el botón Jugar de Steam sigue abriendo el juego original.
+a los juegos que inicia él mismo. Para actualizar, pulsa **Update** en el aviso de actualización del
+menú principal del juego, o extrae la nueva versión en lugar de la carpeta anterior; el botón Jugar de Steam sigue abriendo el juego original.
 
 En ambos casos, elige los ajustes opcionales (más abajo) dentro del juego, en **Moono Tweaks** en
 el menú principal, debajo de Mods.
@@ -186,7 +186,8 @@ coincide con la ubicación real del reproductor, que `OniMoono` tiene el permiso
 la carpeta del juego contiene la versión de Linux. Si eso no ayuda, inicia Steam desde una terminal
 y busca alguna pista en la salida después de pulsar Jugar.
 
-Para actualizar, descarga el archivo de la nueva versión y repite los pasos, reemplazando la
+Para actualizar, pulsa **Update** en el aviso de actualización del menú principal del juego, o
+descarga el archivo de la nueva versión y repite los pasos, reemplazando la
 carpeta `player`.
 
 Para quitar Moono y volver al juego original, borra la carpeta `player` de donde la pusiste y

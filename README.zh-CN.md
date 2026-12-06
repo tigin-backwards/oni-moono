@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 2fcc48ceb8d1d15202b664dde9783426eea2562d -->
+<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -41,7 +41,7 @@ Moono 替换的是引擎而不是给游戏打补丁，所以它无法作为普�
 - Windows：双击 `player\OniMoono.exe`
 - Linux：双击 `oni-moono.desktop`
 
-Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 Steam。你可以为它创建快捷方式。唯一的代价是用不了 Steam 游戏内界面（Shift+Tab），因为 Steam 只会把它加到由 Steam 自己启动的游戏中。更新时，把新版本解压到旧文件夹的位置即可；Steam 的“开始游戏”按钮仍会启动原版游戏。
+Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 Steam。你可以为它创建快捷方式。唯一的代价是用不了 Steam 游戏内界面（Shift+Tab），因为 Steam 只会把它加到由 Steam 自己启动的游戏中。更新时，在游戏主菜单的更新提示上点击 **Update**，或把新版本解压到旧文件夹的位置；Steam 的“开始游戏”按钮仍会启动原版游戏。
 
 无论哪种方式，可选的调整项（见下文）都在游戏内选择：主菜单“模组”下的 **Moono Tweaks**。
 
@@ -128,7 +128,7 @@ Moono 会通过 Steam 找到你的游戏，Steam 没有运行时还会先启动 
 
 在 Steam 中点击“开始游戏”。如果游戏没有启动，请检查启动选项中的路径是否与 Moono 本体的实际位置一致、`OniMoono` 是否有可执行权限，以及游戏文件夹中是否为 Linux 版本。如果还是不行，请从终端启动 Steam，点击“开始游戏”后留意输出中的线索。
 
-如需更新，下载新版本的压缩包并重复以上步骤，替换 `player` 文件夹。
+如需更新，在游戏主菜单的更新提示上点击 **Update**，或下载新版本的压缩包并重复以上步骤，替换 `player` 文件夹。
 
 若要移除 Moono 并回到原版游戏，删除你放置的 `player` 文件夹，并在 Steam 中清空启动选项。
 
