@@ -152,8 +152,10 @@ namespace OniMoono.GameTweaks
         }
 
         /// The versions dialog: each installed version and each release the updater can install,
-        /// newest first, with its labels; the chosen one's notes below the list. USE THIS VERSION
-        /// switches to it (downloading it when needed), BACK TO LATEST unpins.
+        /// newest first, with its tags, in a list at the left (a third of the width); the chosen
+        /// one's notes at the right, as tall as the dialog lets them (UpdatedDialog.MaxShare of the
+        /// screen), scrolling past that. USE THIS VERSION switches to it (downloading it when
+        /// needed), BACK TO LATEST unpins.
         internal static void ShowVersions(GameObject parent)
         {
             var rows = versions?.Invoke() ?? new string[0][];
@@ -163,54 +165,98 @@ namespace OniMoono.GameTweaks
             string chosen = null;
             // Each row: its button and what shows it selected or not.
             var shown = new List<(string[] Row, System.Action<bool> Selected)>();
-            LocText notes = null;
+            NotesFit notes = null;
             KButton use = null;
             void Select(string[] row)
             {
                 chosen = row[0];
                 foreach (var (r, selected) in shown) selected(r[0] == chosen);
-                if (notes != null) notes.text = row[6].Length > 0 ? row[6] : " ";
+                notes?.Show(row[6].Length > 0 ? row[6] : " ");
                 if (use != null) use.isInteractable = row[5] == "1" && !row[2].Contains("playing");
             }
             if (rows.Length <= 1) dialog.AddPlainText(MoonoTweaksMenu.Ui("GITHUB_NO_VERSIONS"));
-            // The Load screen's save row (its colony view's SaveTemplate): dark, left-aligned, its
-            // hover and selected states, the name and a dimmer date, small tags.
+            // The two panes: the list (scrolling when it is longer than the notes' height) and the notes.
+            var panes = new GameObject("Panes", typeof(RectTransform));
+            panes.transform.SetParent(dialog.contentContainer.transform, worldPositionStays: false);
+            var paneRow = panes.AddComponent<HorizontalLayoutGroup>();
+            paneRow.spacing = 12f;
+            paneRow.childControlWidth = paneRow.childControlHeight = true;
+            paneRow.childForceExpandWidth = false;
+            paneRow.childForceExpandHeight = true;
+            var panesSize = panes.AddComponent<LayoutElement>();
+            panesSize.preferredWidth = 860f;
+            panesSize.flexibleWidth = 1f;
+            // The dialog is 520 wide; the panes want more.
+            if (dialog.transform.Find("Layout") is RectTransform frame)
+            {
+                if (frame.GetComponent<LayoutElement>() is { } frameSize) frameSize.minWidth = frameSize.preferredWidth = 900f;
+                frame.sizeDelta = new Vector2(900f, frame.sizeDelta.y);
+            }
+            var listArea = new GameObject("ListScroll", typeof(RectTransform));
+            listArea.transform.SetParent(panes.transform, worldPositionStays: false);
+            listArea.AddComponent<Image>().color = Color.clear;
+            var listSize = listArea.AddComponent<LayoutElement>();
+            listSize.minWidth = listSize.preferredWidth = 290f;
+            listSize.flexibleWidth = 0f;
+            var listViewport = new GameObject("Viewport", typeof(RectTransform)).GetComponent<RectTransform>();
+            listViewport.SetParent(listArea.transform, worldPositionStays: false);
+            listViewport.anchorMin = Vector2.zero;
+            listViewport.anchorMax = Vector2.one;
+            listViewport.offsetMin = listViewport.offsetMax = Vector2.zero;
+            listViewport.gameObject.AddComponent<RectMask2D>();
+            var list = new GameObject("List", typeof(RectTransform)).GetComponent<RectTransform>();
+            list.SetParent(listViewport, worldPositionStays: false);
+            list.anchorMin = new Vector2(0f, 1f);
+            list.anchorMax = Vector2.one;
+            list.pivot = new Vector2(0.5f, 1f);
+            list.offsetMin = list.offsetMax = Vector2.zero;
+            var column = list.gameObject.AddComponent<VerticalLayoutGroup>();
+            column.spacing = 2f;
+            column.childControlWidth = column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+            column.childAlignment = TextAnchor.UpperLeft;
+            list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var listScroll = listArea.AddComponent<KScrollRect>();
+            listScroll.horizontal = false;
+            listScroll.vertical = true;
+            listScroll.movementType = ScrollRect.MovementType.Clamped;
+            listScroll.viewport = listViewport;
+            listScroll.content = list;
+            // The Load screen's save row (its colony view's SaveTemplate): dark, left-aligned, the
+            // version and its tags.
             var template = ScreenPrefabs.Instance.LoadScreen != null && ScreenPrefabs.Instance.LoadScreen.colonyViewRoot != null
                 ? ScreenPrefabs.Instance.LoadScreen.colonyViewRoot.GetComponent<HierarchyReferences>()?.GetReference<RectTransform>("SaveTemplate") : null;
             foreach (var row in rows)
             {
                 var captured = row;
-                if (template != null && SaveRow(dialog, template, row) is { } made)
+                if (template != null && SaveRow(list, template, row) is { } made)
                 {
                     var (rowButton, state) = made;
                     rowButton.onClick += () => Select(captured);
                     void Show(bool selected)
                     {
-                        if (state != null && rowButton.isInteractable) state.SetState(selected ? ImageToggleState.State.Active : ImageToggleState.State.Inactive);
+                        if (state == null || !rowButton.isInteractable) return;
+                        state.SetState(selected ? ImageToggleState.State.Active : ImageToggleState.State.Inactive);
+                        state.ResetColor();
                     }
                     shown.Add((row, Show));
                     continue;
                 }
-                var go = Util.KInstantiateUI(dialog.GetSecondaryButtonPrefab(), dialog.contentContainer, force_active: true);
+                var go = Util.KInstantiateUI(dialog.GetSecondaryButtonPrefab(), list.gameObject, force_active: true);
                 go.name = "Version " + row[0];
                 var button = go.GetComponent<KButton>();
                 var text = go.GetComponentInChildren<LocText>();
                 text.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
                 text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
                 LeftAlign(go.transform, text);
-                var size = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
-                size.minWidth = size.preferredWidth = 520f;
                 button.onClick += () => Select(captured);
                 // Releases for another game update are listed grayed.
                 if (row[5] != "1") button.isInteractable = false;
                 text.text = RowText(row, false);
                 shown.Add((row, selected => text.text = RowText(captured, selected)));
             }
-            dialog.AddUI(dialog.GetPlainTextPrefab(), out var notesItem);
-            notesItem.name = "Notes";
-            notes = notesItem.GetComponentInChildren<LocText>(true);
-            notes.richText = true;
-            notes.text = " ";
+            notes = UpdatedDialog.NotesPane(dialog, panes.transform);
             // BACK TO LATEST at the left; CLOSE and USE THIS VERSION (the primary) at the right.
             Option(dialog, MoonoTweaksMenu.Ui("GITHUB_BACK_TO_LATEST"), primary: false, right: false, () =>
             {
@@ -233,13 +279,13 @@ namespace OniMoono.GameTweaks
             Debug.Log($"[Moono] github: the versions dialog shown ({rows.Length} versions)");
         }
 
-        /// A version's row as the Load screen's save row: the version where the save's name is,
-        /// the date and the game update where its date is, a tag (the save row's NEWEST label)
-        /// for each of latest, playing and pinned; no Load button or DLC icons. A release for
+        /// A version's row as the Load screen's save row: the version where the save's name is
+        /// (no date: the version is one), "for another game update" where its date is, a tag (the save row's NEWEST label)
+        /// for each of latest, playing, pinned and installed; no Load button or DLC icons. A release for
         /// another game update is disabled. Null when the template isn't as expected.
-        static (KButton Button, ImageToggleState State)? SaveRow(InfoDialogScreen dialog, RectTransform template, string[] row)
+        static (KButton Button, ImageToggleState State)? SaveRow(Transform list, RectTransform template, string[] row)
         {
-            var go = Util.KInstantiateUI(template.gameObject, dialog.contentContainer, force_active: true);
+            var go = Util.KInstantiateUI(template.gameObject, list.gameObject, force_active: true);
             go.name = "Version " + row[0];
             var refs = go.GetComponent<HierarchyReferences>();
             var button = go.GetComponent<KButton>();
@@ -249,7 +295,7 @@ namespace OniMoono.GameTweaks
                 return null;
             }
             button.ClearOnClick();
-            // One line: the version, the date (dimmer), the tags; not the save row's tall card.
+            // One line: the version and its tags; not the save row's tall card.
             var name = refs.GetReference<RectTransform>("SaveText").GetComponent<LocText>();
             name.text = "<noparse>" + row[0] + "</noparse>";
             name.overflowMode = TMPro.TextOverflowModes.Overflow;
@@ -260,17 +306,14 @@ namespace OniMoono.GameTweaks
                 title.minWidth = 0f;
                 title.preferredWidth = -1f;
             }
-            var date = new List<string>();
-            if (row[1].Length > 0) date.Add(row[1]);
-            if (row[3].Length > 0) date.Add(string.Format(MoonoTweaksMenu.Ui("GITHUB_FOR_UPDATE"), row[3]));
-            if (row[5] != "1") date.Add(MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME"));
+            // No date: the version is one. Only a release for another game update says so, dimmer.
             var dateText = refs.GetReference<RectTransform>("DateText").GetComponent<LocText>();
-            dateText.text = string.Join("  ·  ", date);
+            dateText.text = row[5] != "1" ? MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME") : "";
             dateText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             Fit(dateText, 12f);
             foreach (var hidden in new[] { "AutoLabel", "LoadButton", "DLCIconPrefab" })
                 if (refs.HasReference(hidden)) refs.GetReference<RectTransform>(hidden).gameObject.SetActive(false);
-            // The tags after the date, small: the save row's NEWEST label, in the labels' green.
+            // The tags after the version, small: the save row's NEWEST label as plain green text.
             var tag = refs.GetReference<RectTransform>("NewestLabel").gameObject;
             tag.SetActive(false);
             var tags = tag.transform.parent;
@@ -291,34 +334,52 @@ namespace OniMoono.GameTweaks
             }
             foreach (var label in row[2].Split(','))
             {
-                if (label is not ("latest" or "playing" or "pinned")) continue;
+                // installed: on disk (the playing version is, and says playing).
+                if (label is not ("latest" or "playing" or "pinned" or "installed") || (label == "installed" && row[2].Contains("playing"))) continue;
                 var copy = Util.KInstantiateUI(tag, tags.gameObject, force_active: true);
                 copy.name = "Tag " + label;
-                if (copy.GetComponent<Image>() is { } back) back.color = new Color(0f, 0f, 0f, 0.35f);
+                // Plain dim-green text: no box or outline.
+                foreach (var back in copy.GetComponents<Image>()) back.enabled = false;
+                foreach (var line in copy.GetComponents<Outline>()) line.enabled = false;
                 float width = 0f;
                 foreach (var t in copy.GetComponentsInChildren<LocText>(true))
                 {
                     t.key = "";
                     t.fontSize = 12;
-                    t.color = new Color(0.616f, 0.878f, 0.478f);
+                    t.color = new Color(0.616f, 0.878f, 0.478f, 0.75f);
                     t.text = Label(label);
                     width = Mathf.Max(width, Mathf.Ceil(t.GetPreferredValues(t.text).x));
                 }
                 var tagSize = copy.GetComponent<LayoutElement>() ?? copy.AddComponent<LayoutElement>();
                 tagSize.minHeight = tagSize.preferredHeight = 20f;
-                tagSize.minWidth = tagSize.preferredWidth = width + 12f;
+                tagSize.minWidth = tagSize.preferredWidth = width + 4f;
                 tagSize.flexibleWidth = 0f;
             }
             var size = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
-            size.minWidth = size.preferredWidth = 520f;
+            size.minWidth = 0f;
+            size.preferredWidth = -1f;
+            size.flexibleWidth = 1f;
             size.minHeight = size.preferredHeight = 36f;
             var state = go.GetComponent<ImageToggleState>();
+            if (state != null)
+            {
+                // The save row's own states read inverted in a list: its selected row is darker
+                // than the rest. Every row dark, hover lighter, the selected one clearly lighter.
+                state.colorStyleSetting = null;
+                state.InactiveColour = new Color32(44, 48, 62, 255);
+                state.HoverColour = new Color32(62, 67, 87, 255);
+                state.ActiveColour = new Color32(96, 106, 142, 255);
+                state.DisabledColour = new Color32(38, 41, 52, 255);
+                state.DisabledHoverColor = state.DisabledColour;
+            }
             if (row[5] != "1")
             {
                 button.isInteractable = false;
                 state?.SetState(ImageToggleState.State.Disabled);
             }
             else state?.SetState(ImageToggleState.State.Inactive);
+            // SetState leaves the color alone when the state is unchanged.
+            state?.ResetColor();
             return (button, state);
         }
 
@@ -400,13 +461,12 @@ namespace OniMoono.GameTweaks
             _ => MoonoTweaksMenu.Ui("GITHUB_LABEL_LATEST"),
         };
 
-        /// A row's line: the version, its date and game update, its labels (no download size: the
-        /// progress shows what is fetched once the zip's directory is read).
+        /// A row's line (when the Load screen's row isn't there): the version and its labels (no date:
+        /// the version is one; no download size: the progress shows what is fetched).
         static string RowText(string[] row, bool selected)
         {
             var parts = new List<string> { "<b>" + row[0] + "</b>" };
-            if (row[1].Length > 0) parts.Add(row[1]);
-            if (row[3].Length > 0) parts.Add(string.Format(MoonoTweaksMenu.Ui("GITHUB_FOR_UPDATE"), row[3]));
+
             foreach (var label in row[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 parts.Add("<color=#9DE07A>" + Label(label) + "</color>");
             if (row[5] != "1") parts.Add(MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME"));

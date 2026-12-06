@@ -47,15 +47,21 @@ namespace OniMoono.GameTweaks
         /// The notes in a scroll view in the dialog's content: a copy of the dialog's plain text
         /// (its font and color) in a masked viewport, the Mods screen's scrollbar beside it while
         /// they are taller than their most height (NotesFit sizes both once the dialog has its width).
-        internal static void AddNotes(InfoDialogScreen dialog, string notes)
+        internal static void AddNotes(InfoDialogScreen dialog, string notes) => Build(dialog, null, notes, fill: false);
+
+        /// The versions dialog's notes pane, in `parent` (beside the list): as tall as MaxShare of
+        /// the screen whatever the notes, scrolling past that; NotesFit.Show sets the notes.
+        internal static NotesFit NotesPane(InfoDialogScreen dialog, Transform parent) => Build(dialog, parent, " ", fill: true);
+
+        static NotesFit Build(InfoDialogScreen dialog, Transform parent, string notes, bool fill)
         {
             dialog.AddUI(dialog.GetPlainTextPrefab(), out var item);
             var source = item.GetComponentInChildren<LocText>(true);
             var content = item.transform.parent;
 
             var area = new GameObject("NotesScroll", typeof(RectTransform));
-            area.transform.SetParent(content, worldPositionStays: false);
-            area.transform.SetSiblingIndex(item.transform.GetSiblingIndex());
+            area.transform.SetParent(parent != null ? parent : content, worldPositionStays: false);
+            if (parent == null) area.transform.SetSiblingIndex(item.transform.GetSiblingIndex());
             // Transparent, so the wheel scrolls anywhere over the notes.
             area.AddComponent<Image>().color = Color.clear;
             var size = area.AddComponent<LayoutElement>();
@@ -114,7 +120,8 @@ namespace OniMoono.GameTweaks
                 }
             }
             var fit = area.AddComponent<NotesFit>();
-            fit.Init(size, viewport, text, bar, scroll);
+            fit.Init(size, viewport, text, bar, scroll, fill);
+            return fit;
         }
     }
 
@@ -124,6 +131,14 @@ namespace OniMoono.GameTweaks
     /// scrollbar shown only when they scroll.
     sealed class NotesFit : MonoBehaviour
     {
+        /// New notes (the versions dialog's selection): sized again, from the top.
+        internal void Show(string notes)
+        {
+            text.text = notes;
+            text.rectTransform.anchoredPosition = Vector2.zero;
+            width = -1f;
+        }
+
         LayoutElement size;
         RectTransform viewport;
         LocText text;
@@ -132,8 +147,11 @@ namespace OniMoono.GameTweaks
         float width = -1f, screen = -1f;
         const float BarSpace = 14f;
 
-        internal void Init(LayoutElement size, RectTransform viewport, LocText text, Scrollbar bar, KScrollRect scroll)
+        bool fill;
+
+        internal void Init(LayoutElement size, RectTransform viewport, LocText text, Scrollbar bar, KScrollRect scroll, bool fill)
         {
+            this.fill = fill;
             this.scroll = scroll;
             this.size = size;
             this.viewport = viewport;
@@ -156,7 +174,7 @@ namespace OniMoono.GameTweaks
             if (!scrolls) height = Mathf.Ceil(text.GetPreferredValues(text.text, full, 0f).y);
             viewport.offsetMax = new Vector2(scrolls ? -BarSpace : 0f, 0f);
             text.rectTransform.sizeDelta = new Vector2(0f, height);
-            size.minHeight = size.preferredHeight = Mathf.Min(height, most);
+            size.minHeight = size.preferredHeight = fill ? most : Mathf.Min(height, most);
             // Notes that fit don't scroll, and have no scrollbar: the scroll view would show it
             // again while it holds it.
             scroll.vertical = scrolls;

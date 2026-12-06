@@ -85,7 +85,6 @@ namespace OniMoono.Host.GameTweaks
             ("GITHUB_LABEL_INSTALLED", "installed", "A label in a version's row"),
             ("GITHUB_LABEL_PINNED", "pinned", "A label in a version's row: chosen by hand, so updates don't replace it"),
             ("GITHUB_LABEL_LATEST", "latest", "A label in a version's row: the newest release"),
-            ("GITHUB_FOR_UPDATE", "for {0}", "In a version's row; {0}: the game update it is for (U60)"),
             ("GITHUB_OTHER_GAME", "for another game update", "In a grayed version's row: it doesn't run on this game"),
             ("OVERLAP_REWRITES", "{0} also patches {1} (it rewrites the game's code).", "A row's tooltip: a mod's transpiler on a method the tweak changes; {0}: the mod, {1}: the methods"),
             ("OVERLAP_SKIPS", "{0} also patches {1} (it can skip the game's code).", "A row's tooltip: a mod's prefix that can skip a method the tweak replaces; {0}: the mod, {1}: the methods"),

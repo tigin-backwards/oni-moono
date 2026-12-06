@@ -124,27 +124,6 @@ class SetupScriptsTest(unittest.TestCase):
         self.assertIn(f'"{self.tree}/player/OniMoono" -- %command%', result.stdout)
         self.assertEqual(self.calls(), '')
 
-    def test_release_setup_with_github_installs_through_the_player(self):
-        # The player's --install-versioned (a stub here) makes the GitHub install and names its
-        # entry point, which the launch options then start.
-        entry = os.path.join(self.home, '.local', 'share', 'oni-moono', 'github', 'OniMoono')
-        write(
-            os.path.join(self.tree, 'player', 'OniMoono'),
-            f'#!/bin/sh\necho "player $*" >> "$STUB_LOG"\necho "Moono 2026.12.05.01 is installed"\necho "entry: {entry}"\n',
-            0o755,
-        )
-        result = self.run_script('setup.sh', '--no-menu', '--github', self.game)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), 'player --install-versioned\n')
-        self.assertIn('Moono 2026.12.05.01 is installed', result.stdout)
-        self.assertNotIn('entry: ', result.stdout)
-        self.assertIn(f'"{entry}" -- %command%', result.stdout)
-        # Without a terminal and without --github, nothing is asked and the release's player plays.
-        os.remove(self.log)
-        result = self.run_script('setup.sh', '--no-menu', self.game)
-        self.assertIn(f'"{self.tree}/player/OniMoono" -- %command%', result.stdout)
-        self.assertEqual(self.calls(), '')
-
 
 if __name__ == '__main__':
     unittest.main()

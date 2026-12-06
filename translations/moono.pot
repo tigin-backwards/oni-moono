@@ -290,11 +290,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_LATEST"
 msgid "latest"
 msgstr ""
 
-#. In a version's row; {0}: the game update it is for (U60)
-msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
-msgid "for {0}"
-msgstr ""
-
 #. In a grayed version's row: it doesn't run on this game
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"

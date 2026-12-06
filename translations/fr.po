@@ -234,10 +234,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_LABEL_LATEST"
 msgid "latest"
 msgstr "dernière"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
-msgid "for {0}"
-msgstr "pour {0}"
-
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "pour une autre mise à jour du jeu"

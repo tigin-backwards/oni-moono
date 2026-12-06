@@ -9,11 +9,7 @@
 # where to get one.
 #   setup.cmd [GAME_DIR], or powershell -ExecutionPolicy Bypass -File setup.ps1 [GAME_DIR]
 # (-PrintGame, for build.ps1: return the game's folder, found as above, and stop.)
-# A release asks whether to keep Moono up to date from GitHub releases (a GitHub install,
-# docs/INSTALL-MODES.md): yes runs the player's --install-versioned, which installs it to
-# %LOCALAPPDATA%\oni-moono\github, and the launch options start that install's entry point.
-# -GitHub answers yes without asking, -NoGitHub no; without a console to ask on, no.
-param([string]$Game, [switch]$PrintGame, [switch]$GitHub, [switch]$NoGitHub)
+param([string]$Game, [switch]$PrintGame)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 
@@ -68,31 +64,14 @@ if (-not (Test-Path (Join-Path $Game 'OxygenNotIncluded_Data\Managed'))) { Die "
 if ($PrintGame) { return $Game }
 Write-Host "Game: $Game"
 
+# Installed to one place, so the launch options never change.
+$player = Join-Path $env:LOCALAPPDATA 'oni-moono\player'
 if (Get-Process -Name OniMoono, OniBrutal -ErrorAction SilentlyContinue) { Die 'the game is running on Moono; quit it first' }
-# A release (not a build of the repository) can update itself from GitHub releases.
-$useGitHub = $false
-if ($built -eq (Join-Path $here 'player') -and -not $NoGitHub) {
-    if ($GitHub) { $useGitHub = $true }
-    elseif (-not [Console]::IsInputRedirected) {
-        $answer = Read-Host 'Keep Moono up to date from GitHub releases? [y/N]'
-        $useGitHub = $answer -match '^\s*(y|yes)\s*$'
-    }
-}
-if ($useGitHub) {
-    # The release's player installs itself as a GitHub install; its last line names the entry point.
-    $out = & (Join-Path $built 'OniMoono.exe') --install-versioned 2>&1 | ForEach-Object { "$_" }
-    $out | Where-Object { $_ -notmatch '^entry: ' } | ForEach-Object { Write-Host $_ }
-    $entry = ($out | Where-Object { $_ -match '^entry: ' } | Select-Object -Last 1)
-    if ($LASTEXITCODE -ne 0 -or -not $entry) { Die 'Moono could not be installed for updates from GitHub (see above)' }
-    $exe = $entry.Substring('entry: '.Length)
-} else {
-    # Installed to one place, so the launch options never change.
-    $player = Join-Path $env:LOCALAPPDATA 'oni-moono\player'
-    if (Test-Path $player) { Remove-Item -Recurse -Force $player }
-    New-Item -ItemType Directory -Force (Split-Path $player) | Out-Null
-    Copy-Item -Recurse $built $player
-    $exe = Join-Path $player 'OniMoono.exe'
-}
+if (Test-Path $player) { Remove-Item -Recurse -Force $player }
+New-Item -ItemType Directory -Force (Split-Path $player) | Out-Null
+Copy-Item -Recurse $built $player
+
+$exe = Join-Path $player 'OniMoono.exe'
 $launch = "`"$exe`" -- %command%"
 
 # What each Steam account on this machine has as the game's launch options, read (never written)
