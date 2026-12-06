@@ -136,8 +136,10 @@ def summarize(text):
     lines = text.splitlines()
     info = system_info(lines)
     s = {}
-    s['version'] = first(lines, r'\[engine\] install: game build \d+: playing version (\S+)') or first(
-        lines, r'\[engine\] update check: .*this build is v([\d.]+)\)'
+    s['version'] = (
+        first(lines, r'\[engine\] install: game build \d+: playing version (\S+)')
+        or first(lines, r'\[engine\] update check: .*this build is v([\d.]+)\)')
+        or first(lines, r'\[engine\] update check: v([\d.]+) is the newest')
     )
     s['commit'] = first(lines, r'\[engine\] Moono starting: commit=([0-9a-f]+)')
     s['dotnet'] = first(lines, r'\[engine\] Moono starting:.* \.NET=(\S+)')

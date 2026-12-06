@@ -3,7 +3,7 @@ crash ID, a GitHub issue's attachment or upload, or a local file), unpacks it sa
 out/crash-zips/KEY/, reads its Player.log, runs the standard debugger pass on its dumps and lists
 likely duplicate issues."""
 
-import argparse, glob, json, os, re
+import argparse, glob, json, os, re, subprocess
 
 from . import crashzip, dumps, dupes, logsummary, memory, sdbm
 from .common import CACHE, OUT, Failure, say
@@ -36,6 +36,20 @@ def reported_details(issue):
     if m:
         out['signature'] = m.group(1).strip()
     return out
+
+
+def release_of(commit):
+    """The release version (2026.12.05.01) whose tag points at COMMIT, else None."""
+    if not commit:
+        return None
+    try:
+        tags = subprocess.run(
+            ['git', 'tag', '--points-at', commit], cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, check=True
+        ).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    found = sorted(t[1:] for t in tags if re.fullmatch(r'v\d{4}\.\d\d\.\d\d\.\d\d', t))
+    return found[-1] if found else None
 
 
 def game_folder(build):
@@ -86,7 +100,7 @@ def analyze(target, run_debugger=True, find_dupes=True):
             summary = logsummary.summarize(f.read())
     if summary and not summary.get('version'):
         m = re.match(r'OniMoono v([\d.]+)', record['reported'].get('version_line') or '')
-        summary['version'] = m.group(1) if m else None
+        summary['version'] = m.group(1) if m else release_of(summary.get('commit'))
     record['log'] = summary
     # SDBM hashes in the crash record and the last lines, named from the game's own files.
     numbers = sdbm.candidate_numbers('\n'.join(summary.get('crash_record', []) + summary.get('last_lines', [])))

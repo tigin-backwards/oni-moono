@@ -69,6 +69,8 @@ class Summary(unittest.TestCase):
     def test_version_from_the_update_check(self):
         s = logsummary.summarize('[engine] update check: v2026.12.04.01 is out (this build is v2026.12.01.02)\n')
         self.assertEqual(s['version'], '2026.12.01.02')
+        s = logsummary.summarize('[engine] update check: v2026.12.05.01 is the newest\n')
+        self.assertEqual(s['version'], '2026.12.05.01')
 
     def test_session(self):
         s = self.s
