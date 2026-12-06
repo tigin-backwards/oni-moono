@@ -46,6 +46,13 @@ namespace OniMoono.Host
         /// The mutex or lock this process holds, for as long as it runs.
         static IDisposable? held;
 
+        /// Lets go of the check (a plain player's launcher, before it starts the GitHub install).
+        public static void Release()
+        {
+            held?.Dispose();
+            held = null;
+        }
+
         /// Why this start skips the check (null: it makes it). `testName` is
         /// ONI_MOONO_SINGLE_INSTANCE's name, which wins over the test signals but not over an
         /// explicit --allow-multiple or ONI_MOONO_ALLOW_MULTIPLE.

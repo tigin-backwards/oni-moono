@@ -482,7 +482,8 @@ The hooks hold:
 - The options `--test-native-crash WHERE[:FRAME]`, `--dxgi-fault WHAT` and `--audio-wav DIR`.
 - Every `ONI_TEST_*` variable: hangs, restarts and the slow quit (`ONI_TEST_HANG`,
   `ONI_TEST_APP_RESTART`, `ONI_TEST_QUIT_DELAY_MS`), `ONI_TEST_STALL_FENCE`, and the GitHub
-  updater's (`ONI_TEST_GITHUB_INSTALL`, `ONI_TEST_GITHUB_URL`, `ONI_TEST_GITHUB_UPDATE`).
+  updater's (`ONI_TEST_GITHUB_INSTALL`, `ONI_TEST_GITHUB_URL`, `ONI_TEST_GITHUB_UPDATE`,
+  `ONI_TEST_GITHUB_ROOT`, `ONI_TEST_FORWARD_LOG`).
 - The sandbox probes, the audit loader and the macOS preferences probe (`ONI_TEST_SANDBOX_*`,
   `ONI_TEST_PREFS_PROBE*`).
 - The game tweaks' test switches (`ONI_TWEAK_TEST_*`, `ONI_TEST_FAILED_LOAD_IDS`,

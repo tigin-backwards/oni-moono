@@ -91,6 +91,13 @@ namespace OniMoono.TestHooks
             // GitHub's (its web host and the asset host both; plain HTTP allowed).
             if (env("ONI_TEST_GITHUB_URL") is { Length: > 0 } github && Uri.TryCreate(github, UriKind.Absolute, out var githubUri))
                 TestHookSeam.GitHub = () => new OniMoono.Host.Install.GitHubEndpoints(githubUri.GetLeftPart(UriPartial.Authority), "tigin-backwards/oni-moono", [githubUri.Host], PlainHttp: true);
+            // ONI_TEST_GITHUB_ROOT: the GitHub install a release's player makes and forwards to, in
+            // a test run's folder (tests/e2e/github-plain-update.yaml).
+            if (env("ONI_TEST_GITHUB_ROOT") is { Length: > 0 } githubRoot)
+                TestHookSeam.GitHubRoot = () => githubRoot;
+            // ONI_TEST_FORWARD_LOG=FILE: each forward to the GitHub install's entry point appends a line.
+            if (env("ONI_TEST_FORWARD_LOG") is { Length: > 0 } forwardLog)
+                TestHookSeam.Forwarding = entry => File.AppendAllText(forwardLog, $"forwarded from {AppContext.BaseDirectory} to {entry}\n");
 
             // The engine's and the renderers' test switches.
             LongWaits.StallFence = env("ONI_TEST_STALL_FENCE") == "1";

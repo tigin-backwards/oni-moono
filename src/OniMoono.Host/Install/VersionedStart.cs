@@ -34,6 +34,12 @@ namespace OniMoono.Host.Install
         /// the hand-over; null for any other install. What shows the game's Update button.
         public static string? GitHubVersion { get; internal set; }
 
+        /// A release's player started from its own folder (Install.PlainPlayer): its folder, its
+        /// version and the game's build; null for any other start. Its Update makes or uses the
+        /// GitHub install.
+        public sealed record PlainStart(string Dir, string Version, long Build);
+        public static PlainStart? Plain { get; internal set; }
+
         /// The DLC subscribed is unknown before the game starts: versions are chosen as for a
         /// game with none, which only matters to one whose mod_info.yaml names DLC (Moono's don't).
         static readonly IReadOnlySet<string> NoDlc = new HashSet<string>();

@@ -69,12 +69,14 @@ namespace OniMoono.Host
         static string Text(JsonNode? n) => n is JsonValue v ? v.ToString() : "";
 
         /// What a restart needs before App.Restart once a job finished. Outside the sandbox,
-        /// state/current names the version, so the entry point starts it straight away; in the
-        /// sandbox the launcher does it when the game asks to restart.
+        /// state/current names the version, so the entry point starts it straight away (a
+        /// release's player restarts itself, and forwards to the GitHub install: PlainPlayer); in
+        /// the sandbox the launcher does it when the game asks to restart.
         public static void BeforeRestart()
         {
-            if (Sandbox.SandboxChild.Current == null && local?.SwitchTo is { } version && VersionedStart.GitHub is { } g)
-                g.Install.WriteState("current", version);
+            if (Sandbox.SandboxChild.Current != null || local?.SwitchTo is not { } version) return;
+            if (VersionedStart.GitHub is { } g) g.Install.WriteState("current", version);
+            else if (local.PlainDir != null) local.RestartInto();
         }
 
         /// The versions dialog's rows, newest first: the installed versions and the releases of the

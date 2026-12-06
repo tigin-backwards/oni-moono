@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json.Nodes;
@@ -34,9 +35,15 @@ namespace OniMoono.Host.Install
         /// The version the next start plays, once a job finished; null before.
         public string? SwitchTo { get; private set; }
 
+        /// A release's player (PlainPlayer): its folder, which each job first copies the running
+        /// version from into the GitHub install (when it isn't there yet) and records there;
+        /// null when this runs from the GitHub install itself.
+        public string? PlainDir { get; }
+
         public UpdaterService(VersionedInstall install, long build, string running, Action<string> log, GitHubEndpoints? endpoints = null,
-            Func<HttpMessageHandler>? handler = null, string? platform = null)
+            Func<HttpMessageHandler>? handler = null, string? platform = null, string? plainDir = null)
         {
+            PlainDir = plainDir;
             this.install = install;
             this.build = build;
             this.running = running;
@@ -48,7 +55,10 @@ namespace OniMoono.Host.Install
         /// This process's updater: the GitHub install VersionedStart is playing; null for any other
         /// start (a Workshop install, launch options).
         public static UpdaterService? ForThisProcess(Action<string> log) =>
-            VersionedStart.GitHub is { } g ? (Shared ??= new UpdaterService(g.Install, g.Build, g.Running, log)) : null;
+            VersionedStart.GitHub is { } g ? (Shared ??= new UpdaterService(g.Install, g.Build, g.Running, log))
+            : VersionedStart.Plain is { } p ? (Shared ??= new UpdaterService(new VersionedInstall(InstallCommand.DefaultRoot(), VersionedInstall.ThisPlatform, log), p.Build, p.Version, log,
+                plainDir: p.Dir))
+            : null;
 
         static UpdaterService? Shared;
 
@@ -143,6 +153,7 @@ namespace OniMoono.Host.Install
             string? switchTo = null;
             try
             {
+                if (PlainDir != null) Adopt(s, token);
                 switchTo = op == "update" ? Update(s, token) : UseVersion(s, version!, token);
                 lock (gate)
                 {
@@ -168,6 +179,29 @@ namespace OniMoono.Host.Install
                 lock (gate) current = null;
                 s.Dispose();
             }
+        }
+
+        /// A release's player's first press: the GitHub install made from its folder, as
+        /// `--install-versioned` makes it (the running version copied, every file checked against
+        /// its release's manifest; nothing of it downloaded), or the one there used; the folder
+        /// recorded, so its starts forward there (PlainPlayer.Forward).
+        void Adopt(GitHubSource s, CancellationToken token)
+        {
+            if (!install.InstalledVersions().Any(v => v.Name == running))
+            {
+                lock (gate) target = running;
+                if (InstallCommand.CopyRunning(install, s, running, PlainDir!, platform, token) is { } problem)
+                    throw new UpdateException(UpdateFailure.Damaged, $"this player's folder doesn't match Moono {running}'s release: {problem}");
+                log($"github: Moono {running} copied from {PlainDir} into the GitHub install at {install.Root}");
+            }
+            install.WriteState("origin", VersionedStart.GitHubOrigin);
+            var lines = new List<string>();
+            Entry.Install(install, Path.Combine(install.PlayerDir, running), lines);
+            foreach (var line in lines) log(line);
+            if (install.ReadState("current") == null) install.WriteState("current", running);
+            PlainPlayer.AddFolder(install, PlainDir!);
+            log($"github: {PlainDir} forwards to the GitHub install from its next start");
+            PlainPlayer.PointMenuEntry(PlainDir!, Entry.PathIn(install.Root), log);
         }
 
         /// Latest, resolved here: installed when it isn't, the pin cleared.
@@ -223,7 +257,10 @@ namespace OniMoono.Host.Install
         {
             if (SwitchTo is not { } version) return false;
             install.WriteState("current", version);
-            install.WriteState("switch", version);
+            // A release's player isn't started by the entry point: its restart starts the entry
+            // point itself (PlainPlayer.Pending in the sandbox's launcher, a forward outside).
+            if (PlainDir == null) install.WriteState("switch", version);
+            else PlainPlayer.Pending = Entry.PathIn(install.Root);
             return true;
         }
     }

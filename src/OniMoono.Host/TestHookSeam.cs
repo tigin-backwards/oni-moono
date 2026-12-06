@@ -47,6 +47,11 @@ namespace OniMoono.Host
         /// The GitHub updater's endpoints in place of GitHub's (Install.GitHubEndpoints): a local
         /// release server; null for GitHub's.
         public static Func<OniMoono.Host.Install.GitHubEndpoints?>? GitHub;
+        /// The GitHub install's root in place of the default (InstallCommand.DefaultRoot): a test
+        /// run's, never the user's; null for the default.
+        public static Func<string?>? GitHubRoot;
+        /// A release's player forwards to the GitHub install's entry point (PlainPlayer.Forward).
+        public static Action<string>? Forwarding;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

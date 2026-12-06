@@ -488,7 +488,8 @@ namespace OniMoono.Host.Sandbox
                     if (service.Updater?.RestartInto() == true)
                     {
                         lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart into Moono {service.Updater.SwitchTo}; the entry point starts it");
-                        code = OniMoono.Host.Install.VersionedInstall.SwitchExitCode;
+                        // A release's player: this process starts the entry point once the launcher ends (PlainPlayer.Pending).
+                        code = service.Updater.PlainDir != null ? 0 : OniMoono.Host.Install.VersionedInstall.SwitchExitCode;
                         break;
                     }
                     lock (launcherLog) launcherLog.Add($"sandbox: the game exited with {code} and asked to restart; starting it again");

@@ -208,7 +208,7 @@ start-up.
   OniMoono.exe  OniMoonoHost.dll           ~/Library/Application Support/oni-moono/github/ on macOS
   Restarter.exe
   player\2026.12.20.01\  player\2026.12.05.01\
-  state\origin  current  pin  switch  github.json
+  state\origin  current  pin  switch  forwarders  github.json
 ```
 
 It is laid out as the [versioned install](#versioned-install), in a root of its own.
@@ -220,32 +220,47 @@ It is laid out as the [versioned install](#versioned-install), in a root of its 
 - **A Workshop install** (`oni-moono\versioned\`) never shows the Update button or the versions
   dialog and never takes a version from GitHub. With both on one machine they stay separate: the
   launch option decides which one plays.
+- `state\forwarders` lists the release folders whose starts forward here (Making one).
 
 ### Making one
 
-Run by you outside the game, so it counts as your consent:
+Every install that isn't the Workshop item's can update itself: the release's player started from
+its extracted folder (double-clicked, or by a launch option naming it), and setup's install of it
+(`%LOCALAPPDATA%\oni-moono\player`, or `player/` in the release's folder on Linux and macOS). Its
+main menu shows the update badge's **Update** and the versions dialog; pressing **Update** is the
+consent. There is no question in setup.
 
-- `setup.cmd` and `setup.sh` in a release ask "Keep Moono up to date from GitHub releases?
-  [y/N]". `setup.cmd -GitHub` or `setup.sh --github` answers yes without asking. Without a
-  terminal to ask on, the answer is no, and setup installs as before.
-- Yes runs `OniMoono.exe --install-versioned` (Linux, macOS: `OniMoono --install-versioned`)
-  from the release's `player` folder. It:
-  1. Fetches the release's `moono-release.json` and manifest from its tag over HTTPS
-     ([RELEASES.md](RELEASES.md#how-a-release-is-built)).
-  2. Copies the release's player into `github\player\<version>\`, every file checked against
-     that manifest. A changed file installs nothing.
-  3. Writes the entry point, `state\origin` and `state\current`.
-  4. Prints the launch-option line, and last `entry: <path>`, which setup puts in the launch
-     options it copies.
-- `--install-versioned DIR` installs into DIR instead. setup.sh passes the Flatpak's or snap's
-  folder when Steam runs in one.
+- **The first press** from such a player makes the GitHub install, as `--install-versioned` does
+  (`src/OniMoono.Host/Install/PlainPlayer.cs`, `UpdaterService`):
+  1. It fetches the running release's `moono-release.json` and manifest from its tag.
+  2. It copies the running version from the folder it runs from into
+     `github\player\<version>\`, every file checked against that manifest. Nothing of it is
+     downloaded. A changed file makes nothing, and the update fails as damaged.
+  3. It writes the entry point, `state\origin` and `state\current`, and adds the folder to
+     `state\forwarders`.
+  4. Then it updates that install as below, and the restart plays the new version.
+  In the sandbox the launcher does all of it, as with the other updater requests.
+- **A press from another folder** uses the existing GitHub install and adds that folder too.
+- **Forwarding.** At each start, a release's player whose folder is in `state\forwarders` starts the
+  GitHub install's entry point in its place, with the same arguments (`-- %command%` included):
+  exec on Linux and macOS, a child whose exit code it returns on Windows. It does so at the start
+  of `Main`, before the game's files are read, and the GitHub install's player logs
+  "install: forwarded from the release's player in …" in Player.log. Any other extracted copy plays
+  its own version, and a moved or deleted folder drops out, since its path starts nothing.
+  `--no-forward` plays the folder's own version.
+- **Linux's applications menu.** setup.sh's entry starts the GitHub install's entry point once
+  one exists: the first press rewrites an entry that started the player it was pressed in, and
+  setup.sh writes it so from then on.
+- `--install-versioned [DIR]` still makes one without the game, for scripts: it installs the
+  release's player into DIR (default the folder above), and prints the launch-option line and,
+  last, `entry: <path>`.
 - Only releases with `moono-release.json` can be installed, starting with the first updater
-  release.
+  release. A development build (no release tag) shows no **Update**.
 
 ### Pressing Update
 
 When a newer release for your game is out, the main menu's update badge shows, as for any
-install. On a GitHub install, clicking it opens a dialog with the release's notes and
+install. On a GitHub install or a release's player, clicking it opens a dialog with the release's notes and
 **Update**, **Other versions…** and **Close**. **Update**:
 
 1. **Resolves Latest itself.** It sends `GET https://github.com/tigin-backwards/oni-moono/releases/latest`
@@ -304,9 +319,9 @@ hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
 
 - Installed versions and the releases of the update check's list that have
   `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.
-- Each row, styled as the Load screen's save rows: the version, its date and the game update it
-  is for when known, and the tags `latest`, `playing` and `pinned`. A release known to be for
-  another game update is grayed. No size is shown up front: the progress shows the real download ("7.6 of 7.6 MB")
+- Each row, styled as the Load screen's save rows: the version (it is a date already) and the
+  tags `latest`, `playing` and `pinned`. Rows are dark, lighter on hover, and the selected one
+  clearly lighter. A release known to be for another game update is grayed, and says so. No size is shown up front: the progress shows the real download ("7.6 of 7.6 MB")
   once the zip's directory says which bytes are needed.
 - Selecting a row shows its notes. **Use this version** switches to it, downloading it first by
   delta when needed. **Back to latest** unpins.

@@ -520,8 +520,14 @@ class WinPlayer(e2e.Player):
         if self.kind == 'ours' and self.update_check and self.update_check['releases'] != 'none':
             extra.update(ONI_UPDATE_RELEASES_URL=wpath(os.path.join(e2e.FIXTURES, self.update_check['releases'])), ONI_UPDATE_TAG=str(self.update_check['tag']))
         # The spec's `github` install root: in the home moved to the Windows side, as a Windows path.
-        if 'ONI_TEST_GITHUB_INSTALL' in extra:
-            extra['ONI_TEST_GITHUB_INSTALL'] = wpath(os.path.join(self.whome_u, os.path.relpath(extra['ONI_TEST_GITHUB_INSTALL'], self.home)))
+        for name in ('ONI_TEST_GITHUB_INSTALL', 'ONI_TEST_GITHUB_ROOT', 'ONI_TEST_FORWARD_LOG', 'ONI_HOST_MESSAGES'):
+            if name in extra:
+                extra[name] = wpath(os.path.join(self.whome_u, os.path.relpath(extra[name], self.home)))
+        # `github: {plain: true}`: the host staged as a release's extracted player folder (below).
+        plain = extra.pop('ONI_PLAYER_DIR', None) is not None
+        # A start-up failure goes to the log, never to a dialog on the user's desktop.
+        if self.kind == 'ours':
+            extra['ONI_HOST_NO_DIALOG'] = '1'
         env.update(extra)
         names = list(extra)
         env['WSLENV'] = ':'.join(filter(None, [os.environ.get('WSLENV'), 'E2E_DRIVER_PORT', *self.workshop_env.keys(), *names]))
@@ -538,7 +544,7 @@ class WinPlayer(e2e.Player):
             )
             command = [os.path.join(e2e.ROOT, 'scripts', 'original-windows.sh'), *size, *os.environ.get('E2E_ORIGINAL_ARGS', '').split(), *self.game_args]
         else:
-            host = os.path.join(stage_dir(), 'host')
+            host = os.path.join(stage_dir(), 'oni-moono', 'player') if plain else os.path.join(stage_dir(), 'host')
             shutil.rmtree(host, ignore_errors=True)
             shutil.copytree(os.path.join(e2e.ROOT, 'out', 'win', 'host'), host)
             stub = os.path.join(stage_dir(), 'steam_api64.dll')

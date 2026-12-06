@@ -157,13 +157,17 @@ if [ "$menu" = ask ]; then
     else menu=no
     fi
 fi
+# The menu starts the GitHub install's entry point once one exists (made by the first Update
+# pressed in the game: docs/INSTALL-MODES.md, "GitHub install").
+menu_exe="$player/OniMoono"
+[ -x "$data/oni-moono/github/OniMoono" ] && menu_exe="$data/oni-moono/github/OniMoono"
 if [ "$menu" = yes ]; then
     mkdir -p "$(dirname "$menu_entry")" "$(dirname "$menu_icon")"
     for icon in "$here/player/Moo.png" "$here/src/OniMoono.Desktop/Moo.png"; do
         [ -f "$icon" ] && { cp "$icon" "$menu_icon"; break; }
     done
     printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Oxygen Not Included (Moono)" "Comment=Oxygen Not Included on Moono" \
-        "Exec=$(desktop_arg "$player/OniMoono")" "Icon=$menu_icon" "Terminal=false" "Categories=Game;" \
+        "Exec=$(desktop_arg "$menu_exe")" "Icon=$menu_icon" "Terminal=false" "Categories=Game;" \
         "StartupWMClass=OxygenNotIncluded" > "$menu_entry"
     say "In the applications menu: Oxygen Not Included (Moono). To remove it: ./setup.sh --remove-menu"
 fi

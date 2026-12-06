@@ -1,0 +1,44 @@
+# A release's player started from its extracted folder (docs/INSTALL-MODES.md, "GitHub install"):
+# `github: {plain: true}` runs our release host from a copy laid out as the release's archive
+# (beside the run's folder: …-download/oni-moono/player), playing 2026.12.05.01, with that
+# release's moono-release.json and manifest on the local server beside 2026.12.20.01. The update
+# badge's dialog shows UPDATE, as for a GitHub install. The first press makes the GitHub install
+# (the profile's github-root, ONI_TEST_GITHUB_ROOT): the running version copied from the folder
+# and checked against its manifest, the folder recorded, then 2026.12.20.01 installed. RESTART
+# quits; the Restarter starts the folder's player again, which forwards to the GitHub install's
+# entry point with the same arguments (ONI_TEST_FORWARD_LOG notes it), which starts 2026.12.20.01
+# (a script). Linux; github-plain-update-windows.yaml is Windows'. Ours only.
+from: main-menu
+tweaks_menu: true
+update_check: {releases: github-releases.json, tag: v2026.12.05.01}
+github: {latest: 2026.12.20.01, plain: true}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - expect_state: {"file:github-root": missing}
+  - shot: {name: update-dialog}
+  - click: {ui: "**/MoonoUpdateDialog/**/Primary UPDATE"}
+  - ui_wait: {path: "**/MoonoUpdateRestart", cond: stable, frames: 6000}
+  - expect_state:
+      "file:github-root/state/origin": {contains: "github"}
+      "file:github-root/state/forwarders": {contains: "-download/oni-moono/player"}
+      "file:github-root/player/2026.12.05.01/SHA256SUMS": exists
+      "file:github-root/player/2026.12.20.01/SHA256SUMS": exists
+      "file:github-root/OniMoono": exists
+  - shot: {name: restart}
+  - click: {ui: "**/MoonoUpdateRestart/**/RightButton_Prefab", quits: true}
+  - expect_exit: {seconds: 120, code: null}
+  # The forward (ONI_TEST_FORWARD_LOG), then the entry point starts 2026.12.20.01, a script that
+  # notes it in its folder's started.txt.
+  - wait_state:
+      state: {"file:forwards.txt": {contains: "github-root"}}
+      seconds: 120
+  - wait_state:
+      state: {"file:github-root/player/2026.12.20.01/started.txt": {contains: "forwarded from /"}}
+      seconds: 60
+  - expect_state: {"file:github-root/state/current": {contains: "2026.12.20.01"}}

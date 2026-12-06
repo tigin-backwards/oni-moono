@@ -1,0 +1,42 @@
+# Windows: a release's player started from its extracted folder (docs/INSTALL-MODES.md, "GitHub
+# install"), as github-plain-update.yaml, through scripts/e2e-windows/run.py: the player staged as
+# a release's oni-moono\player folder and started as a double-clicked one is (no Steam command
+# line). UPDATE makes the GitHub install (the profile's github-root, ONI_TEST_GITHUB_ROOT) from the
+# folder and installs 2026.12.20.01; RESTART quits; the Restarter starts the folder's player
+# again, which forwards to the GitHub install's entry point (ONI_TEST_FORWARD_LOG notes it). The
+# entry point tries 2026.12.20.01, made up and unable to start, and the native host says so
+# (ONI_HOST_MESSAGES). Ours only.
+from: main-menu
+tweaks_menu: true
+update_check: {releases: github-releases.json, tag: v2026.12.05.01}
+github: {latest: 2026.12.20.01, plain: true}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - expect_state: {"file:github-root": missing}
+  - shot: {name: update-dialog}
+  - click: {ui: "**/MoonoUpdateDialog/**/Primary UPDATE"}
+  - ui_wait: {path: "**/MoonoUpdateRestart", cond: stable, frames: 6000}
+  - expect_state:
+      "file:github-root/state/origin": {contains: "github"}
+      "file:github-root/state/forwarders": {contains: "\\stage\\oni-moono\\player"}
+      "file:github-root/player/2026.12.05.01/SHA256SUMS": exists
+      "file:github-root/player/2026.12.20.01/SHA256SUMS": exists
+      "file:github-root/OniMoono.exe": exists
+  - shot: {name: restart}
+  - click: {ui: "**/MoonoUpdateRestart/**/RightButton_Prefab", quits: true}
+  - expect_exit: {seconds: 120, code: null}
+  # The forward (ONI_TEST_FORWARD_LOG), then the entry point tries 2026.12.20.01, a made-up
+  # player that can't start, and the native host says so (ONI_HOST_MESSAGES).
+  - wait_state:
+      state: {"file:forwards.txt": {contains: "github-root"}}
+      seconds: 120
+  - wait_state:
+      state: {"file:host-messages.txt": {contains: "2026.12.20.01"}}
+      seconds: 60
+  - expect_state: {"file:github-root/state/current": {contains: "2026.12.20.01"}}

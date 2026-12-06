@@ -48,6 +48,8 @@ namespace OniMoono.Host
             }
             if (options.InstallVersioned)
                 return Install.InstallCommand.Run(options.InstallVersionedRoot, Console.WriteLine, line => Console.Error.WriteLine("Moono: " + line));
+            // A release's player whose Update was pressed starts the GitHub install in its place.
+            if (sandboxChild == null && Install.PlainPlayer.Forward(args, options) is int forwarded) return forwarded;
             if (options.CheckSteam != null)
             {
                 return Sandbox.Steam.SteamRecord.Tool(options.GameDir, options.CheckSteam);
@@ -111,7 +113,7 @@ namespace OniMoono.Host
                     exe => AutoHdr.ApplyFor(options.AutoHdr ?? settings.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, options.AutoHdr != null, exe),
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int sandboxExit)
-                return sandboxExit;
+                return Install.PlainPlayer.AfterLauncher(sandboxExit, args);
             // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
             if (OperatingSystem.IsMacOS() && sandboxChild == null
                 && Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
@@ -119,14 +121,14 @@ namespace OniMoono.Host
                     _ => null,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int macSandboxExit)
-                return macSandboxExit;
+                return Install.PlainPlayer.AfterLauncher(macSandboxExit, args);
             // Linux (docs/SANDBOX.md, "Linux"): the same, with Landlock and seccomp.
             if (OperatingSystem.IsLinux() && sandboxChild == null
                 && Sandbox.SandboxLinux.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     "", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath, _ => null,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int linuxSandboxExit)
-                return linuxSandboxExit;
+                return Install.PlainPlayer.AfterLauncher(linuxSandboxExit, args);
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,

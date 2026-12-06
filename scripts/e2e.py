@@ -559,11 +559,15 @@ def check_spec(spec):
     github = spec.get('github')
     if github is not None and not (
         isinstance(github, dict)
-        and set(github) <= {'latest', 'damaged'}
+        and set(github) <= {'latest', 'damaged', 'plain'}
         and re.fullmatch(r'\d{4}\.\d{2}\.\d{2}\.\d{2}', str(github.get('latest', '2026.01.01.01')))
         and isinstance(github.get('damaged', False), bool)
+        and isinstance(github.get('plain', False), bool)
+        and (not github.get('plain') or (spec.get('update_check') or {}).get('tag'))
     ):
-        problems.append('`github` is {latest: YYYY.MM.DD.NN (a release the local server has), damaged: true or false}')
+        problems.append(
+            '`github` is {latest: YYYY.MM.DD.NN (a release the local server has), damaged: true or false, plain: true or false (with update_check\'s tag)}'
+        )
     if not isinstance(spec.get('steps'), list):
         problems.append('`steps` is a list')
     mods = spec.get('mods', [])
@@ -621,7 +625,10 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
     (one hash wrong when `damaged`), and moono-release.json names both."""
     files = {
         'setup.sh': b'#!/bin/sh\n',
-        'player/OniMoono': b'#!/bin/sh\necho ' + version.encode() + b'\n',
+        # It prints its version, and notes each start (the folder it was forwarded from, if any).
+        'player/OniMoono': b'#!/bin/sh\necho '
+        + version.encode()
+        + b'\necho "forwarded from ${ONI_MOONO_FORWARDED_FROM:-nowhere}: $*" >> "$(dirname "$0")/started.txt"\n',
         'player/OniMoono.exe': b'MZ ' + version.encode(),
         'player/notes.txt': ('Moono ' + version + ' for the e2e GitHub update\n').encode() * 2000,
     }
@@ -649,17 +656,62 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
     return assets
 
 
-def github_install(github, out):
+def plain_release(version, out):
+    """`github: {plain: true}`: our release host's folder as a release's extracted archive
+    (OUT-download/oni-moono/player, hard links), and the release VERSION's moono-release.json and
+    manifests listing its files, as the local server serves them ({asset name: bytes}): Linux's
+    from that folder, Windows' from out/win/host when it is built (scripts/e2e-windows/run.py
+    stages it as such a folder)."""
+    source = os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release')
+    # Beside the run's folder, which the player's start empties.
+    player = os.path.join(out + '-download', 'oni-moono', 'player')
+    shutil.rmtree(os.path.dirname(player), ignore_errors=True)
+    os.makedirs(os.path.dirname(player))
+    subprocess.run(['cp', '-al', source, player], check=True)
+    assets, platforms = {}, {}
+    for platform, folder in (('linux-x64', player), ('windows-x64', os.path.join(ROOT, 'out', 'win', 'host'))):
+        if not os.path.isdir(folder):
+            continue
+        lines = []
+        for at, _, names in os.walk(folder):
+            for n in names:
+                path = os.path.join(at, n)
+                with open(path, 'rb') as f:
+                    lines.append(f'{hashlib.sha256(f.read()).hexdigest()}  player/{os.path.relpath(path, folder).replace(os.sep, "/")}\n')
+        manifest = ''.join(sorted(lines, key=lambda l: l[66:])).encode()
+        name, sums = f'oni-moono-{version}-{platform}.zip', f'oni-moono-{version}-{platform}.SHA256SUMS'
+        platforms[platform] = {
+            'archive': name,
+            'archiveSize': 1,
+            'archiveSha256': '0' * 64,
+            'manifest': sums,
+            'manifestSha256': hashlib.sha256(manifest).hexdigest(),
+        }
+        assets[sums] = manifest
+    release = {'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'platforms': platforms}
+    assets['moono-release.json'] = json.dumps(release).encode()
+    return player, assets
+
+
+def github_install(github, out, tag=None):
     """The spec's `github`: this player counts as a GitHub install rooted in the profile's github-install
     (ONI_TEST_GITHUB_INSTALL), and the updater talks to a local server (ONI_TEST_GITHUB_URL) that
     answers as GitHub does: releases/latest and the download links redirect, the assets answer
-    one explicit Range with 206. The server lives as long as the run. {} without `github`."""
+    one explicit Range with 206. The server lives as long as the run. {} without `github`.
+    `plain`: instead a release's player started from its extracted folder (plain_release, the
+    running version TAG's release on the server too), whose Update makes the GitHub install in
+    the profile's github-root (ONI_TEST_GITHUB_ROOT)."""
     if github is None:
         return {}
     import http.server
 
     latest = str(github.get('latest', '2026.12.20.01'))
     assets = {f'v{latest}/{n}': d for n, d in github_release(latest, damaged=bool(github.get('damaged'))).items()}
+    plain = None
+    if github.get('plain'):
+        running = str(tag).lstrip('v')
+        plain, files = plain_release(running, out)
+        assets.update({f'v{running}/{n}': d for n, d in files.items()})
     repo = '/tigin-backwards/oni-moono'
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -700,6 +752,17 @@ def github_install(github, out):
 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{server.server_address[1]}'
+    if plain:
+        profile = os.path.join(out, 'home', *PROFILE)
+        return {
+            'ONI_TEST_GITHUB_URL': url,
+            'ONI_TEST_GITHUB_ROOT': os.path.join(profile, 'github-root'),
+            'ONI_TEST_FORWARD_LOG': os.path.join(profile, 'forwards.txt'),
+            # The native host's lines (Windows: the made-up new version fails to start, and says so).
+            'ONI_HOST_MESSAGES': os.path.join(profile, 'host-messages.txt'),
+            'ONI_PLAYER_DIR': plain,
+        }
     root = os.path.join(out, 'home', *PROFILE, 'github-install')
     os.makedirs(root, exist_ok=True)
     return {'ONI_TEST_GITHUB_URL': f'http://127.0.0.1:{server.server_address[1]}', 'ONI_TEST_GITHUB_INSTALL': root}
@@ -5450,7 +5513,7 @@ class Run:
                 update_check=spec.get('update_check'),
                 player_args=spec.get('player_args', ()),
                 game_tweaks=spec.get('game_tweaks', ()),
-                extra_env={**(spec.get('env') or {}), **github_install(spec.get('github'), self.out)},
+                extra_env={**(spec.get('env') or {}), **github_install(spec.get('github'), self.out, (spec.get('update_check') or {}).get('tag'))},
                 test_mods=spec.get('test_mods', ()),
                 game_args=spec.get('game_args', ()),
                 moono_item=spec.get('moono_item', False),

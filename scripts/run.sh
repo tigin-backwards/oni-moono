@@ -3,6 +3,8 @@
 # runs never read or write the user's game data (mods, saves, prefs) under ~/.config/unity3d.
 # Extra arguments go to the host: scripts/run.sh --headless --frames 300
 # - ONI_CONFIG=release runs the release build (scripts/build-engine.sh release and a release host).
+# - ONI_PLAYER_DIR runs the player in that folder instead (e2e's `github: {plain: true}`: a copy as a
+#   release's extracted archive).
 # - `--game-tweak none --splash none --log-paths full` come first: no default tweaks, no Moono
 #   Tweaks settings file from the run home, no loading splash, and the log's paths as logged (the
 #   test tools read them). A run's `--game-tweak` arguments (e.g. `exact`) are its whole set.
@@ -25,4 +27,4 @@ export ONI_UPDATE_RELEASES_URL="${ONI_UPDATE_RELEASES_URL:-none}"
 export ONI_MOONO_CRASH_DIALOG="${ONI_MOONO_CRASH_DIALOG:-off}"
 tweaks=(--game-tweak none --splash none --log-paths full)
 [ "${ONI_TWEAK_SETTINGS:-}" = 1 ] && tweaks=()
-exec "$root/scripts/contain.sh" "$root/out/bin/OniMoono.Host/${ONI_CONFIG:-debug}/OniMoono" --game "$game" "${tweaks[@]}" "$@"
+exec "$root/scripts/contain.sh" "${ONI_PLAYER_DIR:-$root/out/bin/OniMoono.Host/${ONI_CONFIG:-debug}}/OniMoono" --game "$game" "${tweaks[@]}" "$@"

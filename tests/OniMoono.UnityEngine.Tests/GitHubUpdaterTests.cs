@@ -297,6 +297,85 @@ namespace OniMoono.Tests
             Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.05.01")));
         }
 
+        /// A release's files as extracted into `folder` (its oni-moono folder); its player folder.
+        string Extract(string folder, Dictionary<string, byte[]> files)
+        {
+            var release = Path.Combine(dir, folder, "oni-moono");
+            foreach (var (path, bytes) in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(release, path))!);
+                File.WriteAllBytes(Path.Combine(release, path), bytes);
+            }
+            return Path.Combine(release, "player");
+        }
+
+        /// A release's player (PlainPlayer): the first Update copies the running version from
+        /// its folder into a new GitHub install (nothing of it downloaded), records the folder,
+        /// installs Latest by delta and restarts through the entry point. From then on that folder
+        /// forwards to the GitHub install; a second copy whose Update was never pressed plays
+        /// itself, until it presses Update too.
+        [Fact]
+        public void APlainPlayersFirstUpdateMakesTheGitHubInstallAndItsFolderForwards()
+        {
+            var files = Files(5);
+            server.Add("2026.12.05.01", files);
+            server.Add("2026.12.20.01", Files(5, "player/lib02.dll"));
+            server.Latest = "2026.12.20.01";
+            var plain = Extract("download", files);
+            var other = Extract("copy", files);
+            Assert.Null(PlainPlayer.ForwardTarget(Root, plain));
+
+            var updater = new UpdaterService(Install(), Build, "2026.12.05.01", log.Add, server.Endpoints, platform: Platform, plainDir: plain);
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.True((string?)status["phase"] == "done", string.Join("\n", log));
+            AssertInstalled("2026.12.05.01", files);
+            Assert.True(Directory.Exists(Path.Combine(Root, "player", "2026.12.20.01")));
+            Assert.Equal(VersionedStart.GitHubOrigin, Install().ReadState("origin"));
+            Assert.True(File.Exists(Entry.PathIn(Install().Root)));
+            // The running version's zip is never fetched; the new one's by delta.
+            Assert.DoesNotContain(server.Requests, r => r.Path.EndsWith("2026.12.05.01-" + Platform + ".zip", StringComparison.Ordinal));
+            Assert.True(updater.RestartInto());
+            Assert.Equal("2026.12.20.01", Install().ReadState("current"));
+            Assert.Null(Install().ReadState("switch"));
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.Pending);
+            PlainPlayer.Pending = null;
+
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain));
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain + Path.DirectorySeparatorChar));
+            Assert.Null(PlainPlayer.ForwardTarget(Root, other));
+
+            // The second copy presses Update: the install is reused, and it forwards too.
+            var second = new UpdaterService(Install(), Build, "2026.12.05.01", log.Add, server.Endpoints, platform: Platform, plainDir: other);
+            Finish(second, second.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.20.01" }));
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, other));
+            Assert.Equal(2, PlainPlayer.Folders(Install()).Count);
+            PlainPlayer.Pending = null;
+
+            // A moved or deleted folder starts nothing; a GitHub install without its entry point
+            // takes no forward.
+            Assert.Null(PlainPlayer.ForwardTarget(Root, Path.Combine(dir, "moved", "oni-moono", "player")));
+            File.Delete(Entry.PathIn(Install().Root));
+            Assert.Null(PlainPlayer.ForwardTarget(Root, plain));
+        }
+
+        /// A changed file in the release's player folder makes no GitHub install and forwards nothing.
+        [Fact]
+        public void APlainPlayerWithAChangedFileMakesNoGitHubInstall()
+        {
+            var files = Files(3);
+            server.Add("2026.12.05.01", files);
+            server.Add("2026.12.20.01", Files(3, "player/lib01.dll"));
+            server.Latest = "2026.12.20.01";
+            var plain = Extract("download", files);
+            File.WriteAllText(Path.Combine(plain, "lib00.dll"), "changed");
+            var updater = new UpdaterService(Install(), Build, "2026.12.05.01", log.Add, server.Endpoints, platform: Platform, plainDir: plain);
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.Equal("failed", (string?)status["phase"]);
+            Assert.Equal("Damaged", (string?)status["failure"]);
+            Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.05.01")));
+            Assert.Null(PlainPlayer.ForwardTarget(Root, plain));
+        }
+
         /// The Range delta against GitHub's real assets (ONI_TEST_REAL_GITHUB=1; not in check.sh):
         /// Latest resolved from github.com, then two published Windows zips (from before
         /// moono-release.json, so their entries are made up from the API's sizes and the real
