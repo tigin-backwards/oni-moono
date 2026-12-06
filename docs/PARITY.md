@@ -195,7 +195,8 @@ the shipped package on both sides showed it too.
   positions mapped into each window, so its captures are seamless (issue #75; ARCHITECTURE §3.5,
   Super-sized captures). On Vulkan, Direct3D 11 and Metal, a capture past the GPU's texture size
   is put together from renders of the whole screen, each smaller and offset by a fraction of a
-  pixel, their pixels interleaved (issue #175).
+  pixel, their pixels interleaved, and textures read at the mipmap level a render of the
+  capture's size would pick (issue #175).
 - PNGs (`EncodeToPNG`, `EncodeArrayToPNG`, captures) decode to the same texels as the original's,
   but their bytes differ: rows take libpng's filter choice and level-9 deflate (captures: level 6)
   in bands of about 2 MB, where the original's use zlib's fastest level, and an 8-bit RGBA image

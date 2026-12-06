@@ -66,10 +66,22 @@ namespace OniMoono.Tests
             // 8x of 1280x720 under an 8192 limit; 3x of 3840x2160 can only split by 3.
             Assert.Equal(2, FrameRenderer.InterleaveFactor(10240, 5760, 8, 8192));
             Assert.Equal(3, FrameRenderer.InterleaveFactor(11520, 6480, 3, 8192));
-            // 32x of 2560x1440 would take thousands of renders: windows.
-            Assert.Equal(1, FrameRenderer.InterleaveFactor(81920, 46080, 32, 16384));
-            // Its windows are as large as the textures and the wide band allow: 6 columns of 113
-            // bands, not 4,320 windows of 200 rows (#175).
+            // 32x of 2560x1440 (Alt+4, #175): 8x8 renders of 10240x5760 in 15 bands of 1 GB, not
+            // windows, whose edges were black columns down the capture.
+            Assert.Equal(8, FrameRenderer.InterleaveFactor(81920, 46080, 32, 16384));
+            Assert.Equal(409, FrameRenderer.InterleaveBandRows(81920, 5760, 8));
+            Assert.Equal(960, FrameRenderer.InterleavedRenders(81920, 5760, 8));
+            // A capture that takes few renders keeps bands of 128 MB: 8x of 2560x1440.
+            Assert.Equal(819, FrameRenderer.InterleaveBandRows(20480, 5760, 2));
+            Assert.Equal(32, FrameRenderer.InterleavedRenders(20480, 5760, 2));
+            // 32x of 3840x2160 under an 8192 limit would take 8,192 renders: windows.
+            Assert.Equal(1, FrameRenderer.InterleaveFactor(122880, 69120, 32, 8192));
+        }
+
+        [Fact]
+        public void HugeCapturesOnDevicesWithTheChangesRenderInTallWindows()
+        {
+            // 6 columns of 113 bands, not 4,320 windows of 200 rows (#175).
             var (w, h) = FrameRenderer.WindowSize(81920, 46080, 16384, null, 16384L * 16384, FrameRenderer.WideTileBandBytes);
             Assert.Equal((16384, 545), (w, h));
             Assert.Equal(6 * 113, FrameRenderer.Spans(81920, w, FrameRenderer.TileGuard, 8).Count * FrameRenderer.Spans(46080, h, FrameRenderer.TileGuard, 8).Count);

@@ -499,8 +499,10 @@ namespace OniMoono.Engine.Rendering
 
         /// The band of a capture in windows on a device whose programs cannot take CaptureTiles'
         /// changes, whose windows are as large as its textures: taller windows, so fewer of them
-        /// and less of each spent on its guard. 32x of 2560x1440 (81920x46080) took 4,320
-        /// windows of 16384x200, each rendering the whole frame's queue; now 678 of 16384x545.
+        /// and less of each spent on its guard. Such a device renders in windows only captures
+        /// too large to interleave (InterleaveRendersMax); 32x of 2560x1440 (81920x46080) took
+        /// 4,320 windows of 16384x200, each rendering the whole frame's queue, then 678 of
+        /// 16384x545, before it was interleaved.
         internal const int WideTileBandBytes = 128 << 20;
 
         /// Pixels of one window at most (each screen-sized render texture is made this size
@@ -802,11 +804,20 @@ namespace OniMoono.Engine.Rendering
         }
 
         /// Bytes of an interleaved capture's band of rows: each of its renders' share of the band
-        /// is read before the band is put together and written.
-        const int InterleaveBandBytes = 128 << 20;
+        /// is read before the band is put together and written. A capture whose bands of this
+        /// size would take more than InterleaveRenders renders takes larger bands, up to
+        /// InterleaveBandBytesMax: every band renders the whole screen k x k times, so the renders
+        /// go as the capture's bytes over the band's.
+        const long InterleaveBandBytes = 128 << 20, InterleaveBandBytesMax = 1L << 30;
 
-        /// Renders an interleaved capture takes at most; past that it renders in windows.
+        /// The renders an interleaved capture aims for, taking larger bands past them.
         const int InterleaveRenders = 256;
+
+        /// Renders an interleaved capture takes at most; past that it renders in windows, which
+        /// on these devices have seams (32x of a 3840x2160 screen with an 8192 texture limit).
+        /// 32x of 2560x1440 with a 16384 limit (Alt+4, issue #175) takes 960 renders of
+        /// 10240x5760, 15 bands of 1 GB.
+        const int InterleaveRendersMax = 4096;
 
         /// How many times smaller in each direction an interleaved capture's renders are (k, of
         /// k x k renders), on a device whose programs cannot take CaptureTiles' changes: 1 when
@@ -818,15 +829,60 @@ namespace OniMoono.Engine.Rendering
             for (int k = 2; k <= scale; k++)
             {
                 if (scale % k != 0 || w / k > maxTextureSize || h / k > maxTextureSize) continue;
-                int bandRows = InterleaveBandRows(w, h / k, k);
-                long renders = (long)(h / k + bandRows - 1) / bandRows * k * k;
-                return renders <= InterleaveRenders ? k : 1;
+                return InterleavedRenders(w, h / k, k) <= InterleaveRendersMax ? k : 1;
             }
             return 1;
         }
 
-        /// The rows of each render an interleaved capture's band holds.
-        static int InterleaveBandRows(int w, int renderRows, int k) => Math.Clamp(InterleaveBandBytes / (w * 4 * k), 1, renderRows);
+        /// The renders of an interleaved capture of w pixels wide from k x k renders of
+        /// renderRows rows each.
+        internal static long InterleavedRenders(int w, int renderRows, int k)
+        {
+            int bandRows = InterleaveBandRows(w, renderRows, k);
+            return (long)(renderRows + bandRows - 1) / bandRows * k * k;
+        }
+
+        /// The rows of each render an interleaved capture's band holds: InterleaveBandBytes' worth,
+        /// or more, up to InterleaveBandBytesMax, when that would take more than
+        /// InterleaveRenders renders.
+        internal static int InterleaveBandRows(int w, int renderRows, int k)
+        {
+            long rowBytes = (long)w * 4 * k;
+            int rows = (int)Math.Clamp(InterleaveBandBytes / rowBytes, 1, renderRows);
+            if ((long)(renderRows + rows - 1) / rows * k * k <= InterleaveRenders) return rows;
+            long bands = Math.Max(1, InterleaveRenders / (k * k));
+            long wanted = Math.Min((renderRows + bands - 1) / bands, InterleaveBandBytesMax / rowBytes);
+            return (int)Math.Clamp(wanted, rows, renderRows);
+        }
+
+        /// The mipmap bias of an interleaved capture's k-times-smaller renders: the GPU picks a
+        /// level for the render's pixels, each k of the capture's, so a texture the world
+        /// minifies would be read log2(k) levels coarser than a render of the capture's size reads
+        /// it (8x of 2560x1440 was softer than the original's, issue #175). Each mipmapped
+        /// texture (not the render textures, which the full-screen passes read at the render's
+        /// own size) takes -log2(k) more bias while the renders are made. Metal's samplers have
+        /// no bias.
+        static List<(TextureNative Texture, float Bias)> BiasMipmaps(float bias)
+        {
+            var biased = new List<(TextureNative, float)>();
+            foreach (var native in ObjectTable.Snapshot())
+            {
+                if (native is not TextureNative t || t is RenderTextureNative || t.Destroyed || t.MipCount <= 1) continue;
+                biased.Add((t, t.MipBias));
+                t.MipBias += bias;
+                t.SamplerChanged();
+            }
+            return biased;
+        }
+
+        static void RestoreMipmapBias(List<(TextureNative Texture, float Bias)> biased)
+        {
+            foreach (var (t, bias) in biased)
+            {
+                t.MipBias = bias;
+                t.SamplerChanged();
+            }
+        }
 
         /// A capture past the GPU's texture size on a device whose programs cannot take
         /// CaptureTiles' changes, as k x k renders of the whole screen each k times smaller, the
@@ -846,6 +902,7 @@ namespace OniMoono.Engine.Rendering
             var row = new byte[(long)w * 4];
             var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(row.AsSpan());
             var progress = new CaptureProgress((rh + bandRows - 1) / bandRows * k * k);
+            var biased = BiasMipmaps(-MathF.Log2(k));
             try
             {
                 for (int top = 0; top < rh; top += bandRows)
@@ -878,6 +935,7 @@ namespace OniMoono.Engine.Rendering
             finally
             {
                 c.JitterX = c.JitterY = 0f;
+                RestoreMipmapBias(biased);
             }
         }
 

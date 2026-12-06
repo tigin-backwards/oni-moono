@@ -3899,12 +3899,17 @@ property textures, which the Vulkan programs draw, turned over. So:
   `((i + 0.5) / k − 0.5, (j + 0.5) / k − 0.5)` of a pixel in render (i, j), so that its pixel
   (x, y) is the capture's (k·x + i, k·y + j). Every render is the whole screen, so the stars, the
   light buffer, the water's reads and the full-screen passes need no change. The renders are made
-  again for each band of 128 MB, which holds every render's share of it. Windows without the
-  changes squeezed the space background into each band of rows and darkened the edge of each
-  window (issue #175); they remain for captures that would take more than 256 renders (32x of a
-  large screen), in bands of 128 MB as tall as that allows (32x of 2560x1440: 678 windows of
-  16384x545). Textures sampled with mipmaps pick their level for the render's size, one level
-  coarser at k = 2 where the world is minified.
+  again for each band of rows, which holds every render's share of it: 128 MB, or up to 1 GB when
+  smaller bands would take more than 256 renders (32x of 2560x1440 under a 16384 limit: 960
+  renders of 10240x5760 in 15 bands). Windows without the changes squeezed the space background
+  into each band of rows and left black columns at the window edges (issue #175); they remain
+  only for captures that would take more than 4,096 renders (32x of 3840x2160 under an 8192
+  limit).
+- **Mipmaps.** The GPU picks a texture's level for the render's pixels, each k of the capture's,
+  so the world's minified textures came out log2(k) levels coarser than in a render of the
+  capture's size (8x was softer than the original's, issue #175). While the renders are made,
+  every mipmapped texture other than the render textures takes -log2(k) more bias
+  (`BiasMipmaps`). Metal's samplers have no bias.
 - `ONI_CAPTURE_MAX_TEXTURE=N` (diagnostics, tests) takes the texture size limit down to N.
 - **Long captures.** Between renders the window takes its messages (`MainThreadPump`), so a capture
   of minutes is not "not responding", and the log gives the renders made every 10 s. On Vulkan
