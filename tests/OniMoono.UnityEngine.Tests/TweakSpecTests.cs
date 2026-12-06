@@ -270,7 +270,6 @@ namespace OniMoono.Tests
             ("mod-overlaps-en.yaml", "~Overlap Test also patches Sublimates.OnSpawn.\nIf something looks wrong, turn this tweak off.", s => OverlapTip(s, "fast-sublimation")),
             ("mod-overlaps-en.yaml", "~Off while Overlap Test is loaded, as it patches StateMachineController.GetSMI.", s => OverlapTip(s, "fast-smi-lookups")),
             ("github-update.yaml", "MOONO UPDATE", s => Ui(s)("GITHUB_TITLE")),
-            ("github-update.yaml", "OTHER VERSIONS…", s => Ui(s)("GITHUB_OTHER_VERSIONS")),
             ("github-update.yaml", "UPDATE", s => Ui(s)("GITHUB_UPDATE")),
             ("github-update-damaged.yaml", "UPDATE", s => Ui(s)("GITHUB_UPDATE")),
             ("github-update-damaged.yaml", "COULDN'T UPDATE MOONO", s => Ui(s)("GITHUB_FAILED_TITLE")),

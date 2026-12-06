@@ -22,13 +22,15 @@ steps:
       "**/MoonoUpdateDialog/**/Header/Label": {text: "MOONO UPDATE"}
       "**/MoonoUpdateDialog/**/NotesScroll/Viewport/Notes": {text: "~made-up newer release"}
   - expect_state: {"file:opened-urls.txt": missing}
+  - ui_dump: {name: update-dialog, root: "**/MoonoUpdateDialog"}
   - shot: {name: update-dialog}
   # The versions dialog: 2026.12.20.01, 2026.12.05.01 (playing) and 2026.12.04.01.
-  - click: {text: "OTHER VERSIONS…", under: "**/MoonoUpdateDialog"}
+  - click: {ui: "**/MoonoUpdateDialog/**/Secondary OTHER VERSIONS…"}
   - ui_wait: {path: "**/MoonoVersionsDialog", cond: stable, frames: 600}
   - expect_ui:
       "**/MoonoVersionsDialog/**/Version 2026.12.20.01": {active: true}
       "**/MoonoVersionsDialog/**/Version 2026.12.04.01": {active: true}
+  - ui_dump: {name: versions, root: "**/MoonoVersionsDialog"}
   - shot: {name: versions}
   - key: {code: Escape, until: "**/MoonoVersionsDialog", cond: gone}
   # UPDATE: the download's progress, then the restart.

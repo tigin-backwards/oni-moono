@@ -524,7 +524,8 @@ namespace OniMoono.Host.Install
         {
             var asset = new Asset(this, release, cancel);
             long size = release.ArchiveSize;
-            Interlocked.Exchange(ref toFetch, size);
+            // No size shown before the directory says what is fetched (the delta, below).
+            Interlocked.Exchange(ref toFetch, 0);
             // The size, and whether ranges are answered at all.
             RangeBytes(asset, 0, 0, size, cancel);
             List<ZipRanges.Entry> entries;

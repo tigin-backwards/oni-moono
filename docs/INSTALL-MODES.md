@@ -304,9 +304,10 @@ hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
 
 - Installed versions and the releases of the update check's list that have
   `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.
-- Each row: the version, its date, the game update it is for when known, the labels
-  `playing`, `installed`, `pinned` and `latest`, and `download up to N MB` when it isn't
-  installed. A release known to be for another game update is grayed.
+- Each row, styled as the Load screen's save rows: the version, its date and the game update it
+  is for when known, and the tags `latest`, `playing` and `pinned`. A release known to be for
+  another game update is grayed. No size is shown up front: the progress shows the real download ("7.6 of 7.6 MB")
+  once the zip's directory says which bytes are needed.
 - Selecting a row shows its notes. **Use this version** switches to it, downloading it first by
   delta when needed. **Back to latest** unpins.
 - No question at any sandbox level: the button press is the confirmation.

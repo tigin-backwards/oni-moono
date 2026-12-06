@@ -238,10 +238,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
 msgid "for {0}"
 msgstr "pour {0}"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOAD"
-msgid "download up to {0} MB"
-msgstr "téléchargement jusqu'à {0} Mo"
-
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "pour une autre mise à jour du jeu"

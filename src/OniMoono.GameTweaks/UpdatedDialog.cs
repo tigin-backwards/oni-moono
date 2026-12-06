@@ -6,13 +6,14 @@ namespace OniMoono.GameTweaks
     /// The dialog the main menu's "Updated" badge opens (UpdateBadge): the game's own info dialog
     /// (InfoDialogScreen, as the Workshop loader's), titled MOONO WAS UPDATED, with the notes of
     /// every release since the version last run, newest first and whole, and GOT IT, which
-    /// closes it and hides the badge; Escape closes it and leaves the badge. Notes taller than MaxHeight scroll, with the Mods screen's scrollbar
+    /// closes it and hides the badge; Escape closes it and leaves the badge. Notes taller than about 60% of the screen scroll, with the Mods screen's scrollbar
     /// beside them. With no notes to read, one line says the version Moono updated to and that
     /// its notes aren't available. Nothing in it links anywhere: the update is done.
     internal static class UpdatedDialog
     {
-        /// The notes' most height before they scroll, in the dialog's units.
-        internal const float MaxHeight = 440f;
+        /// The notes' most height before they scroll: this share of the screen's height (the
+        /// root canvas's, in the dialog's units), and at least MinMaxHeight.
+        internal const float MaxShare = 0.6f, MinMaxHeight = 440f;
         /// The room the scrollbar takes beside the notes when they scroll.
         const float BarSpace = 14f;
         /// The notes' width where the dialog leaves them room.
@@ -45,7 +46,7 @@ namespace OniMoono.GameTweaks
 
         /// The notes in a scroll view in the dialog's content: a copy of the dialog's plain text
         /// (its font and color) in a masked viewport, the Mods screen's scrollbar beside it while
-        /// they are taller than MaxHeight (NotesFit sizes both once the dialog has its width).
+        /// they are taller than their most height (NotesFit sizes both once the dialog has its width).
         internal static void AddNotes(InfoDialogScreen dialog, string notes)
         {
             dialog.AddUI(dialog.GetPlainTextPrefab(), out var item);
@@ -113,24 +114,27 @@ namespace OniMoono.GameTweaks
                 }
             }
             var fit = area.AddComponent<NotesFit>();
-            fit.Init(size, viewport, text, bar);
+            fit.Init(size, viewport, text, bar, scroll);
         }
     }
 
-    /// Sizes the "Updated" dialog's notes once the dialog has its width (and again if it
-    /// changes): the scroll view as tall as the notes, up to UpdatedDialog.MaxHeight, the
-    /// notes' rect their full height, and the scrollbar shown only when they scroll.
+    /// Sizes the notes of the "Updated" and update dialogs once the dialog has its width (and
+    /// again if it or the screen's height changes): the scroll view as tall as the notes, up to
+    /// UpdatedDialog.MaxShare of the screen's height, the notes' rect their full height, and the
+    /// scrollbar shown only when they scroll.
     sealed class NotesFit : MonoBehaviour
     {
         LayoutElement size;
         RectTransform viewport;
         LocText text;
         Scrollbar bar;
-        float width = -1f;
+        KScrollRect scroll;
+        float width = -1f, screen = -1f;
         const float BarSpace = 14f;
 
-        internal void Init(LayoutElement size, RectTransform viewport, LocText text, Scrollbar bar)
+        internal void Init(LayoutElement size, RectTransform viewport, LocText text, Scrollbar bar, KScrollRect scroll)
         {
+            this.scroll = scroll;
             this.size = size;
             this.viewport = viewport;
             this.text = text;
@@ -140,15 +144,24 @@ namespace OniMoono.GameTweaks
         void LateUpdate()
         {
             float full = ((RectTransform)transform).rect.width;
-            if (full <= 0f || Mathf.Approximately(full, width)) return;
+            var canvas = GetComponentInParent<Canvas>();
+            float tall = canvas != null ? ((RectTransform)canvas.rootCanvas.transform).rect.height : 0f;
+            if (full <= 0f || (Mathf.Approximately(full, width) && Mathf.Approximately(tall, screen))) return;
             width = full;
+            screen = tall;
+            float most = Mathf.Max(UpdatedDialog.MinMaxHeight, Mathf.Floor(tall * UpdatedDialog.MaxShare));
             float room = bar != null ? full - BarSpace : full;
             float height = Mathf.Ceil(text.GetPreferredValues(text.text, room, 0f).y);
-            bool scrolls = bar != null && height > UpdatedDialog.MaxHeight;
+            bool scrolls = bar != null && height > most;
             if (!scrolls) height = Mathf.Ceil(text.GetPreferredValues(text.text, full, 0f).y);
             viewport.offsetMax = new Vector2(scrolls ? -BarSpace : 0f, 0f);
             text.rectTransform.sizeDelta = new Vector2(0f, height);
-            size.minHeight = size.preferredHeight = Mathf.Min(height, UpdatedDialog.MaxHeight);
+            size.minHeight = size.preferredHeight = Mathf.Min(height, most);
+            // Notes that fit don't scroll, and have no scrollbar: the scroll view would show it
+            // again while it holds it.
+            scroll.vertical = scrolls;
+            scroll.verticalScrollbar = scrolls ? bar : null;
+            if (!scrolls) text.rectTransform.anchoredPosition = Vector2.zero;
             if (bar != null) bar.gameObject.SetActive(scrolls);
             LayoutRebuilder.MarkLayoutForRebuild((RectTransform)transform.parent);
         }

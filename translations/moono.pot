@@ -295,11 +295,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FOR_UPDATE"
 msgid "for {0}"
 msgstr ""
 
-#. In a version's row that isn't installed; {0}: megabytes
-msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOAD"
-msgid "download up to {0} MB"
-msgstr ""
-
 #. In a grayed version's row: it doesn't run on this game
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
