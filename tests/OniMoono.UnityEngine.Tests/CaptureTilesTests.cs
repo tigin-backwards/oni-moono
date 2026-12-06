@@ -66,16 +66,19 @@ namespace OniMoono.Tests
             // 8x of 1280x720 under an 8192 limit; 3x of 3840x2160 can only split by 3.
             Assert.Equal(2, FrameRenderer.InterleaveFactor(10240, 5760, 8, 8192));
             Assert.Equal(3, FrameRenderer.InterleaveFactor(11520, 6480, 3, 8192));
-            // 32x of 2560x1440 (Alt+4, #175): 8x8 renders of 10240x5760 in 15 bands of 1 GB, not
-            // windows, whose edges were black columns down the capture.
-            Assert.Equal(8, FrameRenderer.InterleaveFactor(81920, 46080, 32, 16384));
+            // 16x of 2560x1440 (Alt+4, which asks for 32x, #175): 4x4 renders of 10240x5760 in 16
+            // bands of 236 MB, not windows, whose edges were black columns down the capture.
+            Assert.Equal(4, FrameRenderer.InterleaveFactor(40960, 23040, 16, 16384));
+            Assert.Equal(360, FrameRenderer.InterleaveBandRows(40960, 5760, 4));
+            Assert.Equal(256, FrameRenderer.InterleavedRenders(40960, 5760, 4));
+            // Bands grow to 1 GB at most: 32x of 2560x1440 would take 960 renders in 15 bands.
             Assert.Equal(409, FrameRenderer.InterleaveBandRows(81920, 5760, 8));
             Assert.Equal(960, FrameRenderer.InterleavedRenders(81920, 5760, 8));
             // A capture that takes few renders keeps bands of 128 MB: 8x of 2560x1440.
             Assert.Equal(819, FrameRenderer.InterleaveBandRows(20480, 5760, 2));
             Assert.Equal(32, FrameRenderer.InterleavedRenders(20480, 5760, 2));
-            // 32x of 3840x2160 under an 8192 limit would take 8,192 renders: windows.
-            Assert.Equal(1, FrameRenderer.InterleaveFactor(122880, 69120, 32, 8192));
+            // 16x of 7680x4320 under an 8192 limit would take 8,192 renders: windows.
+            Assert.Equal(1, FrameRenderer.InterleaveFactor(122880, 69120, 16, 8192));
         }
 
         [Fact]

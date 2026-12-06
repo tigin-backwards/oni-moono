@@ -178,6 +178,9 @@ def compare_images(reference, new, diff, crop=None, crop_new=None, masks=(), lev
 
     if not os.path.exists(reference) or not os.path.exists(new):
         return {'fraction': 1.0, 'note': 'missing'}
+    # The players' own images: a 16x capture of a 1280x720 screen (236 megapixels) is past PIL's
+    # decompression bomb limit.
+    Image.MAX_IMAGE_PIXELS = None
     images = []
     for path, box in ((reference, crop), (new, crop_new or crop)):
         image = Image.open(path).convert('RGB')

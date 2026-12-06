@@ -1,0 +1,23 @@
+# Issue #175: the largest debug screenshot (Alt+4), on a device whose programs cannot take
+# CaptureTiles' changes (Vulkan, Direct3D 11, Metal).
+#
+# The game asks for 32x; the Unity player clamps superSize to 16, so the original writes
+# 20480x11520 at 1280x720, and ours now does too. Past the texture size such a capture rendered in
+# windows, whose edges left black columns down it (81920x46080 at 2560x1440, before the clamp).
+# It is now interleaved, in larger bands when 128 MB bands would take more than 256 renders.
+# ONI_CAPTURE_MAX_TEXTURE takes the limit down to 4096 so that the lanes' 1280x720 screen takes
+# that path: 8x8 renders of 2560x1440 in 4 bands. The camera is moved up to the space above the
+# colony, as in issue-175-debug-screenshot-interleaved.
+from: early-base
+env: {ONI_CAPTURE_MAX_TEXTURE: "4096"}
+setup:
+  # As debug_enable.txt in the game folder would (DebugHandler reads it at start-up).
+  - driver: {setup.call: {type: "DebugHandler", method: "SetDebugEnabled", args: [true]}}
+  # The fog of war lifted, as the debug paint screen does, for the space above the colony.
+  - driver: {setup.set: {target: "type:PropertyTextures", member: FogOfWarScale, value: 1}}
+steps:
+  - driver: {camera.set: {cell: [120, 290], ortho: 60}}
+  - key: {code: "Alt+S"}
+  - key: {code: "Alt+4"}
+  - wait_state: {state: {"file:save_files/e2e/screenshot": ">= 1"}, seconds: 600}
+  - file_shot: {name: screenshot-16x, path: "save_files/e2e/screenshot/*.png", wait: 600}

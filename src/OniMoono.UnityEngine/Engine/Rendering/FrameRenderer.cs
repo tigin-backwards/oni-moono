@@ -487,7 +487,11 @@ namespace OniMoono.Engine.Rendering
         public static bool RenderingCapture => screenOverride != null;
 
         /// ScreenCapture.CaptureScreenshot: written once this frame is complete.
-        public static void RequestCapture(string path, int superSize) => captures.Add((path, Math.Max(1, superSize)));
+        /// The Unity player clamps superSize to 16: the original writes 16x captures for the game's
+        /// Alt+4, which asks for 32 (measured at 640x360 and 1280x720, issue #175).
+        public static void RequestCapture(string path, int superSize) => captures.Add((path, Math.Clamp(superSize, 1, MaxSuperSize)));
+
+        internal const int MaxSuperSize = 16;
 
         /// Bytes of a capture's read-back band: the rows are read and compressed a band at a
         /// time, straight into the file.
@@ -814,9 +818,9 @@ namespace OniMoono.Engine.Rendering
         const int InterleaveRenders = 256;
 
         /// Renders an interleaved capture takes at most; past that it renders in windows, which
-        /// on these devices have seams (32x of a 3840x2160 screen with an 8192 texture limit).
-        /// 32x of 2560x1440 with a 16384 limit (Alt+4, issue #175) takes 960 renders of
-        /// 10240x5760, 15 bands of 1 GB.
+        /// on these devices have seams (16x of a 7680x4320 screen with an 8192 texture limit).
+        /// 16x of 2560x1440 with a 16384 limit (Alt+4, issue #175) takes 256 renders of
+        /// 10240x5760, 16 bands of 236 MB.
         const int InterleaveRendersMax = 4096;
 
         /// How many times smaller in each direction an interleaved capture's renders are (k, of

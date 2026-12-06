@@ -3859,7 +3859,9 @@ side is the Vulkan device's (`GlDrawRecorder`, `GlTextures.Prepare`, `GlMeshes.P
   (`supportsComputeShaders` false, as on the other devices).
 
 **Super-sized captures.** `ScreenCapture.CaptureScreenshot(path, superSize)` renders the frame
-again as a screen `superSize` times larger would show it (`FrameRenderer.Capture`), the cameras
+again as a screen `superSize` times larger would show it (`FrameRenderer.Capture`), superSize
+clamped to 16 as the Unity player does (the game's Alt+4 asks for 32 and the original writes 16x
+captures; issue #175), the cameras
 only: the original's super-sized captures leave out the overlay UI and IMGUI, even when they fit
 one render target.
 
@@ -3900,11 +3902,10 @@ property textures, which the Vulkan programs draw, turned over. So:
   (x, y) is the capture's (k·x + i, k·y + j). Every render is the whole screen, so the stars, the
   light buffer, the water's reads and the full-screen passes need no change. The renders are made
   again for each band of rows, which holds every render's share of it: 128 MB, or up to 1 GB when
-  smaller bands would take more than 256 renders (32x of 2560x1440 under a 16384 limit: 960
-  renders of 10240x5760 in 15 bands). Windows without the changes squeezed the space background
-  into each band of rows and left black columns at the window edges (issue #175); they remain
-  only for captures that would take more than 4,096 renders (32x of 3840x2160 under an 8192
-  limit).
+  smaller bands would take more than 256 renders (Alt+4, 16x of 2560x1440 under a 16384 limit:
+  256 renders of 10240x5760 in 16 bands). Windows without the changes squeezed the space
+  background into each band of rows and left black columns at the window edges (issue #175);
+  they remain only for captures that would take more than 4,096 renders.
 - **Mipmaps.** The GPU picks a texture's level for the render's pixels, each k of the capture's,
   so the world's minified textures came out log2(k) levels coarser than in a render of the
   capture's size (8x was softer than the original's, issue #175). While the renders are made,
