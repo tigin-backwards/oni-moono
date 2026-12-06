@@ -313,6 +313,32 @@ Strict, Standard and Relaxed; OneDrive itself wasn't installed):
 
 A provider that isn't running fails the read of an online-only file, in or out of the sandbox.
 
+**Local saves and Steam Cloud saves.** The game keeps colonies in two folders under its own:
+`save_files\COLONY` (local) and `cloud_save_files\STEAMID\COLONY` (Steam Cloud, which Steam syncs).
+The sandbox grants the game's whole folder, so both work the same, and moving between them is a
+rename inside it:
+
+- A new colony goes where the colony destination screen's cloud toggle says, which starts from
+  the options' "Save to cloud by default" (`SavesDefaultToCloud` in `kplayerprefs.yaml`); Save As
+  and autosaves stay in the colony's folder, wherever it is.
+- The load screen's cloud and local buttons move a colony's folder between the two
+  (`Directory.Move`), and its "Convert all" buttons move every colony and set that option.
+- Each time the load screen lists colonies, a colony with saves in both folders (the same colony
+  ID, not the same name) has its local saves moved into the cloud folder: "Found overlapped
+  cloud/local saves … moving to cloud". This is the game's own behavior, outside the sandbox too.
+
+Measured at Standard with cloud saves off in the options and the default game tweaks
+(`scripts/sandbox-check-windows.sh local`, and the Linux and macOS scripts' `local` cases): a
+colony resumed from `save_files` and saved, then loaded again in a second start and saved. Every
+save was whole, nothing landed in `cloud_save_files`, and no file was refused.
+
+**Documents elsewhere.** The launcher asks Windows for the Documents folder
+(`SHGetKnownFolderPath`, as `Environment.GetFolderPath` does), so a Documents folder redirected
+to OneDrive or another drive is the one granted, and the game is handed that same path. The
+`local-drive` case runs with the run home's Documents on another drive and passes.
+`Documents\Klei\OxygenNotIncluded` itself can't be a junction or link (a setup failure, see
+[The launcher](#the-launcher)): move or redirect Documents, not the game's folder.
+
 ## The policy file
 
 `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`. The sandbox is never given that folder, so only
@@ -1205,8 +1231,9 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   online-only mod, served to its AppContainer process (the launcher's record of the mods folder
   doesn't open it), writes a save there, and the grants,
   their check at a second start and the revoke download nothing; the provider then unregisters
-  the sync root); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves
-  no grant and no test profile; the escapes above (`escape`): the crash record pointed outside,
+  the sync root); local saves (`local`, `local-drive`: "Local saves and Steam Cloud saves"
+  above); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves no grant
+  and no test profile; the escapes above (`escape`): the crash record pointed outside,
   the runtime's data library named by the loader list, a server instance of the launcher's
   pipe, links out of the mods folder, a program left in the mods folder (named at the end),
   a language code naming a file of the game's, and the macOS review's cross-check (hard links

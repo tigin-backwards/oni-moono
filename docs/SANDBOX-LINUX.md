@@ -609,6 +609,10 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   table, an export the table doesn't list refused and told, `CLIENTENGINE_*` and `IClient*`
   lookups null, the ring's pages refused write access (`mprotect`), and Valve's own library,
   loaded by the game from its folder, not starting.
+- `scripts/sandbox-check-linux.sh local`: local saves (`save_files`) at Standard with cloud saves
+  off, through the game's own code (`tools/LocalSavesTestMod`, default game tweaks): a colony
+  resumed from `save_files` and saved, then loaded again and saved. Each save whole
+  (`scripts/save-intact.py`), nothing in `cloud_save_files`, no file refused.
 - With a real, signed-in Steam (by hand): the game's launch option set to
   `ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_STEAM=1 "…/OniMoono" --sandbox standard -- %command%`
   (and `ONI_TEST_SANDBOX_STEAM_SUBSCRIBE=ID`, an item not subscribed, to subscribe to it and
@@ -616,5 +620,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   (`TestSteamSignedIn`: the account, achievements, the Workshop, a download moved into place,
   Steam Input) and what of Steam's it must not reach (its files, `/dev/shm`, `steam.pipe`, the
   sockets listed in the game folder's `moono-probe-steam-sockets.txt`), and lists the game's
-  descriptors. Keep the save to load out of `save_files`: the game moves a save there into
-  Steam Cloud's folder, which Steam uploads when the game ends.
+  descriptors. Keep the save to load out of `save_files` when the account's Steam Cloud folder
+  holds the same colony (the same colony ID: a fixture loaded before): the load screen then moves
+  the local saves into Steam Cloud's folder (the game's own overlap check: SANDBOX.md, "Local
+  saves and Steam Cloud saves"), which Steam uploads when the game ends.

@@ -28,7 +28,13 @@
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
 #             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
 #             and on trial again; the player's No at the menu goes back at the next start
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|all]
+#   local     local saves (save_files) with cloud saves off, at standard and strict: the fixture
+#             resumed from save_files; the pause menu's save, an autosave, Save As, a new colony's
+#             first save; a save written there loaded again; the load screen's list, delete and the
+#             colony moved to the cloud and back (tools/LocalSavesTestMod, LOCAL_SAVES_MOD); each
+#             save whole, nothing in cloud_save_files, no file refused. local-off: outside the
+#             sandbox (not in all)
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|local|local-off|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -61,7 +67,7 @@ home_for() {
 play() {
     local name=$1 level=$2 limit=$3
     shift 3
-    home=$(home_for "$name")
+    [ -n "${prepared:-}" ] || home=$(home_for "$name")
     if [ -n "${PREPARE:-}" ]; then "$PREPARE"; fi
     log="$home/Player.log"
     local log_args=(--log "$log")
@@ -75,12 +81,14 @@ play() {
         cc -o "$out/exc-port" "$(dirname "$0")/sandbox-exc-port.c" || fail "$name: sandbox-exc-port.c didn't build"
         start=("$out/exc-port" "$player")
     fi
+    # shellcheck disable=SC2086  # $tweaks: --game-tweak words, or none for the users' defaults
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=${NO_OPEN:-1} \
         within "$limit" "${start[@]}" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
-        --game-tweak none --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
+        ${tweaks---game-tweak none} --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
     echo "== $name ($level): exit $status"
+    [ -z "${prepared:-}" ] || cp "$log" "$home.$name.log" 2> /dev/null
 }
 
 blocked_jsonl() { echo "$home/Library/Application Support/oni-moono/sandbox/blocked.jsonl"; }
@@ -284,6 +292,89 @@ if [ "$which" = trial ] || [ "$which" = all ]; then
     trial_play revert refused_trial 300 --frames 300
     expect "revert: back as the player asked" "$log" 'back to off, as the player asked'
     expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
+fi
+
+# Local saves (save_files), cloud saves off in the game's options (SavesDefaultToCloud), through
+# the game's own code (tools/LocalSavesTestMod: LOCAL_SAVES_MOD, default this checkout's build),
+# with the users' default game tweaks (background-save among them). Three starts in one run home:
+# the fixture resumed from save_files and saved (the pause menu's save, an autosave, Save As, a new
+# colony's first save, one to delete); a save written there loaded and saved again; the main
+# menu's load screen listing them, deleting one, and moving the colony to the cloud and back.
+# Every save whole (scripts/save-intact.py), none in cloud_save_files after, no file refused.
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+local_mod="${LOCAL_SAVES_MOD:-$here/out/bin/LocalSavesTestMod/release}"
+# local_prefs [SAVE] [MODE]: kplayerprefs.yaml with cloud saves off, resuming SAVE (none: the
+# menu stays), and the test mod's MODE.
+local_prefs() {
+    {
+        printf 'strings:\n'
+        [ -z "$1" ] || printf "  AutoResumeSaveFile: '%s'\n" "${1//\'/\'\'}"
+        printf '  SavesDefaultToCloud: Disabled\nints:\n  FullScreen: 0\nfloats:\n  Volume_Master: 0\n'
+    } > "$gamedir/kplayerprefs.yaml"
+    echo "$2" > "$gamedir/mods/Local/LocalSavesTestMod/localsaves.txt"
+}
+# local_start CASE STEP SAVE: one start at $level and its checks.
+local_start() {
+    local c=$1 step=$2 words=$2
+    # The local saves' folder opened as the load screen's button does, in the sandbox alone
+    # (outside it, Explorer or a file manager would show it).
+    [ "$step" != menu ] || [ "${level:-standard}" = off ] || words="menu open"
+    local_prefs "$3" "$words"
+    prepared=1 tweaks="" play "$c-$step" "$level" 600 --frames 30000
+    refuse "$c-$step: the colony's DLC content there (STEAM_DOUBLE owning every DLC)" "$log" 'Missing prefab: (WarpConduitSender|GravitasPedestal)'
+    if [ "$level" = off ]; then expect "$c-$step: outside the sandbox" "$log" 'sandbox: off'
+    else expect "$c-$step: in the sandbox" "$log" "this game runs in Moono's sandbox \(a Seatbelt profile\)"; fi
+    expect "$c-$step: the test mod ran" "$log" "LocalSaves: mode $step"
+    expect "$c-$step: its checks done" "$log" 'LocalSaves: done$'
+    refuse "$c-$step: no check failed" "$log" 'LocalSaves: (FAIL|done, )'
+    [ "$status" -le 1 ] && pass "$c-$step: exit $status" || fail "$c-$step: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
+    refuse "$c-$step: no file refused" "$log" 'sandbox blocked: (file|folder)'
+    grep -a 'sandbox blocked:' "$log" | cut -c1-240 | sed "s/^/  $c-$step: /"
+    local jsonl
+    jsonl=$(blocked_jsonl)
+    { [ ! -s "$jsonl" ] || ! grep -q '"kind":"file"' "$jsonl"; } && pass "$c-$step: no file in the launcher's block log" \
+        || fail "$c-$step: the block log: $(grep '"kind":"file"' "$jsonl" | head -c 400)"
+    local saves=() f intact
+    while IFS= read -r f; do saves+=("$f"); done < <(find "$gamedir/save_files" -name '*.sav')
+    intact=$(python3 -I "$here/scripts/save-intact.py" "${saves[@]}")
+    while IFS= read -r f; do echo "  $f"; done <<< "$intact"
+    [ ${#saves[@]} -gt 0 ] && ! echo "$intact" | grep -q '^BROKEN' && pass "$c-$step: ${#saves[@]} saves in save_files, each whole" || fail "$c-$step: a save is broken or none is there"
+    [ -z "$(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' 2> /dev/null)" ] && pass "$c-$step: no save in cloud_save_files" \
+        || fail "$c-$step: in cloud_save_files: $(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' | head -3 | tr '\n' ' ')"
+}
+# local_saves CASE: the run home with the test mod and the fixture in save_files; the three starts.
+local_saves() {
+    local c=$1 stamp
+    [ -f "$local_mod/LocalSavesTestMod.dll" ] || { fail "$c: no $local_mod/LocalSavesTestMod.dll (dotnet build tools/LocalSavesTestMod -p:OniManaged=…)"; return; }
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("LocalSavesTestMod"))' "$here/scripts/ws-mods.py")
+    home=$(home_for "$c")
+    gamedir="$home/Library/Application Support/unity.Klei.Oxygen Not Included"
+    mkdir -p "$gamedir/save_files" "$gamedir/mods/Local"
+    mv "$gamedir/cloud_save_files/76561197960265729/early-base" "$gamedir/save_files/"
+    rm -rf "$gamedir/cloud_save_files"
+    cp -R "$local_mod" "$gamedir/mods/Local/LocalSavesTestMod"
+    echo "{\"version\":1,\"mods\":[{\"label\":{\"distribution_platform\":0,\"id\":\"LocalSavesTestMod\",\"title\":\"LocalSavesTestMod\",\"version\":$stamp},\"status\":1,\"enabled\":true,\"enabledForDlc\":[\"\",\"EXPANSION1_ID\"],\"crash_count\":0,\"reinstall_path\":null,\"staticID\":\"LocalSavesTestMod\"}],\"mod_load_in_progress\":false}" > "$gamedir/mods/mods.json"
+    local s="$gamedir/save_files/early-base/early-base.sav" f
+    local_start "$c" play "$s"
+    expect "$c-play: the local colony resumed" "$log" 'Loaded \[.*save_files/early-base/early-base\.sav\]'
+    grep -q 'SavesDefaultToCloud: Disabled' "$gamedir/kplayerprefs.yaml" && pass "$c-play: cloud saves still off in the options" || fail "$c-play: SavesDefaultToCloud: $(grep SavesDefaultToCloud "$gamedir/kplayerprefs.yaml")"
+    for f in "early-base/early-base.sav" "early-base/early-base saved as.sav" "early-base/early-base to delete.sav" "Local Saves New/Local Saves New.sav"; do
+        [ -f "$gamedir/save_files/$f" ] && pass "$c-play: save_files/$f" || fail "$c-play: no save_files/$f"
+    done
+    [ -n "$(find "$gamedir/save_files/early-base/auto_save" -name '*.sav' 2> /dev/null)" ] && pass "$c-play: an autosave in save_files/early-base/auto_save" || fail "$c-play: no autosave"
+    local_start "$c" load "$s"
+    expect "$c-load: the save written in the sandbox loaded" "$log" 'Loaded \[.*save_files/early-base/early-base\.sav\]'
+    local_start "$c" menu ""
+    [ ! -e "$gamedir/save_files/early-base/early-base to delete.sav" ] && pass "$c-menu: the deleted save is gone" || fail "$c-menu: the deleted save remains"
+    expect "$c-menu: moved to the cloud and back" "$log" 'LocalSaves: ok back in the local folder'
+    [ "${level:-standard}" = off ] || expect "$c-menu: the local saves' folder opened through the launcher" "$log" 'sandbox: opened .*save_files.* for the game'
+}
+if [ "$which" = local ] || [ "$which" = all ]; then
+    level=standard local_saves local
+    level=strict local_saves local-strict
+fi
+if [ "$which" = local-off ]; then
+    level=off local_saves local-off
 fi
 
 echo "sandbox-check-mac: $ok passed, $bad failed"

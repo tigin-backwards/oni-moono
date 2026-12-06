@@ -1,0 +1,5 @@
+title: "Local Saves Test"
+description: "Moono test mod: saves, lists, deletes and moves local saves through the game's own code"
+staticID: LocalSavesTestMod
+supportedContent: ALL
+APIVersion: 2

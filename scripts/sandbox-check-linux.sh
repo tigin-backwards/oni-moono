@@ -33,6 +33,9 @@
 #            execs after the watcher's fork, then takes up the sandbox, and runs its frames; the
 #            overlay is taken out of its LD_PRELOAD (Steam runs in the launcher's broker)
 #   revoke   --sandbox-revoke: nothing to take back on Linux
+#   local    local saves (save_files) at standard with cloud saves off: a colony resumed from
+#            save_files and saved, then loaded again and saved; each save whole, none in
+#            cloud_save_files, no file refused (tools/LocalSavesTestMod)
 #   watcher  the game can't end its watcher (its CPU time limit, prlimit) or make a seccomp
 #            listener of its own (which, with the watcher gone, lets its connects through: the
 #            session bus, a socket outside); the watcher ended from outside, the game ends too
@@ -47,7 +50,7 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|trial|overlay|revoke|local|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
@@ -121,12 +124,13 @@ make_home() {
 # the case's run home and waited for; its exit status in $status, its log in $log.
 play() {
     local name=$1 limit=$2; shift 2
-    make_home "$name"
+    [ -n "${prepared:-}" ] || make_home "$name"
     set +e
     local choose=(--sandbox "${level:-standard}")
     [ "${level:-}" = policy ] && choose=()
     [ -n "${prepare:-}" ] && "$prepare"
-    timeout "$limit" "$player" "${choose[@]}" --game "$game" --run-home "$home" --game-tweak none --splash none --log-paths full \
+    # shellcheck disable=SC2086  # $tweaks: --game-tweak words, or none for the users' defaults
+    timeout "$limit" "$player" "${choose[@]}" --game "$game" --run-home "$home" ${tweaks---game-tweak none} --splash none --log-paths full \
         --native-override "steam_api=$stub" "$@" > "$work/$name.out" 2>&1
     status=$?
     set -e
@@ -434,6 +438,55 @@ if [ "$which" = sound ] || [ "$which" = all ]; then
         other=$(grep 'sandbox blocked: socket sound server:' "$log" | grep -Ev "sound server: (LOAD_MODULE|CREATE_RECORD_STREAM|GET_SINK_INPUT_INFO \(another program's\)|GET_CLIENT_INFO \(another program's\)|frame|connect) " | head -3 || true)
         [ -z "$other" ] && pass "sound: nothing of the game's own sound refused" || fail "sound: refused: $other"
     fi
+fi
+
+# Local saves (save_files) at standard, cloud saves off in the game's options (SavesDefaultToCloud),
+# with the users' default game tweaks (background-save among them), through the game's own code
+# (tools/LocalSavesTestMod): a base-game colony (vanilla-base: no DLC, so the Steam double's
+# missing DLCs take nothing from it) resumed from save_files and saved, then loaded again in a
+# second start and saved again. Each save whole (scripts/save-intact.py), none in
+# cloud_save_files, no file refused (the log's "sandbox blocked:" lines and the block log).
+local_mod="$root/out/bin/LocalSavesTestMod/release"
+local_fixture="$root/tests/e2e/fixtures/vanilla-base.sav"
+[ -f "$local_fixture" ] || local_fixture="$main/tests/e2e/fixtures/vanilla-base.sav"
+# local_prefs SAVE MODE: kplayerprefs.yaml with cloud saves off, resuming SAVE, and the mod's MODE.
+local_prefs() {
+    printf "strings:\n  AutoResumeSaveFile: '%s'\n  SavesDefaultToCloud: Disabled\nints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  FullScreen: 0\n  EXPANSION1_ID.ENABLED: 0\nfloats:\n  Volume_Master: 0\n  Volume_SFX: 0\n  Volume_Music: 0\n  Volume_Ambience: 0\n  Volume_UI: 0\n  Volume_VO: 0\n" \
+        "${1//\'/\'\'}" > "$gamedir/kplayerprefs.yaml"
+    echo "$2" > "$gamedir/mods/Local/LocalSavesTestMod/localsaves.txt"
+}
+# local_start CASE STEP: one start and its checks.
+local_start() {
+    local c=$1 step=$2 s="$gamedir/save_files/colony/colony.sav"
+    local_prefs "$s" "$step"
+    prepared=1 tweaks="" play "$c-$step" "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 30000
+    expect "$c-$step: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
+    expect "$c-$step: the local colony loaded" "$log" 'Loaded \[.*save_files/colony/colony\.sav\]'
+    expect "$c-$step: the test mod's checks done" "$log" 'LocalSaves: done$'
+    refuse "$c-$step: no check failed" "$log" 'LocalSaves: (FAIL|done, )'
+    [ "$status" -le 1 ] && pass "$c-$step: exit $status" || fail "$c-$step: exit $status ($(tail -3 "$work/$c-$step.out" | tr '\n' ' '))"
+    refuse "$c-$step: no file refused" "$log" 'sandbox blocked: (file|folder)'
+    grep -a 'sandbox blocked:' "$log" | cut -c1-200 | sort | uniq -c | sed "s/^/  $c-$step: /" || true
+    { [ ! -s "$blocks" ] || ! grep -q '"kind":"file"' "$blocks"; } && pass "$c-$step: no file in the launcher's block log" \
+        || fail "$c-$step: the block log: $(grep '"kind":"file"' "$blocks" | head -c 400)"
+    local saves=() f intact
+    mapfile -t saves < <(find "$gamedir/save_files" -name '*.sav')
+    intact=$(python3 -I "$root/scripts/save-intact.py" "${saves[@]}")
+    while IFS= read -r f; do echo "  $f"; done <<< "$intact"
+    [ ${#saves[@]} -gt 0 ] && ! echo "$intact" | grep -q '^BROKEN' && pass "$c-$step: ${#saves[@]} saves in save_files, each whole" || fail "$c-$step: a save is broken or none is there"
+    [ -z "$(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' 2> /dev/null)" ] && pass "$c-$step: no save in cloud_save_files" \
+        || fail "$c-$step: in cloud_save_files: $(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' | head -3 | tr '\n' ' ')"
+}
+if [ "$which" = local ] || [ "$which" = all ]; then
+    [ -f "$local_mod/LocalSavesTestMod.dll" ] || dotnet build "$root/tools/LocalSavesTestMod" -c Release -v q -nologo > /dev/null
+    local_stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("LocalSavesTestMod"))' "$root/scripts/ws-mods.py")
+    save="$local_fixture" mods="$local_mod:$local_stamp" make_home local
+    gamedir=$(dirname "$log")
+    mkdir -p "$gamedir/save_files/colony"
+    mv "$gamedir/cloud_save_files/76561197960265729/vanilla-base/vanilla-base.sav" "$gamedir/save_files/colony/colony.sav"
+    rm -rf "$gamedir/cloud_save_files"
+    local_start local play
+    local_start local load
 fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then

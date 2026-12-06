@@ -51,13 +51,17 @@
 #            that ends before the menu doesn't go back, the next start asks (kept without a
 #            dialog) and is a new trial, which kept at the menu ends it; a later early end then
 #            changes nothing
+#   local    local saves (save_files) at standard with cloud saves off: a colony resumed from
+#            save_files and saved, then loaded again and saved; each save whole, none in
+#            cloud_save_files, no file refused (tools/LocalSavesTestMod)
+#   local-drive  local, the run home (its Documents) on another drive (ONI_LOCAL_DRIVE, E:)
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|all|baseline|survey]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|local|local-drive|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -125,7 +129,8 @@ no_popup() {
 # log in $log.
 play() {
     local name=$1 limit=$2; shift 2
-    home_win="$homes_win\\$name"; home="$(wslpath "$homes_win")/$name"
+    local hn=${home_name:-$name}
+    home_win="$homes_win\\$hn"; home="$(wslpath "$homes_win")/$hn"
     mkdir -p "$(dirname "$home")"
     # shellcheck disable=SC2086  # $mods: none or more MOD_DIR:STAMP words
     [ -n "${prepared:-}" ] || bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${mods:-}
@@ -137,7 +142,8 @@ play() {
     local try
     # Started again once when WSL's interop gave up on the start and no game ran.
     for try in 1 2; do
-        timeout "$limit" "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+        # shellcheck disable=SC2086  # $tweaks: --game-tweak words, or none for the users' defaults
+        timeout "$limit" "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" ${tweaks---game-tweak none} --splash none --log-paths full \
             --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus "$@" > "$home.out" 2>&1
         status=$?
         [ $status -ne 0 ] && [ $try = 1 ] && [ ! -f "$log" ] && wsl_interop_failed "$home.out" || break
@@ -150,6 +156,7 @@ play() {
         cp "$home.out" "$RUNQ_OUT/$name.out" 2>/dev/null || true
         cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
         cp "$(dirname "$log")/Player-prev.log" "$RUNQ_OUT/$name-Player-prev.log" 2>/dev/null || true
+        cp "$home/AppData/Local/oni-moono/sandbox/blocked.jsonl" "$RUNQ_OUT/$name-blocked.jsonl" 2>/dev/null || true
     fi
 }
 
@@ -590,6 +597,81 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     expect "cloud: the sync root unregistered" "$prov" 'CfUnregisterSyncRoot: 0x00000000'
     [ ! -e "$home/Documents" ] && pass "cloud: the sync root is gone" || fail "cloud: $home/Documents remains"
     rm -rf "$backing" "$stage/cloudsyncroot" "$stage/cloud-ready" "$stage/cloud-stop"
+fi
+
+# Local saves (save_files) at standard, cloud saves off in the game's options (SavesDefaultToCloud),
+# with the users' default game tweaks (background-save among them), through the game's own code
+# (tools/LocalSavesTestMod): a base-game colony (vanilla-base: no DLC, so the Steam double's
+# missing DLCs take nothing from it) resumed from save_files and saved, then loaded again in a
+# second start and saved again. Each save whole (scripts/save-intact.py), none in
+# cloud_save_files (the run home's, nor the test's colony in the user's own folder), no file
+# refused (the log's "sandbox blocked:" lines and the launcher's block log). local-drive: the same
+# with the run home on another drive (ONI_LOCAL_DRIVE, E:), as Documents moved there.
+local_mod="$root/out/bin/LocalSavesTestMod/release"
+local_fixture="$root/tests/e2e/fixtures/vanilla-base.sav"
+[ -f "$local_fixture" ] || local_fixture="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/vanilla-base.sav"
+# local_prefs SAVE MODE: kplayerprefs.yaml with cloud saves off, resuming SAVE, and the mod's MODE.
+local_prefs() {
+    local file
+    file="$(wslpath -w "$1")"
+    printf "strings:\n  AutoResumeSaveFile: '%s'\n  SavesDefaultToCloud: Disabled\nints:\n  ResolutionWidth: 1024\n  ResolutionHeight: 768\n  RefreshRateNumerator: 60\n  RefreshRateDenominator: 1\n  FullScreen: 0\n  EXPANSION1_ID.ENABLED: 0\nfloats:\n  Volume_Master: 0\n  Volume_SFX: 0\n  Volume_Music: 0\n  Volume_Ambience: 0\n  Volume_UI: 0\n  Volume_VO: 0\n" \
+        "${file//\'/\'\'}" > "$gamedir/kplayerprefs.yaml"
+    echo "$2" > "$gamedir/mods/Local/LocalSavesTestMod/localsaves.txt"
+}
+# local_start CASE STEP: one start and its checks.
+local_start() {
+    local c=$1 step=$2
+    local_prefs "$gamedir/save_files/colony/colony.sav" "$step"
+    home_name=$c prepared=1 tweaks="" play "$c-$step" 600 --frames 30000
+    expect "$c-$step: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
+    expect "$c-$step: the local colony loaded" "$log" 'Loaded \[.*save_files.colony.colony\.sav\]'
+    expect "$c-$step: the test mod's checks done" "$log" 'LocalSaves: done.?$'
+    refuse "$c-$step: no check failed" "$log" 'LocalSaves: (FAIL|done, )'
+    [ "$status" -le 1 ] && pass "$c-$step: exit $status" || fail "$c-$step: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
+    refuse "$c-$step: no file refused" "$log" 'sandbox blocked: (file|folder)'
+    grep -a 'sandbox blocked:' "$log" | tr -d '\r' | cut -c1-200 | sort | uniq -c | sed "s/^/  $c-$step: /" || true
+    { [ ! -s "$blocks" ] || ! grep -q '"kind":"file"' "$blocks"; } && pass "$c-$step: no file in the launcher's block log" \
+        || fail "$c-$step: the block log: $(grep '"kind":"file"' "$blocks" | head -c 400)"
+    local saves=() f intact
+    mapfile -t saves < <(find "$gamedir/save_files" -name '*.sav')
+    intact=$(python3 -I "$root/scripts/save-intact.py" "${saves[@]}")
+    while IFS= read -r f; do echo "  $f"; done <<< "$intact"
+    [ ${#saves[@]} -gt 0 ] && ! echo "$intact" | grep -q '^BROKEN' && pass "$c-$step: ${#saves[@]} saves in save_files, each whole" || fail "$c-$step: a save is broken or none is there"
+    [ -z "$(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' 2> /dev/null)" ] && pass "$c-$step: no save in cloud_save_files" \
+        || fail "$c-$step: in cloud_save_files: $(find "$gamedir" -path '*cloud_save_files*' -name '*.sav' | head -3 | tr '\n' ' ')"
+    local m found=""
+    for m in "$real_game/cloud_save_files/76561197960265729" "$real_game"/cloud_save_files/*/"Local Saves New" "$real_game/save_files/Local Saves New"; do [ ! -e "$m" ] || found="$found $m"; done
+    [ -z "$found" ] && pass "$c-$step: nothing of the test's in the user's own game folder" || fail "$c-$step:$found"
+}
+# local_saves CASE: the run home, the two starts, then the grants taken back (clean).
+local_saves() {
+    local c=$1 stamp
+    [ -f "$local_mod/LocalSavesTestMod.dll" ] || dotnet build "$root/tools/LocalSavesTestMod" -c Release -v q -nologo > /dev/null
+    stamp=$(python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("w", sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.mono_hash("LocalSavesTestMod"))' "$root/scripts/ws-mods.py")
+    home_win="$homes_win\\$c"; home="$(wslpath "$homes_win")/$c"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$local_fixture" "$local_mod:$stamp"
+    gamedir="$home/Documents/Klei/OxygenNotIncluded"
+    mkdir -p "$gamedir/save_files/colony"
+    mv "$gamedir/cloud_save_files/76561197960265729/vanilla-base/vanilla-base.sav" "$gamedir/save_files/colony/colony.sav"
+    rm -rf "$gamedir/cloud_save_files"
+    blocks="$home/AppData/Local/oni-moono/sandbox/blocked.jsonl"
+    local_start "$c" play
+    local_start "$c" load
+    clean "$c"
+}
+# The user's own game folder (only looked at): the double's account and the test's new colony
+# never appear there.
+real_game="$(wslpath "$(winps "[Environment]::GetFolderPath('MyDocuments')")")/Klei/OxygenNotIncluded"
+if [ "$which" = local ] || [ "$which" = all ]; then
+    local_saves local
+fi
+local_drive="${ONI_LOCAL_DRIVE:-E:}"
+if { [ "$which" = local-drive ] || [ "$which" = all ]; } && [ -d "$(wslpath "$local_drive\\")" ]; then
+    local_root="$local_drive\\oni-sandbox-local-check"
+    homes_win="$local_root\\homes" local_saves local-drive
+    expect "local-drive: the game's folder on the other drive granted" "$log" "sandbox: (grant|kept) folder ${local_drive}.oni-sandbox-local-check.homes.local-drive.Documents.Klei.OxygenNotIncluded: modify"
+    rm -rf "$(wslpath "$local_root")"
 fi
 
 # The same run outside the sandbox, for comparison (not in all).
