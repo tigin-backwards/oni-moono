@@ -181,7 +181,7 @@ namespace OniMoono.Host
             EngineLog.Engine(GcMode.LogLine(GcMode.Describe(System.Runtime.GCSettings.IsServerGC, gcConfig), effective.Gc, EffectiveOptions.From(effective.GcSource),
                 gcOutcome == GcMode.Outcome.Relaunch ? GcMode.Outcome.NotApplied : gcOutcome, Environment.GetEnvironmentVariable)
                 + (gcRelaunchProblem != null ? $" ({gcRelaunchProblem})" : ""));
-            EngineLog.Engine(GcMode.ConfigLine(gcConfig));
+            EngineLog.Engine(GcMode.ConfigLine(gcConfig) + GcMode.PinningNote(System.Runtime.GCSettings.IsServerGC, gcConfig, AppContext.GetData(GcMode.CpuProperty) as string, Environment.GetEnvironmentVariable));
             EngineLog.Engine(Tiering.LogLine(Environment.GetEnvironmentVariable, AppContext.GetData(Tiering.Knob)));
             System.Threading.ThreadPool.GetMinThreads(out int poolWorkers, out _);
             EngineLog.Engine(GcMode.ProcessorsLine(Environment.ProcessorCount, poolWorkers, global::OniMoono.GameTweaks.WorkerLoop.MaxHelpers, OniMoono.Desktop.Gl.ForkJoin.DefaultHelpers));

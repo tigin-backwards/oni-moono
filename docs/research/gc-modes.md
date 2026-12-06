@@ -23,6 +23,9 @@ tweak).
 A crash report from an 8 GB PC (2026-11-30) led to a third change: high memory load from 99%
 of physical memory, not 90% ([High memory load](#high-memory-load-2026-11-30), below).
 
+A hang on a hybrid laptop (#183, 2026-12-06) led to a fourth: on hybrid CPUs the Server GC's
+threads are not pinned ([Pinned GC threads](#pinned-gc-threads-2026-12-06), below).
+
 ## Facts checked first
 
 - `src/OniMoono.Host/OniMoono.Host.csproj` sets `ServerGarbageCollection`,
@@ -179,3 +182,63 @@ E2eDriver's stopwatch. Without a limit ours used about 12 GB here and the origin
   gen2's uncollected garbage (about 20 MB a minute) until a background gen2; the original's
   stayed flat. No leak in either over these 8 minutes.
 - Below 90% the setting changes nothing: the GC reads the load only to choose these paths.
+
+## Pinned GC threads (2026-12-06)
+
+**Change: on a hybrid CPU (P and E cores) the host sets `System.GC.NoAffinitize`**, so Windows
+and Linux may run Server GC's threads on any logical processor. Everywhere else they stay pinned.
+
+The report (#183): an i9-13900HX laptop on the Balanced plan, clocks capped at 2.2 GHz. Its
+dumps show Server GC's threads each pinned to one logical processor, at `THREAD_PRIORITY_HIGHEST`
+in a Normal-class process. Every join waited on one thread that was woken but could not run, its
+processor busy outside the game: 66.8 s of GC pause in about 2 minutes, then a hang. Server GC
+pins heap N's thread to processor N unless `GCNoAffinitize` is set (or a
+`GCHeapAffinitizeMask`), and a collection's phases wait for all of its threads. Unpinned, the
+threads keep Server GC and DATAS and only lose their hard affinity.
+
+Method: master at 50102ad3b, release, Windows, Vulkan, the frozen U60 766087 install, the
+200-Duplicant colony (managed heap about 3.6 GB now), `--game-tweak exact`, PerfProbe at speed 3,
+`--frame-stats`, 1280x720 on monitor 2, `--no-focus`, High priority (runq `win-perf`), sound
+off, 9,600 frames a launch. Each pair is two launches back to back in one job: as shipped and
+`DOTNET_GCNoAffinitize=1` (the log's `gc config:` line read `NoAffinitize=False` and `True`).
+Pair 3 ran them in the other order. Pair 2 added a spin loop in its own process, High class and
+`Highest` thread priority (15, the GC threads' own in a High-class game), pinned to logical
+processor 2, for both launches. Play numbers are from the 14 windows of 600 frames after the
+first. Ryzen 7 9800X3D (8 cores, 16 threads, not hybrid).
+
+| Pair | GC threads | Load: start to colony (GC in it) | post-load-gc | fps | Frame ms | GC ms/s in play | Longest pause in play | Working set settled | GC pause in all |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | pinned | 14.3 s (865 ms) | 110 ms | 90.3 | 11.13 | 0.26 | 24 ms | 8,983 MB | 1,093 ms |
+| 1 | not pinned | 14.1 s (928 ms) | 151 ms | 86.9 | 11.62 | 0.24 | 23 ms | 8,845 MB | 1,175 ms |
+| 3 | not pinned (first) | 17.3 s (1,019 ms) | 121 ms | 92.1 | 10.92 | 0.33 | 21 ms | 8,659 MB | 1,267 ms |
+| 3 | pinned | 14.4 s (930 ms) | 147 ms | 96.8 | 10.40 | 0.50 | 27 ms | 8,376 MB | 1,185 ms |
+| 2, one processor busy | pinned | 15.8 s (2,830 ms) | 178 ms | 90.7 | 11.08 | 1.02 | 62 ms | 8,734 MB | 3,230 ms |
+| 2, one processor busy | not pinned | 14.5 s (1,019 ms) | 152 ms | 85.2 | 11.81 | 0.41 | 29 ms | 8,708 MB | 1,282 ms |
+
+- **The stall is not hybrid-specific.** One busy processor tripled the load's GC pause with
+  pinned threads (865-930 → 2,830 ms) and doubled the longest pause in play; unpinned, the load's
+  GC stayed at 1,019 ms, as without the spin loop. On a hybrid CPU it is likelier and worse: the
+  scheduler keeps other work on the E cores, which also run a pinned GC thread slower, so every
+  phase waits for the threads on them.
+- **Not pinned costs a little without contention.** The load's GC 7-10% longer (865-930 →
+  928-1,019 ms) and the frame rate 4-5% lower in all three pairs, in either order (frame time
+  +0.5 ms). GC in play is too rare here (one or two collections in 90 s) to account for the
+  frame rate, and three pairs on a loaded machine (10 GB of 94 free) are few; but it is the same
+  sign every time, so it is not "nothing measurable".
+- **Memory**: no difference beyond the launches' spread.
+
+So pinning stays where it costs nothing, and goes on hybrid CPUs, where #183 came from. The
+hosts decide before the runtime starts:
+
+- Windows (OniMoono.exe, host.c): `GetLogicalProcessorInformationEx(RelationProcessorCore)`;
+  more than one `EfficiencyClass` among the cores is hybrid.
+- Linux (OniMoono, host_linux.c): `/sys/devices/cpu_core` and `/sys/devices/cpu_atom` both
+  present (Intel), or CPUs whose `cpu_capacity` differs (Arm big.LITTLE).
+- macOS: nothing; the runtime pins no thread there. A Linux player started through the SDK's
+  apphost (built with no C compiler) keeps pinning.
+
+The log's `gc config:` line ends with the decision, for example `...; GC threads pinned to
+processors (cpu: 8 cores in 1 efficiency class)` or `GC threads not pinned (cpu: 24 cores in 2
+efficiency classes)`. A `DOTNET_GCNoAffinitize` in the environment wins either way, and the line
+says so. Until a release has this, Low memory (Workstation GC, one heap and no pinned threads) is
+the workaround on an affected PC.

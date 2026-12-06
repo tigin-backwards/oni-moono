@@ -157,6 +157,40 @@ static int fail(int status, const wchar_t *what, const wchar_t *detail)
     return status != 0 ? status : 1;
 }
 
+/* Whether the CPU is hybrid (Intel's P and E cores and the like): its cores report more than one
+ * efficiency class (GetLogicalProcessorInformationEx, RelationProcessorCore). `what` gets a note
+ * for the log either way. */
+static int cpu_is_hybrid(wchar_t *what, size_t most)
+{
+    DWORD size = 0;
+    GetLogicalProcessorInformationEx(RelationProcessorCore, NULL, &size);
+    BYTE *buffer = size ? (BYTE *)HeapAlloc(GetProcessHeap(), 0, size) : NULL;
+    if (buffer == NULL || !GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)buffer, &size))
+    {
+        swprintf_s(what, most, L"cores unknown (error %lu)", GetLastError());
+        if (buffer) HeapFree(GetProcessHeap(), 0, buffer);
+        return 0;
+    }
+    unsigned classes = 0; /* a bit per efficiency class seen */
+    int cores = 0;
+    for (DWORD at = 0; at < size;)
+    {
+        PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX info = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(buffer + at);
+        if (info->Size == 0) break;
+        if (info->Relationship == RelationProcessorCore)
+        {
+            classes |= 1u << (info->Processor.EfficiencyClass & 31);
+            cores++;
+        }
+        at += info->Size;
+    }
+    HeapFree(GetProcessHeap(), 0, buffer);
+    int count = 0;
+    for (unsigned c = classes; c; c &= c - 1) count++;
+    swprintf_s(what, most, L"%d cores in %d efficiency class%ls", cores, count, count == 1 ? L"" : L"es");
+    return count > 1;
+}
+
 /* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation GC).
  * As the player reads it: the last `--gc VALUE` on the command line, else the settings file's
  * "gc", `<persistent data path>\oni-moono\settings.json` (PlayerSettings.cs), the persistent data
@@ -521,7 +555,8 @@ __declspec(dllexport) int moono_host_main(HINSTANCE exe_module, int argc, wchar_
     }
     /* Low memory: Workstation GC over the runtimeconfig's Server GC (a DOTNET_gcServer in the
      * environment still wins, as the runtime reads it first). */
-    if (!restarter && wants_workstation_gc(argc, argv))
+    int workstation = !restarter && wants_workstation_gc(argc, argv);
+    if (workstation)
     {
         rc = set_property(context, L"System.GC.Server", L"false");
         if (rc < 0)
@@ -529,6 +564,19 @@ __declspec(dllexport) int moono_host_main(HINSTANCE exe_module, int argc, wchar_
             close(context);
             return fail(rc, L"the garbage collection option could not be set", NULL);
         }
+    }
+    /* Server GC on a hybrid CPU: its threads not pinned one to each logical processor
+     * (System.GC.NoAffinitize), so Windows may run them on any. Pinned, a collection waits for
+     * its slowest thread, and one whose processor is busy, or an E core, holds up every pause
+     * (#183; docs/research/gc-modes.md, "Pinned GC threads"). Elsewhere pinning stays, as it
+     * measured a little faster. A DOTNET_GCNoAffinitize in the environment still wins. The
+     * note goes to the log's gc config line (GcMode.cs). */
+    if (!restarter && !workstation)
+    {
+        static wchar_t what[96];
+        int hybrid = cpu_is_hybrid(what, _countof(what));
+        set_property(context, L"OniMoono.GcCpu", what);
+        if (hybrid) set_property(context, L"System.GC.NoAffinitize", L"true");
     }
     /* The app's exit code; or a hosting status (0x8000808x) with hostfxr's reasons when the
      * runtime itself could not start (the app writes its own errors to Player.log). */

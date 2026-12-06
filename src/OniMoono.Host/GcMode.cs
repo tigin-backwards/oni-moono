@@ -106,6 +106,25 @@ namespace OniMoono.Host
             => "gc config: " + string.Join(", ", config.OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => p.Key + "=" + Convert.ToString(p.Value, System.Globalization.CultureInfo.InvariantCulture)));
 
+        /// The runtime property OniMoono.exe and OniMoono set to say what they found of the CPU
+        /// (host.c, host_linux.c): on a hybrid one they also set System.GC.NoAffinitize, so that
+        /// Server GC's threads are not pinned one to each logical processor (#183).
+        public const string CpuProperty = "OniMoono.GcCpu";
+        static readonly string[] NoAffinitizeVariables = ["DOTNET_GCNoAffinitize", "COMPlus_GCNoAffinitize"];
+
+        /// The end of the gc config line: whether Server GC's threads are pinned, and why. `cpu`:
+        /// the host's note (CpuProperty), null when the SDK's apphost started us (the runtime
+        /// pins none on macOS).
+        public static string PinningNote(bool isServer, IReadOnlyDictionary<string, object> config, string? cpu, Func<string, string?> getenv)
+        {
+            if (!isServer) return "";
+            bool unpinned = config.TryGetValue("NoAffinitize", out var n) && n is true;
+            string threads = unpinned ? "GC threads not pinned" : "GC threads pinned to processors";
+            foreach (var name in NoAffinitizeVariables)
+                if (getenv(name) is { } value) return $"; {threads} ({name}={value} in the environment)";
+            return cpu == null ? "" : $"; {threads} (cpu: {cpu})";
+        }
+
         /// The processors this process may run on and the helper threads sized by them, for the
         /// log (the GC's heaps, one thread each, are in the gc lines).
         public static string ProcessorsLine(int processors, int poolWorkers, int tweakHelpers, int drawHelpers)

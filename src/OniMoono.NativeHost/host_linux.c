@@ -252,6 +252,50 @@ static int macos_too_old(void)
 }
 #endif
 
+#ifndef __APPLE__
+/* Whether the CPU is hybrid (Intel's P and E cores, Arm's big and little ones): the kernel lists
+ * Intel's two core PMUs (/sys/devices/cpu_core and cpu_atom), or the CPUs' cpu_capacity differs.
+ * `what` gets a note for the log either way. (macOS: the runtime pins no thread there.) */
+static int cpu_is_hybrid(char *what, size_t most)
+{
+    struct stat st;
+    if (stat("/sys/devices/cpu_core", &st) == 0 && stat("/sys/devices/cpu_atom", &st) == 0)
+    {
+        snprintf(what, most, "Intel hybrid (cpu_core and cpu_atom)");
+        return 1;
+    }
+    long first = -1;
+    int seen = 0;
+    DIR *cpus = opendir("/sys/devices/system/cpu");
+    struct dirent *e;
+    while (cpus && (e = readdir(cpus)) != NULL)
+    {
+        if (strncmp(e->d_name, "cpu", 3) != 0 || e->d_name[3] < '0' || e->d_name[3] > '9') continue;
+        char path[PATH_MAX];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/%s/cpu_capacity", e->d_name);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        long capacity;
+        if (fscanf(f, "%ld", &capacity) == 1)
+        {
+            seen = 1;
+            if (first < 0) first = capacity;
+            else if (capacity != first)
+            {
+                fclose(f);
+                closedir(cpus);
+                snprintf(what, most, "cpu_capacity %ld and %ld", first, capacity);
+                return 1;
+            }
+        }
+        fclose(f);
+    }
+    if (cpus) closedir(cpus);
+    snprintf(what, most, seen ? "one cpu_capacity" : "no hybrid cores listed");
+    return 0;
+}
+#endif
+
 /* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation
  * GC). As the player reads it: the last `--gc VALUE` on the command line, else the settings
  * file's "gc", PERSISTENT/oni-moono/settings.json (PlayerSettings.cs). The file is the player's
@@ -628,7 +672,8 @@ int main(int argc, char **argv)
     }
     /* Low memory: Workstation GC over the runtimeconfig's Server GC (a DOTNET_gcServer in the
      * environment still wins, as the runtime reads it first). */
-    if (wants_workstation_gc(argc, argv))
+    int workstation = wants_workstation_gc(argc, argv);
+    if (workstation)
     {
         rc = set_property(context, "System.GC.Server", "false");
         if (rc < 0)
@@ -637,6 +682,18 @@ int main(int argc, char **argv)
             return fail(rc, "the garbage collection option could not be set", NULL);
         }
     }
+#ifndef __APPLE__
+    /* Server GC on a hybrid CPU: its threads not pinned one to each logical processor
+     * (System.GC.NoAffinitize), as host.c does on Windows (#183). A DOTNET_GCNoAffinitize in the
+     * environment still wins. The note goes to the log's gc config line (GcMode.cs). */
+    if (!workstation)
+    {
+        static char what[96];
+        int hybrid = cpu_is_hybrid(what, sizeof what);
+        set_property(context, "OniMoono.GcCpu", what);
+        if (hybrid) set_property(context, "System.GC.NoAffinitize", "true");
+    }
+#endif
     /* The app's exit code; or a hosting status (0x8000808x) with hostfxr's reasons when the
      * runtime itself could not start (the app writes its own errors to Player.log). */
     rc = run_app(context);

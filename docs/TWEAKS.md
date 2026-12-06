@@ -199,7 +199,8 @@ next start.
 
 - **Fast** (the default) is .NET's Server GC with DATAS (dynamic adaptation of the heap count,
   on by default for Server GC since .NET 9), concurrent. It collects on all cores, so pauses are
-  rare and short, but it keeps more memory.
+  rare and short, but it keeps more memory. On CPUs with performance and efficiency cores its
+  threads may run on any core; elsewhere each stays on one, which measured a little faster.
 - **Low memory** is .NET's Workstation GC, concurrent: one heap and less RAM (about 0.8 GB less
   in play on a large colony, 0.3-0.4 GB at the load's peak), but it collects about ten times as
   often and a colony takes about 10 s longer to load. It is only worth choosing if your PC is
