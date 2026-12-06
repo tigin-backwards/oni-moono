@@ -1,6 +1,7 @@
 using System.Linq;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
 using Brutal.Numerics;
@@ -130,14 +131,39 @@ namespace OniMoono.Desktop
                 && Glfw.IsPlatformSupported(Brutal.GlfwApi.GlfwPlatform.X11))
             {
                 Glfw.SetInitHint(GlfwInitHint.Platform, (int)Brutal.GlfwApi.GlfwPlatform.X11);
-                initialized = Glfw.Init();
+                initialized = InitWithoutJoysticks();
                 if (!initialized) Glfw.SetInitHint(GlfwInitHint.Platform, GLFW_ANY_PLATFORM);
             }
-            if (!initialized && !(initialized = Glfw.Init())) throw new InvalidOperationException("GLFW could not initialize (no display available).");
+            if (!initialized && !(initialized = InitWithoutJoysticks())) throw new InvalidOperationException("GLFW could not initialize (no display available).");
             // Xlib's default handler ends the process on any failed request: a RandR one fails
             // when a monitor goes before GLFW sees it go (#129).
             if (Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11) X11Errors.Install(Brutal.GlfwApi.X11.X11Extensions.GetX11Display());
         }
+
+        /// glfwInit as the binding's Glfw.Init, without its glfwSetJoystickCallback: that call
+        /// starts GLFW's joystick support, which on Windows makes a DirectInput device list then
+        /// and again on every HID device's arrival (WM_DEVICECHANGE to GLFW's helper window, on the
+        /// main thread). DirectInput asks each HID device for its name (HidD_GetProductString),
+        /// and one that never answered hung the game (crash 2026-12-06-f4239431). Nothing here
+        /// reads a joystick through GLFW: controllers go through Steam Input, and GLFW starts
+        /// joysticks only when one of its joystick functions is called. The monitor callback is
+        /// set as Glfw.Init sets it, and the binding's Initialized, so that Glfw.Terminate runs.
+        internal static bool InitWithoutJoysticks()
+        {
+            RuntimeHelpers.RunClassConstructor(typeof(Glfw).TypeHandle); // loads glfw3 and sets the error callback
+            if (Glfw.PInvoke.Init() != GLFW_TRUE) return false;
+            SetBindingInitialized(null, true);
+            Glfw.PInvoke.SetMonitorCallback(BindingMonitorCallback(null));
+            return true;
+        }
+
+        const string GlfwType = "Brutal.GlfwApi.Glfw, Brutal.Glfw";
+
+        [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "set_Initialized")]
+        static extern void SetBindingInitialized([UnsafeAccessorType(GlfwType)] object glfw, bool value);
+
+        [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "MonitorUnmanagedCallback")]
+        static extern ref GlfwMonitorUnmanagedCallback BindingMonitorCallback([UnsafeAccessorType(GlfwType)] object glfw);
 
         /// macOS: the player runs from an app bundle (OniMoono.app, for Game Mode: ARCHITECTURE §2,
         /// "The macOS app bundle"), and AppKit launches a bundled application as one:

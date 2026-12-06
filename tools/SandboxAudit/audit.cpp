@@ -6,7 +6,8 @@
 //     folders' links are left out: patching NtOpenSymbolicLinkObject crashed the sandboxed game
 //     at once, as the AppContainer's object lookups call it; ALPC ports) by patching their system-call stubs: every access-denied
 //     registry or file open, and every named-object open or create with its status, each with
-//     the modules on the caller's stack ("trace ..." lines);
+//     the modules on the caller's stack ("trace ..." lines), and with
+//     ONI_TEST_SANDBOX_AUDIT_WATCH=MODULE every open from that module ("trace-watch ...");
 //   - lists the modules loaded (overlays and capture hooks show there: "module ...");
 //   - once the game's window exists, reads what the preferences and integrations need, each
 //     harmless and read-only ("probe ..." lines): the GPU preference, DXGI's adapters and
@@ -104,6 +105,7 @@ struct Rec
 {
     volatile LONG ready;
     int hook;
+    bool watched;
     ULONG status, access;
     ULONGLONG t;
     void* mods[4];
@@ -146,12 +148,40 @@ static void NameOf(const UNICODE_STRING* us, HANDLE root, wchar_t* out, size_t s
     __except (EXCEPTION_EXECUTE_HANDLER) { wcscpy_s(out, size, L"<unreadable>"); }
 }
 
+// ONI_TEST_SANDBOX_AUDIT_WATCH=MODULE.dll: also every registry or file open, whatever its
+// status, with that module on the caller's stack ("trace-watch ..." lines), such as DirectInput's
+// device list (dinput8.dll). The Writer finds the module's base once it is loaded: a lookup here,
+// inside the loader's own opens, could take the loader's lock again.
+static wchar_t g_watchName[64];
+static void* volatile g_watch;
+static bool OnStack(void* module)
+{
+    void* frames[48];
+    USHORT n = RtlCaptureStackBackTrace(2, 48, frames, NULL);
+    for (USHORT f = 0; f < n; f++)
+    {
+        void* base = NULL;
+        RtlPcToFileHeader(frames[f], &base);
+        if (base == module) return true;
+    }
+    return false;
+}
+
 static void After(int i, NTSTATUS s, ULONG_PTR* args)
 {
     if (t_guard || !g_recs) return;
     const HookDef& d = g_defs[i];
     bool denied = s == (NTSTATUS)0xC0000022;
-    if ((d.kind == KReg || d.kind == KFile) && !denied) return;
+    bool watched = false;
+    if ((d.kind == KReg || d.kind == KFile) && !denied)
+    {
+        void* w = g_watch;
+        if (!w) return;
+        t_guard = 1;
+        watched = OnStack(w);
+        t_guard = 0;
+        if (!watched) return;
+    }
     const UNICODE_STRING* us = NULL;
     HANDLE root = NULL;
     __try
@@ -166,6 +196,7 @@ static void After(int i, NTSTATUS s, ULONG_PTR* args)
     if (at >= NRECS) { InterlockedIncrement(&g_dropped); t_guard = 0; return; }
     Rec* r = &g_recs[at];
     r->hook = i;
+    r->watched = watched;
     r->status = (ULONG)s;
     r->access = d.accessArg ? (ULONG)args[d.accessArg - 1] : 0;
     r->t = GetTickCount64() - g_t0;
@@ -258,13 +289,15 @@ static DWORD WINAPI Writer(void*)
             size_t slot = h & 0xFFFF;
             bool dup = false;
             while (g_seen[slot]) { if (g_seen[slot] == h) { dup = true; break; } slot = (slot + 1) & 0xFFFF; }
-            if (dup) continue;
+            if (dup && !r->watched) continue; // watched opens each time: a list made again shows
             g_seen[slot] = h;
             char name[1200], m0[128], m1[128], m2[128], m3[128];
             Utf8(r->name, name, sizeof name);
             ModName(r->mods[0], m0, 128); ModName(r->mods[1], m1, 128); ModName(r->mods[2], m2, 128); ModName(r->mods[3], m3, 128);
-            Line("trace %s %s 0x%08lx access 0x%lx t=%.1f %s | %s < %s < %s < %s", KindName(r->hook), g_defs[r->hook].name, r->status, r->access, r->t / 1000.0, name, m0, m1, m2, m3);
+            Line("%s %s %s 0x%08lx access 0x%lx t=%.1f %s | %s < %s < %s < %s", r->watched ? "trace-watch" : "trace", KindName(r->hook), g_defs[r->hook].name, r->status, r->access, r->t / 1000.0, name, m0, m1, m2, m3);
         }
+        if (g_watchName[0] && !g_watch)
+            if (HMODULE w = GetModuleHandleW(g_watchName)) { g_watch = w; Line("trace-watch %S loaded: its opens are traced", g_watchName); }
         HMODULE mods[1024];
         DWORD need = 0;
         if (K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need))
@@ -800,6 +833,7 @@ extern "C" __declspec(dllexport) void AuditStart(const wchar_t* out, int probeDe
     const wchar_t* skip[] = { L"ntdll.dll", L"kernelbase.dll", L"kernel32.dll", L"advapi32.dll", L"sechost.dll", L"win32u.dll" };
     for (int i = 0; i < 6; i++) g_skip[i] = GetModuleHandleW(skip[i]);
     g_skip[6] = self;
+    if (const char* watch = getenv("ONI_TEST_SANDBOX_AUDIT_WATCH")) MultiByteToWideChar(CP_UTF8, 0, watch, -1, g_watchName, 63);
     if (!getenv("ONI_TEST_SANDBOX_AUDIT_NOHOOK")) Install();
     Line("audit hooks installed");
     CloseHandle(CreateThread(NULL, 0, Writer, NULL, 0, NULL));
