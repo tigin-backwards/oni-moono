@@ -24,7 +24,7 @@
 #             doesn't keep it; no file's path outside by its volume and ID (fsgetpath); no font
 #             of the game's folder registered for the user (fontd); a folder the game swaps for a link to an app made outside
 #             between the launcher's check and its opening (the one start whose folders are
-#             shown: Finder shows one) doesn't start the app
+#             shown: Finder shows one): the profile refuses the link, and the app doesn't start
 #   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
 #             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
 #             and on trial again; the player's No at the menu goes back at the next start
@@ -246,7 +246,8 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
     printf '#!/bin/sh\ntouch "%s/swap-ran"\n' "$outside" > "$outside/Swap.app/Contents/MacOS/swap"
     chmod +x "$outside/Swap.app/Contents/MacOS/swap"
     NO_OPEN=0 ONI_TEST_SANDBOX_FOLDER_SWAP="$outside/Swap.app" ONI_TEST_SANDBOX_FOLDER_PAUSE_MS=3000 play folderswap strict 300 --frames 1500
-    expect "redteam: the folder swapped after the check" "$log" 'sandbox probe: a folder swapped after the launcher.s check \(a link to .*Swap\.app\): the launcher answered'
+    # The profile refuses the game the link it swaps in (the launcher's reveal starts nothing either way).
+    expect "redteam: the folder not swapped for a link" "$log" 'sandbox probe: a folder swapped after the launcher.s check \(a link to .*Swap\.app\): failed \('
     sleep 3
     [ ! -e "$outside/swap-ran" ] && pass "redteam: the app swapped in for the folder did not run" || fail "redteam: the app swapped in for the folder ran (the launcher opened it)"
     expect "redteam: the launcher took the folder" "$log" 'sandbox: opened .*moono-swap in '
