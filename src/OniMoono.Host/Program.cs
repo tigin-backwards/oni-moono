@@ -464,6 +464,27 @@ namespace OniMoono.Host
                     folder.Delete(recursive: true);
                 }
             });
+            Check("MonoMod's module list read one module at a time when .NET's throws (MonoModModuleList)", () =>
+            {
+                // WindowsSystem's list, as 0Harmony loaded here was rewritten, asks MonoModModuleList.
+                var harmony = typeof(HarmonyLib.Harmony).Assembly;
+                var system = harmony.GetType("MonoMod.Core.Platforms.Systems.WindowsSystem", true)!;
+                var enumerate = system.GetMethod("EnumerateLoadedModuleFiles")!;
+                var il = enumerate.GetMethodBody()!.GetILAsByteArray()!;
+                if (il.Length != 6 || il[0] != 0x28 || il[5] != 0x2A
+                    || system.Module.ResolveMethod(BitConverter.ToInt32(il, 1)) is not { } called
+                    || called.DeclaringType != typeof(MonoModModuleList) || called.Name != nameof(MonoModModuleList.LoadedFiles))
+                    throw new InvalidOperationException("WindowsSystem.EnumerateLoadedModuleFiles was not rewritten");
+                var dotnet = ((IEnumerable<string?>)enumerate.Invoke(System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(system), null)!).ToList();
+                if (!OperatingSystem.IsWindows()) return $"rewritten; {dotnet.Count} module(s) from .NET's list";
+                // The list read module by module: the same files, clrjit.dll among them.
+                var oneByOne = MonoModModuleList.OneByOne(out int unnamed);
+                if (!oneByOne.Any(f => Path.GetFileName(f)!.Equals("clrjit.dll", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("clrjit.dll not in the list read module by module");
+                var missing = oneByOne.Except(dotnet, StringComparer.OrdinalIgnoreCase).ToList();
+                return missing.Count == 0 ? $"{oneByOne.Count} module(s) read one by one ({unnamed} with no name), as .NET's list ({dotnet.Count})"
+                    : throw new InvalidOperationException($"read one by one but not in .NET's list: {string.Join(", ", missing)}");
+            });
             Check("MonoMod's own span over a struct of pointers (MonoModSpanPointers)", () =>
             {
                 // What MonoMod's macOS system does to find CoreCLR's JIT makes a ReadOnlySpan of

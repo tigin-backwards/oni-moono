@@ -90,13 +90,35 @@ namespace OniMoono.Host
                 Sink($"patched tiering: off, patched methods tier up as before ({why})");
                 return;
             }
+            try
+            {
+                PatchFactory();
+            }
+            catch (Exception e)
+            {
+                // A tweak: the game runs without it (crashes#28 threw here, in the first patch).
+                Sink($"patched tiering: off, patched methods tier up as before (its patch failed: {e.GetType().Name}: {e.Message})");
+                return;
+            }
+            Available = true;
+        }
+
+        /// Patches MonoMod's CreateDetour with Creating (tests make it throw).
+        internal static Action PatchFactory = () =>
+        {
             var harmony = typeof(Harmony).Assembly;
             var factory = harmony.GetType("MonoMod.Core.Platforms.PlatformTripleDetourFactory", true)!;
             var create = AccessTools.Method(factory, "CreateDetour") ?? throw new MissingMethodException(factory.FullName, "CreateDetour");
             var request = harmony.GetType("MonoMod.Core.CreateDetourRequest", true)!;
             requestSource = AccessTools.PropertyGetter(request, "Source") ?? throw new MissingMethodException(request.FullName, "get_Source");
             new Harmony("OniMoono.Host.PatchedTiering").Patch(create, prefix: new HarmonyMethod(typeof(PatchedTiering), nameof(Creating)));
-            Available = true;
+        };
+
+        /// Whether Install ran, and its outcome (tests set them back).
+        internal static (bool Installed, bool Available) State
+        {
+            get => (installed, Available);
+            set => (installed, Available) = value;
         }
 
         /// Prefix of PlatformTripleDetourFactory.CreateDetour(CreateDetourRequest): before MonoMod

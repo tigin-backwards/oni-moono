@@ -374,7 +374,7 @@ and .NET 10 ships out-of-band. The host restores them the way .NET documents for
   struct's hash as an identity (D26).
 - **The game's IL is rewritten as its assemblies load:** its conversions of floats to integers
   (D29), in the same pass as its directory listings (D30), the double close in 0Harmony's
-  MonoMod (D31) and its thread aborts (D47).
+  MonoMod (D31), its module list on Windows (D71) and its thread aborts (D47).
 - **The game's Harmony is adjusted** where patches would run differently on CoreCLR (D12–D14,
   D17–D21, D33, D34, D43, D65).
 - **Mods' assemblies are rewritten as they load** where their IL relies on Mono (D11, D22, D23,
@@ -2030,6 +2030,23 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   lacks) throws FileLoadException, where Mono loads a copy: Unity's HierarchyModule bound to our
   facades fails to type-load (it names a UIElements type ours lacks). The game's own assemblies
   and libraries load as copies, as in Mono.
+- **D71 MonoMod's module list on Windows.** Harmony's MonoMod finds clrjit.dll, for its JIT
+  hook, in the file names of `Process.GetCurrentProcess().Modules`
+  (`WindowsSystem.EnumerateLoadedModuleFiles`, on the first patch). .NET builds that list module
+  by module and throws `Win32Exception(GetLastWin32Error())` when GetModuleInformation,
+  GetModuleBaseName or GetModuleFileNameEx gives nothing for a module and the error is neither
+  ERROR_INVALID_HANDLE nor ERROR_PARTIAL_COPY. A module those calls read no name for without an
+  error throws Win32Exception(0), "The operation completed successfully". MonoMod keeps no JIT
+  object after the throw, so every patch threw it: a player on Windows 10 1809 crashed at the
+  host's first start-up patch (crashes#28). Mono's MonoMod path never lists modules. Which module
+  that machine's list stopped at is not known (the report holds only Player.log). **Resolved in**
+  `MonoModModuleList`, in `MonoConversions`' pass (D29) over the game's 0Harmony and any mod's
+  copy of MonoMod: the method calls `LoadedFiles`, which gives .NET's list and, when that throws
+  Win32Exception, reads this process's modules one at a time (K32EnumProcessModules,
+  GetModuleFileNameW), leaving out the ones with no file name, with one log line.
+  `--check-types` checks the rewrite and, on Windows, that the list read one by one holds
+  clrjit.dll and only what .NET's holds. `PatchedTiering`, a tweak, also turns itself off with a
+  log line when its patch throws, instead of ending start-up.
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.

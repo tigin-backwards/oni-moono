@@ -179,13 +179,15 @@ namespace OniMoono.Host
             int listings = MonoDirectoryListing.RewriteModule(module);
             // And MonoMod's native helper is written through a descriptor closed once (D31).
             int drops = MonoModHelperDrop.RewriteModule(module);
+            // And its module list on Windows leaves out modules with no name (D71).
+            int moduleLists = MonoModModuleList.RewriteModule(module);
             // And its own spans take a pointer for what it is (D69).
             int spans = MonoModSpanPointers.RewriteModule(module);
             // And its calls of Thread.Abort abort as Mono's do (D47).
             int aborts = MonoThreadAbort.RewriteModule(module, out int catchEnds);
             // And its delegates for native code stay alive as Mono keeps them (D64).
             int marshalled = MonoMarshalledDelegates.RewriteModule(module);
-            if (converted == 0 && listings == 0 && drops == 0 && spans == 0 && aborts == 0 && marshalled == 0 && links == 0 && pages == 0 && widened == 0) return null;
+            if (converted == 0 && listings == 0 && drops == 0 && moduleLists == 0 && spans == 0 && aborts == 0 && marshalled == 0 && links == 0 && pages == 0 && widened == 0) return null;
             using var output = new MemoryStream();
             using var symbolOutput = new MemoryStream();
             module.Write(output, new Cecil.WriterParameters { WriteSymbols = withSymbols, SymbolStream = withSymbols ? symbolOutput : null, SymbolWriterProvider = withSymbols ? new Cil.PortablePdbWriterProvider() : null });
@@ -198,6 +200,8 @@ namespace OniMoono.Host
                 EngineLog.Engine($"{what.Replace("conversions", "listings")}: {Path.GetFileName(path)}: {listings} directory listing(s) in Mono's order");
             if (drops > 0)
                 EngineLog.Engine($"{what.Replace("conversions", "fixes")}: {Path.GetFileName(path)}: MonoMod's native helper file is closed once");
+            if (moduleLists > 0)
+                EngineLog.Engine($"{what.Replace("conversions", "fixes")}: {Path.GetFileName(path)}: MonoMod's module list leaves out modules with no name");
             if (spans > 0)
                 EngineLog.Engine($"{what.Replace("conversions", "fixes")}: {Path.GetFileName(path)}: its spans over pointers take a pointer field for no reference, as .NET's do");
             if (aborts > 0)

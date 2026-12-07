@@ -235,6 +235,8 @@
     <Compile Include="../../src/OniMoono.Host/MonoModLog.cs" Link="Host/MonoModLog.cs" />
     <!-- Methods patched before their first compile kept off tier-up (PatchedTieringTests). -->
     <Compile Include="../../src/OniMoono.Host/PatchedTiering.cs" Link="Host/PatchedTiering.cs" />
+    <!-- MonoMod's module list read one module at a time when .NET's throws (MonoModModuleListTests). -->
+    <Compile Include="../../src/OniMoono.Host/MonoModModuleList.cs" Link="Host/MonoModModuleList.cs" />
     <Compile Include="../../src/OniMoono.Host/SharedGenericsOrderCheck.cs" Link="Host/SharedGenericsOrderCheck.cs" />
     <!-- Delegates through the game's Newtonsoft.Json as Mono serializes them (MonoDelegateSerializationTests). -->
     <Compile Include="../../src/OniMoono.Host/MonoDelegateSerialization.cs" Link="Host/MonoDelegateSerialization.cs" />

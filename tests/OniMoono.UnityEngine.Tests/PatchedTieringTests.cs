@@ -140,6 +140,35 @@ namespace OniMoono.Tests
             }
         }
 
+        /// A patch of MonoMod's factory that throws (crashes#28: every patch threw a Win32Exception
+        /// on one machine) leaves the tweak off with one line, and start-up goes on. A fault hook:
+        /// it shows the handling, not why the patch failed there.
+        [Fact]
+        public void AFailedPatchLeavesItOff()
+        {
+            var lines = new List<string>();
+            var sink = PatchedTiering.Sink;
+            var patch = PatchedTiering.PatchFactory;
+            var state = PatchedTiering.State;
+            PatchedTiering.Sink = l => lines.Add(l);
+            PatchedTiering.PatchFactory = () => throw new System.ComponentModel.Win32Exception(0);
+            PatchedTiering.State = (false, false);
+            try
+            {
+                PatchedTiering.Install();
+                Assert.False(PatchedTiering.Available);
+                var line = Assert.Single(lines);
+                Assert.StartsWith("patched tiering: off, patched methods tier up as before (its patch failed: Win32Exception: ", line);
+                Assert.Equal("patched tiering: off", PatchedTiering.Summary());
+            }
+            finally
+            {
+                PatchedTiering.Sink = sink;
+                PatchedTiering.PatchFactory = patch;
+                PatchedTiering.State = state;
+            }
+        }
+
         /// Stubs and methods with no code slot are left as they are.
         [NeedsGameAssembly("0Harmony")]
         [Fact]
