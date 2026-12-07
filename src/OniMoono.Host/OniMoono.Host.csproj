@@ -95,6 +95,9 @@
     <!-- The sandbox's Steam table and version records (docs/SANDBOX.md, "Steam"), and the stand-in
          library the sandboxed game binds steam_api64 or steam_api to (tools/SteamBroker/gen.py),
          each system's. -->
+    <!-- The Moono launcher's fonts (the crash window's: the onimaxxing site's) and logo (the app icon). -->
+    <EmbeddedResource Include="../OniMoono.NativeHost/fonts/*.ttf" LogicalName="launcher/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Moo.ico" LogicalName="launcher/Moo.ico" />
     <EmbeddedResource Include="Sandbox/Steam/steam-exports.json" LogicalName="steam-exports.json" />
     <EmbeddedResource Include="Sandbox/Steam/steam-record.json" LogicalName="steam-record.json" />
     <EmbeddedResource Include="Sandbox/Steam/steam-record-linux.json" LogicalName="steam-record-linux.json" />
@@ -108,7 +111,7 @@
     <!-- The Moono Tweaks screen's translations, in translations/ beside the player (TweakStrings). -->
     <None Include="../../translations/*.po" Link="translations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Linux: SDL 3 and SDL3_ttf, which only the crash window loads (crash_window_linux.c), one file
+  <!-- Linux: SDL 3 and SDL3_ttf, which only the crash window (crash_window_linux.c) and the Moono launcher load, one file
        each (no copies under their other names); and our executable (src/OniMoono.NativeHost,
        scripts/build-native-host-linux.sh) over the SDK's apphost once it is built in
        out/native/linux (release.sh and check.sh build it). -->
@@ -120,6 +123,16 @@
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/linux-x64/native/libSDL3.so.0;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/linux-x64/native/libSDL3_ttf.so.0"
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/linux/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/linux/OniMoono')" />
+  </Target>
+  <!-- Windows: SDL 3 and SDL3_ttf for the Moono launcher's window (Launcher/LauncherWindow), which
+       loads them only when it opens. -->
+  <Target Name="WindowsLauncherNatives" AfterTargets="Build" Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
+          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="WindowsLauncherNativesPublish" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
+          DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
   <!-- macOS (osx-arm64): the same for the Mac player, in the build's output and in a publish:
        SDL 3 and SDL3_ttf for the crash window (crash_window_linux.c), and our executable

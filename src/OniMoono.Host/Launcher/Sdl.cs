@@ -1,0 +1,243 @@
+#nullable enable
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace OniMoono.Host.Launcher
+{
+    /// The few SDL 3 and SDL3_ttf functions the launcher's window uses (LauncherWindow), bound by
+    /// name from BRUTAL's builds beside the player (the crash window's on Linux and macOS:
+    /// libSDL3.so.0 and libSDL3_ttf.so.0, libSDL3.0.dylib and libSDL3_ttf.0.dylib; SDL3.dll and
+    /// SDL3_ttf.dll on Windows). Loaded only when the launcher opens, so a start without it loads
+    /// neither.
+    internal static unsafe class Sdl
+    {
+        public const uint InitVideo = 0x20;
+        public const ulong WindowResizable = 0x20, WindowHidden = 0x8, WindowHighPixelDensity = 0x2000;
+        public const uint PixelFormatAbgr8888 = 0x16762004; // bytes R, G, B, A in memory
+        public const int TextureAccessStatic = 0;
+        public const uint BlendModeBlend = 1;
+        public const int ScaleModeLinear = 1;
+        public const int SystemCursorDefault = 0, SystemCursorText = 1, SystemCursorPointer = 0xb;
+        public const int ThemeLight = 1, ThemeDark = 2;
+
+        public const uint EventQuit = 0x100, EventThemeChanged = 0x108, EventWindowShown = 0x202, EventWindowExposed = 0x204,
+            EventWindowResized = 0x206, EventWindowPixelSizeChanged = 0x207, EventWindowMouseLeave = 0x20d, EventWindowFocusGained = 0x20e,
+            EventWindowFocusLost = 0x20f, EventWindowCloseRequested = 0x210, EventWindowDisplayScaleChanged = 0x214,
+            EventKeyDown = 0x300, EventKeyUp = 0x301, EventTextEditing = 0x302, EventTextInput = 0x303,
+            EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventUser = 0x8000;
+
+        public const uint KeyReturn = 0xd, KeyEscape = 0x1b, KeyBackspace = 0x8, KeyTab = 0x9, KeyDelete = 0x7f, KeyLeft = 0x40000050,
+            KeyRight = 0x4000004f, KeyUp = 0x40000052, KeyDown = 0x40000051, KeyHome = 0x4000004a, KeyEnd = 0x4000004d, KeyPageUp = 0x4000004b,
+            KeyPageDown = 0x4000004e, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
+        public const ushort ModShift = 0x3, ModCtrl = 0xc0, ModAlt = 0x300, ModGui = 0xc00;
+
+        [StructLayout(LayoutKind.Sequential)] public struct FRect { public float X, Y, W, H; public FRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; } }
+        [StructLayout(LayoutKind.Sequential)] public struct Rect { public int X, Y, W, H; }
+        [StructLayout(LayoutKind.Explicit, Size = 128)] public struct Event { [FieldOffset(0)] public uint Type; }
+
+        static nint sdl, ttf;
+        public static string? LoadProblem { get; private set; }
+
+        public static delegate* unmanaged<byte*, byte*, byte> SetHint;
+        public static delegate* unmanaged<uint, byte> Init;
+        public static delegate* unmanaged<void> Quit;
+        public static delegate* unmanaged<byte*> GetError;
+        public static delegate* unmanaged<byte*, int, int, ulong, nint> CreateWindow;
+        public static delegate* unmanaged<nint, void> DestroyWindow;
+        public static delegate* unmanaged<nint, byte> ShowWindow;
+        public static delegate* unmanaged<nint, byte> RaiseWindow;
+        public static delegate* unmanaged<nint, int, int, byte> SetWindowMinimumSize;
+        public static delegate* unmanaged<nint, nint, byte> SetWindowIcon;
+        public static delegate* unmanaged<nint, float> GetWindowDisplayScale;
+        public static delegate* unmanaged<nint, int*, int*, byte> GetWindowSizeInPixels;
+        public static delegate* unmanaged<nint, int*, int*, byte> GetWindowSize;
+        public static delegate* unmanaged<nint, int, int, byte> SetWindowPosition;
+        public static delegate* unmanaged<nint, byte*, nint> CreateRenderer;
+        public static delegate* unmanaged<nint, void> DestroyRenderer;
+        public static delegate* unmanaged<nint, byte*> GetRendererName;
+        public static delegate* unmanaged<nint, int, byte> SetRenderVSync;
+        public static delegate* unmanaged<nint, float, float, float, float, byte> SetRenderDrawColorFloat;
+        public static delegate* unmanaged<nint, uint, byte> SetRenderDrawBlendMode;
+        public static delegate* unmanaged<nint, byte> RenderClear;
+        public static delegate* unmanaged<nint, byte> RenderPresent;
+        public static delegate* unmanaged<nint, FRect*, byte> RenderFillRect;
+        public static delegate* unmanaged<nint, nint, FRect*, FRect*, byte> RenderTexture;
+        public static delegate* unmanaged<nint, nint, FRect*, float, float, float, float, float, FRect*, byte> RenderTexture9Grid;
+        public static delegate* unmanaged<nint, Rect*, byte> SetRenderClipRect;
+        public static delegate* unmanaged<nint, uint, int, int, int, nint> CreateTexture;
+        public static delegate* unmanaged<nint, Rect*, void*, int, byte> UpdateTexture;
+        public static delegate* unmanaged<nint, uint, byte> SetTextureBlendMode;
+        public static delegate* unmanaged<nint, float, float, float, byte> SetTextureColorModFloat;
+        public static delegate* unmanaged<nint, float, byte> SetTextureAlphaModFloat;
+        public static delegate* unmanaged<nint, int, byte> SetTextureScaleMode;
+        public static delegate* unmanaged<nint, void> DestroyTexture;
+        public static delegate* unmanaged<int, int, uint, void*, int, nint> CreateSurfaceFrom;
+        public static delegate* unmanaged<nint, void> DestroySurface;
+        public static delegate* unmanaged<Event*, int, byte> WaitEventTimeout;
+        public static delegate* unmanaged<Event*, byte> PollEvent;
+        public static delegate* unmanaged<Event*, byte> PushEvent;
+        public static delegate* unmanaged<nint, byte> StartTextInput;
+        public static delegate* unmanaged<nint, byte> StopTextInput;
+        public static delegate* unmanaged<nint, Rect*, int, byte> SetTextInputArea;
+        public static delegate* unmanaged<byte*, byte> SetClipboardText;
+        public static delegate* unmanaged<byte*> GetClipboardText;
+        public static delegate* unmanaged<void*, void> Free;
+        public static delegate* unmanaged<byte*, byte> OpenURL;
+        public static delegate* unmanaged<int, nint> CreateSystemCursor;
+        public static delegate* unmanaged<nint, byte> SetCursor;
+        public static delegate* unmanaged<int> GetSystemTheme;
+        public static delegate* unmanaged<ushort> GetModState;
+        public static delegate* unmanaged<void*, nuint, nint> IOFromConstMem;
+        public static delegate* unmanaged<int*, uint*> GetDisplays;
+        public static delegate* unmanaged<uint, Rect*, byte> GetDisplayUsableBounds;
+
+        public static delegate* unmanaged<byte> TtfInit;
+        public static delegate* unmanaged<void> TtfQuit;
+        public static delegate* unmanaged<nint, byte, float, nint> TtfOpenFontIO;
+        public static delegate* unmanaged<byte*, float, nint> TtfOpenFont;
+        public static delegate* unmanaged<nint, void> TtfCloseFont;
+        public static delegate* unmanaged<nint, nint, byte> TtfAddFallbackFont;
+        public static delegate* unmanaged<nint, int> TtfGetFontHeight;
+        public static delegate* unmanaged<nint, int> TtfGetFontAscent;
+        public static delegate* unmanaged<nint, byte*, nuint, int*, int*, byte> TtfGetStringSize;
+        public static delegate* unmanaged<nint, int, void> TtfSetFontHinting;
+        public static delegate* unmanaged<nint, nint> TtfCreateRendererTextEngine;
+        public static delegate* unmanaged<nint, void> TtfDestroyRendererTextEngine;
+        public static delegate* unmanaged<nint, nint, byte*, nuint, nint> TtfCreateText;
+        public static delegate* unmanaged<nint, void> TtfDestroyText;
+        public static delegate* unmanaged<nint, int, byte> TtfSetTextWrapWidth;
+        public static delegate* unmanaged<nint, int*, int*, byte> TtfGetTextSize;
+        public static delegate* unmanaged<nint, float, float, float, float, byte> TtfSetTextColorFloat;
+        public static delegate* unmanaged<nint, float, float, byte> TtfDrawRendererText;
+
+        /// The two libraries from the player's folder, every function above bound: false (with
+        /// LoadProblem) when one is missing.
+        public static bool Load()
+        {
+            if (sdl != 0) return true;
+            var dir = AppContext.BaseDirectory;
+            string sdlName = OperatingSystem.IsWindows() ? "SDL3.dll" : OperatingSystem.IsMacOS() ? "libSDL3.0.dylib" : "libSDL3.so.0";
+            string ttfName = OperatingSystem.IsWindows() ? "SDL3_ttf.dll" : OperatingSystem.IsMacOS() ? "libSDL3_ttf.0.dylib" : "libSDL3_ttf.so.0";
+            try
+            {
+                sdl = NativeLibrary.Load(Path.Combine(dir, sdlName));
+                ttf = NativeLibrary.Load(Path.Combine(dir, ttfName));
+                nint S(string name) => NativeLibrary.GetExport(sdl, name);
+                nint T(string name) => NativeLibrary.GetExport(ttf, name);
+                SetHint = (delegate* unmanaged<byte*, byte*, byte>)S("SDL_SetHint");
+                Init = (delegate* unmanaged<uint, byte>)S("SDL_Init");
+                Quit = (delegate* unmanaged<void>)S("SDL_Quit");
+                GetError = (delegate* unmanaged<byte*>)S("SDL_GetError");
+                CreateWindow = (delegate* unmanaged<byte*, int, int, ulong, nint>)S("SDL_CreateWindow");
+                DestroyWindow = (delegate* unmanaged<nint, void>)S("SDL_DestroyWindow");
+                ShowWindow = (delegate* unmanaged<nint, byte>)S("SDL_ShowWindow");
+                RaiseWindow = (delegate* unmanaged<nint, byte>)S("SDL_RaiseWindow");
+                SetWindowMinimumSize = (delegate* unmanaged<nint, int, int, byte>)S("SDL_SetWindowMinimumSize");
+                SetWindowIcon = (delegate* unmanaged<nint, nint, byte>)S("SDL_SetWindowIcon");
+                GetWindowDisplayScale = (delegate* unmanaged<nint, float>)S("SDL_GetWindowDisplayScale");
+                GetWindowSizeInPixels = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowSizeInPixels");
+                GetWindowSize = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowSize");
+                SetWindowPosition = (delegate* unmanaged<nint, int, int, byte>)S("SDL_SetWindowPosition");
+                CreateRenderer = (delegate* unmanaged<nint, byte*, nint>)S("SDL_CreateRenderer");
+                DestroyRenderer = (delegate* unmanaged<nint, void>)S("SDL_DestroyRenderer");
+                GetRendererName = (delegate* unmanaged<nint, byte*>)S("SDL_GetRendererName");
+                SetRenderVSync = (delegate* unmanaged<nint, int, byte>)S("SDL_SetRenderVSync");
+                SetRenderDrawColorFloat = (delegate* unmanaged<nint, float, float, float, float, byte>)S("SDL_SetRenderDrawColorFloat");
+                SetRenderDrawBlendMode = (delegate* unmanaged<nint, uint, byte>)S("SDL_SetRenderDrawBlendMode");
+                RenderClear = (delegate* unmanaged<nint, byte>)S("SDL_RenderClear");
+                RenderPresent = (delegate* unmanaged<nint, byte>)S("SDL_RenderPresent");
+                RenderFillRect = (delegate* unmanaged<nint, FRect*, byte>)S("SDL_RenderFillRect");
+                RenderTexture = (delegate* unmanaged<nint, nint, FRect*, FRect*, byte>)S("SDL_RenderTexture");
+                RenderTexture9Grid = (delegate* unmanaged<nint, nint, FRect*, float, float, float, float, float, FRect*, byte>)S("SDL_RenderTexture9Grid");
+                SetRenderClipRect = (delegate* unmanaged<nint, Rect*, byte>)S("SDL_SetRenderClipRect");
+                CreateTexture = (delegate* unmanaged<nint, uint, int, int, int, nint>)S("SDL_CreateTexture");
+                UpdateTexture = (delegate* unmanaged<nint, Rect*, void*, int, byte>)S("SDL_UpdateTexture");
+                SetTextureBlendMode = (delegate* unmanaged<nint, uint, byte>)S("SDL_SetTextureBlendMode");
+                SetTextureColorModFloat = (delegate* unmanaged<nint, float, float, float, byte>)S("SDL_SetTextureColorModFloat");
+                SetTextureAlphaModFloat = (delegate* unmanaged<nint, float, byte>)S("SDL_SetTextureAlphaModFloat");
+                SetTextureScaleMode = (delegate* unmanaged<nint, int, byte>)S("SDL_SetTextureScaleMode");
+                DestroyTexture = (delegate* unmanaged<nint, void>)S("SDL_DestroyTexture");
+                CreateSurfaceFrom = (delegate* unmanaged<int, int, uint, void*, int, nint>)S("SDL_CreateSurfaceFrom");
+                DestroySurface = (delegate* unmanaged<nint, void>)S("SDL_DestroySurface");
+                WaitEventTimeout = (delegate* unmanaged<Event*, int, byte>)S("SDL_WaitEventTimeout");
+                PollEvent = (delegate* unmanaged<Event*, byte>)S("SDL_PollEvent");
+                PushEvent = (delegate* unmanaged<Event*, byte>)S("SDL_PushEvent");
+                StartTextInput = (delegate* unmanaged<nint, byte>)S("SDL_StartTextInput");
+                StopTextInput = (delegate* unmanaged<nint, byte>)S("SDL_StopTextInput");
+                SetTextInputArea = (delegate* unmanaged<nint, Rect*, int, byte>)S("SDL_SetTextInputArea");
+                SetClipboardText = (delegate* unmanaged<byte*, byte>)S("SDL_SetClipboardText");
+                GetClipboardText = (delegate* unmanaged<byte*>)S("SDL_GetClipboardText");
+                Free = (delegate* unmanaged<void*, void>)S("SDL_free");
+                OpenURL = (delegate* unmanaged<byte*, byte>)S("SDL_OpenURL");
+                CreateSystemCursor = (delegate* unmanaged<int, nint>)S("SDL_CreateSystemCursor");
+                SetCursor = (delegate* unmanaged<nint, byte>)S("SDL_SetCursor");
+                GetSystemTheme = (delegate* unmanaged<int>)S("SDL_GetSystemTheme");
+                GetModState = (delegate* unmanaged<ushort>)S("SDL_GetModState");
+                IOFromConstMem = (delegate* unmanaged<void*, nuint, nint>)S("SDL_IOFromConstMem");
+                GetDisplays = (delegate* unmanaged<int*, uint*>)S("SDL_GetDisplays");
+                GetDisplayUsableBounds = (delegate* unmanaged<uint, Rect*, byte>)S("SDL_GetDisplayUsableBounds");
+
+                TtfInit = (delegate* unmanaged<byte>)T("TTF_Init");
+                TtfQuit = (delegate* unmanaged<void>)T("TTF_Quit");
+                TtfOpenFontIO = (delegate* unmanaged<nint, byte, float, nint>)T("TTF_OpenFontIO");
+                TtfOpenFont = (delegate* unmanaged<byte*, float, nint>)T("TTF_OpenFont");
+                TtfCloseFont = (delegate* unmanaged<nint, void>)T("TTF_CloseFont");
+                TtfAddFallbackFont = (delegate* unmanaged<nint, nint, byte>)T("TTF_AddFallbackFont");
+                TtfGetFontHeight = (delegate* unmanaged<nint, int>)T("TTF_GetFontHeight");
+                TtfGetFontAscent = (delegate* unmanaged<nint, int>)T("TTF_GetFontAscent");
+                TtfGetStringSize = (delegate* unmanaged<nint, byte*, nuint, int*, int*, byte>)T("TTF_GetStringSize");
+                TtfSetFontHinting = (delegate* unmanaged<nint, int, void>)T("TTF_SetFontHinting");
+                TtfCreateRendererTextEngine = (delegate* unmanaged<nint, nint>)T("TTF_CreateRendererTextEngine");
+                TtfDestroyRendererTextEngine = (delegate* unmanaged<nint, void>)T("TTF_DestroyRendererTextEngine");
+                TtfCreateText = (delegate* unmanaged<nint, nint, byte*, nuint, nint>)T("TTF_CreateText");
+                TtfDestroyText = (delegate* unmanaged<nint, void>)T("TTF_DestroyText");
+                TtfSetTextWrapWidth = (delegate* unmanaged<nint, int, byte>)T("TTF_SetTextWrapWidth");
+                TtfGetTextSize = (delegate* unmanaged<nint, int*, int*, byte>)T("TTF_GetTextSize");
+                TtfSetTextColorFloat = (delegate* unmanaged<nint, float, float, float, float, byte>)T("TTF_SetTextColorFloat");
+                TtfDrawRendererText = (delegate* unmanaged<nint, float, float, byte>)T("TTF_DrawRendererText");
+                return true;
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            {
+                LoadProblem = e.Message;
+                sdl = 0;
+                return false;
+            }
+        }
+
+        public static string Error() => GetError == null ? "" : Marshal.PtrToStringUTF8((nint)GetError()) ?? "";
+
+        /// A NUL-terminated UTF-8 copy of `text`.
+        public static byte[] Utf8(string text)
+        {
+            var bytes = new byte[Encoding.UTF8.GetByteCount(text) + 1];
+            Encoding.UTF8.GetBytes(text, bytes);
+            return bytes;
+        }
+
+        public static bool Hint(string name, string value)
+        {
+            fixed (byte* n = Utf8(name)) fixed (byte* v = Utf8(value)) return SetHint(n, v) != 0;
+        }
+
+        public static void Open(string url)
+        {
+            fixed (byte* u = Utf8(url)) OpenURL(u);
+        }
+
+        public static string? Clipboard()
+        {
+            var text = GetClipboardText();
+            if (text == null) return null;
+            try { return Marshal.PtrToStringUTF8((nint)text); }
+            finally { Free(text); }
+        }
+
+        public static void SetClipboard(string text)
+        {
+            fixed (byte* t = Utf8(text)) SetClipboardText(t);
+        }
+    }
+}

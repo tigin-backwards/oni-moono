@@ -1,0 +1,359 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace OniMoono.Host.Launcher
+{
+    /// A color, 0..1 per channel.
+    internal readonly record struct Rgba(float R, float G, float B, float A = 1f)
+    {
+        public static Rgba Hex(uint rgb, float a = 1f) => new(((rgb >> 16) & 0xff) / 255f, ((rgb >> 8) & 0xff) / 255f, (rgb & 0xff) / 255f, a);
+        public Rgba With(float a) => this with { A = a };
+        /// This color over `under`, as one opaque color.
+        public Rgba Over(Rgba under) => new(R * A + under.R * (1 - A), G * A + under.G * (1 - A), B * A + under.B * (1 - A));
+    }
+
+    /// A rectangle in the window's logical units (DIPs).
+    internal readonly record struct Box(float X, float Y, float W, float H)
+    {
+        public float Right => X + W;
+        public float Bottom => Y + H;
+        public bool Contains(float x, float y) => x >= X && y >= Y && x < X + W && y < Y + H;
+        public Box Inset(float d) => new(X + d, Y + d, W - 2 * d, H - 2 * d);
+        public Box Inset(float h, float v) => new(X + h, Y + v, W - 2 * h, H - 2 * v);
+    }
+
+    /// The launcher's palette: the crash window's (the onimaxxing site's), dark or light
+    /// (crash_window.c, cw_palette_for).
+    internal sealed record Theme(bool Dark, Rgba Window, Rgba Sidebar, Rgba Text, Rgba Text2, Rgba Muted, Rgba Panel, Rgba Border, Rgba Hover,
+        Rgba Selected, Rgba Ring, Rgba Primary, Rgba PrimaryText, Rgba Amber, Rgba Green, Rgba Field)
+    {
+        public static Theme For(bool dark) => dark
+            ? new(true, Rgba.Hex(0x191512), Rgba.Hex(0x100C0A), Rgba.Hex(0xE9E8E4), Rgba.Hex(0xC1BDB8), Rgba.Hex(0x948E89), Rgba.Hex(0x120F0C),
+                Rgba.Hex(0xFFFFFF, 0.10f).Over(Rgba.Hex(0x191512)), Rgba.Hex(0x221E1B), Rgba.Hex(0x272320), Rgba.Hex(0x68625E), Rgba.Hex(0xE9E8E4),
+                Rgba.Hex(0x100C0A), Rgba.Hex(0xD9A441), Rgba.Hex(0x8FBF8A), Rgba.Hex(0x120F0C))
+            : new(false, Rgba.Hex(0xFFFCF6), Rgba.Hex(0xF7F4ED), Rgba.Hex(0x15110D), Rgba.Hex(0x413C38), Rgba.Hex(0x68625E), Rgba.Hex(0xF7F4ED),
+                Rgba.Hex(0xDDD9CF), Rgba.Hex(0xF1EDE5), Rgba.Hex(0xEBE7DE), Rgba.Hex(0x948E89), Rgba.Hex(0x15110D),
+                Rgba.Hex(0xFAFAFA), Rgba.Hex(0x9A6A12), Rgba.Hex(0x3F7A3A), Rgba.Hex(0xFFFFFF));
+    }
+
+    internal enum Face { Regular, Medium, SemiBold, Mono }
+
+    /// The launcher's drawing (LauncherWindow): SDL's renderer in the window's pixels, called in
+    /// logical units times the display's scale. Rounded rectangles are one white rounded square,
+    /// drawn as a nine-slice and tinted; text is SDL3_ttf's (HarfBuzz, FreeType) in the onimaxxing
+    /// fonts embedded in the player (Gabarito, Red Hat Mono), with the system's CJK fonts after
+    /// them for names in other scripts.
+    internal sealed unsafe class Gfx : IDisposable
+    {
+        public readonly nint Window, Renderer;
+        readonly nint engine;
+        public float Scale = 1f;
+        public Theme T = Theme.For(true);
+        nint rounded;
+        const int RoundedRadius = 32;
+        readonly Dictionary<(Face, int), nint> fonts = new();
+        readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
+        readonly List<(nint Data, int Length)> fallbacks = new();
+        readonly Dictionary<(nint Font, string Text, int Wrap), TextEntry> texts = new();
+        readonly Stack<Box> clips = new();
+        int frame;
+
+        sealed class TextEntry { public nint Text; public int W, H, Used; }
+
+        public Gfx(nint window, nint renderer)
+        {
+            Window = window;
+            Renderer = renderer;
+            engine = Sdl.TtfCreateRendererTextEngine(renderer);
+            Sdl.SetRenderDrawBlendMode(renderer, Sdl.BlendModeBlend);
+            rounded = MakeRounded();
+            foreach (var (face, name) in new[] { (Face.Regular, "Gabarito-Regular.ttf"), (Face.Medium, "Gabarito-Medium.ttf"), (Face.SemiBold, "Gabarito-SemiBold.ttf"), (Face.Mono, "RedHatMono-Regular.ttf") })
+                faceData[face] = Embedded(name);
+            foreach (var path in FallbackFonts())
+                try
+                {
+                    var bytes = File.ReadAllBytes(path);
+                    var mem = Marshal.AllocHGlobal(bytes.Length);
+                    Marshal.Copy(bytes, 0, mem, bytes.Length);
+                    fallbacks.Add((mem, bytes.Length));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        static (nint, int) Embedded(string name)
+        {
+            using var stream = typeof(Gfx).Assembly.GetManifestResourceStream("launcher/" + name) ?? throw new FileNotFoundException(name);
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            var mem = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, mem, bytes.Length);
+            return (mem, bytes.Length);
+        }
+
+        /// The system's fonts for the scripts Gabarito lacks (mod names in Chinese, Japanese,
+        /// Korean, Cyrillic is in Gabarito's fallbacks too), the first found of each.
+        static IEnumerable<string> FallbackFonts()
+        {
+            string[][] candidates = OperatingSystem.IsWindows()
+                ? [[Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")],
+                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "simsun.ttc")],
+                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "YuGothM.ttc"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msgothic.ttc")],
+                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf")]]
+                : OperatingSystem.IsMacOS()
+                ? [["/System/Library/Fonts/Supplemental/Arial Unicode.ttf"], ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"], ["/System/Library/Fonts/AppleSDGothicNeo.ttc"]]
+                : [["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"],
+                   ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc"]];
+            foreach (var group in candidates)
+                foreach (var path in group)
+                    if (File.Exists(path)) { yield return path; break; }
+        }
+
+        /// A white square with rounded corners and smooth edges: the nine-slice every rounded
+        /// rectangle is drawn from.
+        nint MakeRounded()
+        {
+            int size = RoundedRadius * 2 + 2;
+            var pixels = new byte[size * size * 4];
+            float r = RoundedRadius;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = x + 0.5f, cy = y + 0.5f;
+                    float dx = Math.Max(0, Math.Max(r - cx, cx - (size - r))), dy = Math.Max(0, Math.Max(r - cy, cy - (size - r)));
+                    float d = MathF.Sqrt(dx * dx + dy * dy);
+                    float a = Math.Clamp(r - d + 0.5f, 0f, 1f);
+                    int i = (y * size + x) * 4;
+                    pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+                    pixels[i + 3] = (byte)(a * 255);
+                }
+            return Texture(pixels, size, size);
+        }
+
+        /// A texture from RGBA bytes.
+        public nint Texture(byte[] rgba, int w, int h)
+        {
+            var tex = Sdl.CreateTexture(Renderer, Sdl.PixelFormatAbgr8888, Sdl.TextureAccessStatic, w, h);
+            if (tex == 0) return 0;
+            fixed (byte* p = rgba) Sdl.UpdateTexture(tex, null, p, w * 4);
+            Sdl.SetTextureBlendMode(tex, Sdl.BlendModeBlend);
+            Sdl.SetTextureScaleMode(tex, Sdl.ScaleModeLinear);
+            return tex;
+        }
+
+        /// A texture from an image file's bytes (PNG, JPEG, GIF's first frame), or 0.
+        public nint Image(byte[] data, out int w, out int h)
+        {
+            w = h = 0;
+            try
+            {
+                using var image = Brutal.StbApi.Stb.LoadFromMemory(data, 4);
+                w = image.Width;
+                h = image.Height;
+                return Texture(image.AsSpan().ToArray(), w, h);
+            }
+            catch (Exception) { return 0; }
+        }
+
+        public void Destroy(nint texture)
+        {
+            if (texture != 0) Sdl.DestroyTexture(texture);
+        }
+
+        Sdl.FRect Px(Box b) => new(MathF.Round(b.X * Scale), MathF.Round(b.Y * Scale), MathF.Round(b.Right * Scale) - MathF.Round(b.X * Scale), MathF.Round(b.Bottom * Scale) - MathF.Round(b.Y * Scale));
+
+        public void Clear(Rgba c)
+        {
+            Sdl.SetRenderDrawColorFloat(Renderer, c.R, c.G, c.B, 1f);
+            Sdl.RenderClear(Renderer);
+            frame++;
+        }
+
+        public void Fill(Box b, Rgba c, float radius = 0)
+        {
+            if (b.W <= 0 || b.H <= 0) return;
+            var r = Px(b);
+            if (radius <= 0)
+            {
+                Sdl.SetRenderDrawColorFloat(Renderer, c.R, c.G, c.B, c.A);
+                Sdl.RenderFillRect(Renderer, &r);
+                return;
+            }
+            float px = Math.Min(radius * Scale, Math.Min(r.W, r.H) / 2);
+            Sdl.SetTextureColorModFloat(rounded, c.R, c.G, c.B);
+            Sdl.SetTextureAlphaModFloat(rounded, c.A);
+            Sdl.RenderTexture9Grid(Renderer, rounded, null, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, px / RoundedRadius, &r);
+        }
+
+        /// A rounded outline of `width` over `inside` (the color under it).
+        public void Frame(Box b, Rgba border, Rgba inside, float radius, float width = 1f)
+        {
+            Fill(b, border, radius);
+            Fill(new Box(b.X + width, b.Y + width, b.W - 2 * width, b.H - 2 * width), inside, Math.Max(0, radius - width));
+        }
+
+        public void Picture(nint texture, Box b)
+        {
+            if (texture == 0) return;
+            var r = Px(b);
+            Sdl.SetTextureColorModFloat(texture, 1, 1, 1);
+            Sdl.SetTextureAlphaModFloat(texture, 1);
+            Sdl.RenderTexture(Renderer, texture, null, &r);
+        }
+
+        public void PushClip(Box b)
+        {
+            if (clips.Count > 0)
+            {
+                var o = clips.Peek();
+                float x = Math.Max(o.X, b.X), y = Math.Max(o.Y, b.Y);
+                b = new Box(x, y, Math.Max(0, Math.Min(o.Right, b.Right) - x), Math.Max(0, Math.Min(o.Bottom, b.Bottom) - y));
+            }
+            clips.Push(b);
+            SetClip(b);
+        }
+
+        public void PopClip()
+        {
+            clips.Pop();
+            if (clips.Count > 0) SetClip(clips.Peek());
+            else Sdl.SetRenderClipRect(Renderer, null);
+        }
+
+        void SetClip(Box b)
+        {
+            var f = Px(b);
+            var r = new Sdl.Rect { X = (int)f.X, Y = (int)f.Y, W = (int)f.W, H = (int)f.H };
+            Sdl.SetRenderClipRect(Renderer, &r);
+        }
+
+        public Box? Clip => clips.Count > 0 ? clips.Peek() : null;
+
+        nint Font(Face face, float size)
+        {
+            int px = (int)MathF.Round(size * Scale);
+            if (fonts.TryGetValue((face, px), out var font)) return font;
+            var (data, length) = faceData[face];
+            font = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)data, (nuint)length), 1, px);
+            if (font != 0)
+                foreach (var (fd, fl) in fallbacks)
+                {
+                    var fb = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)fd, (nuint)fl), 1, px);
+                    if (fb != 0) Sdl.TtfAddFallbackFont(font, fb);
+                }
+            fonts[(face, px)] = font;
+            return font;
+        }
+
+        TextEntry Entry(string text, Face face, float size, float wrap)
+        {
+            var font = Font(face, size);
+            int wrapPx = wrap > 0 ? Math.Max(1, (int)(wrap * Scale)) : 0;
+            if (!texts.TryGetValue((font, text, wrapPx), out var e))
+            {
+                var bytes = Sdl.Utf8(text);
+                e = new TextEntry();
+                fixed (byte* p = bytes) e.Text = font == 0 ? 0 : Sdl.TtfCreateText(engine, font, p, (nuint)(bytes.Length - 1));
+                if (e.Text != 0)
+                {
+                    if (wrapPx > 0) Sdl.TtfSetTextWrapWidth(e.Text, wrapPx);
+                    int w, h;
+                    Sdl.TtfGetTextSize(e.Text, &w, &h);
+                    e.W = w;
+                    e.H = h;
+                }
+                texts[(font, text, wrapPx)] = e;
+            }
+            e.Used = frame;
+            return e;
+        }
+
+        /// The size `text` takes, in logical units (wrapped at `wrap` when it is > 0).
+        public (float W, float H) Measure(string text, Face face, float size, float wrap = 0)
+        {
+            if (text.Length == 0) return (0, LineHeight(face, size));
+            var e = Entry(text, face, size, wrap);
+            return (e.W / Scale, e.H / Scale);
+        }
+
+        public float LineHeight(Face face, float size)
+        {
+            var font = Font(face, size);
+            return font == 0 ? size * 1.25f : Sdl.TtfGetFontHeight(font) / Scale;
+        }
+
+        /// Draws `text` with its top left at (x, y); returns its size.
+        public (float W, float H) Text(string text, float x, float y, Face face, float size, Rgba color, float wrap = 0)
+        {
+            if (text.Length == 0) return (0, LineHeight(face, size));
+            var e = Entry(text, face, size, wrap);
+            if (e.Text != 0)
+            {
+                Sdl.TtfSetTextColorFloat(e.Text, color.R, color.G, color.B, color.A);
+                Sdl.TtfDrawRendererText(e.Text, MathF.Round(x * Scale), MathF.Round(y * Scale));
+            }
+            return (e.W / Scale, e.H / Scale);
+        }
+
+        /// The text cut to `width` with an ellipsis.
+        public string Fit(string text, Face face, float size, float width)
+        {
+            if (Measure(text, face, size).W <= width) return text;
+            int lo = 0, hi = text.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (Measure(text[..mid] + "…", face, size).W <= width) lo = mid;
+                else hi = mid - 1;
+            }
+            return text[..lo].TrimEnd() + "…";
+        }
+
+        /// The x offset of the caret after `count` characters of `text`.
+        public float Advance(string text, int count, Face face, float size)
+        {
+            if (count <= 0) return 0;
+            var font = Font(face, size);
+            var bytes = Sdl.Utf8(text[..Math.Min(count, text.Length)]);
+            int w = 0, h = 0;
+            fixed (byte* p = bytes) Sdl.TtfGetStringSize(font, p, (nuint)(bytes.Length - 1), &w, &h);
+            return w / Scale;
+        }
+
+        /// After a frame: the texts not drawn or measured for a while are let go.
+        public void EndFrame()
+        {
+            if (texts.Count < 600) return;
+            var old = new List<(nint, string, int)>();
+            foreach (var (key, e) in texts)
+                if (frame - e.Used > 30) old.Add(key);
+            foreach (var key in old)
+            {
+                if (texts[key].Text != 0) Sdl.TtfDestroyText(texts[key].Text);
+                texts.Remove(key);
+            }
+        }
+
+        /// The fonts and texts at the new scale.
+        public void Rescale(float scale)
+        {
+            if (Math.Abs(scale - Scale) < 0.001f) return;
+            Scale = scale;
+            foreach (var e in texts.Values) if (e.Text != 0) Sdl.TtfDestroyText(e.Text);
+            texts.Clear();
+        }
+
+        public void Dispose()
+        {
+            foreach (var e in texts.Values) if (e.Text != 0) Sdl.TtfDestroyText(e.Text);
+            texts.Clear();
+            foreach (var f in fonts.Values) if (f != 0) Sdl.TtfCloseFont(f);
+            fonts.Clear();
+            if (engine != 0) Sdl.TtfDestroyRendererTextEngine(engine);
+            if (rounded != 0) Sdl.DestroyTexture(rounded);
+        }
+    }
+}
