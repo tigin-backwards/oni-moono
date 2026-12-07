@@ -65,6 +65,35 @@ Steam the list shows from `mods.json` and the mods' folders.
   onimaxxing.com, one click away: the launcher doesn't fetch it, as that request would name the
   mod.
 
+## Copies without Steam
+
+An Epic copy (or any copy without `steam_api`) has no Steam client and no Workshop. The launcher
+starts no Steam there, and the same holds for a Steam copy while Steam doesn't answer:
+
+- The Play page's header names the store ("Epic" for a copy with EOS's SDK or the Epic Games
+  Launcher's `.egstore` folder) and shows no mod-update card.
+- The Mods page lists the local mods (`mods/Local`, `mods/Dev`, often Workshop mods copied by
+  hand) with their own preview (`preview.png`, else a tile) and their `mod.yaml` description.
+  Update, Update all, Check for updates, Update before Play, the Out of date filter, the
+  Workshop page and the release notes are left out.
+- **Security analysis.** onimaxxing's public catalog names each Workshop mod's static ID, but
+  not its files. A local mod whose `mod.yaml` static ID is a Workshop mod's offers Compare
+  files: the launcher then reads onimaxxing's review of that mod (its `index.json` and the
+  current upload's facts, the requests `scripts/mod-gate.py` makes, naming that one mod) and
+  compares the SHA-256 of the mod's DLLs (old versions in `archived_versions` aside) with the
+  DLLs the review lists. The same files show the review; others, or no such Workshop mod, say
+  "Not reviewed" plainly.
+- **The sandbox.** It is set up without Steam's broker: the broker finds no `steam_api` (or no
+  Steam), says so, and the game runs without Steam. Measured on Linux with a Steam copy and no
+  Steam client, the closest stand-in (no Epic copy was at hand): the sandbox came up at
+  Standard, and the game then quit as the original does without Steam (SteamManager's
+  `Application.Quit(2)`), which an Epic copy doesn't do: it uses EOS, not Steamworks. Epic's services (EOS) are native code
+  in the game that connects by itself: at Standard and Strict the sandbox gives the game no
+  network, so EOS can't reach Epic, which likely means no Epic login, achievements or
+  online DLC check in the sandbox; Relaxed lets it connect. EOS's overlay is loaded by the SDK in
+  the game's own process, not injected by the store as Steam's is, and was not tried in the
+  sandbox. All of this is untested on a real Epic copy.
+
 ## How it's built
 
 - **Where it runs.** In Moono's own process, before the game (Program.Main, after the launch step

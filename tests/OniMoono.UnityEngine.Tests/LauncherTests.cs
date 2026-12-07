@@ -41,6 +41,24 @@ namespace OniMoono.Tests
         public void TheGameItStartsSkipsTheSingleInstanceCheck() =>
             Assert.NotNull(SingleInstance.WhyOff(Parse(), false, Env((LauncherDecision.LaunchedVariable, "1")), windows: true, linux: false));
 
+        [Fact]
+        public void TheStoreIsTheCopys()
+        {
+            var dir = Directory.CreateTempSubdirectory("launcher-store");
+            try
+            {
+                Assert.Equal(GameStore.Other, GameStore.Of(dir.FullName, windows: true));
+                Directory.CreateDirectory(Path.Combine(dir.FullName, ".egstore"));
+                Assert.Equal(GameStore.Epic, GameStore.Of(dir.FullName, windows: true));
+                File.WriteAllText(Path.Combine(dir.FullName, "steam_appid.txt"), "457140");
+                Assert.Equal(GameStore.Steam, GameStore.Of(dir.FullName, windows: true));
+            }
+            finally
+            {
+                dir.Delete(true);
+            }
+        }
+
         [Theory]
         [InlineData("example.com", "example.com")]
         [InlineData("  Example.COM/ ", "example.com")]

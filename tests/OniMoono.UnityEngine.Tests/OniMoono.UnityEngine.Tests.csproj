@@ -125,6 +125,7 @@
     <Compile Include="../../src/OniMoono.Host/SingleInstance.cs" Link="Host/SingleInstance.cs" />
     <!-- The Moono launcher's plain parts (LauncherTests). -->
     <Compile Include="../../src/OniMoono.Host/Launcher/LauncherDecision.cs" Link="Host/Launcher/LauncherDecision.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/GameStore.cs" Link="Host/Launcher/GameStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SandboxData.cs" Link="Host/Launcher/SandboxData.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModList.cs" Link="Host/Launcher/ModList.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/Onimaxxing.cs" Link="Host/Launcher/Onimaxxing.cs" />

@@ -81,6 +81,14 @@ that folder and doesn't look for it in Steam's libraries:
 - **Any other copy**, such as Epic's (EOS plugins, no `steam_api`), starts as it is, without
   `SteamAppId`.
 
+On such a copy the [Moono launcher](LAUNCHER.md) runs as on Steam's but without the Workshop:
+it starts no Steam (there is no `steam_api`), says "Epic" in the Play page's header when the copy
+has EOS's SDK or the Epic Games Launcher's `.egstore` folder, and its Mods page lists the local
+mods (`mods/Local`, `mods/Dev`) with their own previews and descriptions, without updates or
+Workshop links (LAUNCHER.md, "Copies without Steam"). Set Moono in the Epic Games Launcher's
+additional command-line arguments as for any `--game` start, or start `OniMoono.exe` directly:
+the launcher doesn't need a store to have started it.
+
 The log says which in one line, e.g.
 `launch: direct (--game): SteamAppId=457140 set (a Steam copy)`.
 

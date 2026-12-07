@@ -28,6 +28,9 @@ namespace OniMoono.Host.Launcher
         public bool Broken => Review is { } r && (r.Broken || r.NotLoading);
         /// onimaxxing hasn't reviewed the upload Steam has.
         public bool Unreviewed => !Local && (Review == null || !Review.Reviewed);
+        /// For a local mod: the Workshop mod onimaxxing's catalog knows by the same static ID
+        /// (mod.yaml's staticID), which a comparison of the files may match (Onimaxxing.CompareLocal).
+        public ModReview? Candidate;
     }
 
     /// The Mods page's data (docs/LAUNCHER.md, "Mods"): the game's mods list (mods.json) with each
@@ -51,9 +54,15 @@ namespace OniMoono.Host.Launcher
         public readonly List<ulong> Updating = new();
         public bool PlayAfterUpdates;
 
+        /// The copy's store (GameStore): only Steam's has the Workshop.
+        public readonly string Store;
+        /// Steam answers: the Workshop's parts (updates, previews, notes, its page) show.
+        public bool Workshop => Steam is { Started: true };
+
         public ModsModel(LauncherModel model, string gameSettings)
         {
             m = model;
+            Store = GameStore.Of(model.C.GameDir, OperatingSystem.IsWindows());
             GameSettings = gameSettings;
             Dlc = ModsFile.ActiveDlc(gameSettings, model.C.DataDir);
             Reload();
@@ -62,12 +71,18 @@ namespace OniMoono.Host.Launcher
         /// Steam started (once the window shows: it takes a moment) and the details asked for.
         public void Start()
         {
-            if (Steam != null) return;
+            if (Steam != null || reviewTask != null) return;
+            if (m.GameBuild is { } b) reviewTask = Onimaxxing.Load(m.C.PersistentDataPath, b, m.C.Log);
+            else Reviews = false;
+            // Not a Steam copy (Epic's): no Steam, so no Workshop; the mods are local.
+            if (Store != GameStore.Steam)
+            {
+                m.C.Log($"launcher: {(Store.Length > 0 ? Store + "'s" : "not a Steam")} copy of the game: no Workshop, the mods are local");
+                return;
+            }
             var library = Sandbox.Steam.SteamRecord.GameLibrary(m.C.DataDir);
             if (m.C.Options.NativeOverrides.TryGetValue(OperatingSystem.IsWindows() ? "steam_api64" : "steam_api", out var testDouble)) library = testDouble;
             Steam = new LauncherSteam(library, m.C.Log);
-            if (m.GameBuild is { } build) reviewTask = Onimaxxing.Load(m.C.PersistentDataPath, build, m.C.Log);
-            else Reviews = false;
             Check();
         }
 
@@ -107,6 +122,45 @@ namespace OniMoono.Host.Launcher
                     rows.Add(row);
                 }
             Rows = rows.OrderBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            Match();
+        }
+
+        /// Each Workshop mod's review, and each local mod's candidate by static ID.
+        void Match()
+        {
+            var byStatic = new Dictionary<string, ModReview>(StringComparer.Ordinal);
+            foreach (var r in reviews.Values)
+                if (r.StaticId.Length > 0) byStatic.TryAdd(r.StaticId, r);
+            foreach (var row in Rows)
+            {
+                if (row.WorkshopId != 0) reviews.TryGetValue(row.Entry.Id, out row.Review);
+                else
+                {
+                    var staticId = row.Entry.StaticId.Length > 0 ? row.Entry.StaticId : ModFolder.StaticId(row.Folder) ?? "";
+                    row.Candidate = staticId.Length > 0 ? byStatic.GetValueOrDefault(staticId) : null;
+                }
+            }
+        }
+
+        readonly Dictionary<string, Task<(bool Same, string Why)>> comparisons = new();
+
+        /// A local mod's files against its candidate's reviewed upload: null before the player
+        /// asked (Compare), then the task.
+        public Task<(bool Same, string Why)>? Comparison(ModRow row) => comparisons.GetValueOrDefault(row.Entry.Key);
+
+        public void Compare(ModRow row)
+        {
+            if (row.Candidate is not { } c || row.Folder == null || comparisons.ContainsKey(row.Entry.Key)) return;
+            var folder = row.Folder;
+            m.C.Log($"launcher: comparing {row.Title} with onimaxxing's review of Workshop {c.Id}");
+            comparisons[row.Entry.Key] = Task.Run(async () =>
+            {
+                try { return await Onimaxxing.CompareLocal(c.Id, Onimaxxing.LoadedBuild, folder); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    return (false, "onimaxxing couldn't be reached");
+                }
+            });
         }
 
         /// Each frame: Steam's callbacks, onimaxxing's catalog once it came, and the updates'
@@ -120,7 +174,7 @@ namespace OniMoono.Host.Launcher
                 reviewTask = null;
                 if (t.IsCompletedSuccessfully) reviews = t.Result;
                 Reviews = reviews.Count > 0;
-                foreach (var r in Rows) if (r.WorkshopId != 0) reviews.TryGetValue(r.Entry.Id, out r.Review);
+                Match();
                 changed = true;
             }
             if (Updating.Count > 0 && Steam is { Started: true } s)

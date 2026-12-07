@@ -108,6 +108,7 @@ namespace OniMoono.Host.Launcher
         public static string? Version(string? folder) => Field(folder, "mod_info.yaml", "version");
         public static string? Description(string? folder) => Field(folder, "mod.yaml", "description");
         public static string? Title(string? folder) => Field(folder, "mod.yaml", "title");
+        public static string? StaticId(string? folder) => Field(folder, "mod.yaml", "staticID");
 
         static string? Field(string? folder, string file, string key)
         {

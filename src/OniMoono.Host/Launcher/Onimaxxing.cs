@@ -13,7 +13,7 @@ namespace OniMoono.Host.Launcher
     /// mod reaches (level 0 to 5 and its traits), whether its current upload was reviewed, and the
     /// flags (malware, login data, a chat webhook, obfuscation, not loading, broken by the update).
     internal sealed record ModReview(int Level, bool Possible, string[] Traits, bool Reviewed, string? Version, bool Malware, bool Credentials,
-        bool ChatWebhook, bool Obfuscated, bool NotLoading, bool Broken)
+        bool ChatWebhook, bool Obfuscated, bool NotLoading, bool Broken, string Id = "", string StaticId = "", string Title = "")
     {
         public bool Flagged => Malware || Credentials || ChatWebhook || Obfuscated;
 
@@ -46,13 +46,16 @@ namespace OniMoono.Host.Launcher
         /// REVIEWED_BUILDS): a game build it has none for yet reads the newest one before it.
         public static readonly uint[] Builds = [766087, 764961, 764025, 763796, 763023, 761654, 761211, 761015, 744825];
 
+        /// The build whose catalog was read (0: none).
+        public static uint LoadedBuild { get; private set; }
+
         /// The catalog for the game's build, else the newest one before it (Builds).
         public static async Task<Dictionary<string, ModReview>> Load(string persistentDataPath, uint build, Action<string> log)
         {
             foreach (var b in Builds.Where(b => b < build).Prepend(build).Distinct())
             {
                 var reviews = await LoadBuild(persistentDataPath, b, log);
-                if (reviews.Count > 0) return reviews;
+                if (reviews.Count > 0) { LoadedBuild = b; return reviews; }
                 if (Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") != null) break;
             }
             return new();
@@ -106,16 +109,43 @@ namespace OniMoono.Host.Launcher
                 {
                     if (analyses[i] is not JsonObject a || ids[i]?.ToString() is not { Length: > 0 } id) continue;
                     static bool B(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+                    static string? T(JsonArray? col, int at) => col != null && at < col.Count ? col[at]?.ToString() : null;
                     reviews[id] = new ModReview(
                         a["level"] is JsonValue l && l.TryGetValue<int>(out var level) ? level : 0,
                         a["levelConfidence"]?.ToString() == "possible",
                         a["traits"] is JsonArray t ? t.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToArray() : [],
                         B(a["reviewed"]), a["version"]?.ToString(), B(a["malware"]), B(a["credentials"]), B(a["chatWebhook"]), B(a["obfuscated"]),
-                        B(a["notLoading"]), B(a["brokenByUpdate"]));
+                        B(a["notLoading"]), B(a["brokenByUpdate"]), id, a["staticId"]?.ToString() ?? "", T(cols["title"] as JsonArray, i) ?? "");
                 }
             }
             catch (System.Text.Json.JsonException) { }
             return reviews;
+        }
+
+        /// A local copy of a Workshop mod (an Epic player's, or one copied by hand) checked against
+        /// onimaxxing's review of that mod's current upload, by content: the SHA-256 of every DLL in
+        /// `folder` (old versions in archived_versions aside) against the DLLs the review's facts
+        /// list (mod/ID/index.json, then mod/ID/FILE.json, as scripts/mod-gate.py reads them). These
+        /// requests name the mod, so they are made only when the player asks. True: the same files.
+        public static async Task<(bool Same, string Why)> CompareLocal(string id, uint build, string folder)
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
+            var index = JsonNode.Parse(await http.GetStringAsync($"{Data}/{build}/mod/{id}/index.json"));
+            var file = index?["current"]?.ToString();
+            if (string.IsNullOrEmpty(file) || !file.All(char.IsAsciiDigit)) return (false, "onimaxxing has no upload of it to compare with");
+            var reviewed = index?["versions"] is JsonArray versions && versions.Any(v => v?["file"]?.ToString() == file && v?["reviewed"]?.GetValue<bool>() == true);
+            var facts = JsonNode.Parse(await http.GetStringAsync($"{Data}/{build}/mod/{id}/{file}.json"));
+            var theirs = (facts?["managed"] as JsonArray ?? []).Select(m => m?["sha256"]?.ToString()?.ToLowerInvariant()).OfType<string>().ToHashSet();
+            var ours = new HashSet<string>();
+            foreach (var dll in Directory.EnumerateFiles(folder, "*.dll", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 6 }))
+            {
+                if (Path.GetRelativePath(folder, dll).Replace('\\', '/').StartsWith("archived_versions/", StringComparison.OrdinalIgnoreCase)) continue;
+                using var stream = File.OpenRead(dll);
+                ours.Add(Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream)).ToLowerInvariant());
+            }
+            if (!ours.SetEquals(theirs)) return (false, "its files differ from the Workshop upload onimaxxing reviewed");
+            return reviewed ? (true, "") : (false, "onimaxxing hasn't reviewed the Workshop upload with these files yet");
         }
     }
 }

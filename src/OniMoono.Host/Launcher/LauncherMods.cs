@@ -85,15 +85,19 @@ namespace OniMoono.Host.Launcher
             float panelW = Math.Min(360, main.W * 0.36f);
             float x = main.X + 32, y = 28, w = main.W - panelW - 32 - 24;
             g.Text("Mods", x, y, Face.SemiBold, 28, t.Text);
-            // Update before Play and Check for updates, at the right of the heading.
-            var check = new Box(x + w - 150, y + 2, 150, 34);
-            if (ui.Button("check-updates", check, "Check for updates")) { model.Check(); Say("Checked for updates"); }
-            bool before = UpdateBeforePlay;
-            var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
-            if (ui.Check("update-before-play", check.X - 26 - lw - 20, y + 10, ref before, "Update before Play"))
+            // Update before Play and Check for updates, at the right of the heading: the
+            // Workshop's, so only with Steam (not on Epic's copy, or with Steam closed).
+            if (model.Workshop)
             {
-                var next = SettingsEditBefore(before);
-                if (next != null) Say("Couldn't save: " + next);
+                var check = new Box(x + w - 150, y + 2, 150, 34);
+                if (ui.Button("check-updates", check, "Check for updates")) { model.Check(); Say("Checked for updates"); }
+                bool before = UpdateBeforePlay;
+                var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
+                if (ui.Check("update-before-play", check.X - 26 - lw - 20, y + 10, ref before, "Update before Play"))
+                {
+                    var next = SettingsEditBefore(before);
+                    if (next != null) Say("Couldn't save: " + next);
+                }
             }
             y += 50;
             var search = new Box(x, y, w, 36);
@@ -104,6 +108,7 @@ namespace OniMoono.Host.Launcher
             float cx = x;
             foreach (var (id, label, warn) in new[] { ("all", "All", false), ("on", "On", false), ("outdated", $"Out of date · {outdated}", false), ("attention", $"Needs a look · {attention}", true) })
             {
+                if (id == "outdated" && !model.Workshop) continue;
                 var (tw, _) = g.Measure(label, Face.Medium, 13);
                 var chip = new Box(cx, y, tw + 24, 30);
                 if (ui.Clicked("filter:" + id, chip)) { modFilter = id; ui.ResetScroll("mods"); }
@@ -112,7 +117,7 @@ namespace OniMoono.Host.Launcher
                 g.Text(label, chip.X + 12, chip.Y + 7, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
                 cx += chip.W + 8;
             }
-            if (outdated > 0 && ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
+            if (outdated > 0 && model.Workshop && ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
             y += 44;
             // The table: On, Mod, Status.
             g.Text("On", x + 4, y, Face.Medium, 12, t.Muted);
@@ -214,7 +219,8 @@ namespace OniMoono.Host.Launcher
             if (row.Outdated) return (Mods.Updating.Contains(row.WorkshopId) ? "Updating…" : "Update available", t.Text);
             if (Mods.Updating.Contains(row.WorkshopId)) return ("Updated", t.Muted);
             if (row.Broken) return ("Broken on this game version", t.Amber);
-            if (row.Local) return ("Not on the Workshop", t.Muted);
+            // (On a copy without the Workshop every mod is local: no need to say so.)
+            if (row.Local) return (Mods.Store == GameStore.Steam ? "Not on the Workshop" : "", t.Muted);
             if (row.Review is { Flagged: true }) return ("Flagged by onimaxxing", t.Amber);
             if (row.Unreviewed && Mods.Reviews == true) return ("Not reviewed yet", t.Muted);
             return ("", t.Muted);
@@ -262,7 +268,7 @@ namespace OniMoono.Host.Launcher
             if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
             if (row.Folder != null) bx += 120;
-            if (row.WorkshopId != 0 && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", size: 13))
+            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
             var description = Description(row);
@@ -271,7 +277,17 @@ namespace OniMoono.Host.Launcher
                 var cut = description.Length > 700 ? description[..700].TrimEnd() + "…" : description;
                 y += g.Text(cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
             }
-            // Release notes: the newest change notes; for an update, what's available.
+            // Release notes: the Workshop's newest change notes; for an update, what's available.
+            // A mod without the Workshop (local, or Steam not answering) has none to show.
+            if (row.WorkshopId != 0 && Mods.Workshop) y = ReleaseNotes(row, x, y, w);
+            y = Analysis(row, x, y, w);
+            panelHeight = y + scroll - top + 18;
+            g.PopClip();
+        }
+
+        float ReleaseNotes(ModRow row, float x, float y, float w)
+        {
+            var t = g.T;
             g.Text("Release notes", x, y, Face.SemiBold, 15, t.Text);
             var notes = Mods.Notes(row);
             string when = row.Local ? "" : row.Outdated && row.Review?.Version is { } avail && avail != row.Version
@@ -286,15 +302,22 @@ namespace OniMoono.Host.Launcher
             string body = row.Local ? "Local mods have no release notes." : notes == null ? "Loading…" : notes.Count == 0 ? "No change notes on the Workshop."
                 : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : "No notes for this update.";
             y += g.Text(body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
-            if (row.WorkshopId != 0 && ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
-            y += 34;
-            // Security analysis: onimaxxing's review.
+            if (ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+            return y + 34;
+        }
+
+        /// Security analysis: onimaxxing's review. A local mod's only when its files are those of
+        /// the Workshop upload onimaxxing reviewed, compared when the player asks.
+        float Analysis(ModRow row, float x, float y, float w)
+        {
+            var t = g.T;
+            if (row.Local && row.Review == null && Mods.Comparison(row) is { IsCompletedSuccessfully: true } done && done.Result.Same) row.Review = row.Candidate;
             g.Text("Security analysis", x, y, Face.SemiBold, 15, t.Text);
             var (verdict, color) = Verdict(row);
             var (vw, _) = g.Measure(verdict, Face.Medium, 12);
             g.Text(verdict, x + w - vw, y + 2, Face.Medium, 12, color);
             y += 28;
-            if (row.Review is { } review && !row.Local)
+            if (row.Review is { } review)
             {
                 foreach (var (k, v) in Findings(review))
                 {
@@ -303,13 +326,32 @@ namespace OniMoono.Host.Launcher
                 }
                 y += 4;
             }
-            string link = row.Local ? "Local mods aren't analyzed" : Mods.Reviews == false ? "onimaxxing.com couldn't be reached"
-                : row.Review == null ? "onimaxxing.com hasn't analyzed this mod" : "Full analysis on onimaxxing.com";
-            if (!row.Local && row.Review != null) { if (ui.Link("analysis", x, y, link, 13)) Sdl.Open(Onimaxxing.Page(row.Entry.Id)); }
-            else g.Text(link, x, y, Face.Regular, 13, t.Muted);
-            y += 30;
-            panelHeight = y + scroll - top + 18;
-            g.PopClip();
+            if (row.Review != null)
+            {
+                var id = row.Local ? row.Review.Id : row.Entry.Id;
+                if (row.Local) y += g.Text($"The same files as {row.Review.Title} on the Workshop.", x, y, Face.Regular, 13, t.Text2, w).H + 8;
+                if (ui.Link("analysis", x, y, "Full analysis on onimaxxing.com", 13)) Sdl.Open(Onimaxxing.Page(id));
+                return y + 30;
+            }
+            if (row.Local && Mods.Reviews != false && row.Candidate is { } c)
+            {
+                var comparison = Mods.Comparison(row);
+                if (comparison == null)
+                {
+                    y += g.Text($"Same ID as {c.Title} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it).",
+                        x, y, Face.Regular, 13, t.Text2, w).H + 10;
+                    if (ui.Button("compare", new Box(x, y, 150, 32), "Compare files", size: 13)) Mods.Compare(row);
+                    return y + 44;
+                }
+                if (!comparison.IsCompleted) { ui.Animating = true; g.Text("Comparing…", x, y, Face.Regular, 13, t.Muted); return y + 30; }
+                y += g.Text("Not reviewed: " + comparison.Result.Why + ".", x, y, Face.Regular, 13, t.Muted, w).H + 8;
+                if (ui.Link("analysis", x, y, $"{c.Title} on onimaxxing.com", 13)) Sdl.Open(Onimaxxing.Page(c.Id));
+                return y + 30;
+            }
+            string line = Mods.Reviews == false ? "onimaxxing.com couldn't be reached." : row.Local ? "onimaxxing has no review of a Workshop mod with its ID."
+                : "onimaxxing.com hasn't analyzed this mod.";
+            g.Text(line, x, y, Face.Regular, 13, t.Muted, w);
+            return y + 30;
         }
 
         float panelHeight;
@@ -334,8 +376,7 @@ namespace OniMoono.Host.Launcher
         (string, Rgba) Verdict(ModRow row)
         {
             var t = g.T;
-            if (row.Local) return ("Not analyzed", t.Muted);
-            if (row.Review is not { } r) return (Mods.Loading ? "Loading…" : Mods.Reviews == true ? "Not reviewed yet" : "Not available", t.Muted);
+            if (row.Review is not { } r) return (Mods.Loading ? "Loading…" : row.Local ? "Not reviewed" : Mods.Reviews == true ? "Not reviewed yet" : "Not available", t.Muted);
             if (r.Malware) return ("Malware", t.Amber);
             if (r.Flagged) return ("Needs a look", t.Amber);
             if (!r.Reviewed) return ("Not reviewed yet", t.Muted);

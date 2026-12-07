@@ -182,7 +182,8 @@ namespace OniMoono.Host.Launcher
         /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
         /// widget of that id where it was last drawn, `type:TEXT` types into the focused field,
-        /// `key:enter|escape`, `capture:FILE` writes the window as PNG, `play` and `quit`.
+        /// `key:enter|escape`, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
+        /// window as PNG, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
         {
             int colon = step.IndexOf(':');
@@ -200,6 +201,7 @@ namespace OniMoono.Host.Launcher
                     }
                     else m.C.Log($"launcher: script: no widget {arg} on this page");
                     break;
+                case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
                 case "key": ui.Keys.Add((arg == "enter" ? Sdl.KeyReturn : Sdl.KeyEscape, 0)); break;
                 case "capture": Frame(present: false); Save(arg); break;
@@ -483,7 +485,7 @@ namespace OniMoono.Host.Launcher
         /// "Steam · Spaced Out and 4 packs installed": the store and the DLC folders the game has.
         string GameLine()
         {
-            var store = Install.VersionedStart.UpdatesFrom != null || File.Exists(Path.Combine(m.C.GameDir, "steam_appid.txt")) || m.C.GameDir.Contains("steamapps", StringComparison.OrdinalIgnoreCase) ? "Steam" : "Installed";
+            var store = Mods.Store is { Length: > 0 } known ? known : "Installed";
             var dlc = Path.Combine(m.C.DataDir, "StreamingAssets", "dlc");
             if (!Directory.Exists(dlc)) return store;
             var names = Directory.GetDirectories(dlc).Select(Path.GetFileName).ToList();
