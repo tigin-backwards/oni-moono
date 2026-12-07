@@ -164,9 +164,15 @@ namespace TMPro
 
         // ----- Canvas rebuild -----
 
+        // During the graphic rebuild a text's vertices and material are not queued, and nothing
+        // is logged: the change waits until the text is dirtied again outside it (measured,
+        // UnityProbe rebuilddirty: a text, color, size or font size set there, a text shown or
+        // made there, stays as it was, unlaid-out, for frames after). Queuing it would log
+        // "Trying to add ... inside a graphic rebuild loop", an error ONI shows its error dialog
+        // for.
         public override void SetVerticesDirty()
         {
-            if (this == null || !IsActive()) return;
+            if (this == null || !IsActive() || CanvasUpdateRegistry.IsRebuildingGraphics()) return;
             m_VerticesDirty = true;
             base.SetVerticesDirty();
         }
@@ -181,7 +187,7 @@ namespace TMPro
 
         public override void SetMaterialDirty()
         {
-            if (this == null || !IsActive()) return;
+            if (this == null || !IsActive() || CanvasUpdateRegistry.IsRebuildingGraphics()) return;
             m_MaterialDirty = true;
             base.SetMaterialDirty();
         }
