@@ -6,16 +6,86 @@ presents the game's frames and owns its window? Steam's overlay would then load 
 launcher and hook the launcher's present and window, unchanged, and nothing of Valve's would run
 next to mod code.
 
-Status: exploration. A Windows prototype and a Linux probe are on the local branch
-`sandbox-overlay` (not pushed); nothing of it is on master. The research note
-itself is on master. Measured, 2026-12-07:
+Status: an experimental implementation, off by default, is on master. It turns on only with
+the launch option `--sandbox-present-launcher` or the test setting
+`ONI_TEST_SANDBOX_PRESENT=launcher`; without either, the game presents itself as before. Windows
+and Linux work; macOS is next ([Implementation](#implementation)). Measured, 2026-12-07:
 
 - **Windows:** the sandboxed game's Vulkan pictures go through a texture the launcher makes, and
-  the launcher presents them in its own window, at the same frame rate. Forwarded input
-  reaches the game.
+  the launcher presents them in its own window, at the same frame rate. Input, the cursor, the
+  window's modes and hangs are handled ([Implementation](#implementation)).
+- **Linux:** the same through Vulkan memory the launcher exports; the game then needs no
+  display at all.
 - **Linux, with the signed-in test Steam:** Steam's overlay sits in the launcher and not in the
   game. Once the launcher presents a window of its own, the overlay opens there on Shift+Tab
   and on `ActivateGameOverlay`.
+
+## Implementation
+
+Off by default. `--sandbox-present-launcher` (or `ONI_TEST_SANDBOX_PRESENT=launcher` in a test
+run) at a sandboxed level turns it on; the launcher passes the setting to the game. Code:
+`src/OniMoono.Host/Sandbox/SandboxPresent.cs` (the launcher's server, the game's client),
+`src/OniMoono.Desktop/Gl/RemotePresent.cs` (the wire records, the launcher's window),
+`VkDxgiTarget` (Windows), `VkRemoteTarget` and `LauncherVkPresenter` (Linux).
+
+**What crosses the launcher's pipe or socket.**
+
+| Way | What | Checked by the launcher |
+|---|---|---|
+| game → launcher, `present-window` (JSON) | the hidden window's handle (Windows: kept only when the running game's), place, size, mode flags, title | sizes 1..16384, positions ±32767, the title cut to 100 characters |
+| game → launcher, `present-control` (28-byte records, fire and forget) | cursor mode; cursor image (at most 256x256 RGBA); default cursor; the IME's state and caret; the window's place, size and mode after `Screen.SetResolution`; hide at the quit; title; clipboard text (Linux, at most 1 MB) | each kind's ranges and payload length before reading the payload (`RemoteControl.PayloadLength`); one out of range ends the connection |
+| game → launcher, `present` (binary, the presenter thread) | Windows: a texture (LUID, size); Linux: an image (device and driver UUIDs, size, whether it can import semaphores); a picture (size, sync interval) | sizes, the interval 0..4, the picture inside the texture |
+| game → launcher, `present-clipboard` (Linux) | a read of the clipboard | at most 1 MB back |
+| launcher → game, `present-input` (40-byte records) | GLFW's events of the launcher's window: keys, characters, buttons, cursor, scroll, focus, size, position, maximize, iconify, close, the IME's composition (at most 512 characters) | (the game's side reads them) |
+
+The launcher never maps or parses the game's memory: it makes the GPU objects itself, from these
+integers, and only copies the GPU image.
+
+**Windows, measured** (RTX 3090, 1600x900 windowed on monitor 2, unfocused, sandbox at Standard,
+the `early-base` colony with the Steam double that owns the DLCs, 4,800 frames, one run each on a
+loaded machine):
+
+| | game presents (today) | launcher presents |
+|---|---|---|
+| vsync | 58.4 fps | 59.9 fps |
+| no vsync | 205.3 fps | 200.8 fps |
+| the launcher's work a picture | — | 0.1-0.3 ms waiting for the game's GPU work; 0.2-0.3 ms copy and Present without vsync |
+| a key from the launcher's window to the game's poll | — | median 11.1 ms, at most 16.7 (the wait for the next frame's poll) |
+
+Measured working on Windows: the game's custom cursor (32x32) on the launcher's window;
+`Screen.SetResolution` to 1280x720 windowed, a borderless fullscreen window (2560x1440 on monitor
+2), maximized and back, each followed by the launcher's window; a hang (`ONI_TEST_HANG`): the
+crash watcher, which now also watches the hidden window (`window-hidden`), wrote its hang dump
+after 6 s, and the launcher's close button ended the game with 0xCFFFFFFF as Windows' "not
+responding" box does (a box asks first, outside test runs). The IME follows the game's text
+field on the launcher's window (`Win32Ime`, the same code), not measured: no input can be typed
+into a test window here. Restarts reuse the launcher's window.
+
+**Linux, measured** (lavapipe on Xvfb, the only Vulkan driver here): the launcher makes the
+image's memory on a device of its own matched by device and driver UUID, exports it as an opaque
+descriptor, and presents through a swapchain on its GLFW window; the game imports it. lavapipe
+offers `VK_KHR_external_memory_fd` but not `VK_KHR_external_semaphore_fd`, so both sides wait for
+their GPU work on the CPU there (hardware drivers share two semaphores instead; written, not
+measured). 3,000 pictures went through the launcher on the fixture save, the launcher's copy and
+present 2.4-3.0 ms a picture; the game ran at the same 6 fps as presenting itself (lavapipe's
+rendering is the limit). The game has no display: GLFW's null platform, no X11 socket, `DISPLAY`
+or `XAUTHORITY` in the sandbox, and its clipboard is the launcher's.
+
+**macOS, written** (to be measured on the GitHub runner: `macos-sandbox.yml`, case `present`):
+IOSurface and `MTLSharedEvent` travel as Mach ports, which the launcher's Unix socket can't carry
+and the game's Seatbelt profile gives no service to fetch them from. So the launcher shares memory
+instead (a file's pages, sent as a descriptor as Steam's ring is), which both sides wrap in a
+Metal buffer without copying (`newBufferWithBytesNoCopy`; Apple silicon's memory is the GPU's).
+The game draws its picture into a linear BGRA8 texture over that buffer and waits for it; the
+launcher copies the buffer into its `CAMetalLayer`'s drawable (`framebufferOnly` off), presents,
+and waits for the copy before it answers. The game runs on GLFW's null platform (no window, no
+`NSApplication`); the launcher's window needs AppKit's main thread, so the launch then runs on
+another thread while the main thread runs the window (`MainDispatcher`).
+
+**Not done yet:** exclusive fullscreen's display-mode change by the launcher (the game's request is mirrored as a
+borderless monitor-sized window); the Linux IME's composition (GLFW reports none); OpenGL and
+Direct3D 11 renderers (launcher presentation needs Vulkan on Windows and Linux); Steam's overlay
+on Windows, which needs the user ([What the user needs to try](#what-the-user-needs-to-try)).
 
 ## Summary
 
