@@ -178,6 +178,22 @@ namespace OniMoono.Desktop.D3d11
             var s = new D3d11SwapChain(d3d.Device, d3d.Context, d3d.Tearing);
             try
             {
+                // The sandbox's launcher presents (Gl.RemotePresent): its shared texture, not a
+                // swap chain of the game's. Its failure leaves the game presenting itself.
+                if (RemotePresent.On)
+                {
+                    try
+                    {
+                        s.StartRemote(d3d.Adapter.AdapterLuid.Value, Math.Max(1, w), Math.Max(1, h));
+                        return s;
+                    }
+                    catch (D3d11UnavailableException e)
+                    {
+                        s.Dispose();
+                        s = new D3d11SwapChain(d3d.Device, d3d.Context, d3d.Tearing);
+                        RemotePresent.GiveUp($"Direct3D 11 could not open the launcher's texture: {e.Message}");
+                    }
+                }
                 s.Start(d3d.Factory, hwnd, Math.Max(1, w), Math.Max(1, h));
                 return s;
             }
@@ -224,6 +240,98 @@ namespace OniMoono.Desktop.D3d11
             TakeBuffer();
         }
 
+        // ----- The launcher presents (Gl.RemotePresent, docs/research/sandbox-overlay.md) -----
+        // The frame goes into a back buffer of the device's own; Present copies it into the
+        // launcher's texture (opened by the NT handle the launcher duplicated into the game; key 0
+        // taken, key 1 given back, as Vulkan's VkDxgiTarget) and asks the launcher to present it.
+
+        bool remote;
+        long remoteLuid;
+        ID3D11Texture2D* remoteTexture;
+        void* remoteMutex;
+        int remoteWidth, remoteHeight;
+
+        public bool IsRemote => remote;
+
+        void StartRemote(long luid, int w, int h)
+        {
+            remote = true;
+            remoteLuid = luid;
+            OpenRemote(w, h);
+            MakeRemoteBuffer(w, h);
+        }
+
+        void OpenRemote(int w, int h)
+        {
+            Com.Release(ref remoteTexture);
+            if (remoteMutex != null) Dxgi.Release(ref remoteMutex);
+            remoteWidth = remoteWidth == 0 ? w : Dxgi.Capacity(remoteWidth, w);
+            remoteHeight = remoteHeight == 0 ? h : Dxgi.Capacity(remoteHeight, h);
+            var handle = RemotePresent.Presenter.Texture(remoteLuid, remoteWidth, remoteHeight, out string why);
+            if (handle == IntPtr.Zero) throw new D3d11UnavailableException($"the launcher's texture: {why}");
+            try
+            {
+                ID3D11Device1* device1;
+                D3d11Context.Check(Com.QueryInterface(device, ID3D11Device1.IID, (void**)&device1), "QueryInterface ID3D11Device1");
+                try
+                {
+                    ID3D11Texture2D* t;
+                    var iid = ID3D11Texture2D.IID;
+                    D3d11Context.Check(device1->lpVtbl->OpenSharedResource1(device1, handle, &iid, (void**)&t), "OpenSharedResource1 (the launcher's texture)");
+                    remoteTexture = t;
+                }
+                finally
+                {
+                    Com.Release(ref device1);
+                }
+                void* m;
+                D3d11Context.Check(Com.QueryInterface(remoteTexture, Dxgi.IIDKeyedMutex, &m), "QueryInterface IDXGIKeyedMutex (the launcher's texture)");
+                remoteMutex = m;
+            }
+            finally
+            {
+                Dxgi.CloseHandle(handle);
+            }
+        }
+
+        void MakeRemoteBuffer(int w, int h)
+        {
+            var desc = new D3D11_TEXTURE2D_DESC
+            {
+                Width = (uint)w, Height = (uint)h, MipLevels = 1, ArraySize = 1, Format = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 }, Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+                BindFlags = D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET | D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
+            };
+            ID3D11Texture2D* b;
+            D3d11Context.Check(device->lpVtbl->CreateTexture2D(device, &desc, null, &b), $"CreateTexture2D {w}x{h} (the back buffer for the launcher)");
+            buffer = b;
+            ID3D11RenderTargetView* v;
+            D3d11Context.Check(device->lpVtbl->CreateRenderTargetView(device, (ID3D11Resource*)buffer, null, &v), "CreateRenderTargetView (back buffer)");
+            view = v;
+            Width = w;
+            Height = h;
+        }
+
+        int PresentRemote(int interval)
+        {
+            int hr = Dxgi.AcquireSync(remoteMutex, 0, WaitMilliseconds);
+            if (hr != 0) return hr == Dxgi.WaitTimedOut ? Dxgi.ErrorDeviceRemoved : hr;
+            var box = new D3D11_BOX { right = (uint)Width, bottom = (uint)Height, back = 1 };
+            context->lpVtbl->CopySubresourceRegion(context, (ID3D11Resource*)remoteTexture, 0, 0, 0, 0, (ID3D11Resource*)buffer, 0, &box);
+            hr = Dxgi.ReleaseSync(remoteMutex, 1);
+            if (hr < 0) return hr;
+            context->lpVtbl->Flush(context);
+            presents++;
+            if (!RemotePresent.Presenter.Show(Width, Height, interval, out long period, out _, out string why))
+            {
+                EngineLog.Engine($"d3d11: the launcher's present failed: {why}");
+                return Dxgi.ErrorDeviceRemoved;
+            }
+            if (interval == 0 || period == 0) FramePacing.UnpacedPresent();
+            else FramePacing.PacedPresent(period);
+            return 0;
+        }
+
         void TakeBuffer()
         {
             ID3D11Texture2D* b;
@@ -250,6 +358,12 @@ namespace OniMoono.Desktop.D3d11
             Com.Release(ref buffer);
             context->lpVtbl->ClearState(context);
             context->lpVtbl->Flush(context);
+            if (remote)
+            {
+                if (w > remoteWidth || h > remoteHeight) OpenRemote(w, h);
+                MakeRemoteBuffer(w, h);
+                return;
+            }
             D3d11Context.Check(((IDXGISwapChain*)chain)->lpVtbl->ResizeBuffers((IDXGISwapChain*)chain, 0, (uint)w, (uint)h, DXGI_FORMAT.DXGI_FORMAT_UNKNOWN, flags),
                 $"ResizeBuffers to {w}x{h}");
             Width = w;
@@ -266,6 +380,7 @@ namespace OniMoono.Desktop.D3d11
         public int Present(int interval)
         {
             interval = Math.Clamp(interval, 0, 4);
+            if (remote) return PresentRemote(interval);
             uint presentFlags = interval == 0 && tearing ? Dxgi.PresentAllowTearing : 0;
             int n = ++presentCalls;
             if (n == removedAt)
@@ -308,6 +423,7 @@ namespace OniMoono.Desktop.D3d11
         /// present, nor by frame pacing (as DxgiSwapChain.PresentRepeatCopied).
         public int PresentRepeat()
         {
+            if (remote) return PresentRemote(0);
             int hr = ((IDXGISwapChain*)chain)->lpVtbl->Present((IDXGISwapChain*)chain, 0, 0);
             if (hr >= 0)
             {
@@ -325,7 +441,7 @@ namespace OniMoono.Desktop.D3d11
         /// then, so it does not queue behind a picture (as DxgiSwapChain.LastPictureRetired).
         /// Takes the signal; the next wait recounts (WaitForFrame's resync), so nothing rests on
         /// how a repeat discarded for a newer picture signals.
-        public bool LastPictureRetired() => waitable != IntPtr.Zero && Dxgi.WaitForSingleObjectEx(waitable, 0, 0) == Dxgi.WaitObject0;
+        public bool LastPictureRetired() => remote || waitable != IntPtr.Zero && Dxgi.WaitForSingleObjectEx(waitable, 0, 0) == Dxgi.WaitObject0;
 
         /// The refresh period of the display the swap chain is on (Stopwatch ticks; 0: not
         /// known), for FramePacing: its current mode's refresh rate, looked up again every
@@ -451,7 +567,7 @@ namespace OniMoono.Desktop.D3d11
         }
 
         public string Describe()
-            => IsExclusive ? $"exclusive swap chain {Width}x{Height} R8G8B8A8_UNORM, DISCARD, 1 buffer, ALLOW_MODE_SWITCH, full screen {InFullscreenState()}" : $"swap chain {Width}x{Height} R8G8B8A8_UNORM, FLIP_SEQUENTIAL, {BufferCount} buffers, maximum frame latency {MaximumFrameLatency} (waitable), "
+            => remote ? $"the sandbox's launcher presents: back buffer {Width}x{Height} R8G8B8A8_UNORM copied into its shared texture {remoteWidth}x{remoteHeight} (NT handle, keyed mutex)" : IsExclusive ? $"exclusive swap chain {Width}x{Height} R8G8B8A8_UNORM, DISCARD, 1 buffer, ALLOW_MODE_SWITCH, full screen {InFullscreenState()}" : $"swap chain {Width}x{Height} R8G8B8A8_UNORM, FLIP_SEQUENTIAL, {BufferCount} buffers, maximum frame latency {MaximumFrameLatency} (waitable), "
                + $"tearing without vsync {(tearing ? "allowed" : "not supported")}";
 
         public void Dispose()
@@ -467,6 +583,8 @@ namespace OniMoono.Desktop.D3d11
             }
             Com.Release(ref view);
             Com.Release(ref buffer);
+            Com.Release(ref remoteTexture);
+            if (remoteMutex != null) Dxgi.Release(ref remoteMutex);
             if (waitable != IntPtr.Zero) Dxgi.CloseHandle(waitable);
             waitable = IntPtr.Zero;
             Com.Release(ref chain2);

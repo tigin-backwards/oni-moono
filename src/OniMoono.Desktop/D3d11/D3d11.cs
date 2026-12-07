@@ -724,6 +724,21 @@ namespace OniMoono.Desktop.D3d11
     // Each is a pointer type: `lpVtbl` first, as the header's C struct. Bases are the C++ classes'
     // (checked with std::is_base_of), so a pointer may be passed as any of them.
 
+    /// The sandbox's launcher's shared texture opened by its NT handle (D3d11SwapChain's remote
+    /// kind, docs/research/sandbox-overlay.md).
+    [Native(Header = "d3d11_1.h", Base = typeof(ID3D11Device))]
+    internal unsafe struct ID3D11Device1
+    {
+        public static readonly Guid IID = new("a04bfb29-08ef-43d6-a49c-a9bdbdcbe686");
+        public Vtbl* lpVtbl;
+
+        [StructLayout(LayoutKind.Explicit)]
+        public struct Vtbl
+        {
+            [FieldOffset(48 * 8), As(1, "HANDLE", Opaque = true), As(2, "REFIID")] public delegate* unmanaged<ID3D11Device1*, nint, Guid*, void**, int> OpenSharedResource1;
+        }
+    }
+
     [Native(Header = "d3d11.h", Base = typeof(IUnknown))]
     internal unsafe struct ID3D11Device
     {
