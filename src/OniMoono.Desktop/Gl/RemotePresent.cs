@@ -468,6 +468,25 @@ namespace OniMoono.Desktop.Gl
         {
             var f = (GeometryFlags)flags;
             bool fullscreen = (f & GeometryFlags.Fullscreen) != 0;
+            // Linux and macOS: the game has no display (GLFW's null platform), so its place and
+            // its monitor are made up; the window keeps the size asked for within the launcher's
+            // own monitor's work area, centered there, or the whole monitor when full screen.
+            if (!OperatingSystem.IsWindows() && Glfw.PrimaryMonitor is var monitor && !monitor.IsNull())
+            {
+                monitor.GetMonitorWorkArea(out var areaAt, out var area);
+                if (fullscreen)
+                {
+                    var mode = monitor.VideoMode;
+                    (x, y, width, height) = (monitor.Position.X, monitor.Position.Y, mode.Width, mode.Height);
+                }
+                else
+                {
+                    width = Math.Min(width, area.X);
+                    height = Math.Min(height, area.Y);
+                    x = areaAt.X + (area.X - width) / 2;
+                    y = areaAt.Y + (area.Y - height) / 2;
+                }
+            }
             if (window.IsMaximised && (f & GeometryFlags.Maximized) == 0) window.Restore();
             window.SetAttribute(GlfwWindowAttribute.Decorated, (f & GeometryFlags.Decorated) != 0 && !fullscreen ? GLFW_TRUE : GLFW_FALSE);
             window.SetAttribute(GlfwWindowAttribute.Floating, fullscreen ? GLFW_TRUE : GLFW_FALSE);
