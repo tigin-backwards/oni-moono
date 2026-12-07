@@ -1,0 +1,645 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using OniMoono.Host.GameTweaks;
+using OniMoono.Host.Sandbox;
+
+namespace OniMoono.Host.Launcher
+{
+    /// The Moono launcher's window (docs/LAUNCHER.md): SDL 3's window and renderer, drawn whole
+    /// each frame (Ui, Gfx) in the crash window's onimaxxing skin, light or dark as the system is.
+    /// A sidebar of pages (Play, Mods, Sandbox, Graphics, Interface and logs, then the tweaks'
+    /// sections) beside the page. Play closes it and the game starts.
+    internal sealed unsafe partial class LauncherWindow : IDisposable
+    {
+        public enum Outcome { Play, Quit, Failed }
+
+        const float SidebarWidth = 224;
+        readonly LauncherModel m;
+        readonly nint window, renderer;
+        readonly Gfx g;
+        readonly Ui ui;
+        readonly nint[] cursors = new nint[16];
+        nint logo;
+        string page = "play";
+        bool whatsNew;
+        Outcome? outcome;
+        float width = 1120, height = 700;
+        /// Hover tooltips: the row under the pointer and since when.
+        string? tipId;
+        long tipSince;
+        string? tipText;
+        Task<List<MoonoRelease>>? notes;
+        string? status;
+        long statusUntil;
+
+        LauncherWindow(LauncherModel model, nint window, nint renderer)
+        {
+            m = model;
+            this.window = window;
+            this.renderer = renderer;
+            g = new Gfx(window, renderer);
+            ui = new Ui(g);
+            LoadLogo();
+        }
+
+        /// Shows the launcher until Play or its window closes. Failed (with a log line) when it
+        /// can't open: the game starts as without it.
+        public static Outcome Run(LauncherModel model)
+        {
+            if (!Sdl.Load())
+            {
+                model.C.Log($"launcher: SDL could not be loaded ({Sdl.LoadProblem}); the game starts without it");
+                return Outcome.Failed;
+            }
+            Sdl.Hint("SDL_APP_NAME", "Moono");
+            Sdl.Hint("SDL_APP_ID", "oni-moono");
+            Sdl.Hint("SDL_VIDEO_ALLOW_SCREENSAVER", "1");
+            // --no-focus (test runs): shown without taking the focus.
+            if (model.C.Options.NoFocus) Sdl.Hint("SDL_WINDOW_ACTIVATE_WHEN_SHOWN", "0");
+            if (Sdl.Init(Sdl.InitVideo) == 0 || Sdl.TtfInit() == 0)
+            {
+                model.C.Log($"launcher: SDL could not start ({Sdl.Error()}); the game starts without it");
+                return Outcome.Failed;
+            }
+            nint window = 0, renderer = 0;
+            try
+            {
+                fixed (byte* title = Sdl.Utf8("Moono"))
+                    window = Sdl.CreateWindow(title, 1120, 700, Sdl.WindowResizable | Sdl.WindowHighPixelDensity | Sdl.WindowHidden);
+                if (window == 0) throw new InvalidOperationException("no window: " + Sdl.Error());
+                Sdl.SetWindowMinimumSize(window, 900, 600);
+                PlaceOnMonitor(window, model.C.Options.Monitor);
+                renderer = Sdl.CreateRenderer(window, null);
+                if (renderer == 0) throw new InvalidOperationException("no renderer: " + Sdl.Error());
+                Sdl.SetRenderVSync(renderer, 1);
+                model.C.Log($"launcher: window open ({Marshal.PtrToStringUTF8((nint)Sdl.GetRendererName(renderer))})");
+                using var launcher = new LauncherWindow(model, window, renderer);
+                return launcher.Loop();
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                model.C.Log($"launcher: failed: {e.GetType().Name}: {e.Message}; the game starts without it");
+                return Outcome.Failed;
+            }
+            finally
+            {
+                if (renderer != 0) Sdl.DestroyRenderer(renderer);
+                if (window != 0) Sdl.DestroyWindow(window);
+                Sdl.TtfQuit();
+                Sdl.Quit();
+            }
+        }
+
+        /// `-monitor N` (Unity's: 1 is the first display): the window centered on that display.
+        static void PlaceOnMonitor(nint window, int monitor)
+        {
+            if (monitor <= 0) return;
+            int count;
+            var displays = Sdl.GetDisplays(&count);
+            if (displays == null) return;
+            try
+            {
+                if (monitor > count) return;
+                Sdl.Rect r;
+                if (Sdl.GetDisplayUsableBounds(displays[monitor - 1], &r) == 0) return;
+                int w, h;
+                Sdl.GetWindowSize(window, &w, &h);
+                Sdl.SetWindowPosition(window, r.X + Math.Max(0, (r.W - w) / 2), r.Y + Math.Max(0, (r.H - h) / 2));
+            }
+            finally
+            {
+                Sdl.Free(displays);
+            }
+        }
+
+        void LoadLogo()
+        {
+            // The app icon's largest picture (Moo.ico holds PNGs).
+            try
+            {
+                using var stream = typeof(LauncherWindow).Assembly.GetManifestResourceStream("launcher/Moo.ico");
+                if (stream == null) return;
+                var ico = new byte[stream.Length];
+                stream.ReadExactly(ico);
+                int count = BitConverter.ToUInt16(ico, 4), best = -1, bestSize = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    int w = ico[6 + 16 * i] == 0 ? 256 : ico[6 + 16 * i];
+                    if (w > bestSize) { bestSize = w; best = i; }
+                }
+                if (best < 0) return;
+                int size = BitConverter.ToInt32(ico, 6 + 16 * best + 8), offset = BitConverter.ToInt32(ico, 6 + 16 * best + 12);
+                logo = g.Image(ico[offset..(offset + size)], out var lw, out var lh);
+                using var image = Brutal.StbApi.Stb.LoadFromMemory(ico[offset..(offset + size)], 4);
+                fixed (byte* px = image.AsSpan())
+                {
+                    var surface = Sdl.CreateSurfaceFrom(image.Width, image.Height, Sdl.PixelFormatAbgr8888, px, image.Width * 4);
+                    if (surface != 0) { Sdl.SetWindowIcon(window, surface); Sdl.DestroySurface(surface); }
+                }
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or IndexOutOfRangeException) { }
+        }
+
+        Outcome Loop()
+        {
+            Sdl.ShowWindow(window);
+            if (!m.C.Options.NoFocus) Sdl.RaiseWindow(window);
+            var capture = Environment.GetEnvironmentVariable("ONI_LAUNCHER_CAPTURE");
+            if (m.Effective.UpdateCheck) UpdateCheck.Start(m.C.PersistentDataPath, GameVersionCheck.ThisIsBeta, m.C.Log, Install.VersionedStart.UpdatesFrom);
+            if (!string.IsNullOrEmpty(capture)) return Capture(capture);
+            bool autoplay = Environment.GetEnvironmentVariable("ONI_LAUNCHER_AUTOPLAY") == "1";
+            var script = new Queue<string>((Environment.GetEnvironmentVariable("ONI_LAUNCHER_SCRIPT") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            if (script.Count > 0) capturing = true;
+            string? releaseNext = null;
+            int frames = 0;
+            Sdl.Event e;
+            while (outcome == null)
+            {
+                bool got = Sdl.WaitEventTimeout(&e, ui.Animating || frames < 2 ? 16 : 250) != 0;
+                while (got)
+                {
+                    Handle(ref e);
+                    got = Sdl.PollEvent(&e) != 0;
+                }
+                if (outcome != null) break;
+                if (releaseNext != null) { ui.Released = true; ui.Down = false; releaseNext = null; }
+                else if (frames > 3 && script.Count > 0 && !Mods.Loading) RunStep(script.Dequeue(), ref releaseNext);
+                Frame();
+                if (script.Count > 0 || releaseNext != null) ui.Animating = true;
+                frames++;
+                // Steam and the mods once the window shows (Steam takes a moment to start).
+                if (frames == 2 && Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
+                if (autoplay && frames == 3) PressPlay();
+            }
+            return outcome.Value;
+        }
+
+        /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
+        /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
+        /// widget of that id where it was last drawn, `type:TEXT` types into the focused field,
+        /// `key:enter|escape`, `capture:FILE` writes the window as PNG, `play` and `quit`.
+        void RunStep(string step, ref string? releaseNext)
+        {
+            int colon = step.IndexOf(':');
+            var (verb, arg) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
+            m.C.Log($"launcher: script {step}");
+            switch (verb)
+            {
+                case "page": page = arg; break;
+                case "click":
+                    if (ui.Boxes.TryGetValue(arg, out var b))
+                    {
+                        (ui.MouseX, ui.MouseY) = (b.X + b.W / 2, b.Y + b.H / 2);
+                        ui.Down = ui.Pressed = true;
+                        releaseNext = arg;
+                    }
+                    else m.C.Log($"launcher: script: no widget {arg} on this page");
+                    break;
+                case "type": ui.Typed.Append(arg); break;
+                case "key": ui.Keys.Add((arg == "enter" ? Sdl.KeyReturn : Sdl.KeyEscape, 0)); break;
+                case "capture": Frame(present: false); Save(arg); break;
+                case "play": PressPlay(); break;
+                case "quit": outcome = Outcome.Quit; break;
+            }
+        }
+
+        /// Each page drawn and written to DIR as PNG (ONI_LAUNCHER_CAPTURE: screenshots for the
+        /// docs and the specs), then the window closes as if Play was pressed when
+        /// ONI_LAUNCHER_AUTOPLAY=1, else as if closed.
+        Outcome Capture(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            var pages = new List<(string Name, string Page, bool WhatsNew)> { ("play", "play", false), ("whats-new", "play", true), ("mods", "mods", false), ("sandbox", "sandbox", false) };
+            foreach (var group in m.Groups) pages.Add(("section-" + group.Key.ToLowerInvariant().Replace('_', '-'), "group:" + group.Key, false));
+            Sdl.Event e;
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
+            // The pages as a start shows them once onimaxxing's catalog came (at most 8 s).
+            for (long wait = Environment.TickCount64 + 8000; (Mods.Loading || !UpdateCheck.Done) && Environment.TickCount64 < wait;) { Mods.Tick(); System.Threading.Thread.Sleep(50); }
+            capturing = true;
+            Mods.Tick();
+            for (int i = 0; i < 5; i++) { while (Sdl.PollEvent(&e) != 0) Handle(ref e); Frame(); }
+            foreach (var (name, p, dialog) in pages)
+            {
+                page = p;
+                whatsNew = dialog;
+                if (dialog) notes ??= LoadNotes();
+                long until = Environment.TickCount64 + (dialog ? 4000 : p == "mods" ? 6000 : 300);
+                do
+                {
+                    while (Sdl.PollEvent(&e) != 0) Handle(ref e);
+                    Frame(present: false);
+                    if (dialog && notes is { IsCompleted: true }) break;
+                    if (p == "mods" && !Mods.Loading && Environment.TickCount64 > until - 4000) break;
+                    System.Threading.Thread.Sleep(16);
+                } while (Environment.TickCount64 < until && (dialog || p == "mods"));
+                Frame(present: false);
+                Save(Path.Combine(dir, name + ".png"));
+                Sdl.RenderPresent(renderer);
+            }
+            return Environment.GetEnvironmentVariable("ONI_LAUNCHER_AUTOPLAY") == "1" ? Outcome.Play : Outcome.Quit;
+        }
+
+        void Save(string path)
+        {
+            var surface = ReadPixels(renderer, null);
+            if (surface == 0) { m.C.Log($"launcher: capture failed: {Sdl.Error()}"); return; }
+            var file = Sdl.Utf8(path);
+            fixed (byte* f = file)
+            {
+                if (SavePng != null) SavePng(surface, f);
+            }
+            Sdl.DestroySurface(surface);
+        }
+
+        static delegate* unmanaged<nint, Sdl.Rect*, nint> readPixels;
+        static delegate* unmanaged<nint, byte*, byte> savePng;
+        static delegate* unmanaged<nint, Sdl.Rect*, nint> ReadPixels => readPixels != null ? readPixels
+            : readPixels = (delegate* unmanaged<nint, Sdl.Rect*, nint>)NativeLibrary.GetExport(NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, SdlName)), "SDL_RenderReadPixels");
+        static delegate* unmanaged<nint, byte*, byte> SavePng
+        {
+            get
+            {
+                if (savePng != null) return savePng;
+                var lib = NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, SdlName));
+                return savePng = NativeLibrary.TryGetExport(lib, "SDL_SavePNG", out var f) ? (delegate* unmanaged<nint, byte*, byte>)f
+                    : (delegate* unmanaged<nint, byte*, byte>)NativeLibrary.GetExport(lib, "SDL_SaveBMP");
+            }
+        }
+        static string SdlName => OperatingSystem.IsWindows() ? "SDL3.dll" : OperatingSystem.IsMacOS() ? "libSDL3.0.dylib" : "libSDL3.so.0";
+
+        void Handle(ref Sdl.Event e)
+        {
+            fixed (Sdl.Event* p = &e)
+            {
+                byte* b = (byte*)p;
+                switch (e.Type)
+                {
+                    case Sdl.EventQuit:
+                    case Sdl.EventWindowCloseRequested:
+                        outcome = Outcome.Quit;
+                        break;
+                    case Sdl.EventMouseMotion when capturing:
+                        break;
+                    case Sdl.EventMouseMotion:
+                        ui.MouseX = *(float*)(b + 28);
+                        ui.MouseY = *(float*)(b + 32);
+                        break;
+                    case Sdl.EventMouseButtonDown:
+                    case Sdl.EventMouseButtonUp:
+                        if (b[24] != 1) break;
+                        ui.MouseX = *(float*)(b + 28);
+                        ui.MouseY = *(float*)(b + 32);
+                        bool down = b[25] != 0;
+                        if (down) { ui.Down = true; ui.Pressed = true; }
+                        else { ui.Down = false; ui.Released = true; }
+                        break;
+                    case Sdl.EventMouseWheel:
+                        ui.Wheel += *(float*)(b + 28);
+                        break;
+                    case Sdl.EventWindowMouseLeave:
+                        ui.MouseX = ui.MouseY = -1;
+                        break;
+                    case Sdl.EventKeyDown:
+                        ui.Keys.Add((*(uint*)(b + 28), *(ushort*)(b + 32)));
+                        break;
+                    case Sdl.EventTextInput:
+                        if (*(nint*)(b + 24) is var text and not 0) ui.Typed.Append(Marshal.PtrToStringUTF8(text));
+                        break;
+                }
+            }
+        }
+
+        bool textInput;
+        /// Drawing the pages for ONI_LAUNCHER_CAPTURE: the pointer is left out.
+        bool capturing;
+
+        void Frame(bool present = true)
+        {
+            int pw, ph, ww, wh;
+            Sdl.GetWindowSizeInPixels(window, &pw, &ph);
+            Sdl.GetWindowSize(window, &ww, &wh);
+            float scale = ww > 0 ? (float)pw / ww : 1f;
+            g.Rescale(scale);
+            width = ww;
+            height = wh;
+            var theme = Environment.GetEnvironmentVariable("ONI_LAUNCHER_THEME");
+            bool dark = theme == "light" ? false : theme == "dark" || Sdl.GetSystemTheme() != Sdl.ThemeLight;
+            if (g.T.Dark != dark) g.T = Theme.For(dark);
+            ui.BeginFrame();
+            g.Clear(g.T.Window);
+            // Under the What's new dialog nothing takes the pointer or the keys.
+            var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
+            var keys = ui.Keys.ToList();
+            if (whatsNew)
+            {
+                (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
+                ui.Keys.Clear();
+            }
+            Sidebar();
+            var main = new Box(SidebarWidth, 0, width - SidebarWidth, height);
+            g.PushClip(main);
+            if (page == "play") PlayPage(main);
+            else if (page == "mods") ModsPage(main);
+            else if (page == "sandbox") SandboxPage(main);
+            else if (page.StartsWith("group:", StringComparison.Ordinal)) GroupPage(main, page[6..]);
+            g.PopClip();
+            Tooltip();
+            if (whatsNew)
+            {
+                (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (mx, my, pressed, released, wheel);
+                ui.Keys.AddRange(keys);
+                WhatsNewDialog();
+            }
+            if (status != null && Environment.TickCount64 < statusUntil) Toast(status);
+            if (ui.Editing != textInput)
+            {
+                textInput = ui.Editing;
+                if (textInput) Sdl.StartTextInput(window); else Sdl.StopTextInput(window);
+            }
+            SetCursor(ui.Cursor);
+            ui.EndFrame();
+            g.EndFrame();
+            if (present) Sdl.RenderPresent(renderer);
+        }
+
+        void SetCursor(int shape)
+        {
+            if (cursors[shape] == 0) cursors[shape] = Sdl.CreateSystemCursor(shape);
+            Sdl.SetCursor(cursors[shape]);
+        }
+
+        void Toast(string text)
+        {
+            var (w, h) = g.Measure(text, Face.Regular, 13);
+            var b = new Box(SidebarWidth + (width - SidebarWidth - w - 32) / 2, height - h - 40, w + 32, h + 16);
+            g.Fill(b, g.T.Primary, 8);
+            g.Text(text, b.X + 16, b.Y + 8, Face.Regular, 13, g.T.PrimaryText);
+            ui.Animating = true;
+        }
+
+        void Say(string text)
+        {
+            status = text;
+            statusUntil = Environment.TickCount64 + 4000;
+        }
+
+        // ----- The sidebar -----
+
+        void Sidebar()
+        {
+            var t = g.T;
+            var side = new Box(0, 0, SidebarWidth, height);
+            g.Fill(side, t.Sidebar);
+            g.Fill(new Box(SidebarWidth - 1, 0, 1, height), t.Border.Over(t.Sidebar));
+            if (logo != 0) g.Picture(logo, new Box(18, 18, 40, 40));
+            var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
+            g.Text("Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
+            float y = 76;
+            y = Item(y, "play", "Play", null, 15, 36);
+            y = Item(y, "mods", "Mods", ModsSummary(), 15, 36);
+            y = Item(y, "sandbox", "Sandbox", SandboxLevels.Name(m.SandboxLevel) is var lvl ? char.ToUpperInvariant(lvl[0]) + lvl[1..] : null, 15, 36);
+            foreach (var group in m.Groups.Where(GameTweakNames.IsOptions))
+                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36);
+            y += 10;
+            g.Text("Tweaks", 22, y, Face.SemiBold, 12, t.Muted);
+            y += 22;
+            foreach (var group in m.Groups.Where(gr => !GameTweakNames.IsOptions(gr)))
+                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 14, 30);
+            // The version (its release page) and the game's build, at the bottom.
+            float by = height - 52;
+            var version = m.Tag != null ? (UpdateCheck.Version(m.Tag) ?? m.Tag) : m.VersionLabel.Replace("Moono ", "");
+            if (ui.Link("version", 22, by, version, 12, t.Muted, Face.Mono))
+                Sdl.Open(m.Tag != null ? $"https://github.com/tigin-backwards/oni-moono/releases/tag/{m.Tag}" : "https://github.com/tigin-backwards/oni-moono/releases");
+            if (m.GameBuild is { } build) g.Text($"Game build {build}", 22, by + 20, Face.Regular, 12, t.Muted);
+        }
+
+        static string GroupTitle(TweakGroup group) => group == GameTweakNames.Graphics ? "Graphics and overlays" : group.Title;
+
+        float Item(float y, string id, string label, string? right, float size, float h)
+        {
+            var b = new Box(12, y, SidebarWidth - 24, h);
+            bool selected = page == id;
+            if (ui.Clicked("nav:" + id, b)) { page = id; ui.ResetScroll("page"); }
+            if (selected) g.Fill(b, g.T.Selected, 6);
+            else if (ui.Hot == "nav:" + id) g.Fill(b, g.T.Hover, 6);
+            var face = selected ? Face.SemiBold : Face.Medium;
+            float lh = g.LineHeight(face, size);
+            float rw = right != null ? g.Measure(right, Face.Regular, size).W : 0;
+            g.Text(g.Fit(label, face, size, b.W - 20 - (rw > 0 ? rw + 8 : 0)), b.X + 10, y + (h - lh) / 2, face, size, selected ? g.T.Text : g.T.Text2);
+            if (right != null) g.Text(right, b.Right - 10 - rw, y + (h - g.LineHeight(Face.Regular, size)) / 2, Face.Regular, size, g.T.Muted);
+            return y + h + 2;
+        }
+
+        // ----- Pages -----
+
+        static void Heading(Gfx g, float x, float y, string title, string? sub = null)
+        {
+            g.Text(title, x, y, Face.SemiBold, 28, g.T.Text);
+            if (sub != null) g.Text(sub, x, y + 40, Face.Regular, 14, g.T.Muted);
+        }
+
+        void PlayPage(Box main)
+        {
+            var t = g.T;
+            float x = main.X + 36, y = 32;
+            Heading(g, x, y, "Oxygen Not Included", GameLine());
+            y += 84;
+            if (!PlayUpdating(x, y) && (ui.Button("play", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || (!ui.Editing && ui.Key(Sdl.KeyReturn))))
+                PressPlay();
+            y += 48 + 28;
+            foreach (var card in Cards())
+            {
+                var b = new Box(x, y, Math.Min(560, main.W - 72), 64);
+                bool click = ui.Clicked("card:" + card.Page + card.Title, b);
+                g.Frame(b, t.Border, ui.Hot == "card:" + card.Page + card.Title ? t.Hover : t.Panel, 8);
+                g.Text(card.Title, b.X + 16, b.Y + 13, Face.SemiBold, 16, card.Warn ? t.Amber : t.Text);
+                g.Text(g.Fit(card.Detail, Face.Regular, 13, b.W - 60), b.X + 16, b.Y + 36, Face.Regular, 13, t.Muted);
+                g.Text("›", b.Right - 26, b.Y + 20, Face.Regular, 18, t.Muted);
+                if (click)
+                {
+                    page = card.Page.Split(':')[0];
+                    if (card.Page.StartsWith("mods:", StringComparison.Ordinal)) modFilter = card.Page[5..];
+                }
+                y += 74;
+            }
+            // The version line, quiet, at the bottom.
+            float ly = height - 44;
+            var line = VersionLine();
+            var (lw, _) = g.Text(line + " · ", x, ly, Face.Regular, 13, t.Muted);
+            if (ui.Link("whats-new", x + lw, ly, "What's new", 13, t.Text2))
+            {
+                whatsNew = true;
+                notes ??= LoadNotes();
+            }
+        }
+
+        /// "Steam · Spaced Out and 4 packs installed": the store and the DLC folders the game has.
+        string GameLine()
+        {
+            var store = Install.VersionedStart.UpdatesFrom != null || File.Exists(Path.Combine(m.C.GameDir, "steam_appid.txt")) || m.C.GameDir.Contains("steamapps", StringComparison.OrdinalIgnoreCase) ? "Steam" : "Installed";
+            var dlc = Path.Combine(m.C.DataDir, "StreamingAssets", "dlc");
+            if (!Directory.Exists(dlc)) return store;
+            var names = Directory.GetDirectories(dlc).Select(Path.GetFileName).ToList();
+            bool spacedOut = names.Remove("expansion1");
+            int packs = names.Count;
+            var parts = new List<string>();
+            if (spacedOut) parts.Add("Spaced Out");
+            if (packs > 0) parts.Add(packs == 1 ? "1 pack" : $"{packs} packs");
+            return parts.Count == 0 ? store : $"{store} · {string.Join(" and ", parts)} installed";
+        }
+
+        string VersionLine()
+        {
+            if (UpdateCheck.Done && UpdateCheck.Result is { } found) return $"Moono {UpdateCheck.Version(found.Tag) ?? found.Tag} is out";
+            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return $"{m.VersionLabel} is up to date";
+            return m.VersionLabel;
+        }
+
+        record Card(string Title, string Detail, string Page, bool Warn);
+
+        /// Only what needs the player: broken mods, mod updates, refused websites (each its page's).
+        IEnumerable<Card> Cards()
+        {
+            foreach (var c in ModCards()) yield return c;
+            foreach (var c in SandboxCards()) yield return c;
+        }
+
+        void GroupPage(Box main, string key)
+        {
+            var t = g.T;
+            var group = GameTweakNames.Groups.First(gr => gr.Key == key);
+            var rows = m.RowsOf(group).ToArray();
+            float x = main.X + 36, y = 32, w = Math.Min(760, main.W - 72);
+            g.Text(GroupTitle(group), x, y, Face.SemiBold, 28, t.Text);
+            // Reset section while a row is off its default; Turn all off in a tweaks' section
+            // with a row on.
+            bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => r.Choices == null && m.State(r) is { Locked: false, Value: 1 });
+            string? action = changed ? "Reset section" : !GameTweakNames.IsOptions(group) && anyOn ? "Turn all off" : null;
+            if (action != null && ui.Button("section-action", new Box(x + w - 130, y + 2, 130, 34), action))
+            {
+                var changes = rows.Where(r => !m.State(r).Locked).Select(r => (r, changed ? m.State(r).Default : r.Choices == null ? 0 : m.State(r).Value)).ToList();
+                if (m.Set(changes) is { } problem) Say("Couldn't save: " + problem);
+            }
+            y += 48;
+            if (group.ChangesGameplay)
+            {
+                var note = group == GameTweakNames.BugFixes ? "These fix bugs in the game, so they change what the original does." : "These trade a little exactness for speed. Most are off by default.";
+                y += g.Text(note, x, y, Face.Regular, 14, t.Muted, w).H + 12;
+            }
+            else y += 4;
+            var view = new Box(main.X, y, main.W, height - y);
+            float content = rows.Sum(r => RowHeight(r, w - 220)) + 24;
+            float scroll = ui.Scroll("page", view, content);
+            g.PushClip(view);
+            float ry = y - scroll;
+            foreach (var row in rows)
+            {
+                float h = RowHeight(row, w - 220);
+                Row(new Box(x, ry, w, h), row);
+                ry += h;
+            }
+            g.PopClip();
+        }
+
+        float RowHeight(TweakInfo row, float textWidth)
+        {
+            float h = 14 + g.LineHeight(Face.Medium, 15) + 2 + g.Measure(row.Effect, Face.Regular, 13, textWidth).H + 14;
+            if (GameTweakNames.GainText(row) is { } gain) h += g.Measure(gain.Text, Face.Regular, 12, textWidth).H + 2;
+            return Math.Max(h, 64);
+        }
+
+        void Row(Box b, TweakInfo row)
+        {
+            var t = g.T;
+            var (value, byDefault, locked, why) = m.State(row);
+            float textWidth = b.W - 220;
+            bool hover = ui.Hover("row:" + row.Id, b);
+            g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
+            float y = b.Y + 14;
+            var title = TitleOf(row);
+            var (tw, th) = g.Text(title, b.X, y, Face.Medium, 15, locked ? t.Muted : t.Text);
+            if (!locked && value != byDefault)
+            {
+                // The "Changed" tag right of the title.
+                var (cw, ch) = g.Measure("Changed", Face.Medium, 11);
+                var chip = new Box(b.X + tw + 8, y + (th - ch - 4) / 2, cw + 12, ch + 4);
+                g.Fill(chip, t.Selected, 4);
+                g.Text("Changed", chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
+            }
+            y += th + 2;
+            y += g.Text(row.Effect, b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
+            if (GameTweakNames.GainText(row) is { } gain) g.Text(gain.Text, b.X, y, Face.Regular, 12, t.Green, textWidth);
+            // The control at the right: a switch, or the choices.
+            float cy = b.Y + 14;
+            if (row.Choices != null)
+            {
+                var labels = row.Choices.Select(c => ChoiceLabel(row, c)).ToArray();
+                int index = value;
+                float sw = labels.Sum(l => g.Measure(l, Face.Medium, 13).W + 22) + 6;
+                if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
+                    Say("Couldn't save: " + problem);
+            }
+            else
+            {
+                bool on = value != 0;
+                if (ui.Switch("switch:" + row.Id, b.Right - 36, cy + 4, ref on, !locked) && m.Set(row, on ? 1 : 0) is { } problem)
+                    Say("Couldn't save: " + problem);
+            }
+            if (locked && why.Length > 0)
+            {
+                var (ww, _) = g.Measure(why, Face.Regular, 12);
+                float right = row.Choices != null ? b.Right : b.Right - 48;
+                g.Text(why, right - ww, b.Y + 52, Face.Regular, 12, t.Muted);
+            }
+            if (hover && ui.Hot == "row:" + row.Id)
+            {
+                var tip = string.Join("\n\n", new[] { row.Detail, row.LaunchOption.Length > 0 ? "Launch option: " + row.LaunchOption : "" }.Where(s => s.Length > 0));
+                Tip("row:" + row.Id, tip);
+            }
+        }
+
+        static string TitleOf(TweakInfo row) => row.Id == GameTweakNames.SandboxRow ? row.Title.Replace("{0}", Sandbox.SandboxEngine.Name, StringComparison.Ordinal) : row.Title;
+        /// A choice as the launcher writes it: the renderers by their names.
+        static string ChoiceLabel(TweakInfo row, string choice) => choice switch
+        {
+            "opengl" => "OpenGL",
+            "d3d11" => "Direct3D 11",
+            "vulkan" => "Vulkan",
+            "metal" => "Metal",
+            _ => Capital(TweakStrings.ChoiceEnglish(row, choice)),
+        };
+
+        static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+        void Tip(string id, string text)
+        {
+            if (text.Length == 0) return;
+            if (tipId != id) { tipId = id; tipSince = Environment.TickCount64; }
+            tipText = text;
+        }
+
+        void Tooltip()
+        {
+            if (tipId == null || ui.Hot != tipId || tipText == null) { tipId = null; return; }
+            if (Environment.TickCount64 - tipSince < 450) { ui.Animating = true; return; }
+            var t = g.T;
+            var (w, h) = g.Measure(tipText, Face.Regular, 13, 340);
+            float x = Math.Min(ui.MouseX + 14, width - w - 32), y = Math.Min(ui.MouseY + 18, height - h - 28);
+            g.Frame(new Box(x, y, w + 24, h + 20), t.Border, t.Panel, 8);
+            g.Text(tipText, x + 12, y + 10, Face.Regular, 13, t.Text2, 340);
+        }
+
+        public void Dispose()
+        {
+            if (logo != 0) g.Destroy(logo);
+            DisposeMods();
+            g.Dispose();
+            foreach (var c in cursors) if (c != 0) { }
+        }
+    }
+}

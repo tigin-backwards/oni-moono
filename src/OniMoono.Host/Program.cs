@@ -12,6 +12,52 @@ namespace OniMoono.Host
 {
     internal static class Program
     {
+        /// The launcher, when this start shows it: null to go on (Play with the sandbox on, or no
+        /// launcher), else the exit code to end with (its window closed, or the game it started).
+        static int? RunLauncher(string[] args, Options options, string dataDir, string settingsPath, string gameSettings, ref PlayerSettings settings, ref string? settingsProblem)
+        {
+            var folder = Launcher.LauncherStart.SandboxFolder(options.RunHome);
+            var policyPath = Sandbox.SandboxPolicy.PathIn(folder);
+            var policy = Sandbox.SandboxPolicy.Read(policyPath, out var policyProblem);
+            var (show, why) = Launcher.LauncherDecision.Decide(options, settings, policyProblem == null ? policy.Level : Sandbox.SandboxLevel.Off,
+                Environment.GetEnvironmentVariable, Launch.DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false));
+            Launch.LaunchStep.Log.Add($"launcher: {(show ? "shown" : "not shown")} ({why})");
+            if (!show) return null;
+            var logPath = Path.Combine(EngineConfig.PersistentDataPath, "oni-moono", "launcher.log");
+            StreamWriter? log = null;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                log = new StreamWriter(logPath, append: false) { AutoFlush = true };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            void Log(string line)
+            {
+                lock (Launch.LaunchStep.Log)
+                {
+                    try { log?.WriteLine($"{DateTime.Now:HH:mm:ss} {line}"); } catch (IOException) { }
+                    Launch.LaunchStep.Log.Add(line);
+                }
+            }
+            try
+            {
+                var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings, Log));
+                var outcome = Launcher.LauncherWindow.Run(model);
+                Log($"launcher: {outcome}");
+                if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;
+                settings = PlayerSettings.Read(settingsPath, out settingsProblem);
+                if (outcome == Launcher.LauncherWindow.Outcome.Failed) return null;
+                // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it).
+                if (Sandbox.SandboxPolicy.Read(policyPath, out var problem) is { } now && problem == null && now.Level != Sandbox.SandboxLevel.Off && options.Sandbox == null)
+                    return null;
+                return Launcher.LauncherStart.RunGame(args, Log);
+            }
+            finally
+            {
+                log?.Dispose();
+            }
+        }
+
         static int Main(string[] args)
         {
             // In Moono's sandbox (Sandbox/SandboxChild): the launcher's hand-over. The container
@@ -106,6 +152,11 @@ namespace OniMoono.Host
             var settingsPath = PlayerSettings.PathIn(EngineConfig.PersistentDataPath);
             var migrated = PlayerSettings.MigrateIn(EngineConfig.PersistentDataPath, out var migrateProblem);
             var settings = PlayerSettings.Read(settingsPath, out var settingsProblem);
+            // The Moono launcher (Launcher/LauncherStart, docs/LAUNCHER.md): its window before the
+            // game when the player chose it or the sandbox needs it. Play starts the game: in the
+            // sandbox (below), else in a process of its own that this one waits for.
+            if (sandboxChild == null && RunLauncher(args, options, dataDir, settingsPath, gameSettings, ref settings, ref settingsProblem) is int launcherExit)
+                return Install.PlainPlayer.AfterLauncher(launcherExit, args);
             // Moono's sandbox (Windows, docs/SANDBOX.md): this process becomes its launcher and
             // runs the game in it, or goes on as the game.
             if (OperatingSystem.IsWindows() && sandboxChild == null

@@ -1,0 +1,365 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace OniMoono.Host.Launcher
+{
+    /// The Mods page: the installed mods with their on/off, status and updates, filters and a
+    /// search, and the selected mod's panel (preview, links, description, release notes and
+    /// onimaxxing's security analysis). Update before Play holds Play while updates download.
+    internal sealed unsafe partial class LauncherWindow
+    {
+        ModsModel? mods;
+        string modFilter = "all", modSearch = "";
+        string? selectedMod;
+        readonly Dictionary<string, (nint Texture, int W, int H)> modPictures = new();
+        string? modsProblem;
+
+        ModsModel Mods => mods ??= new ModsModel(m, m.C.GameSettings);
+
+        /// "18 of 23 on".
+        string? ModsSummary() => Mods.Rows.Count == 0 ? null : $"{Mods.Rows.Count(r => r.On)} of {Mods.Rows.Count} on";
+
+        IEnumerable<Card> ModCards()
+        {
+            var broken = Mods.Rows.Where(r => r.On && r.Broken).ToList();
+            if (broken.Count > 0)
+                yield return new Card(broken.Count == 1 ? "1 mod broken on this game version" : $"{broken.Count} mods broken on this game version", Names(broken), "mods:attention", true);
+            var outdated = Mods.Rows.Where(r => r.Outdated).ToList();
+            if (outdated.Count > 0)
+                yield return new Card(outdated.Count == 1 ? "1 mod update" : $"{outdated.Count} mod updates", Names(outdated), "mods:outdated", false);
+        }
+
+        static string Names(List<ModRow> rows) => string.Join(", ", rows.Take(3).Select(r => r.Title)) + (rows.Count > 3 ? $" and {rows.Count - 3} more" : "");
+
+        bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? true;
+
+        /// Play: with Update before Play on and updates pending, the updates first (Play waits,
+        /// with their progress); else the game.
+        void PressPlay()
+        {
+            var outdated = Mods.Rows.Where(r => r.Outdated).ToList();
+            if (UpdateBeforePlay && outdated.Count > 0 && Mods.Steam is { Started: true })
+            {
+                foreach (var r in outdated) Mods.Update(r);
+                Mods.PlayAfterUpdates = true;
+                return;
+            }
+            outcome = Outcome.Play;
+        }
+
+        /// The Play page's button area while updates run: the disabled button, the progress and
+        /// Play without updating. True while it shows.
+        bool PlayUpdating(float x, float y)
+        {
+            if (mods is not { PlayAfterUpdates: true } || !mods.UpdatesRunning)
+            {
+                if (mods is { PlayAfterUpdates: true }) outcome = Outcome.Play;
+                return false;
+            }
+            var t = g.T;
+            ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+            var (done, all, current, bytes, total) = mods.UpdateProgress();
+            float px = x + 172;
+            g.Text($"Updating mods · {Math.Min(done + 1, all)} of {all}", px, y, Face.SemiBold, 14, t.Text);
+            if (current != null)
+                g.Text(total > 0 ? $"{current.Title} · {bytes / 1e6:0.0} of {total / 1e6:0.0} MB" : current.Title, px, y + 20, Face.Regular, 13, t.Muted);
+            var bar = new Box(px, y + 42, 300, 4);
+            g.Fill(bar, t.Border, 2);
+            float share = all == 0 ? 0 : (done + (total > 0 ? (float)bytes / total : 0)) / all;
+            g.Fill(bar with { W = bar.W * Math.Clamp(share, 0, 1) }, t.Text, 2);
+            if (ui.Link("play-anyway", px + 316, y + 34, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
+            ui.Animating = true;
+            return true;
+        }
+
+        void ModsPage(Box main)
+        {
+            var t = g.T;
+            var model = Mods;
+            if (model.Steam == null) model.Start();
+            if (model.Tick()) { }
+            if (model.Loading || model.Updating.Count > 0) ui.Animating = true;
+            float panelW = Math.Min(360, main.W * 0.36f);
+            float x = main.X + 32, y = 28, w = main.W - panelW - 32 - 24;
+            g.Text("Mods", x, y, Face.SemiBold, 28, t.Text);
+            // Update before Play and Check for updates, at the right of the heading.
+            var check = new Box(x + w - 150, y + 2, 150, 34);
+            if (ui.Button("check-updates", check, "Check for updates")) { model.Check(); Say("Checked for updates"); }
+            bool before = UpdateBeforePlay;
+            var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
+            if (ui.Check("update-before-play", check.X - 26 - lw - 20, y + 10, ref before, "Update before Play"))
+            {
+                var next = SettingsEditBefore(before);
+                if (next != null) Say("Couldn't save: " + next);
+            }
+            y += 50;
+            var search = new Box(x, y, w, 36);
+            ui.Field("mod-search", search, ref modSearch, $"Search {model.Rows.Count} mods", out _);
+            y += 46;
+            // The filters, and Update all at the right.
+            int outdated = model.Rows.Count(r => r.Outdated), attention = model.Rows.Count(r => r.Broken);
+            float cx = x;
+            foreach (var (id, label, warn) in new[] { ("all", "All", false), ("on", "On", false), ("outdated", $"Out of date · {outdated}", false), ("attention", $"Needs a look · {attention}", true) })
+            {
+                var (tw, _) = g.Measure(label, Face.Medium, 13);
+                var chip = new Box(cx, y, tw + 24, 30);
+                if (ui.Clicked("filter:" + id, chip)) { modFilter = id; ui.ResetScroll("mods"); }
+                if (modFilter == id) g.Fill(chip, t.Selected, 15);
+                else g.Frame(chip, t.Border, ui.Hot == "filter:" + id ? t.Hover : t.Window, 15);
+                g.Text(label, chip.X + 12, chip.Y + 7, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
+                cx += chip.W + 8;
+            }
+            if (outdated > 0 && ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
+            y += 44;
+            // The table: On, Mod, Status.
+            g.Text("On", x + 4, y, Face.Medium, 12, t.Muted);
+            g.Text("Mod", x + 44, y, Face.Medium, 12, t.Muted);
+            float statusX = x + w - 230;
+            g.Text("Status", statusX, y, Face.Medium, 12, t.Muted);
+            y += 22;
+            g.Fill(new Box(x, y - 4, w, 1), t.Border);
+            var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => r.Outdated, "attention" => r.Broken, _ => true })
+                .Where(r => modSearch.Trim().Length == 0 || r.Title.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+            if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
+            var view = new Box(x - 4, y, w + 12, height - y - 8);
+            const float rowH = 56;
+            float scroll = ui.Scroll("mods", view, shown.Count * rowH + 8);
+            g.PushClip(view);
+            float ry = y - scroll;
+            foreach (var row in shown)
+            {
+                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, w, rowH), row, statusX);
+                ry += rowH;
+            }
+            if (shown.Count == 0)
+                g.Text(model.Problem != null ? "The game's mods list can't be read: " + model.Problem
+                    : model.Rows.Count == 0 ? "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder." : "No mods match.",
+                    x, y + 12, Face.Regular, 14, t.Muted, w);
+            g.PopClip();
+            if (modsProblem != null) Say(modsProblem);
+            modsProblem = null;
+            var selected = model.Rows.FirstOrDefault(r => r.Entry.Key == selectedMod);
+            if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52), selected);
+        }
+
+        string? SettingsEditBefore(bool on)
+        {
+            var next = SettingsEdit.Apply(m.Settings, GameTweaks.GameTweakNames.Rows, [], [], EffectiveOptions.DefaultSandbox, sandboxFromCommandLine: true);
+            next.UpdateModsBeforePlay = on ? null : false;
+            try { next.Write(m.C.SettingsPath); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return e.Message; }
+            m.Settings = next;
+            return null;
+        }
+
+        void ModRowView(Box b, ModRow row, float statusX)
+        {
+            var t = g.T;
+            bool selected = row.Entry.Key == selectedMod;
+            // The row selects the mod, but where its check box and Update button are (they take
+            // the press themselves).
+            bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || row.Outdated && new Box(b.Right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY);
+            bool click = !overControls && ui.Clicked("mod:" + row.Entry.Key, b, hand: false);
+            if (selected) g.Fill(b, t.Selected, 8);
+            else if (ui.Hot == "mod:" + row.Entry.Key || ui.Hot?.StartsWith("modon:" + row.Entry.Key) == true) g.Fill(b, t.Hover, 8);
+            bool on = row.On;
+            if (ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on))
+                modsProblem = Mods.SetOn(row, on) is { } p ? "Couldn't change it: " + p : null;
+            else if (click) selectedMod = row.Entry.Key;
+            // The thumbnail: the preview, else the initials on a tint.
+            var thumb = new Box(b.X + 40, b.Y + 10, 36, 36);
+            if (Picture(row) is { Texture: not 0 } pic) g.Picture(pic.Texture, Cover(thumb, pic.W, pic.H));
+            else
+            {
+                g.Fill(thumb, t.Panel, 6);
+                var initials = Initials(row.Title);
+                var (iw, ih) = g.Measure(initials, Face.SemiBold, 12);
+                g.Text(initials, thumb.X + (36 - iw) / 2, thumb.Y + (36 - ih) / 2, Face.SemiBold, 12, t.Muted);
+            }
+            float nameW = statusX - (b.X + 88) - 12;
+            g.Text(g.Fit(row.Title, Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
+            g.Text(g.Fit(Meta(row), Face.Regular, 12, nameW), b.X + 88, b.Y + 30, Face.Regular, 12, t.Muted);
+            var (status, color) = Status(row);
+            float statusW = b.Right - statusX - (row.Outdated ? 90 : 8);
+            if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + 19, Face.Regular, 13, color);
+            if (row.Outdated && Mods.Steam is { Started: true })
+            {
+                bool busy = Mods.Updating.Contains(row.WorkshopId);
+                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : "Update", enabled: !busy, size: 13)) Mods.Update(row);
+            }
+        }
+
+        static string Initials(string title)
+        {
+            var words = title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => char.IsLetterOrDigit(w[0])).ToList();
+            return words.Count == 0 ? "?" : string.Concat(words.Take(2).Select(w => char.ToUpperInvariant(w[0])));
+        }
+
+        static string Meta(ModRow row)
+        {
+            var parts = new List<string>();
+            if (row.Version != null) parts.Add(row.Version);
+            parts.Add(row.Entry.Platform switch { ModsFile.Steam => "Workshop", ModsFile.Dev => "Dev folder", _ => "Local folder" });
+            return string.Join(" · ", parts);
+        }
+
+        /// The status column's text and color: an update (neutral), broken (amber), a local mod,
+        /// or onimaxxing's review not done yet (gray).
+        (string, Rgba) Status(ModRow row)
+        {
+            var t = g.T;
+            if (row.Outdated) return (Mods.Updating.Contains(row.WorkshopId) ? "Updating…" : "Update available", t.Text);
+            if (Mods.Updating.Contains(row.WorkshopId)) return ("Updated", t.Muted);
+            if (row.Broken) return ("Broken on this game version", t.Amber);
+            if (row.Local) return ("Not on the Workshop", t.Muted);
+            if (row.Review is { Flagged: true }) return ("Flagged by onimaxxing", t.Amber);
+            if (row.Unreviewed && Mods.Reviews == true) return ("Not reviewed yet", t.Muted);
+            return ("", t.Muted);
+        }
+
+        (nint Texture, int W, int H)? Picture(ModRow row)
+        {
+            if (modPictures.TryGetValue(row.Entry.Key, out var have)) return have;
+            var bytes = Mods.Picture(row);
+            if (bytes == null) return null;
+            var tex = g.Image(bytes, out var w, out var h);
+            modPictures[row.Entry.Key] = (tex, w, h);
+            return (tex, w, h);
+        }
+
+        /// A picture's box that covers `b`, cropped by the clip (centered).
+        static Box Cover(Box b, int w, int h)
+        {
+            if (w <= 0 || h <= 0) return b;
+            float scale = Math.Max(b.W / w, b.H / h);
+            return new Box(b.X + (b.W - w * scale) / 2, b.Y + (b.H - h * scale) / 2, w * scale, h * scale);
+        }
+
+        void ModPanel(Box p, ModRow row)
+        {
+            var t = g.T;
+            g.Frame(p, t.Border, t.Panel, 10);
+            float x = p.X + 18, w = p.W - 36;
+            var view = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
+            float scroll = ui.Scroll("panel:" + row.Entry.Key, view, panelHeight);
+            g.PushClip(view);
+            float y = p.Y + 18 - scroll, top = y;
+            var picBox = new Box(x, y, w, w * 9 / 16);
+            g.Fill(picBox, t.Window, 8);
+            if (Picture(row) is { Texture: not 0 } pic)
+            {
+                g.PushClip(picBox);
+                g.Picture(pic.Texture, Cover(picBox, pic.W, pic.H));
+                g.PopClip();
+            }
+            y += picBox.H + 14;
+            y += g.Text(row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
+            y += g.Text(Meta(row), x, y, Face.Regular, 13, t.Muted, w).H + 12;
+            float bx = x;
+            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", size: 13))
+                Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
+            if (row.Folder != null) bx += 120;
+            if (row.WorkshopId != 0 && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", size: 13))
+                Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
+            y += 46;
+            var description = Description(row);
+            if (description.Length > 0)
+            {
+                var cut = description.Length > 700 ? description[..700].TrimEnd() + "…" : description;
+                y += g.Text(cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
+            }
+            // Release notes: the newest change notes; for an update, what's available.
+            g.Text("Release notes", x, y, Face.SemiBold, 15, t.Text);
+            var notes = Mods.Notes(row);
+            string when = row.Local ? "" : row.Outdated && row.Review?.Version is { } avail && avail != row.Version
+                ? $"Available: {avail}" + (row.Version != null ? $" (you have {row.Version})" : "")
+                : notes is { Count: > 0 } ? Ago(notes[0].When) : "";
+            if (when.Length > 0)
+            {
+                var (ww, _) = g.Measure(when, Face.Regular, 12);
+                g.Text(g.Fit(when, Face.Regular, 12, w - 110), Math.Max(x + 110, x + w - ww), y + 2, Face.Regular, 12, t.Muted);
+            }
+            y += 26;
+            string body = row.Local ? "Local mods have no release notes." : notes == null ? "Loading…" : notes.Count == 0 ? "No change notes on the Workshop."
+                : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : "No notes for this update.";
+            y += g.Text(body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
+            if (row.WorkshopId != 0 && ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+            y += 34;
+            // Security analysis: onimaxxing's review.
+            g.Text("Security analysis", x, y, Face.SemiBold, 15, t.Text);
+            var (verdict, color) = Verdict(row);
+            var (vw, _) = g.Measure(verdict, Face.Medium, 12);
+            g.Text(verdict, x + w - vw, y + 2, Face.Medium, 12, color);
+            y += 28;
+            if (row.Review is { } review && !row.Local)
+            {
+                foreach (var (k, v) in Findings(review))
+                {
+                    g.Text(k, x, y, Face.Regular, 13, t.Muted);
+                    y += Math.Max(g.Text(v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, 18) + 6;
+                }
+                y += 4;
+            }
+            string link = row.Local ? "Local mods aren't analyzed" : Mods.Reviews == false ? "onimaxxing.com couldn't be reached"
+                : row.Review == null ? "onimaxxing.com hasn't analyzed this mod" : "Full analysis on onimaxxing.com";
+            if (!row.Local && row.Review != null) { if (ui.Link("analysis", x, y, link, 13)) Sdl.Open(Onimaxxing.Page(row.Entry.Id)); }
+            else g.Text(link, x, y, Face.Regular, 13, t.Muted);
+            y += 30;
+            panelHeight = y + scroll - top + 18;
+            g.PopClip();
+        }
+
+        float panelHeight;
+
+        string Description(ModRow row)
+        {
+            var text = row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "";
+            // The Workshop's BBCode as plain text.
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\[/?[a-zA-Z0-9]+(=[^\]]*)?\]", "");
+            text = System.Text.RegularExpressions.Regex.Replace(text.Replace("\r", ""), @"[ \t]+\n", "\n");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\n[ \t]+", "\n");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\n{3,}", "\n\n");
+            return text.Trim();
+        }
+
+        static string Ago(DateTime when)
+        {
+            var days = (DateTime.UtcNow - when).TotalDays;
+            return days < 1 ? "today" : days < 2 ? "yesterday" : days < 30 ? $"{(int)days} days ago" : when.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+        }
+
+        (string, Rgba) Verdict(ModRow row)
+        {
+            var t = g.T;
+            if (row.Local) return ("Not analyzed", t.Muted);
+            if (row.Review is not { } r) return (Mods.Loading ? "Loading…" : Mods.Reviews == true ? "Not reviewed yet" : "Not available", t.Muted);
+            if (r.Malware) return ("Malware", t.Amber);
+            if (r.Flagged) return ("Needs a look", t.Amber);
+            if (!r.Reviewed) return ("Not reviewed yet", t.Muted);
+            if (row.Outdated) return ("Reviewed (the update)", t.Green);
+            return ("No concerns", t.Green);
+        }
+
+        /// The review's findings: how far the mod reaches, and each flag raised.
+        static IEnumerable<(string, string)> Findings(ModReview r)
+        {
+            yield return ("Reach", ModReview.LevelText(r.Level, r.Possible).Label);
+            if (r.Malware) yield return ("Malware", "Found");
+            if (r.Credentials) yield return ("Login data", "Reads it");
+            if (r.ChatWebhook) yield return ("Chat webhook", "Posts to one");
+            if (r.Obfuscated) yield return ("Code", "Obfuscated");
+            if (r.Broken) yield return ("This update", "Broken by it");
+            else if (r.NotLoading) yield return ("This build", "Doesn't load");
+            if (r.Version != null) yield return ("Reviewed", r.Version);
+        }
+
+        void DisposeMods()
+        {
+            foreach (var (tex, _, _) in modPictures.Values) g.Destroy(tex);
+            mods?.Dispose();
+        }
+    }
+}

@@ -1,0 +1,11 @@
+# The Moono launcher (docs/LAUNCHER.md) in front of the game: ONI_LAUNCHER=on shows it, as
+# --launcher on does, and ONI_LAUNCHER_AUTOPLAY=1 presses Play once it has drawn. Play starts the
+# game in a process of its own, marked as the launcher's: it shows no launcher and leaves the
+# single-instance check to the launcher, and plays as any start does. Ours only (`--player ours`).
+from: main-menu
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_AUTOPLAY: "1", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off"}
+expect_log:
+  - 'launcher: not shown \(the game it started\)'
+steps:
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - shot: menu

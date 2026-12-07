@@ -49,6 +49,9 @@ namespace OniMoono.Host
             var unavailable = GameTweaks.GameTweaks.Unavailable;
             var off = rows.Select(r => r.IsTweak && unavailable.ContainsKey(r.Id)).ToArray();
             var states = rows.Select(State).Select((s, i) => off[i] ? (Value: 0, Locked: true, s.Default) : s).ToArray();
+            // For the launcher, which can't check the game itself: the tweaks this game version
+            // can't run, kept beside the settings file.
+            WriteUnavailable(Launcher.LauncherModel.UnavailablePath(EngineConfig.PersistentDataPath), unavailable.Keys.Order(StringComparer.Ordinal).ToArray());
             // The screen's text goes by its translation keys (TweakStrings; "" for none), with
             // every key's English: the screen shows the game's language from translations/CODE.po
             // beside the player, English where it has none. The launch options stay as they are.
@@ -97,6 +100,22 @@ namespace OniMoono.Host
                 rows.Select(r => off[Array.IndexOf(rows, r)] ? "" : TweakRowState.LockedBy(r, effective)).ToArray(), rows.Select(r => !r.IsTweak).ToArray(),
                 settingsPath, save,
                 TweakStrings.All.Select(t => t.Key).ToArray(), TweakStrings.Filled(TweakStrings.All.Select(t => t.English).ToArray()), resolve, translations, version]);
+        }
+
+        static void WriteUnavailable(string path, string[] names)
+        {
+            try
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(names);
+                if (File.Exists(path) && File.ReadAllText(path) == json) return;
+                if (names.Length == 0 && !File.Exists(path)) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, json);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                EngineLog.Engine($"settings: could not write {path}: {e.Message}");
+            }
         }
 
         static void InstallBeside(EffectiveOptions effective)

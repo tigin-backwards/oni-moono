@@ -1,0 +1,148 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OniMoono.Host.Sandbox;
+
+namespace OniMoono.Host.Launcher
+{
+    /// The Sandbox page: the level, what was refused recently and the websites the player
+    /// allowed (LauncherModel's sandbox part).
+    internal sealed unsafe partial class LauncherWindow
+    {
+        string siteTyped = "";
+        string? siteProblem;
+
+        static readonly (SandboxLevel Level, string Name, string Line)[] Levels =
+        [
+            (SandboxLevel.Off, "Off", "No sandbox"),
+            (SandboxLevel.Relaxed, "Relaxed", "Any website"),
+            (SandboxLevel.Standard, "Standard", "Game and mod sites, your list"),
+            (SandboxLevel.Strict, "Strict", "Game sites and your list"),
+        ];
+
+        /// What a refusal was, for a row: a website by its host, else what the mod tried.
+        static string Tried(Refusal r) => r.Kind switch
+        {
+            "network" => Host(r.Target),
+            "browser" => "Opening " + Host(r.Target),
+            "process" => "Tried to start a program",
+            "file" => "Tried to use a file outside the game's folders",
+            "folder" => "Tried to open a folder outside the game's",
+            "registry" => "Tried to use the registry",
+            "com" => "Tried to use a Windows service",
+            "steam" => "A Steam call the sandbox refuses",
+            "socket" => "Tried to reach the network directly",
+            _ => "Refused: " + r.Target,
+        } + (r.Count > 1 ? $" · {r.Count} times" : "");
+
+        static string Host(string target) => Uri.TryCreate(target.Contains("://", StringComparison.Ordinal) ? target : "https://" + target, UriKind.Absolute, out var u) ? u.Host : target;
+
+        IEnumerable<Card> SandboxCards()
+        {
+            if (m.SandboxLevel == SandboxLevel.Off) yield break;
+            var sites = m.RecentRefusals.Where(r => r.Kind is "network" && !m.Allows(r)).ToList();
+            if (sites.Count == 0) yield break;
+            int hosts = sites.Select(r => Host(r.Target)).Distinct().Count();
+            var who = sites.Select(r => r.Who).Distinct().ToList();
+            yield return new Card(hosts == 1 ? "1 website refused" : $"{hosts} websites refused",
+                string.Join(", ", who.Take(3)) + (who.Count > 3 ? $" and {who.Count - 3} more" : ""), "sandbox", false);
+        }
+
+        void SandboxPage(Box main)
+        {
+            var t = g.T;
+            float x = main.X + 36, y = 32, w = Math.Min(860, main.W - 72);
+            g.Text("Sandbox", x, y, Face.SemiBold, 28, t.Text);
+            y += 44;
+            y += g.Text("Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play.",
+                x, y, Face.Regular, 14, t.Muted, w).H + 18;
+            if (m.PolicyProblem != null)
+            {
+                y += g.Text($"The sandbox's policy file can't be read, so the sandbox is off: {m.PolicyProblem}", x, y, Face.Regular, 14, t.Amber, w).H + 8;
+                g.Text(m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w);
+                return;
+            }
+            // The levels, as four cards.
+            float cw = (w - 30) / 4;
+            for (int i = 0; i < Levels.Length; i++)
+            {
+                var (level, name, line) = Levels[i];
+                var b = new Box(x + i * (cw + 10), y, cw, 72);
+                bool chosen = m.SandboxLevel == level;
+                if (ui.Clicked("level:" + name, b) && !chosen && m.SetSandboxLevel(level) is { } problem) Say("Couldn't save: " + problem);
+                bool hot = ui.Hot == "level:" + name;
+                if (chosen) g.Frame(b, t.Text, t.Selected, 8, 1.5f);
+                else g.Frame(b, t.Border, hot ? t.Hover : t.Panel, 8);
+                g.Text(name, b.X + 14, b.Y + 14, Face.SemiBold, 16, t.Text);
+                g.Text(g.Fit(line, Face.Regular, 13, b.W - 28), b.X + 14, b.Y + 40, Face.Regular, 13, t.Muted);
+            }
+            y += 72 + 28;
+            float col = (w - 24) / 2;
+            RefusedColumn(new Box(x, y, col, height - y - 24));
+            AllowedColumn(new Box(x + col + 24, y, col, height - y - 24));
+        }
+
+        void RefusedColumn(Box b)
+        {
+            var t = g.T;
+            g.Text("Refused recently", b.X, b.Y, Face.SemiBold, 16, t.Text);
+            float y = b.Y + 34;
+            var list = m.RecentRefusals;
+            if (list.Count == 0)
+            {
+                g.Text(m.SandboxLevel == SandboxLevel.Off ? "Nothing: the sandbox is off." : "Nothing in the last week.", b.X, y, Face.Regular, 14, t.Muted, b.W);
+                return;
+            }
+            var view = new Box(b.X, y, b.W + 12, b.Bottom - y);
+            float scroll = ui.Scroll("refused", view, list.Count * 60);
+            g.PushClip(view);
+            float ry = y - scroll;
+            for (int i = 0; i < list.Count; i++, ry += 60)
+            {
+                var r = list[i];
+                var row = new Box(b.X, ry, b.W, 52);
+                g.Frame(row, t.Border, t.Panel, 8);
+                bool website = r.Kind is "network" or "browser";
+                bool allowed = website && m.Allows(r);
+                float textW = row.W - 28 - (website ? 90 : 0);
+                g.Text(g.Fit(r.Who, Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
+                g.Text(g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
+                if (!website) continue;
+                if (allowed) g.Text("Allowed", row.Right - 14 - g.Measure("Allowed", Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);
+                else if (ui.Button("allow:" + i, new Box(row.Right - 84, row.Y + 11, 72, 30), "Allow") && m.Allow(Host(r.Target), open: r.Kind == "browser") is { } problem)
+                    Say("Couldn't save: " + problem);
+            }
+            g.PopClip();
+        }
+
+        void AllowedColumn(Box b)
+        {
+            var t = g.T;
+            g.Text("Websites you allowed", b.X, b.Y, Face.SemiBold, 16, t.Text);
+            float y = b.Y + 34;
+            var field = new Box(b.X, y, b.W - 82, 36);
+            bool add = ui.Button("add-site", new Box(b.Right - 72, y, 72, 36), "Add");
+            if (ui.Field("site", field, ref siteTyped, "example.com", out bool submitted)) siteProblem = null;
+            if (add || submitted)
+            {
+                siteProblem = m.Allow(siteTyped);
+                if (siteProblem == null) siteTyped = "";
+            }
+            y += 44;
+            if (siteProblem != null) y += g.Text(siteProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
+            var sites = m.Allowed.ToList();
+            if (sites.Count == 0) { g.Text("None yet.", b.X, y + 4, Face.Regular, 14, t.Muted); return; }
+            foreach (var site in sites)
+            {
+                var row = new Box(b.X, y, b.W, 40);
+                g.Fill(new Box(row.X, row.Bottom - 1, row.W, 1), t.Border);
+                g.Text(g.Fit(site, Face.Regular, 14, row.W - 100), row.X, row.Y + 11, Face.Regular, 14, t.Text2);
+                if (ui.Button("remove:" + site, new Box(row.Right - 80, row.Y + 5, 80, 30), "Remove", Ui.ButtonKind.Quiet, size: 13) && m.Remove(site) is { } problem)
+                    Say("Couldn't save: " + problem);
+                y += 42;
+                if (y > b.Bottom - 40) break;
+            }
+        }
+    }
+}

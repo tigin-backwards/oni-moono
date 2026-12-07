@@ -26,6 +26,8 @@ namespace OniMoono.Host.Launcher
         public long CaretStart;
         int caret, anchor;
         readonly Dictionary<string, float> scrolls = new();
+        /// Where each widget was drawn this frame (by id): the test script's clicks aim there.
+        public readonly Dictionary<string, Box> Boxes = new();
 
         public Ui(Gfx g) => G = g;
 
@@ -33,6 +35,7 @@ namespace OniMoono.Host.Launcher
         {
             Cursor = Sdl.SystemCursorDefault;
             Hot = null;
+            Boxes.Clear();
             Animating = false;
         }
 
@@ -50,6 +53,7 @@ namespace OniMoono.Host.Launcher
         /// The pointer over `b`, and nothing pressed elsewhere.
         public bool Hover(string id, Box b)
         {
+            Boxes[id] = b;
             bool over = Over(b) && (Active == null || Active == id);
             if (over) Hot = id;
             return over;

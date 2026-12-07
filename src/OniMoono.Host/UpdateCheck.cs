@@ -274,6 +274,16 @@ namespace OniMoono.Host
             });
         }
 
+        /// The releases list for the launcher's What's new, whatever the check's setting: from
+        /// the cache when it is young enough, else fetched (ONI_UPDATE_RELEASES_URL as above).
+        public static Task<List<MoonoRelease>> ForNotes(string persistentDataPath)
+        {
+            var url = Environment.GetEnvironmentVariable("ONI_UPDATE_RELEASES_URL");
+            if (url == "none") return Task.FromResult(new List<MoonoRelease>());
+            bool overridden = !string.IsNullOrEmpty(url);
+            return Releases(overridden ? url! : ReleasesUrl, overridden ? null : CachePath(persistentDataPath), DateTime.UtcNow, null);
+        }
+
         /// The releases list: from the cache when it is younger than CacheFor (`cache` null: never
         /// cached) and lists `holding` (a version; null: any list), else fetched (and cached).
         static async Task<List<MoonoRelease>> Releases(string url, string? cache, DateTime now, string? holding)
