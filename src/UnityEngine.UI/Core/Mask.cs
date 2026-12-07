@@ -214,9 +214,9 @@ namespace UnityEngine.UI
             return local.x >= r.xMin + m_Padding.x && local.x <= r.xMax - m_Padding.z && local.y >= r.yMin + m_Padding.y && local.y <= r.yMax - m_Padding.w;
         }
 
-        /// The clip of every enclosing RectMask2D, intersected, goes to the clippables; a mask
-        /// wholly off its screen-space canvas clips everything. Clippables that moved or changed
-        /// size are culled again even when the clip is unchanged.
+        /// The clip of every enclosing RectMask2D, intersected, goes to the clippables.
+        /// Clippables that moved or changed size are culled again even when the clip is
+        /// unchanged.
         public virtual void PerformClipping()
         {
             if (ReferenceEquals(RootCanvas, null)) return;
@@ -239,18 +239,10 @@ namespace UnityEngine.UI
                 MaskUtilities.GetRectMasksForClip(this, clippers);
                 clippersStale = false;
             }
+            // A mask wholly off its screen-space canvas still clips to its own rect: what lies
+            // inside it is not culled (measured: the Mods screen's filter field moved 3000 above
+            // the screen keeps its text and caret unculled and clipped).
             var clip = Clipping.FindCullAndClipWorldRect(clippers, out bool valid);
-            var root = RootCanvas;
-            if (root != null)
-            {
-                var mode = root.rootCanvas.renderMode;
-                if ((mode == RenderMode.ScreenSpaceCamera || mode == RenderMode.ScreenSpaceOverlay)
-                    && !clip.Overlaps(RectIn((RectTransform)root.rootCanvas.transform, root), true))
-                {
-                    clip = Rect.zero;
-                    valid = false;
-                }
-            }
 
             if (!hasLastClip || clip != lastClip || forceClip)
             {

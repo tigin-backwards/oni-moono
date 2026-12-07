@@ -1,0 +1,128 @@
+# Blueprints Expanded (3468585385): its selector's lists and fields pushed past their limits.
+#
+# The selector (blueprintSelector) is built by the mod from an asset bundle: a file list with a
+# search field and sort toggles, the blueprint's details with a multi-line Description field,
+# a preview, and Material Overrides, whose material list opens a replacement list with its own
+# search field. Every list is a ScrollRect over a VerticalLayoutGroup with a ContentSizeFitter,
+# rebuilt on each keystroke in a search field.
+#
+# Three blueprints are made, one with a name longer than the field, one with a Chinese name.
+# Then: the file search is typed past its width and in Chinese (the list shrinks to none and
+# back), the sort toggles are clicked back and forth, the Description gets a line longer than
+# its width, the replacement list is scrolled to its end and filtered to nothing and back, the
+# UI scale goes to 150 % and 80 % with the selector open, and the selector is closed and
+# opened again three times. No step may log an error (ONI's mod-error dialog).
+from: early-base
+mods: [3468585385]
+steps:
+  - run: {seconds: 5}
+  - driver: {camera.set: {cell: [124, 208], ortho: 10}}
+  # Three blueprints of the cot east of the printing pod.
+  - tool: {toolbar: New Blueprint}
+  - drag: {from: [132, 207], to: [133, 208]}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: stable}
+  - type: {ui: "**/BlueprintNameDialogue/Body/SearchBar/Input", text: "e2e"}
+  - click: {text: "OK", under: "**/BlueprintNameDialogue"}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: gone}
+  - drag: {from: [132, 207], to: [133, 208]}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: stable}
+  - type: {ui: "**/BlueprintNameDialogue/Body/SearchBar/Input", text: "a blueprint name much longer than the field that holds it while it is typed 0123456789"}
+  - ui_dump: {name: long-name, root: "**/BlueprintNameDialogue/Body/SearchBar"}
+  - click: {text: "OK", under: "**/BlueprintNameDialogue"}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: gone}
+  - drag: {from: [132, 207], to: [133, 208]}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: stable}
+  - click: {ui: "**/BlueprintNameDialogue/Body/SearchBar/Input"}
+  - driver: {clipboard.set: {text: "设计图"}}
+  - key: {code: "Ctrl+V"}
+  - click: {text: "OK", under: "**/BlueprintNameDialogue"}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: gone}
+  - expect_state:
+      "file:blueprints/e2e.blueprint": exists
+      "file:blueprints/设计图.blueprint": exists
+  - key: {code: Escape}
+  # The selector, its file list.
+  - tool: {toolbar: Use Blueprint}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 3}}
+  - ui_dump: {name: list, root: "**/blueprintSelector/FileHierarchy", mask_text: ['\d{4}-\d\d-\d\d.*']}
+  # The search field typed past its width, then in Chinese; cleared each time.
+  - type: {ui: "**/blueprintSelector/FileHierarchy/SearchBar/Input", text: "nothing is called this, and the text runs well past the end of the search field"}
+  - ui_wait: {path: "**/blueprintSelector/FileHierarchy/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 0}}
+  - ui_dump: {name: search-long, root: "**/blueprintSelector/FileHierarchy"}
+  - shot: {name: search-long, crop: "**/blueprintSelector/FileHierarchy", threshold: 0.04}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/SearchBar/DeleteButton"}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 3}}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/SearchBar/Input"}
+  - driver: {clipboard.set: {text: "设计"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/blueprintSelector/FileHierarchy/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 1}}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/SearchBar/DeleteButton"}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 3}}
+  # The sort toggles, back and forth.
+  - click: {ui: "**/blueprintSelector/FileHierarchy/Filters/NameSort/SortButton"}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/Filters/NameSort/SortButton"}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/Filters/DateSort/SortButton"}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/Filters/DateSort/SortButton"}
+  - click: {ui: "**/blueprintSelector/FileHierarchy/Filters/NameSort/SortButton"}
+  - ui_wait: {path: "**/blueprintSelector/FileHierarchy/ScrollArea/Content", cond: stable}
+  - ui_dump: {name: sorted, root: "**/blueprintSelector/FileHierarchy/ScrollArea"}
+  # The long name's details: its header and a Description line longer than the field.
+  - click: {text: "~a blueprint name much longer", under: "**/blueprintSelector/FileHierarchy"}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - ui_dump: {name: long-header, root: "**/blueprintSelector/BlueprintInfo/Header"}
+  - type: {ui: "**/blueprintSelector/BlueprintInfo/Description/Input", text: "one line of description that is much longer than the field is wide, so it wraps over several lines and then some more words"}
+  - ui_wait: {path: "**/blueprintSelector/BlueprintInfo/Description", cond: stable}
+  - ui_dump: {name: description-wrapped, root: "**/blueprintSelector/BlueprintInfo/Description"}
+  - shot: {name: description-wrapped, crop: "**/blueprintSelector/BlueprintInfo/Description", threshold: 0.04}
+  - click: {ui: "**/blueprintSelector/BlueprintInfo/Buttons/ResetButton"}
+  - ui_wait: {path: "**/blueprintSelector/BlueprintInfo/Description", cond: stable}
+  - ui_dump: {name: description-reset, root: "**/blueprintSelector/BlueprintInfo/Description"}
+  # Material Overrides: the replacement list, scrolled to its end, filtered to none and back.
+  - click: {ui: "**/blueprintSelector/Preview/Buttons/AddOverrides"}
+  - ui_wait: {path: "**/blueprintSelector/MaterialSwitch", cond: stable}
+  - click: {ui: "**/MaterialSwitch/ScrollArea/Content/PresetEntryPrefab"}
+  - ui_wait: {path: "**/blueprintSelector/MaterialReplacer", cond: stable}
+  - expect_ui: {"**/MaterialReplacer/ScrollArea/Content/*": {count: {save_as: materials}}}
+  - scroll: {at: "**/blueprintSelector/MaterialReplacer/ScrollArea", notches: -40}
+  - ui_wait: {path: "**/blueprintSelector/MaterialReplacer/ScrollArea/Content", cond: stable}
+  - ui_dump: {name: replacer-end, root: "**/blueprintSelector/MaterialReplacer"}
+  - shot: {name: replacer-end, crop: "**/blueprintSelector/MaterialReplacer", threshold: 0.04}
+  - type: {ui: "**/blueprintSelector/MaterialReplacer/SearchBar/Input", text: "zzzz no element is called this zzzz"}
+  - ui_wait: {path: "**/blueprintSelector/MaterialReplacer/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/MaterialReplacer/ScrollArea/Content/NoReplaceElements": {active: true}}
+  - ui_dump: {name: replacer-none, root: "**/blueprintSelector/MaterialReplacer"}
+  - click: {ui: "**/blueprintSelector/MaterialReplacer/SearchBar/DeleteButton"}
+  # 30 frames: the search field's highlight fades out over 0.1 s after the pointer leaves it.
+  - ui_wait: {path: "**/blueprintSelector/MaterialReplacer/ScrollArea/Content", cond: stable, stable: 30}
+  - expect_ui: {"**/MaterialReplacer/ScrollArea/Content/*": {count: "== materials"}}
+  - ui_dump: {name: replacer-back, root: "**/blueprintSelector/MaterialReplacer"}
+  # The UI scale changed with the selector open, as the Graphics options' slider sets it.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - ui_dump: {name: scale-150, root: "**/blueprintSelector"}
+  - shot: {name: scale-150, threshold: 0.04}
+  - driver: {ui.scale: {percent: 80}}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - ui_dump: {name: scale-80, root: "**/blueprintSelector"}
+  - shot: {name: scale-80, threshold: 0.04}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  # Closed and opened again three times; the list is whole each time.
+  - click: {ui: "**/blueprintSelector/CloseButton"}
+  - ui_wait: {path: "**/blueprintSelector", cond: gone}
+  - tool: {toolbar: Use Blueprint}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - click: {ui: "**/blueprintSelector/CloseButton"}
+  - ui_wait: {path: "**/blueprintSelector", cond: gone}
+  - tool: {toolbar: Use Blueprint}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - click: {ui: "**/blueprintSelector/CloseButton"}
+  - ui_wait: {path: "**/blueprintSelector", cond: gone}
+  - tool: {toolbar: Use Blueprint}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - expect_ui: {"**/blueprintSelector/FileHierarchy/ScrollArea/Content/BlueprintEntryPrefab*": {count: 3}}
+  - ui_dump: {name: reopened, root: "**/blueprintSelector/FileHierarchy"}
+  - shot: {name: reopened, crop: "**/blueprintSelector", threshold: 0.04}

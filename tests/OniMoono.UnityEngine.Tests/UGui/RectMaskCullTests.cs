@@ -127,6 +127,26 @@ namespace OniMoono.Tests.UGui
             Assert.True(scaled.canvasRenderer.cull);
         }
 
+        // A mask moved wholly off its screen-space canvas still clips to its own rect: an Image
+        // inside it is not culled, and keeps its clip (measured in the original: the Mods
+        // screen's filter field moved 3000 above the screen keeps its text and caret unculled
+        // and clipped; Blueprints Expanded's search field above the screen at UI scale 150 %).
+        [Fact]
+        public void AMaskWhollyOffItsCanvasCullsNothingInsideIt()
+        {
+            var mask = NewMask();
+            var inside = NewImage(mask, new Vector2(0f, 0.5f), -100, 50);
+            Frames(2);
+            Assert.False(inside.canvasRenderer.cull);
+            mask.anchoredPosition = new Vector2(0f, 3000f);
+            Frame();
+            Assert.False(inside.canvasRenderer.cull);
+            Assert.True(inside.canvasRenderer.hasRectClipping);
+            mask.anchoredPosition = new Vector2(0f, -3000f);
+            Frame();
+            Assert.False(inside.canvasRenderer.cull);
+        }
+
         // A text culls with its mesh's bounds: "Care Packages" (left, pivot (0, 0.5)) has a box
         // from -12.29 to 8.71 about its pivot, so it is culled from d = -9 at the bottom edge and
         // from 12.5 at the top, where its rect would be from -15 and 15.

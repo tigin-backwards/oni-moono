@@ -1550,6 +1550,15 @@ invalid clip likewise. This implementation's `RectMask2D` keeps the cull its pas
 graphic and culls one again in its next pass when its cull changed since (a direct call),
 which reproduces both (`ic-check.py diff … cull`: no step differs).
 
+**A mask wholly off its canvas** (measured 2026-12-07, in the original at the Mods screen with
+Mod Manager, by moving the screen's panel through E2eDriver): the filter field's `RectMask2D`
+moved 3000 above, then below, the screen-space overlay canvas keeps its text and caret
+unculled, with rect clipping on. Nothing is culled for lying off the canvas: the clip is the
+mask's own rect, and the cull tests only that. Found with Blueprints Expanded's file search
+field, which lies above the screen at UI scale 150 % (spec
+`tests/e2e/mods/3468585385-blueprints-expanded-ui-stress.yaml`); this implementation had
+culled everything under a mask that missed its root canvas.
+
 ### Nested canvases' pixelPerfect (measured 2026-12-07)
 
 Read through `Canvas.pixelPerfect` in the original at the Mods screen with Mod Manager
