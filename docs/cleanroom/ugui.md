@@ -1550,6 +1550,26 @@ invalid clip likewise. This implementation's `RectMask2D` keeps the cull its pas
 graphic and culls one again in its next pass when its cull changed since (a direct call),
 which reproduces both (`ic-check.py diff … cull`: no step differs).
 
+### Nested canvases' pixelPerfect (measured 2026-12-07)
+
+Read through `Canvas.pixelPerfect` in the original at the Mods screen with Mod Manager
+(1843965353), whose rows each carry a nested `Canvas` it sets to `pixelPerfect = false`, under
+the pixel-perfect `FrontEndManager` root:
+- The Mods screen's own canvas overrides it (`overridePixelPerfect` true, `pixelPerfect`
+  false). Every canvas below it reads false, whatever its own value.
+- With the Mods screen's override turned off, it and every canvas below read the root's true;
+  turned on again, false again.
+- A canvas that does not override keeps the value set on it but does not read it: set to true,
+  it still reads its parent's false; with its own override turned on it reads the true set
+  before.
+- So a canvas reads its own value when it overrides it or is a root; else the value of the
+  nearest canvas above it that overrides it; else its root's. PLib's scroll pane sets its
+  content canvas to false while unparented and reads true once under a pixel-perfect root.
+
+This implementation read the root's value past every overriding canvas between, so Mod
+Manager's rows read true where the original reads false: their graphics snapped to pixels
+where the original's do not (spec `tests/e2e/mods/1843965353-mod-manager-ui-stress.yaml`).
+
 ### CanvasRenderer.cullTransparentMesh (measured 2026-11-08)
 
 Unity documents the flag as: geometry "can be ignored when the vertex color alpha is close to

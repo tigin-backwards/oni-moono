@@ -1,0 +1,75 @@
+# Mod Manager // by @Ony (1843965353): its rebuilt Mods screen pushed past its limits.
+#
+# The mod rebuilds the Mods screen in code with its own UI library: a "Filter mods by
+# name/author" field over the list, rows with authors and versions, and a bottom panel of check
+# boxes (show not compatible, out of date, local, Steam, disabled, enabled mods; auto updater)
+# and buttons, laid out by nested layout groups. Each keystroke in the filter and each check box
+# rebuilds the list.
+#
+# The filter is typed past its width (no mod listed), in Chinese, and cleared; the show check
+# boxes are clicked off and on in a row (the list empties and fills); the UI scale goes to
+# 150 % with the screen open; the screen is closed and opened again three times. No step may log
+# an error. The main menu cannot be screenshot through OniMcp; shots read the display.
+from: main-menu
+mods: [1843965353]
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 4}}
+  - ui_dump: {name: open, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}
+  - shot: {name: open, crop: "**/ModsScreen/Panel", threshold: 0.04}
+  # The filter: past its width, in Chinese, cleared.
+  - type: {ui: "**/ModsScreen/Panel/FilterModsPanel/TextField", text: "no mod is called anything like this, and the text runs well past the end of the field"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 0}}
+  - ui_dump: {name: filter-long, root: "**/ModsScreen/Panel/FilterModsPanel"}
+  - shot: {name: filter-long, crop: "**/ModsScreen/Panel", threshold: 0.04}
+  - click: {ui: "**/ModsScreen/Panel/FilterModsPanel/TextField"}
+  - key: {code: "Ctrl+A"}
+  - driver: {clipboard.set: {text: "模组管理"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - ui_dump: {name: filter-chinese, root: "**/ModsScreen/Panel/FilterModsPanel"}
+  - type: {ui: "**/ModsScreen/Panel/FilterModsPanel/TextField", text: "m", clear: true}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - key: {code: Backspace}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 4}}
+  # The show check boxes off and on in a row.
+  - click: {ui: "**/ModsScreen/**/ShowEnabled/checkbox-element"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - ui_dump: {name: hide-enabled, root: "**/ModsScreen/Panel/ListView", mask_text: ['\d+\.\d+[\d.]*']}
+  - click: {ui: "**/ModsScreen/**/ShowEnabled/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/HideLocalMods/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/HideLocalMods/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/ShowDisabled/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/ShowDisabled/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/ShowNotCompatible/checkbox-element"}
+  - click: {ui: "**/ModsScreen/**/ShowNotCompatible/checkbox-element"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 4}}
+  - ui_dump: {name: checkboxes-back, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}
+  # The UI scale with the screen open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - ui_dump: {name: scale-150, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}
+  - shot: {name: scale-150, threshold: 0.04, mask: [[998, 322, 264, 194]]}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  # Closed and opened again three times.
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 4}}
+  - ui_dump: {name: reopened, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}
+  - shot: {name: reopened, crop: "**/ModsScreen/Panel", threshold: 0.04}

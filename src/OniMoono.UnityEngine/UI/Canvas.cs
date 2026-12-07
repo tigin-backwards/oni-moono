@@ -111,14 +111,11 @@ namespace UnityEngine
             set => Data.ReferencePixelsPerUnit = value;
         }
 
-        /// Nested canvases inherit pixel-perfect rendering unless they override it.
+        /// Nested canvases inherit pixel-perfect rendering from the nearest canvas above them
+        /// that overrides it (else their root) unless they override it.
         public bool pixelPerfect
         {
-            get
-            {
-                var d = Data;
-                return d.OverridePixelPerfect || ReferenceEquals(CanvasSystem.RootOf(d), d) ? d.PixelPerfect : CanvasSystem.RootOf(d).PixelPerfect;
-            }
+            get => CanvasSystem.PixelPerfectOf(Data);
             set => Data.PixelPerfect = value;
         }
 

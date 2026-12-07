@@ -553,13 +553,29 @@ namespace OniMoono.Engine.UI
             }
         }
 
-        /// Canvas.pixelPerfect: the canvas's own setting when it overrides it or is a root,
-        /// else its root's; never in world space.
+        /// Canvas.pixelPerfect, as pixel snapping uses it: never in world space.
         static bool IsPixelPerfect(CanvasNative canvas)
         {
-            var root = RootOf(canvas);
-            if (root.RenderMode == RenderMode.WorldSpace) return false;
-            return canvas.OverridePixelPerfect || ReferenceEquals(root, canvas) ? canvas.PixelPerfect : root.PixelPerfect;
+            if (RootOf(canvas).RenderMode == RenderMode.WorldSpace) return false;
+            return PixelPerfectOf(canvas);
+        }
+
+        /// Canvas.pixelPerfect: the canvas's own setting when it overrides it or is a root, else
+        /// the nearest canvas above it that overrides it, else its root's. Measured in the
+        /// original (docs/cleanroom/ugui.md, "Nested canvases' pixelPerfect"): the Mods screen's
+        /// canvas overrides it with false, and every canvas under it reads false, whatever the
+        /// root's true or their own value.
+        public static bool PixelPerfectOf(CanvasNative canvas)
+        {
+            if (canvas.OverridePixelPerfect || !IsLive(canvas)) return canvas.PixelPerfect;
+            var result = canvas;
+            for (var t = canvas.GameObject.Transform.Parent; t is not null; t = t.Parent)
+                if (AnyCanvasOn(t.GameObject) is { } c)
+                {
+                    result = c;
+                    if (c.OverridePixelPerfect || !IsLive(c)) break;
+                }
+            return result.PixelPerfect;
         }
 
         static void Update()
