@@ -42,7 +42,7 @@ for mode in "${modes[@]}"; do
         "'$d/cloud_save_files/76561197960265729/$fixture/$fixture.sav'" > "$d/kplayerprefs.yaml"
     log="$d/Player.log"
     extra=(); [[ $mode == *-free ]] && extra=(--vsync-count 0)
-    if [[ $mode == launcher-* ]]; then export ONI_TEST_SANDBOX_PRESENT=launcher; else unset ONI_TEST_SANDBOX_PRESENT; fi
+    if [[ $mode == launcher-* ]]; then unset ONI_TEST_SANDBOX_PRESENT; else export ONI_TEST_SANDBOX_PRESENT=game; fi
     echo "== $mode"
     timeout 600 "$player" --sandbox standard --game "$game" --run-home "$home" --game-tweak none --splash none --log-paths full \
         --native-override "steam_api=$stub" -screen-width 1280 -screen-height 720 --renderer vulkan --frames "${FRAMES:-3000}" --frame-stats "${extra[@]}" > "$out/$mode.out" 2>&1 &
@@ -62,6 +62,6 @@ def col(name):
 total = sum(col(n) for n in ["early\\+fixed", "update", "late", "post-late", "render", "gui", "end of frame", "present"])
 print(f"frame time (sum of the phases' medians) {total:.2f} ms = {1000 / total:.1f} fps; blocks {len(stats)}")
 for l in text.splitlines():
-    if re.search(r"PROTOTYPE|Exiting after|SaveGame Exception|failed|vulkan: (device|swapchain)|Vulkan.*unavailable|OpenGL instead", l): print(l[:300])
+    if re.search(r"the launcher|present: |Exiting after|SaveGame Exception|failed|vulkan: (device|swapchain)|Vulkan.*unavailable|OpenGL instead", l): print(l[:300])
 PY
 done

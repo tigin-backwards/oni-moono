@@ -5,7 +5,8 @@
 # muted; no dialog; the offline Steam double. In the launcher's run, F12 is posted to the
 # launcher's window every 500 ms (PostMessage: no focus, no pointer) and the game logs when each
 # reached its poll; a screenshot of the launcher's window rectangle is taken.
-#   scripts/sandbox-present-proto.sh [MODES...]   (local-vsync launcher-vsync local-free launcher-free)
+#   scripts/sandbox-present-proto.sh [MODES...]   (local-vsync launcher-vsync local-free launcher-free;
+#   also launcher-resize launcher-hang launcher-d3d11 launcher-opengl launcher-giveup)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
@@ -90,16 +91,23 @@ PS
 for mode in "${modes[@]}"; do
     hn="proto-$mode"; home_win="$homes_win\\$hn"; home="$(wslpath "$homes_win")/$hn"
     mkdir -p "$(dirname "$home")"
-    bash "$root/scripts/windows-run-home.sh" "$home" "$save"
+    # shellcheck disable=SC2086  # ONI_PROTO_MODS: local mods, MOD_DIR:STAMP words
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save" ${ONI_PROTO_MODS:-}
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
     extra=(); poke_mode=input
     [[ $mode == *-free ]] && extra=(--vsync-count 0)
     # resize: the game's own SetResolution (scripted, so the window's input is ignored then).
     # shellcheck disable=SC2054  # the commas are the resize action's own
-    [[ $mode == *-resize ]] && { extra=(--input 1500:resize:1280,720 --input 1800:resize:1600,900,borderless --input 2100:resize:1600,900,maximized --input 2400:resize:1600,900); poke_mode=resize; }
+    [[ $mode == *-resize ]] && { extra=(--input 1500:resize:1280,720 --input 1800:resize:1600,900,borderless --input 2100:resize:1600,900,maximized --input 2400:resize:1600,900 --input 2700:resize:1600,900,exclusive --input 3000:resize:1600,900); poke_mode=resize; }
     # hang: the main thread blocks after frame 1500; the launcher's close button then ends the game.
     if [[ $mode == *-hang ]]; then export ONI_TEST_HANG=1500:wait; poke_mode=hang; else unset ONI_TEST_HANG; fi
-    if [[ $mode == launcher-* ]]; then export ONI_TEST_SANDBOX_PRESENT=launcher ONI_TEST_SANDBOX_PRESENT_PROBE=1; else unset ONI_TEST_SANDBOX_PRESENT ONI_TEST_SANDBOX_PRESENT_PROBE; fi
+    # The launcher presents by default; local-* turn it off (the game presents itself).
+    if [[ $mode == launcher-* ]]; then unset ONI_TEST_SANDBOX_PRESENT; export ONI_TEST_SANDBOX_PRESENT_PROBE=1; else export ONI_TEST_SANDBOX_PRESENT=game; unset ONI_TEST_SANDBOX_PRESENT_PROBE; fi
+    # d3d11: the Direct3D 11 device into the launcher's texture; opengl: the launcher leaves it to
+    # the game; giveup: Vulkan's import of the launcher's texture fails, the game presents itself.
+    [[ $mode == *-d3d11 ]] && extra=(--renderer d3d11)
+    [[ $mode == *-opengl ]] && extra=(--renderer opengl)
+    [[ $mode == *-giveup ]] && extra=(--dxgi-fault import)
     poke_pid=
     if [[ $mode == launcher-* ]]; then
         powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$ps1" -RunHome "$home_win" -Mode "$poke_mode" -Shot "$(wslpath -w "$out")\\$mode.png" > "$out/$mode.poke.txt" 2>&1 &
@@ -126,7 +134,7 @@ total = sum(col(n) for n in ["early\\+fixed", "update", "late", "post-late", "re
 print(f"frame time (sum of the phases' medians) {total:.2f} ms = {1000 / total:.1f} fps")
 print(f"frame-stats blocks {len(stats)}; medians after the first 5: update {col('update'):.2f} late {col('late'):.2f} render {col('render'):.2f} present {col('present'):.2f} gpu {col('gpu'):.2f} ms")
 for l in text.splitlines():
-    if re.search(r"PROTOTYPE: (pictures|present|the launcher's window|closed|the game)|Exiting after|present: DXGI on|SaveGame Exception|failed|hang:|ONI_TEST_HANG|window: (PROTOTYPE|resized|SetResolution)|exited with", l): print(l[:300])
+    if re.search(r"sandbox: (pictures|present|the launcher|closed|the game)|Exiting after|present: DXGI on|SaveGame Exception|failed|hang:|ONI_TEST_HANG|window: (hidden|resized|SetResolution)|exited with", l): print(l[:300])
 if probes: print(f"input probes {len(probes)}: median {statistics.median(probes):.2f} ms, max {max(probes):.2f} ms")
 PY
 done

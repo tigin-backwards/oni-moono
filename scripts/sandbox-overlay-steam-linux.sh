@@ -60,4 +60,4 @@ python3 -I "$helper" keys "$probe" Escape 2>/dev/null; sleep 2; shot after-escap
 for _ in $(seq 120); do kill -0 "$launcher" 2> /dev/null || break; sleep 1; done
 kill -0 "$launcher" 2> /dev/null && { echo "still running after its frames: ended"; kill "$launcher"; sleep 5; }
 cp "$log" "$out/Player.log" 2> /dev/null
-grep -aE "PROTOTYPE|Exiting after|sandbox: (standard|Steam)|broker" "$log" | cut -c1-300 | head -40
+grep -aE "the launcher|present: |Exiting after|sandbox: (standard|Steam)|broker" "$log" | cut -c1-300 | head -40
