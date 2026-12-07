@@ -5,13 +5,17 @@
 # Steam's overlay, screenshot the display, press Shift+Tab in the launcher's probe window (XTEST
 # on :97 only), screenshot, wait for the launcher's ActivateGameOverlay (50 s in), screenshot, and
 # end. Refuses when the user's Windows Steam runs ONI (the same account would be kicked).
-#   scripts/sandbox-overlay-steam-linux.sh X97_HELPER
+# WINDOW (default "launcher probe"): the name of the window to press Shift+Tab in; "Oxygen Not
+# Included" with a launch option of --sandbox-present-launcher (the launcher's window then shows
+# the game, the game has none of its own).
+#   scripts/sandbox-overlay-steam-linux.sh X97_HELPER [WINDOW]
 # SC2009: processes are found with ps | grep [x], never pgrep -f (a pattern pgrep's own command
 # line would match).
 # shellcheck disable=SC2009
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 helper=$1
+window_name="${2:-launcher probe}"
 out="${RUNQ_OUT:-$here/out/overlay-steam}"; mkdir -p "$out"
 python3 -c "
 import sys; sys.path.insert(0, '$here/scripts')
@@ -34,15 +38,15 @@ for _ in $(seq 120); do
 done
 [ -n "$launcher" ] || { echo "no launcher after 120 s"; shot nolauncher; exit 1; }
 echo "launcher pid $launcher after $(( $(date +%s) - started )) s"
-sleep 25
+sleep "${WAIT:-25}"
 echo "== processes of the run"
 ps -eo pid,ppid,args | grep "[O]niMoono" | cut -c1-200
 for p in $(ps -eo pid,args | grep "[O]niMoono" | awk '{print $1}'); do
     echo "pid $p: overlay mapped: $(grep -c gameoverlayrenderer "/proc/$p/maps" 2>/dev/null), vulkan layer mapped: $(grep -c steamoverlayvulkanlayer "/proc/$p/maps" 2>/dev/null), LD_PRELOAD=$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | sed -n 's/^LD_PRELOAD=//p' | tr ':' '\n' | xargs -n1 basename 2>/dev/null | tr '\n' ' ')"
 done
-xwininfo -root -children | grep -E "Oxygen|launcher probe" | tee "$out/windows.txt"
+xwininfo -root -children | grep -E "Oxygen" | tee "$out/windows.txt"
 shot t25
-probe=$(grep "launcher probe" "$out/windows.txt" | awk '{print $1}' | head -1)
+probe=$(grep "$window_name" "$out/windows.txt" | awk '{print $1}' | head -1)
 if [ -n "$probe" ]; then
     python3 -I "$helper" keys "$probe" shift+Tab
     sleep 3; shot after-shift-tab

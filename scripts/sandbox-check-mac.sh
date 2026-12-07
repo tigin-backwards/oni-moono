@@ -383,13 +383,13 @@ fi
 # present (not in all; docs/research/sandbox-overlay.md): the launcher presents the game's
 # pictures in its own window through memory it shares with the game; the game has no window.
 if [ "$which" = present ]; then
-    ONI_TEST_SANDBOX_PRESENT=launcher play present standard 420 --frames 1800 --frame-stats &
+    ONI_TEST_SANDBOX_PRESENT=launcher play present standard 420 --frames 3600 --frame-stats &
     present_pid=$!
-    sleep "${PRESENT_SHOT_AFTER:-120}"
+    sleep "${PRESENT_SHOT_AFTER:-60}"
     screencapture -x "$out/present.png" 2> /dev/null && pass "present: screenshot $out/present.png" || fail "present: screencapture failed"
     wait "$present_pid"
     log="$out/present/Player.log"
-    expect "present: ran its frames" "$log" 'Exiting after 1800 frames'
+    expect "present: ran its frames" "$log" 'Exiting after 3600 frames'
     expect "present: the launcher presents" "$log" 'PROTOTYPE: the launcher presents with Metal on'
     expect "present: the game drew into the shared memory" "$log" 'present: PROTOTYPE: the launcher presents the game.s pictures \([0-9]+x[0-9]+, through'
     expect "present: pictures went through" "$log" 'PROTOTYPE: pictures 1-600'

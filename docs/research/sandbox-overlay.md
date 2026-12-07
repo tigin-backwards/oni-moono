@@ -17,8 +17,11 @@ and Linux work; macOS is next ([Implementation](#implementation)). Measured, 202
 - **Linux:** the same through Vulkan memory the launcher exports; the game then needs no
   display at all.
 - **Linux, with the signed-in test Steam:** Steam's overlay sits in the launcher and not in the
-  game. Once the launcher presents a window of its own, the overlay opens there on Shift+Tab
-  and on `ActivateGameOverlay`.
+  game. With `--sandbox-present-launcher` in the launch option, Shift+Tab opened the overlay over
+  the sandboxed game's main menu in the launcher's window, through Steam's Vulkan layer in the
+  launcher, and closed it again.
+- **macOS, on the GitHub runner:** 1,800 pictures through memory the launcher shares, presented by
+  the launcher's Metal layer.
 
 ## Implementation
 
@@ -71,7 +74,17 @@ present 2.4-3.0 ms a picture; the game ran at the same 6 fps as presenting itsel
 rendering is the limit). The game has no display: GLFW's null platform, no X11 socket, `DISPLAY`
 or `XAUTHORITY` in the sandbox, and its clipboard is the launcher's.
 
-**macOS, written** (to be measured on the GitHub runner: `macos-sandbox.yml`, case `present`):
+**Linux with Steam, measured** (the signed-in test Steam on Xvfb, the release player built by
+`build.sh`, launch option `… OniMoono --sandbox standard --sandbox-present-launcher --renderer vulkan -- %command%`):
+`gameoverlayrenderer.so` and Steam's Vulkan layer (`steamoverlayvulkanlayer.so`) were mapped in
+the launcher only; the game had neither, and no X11 window of its own (the display held one
+window, the launcher's). Shift+Tab in that window opened Steam's overlay over the game's main
+menu, and a second Shift+Tab closed it, the menu showing again. Steam Cloud stayed "Up to date".
+
+**macOS, measured on the GitHub runner** (`macos-sandbox.yml`, case `present`, the Apple
+Paravirtual device, 960x540 windowed, Standard): 1,800 frames, the launcher's copy, present and
+wait 3.6-4.7 ms a picture (the game's frame rate there was not compared with it presenting
+itself). How it works:
 IOSurface and `MTLSharedEvent` travel as Mach ports, which the launcher's Unix socket can't carry
 and the game's Seatbelt profile gives no service to fetch them from. So the launcher shares memory
 instead (a file's pages, sent as a descriptor as Steam's ring is), which both sides wrap in a
