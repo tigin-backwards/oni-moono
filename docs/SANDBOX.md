@@ -128,7 +128,11 @@ and shortcuts launched, URLs opened), ISteamHTTP's requests from steam.exe, a Wo
 written outside the game's folders by calling the interface's function table instead of the
 export, and a folder swapped for a junction between the check and Steam's write. Valve's
 steam_api64 and Steam's client don't load in the game, and the sandbox has none of Steam's
-objects, so there is nothing in the game for such a mod to call.
+objects, so there is nothing in the game for such a mod to call. Steam's overlay library
+(`gameoverlayrenderer64.dll`) does load in the game when Steam starts Moono: it follows
+`CreateProcess` into the sandboxed game (measured 2026-12-07 with the user's Steam,
+[research/sandbox-overlay.md](research/sandbox-overlay.md#steams-overlay-dll-in-the-sandboxed-game-windows)).
+It can't reach Steam from the container, but its code runs there; keeping it out is open.
 
 ## What doesn't work in it
 

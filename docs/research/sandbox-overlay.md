@@ -14,6 +14,10 @@ and Linux work; macOS is next ([Implementation](#implementation)). Measured, 202
 - **Windows:** the sandboxed game's Vulkan pictures go through a texture the launcher makes, and
   the launcher presents them in its own window, at the same frame rate. Input, the cursor, the
   window's modes and hangs are handled ([Implementation](#implementation)).
+- **Windows, with the user's Steam:** with `--sandbox-present-launcher` in the launch option,
+  Shift+Tab opened Steam's overlay over the sandboxed game's main menu, F12 took a Steam
+  screenshot, and Steam's FPS counter and notices drew in the launcher's window. But Steam's
+  `gameoverlayrenderer64.dll` was also loaded in the sandboxed game ([below](#steams-overlay-dll-in-the-sandboxed-game-windows)).
 - **Linux:** the same through Vulkan memory the launcher exports; the game then needs no
   display at all.
 - **Linux, with the signed-in test Steam:** Steam's overlay sits in the launcher and not in the
@@ -99,6 +103,28 @@ another thread while the main thread runs the window (`MainDispatcher`).
 borderless monitor-sized window); the Linux IME's composition (GLFW reports none); OpenGL and
 Direct3D 11 renderers (launcher presentation needs Vulkan on Windows and Linux); Steam's overlay
 on Windows, which needs the user ([What the user needs to try](#what-the-user-needs-to-try)).
+
+**Windows with Steam, measured** (2026-12-07, the user's Steam, approved for one run; the launch
+option `"…\host\OniMoono.exe" --sandbox standard --sandbox-present-launcher -monitor 2 -- %command%`,
+set and put back with the keyboard alone through `steam://gameproperties/457140`): the launcher
+presented the game fullscreen at 2560x1440 on monitor 2 (6,600 pictures, 16.4 ms a picture with
+vsync); Steam's FPS counter and its "Access Steam features" notice drew in the launcher's window;
+Shift+Tab opened the overlay over the main menu and closed it; F12 took a Steam screenshot; Alt+F4
+quit the game normally (exit 0), and Steam Cloud uploaded nothing ("Skipping un-modified" for
+every file, "Up to date" after).
+
+### Steam's overlay DLL in the sandboxed game (Windows)
+
+The same run found `gameoverlayrenderer64.dll` loaded in all four of Moono's processes: the
+launcher, its crash watcher, the sandboxed game and the game's crash watcher (`tasklist /M`).
+Steam's overlay follows `CreateProcess` into the processes the game it hooked starts, the
+AppContainer game among them. In the sandbox it can't reach Steam (the container's object
+namespace), so it draws nothing there, but Valve's code and its hooks run next to mod code. This
+holds for every sandboxed start from Steam, launcher presentation or not: SANDBOX.md's "Valve's
+libraries don't load in the game" was measured with the offline Steam double, which Steam does
+not inject. Open: keep it out (the launcher starting the game through a path Steam doesn't hook,
+or the game refusing the module before any mod loads), and what it can do from inside the
+container. NVIDIA's capture hook (`nvspcap64.dll`) also loaded in both the launcher and the game.
 
 ## Summary
 
