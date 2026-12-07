@@ -354,9 +354,11 @@ namespace OniMoono.Desktop
             {
                 var at = window.Position;
                 var size = window.Size;
+                // The game presents itself after all (Gl.RemotePresent.GiveUp): its window shows.
+                Gl.RemotePresent.Ended += () => remoteEnded = true;
                 string why = Gl.RemotePresent.Presenter.WindowMade(OperatingSystem.IsWindows() ? (IntPtr)window.GetWin32Window() : IntPtr.Zero,
                     at.X, at.Y, size.X, size.Y, (int)RemoteGeometryFlags(), settings.Title, remoteEvents.Enqueue);
-                OniMoono.Engine.EngineLog.Engine(why == null ? $"window: PROTOTYPE: hidden; the launcher's window shows the game ({size.X}x{size.Y} at {at.X},{at.Y})" : $"window: PROTOTYPE: the launcher's window failed: {why}");
+                OniMoono.Engine.EngineLog.Engine(why == null ? $"window: hidden; the launcher's window shows the game ({size.X}x{size.Y} at {at.X},{at.Y})" : $"window: the launcher's window failed: {why}");
             }
             else window.Visible = true;
             // Shown first: GLFW maps a hidden window as it gives it a monitor (X11's
@@ -949,6 +951,10 @@ namespace OniMoono.Desktop
         /// to FullScreenWindow" (Unity's FullScreenMode.MaximizedWindow reference, 6000.3).
         static FullScreenMode Supported(FullScreenMode mode) => mode switch
         {
+            // In the sandbox the launcher's window shows the game (Gl.RemotePresent): exclusive
+            // full screen is a borderless monitor-sized window there, as no display mode is
+            // changed from the sandbox (docs/SANDBOX.md).
+            FullScreenMode.ExclusiveFullScreen when Gl.RemotePresent.On => FullScreenMode.FullScreenWindow,
             // Klei's Mac player reports ExclusiveFullScreen as asked; it is a full-screen Space
             // as FullScreenWindow is (MacFullScreen).
             FullScreenMode.ExclusiveFullScreen when !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() => FullScreenMode.FullScreenWindow,
@@ -1414,7 +1420,7 @@ namespace OniMoono.Desktop
                         closeRequested = true;
                         break;
                     case Gl.RemoteKind.Probe:
-                        OniMoono.Engine.EngineLog.Engine($"input: PROTOTYPE probe {e.A}: F12 reached the game's poll {(System.Diagnostics.Stopwatch.GetTimestamp() - (long)e.X) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F3} ms after the launcher's GLFW reported it (frame {Time.frameCount})");
+                        OniMoono.Engine.EngineLog.Engine($"input: probe {e.A}: F12 reached the game's poll {(System.Diagnostics.Stopwatch.GetTimestamp() - (long)e.X) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F3} ms after the launcher's GLFW reported it (frame {Time.frameCount})");
                         break;
                 }
             }
@@ -1516,8 +1522,17 @@ namespace OniMoono.Desktop
             ThrowCallbackFailure();
         }
 
+        volatile bool remoteEnded;
+
         public bool PollEvents(InputState input)
         {
+            if (remoteEnded)
+            {
+                remoteEnded = false;
+                window.Visible = true;
+                if (OperatingSystem.IsWindows() && ime == null) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
+                if (!scripted) window.OnCursorEnter += (_, entered) => Report(() => InputState.Instance.MousePresent = entered);
+            }
             // The IME mode the last frame left goes on before the messages since are read, so
             // their keys go through the input context it asks for.
             ime?.Apply();

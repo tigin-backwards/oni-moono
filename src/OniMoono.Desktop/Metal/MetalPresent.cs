@@ -294,7 +294,7 @@ namespace OniMoono.Desktop.Metal
             ObjC.Release(ref d);
             if (remoteTexture == 0) throw new InvalidOperationException($"present: no {w}x{h} texture over the launcher's shared memory (rows of {rowBytes} bytes)");
             (remoteWidth, remoteHeight) = (w, h);
-            EngineLog.Engine($"present: PROTOTYPE: the launcher presents the game's pictures ({w}x{h}, through {remoteLength} bytes of memory shared with it)");
+            EngineLog.Engine($"present: the launcher presents the game's pictures ({w}x{h}, through {remoteLength} bytes of memory shared with it)");
             return true;
         }
 

@@ -102,7 +102,7 @@ namespace OniMoono.Desktop.Vulkan
                 remoteWidth = w;
                 remoteHeight = h;
                 if (!MakeShared(w, h)) return Failure;
-                EngineLog.Engine($"present: PROTOTYPE: the launcher presents the game's pictures (shared texture {capacityWidth}x{capacityHeight} made by the launcher, imported by NT handle, keyed mutex)");
+                EngineLog.Engine($"present: the launcher presents the game's pictures (shared texture {capacityWidth}x{capacityHeight} made by the launcher, imported by NT handle, keyed mutex)");
                 return null;
             }
             // The device and the import first, the swap chain last: once the window has had one,

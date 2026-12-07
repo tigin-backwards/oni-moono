@@ -295,9 +295,11 @@ namespace OniMoono.Host.Sandbox
             if (o.AudioWav != null) extra.Add((Path.GetFullPath(o.AudioWav), true, "--audio-wav's folder"));
             string? resolv = null;
             try { resolv = File.ReadAllText("/etc/resolv.conf"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            // PROTOTYPE (SandboxPresent): with the launcher presenting, the game needs no display at
-            // all: neither its socket nor its variables reach the sandbox.
-            Func<string, string?> planEnv = SandboxPresent.Wanted
+            // The launcher presents the game's pictures (SandboxPresent), unless turned off or the
+            // game would draw with OpenGL: the game then needs no display at all, neither its
+            // socket nor its variables reach the sandbox.
+            string? notPresenting = SandboxPresent.WhyNot(o, c.Settings);
+            Func<string, string?> planEnv = notPresenting == null
                 ? name => name is "DISPLAY" or "WAYLAND_DISPLAY" or "XAUTHORITY" ? null : Environment.GetEnvironmentVariable(name)
                 : Environment.GetEnvironmentVariable;
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
@@ -359,13 +361,18 @@ namespace OniMoono.Host.Sandbox
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, plan.Writable.ToArray(), plan.Readable.ToArray(),
                 Path.Combine(SandboxPolicy.FolderIn(localData), "steam-downloads"), lines, launcherLog);
             using var steamBroker = steam;
-            using var present = SandboxPresent.Wanted
+            using var present = notPresenting == null
                 ? new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); })
                 : null;
             if (present != null)
             {
-                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (--sandbox-present-launcher)");
+                lines.Add("sandbox: the launcher presents the game's pictures in its own window, where Steam's overlay draws (--sandbox-present-game: the game presents them itself)");
                 Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
+            }
+            else
+            {
+                lines.Add($"sandbox: the game presents its pictures itself ({notPresenting}); Steam's overlay isn't available in the sandbox");
+                Environment.SetEnvironmentVariable(SandboxPresent.Variable, null);
             }
             using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam, Present = present };
             server.Start();

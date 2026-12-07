@@ -467,10 +467,16 @@ namespace OniMoono.Host.Sandbox
                 var readable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && !g.Optional).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray();
                 steam = StartSteam(c, policy, level, gameDir, workshop, writable, readable, localAppData, lines, launcherLog);
                 server = new BrokerServer(sid, service, blockLog, lines, steam);
-                if (SandboxPresent.Wanted)
+                // The launcher presents the game's pictures (SandboxPresent), unless turned off.
+                if (SandboxPresent.WhyNot(o, c.Settings) is { } notPresenting)
+                {
+                    lines.Add($"sandbox: the game presents its pictures itself ({notPresenting}); Steam's overlay isn't available in the sandbox");
+                    Environment.SetEnvironmentVariable(SandboxPresent.Variable, null);
+                }
+                else
                 {
                     server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
-                    lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (--sandbox-present-launcher)");
+                    lines.Add("sandbox: the launcher presents the game's pictures in its own window, where Steam's overlay draws (--sandbox-present-game: the game presents them itself)");
                     Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
                 }
                 server.Start();

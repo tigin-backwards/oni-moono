@@ -47,6 +47,44 @@ namespace OniMoono.Desktop.Vulkan
 
         LauncherVkPresenter(Func<(int, int)> windowSize) => this.windowSize = windowSize;
 
+        /// Linux, before the launcher starts the game: null when the game will draw with Vulkan on
+        /// a GPU that can share its pictures with the launcher (VK_KHR_external_memory_fd), else
+        /// why not. The game then keeps its display and presents itself. `softwareAllowed`: a
+        /// software device counts (`--renderer vulkan`; as auto the game refuses lavapipe and
+        /// would draw with OpenGL).
+        public static string Probe(bool softwareAllowed)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+                return "no display for the launcher's window";
+            Instance probe = null;
+            try
+            {
+                fixed (byte* appName = "Oxygen Not Included\0"u8)
+                fixed (byte* engineName = "Moono launcher\0"u8)
+                {
+                    var app = new VkApplicationInfo { ApplicationName = appName, EngineName = engineName, ApiVersion = VkContext.RequiredApi };
+                    probe = Brutal.VulkanApi.Vulkan.CreateInstance(new Instance.CreateInfo { AppInfo = app, EnabledExtensions = new HashSet<string>(), EnabledLayers = new HashSet<string>() });
+                }
+                bool software = false;
+                foreach (var pd in probe.PhysicalDevices)
+                {
+                    if (pd.VkHandle == 0 || !pd.SupportsExtension("VK_KHR_external_memory_fd"u8)) continue;
+                    if (pd.GetProperties().DeviceType == VkPhysicalDeviceType.Cpu && !softwareAllowed) { software = true; continue; }
+                    return null;
+                }
+                return software ? "the only Vulkan device is a software one, which the game takes only with --renderer vulkan; it would draw with OpenGL"
+                    : "no Vulkan device shares memory by descriptor (VK_KHR_external_memory_fd); the game would draw with OpenGL";
+            }
+            catch (Exception e) when (e is VkResultError or DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
+            {
+                return $"no Vulkan ({e.Message}); the game would draw with OpenGL";
+            }
+            finally
+            {
+                probe?.Dispose();
+            }
+        }
+
         /// The device on the GPU with these UUIDs and a swapchain's surface on `window` (made with
         /// no client API); null, with the reason, when any step fails.
         public static LauncherVkPresenter Create(GlfwWindow window, Func<(int, int)> windowSize, byte[] deviceUuid, byte[] driverUuid, out string reason)

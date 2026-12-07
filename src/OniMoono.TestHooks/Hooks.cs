@@ -17,9 +17,10 @@ namespace OniMoono.TestHooks
         public static void Register()
         {
             Func<string, string?> env = Environment.GetEnvironmentVariable;
-            // The launcher presents the sandboxed game's pictures (docs/research/sandbox-overlay.md):
-            // "launcher", or on Linux "probe" (the launcher's own window, for Steam's overlay);
-            // F12 timed on its way to the game; the overlay opened by the launcher after N s.
+            // The launcher presents the sandboxed game's pictures by default (docs/SANDBOX.md, "How
+            // the game is shown"): "game" turns it off as --sandbox-present-game does; on Linux
+            // "probe" opens the launcher's own probe window, for Steam's overlay; F12 timed on its
+            // way to the game; the overlay opened by the launcher after N s.
             SandboxPresent.TestSetting = env("ONI_TEST_SANDBOX_PRESENT");
             OniMoono.Desktop.Gl.LauncherWindow.Probe = env("ONI_TEST_SANDBOX_PRESENT_PROBE") == "1";
             if (int.TryParse(env("ONI_TEST_SANDBOX_PRESENT_ACTIVATE"), out int activate)) OniMoono.Desktop.Gl.LauncherProbeWindow.ActivateAfter = activate;

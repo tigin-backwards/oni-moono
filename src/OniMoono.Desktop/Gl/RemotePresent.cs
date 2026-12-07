@@ -73,6 +73,23 @@ namespace OniMoono.Desktop.Gl
 
         public static bool On => Presenter != null;
 
+        /// The game presents its pictures itself from here on (GiveUp): its window is shown.
+        public static event Action Ended;
+
+        /// The launcher can't present this game's pictures (OpenGL, which draws to the game's own
+        /// window, or a failure to share the picture): the launcher hides its window, and the game
+        /// presents itself. Windows only shows a window then; on Linux and macOS the game has no
+        /// display, so the launcher decides before it starts the game (SandboxPresent).
+        public static void GiveUp(string why)
+        {
+            var p = Presenter;
+            if (p == null) return;
+            OniMoono.Engine.EngineLog.Engine($"present: the sandbox's launcher can't present the game's pictures ({why}); the game presents them itself, and Steam's overlay isn't available");
+            p.Control(new RemoteControl { Kind = RemoteControlKind.PresentSelf });
+            Presenter = null;
+            Ended?.Invoke();
+        }
+
         /// The longest side of a cursor image the launcher takes.
         public const int MostCursorSide = 256;
         /// The longest composition string the launcher sends, in UTF-16 units.
@@ -150,6 +167,7 @@ namespace OniMoono.Desktop.Gl
         Hide = 6,          // the game quits: the window leaves the screen
         Title = 7,         // A bytes of UTF-8 follow (at most 256)
         ClipboardSet = 8,  // A bytes of UTF-8 follow (at most MostClipboard)
+        PresentSelf = 9,   // the game presents itself from here on: the launcher's window goes
     }
 
     [Flags]
@@ -198,7 +216,7 @@ namespace OniMoono.Desktop.Gl
             RemoteControlKind.CursorMode => A is >= 0 and <= 3 ? 0 : -1,
             RemoteControlKind.CursorImage => A is >= 1 and <= RemotePresent.MostCursorSide && B is >= 1 and <= RemotePresent.MostCursorSide
                 && C >= 0 && C < A && D >= 0 && D < B ? A * B * 4 : -1,
-            RemoteControlKind.CursorDefault or RemoteControlKind.Hide => 0,
+            RemoteControlKind.CursorDefault or RemoteControlKind.Hide or RemoteControlKind.PresentSelf => 0,
             RemoteControlKind.Ime => A is 0 or 1 && B is >= -32768 and <= 32767 && C is >= -32768 and <= 32767 ? 0 : -1,
             RemoteControlKind.Geometry => A is >= -32768 and <= 32767 && B is >= -32768 and <= 32767 && C is >= 1 and <= 16384 && D is >= 1 and <= 16384
                 && (E & ~7) == 0 ? 0 : -1,
@@ -226,7 +244,7 @@ namespace OniMoono.Desktop.Gl
         bool imeWanted, cursorShown = true;
         (int x, int y) imeCaret;
         string failure;
-        int probes, cursorImages;
+        int probes, cursorImages, imeChanges;
 
         public IntPtr Hwnd { get; private set; }
         /// The window itself (the Linux presenter makes its surface on it).
@@ -301,7 +319,7 @@ namespace OniMoono.Desktop.Gl
                     {
                         foreach (var rune in text.EnumerateRunes()) send(new RemoteInput { Kind = RemoteKind.Char, A = rune.Value });
                     },
-                    e => log?.Invoke($"sandbox: PROTOTYPE: the launcher's IME: {e.Message}"));
+                    e => log?.Invoke($"sandbox: the launcher's IME: {e.Message}"));
             }
             Geometry(x, y, width, height, flags);
             var size = window.Size;
@@ -336,7 +354,7 @@ namespace OniMoono.Desktop.Gl
                 if (CloseHung?.Invoke() != true) send(new RemoteInput { Kind = RemoteKind.Close });
             };
             window.Visible = true;
-            log?.Invoke($"sandbox: PROTOTYPE: the launcher's window {Width}x{Height} at {x},{y} shows the game{(noFocus ? " (not focused)" : "")}");
+            log?.Invoke($"sandbox: the launcher's window {Width}x{Height} at {x},{y} shows the game{(noFocus ? " (not focused)" : "")}");
         }
 
         readonly ConcurrentQueue<TaskCompletionSourceLite> clipboardReads = new();
@@ -373,7 +391,7 @@ namespace OniMoono.Desktop.Gl
                 }
                 catch (Exception e) when (e is AggregateException or InvalidOperationException or ArgumentException)
                 {
-                    log?.Invoke($"sandbox: PROTOTYPE: the game's {c.Control.Kind} not applied: {e.Message}");
+                    log?.Invoke($"sandbox: the game's {c.Control.Kind} not applied: {e.Message}");
                 }
             }
             ime?.Apply();
@@ -400,7 +418,7 @@ namespace OniMoono.Desktop.Gl
                 }
                 case RemoteControlKind.CursorImage:
                     SetCursorImage(payload, c.A, c.B, c.C, c.D);
-                    if (cursorImages++ == 0) log?.Invoke($"sandbox: PROTOTYPE: the game's cursor {c.A}x{c.B} (hotspot {c.C},{c.D}) on the launcher's window");
+                    if (cursorImages++ == 0) log?.Invoke($"sandbox: the game's cursor {c.A}x{c.B} (hotspot {c.C},{c.D}) on the launcher's window");
                     break;
                 case RemoteControlKind.CursorDefault:
                     win32Cursor?.Clear();
@@ -409,14 +427,17 @@ namespace OniMoono.Desktop.Gl
                     customCursor = default;
                     break;
                 case RemoteControlKind.Ime:
+                    if (imeWanted != (c.A == 1) && imeChanges++ < 20)
+                        log?.Invoke($"sandbox: the launcher's IME {(c.A == 1 ? $"on for the game's text field, its windows at {c.B},{c.C}" : "off")}{(ime == null ? " (no IME on this system's window)" : "")}");
                     imeWanted = c.A == 1;
                     imeCaret = (c.B, c.C);
                     break;
                 case RemoteControlKind.Geometry:
                     Geometry(c.A, c.B, c.C, c.D, c.E);
-                    log?.Invoke($"sandbox: PROTOTYPE: the game's window {c.C}x{c.D} at {c.A},{c.B} ({(GeometryFlags)c.E}): the launcher's window is now {window.Size.X}x{window.Size.Y} at {window.Position.X},{window.Position.Y}");
+                    log?.Invoke($"sandbox: the game's window {c.C}x{c.D} at {c.A},{c.B} ({(GeometryFlags)c.E}): the launcher's window is now {window.Size.X}x{window.Size.Y} at {window.Position.X},{window.Position.Y}");
                     break;
                 case RemoteControlKind.Hide:
+                case RemoteControlKind.PresentSelf:
                     window.Visible = false;
                     break;
                 case RemoteControlKind.Title:
@@ -567,9 +588,9 @@ namespace OniMoono.Desktop.Gl
                     Glfw.SwapInterval(1);
                     var clearColor = (delegate* unmanaged<float, float, float, float, void>)Glfw.GetProcAddress("glClearColor"u8);
                     var clear = (delegate* unmanaged<uint, void>)Glfw.GetProcAddress("glClear"u8);
-                    window.OnKey += (_, key, scancode, action, mods) => log($"sandbox: PROTOTYPE probe window: key {key} {action} mods {mods}");
-                    window.OnFocus += (_, focused) => log($"sandbox: PROTOTYPE probe window: focus {focused}");
-                    log($"sandbox: PROTOTYPE probe window {width}x{height} (OpenGL, launcher process {Environment.ProcessId}); LD_PRELOAD={Environment.GetEnvironmentVariable("LD_PRELOAD")}");
+                    window.OnKey += (_, key, scancode, action, mods) => log($"sandbox: probe window: key {key} {action} mods {mods}");
+                    window.OnFocus += (_, focused) => log($"sandbox: probe window: focus {focused}");
+                    log($"sandbox: probe window {width}x{height} (OpenGL, launcher process {Environment.ProcessId}); LD_PRELOAD={Environment.GetEnvironmentVariable("LD_PRELOAD")}");
                     long frames = 0;
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     // Test: the overlay opened as the game's ActivateGameOverlay would open it
@@ -580,20 +601,20 @@ namespace OniMoono.Desktop.Gl
                         if (activateAt >= 0 && clock.ElapsedMilliseconds >= activateAt * 1000L)
                         {
                             activateAt = -1;
-                            log("sandbox: PROTOTYPE probe window: " + ActivateOverlay());
+                            log("sandbox: probe window: " + ActivateOverlay());
                         }
                         int second = (int)(clock.ElapsedMilliseconds / 1000);
                         clearColor((second % 3) == 0 ? 0.8f : 0.1f, (second % 3) == 1 ? 0.8f : 0.1f, (second % 3) == 2 ? 0.8f : 0.1f, 1f);
                         clear(0x4000);
                         window.SwapBuffers();
                         Glfw.PollEvents();
-                        if (++frames % 600 == 0) log($"sandbox: PROTOTYPE probe window: {frames} swaps, {frames / clock.Elapsed.TotalSeconds:F1} a second");
+                        if (++frames % 600 == 0) log($"sandbox: probe window: {frames} swaps, {frames / clock.Elapsed.TotalSeconds:F1} a second");
                     }
                     window.Dispose();
                 }
                 catch (Exception e)
                 {
-                    log($"sandbox: PROTOTYPE probe window failed: {e.Message}");
+                    log($"sandbox: probe window failed: {e.Message}");
                 }
             })
             { IsBackground = true, Name = "Launcher probe window" };

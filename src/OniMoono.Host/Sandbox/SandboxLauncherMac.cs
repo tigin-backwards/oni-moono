@@ -402,11 +402,18 @@ namespace OniMoono.Host.Sandbox
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, writable, readable,
                 Path.Combine(SandboxPolicy.FolderIn(support), "steam-downloads"), lines, launcherLog, brokerFolder);
             var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
-            // PROTOTYPE (SandboxPresent): the launcher presents the game's pictures.
-            if (SandboxPresent.Wanted)
+            // The launcher presents the game's pictures (SandboxPresent), unless turned off; its
+            // window needs the main thread, which MainDispatcher gives it (Program).
+            string? notPresenting = SandboxPresent.WhyNot(o, c.Settings);
+            if (notPresenting != null || !OniMoono.Desktop.Gl.MainDispatcher.Active)
+            {
+                lines.Add($"sandbox: the game presents its pictures itself ({notPresenting ?? "the launcher's main thread is not free for a window"}); Steam's overlay isn't available in the sandbox");
+                Environment.SetEnvironmentVariable(SandboxPresent.Variable, null);
+            }
+            else
             {
                 server.Present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); }) { PrivateFolder = brokerFolder };
-                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (--sandbox-present-launcher)");
+                lines.Add("sandbox: the launcher presents the game's pictures in its own window, where Steam's overlay draws (--sandbox-present-game: the game presents them itself)");
                 Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
             }
             server.Libraries = libraries;

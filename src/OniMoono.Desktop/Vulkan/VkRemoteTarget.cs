@@ -65,7 +65,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             if (reason == null)
             {
-                EngineLog.Engine($"present: PROTOTYPE: the launcher presents the game's pictures (image {target.capacityWidth}x{target.capacityHeight} made by the launcher, imported by opaque descriptor, "
+                EngineLog.Engine($"present: the launcher presents the game's pictures (image {target.capacityWidth}x{target.capacityHeight} made by the launcher, imported by opaque descriptor, "
                     + (target.ready.IsNull() ? "no semaphores: both sides wait for their GPU work on the CPU)" : "two semaphores)"));
                 return target;
             }

@@ -26,7 +26,7 @@ namespace OniMoono.Host
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
             var options = Options.Parse(args);
-            if (options != null && options.SandboxPresentLauncher) Sandbox.SandboxPresent.FromOption = true;
+            if (options != null && options.SandboxPresentGame) Sandbox.SandboxPresent.GameOption = true;
             if (options == null) return 2;
             if (testHooks != null) Launch.LaunchStep.Log.Add(testHooks);
             if (options.NativeOverridesForTestsOnly(Environment.GetEnvironmentVariable) is { } ignored)
@@ -118,7 +118,7 @@ namespace OniMoono.Host
             // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
             // PROTOTYPE (Sandbox/SandboxPresent): the launcher's window needs the main thread
             // (AppKit), so the launch then runs on another (OniMoono.Desktop.Gl.MainDispatcher).
-            Func<Func<int?>, int?> macLaunch = Sandbox.SandboxPresent.Wanted && sandboxChild == null ? OniMoono.Desktop.Gl.MainDispatcher.Run : f => f();
+            Func<Func<int?>, int?> macLaunch = Sandbox.SandboxPresent.Allowed && sandboxChild == null ? OniMoono.Desktop.Gl.MainDispatcher.Run : f => f();
             if (OperatingSystem.IsMacOS() && sandboxChild == null
                 && macLaunch(() => !OperatingSystem.IsMacOS() ? null : Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     EngineConfig.PlayerPrefsDomain ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,

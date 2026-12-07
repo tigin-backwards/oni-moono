@@ -153,6 +153,9 @@ namespace OniMoono.Desktop
             // told why (Player) instead of the process ending on an unhandled exception
             // (oni-moono-crashes#25: GLX refused every context of an NVIDIA driver whose Vulkan
             // driver found no GPU).
+            // In the sandbox, the launcher presents only Vulkan's and Direct3D 11's pictures:
+            // OpenGL draws to the game's own window (docs/SANDBOX.md).
+            if (Gl.RemotePresent.On) Gl.RemotePresent.GiveUp("OpenGL draws to the game's own window");
             GlfwPlatform glPlatform = null;
             try
             {

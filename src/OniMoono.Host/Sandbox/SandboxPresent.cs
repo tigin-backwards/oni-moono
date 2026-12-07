@@ -28,18 +28,38 @@ namespace OniMoono.Host.Sandbox
         /// The launcher's word to the game it starts (and to its own later starts).
         public const string Variable = "ONI_MOONO_SANDBOX_PRESENT";
 
-        /// Test runs: the test hooks' ONI_TEST_SANDBOX_PRESENT ("launcher", or on Linux "probe":
-        /// the launcher's own probe window, docs/research/sandbox-overlay.md); null otherwise.
+        /// Test runs: the test hooks' ONI_TEST_SANDBOX_PRESENT ("game": as --sandbox-present-game;
+        /// on Linux "probe": the launcher's own probe window, docs/research/sandbox-overlay.md);
+        /// null otherwise.
         public static string? TestSetting;
 
-        /// ONI_TEST_SANDBOX_PRESENT=launcher, or (for a start from Steam's launch options, which
-        /// take no environment on Windows) the argument --sandbox-present-launcher, which the
-        /// launcher turns into the variable for the game.
-        public static bool Wanted => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-            && (FromOption || TestSetting == "launcher" || Environment.GetEnvironmentVariable(Variable) == "launcher");
+        /// `--sandbox-present-game` (Options): the game presents its pictures itself in the
+        /// sandbox, as before the launcher did (diagnosis; docs/SANDBOX.md).
+        public static bool GameOption;
 
-        /// The launch option --sandbox-present-launcher (Options).
-        public static bool FromOption;
+        /// The game: its launcher presents (the launcher's word in its environment).
+        public static bool InGame => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            && Environment.GetEnvironmentVariable(Variable) == "launcher";
+
+        /// The launcher: whether it may present at all (not turned off).
+        public static bool Allowed => !GameOption && TestSetting != "game";
+
+        /// The launcher, before it starts the game: null when it presents the game's pictures,
+        /// else why the game presents them itself. The renderer is known only as chosen: the game
+        /// may still fall back to OpenGL on Windows (Gl.RemotePresent.GiveUp). On Linux and macOS
+        /// the game then has no display, so what it would draw with is checked here.
+        public static string? WhyNot(Options options, PlayerSettings settings)
+        {
+            if (GameOption) return "--sandbox-present-game";
+            if (TestSetting == "game") return "a test run's setting";
+            string renderer = options.Renderer ?? settings.Renderer ?? OniMoono.Desktop.Renderers.Auto;
+            if (renderer == OniMoono.Desktop.Renderers.OpenGl) return "OpenGL draws to the game's own window";
+            if (OperatingSystem.IsMacOS() && renderer is not (OniMoono.Desktop.Renderers.Auto or OniMoono.Desktop.Renderers.Metal))
+                return $"the launcher presents Metal's pictures on macOS, and {renderer} was chosen";
+            if (OperatingSystem.IsLinux())
+                return OniMoono.Desktop.Vulkan.LauncherVkPresenter.Probe(softwareAllowed: renderer == OniMoono.Desktop.Renderers.Vulkan);
+            return null;
+        }
 
         public const int MostSide = 16384;
     }
@@ -371,7 +391,7 @@ namespace OniMoono.Host.Sandbox
             if (!OperatingSystem.IsWindows() || gameWindow == IntPtr.Zero || !IsHungAppWindow(gameWindow)) return false;
             bool end = Environment.GetEnvironmentVariable(OniMoono.Host.Launch.DesktopDialog.NoDialogVariable) == "1"
                 || MessageBoxW(window?.Hwnd ?? IntPtr.Zero, "Oxygen Not Included is not responding.\n\nEnd it now? Anything not saved is lost.", "Oxygen Not Included", 0x4 | 0x30 | 0x100) == 6;
-            log($"sandbox: PROTOTYPE: closed while the game did not answer Windows; {(end ? "the game was ended (0xCFFFFFFF)" : "the player waits")}");
+            log($"sandbox: closed while the game did not answer Windows; {(end ? "the game was ended (0xCFFFFFFF)" : "the player waits")}");
             if (end && child != IntPtr.Zero) TerminateProcess(child, 0xCFFFFFFF);
             return true;
         }
@@ -394,7 +414,7 @@ namespace OniMoono.Host.Sandbox
                 int n = c.PayloadLength();
                 if (n < 0)
                 {
-                    log($"sandbox: PROTOTYPE: the game sent a window request out of range ({(int)c.Kind}); its requests are no longer read");
+                    log($"sandbox: the game sent a window request out of range ({(int)c.Kind}); its requests are no longer read");
                     return;
                 }
                 var payload = new byte[n];
@@ -489,7 +509,7 @@ namespace OniMoono.Host.Sandbox
                         {
                             vulkan = OniMoono.Desktop.Vulkan.LauncherVkPresenter.Create(window.Native, () => (window.Width, window.Height), deviceUuid, driverUuid, out string reason);
                             if (vulkan == null) { Fail(stream, reason); continue; }
-                            log($"sandbox: PROTOTYPE: the launcher presents with Vulkan on {vulkan.Description}");
+                            log($"sandbox: the launcher presents with Vulkan on {vulkan.Description}");
                         }
                         string? why = vulkan.MakeShared(w, h, semaphores, out var texture);
                         if (why != null) { Fail(stream, why); continue; }
@@ -520,7 +540,7 @@ namespace OniMoono.Host.Sandbox
                         {
                             metal = OniMoono.Desktop.Metal.LauncherMetalPresenter.Create(window, out string reason);
                             if (metal == null) { Fail(stream, reason); continue; }
-                            log($"sandbox: PROTOTYPE: the launcher presents with Metal on {metal.Description}");
+                            log($"sandbox: the launcher presents with Metal on {metal.Description}");
                         }
                         Steam.SteamMemory? made = null;
                         string? why = metal.MakeShared(w, h, length =>
@@ -557,7 +577,7 @@ namespace OniMoono.Host.Sandbox
             if (shows % 600 == 0)
             {
                 double ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency / 600;
-                log($"sandbox: PROTOTYPE: pictures {shows - 599}-{shows}: the launcher's wait for the game's picture {ms(acquireTicks):F3} ms, copy+present+wait {ms(presentTicks):F3} ms a picture on average");
+                log($"sandbox: pictures {shows - 599}-{shows}: the launcher's wait for the game's picture {ms(acquireTicks):F3} ms, copy+present+wait {ms(presentTicks):F3} ms a picture on average");
                 acquireTicks = presentTicks = 0;
             }
         }
@@ -581,10 +601,10 @@ namespace OniMoono.Host.Sandbox
             {
                 chain = DxgiSwapChain.Open(luid, out string reason);
                 if (chain == null) return reason;
-                chain.Sharing = "PROTOTYPE: the sandboxed game's Vulkan device renders into a texture of the launcher's (NT handle, keyed mutex)";
+                chain.Sharing = "the sandboxed game renders into a texture of the launcher's (NT handle, keyed mutex)";
                 reason = chain.AttachWindow(window.Hwnd, Math.Max(1, window.Width), Math.Max(1, window.Height));
                 if (reason != null) return reason;
-                log($"sandbox: PROTOTYPE: {chain.Describe("the game's Vulkan LUID", "the game's pictures, from a texture shared with the sandbox")}");
+                log($"sandbox: {chain.Describe("the game's adapter LUID", "the game's pictures, from a texture shared with the sandbox")}");
             }
             else if (chain.AdapterLuid != luid) return "another adapter";
             Dxgi.Release(ref keyedMutex);

@@ -152,7 +152,7 @@ namespace OniMoono.Desktop.Vulkan
                 }
                 // Windows: DXGI's swap chain in place of Vulkan's (VkDxgiTarget), when it is on and
                 // starts; one log line says which, and why not DXGI.
-                if (OperatingSystem.IsWindows() && DxgiSwapChain.Enabled)
+                if (OperatingSystem.IsWindows() && (DxgiSwapChain.Enabled || Gl.RemotePresent.On))
                 {
                     dxgiWindow = (IntPtr)window.GetWin32Window();
                     dxgi = VkDxgiTarget.Create(vk, dxgiWindow, windowWidth, windowHeight, out string reason, out bool windowTouched);
@@ -163,6 +163,8 @@ namespace OniMoono.Desktop.Vulkan
                         dxgiLost = windowTouched;
                         EngineLog.Engine($"present: Vulkan's swapchain, since DXGI could not start: {reason}{MadeUp}"
                             + (windowTouched ? "; the window had DXGI's swap chain by then, so DXGI is restarted" : ""));
+                        // The sandbox's launcher could not present (its texture): the game does.
+                        if (Gl.RemotePresent.On) Gl.RemotePresent.GiveUp(reason);
                     }
                     else SwapchainFormat = VkDxgiTarget.Format;
                 }

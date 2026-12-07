@@ -406,7 +406,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             ExternalFd = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_memory_fd"u8);
             ExternalSemaphoreFd = ExternalFd && Physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
-            DxgiInterop = OperatingSystem.IsWindows() && OniMoono.Desktop.Gl.DxgiSwapChain.Enabled
+            DxgiInterop = OperatingSystem.IsWindows() && (OniMoono.Desktop.Gl.DxgiSwapChain.Enabled || OniMoono.Desktop.Gl.RemotePresent.On)
                           && VkDxgiSupport.MissingExtensions(ExternalMemoryWin32, Win32KeyedMutex) == null;
             DriverInfo = DriverDescription(out int driverId);
             Identity = new VkGpuIdentity((uint)Properties.VendorID, (uint)Properties.DeviceID, (uint)Properties.DriverVersion, driverId, DriverName, DeviceName, candidates[chosen].Type == VkPhysicalDeviceType.IntegratedGpu);
