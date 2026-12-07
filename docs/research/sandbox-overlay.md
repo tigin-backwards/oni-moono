@@ -110,6 +110,7 @@ another thread while the main thread runs the window (`MainDispatcher`).
 | OpenGL (`--renderer opengl`) | the launcher leaves it to the game before the start (`sandbox: the game presents its pictures itself (OpenGL draws to the game's own window)`), 57.2 fps |
 | Vulkan's import failing (`--dxgi-fault import`) | the game gives up on the launcher (`present: the sandbox's launcher can't present …`), shows its own window, presents through Vulkan's swapchain |
 | `Screen.SetResolution` exclusive | a borderless window over monitor 2 (2560x1440), no display mode changed; windowed again after |
+| Started from Steam on Windows, Vulkan and Direct3D 11 | Shift+Tab opens Steam's overlay over the game, F12 takes a screenshot (its toast shown), both renderers; the game quits normally and Steam Cloud stays in sync |
 | `sandbox-check-windows.sh all` | 431 passed, 0 failed |
 | `sandbox-check-linux.sh all` | 211 passed, 0 failed (lavapipe as auto: the game presents itself there, the launcher saying why) |
 
@@ -118,7 +119,8 @@ selected for the game's thread). The game's side behaves alike: the same fields 
 same composition mode (`Auto`), no IME wanted. In a test run the game is never focused, so no
 text field turns the IME on in either mode, and the launcher's IME (`Win32Ime` on its window,
 the same code as the game's) logged no change. What is left: a focused game with a CJK IME,
-typing into a text field (a person, or a test machine whose window may take the focus).
+typing into a text field (a person, or a test machine whose window may take the focus, with
+a CJK input method installed: the Steam check's machine has none, so it wasn't driven there).
 
 **Not done:** exclusive full screen (a borderless monitor-sized window in the sandbox, by
 design: no display mode is changed from it); the Linux IME's composition (GLFW reports none);
