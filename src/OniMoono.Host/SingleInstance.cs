@@ -59,6 +59,7 @@ namespace OniMoono.Host
         internal static string? WhyOff(Options o, bool sandboxChild, Func<string, string?> env, bool windows, bool linux)
         {
             if (sandboxChild) return "the game in the sandbox (its launcher made the check)";
+            if (env(Launcher.LauncherDecision.LaunchedVariable) == "1") return "the game the Moono launcher started (the launcher made the check)";
             if (!windows && !linux) return "macOS (the original's player makes no such check there)";
             if (o.AllowMultiple) return "--allow-multiple";
             if (env(AllowVariable) == "1") return AllowVariable + "=1";
