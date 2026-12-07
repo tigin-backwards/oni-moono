@@ -487,7 +487,7 @@ start_xvfb() {
     done
     xpid=""; return 1
 }
-# xvfb DISPLAY keys KEY... (X keysym names, text:WORDS) or xvfb DISPLAY shown FBDIR: XTest key
+# xvfb DISPLAY keys KEY... (X keysym names, ctrl+KEYSYM, text:WORDS) or xvfb DISPLAY shown FBDIR: XTest key
 # presses, or whether Xvfb's frame buffer (its -fbdir XWD file) shows anything on its black root;
 # or xvfb DISPLAY ready: yes once the server takes a connection (up to 5 s).
 xvfb() {
@@ -511,14 +511,17 @@ x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XFlush.argtyp
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 dpy = x.XOpenDisplay(display.encode())
 shift = x.XKeysymToKeycode(dpy, x.XStringToKeysym(b'Shift_L'))
-def press(sym, shifted=False):
+control = x.XKeysymToKeycode(dpy, x.XStringToKeysym(b'Control_L'))
+def press(sym, shifted=False, held=None):
     code = x.XKeysymToKeycode(dpy, x.XStringToKeysym(sym.encode()))
-    if shifted: xt.XTestFakeKeyEvent(dpy, shift, 1, 0)
+    held = held or (shift if shifted else None)
+    if held: xt.XTestFakeKeyEvent(dpy, held, 1, 0)
     xt.XTestFakeKeyEvent(dpy, code, 1, 0); xt.XTestFakeKeyEvent(dpy, code, 0, 0)
-    if shifted: xt.XTestFakeKeyEvent(dpy, shift, 0, 0)
+    if held: xt.XTestFakeKeyEvent(dpy, held, 0, 0)
     x.XFlush(dpy); time.sleep(0.03)
 for name in sys.argv[3:]:
-    if name.startswith('text:'):
+    if name.startswith('ctrl+'): press(name[5:], held=control)
+    elif name.startswith('text:'):
         for c in name[5:]: press('space' if c == ' ' else c.lower() if c.isalpha() else c, c.isupper())
     else: press(name)
 time.sleep(0.3)
@@ -879,7 +882,8 @@ linux_crash_window() {
     for _ in $(seq 600); do sleep 0.1; shown=$(xvfb "$display" shown "$lstage/fb"); [ "$shown" = yes ] && break; kill -0 $gpid 2> /dev/null || break; done
     [ "$shown" = yes ] && pass "linux crash window live: shown" || fail "linux crash window live: not shown"
     sleep 0.5
-    xvfb "$display" keys "text:Checking the crash window" Return; sleep 1.5
+    # Ctrl+Backspace takes "two words" back off (#188), Backspace the space before them.
+    xvfb "$display" keys "text:Checking the crash window two words" ctrl+BackSpace ctrl+BackSpace BackSpace Return; sleep 1.5
     xvfb "$display" keys Escape
     for _ in $(seq 100); do kill -0 $gpid 2> /dev/null || break; sleep 0.1; done
     kill -0 $gpid 2> /dev/null && { fail "linux crash window live: Esc did not close it"; kill $gpid; }

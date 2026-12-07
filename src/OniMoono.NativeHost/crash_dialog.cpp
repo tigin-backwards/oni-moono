@@ -1206,6 +1206,38 @@ LRESULT CALLBACK note_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (msg && msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN && GetKeyState(VK_CONTROL) < 0) code |= DLGC_WANTMESSAGE;
         return code;
     }
+    /* Ctrl+Backspace and Ctrl+Delete delete a word, as in other text boxes; the edit control
+     * itself types a box (0x7F) for the first and ignores the second. */
+    if (m == WM_CHAR && w == 0x7F) return 0;
+    if (m == WM_KEYDOWN && (w == VK_BACK || w == VK_DELETE) && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0)
+    {
+        DWORD start = 0, end = 0;
+        SendMessageW(h, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
+        if (start == end)
+        {
+            int length = GetWindowTextLengthW(h);
+            wchar_t *text = (wchar_t *)calloc((size_t)length + 1, sizeof(wchar_t));
+            if (!text) return 0;
+            GetWindowTextW(h, text, length + 1);
+            DWORD at = start;
+            if (w == VK_BACK)
+            {
+                while (at > 0 && iswspace(text[at - 1])) at--;
+                while (at > 0 && !iswspace(text[at - 1])) at--;
+                start = at;
+            }
+            else
+            {
+                while ((int)at < length && !iswspace(text[at])) at++;
+                while ((int)at < length && iswspace(text[at])) at++;
+                end = at;
+            }
+            free(text);
+            SendMessageW(h, EM_SETSEL, start, end);
+        }
+        SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)L"");
+        return 0;
+    }
     LRESULT result = CallWindowProcW(g.note_proc, h, m, w, l);
     if (m == WM_PAINT && GetWindowTextLengthW(h) == 0)
     {

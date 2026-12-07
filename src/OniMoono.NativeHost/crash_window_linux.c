@@ -1725,12 +1725,35 @@ static int previous_char(const char *s, int at)
     return at;
 }
 
+/* Word moves and deletes, as Windows' edit control: back over spaces then a word; forward over a
+ * word then spaces. A boundary is a space or an end, so never inside a UTF-8 sequence. */
+static int word_space(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; }
+
+static int previous_word(const char *s, int at)
+{
+    while (at > 0 && word_space(s[at - 1])) at--;
+    while (at > 0 && !word_space(s[at - 1])) at--;
+    return at;
+}
+
+static int next_word(const char *s, int at)
+{
+    while (s[at] && !word_space(s[at])) at++;
+    while (s[at] && word_space(s[at])) at++;
+    return at;
+}
+
 static void key(const MS_KeyboardEvent *k)
 {
 #ifdef __APPLE__
     int ctrl = (k->mod & (MS_SDL_KMOD_CTRL | MS_SDL_KMOD_GUI)) != 0, shift = (k->mod & MS_SDL_KMOD_SHIFT) != 0;   /* Command, as Control */
 #else
     int ctrl = (k->mod & MS_SDL_KMOD_CTRL) != 0, shift = (k->mod & MS_SDL_KMOD_SHIFT) != 0;
+#endif
+#ifdef __APPLE__
+    int word = (k->mod & MS_SDL_KMOD_ALT) != 0;   /* Option+Backspace, Option+arrows */
+#else
+    int word = ctrl;
 #endif
     uint32_t code = k->key;
     if (code == MS_SDLK_TAB) { keyboard_used = 1; move_focus(shift ? -1 : 1); return; }
@@ -1763,7 +1786,9 @@ static void key(const MS_KeyboardEvent *k)
         if (pasted) { note_replace(pasted); SDL_free(pasted); layout_note(); }
         return;
     }
-    if (code == MS_SDLK_LEFT) moved = caret != anchor && !shift ? (caret < anchor ? caret : anchor) : previous_char(s, caret);
+    if (code == MS_SDLK_LEFT && word) moved = previous_word(s, caret);
+    else if (code == MS_SDLK_RIGHT && word) moved = next_word(s, caret);
+    else if (code == MS_SDLK_LEFT) moved = caret != anchor && !shift ? (caret < anchor ? caret : anchor) : previous_char(s, caret);
     else if (code == MS_SDLK_RIGHT) moved = caret != anchor && !shift ? (caret > anchor ? caret : anchor) : utf8_next(s, caret);
     else if (code == MS_SDLK_HOME || code == MS_SDLK_END || code == MS_SDLK_UP || code == MS_SDLK_DOWN)
     {
@@ -1780,7 +1805,7 @@ static void key(const MS_KeyboardEvent *k)
     }
     else if (focus == C_NOTE && code == MS_SDLK_BACKSPACE)
     {
-        if (caret == anchor) anchor = previous_char(note, caret);
+        if (caret == anchor) anchor = word ? previous_word(note, caret) : previous_char(note, caret);
         note_replace("");
         layout_note();
         caret_shown = SDL_GetTicks();
@@ -1788,7 +1813,7 @@ static void key(const MS_KeyboardEvent *k)
     }
     else if (focus == C_NOTE && code == MS_SDLK_DELETE)
     {
-        if (caret == anchor) anchor = utf8_next(note, caret);
+        if (caret == anchor) anchor = word ? next_word(note, caret) : utf8_next(note, caret);
         note_replace("");
         layout_note();
         return;
