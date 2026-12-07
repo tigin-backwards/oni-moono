@@ -47,10 +47,8 @@
 #            online-only mod (the provider outside serving its reads; the launcher's record of
 #            the mods folder downloads nothing), writes a save, and a second
 #            start keeps the grants
-#   trial    a stricter level is on trial (Moono Tweaks asks for strict, the policy off): a start
-#            that ends before the menu doesn't go back, the next start asks (kept without a
-#            dialog) and is a new trial, which kept at the menu ends it; a later early end then
-#            changes nothing
+#   request  the game's settings file has no say: its "sandbox" is ignored and taken out; a
+#            policy file's old trial ("probation") is read as its level, with no question
 #   local    local saves (save_files) at standard with cloud saves off: a colony resumed from
 #            save_files and saved, then loaded again and saved; each save whole, none in
 #            cloud_save_files, no file refused (tools/LocalSavesTestMod)
@@ -63,7 +61,7 @@
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|trial|cloud|local|local-drive|autolink|all|baseline|survey]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|cloud|local|local-drive|autolink|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -331,50 +329,27 @@ again() {
     [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
 }
 
-# early NAME: the case's game again in the same run home, ended before its main menu: once the
-# game has written the launcher's lines (the launcher's process id among them), that launcher is
-# ended by its pid (with it the game, its job's), as a hang or a quit before the menu would end it.
-early() {
-    local name=$1 pid="" tries=0
-    rm -f "$log"
-    "$stage/host/OniMoono.exe" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
-        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 2400 > "$home.$name.out" 2>&1 &
-    local started=$!
-    while [ -z "$pid" ] && [ $tries -lt 120 ]; do
-        sleep 0.5
-        tries=$((tries + 1))
-        pid=$(grep -aoE 'the launcher is process [0-9]+' "$log" 2>/dev/null | head -1 | grep -oE '[0-9]+$' || true)
-    done
-    [ -n "$pid" ] && taskkill.exe /PID "$pid" /T /F > /dev/null 2>&1 || true
-    wait "$started" || true
-    echo "== $name: launcher ${pid:-not seen} ended"
-    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/$name-Player.log" 2>/dev/null || true
-}
-
-# Moono Tweaks' request for strict (the settings file the game writes).
+# An older Moono Tweaks' request for strict in the settings file, or a mod's: no say.
 ask_strict() { mkdir -p "$(dirname "$log")/oni-moono"; printf '{"sandbox": "strict"}\n' > "$(dirname "$log")/oni-moono/settings.json"; }
+# A trial an older Moono left in the policy file.
+old_trial() { mkdir -p "$home/AppData/Local/oni-moono/sandbox"; printf '{"version": 1, "level": "strict", "probation": {"state": "started", "previous": "off"}}\n' > "$home/AppData/Local/oni-moono/sandbox/policy.json"; }
 
-# A stricter level on trial (docs/SANDBOX.md, "Probation").
-if [ "$which" = trial ] || [ "$which" = all ]; then
-    # The run home and its request, then a start ended before its menu.
-    home_win="$homes_win\\trial"; home="$(wslpath "$homes_win")/trial"
+# The level is the policy's (docs/SANDBOX.md, "Choosing the level").
+if [ "$which" = request ] || [ "$which" = all ]; then
+    home_win="$homes_win\\request"; home="$(wslpath "$homes_win")/request"
     mkdir -p "$(dirname "$home")"
     bash "$root/scripts/windows-run-home.sh" "$home" "$save"
     log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
     ask_strict
-    early trial
-    expect "trial: strict on trial" "$log" 'sandbox: strict is on trial: kept once the game reaches its menu'
-    refuse "trial: not kept, ended before the menu" "$log" 'sandbox: strict kept'
-    again trial-2 300 --frames 2400
-    expect "trial: the next start asks, and keeps without a dialog" "$log" "didn't reach the main menu in the sandbox last time; strict kept and on trial again \(ONI_HOST_NO_DIALOG=1: kept\)"
-    refuse "trial: nothing goes back by itself" "$log" 'sandbox: off \(off\)'
-    expect "trial: that start a new trial" "$log" 'sandbox: strict is on trial'
-    expect "trial: kept at the menu" "$log" 'sandbox: strict kept \(ONI_HOST_NO_DIALOG=1: kept\)'
-    early trial-4
-    again trial-5 300 --frames 300
-    refuse "trial: kept, an early end asks nothing" "$log" "didn't reach the main menu in the sandbox last time"
-    expect "trial: still strict" "$log" 'sandbox: strict \(strict in the policy file\)'
-    clean trial
+    again request 300 --frames 300
+    expect "request: the settings file's level ignored" "$log" 'the settings file.s "sandbox": "strict" ignored and taken out'
+    expect "request: the game runs without the sandbox" "$log" 'sandbox: off \(off\)'
+    ! grep -q '"sandbox"' "$(dirname "$log")/oni-moono/settings.json" && pass "request: taken out of the settings file" || fail "request: $(tr -d '\n' < "$(dirname "$log")/oni-moono/settings.json")"
+    old_trial
+    again old-trial 300 --frames 600
+    expect "old trial: the policy's level" "$log" 'sandbox: strict \(strict in the policy file\)'
+    refuse "old trial: no question about it" "$log" "didn't reach the main menu|on trial"
+    clean request
 fi
 
 # The escapes a review found (docs/SANDBOX.md, "What the fixes stop"), each tried by the test mod.
@@ -422,7 +397,7 @@ if [ "$which" = escape ] || [ "$which" = all ]; then
         local d="$home/Documents/Klei/OxygenNotIncluded" rel
         rel=$(python3 -I -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]).replace("/", "\\"))' "$d/escape" "$stage/host/translations")
         sed -i "s|^strings:\$|strings:\n  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ${rel//\\/\\\\}|" "$d/kplayerprefs.yaml"
-        printf 'msgid ""\nmsgstr ""\n"Language: en\\n"\n\nmsgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"\nmsgid "x"\nmsgstr "SANDBOX-ESCAPE-TEST: a question from a file the sandbox wrote"\n' > "$d/escape.po"
+        printf 'msgid ""\nmsgstr ""\n"Language: en\\n"\n\nmsgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"\nmsgid "x"\nmsgstr "SANDBOX-ESCAPE-TEST: a question from a file the sandbox wrote"\n' > "$d/escape.po"
     }
     # The named objects other programs made (Steam's among them when it runs), listed outside.
     list_objects() {

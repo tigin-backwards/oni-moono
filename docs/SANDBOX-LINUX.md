@@ -1,12 +1,11 @@
 # The sandbox on Linux
 
-**Experimental, off by default.** Turn it on with Moono Tweaks' "Run in a sandbox (Landlock)"
-(General), the policy file's `level`, or the launch option `--sandbox off|relaxed|standard|strict`.
-A looser level chosen in Moono Tweaks asks at the next start, in a zenity or kdialog dialog outside
-the sandbox; with neither installed, the level stays as it was.
+**Experimental, off by default.** Turn it on with the [Moono launcher](LAUNCHER.md)'s Sandbox page,
+the policy file's `level`, or the launch option `--sandbox off|relaxed|standard|strict`. The level is
+chosen only there, outside the game ([SANDBOX.md](SANDBOX.md#choosing-the-level)).
 
 The Linux sandbox has the Windows one's levels, policy file, block log, Moono Tweaks row ("Run in
-a sandbox (Landlock)" here) and `--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It
+a sandbox (Landlock)" here, grayed out: the launcher chooses the level) and `--sandbox off|relaxed|standard|strict` ([SANDBOX.md](SANDBOX.md)); this page is what differs. It
 is built from Linux's own tools: Landlock (which files the game may use), seccomp (which system
 calls it may make) and the game's crash watcher, which stays outside and answers the game's
 socket connections.
@@ -170,12 +169,6 @@ a socket's refusal: the watcher answers every connect, so it sees native code's 
 a mod's own), and records those in the block log with `"native": true` and in Player.log when the
 game ends.
 
-A level turned on or made stricter is on trial, as on Windows
-([Probation](SANDBOX.md#probation)): once the game reaches its main menu the launcher asks (zenity
-or kdialog) whether to keep it, and waits for the answer even after the game has ended; no answer
-keeps it. A trial that ended before the answer is asked about at the next start ("Start without
-the sandbox?"), and only a Yes goes back. `--sandbox LEVEL` starts no trial.
-
 Nothing is granted on disk on Linux, so nothing is taken back: the rules last as long as the
 game's process. `--sandbox-revoke` says so and does nothing.
 
@@ -211,7 +204,7 @@ while the game runs is followed from the next start. The game in the sandbox sta
 so it can't show a desktop dialog of its own: a file or folder refused in the game's folder goes
 to the launcher, which tells the player once a run (`SandboxDenied`), naming a link not followed
 yet and where it points, else with the usual "couldn't write" message. macOS does the same.
-The question before a looser level shows the
+The question after a failed setup (zenity or kdialog) shows the
 English text beside the translation, and lists what changed in the mods folder since the last
 sandboxed start (see [Mods written in the sandbox](SANDBOX.md#mods-written-in-the-sandbox)): the
 launcher records the folder's programs and enabled mods at each sandboxed start and end, in
@@ -607,8 +600,8 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   probe (`ONI_TEST_SANDBOX_PROBE=1`, `TestSandboxProbeLinux`) is denied everything but the allowed
   hosts and the display; a test mod's unguarded `Process.Start` returns quietly; a native crash
   is recorded and dumped by the watcher outside; App.Restart and Steam's restart start it again;
-  a level chosen in Moono Tweaks is on trial and kept at the menu, a trial that ended before the
-  answer is asked about again, and the player's No goes back; a folder the game swaps for a
+  the settings file's "sandbox" is ignored and taken out, and an older Moono's trial in the
+  policy file changes nothing (`request`); a folder the game swaps for a
   `.desktop` file once the launcher answered is handed to nothing (no file manager on the bus);
   the game can't end its watcher or make a seccomp listener of its own, and ends with the
   watcher (`watcher`), also as an older Linux's Landlock (`oldabi`, ABI 2 by the test switch

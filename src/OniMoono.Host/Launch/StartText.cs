@@ -24,8 +24,7 @@ namespace OniMoono.Host.Launch
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
-            SandboxFailed = "SANDBOX_FAILED", SandboxAskOff = "SANDBOX_ASK_OFF", SandboxAskLooser = "SANDBOX_ASK_LOOSER", SandboxRunning = "SANDBOX_RUNNING",
-            SandboxKeep = "SANDBOX_KEEP", SandboxUnfinished = "SANDBOX_UNFINISHED", SandboxUnfinishedOff = "SANDBOX_UNFINISHED_OFF", SandboxKeepConfirm = "SANDBOX_KEEP_CONFIRM", SandboxModCanAsk = "SANDBOX_MOD_CAN_ASK", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
+            SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
@@ -88,19 +87,11 @@ namespace OniMoono.Host.Launch
                 "Message box (Windows) or dialog (Linux, macOS) when no renderer could start and the game quits; {0}: each renderer and why it failed, one per line, in English; {1}: the log's path"),
             (SandboxFailed,
                 "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
-                "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)",
-                "Question with Yes and No when the sandbox (Moono Tweaks' \"Run in a sandbox\") could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
+                "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)",
+                "Question with Yes and No when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
             (SandboxNoPermissions,
                 "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive.",
                 "What failed, in SANDBOX_FAILED's question, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)"),
-            (SandboxAskOff,
-                "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\n" +
-                "Turn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)",
-                "Question with Yes and No, shown before the game starts after the sandbox was turned off in Moono Tweaks"),
-            (SandboxAskLooser,
-                "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\n" +
-                "Change it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)",
-                "Question with Yes and No, shown before the game starts after a looser sandbox level was chosen in Moono Tweaks; {0}, {1}: the levels, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
             (SandboxLinkOutside,
                 "The game couldn't open:\n{0}\n\n" +
                 "It is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed.",
@@ -108,21 +99,6 @@ namespace OniMoono.Host.Launch
             (SandboxRunning,
                 "Moono is already running in its sandbox. Close it before starting it again.",
                 "Message box when the game is started a second time while it runs in the sandbox"),
-            (SandboxKeep,
-                "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)",
-                "Question with Yes and No, shown once the game reaches its main menu after the sandbox was turned on or made stricter; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
-            (SandboxKeepConfirm,
-                "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)",
-                "Question with Yes (go back) and No (the default), shown after No to SANDBOX_KEEP; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
-            (SandboxModCanAsk,
-                "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that.",
-                "A warning under the sandbox questions that lower its level (SANDBOX_KEEP_CONFIRM, SANDBOX_UNFINISHED, SANDBOX_UNFINISHED_OFF)"),
-            (SandboxUnfinishedOff,
-                "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)",
-                "Question with Yes and No before the game starts, when the first start after the sandbox was turned on ended (a crash, or closed) before the player kept it; {0}: the level, as the Moono Tweaks row names it (CHOICES.SANDBOX)"),
-            (SandboxUnfinished,
-                "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)",
-                "Question with Yes and No before the game starts, when the first start at a stricter sandbox level ended (a crash, or closed) before the player kept it; {0}: the new level, {1}: the one before, as the Moono Tweaks row names them (CHOICES.SANDBOX)"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

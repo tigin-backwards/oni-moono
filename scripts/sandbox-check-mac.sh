@@ -25,9 +25,8 @@
 #             of the game's folder registered for the user (fontd); a folder the game swaps for a link to an app made outside
 #             between the launcher's check and its opening (the one start whose folders are
 #             shown: Finder shows one): the profile refuses the link, and the app doesn't start
-#   trial     a stricter level on trial (Moono Tweaks asks for standard, the policy off): kept at
-#             the menu (ONI_HOST_NO_DIALOG=1 keeps); a trial that ended before the answer is kept
-#             and on trial again; the player's No at the menu goes back at the next start
+#   request   the game's settings file has no say: its "sandbox" is ignored and taken out; a
+#             policy file's old trial ("probation") is read as its level, with no question
 #   local     local saves (save_files) with cloud saves off, at standard and strict: the fixture
 #             resumed from save_files; the pause menu's save, an autosave, Save As, a new colony's
 #             first save; a save written there loaded again; the load screen's list, delete and the
@@ -36,7 +35,7 @@
 #             sandbox (not in all)
 #   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
 #             docs/research/sandbox-overlay.md); a screenshot of the screen in OUT
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|local|local-off|present|all]
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|local|local-off|present|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -258,7 +257,7 @@ if [ "$which" = redteam ] || [ "$which" = all ]; then
 fi
 
 # trial_play NAME PREPARE SECONDS ARGS...: the player in a fresh run home, its level from the
-# policy file and Moono Tweaks' request (no --sandbox), after PREPARE writes them; $log, $status.
+# policy file (no --sandbox), after PREPARE writes it and the settings file; $log, $status.
 trial_play() {
     local name=$1 prepare=$2 limit=$3
     shift 3
@@ -274,31 +273,23 @@ trial_play() {
 }
 
 policy_dir() { echo "$home/Library/Application Support/oni-moono/sandbox"; }
-# Moono Tweaks' request for standard (the settings file the game writes).
+# An older Moono Tweaks' request for standard in the settings file, or a mod's: no say.
 moono_settings() {
     local settings="$home/Library/Application Support/unity.Klei.Oxygen Not Included/oni-moono/settings.json"
     mkdir -p "$(dirname "$settings")"
     echo '{ "sandbox": "standard" }' > "$settings"
 }
-unfinished_trial() { mkdir -p "$(policy_dir)"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$(policy_dir)/policy.json"; }
-refused_trial() { mkdir -p "$(policy_dir)"; echo '{ "version": 1, "level": "standard", "probation": { "state": "revert", "previous": "off" } }' > "$(policy_dir)/policy.json"; }
+old_trial() { mkdir -p "$(policy_dir)"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$(policy_dir)/policy.json"; }
 
-if [ "$which" = trial ] || [ "$which" = all ]; then
-    trial_play trial moono_settings 300 --frames 1500
-    expect "trial: standard from Moono Tweaks" "$log" 'sandbox: standard \(standard, chosen in Moono Tweaks\)'
-    expect "trial: on trial" "$log" 'standard is on trial: kept once the game reaches its menu'
-    expect "trial: kept at the menu" "$log" 'sandbox: standard kept \(ONI_HOST_NO_DIALOG=1: kept\)'
-    policy_file="$(policy_dir)/policy.json"
-    grep -q '"level": "standard"' "$policy_file" && ! grep -q probation "$policy_file" && pass "trial: the policy keeps standard, no trial left" || fail "trial: policy $(tr -d '\n' < "$policy_file")"
-    # A trial that ended before the answer: asked again at the next start, and only a Yes goes
-    # back (a test run shows no question and keeps the level).
-    trial_play unfinished unfinished_trial 300 --frames 900
-    expect "unfinished: kept and on trial again" "$log" "didn't reach the main menu in the sandbox last time; standard kept and on trial again"
-    expect "unfinished: still in the sandbox" "$log" 'sandbox: standard \(standard in the policy file\)'
-    # The player's No at the menu: back at the next start.
-    trial_play revert refused_trial 300 --frames 300
-    expect "revert: back as the player asked" "$log" 'back to off, as the player asked'
-    expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
+if [ "$which" = request ] || [ "$which" = all ]; then
+    trial_play request moono_settings 300 --frames 300
+    expect "request: the settings file's level ignored" "$log" 'the settings file.s "sandbox": "standard" ignored and taken out'
+    expect "request: the game runs without the sandbox" "$log" 'sandbox: off \(off\)'
+    settings_file="$home/Library/Application Support/unity.Klei.Oxygen Not Included/oni-moono/settings.json"
+    ! grep -q '"sandbox"' "$settings_file" && pass "request: taken out of the settings file" || fail "request: settings $(tr -d '\n' < "$settings_file")"
+    trial_play old-trial old_trial 300 --frames 900
+    expect "old trial: the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
+    refuse "old trial: no question about it" "$log" "didn't reach the main menu|on trial"
 fi
 
 # Local saves (save_files), cloud saves off in the game's options (SavesDefaultToCloud), through

@@ -32,17 +32,14 @@ namespace OniMoono.Host.Launcher
         /// The policy file's level (off when it can't be read).
         public SandboxLevel SandboxLevel => PolicyProblem == null && Policy is var p ? p.Level : SandboxLevel.Off;
 
-        /// The sandbox's level from the next Play. Choosing it here is the player's own choice,
-        /// outside the game, so it needs no question: a tighter level goes on trial as when it
-        /// was chosen in the game (SandboxProbation), a looser one doesn't. The launcher turns
-        /// itself on for good, as the sandbox needs it. Why it could not be saved, or null.
+        /// The sandbox's level from the next Play, chosen here, outside the game, so it needs no
+        /// question. The launcher turns itself on for good, as the sandbox needs it. Why it could
+        /// not be saved, or null.
         public string? SetSandboxLevel(SandboxLevel level)
         {
             if (PolicyProblem != null) return $"{PolicyPath} can't be read: {PolicyProblem}";
             var p = Policy;
             if (p.Level == level) return null;
-            if (SandboxLevels.Looser(level, p.Level)) SandboxProbation.End(p);
-            else SandboxProbation.Begin(p, p.Level);
             var before = p.Level;
             p.Level = level;
             if (WritePolicy() is { } problem) { p.Level = before; return problem; }
@@ -56,6 +53,29 @@ namespace OniMoono.Host.Launcher
                 return WriteSettings(next);
             }
             return null;
+        }
+
+        /// For a looser level: what sandboxed runs changed in the mods folder (and the game's
+        /// Workshop subscriptions) that will then run with less of the sandbox
+        /// (ModsManifest.Question); "" when nothing did, or for a tighter level.
+        public string LooserChanges(SandboxLevel level)
+        {
+            if (!SandboxLevels.Looser(level, SandboxLevel)) return "";
+            var workshop = Path.GetFullPath(Path.Combine(C.GameDir, "..", "..", "workshop", "content", "457140"));
+            var lines = new List<string>();
+            try
+            {
+                return ModsManifest.Question(C.SandboxFolder, Path.Combine(C.GameSettings, "mods"),
+                    rel => Directory.Exists(workshop) ? Path.Combine(workshop, rel) : null, lines).Trim().TrimStart('―').Trim();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+            finally { foreach (var line in lines) C.Log("launcher: " + line); }
+        }
+
+        /// The player saw the changes and lowered the level: they are not asked about again.
+        public void ChangesSeen()
+        {
+            foreach (var line in ModsManifest.Seen(C.SandboxFolder)) C.Log("launcher: " + line);
         }
 
         string? WriteSettings(PlayerSettings next)

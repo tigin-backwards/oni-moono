@@ -4,15 +4,14 @@ What the sandbox is for, its levels, the policy file, the network broker and the
 same as on Windows ([SANDBOX.md](SANDBOX.md)). This page is what differs on a Mac: how the game is
 put in the sandbox, what it may and may not do there, and what was measured.
 
-**The macOS sandbox is experimental and off by default.** Turn it on with Moono Tweaks' "Run in
-a sandbox (Seatbelt)" (General; Seatbelt is macOS's sandbox engine, named to tell the row apart
-from the game's own Sandbox mode), the policy file
+**The macOS sandbox is experimental and off by default.** Turn it on with the
+[Moono launcher](LAUNCHER.md)'s Sandbox page (Moono Tweaks shows "Run in a sandbox (Seatbelt)"
+grayed out; Seatbelt is macOS's sandbox engine, named to tell the row apart from the game's own
+Sandbox mode), the policy file
 (`~/Library/Application Support/oni-moono/sandbox/policy.json`) or
-`--sandbox off|relaxed|standard|strict`. A looser level chosen in Moono Tweaks asks at the next
-start, in a dialog from the launcher, outside the sandbox. A stricter one is on trial as on Windows
-([SANDBOX.md](SANDBOX.md), "Probation"): the launcher asks whether to keep it once the game
-reaches its menu, and a trial start that ends before the answer is asked about at the next start
-(`osascript` dialogs, outside the sandbox).
+`--sandbox off|relaxed|standard|strict`. The level is chosen only outside the game
+([SANDBOX.md](SANDBOX.md), "Choosing the level"); a failed setup asks in an `osascript` dialog,
+outside the sandbox, whether to start without it.
 
 Steam runs outside the sandbox, in the launcher's broker, as on Windows: the game binds Moono's
 stand-in and never loads Valve's `libsteam_api.dylib` or Steam's client (see [Steam](#steam)).
@@ -412,10 +411,8 @@ Steam double stood in for `steam_api`):
   hand-over without its profile ending the game with 78 (2 of 2), and App.Restart starting the
   game again in the sandbox.
 - **Privacy**: as in [Privacy permissions](#privacy-permissions-tcc).
-- **The trial** (`sandbox-check-mac.sh trial`, 8 of 8): Moono Tweaks' standard on trial and kept
-  at the menu, the policy left with no trial; a trial that ended before the answer kept and on
-  trial again; the player's No at the menu back to off at the next start. With it, the other
-  cases 37 of 37 (the environment allowlist, the watcher's own paths, the mods record).
+- **The trial** (removed 2026-12-07 with the launcher: `sandbox-check-mac.sh request` replaces
+  it, not yet run on a Mac). Measured before: 8 of 8, and the other cases 37 of 37 (the environment allowlist, the watcher's own paths, the mods record).
 - **The Steam broker** (2026-12-04, after the measurements above, which were of the earlier
   in-process check): the stand-in dylib generated on Linux passed `codesign -v`, loaded and
   jumped through its slots; `sandbox-check-mac.sh strict` with the double as the broker's

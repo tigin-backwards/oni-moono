@@ -30,8 +30,8 @@
 #   github   a GitHub install at strict, through its entry point: the game's update request
 #            (ONI_TEST_GITHUB_UPDATE) installs a release from a local server in the launcher, the
 #            restart starts it; a version name with a path in it is refused
-#   trial    a level chosen in Moono Tweaks is on trial and kept at the menu; a trial that ended
-#            before the answer is asked about again (kept in a test run); a No goes back
+#   request  the game's settings file has no say: its "sandbox" is ignored and taken out; a
+#            policy file's old trial ("probation") is read as its level, with no question
 #   overlay  Steam's overlay preloaded (ONI_SANDBOX_OVERLAY, default the snap Steam's): the game
 #            execs after the watcher's fork, then takes up the sandbox, and runs its frames; the
 #            overlay is taken out of its LD_PRELOAD (Steam runs in the launcher's broker)
@@ -58,7 +58,7 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|github|trial|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|github|request|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
 # ONI_SANDBOX_SOUND_SERVER: the `sound` case's server, pipewire (the default) or pulseaudio.
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
@@ -352,27 +352,20 @@ PY
     [ $status -eq 0 ] && pass "github: exit 0" || fail "github: exit $status"
 fi
 
-# Probation: a level chosen in Moono Tweaks (the settings file's request) is on trial until the
-# game reaches its menu and the player keeps it (a test run keeps it); a trial never kept goes back.
+# The level is the policy's, which only the launcher and the player write: the game's settings
+# file has no say (an older Moono Tweaks' entry, or a mod's), and a trial an older Moono left in
+# the policy ("probation") changes nothing.
 moono_settings() { mkdir -p "$home/config/unity3d/Klei/Oxygen Not Included/oni-moono"; echo '{ "sandbox": "standard" }' > "$home/config/unity3d/Klei/Oxygen Not Included/oni-moono/settings.json"; }
-unfinished_trial() { mkdir -p "$home/local/share/oni-moono/sandbox"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$home/local/share/oni-moono/sandbox/policy.json"; }
-refused_trial() { mkdir -p "$home/local/share/oni-moono/sandbox"; echo '{ "version": 1, "level": "standard", "probation": { "state": "revert", "previous": "off" } }' > "$home/local/share/oni-moono/sandbox/policy.json"; }
-if [ "$which" = trial ] || [ "$which" = all ]; then
-    level=policy prepare=moono_settings play trial "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1500
-    expect "trial: standard from Moono Tweaks" "$log" 'sandbox: standard \(standard, chosen in Moono Tweaks\)'
-    expect "trial: on trial" "$log" 'standard is on trial: kept once the game reaches its menu'
-    expect "trial: kept at the menu" "$log" 'sandbox: standard kept \(ONI_HOST_NO_DIALOG=1: kept\)'
-    policy_file="$home/local/share/oni-moono/sandbox/policy.json"
-    grep -q '"level": "standard"' "$policy_file" && ! grep -q probation "$policy_file" && pass "trial: the policy keeps standard, no trial left" || fail "trial: policy $(tr -d '\n' < "$policy_file")"
-    # A trial that ended before the answer: asked again at the next start, and only a Yes goes
-    # back (a test run shows no question and keeps the level).
-    level=policy prepare=unfinished_trial play unfinished "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 900
-    expect "unfinished: kept and on trial again" "$log" "didn't reach the main menu in the sandbox last time; standard kept and on trial again"
-    expect "unfinished: still in the sandbox" "$log" 'sandbox: standard \(standard in the policy file\)'
-    # The player's No at the menu: back at the next start.
-    level=policy prepare=refused_trial play revert 300 --frames 300
-    expect "revert: back as the player asked" "$log" 'back to off, as the player asked'
-    expect "revert: the game runs without the sandbox" "$log" 'sandbox: off'
+old_trial() { mkdir -p "$home/local/share/oni-moono/sandbox"; echo '{ "version": 1, "level": "standard", "probation": { "state": "started", "previous": "off" } }' > "$home/local/share/oni-moono/sandbox/policy.json"; }
+if [ "$which" = request ] || [ "$which" = all ]; then
+    level=policy prepare=moono_settings play request 300 --frames 300
+    expect "request: the settings file's level ignored" "$log" 'the settings file.s "sandbox": "standard" ignored and taken out'
+    expect "request: the game runs without the sandbox" "$log" 'sandbox: off \(off\)'
+    settings_file="$home/config/unity3d/Klei/Oxygen Not Included/oni-moono/settings.json"
+    ! grep -q '"sandbox"' "$settings_file" && pass "request: taken out of the settings file" || fail "request: settings $(tr -d '\n' < "$settings_file")"
+    level=policy prepare=old_trial play old-trial "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 900
+    expect "old trial: the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
+    refuse "old trial: no question about it" "$log" "didn't reach the main menu|on trial"
 fi
 
 # Steam's overlay preloaded, as Steam starts a game: the game starts again (exec) after the

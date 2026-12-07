@@ -11,6 +11,37 @@ namespace OniMoono.Host.Launcher
     internal sealed unsafe partial class LauncherWindow
     {
         string siteTyped = "";
+        /// A looser level waiting on the player's yes, with what it would let run unsandboxed.
+        SandboxLevel? lowerTo;
+        string lowerChanges = "";
+
+        /// The question before a looser level, over the page: what sandboxed runs changed.
+        void LowerDialog()
+        {
+            if (lowerTo is not { } level) return;
+            var t = g.T;
+            g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
+            float dw = Math.Min(620, width - 80);
+            var text = lowerChanges.Length > 1500 ? lowerChanges[..1500] + "…" : lowerChanges;
+            var (_, th) = g.Measure(text, Face.Regular, 13, dw - 48);
+            float dh = Math.Min(height - 80, 150 + th);
+            var d = new Box((width - dw) / 2, (height - dh) / 2, dw, dh);
+            g.Frame(d, t.Border, t.Window, 12);
+            var name = Levels.First(l => l.Level == level).Name;
+            g.Text(level == SandboxLevel.Off ? "Turn the sandbox off?" : $"Change the sandbox to {name}?", d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text);
+            g.PushClip(new Box(d.X, d.Y + 56, d.W, d.H - 120));
+            g.Text(text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
+            g.PopClip();
+            if (ui.Button("lower-yes", new Box(d.Right - 24 - 140, d.Bottom - 56, 140, 36), level == SandboxLevel.Off ? "Turn it off" : $"Change to {name}", Ui.ButtonKind.Primary))
+            {
+                m.ChangesSeen();
+                if (m.SetSandboxLevel(level) is { } problem) Say("Couldn't save: " + problem);
+                lowerTo = null;
+            }
+            else if (ui.Button("lower-no", new Box(d.Right - 24 - 140 - 10 - 90, d.Bottom - 56, 90, 36), "Cancel", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape))
+                lowerTo = null;
+        }
+
         string? siteProblem;
 
         static readonly (SandboxLevel Level, string Name, string Line)[] Levels =
@@ -70,7 +101,13 @@ namespace OniMoono.Host.Launcher
                 var (level, name, line) = Levels[i];
                 var b = new Box(x + i * (cw + 10), y, cw, 72);
                 bool chosen = m.SandboxLevel == level;
-                if (ui.Clicked("level:" + name, b) && !chosen && m.SetSandboxLevel(level) is { } problem) Say("Couldn't save: " + problem);
+                if (ui.Clicked("level:" + name, b) && !chosen)
+                {
+                    // A looser level after sandboxed runs changed mods: the list first.
+                    var changes = m.LooserChanges(level);
+                    if (changes.Length > 0) (lowerTo, lowerChanges) = (level, changes);
+                    else if (m.SetSandboxLevel(level) is { } problem) Say("Couldn't save: " + problem);
+                }
                 bool hot = ui.Hot == "level:" + name;
                 if (chosen) g.Frame(b, t.Text, t.Selected, 8, 1.5f);
                 else g.Frame(b, t.Border, hot ? t.Hover : t.Panel, 8);
@@ -123,7 +160,7 @@ namespace OniMoono.Host.Launcher
             float y = b.Y + 34;
             var field = new Box(b.X, y, b.W - 82, 36);
             bool add = ui.Button("add-site", new Box(b.Right - 72, y, 72, 36), "Add");
-            if (ui.Field("site", field, ref siteTyped, "example.com", out bool submitted)) siteProblem = null;
+            if (ui.Field("site", field, ref siteTyped, "example.org", out bool submitted)) siteProblem = null;
             if (add || submitted)
             {
                 siteProblem = m.Allow(siteTyped);

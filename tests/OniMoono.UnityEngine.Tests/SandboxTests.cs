@@ -391,26 +391,20 @@ namespace OniMoono.Tests
             Assert.Contains("lpacAppExperience", SandboxPlan.CapabilitiesFor(Enum.Parse<SandboxLevel>(level)));
 
         [Theory]
-        // commandLine, policy, requested → level this start, change, request taken
-        [InlineData(null, "off", null, "off", "None", false)]
-        [InlineData(null, "standard", null, "standard", "None", false)]
-        [InlineData("strict", "off", "relaxed", "strict", "None", false)]
-        [InlineData("off", "strict", null, "off", "None", false)]
-        [InlineData(null, "off", "strict", "strict", "Tighten", true)]
-        [InlineData(null, "relaxed", "standard", "standard", "Tighten", true)]
-        [InlineData(null, "standard", "strict", "strict", "Tighten", true)]
-        [InlineData(null, "strict", "standard", "strict", "AskToLoosen", true)]
-        [InlineData(null, "strict", "relaxed", "strict", "AskToLoosen", true)]
-        [InlineData(null, "standard", "off", "standard", "AskToLoosen", true)]
-        [InlineData(null, "relaxed", "off", "relaxed", "AskToLoosen", true)]
-        [InlineData(null, "standard", "standard", "standard", "None", true)]
-        [InlineData(null, "off", "off", "off", "None", true)]
-        public void TheGameOnlyAsks(string commandLine, string policy, string requested, string level, string change, bool takes)
+        // commandLine, policy, requested → level this start, request taken out
+        [InlineData(null, "off", null, "off", false)]
+        [InlineData(null, "standard", null, "standard", false)]
+        [InlineData("strict", "off", "relaxed", "strict", false)]
+        [InlineData("off", "strict", null, "off", false)]
+        // The settings file has no say (the launcher chooses the level): taken out, unread.
+        [InlineData(null, "off", "strict", "off", true)]
+        [InlineData(null, "strict", "off", "strict", true)]
+        [InlineData(null, "standard", "relaxed", "standard", true)]
+        public void ThePolicyDecidesTheGameDoesnt(string commandLine, string policy, string requested, string level, bool takes)
         {
             var d = SandboxStart.Decide(true, commandLine, SandboxLevels.Parse(policy)!.Value, requested, null);
-            Assert.Equal((level, change, takes), (SandboxLevels.Name(d.Level), d.PolicyChange.ToString(), d.TakesRequest));
+            Assert.Equal((level, takes), (SandboxLevels.Name(d.Level), d.TakesRequest));
             Assert.Equal(level != "off", d.Sandboxed);
-            if (d.PolicyChange != SandboxStart.Change.None) Assert.Equal(requested, SandboxLevels.Name(d.Requested));
             Assert.False(SandboxStart.Decide(false, "strict", SandboxLevel.Strict, "strict", null).Sandboxed);
             Assert.False(SandboxStart.Decide(true, "strict", SandboxLevel.Strict, "strict", "a check run").Sandboxed);
             Assert.False(SandboxStart.Decide(true, null, SandboxLevel.Strict, "off", "a check run").TakesRequest);
@@ -970,7 +964,7 @@ namespace OniMoono.Tests
                 var settings = Path.Combine(dir, "Documents", "Klei", "OxygenNotIncluded");
                 Directory.CreateDirectory(translations);
                 Directory.CreateDirectory(settings);
-                const string po = "msgctxt \"STRINGS.MOONO.START.SANDBOX_ASK_OFF\"\nmsgid \"x\"\nmsgstr \"PLANTED\"\n";
+                const string po = "msgctxt \"STRINGS.MOONO.START.SANDBOX_RUNNING\"\nmsgid \"x\"\nmsgstr \"PLANTED\"\n";
                 File.WriteAllText(Path.Combine(settings, "planted.po"), po);
                 File.WriteAllText(Path.Combine(translations, "de.po"), po.Replace("PLANTED", "Deutsch"));
                 void Prefs(string code) => File.WriteAllText(Path.Combine(settings, "kplayerprefs.yaml"),
@@ -990,13 +984,13 @@ namespace OniMoono.Tests
                 OniMoono.Host.Launch.StartText.Use(german.Strings);
                 try
                 {
-                    var question = OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxAskOff, []);
+                    var question = OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxRunning, []);
                     Assert.StartsWith("Deutsch", question);
-                    Assert.EndsWith(OniMoono.Host.Launch.StartText.All.First(t => t.Name == OniMoono.Host.Launch.StartText.SandboxAskOff).English, question);
+                    Assert.EndsWith(OniMoono.Host.Launch.StartText.All.First(t => t.Name == OniMoono.Host.Launch.StartText.SandboxRunning).English, question);
                 }
                 finally { OniMoono.Host.Launch.StartText.Use(null); }
-                Assert.Equal(OniMoono.Host.Launch.StartText.Text(OniMoono.Host.Launch.StartText.SandboxAskOff),
-                    OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxAskOff, []));
+                Assert.Equal(OniMoono.Host.Launch.StartText.Text(OniMoono.Host.Launch.StartText.SandboxRunning),
+                    OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxRunning, []));
             }
             finally { Directory.Delete(dir, true); }
         }
@@ -1438,90 +1432,17 @@ namespace OniMoono.Tests
             Assert.All(open, e => Assert.Null(Allowlist.EntryProblem(e)));
         }
 
-        /// A stricter level is on trial until the game reaches its menu and the player keeps it. A
-        /// trial that ended before the answer never goes back by itself: the next start asks, only
-        /// a Yes goes back, and otherwise that start is a new trial. Once kept, nothing goes back.
+        /// A policy from before the launcher chose the level may hold a level on trial
+        /// ("probation"): read as if it had none, and left out when the file is written again.
         [Fact]
-        public void AStricterLevelIsOnTrialUntilKept()
+        public void AnOldTrialInThePolicyIsDropped()
         {
-            var policy = new SandboxPolicy { Level = SandboxLevel.Off };
-            SandboxProbation.Begin(policy, policy.Level);
-            policy.Level = SandboxLevel.Strict;
-            policy = SandboxPolicy.Parse(policy.ToJson());
-            Assert.Equal((ProbationState.Pending, SandboxLevel.Off), (policy.Probation, policy.Previous));
-            Assert.Null(SandboxProbation.RevertAtStart(policy));                 // not started yet
-            Assert.False(SandboxProbation.Unfinished(policy));
-            Assert.True(SandboxProbation.Starting(policy, SandboxLevel.Strict));
-            Assert.False(SandboxProbation.Starting(policy, SandboxLevel.Strict)); // once
-            // Crashed before the menu: nothing goes back by itself; the next start asks.
-            var crashed = SandboxPolicy.Parse(policy.ToJson());
-            Assert.Null(SandboxProbation.RevertAtStart(crashed));
-            Assert.Equal(SandboxLevel.Strict, crashed.Level);
-            Assert.True(SandboxProbation.Unfinished(crashed));
-            // Its Yes ("start without the sandbox") goes back ...
-            var yes = SandboxPolicy.Parse(crashed.ToJson());
-            SandboxProbation.AnswerUnfinished(yes, goBack: true);
-            Assert.Equal((SandboxLevel.Off, ProbationState.None), (yes.Level, yes.Probation));
-            SandboxProbation.AnswerUnfinished(yes, goBack: false);                // no trial: a late answer changes nothing
-            Assert.Equal((SandboxLevel.Off, ProbationState.None), (yes.Level, yes.Probation));
-            // ... its No (or the question closed) keeps the level, and the start is a new trial.
-            var no = SandboxPolicy.Parse(crashed.ToJson());
-            SandboxProbation.AnswerUnfinished(no, goBack: false);
-            Assert.Equal((SandboxLevel.Strict, ProbationState.Pending, SandboxLevel.Off), (no.Level, no.Probation, no.Previous));
-            Assert.True(SandboxProbation.Starting(no, SandboxLevel.Strict));
-            // Kept at the menu: nothing goes back, whatever the next start does.
-            Assert.True(SandboxProbation.Answer(policy, keep: true));
-            policy = SandboxPolicy.Parse(policy.ToJson());
-            Assert.Equal(ProbationState.None, policy.Probation);
-            Assert.Null(SandboxProbation.RevertAtStart(policy));
-            Assert.False(SandboxProbation.Unfinished(policy));
-            Assert.False(SandboxProbation.Answer(policy, keep: false));            // no trial: a late answer changes nothing
+            var policy = SandboxPolicy.Parse("""{"version": 1, "level": "strict", "probation": {"state": "started", "previous": "off"}}""");
             Assert.Equal(SandboxLevel.Strict, policy.Level);
-            // Not kept at the menu: back at the next start.
-            SandboxProbation.Begin(policy, SandboxLevel.Strict);
-            policy.Level = SandboxLevel.Strict;
-            Assert.False(SandboxProbation.Starting(policy, SandboxLevel.Standard)); // --sandbox standard: not the trial
-            Assert.True(SandboxProbation.Starting(policy, SandboxLevel.Strict));
-            Assert.True(SandboxProbation.Answer(policy, keep: false));
-            Assert.Equal(SandboxLevel.Strict, SandboxProbation.RevertAtStart(policy));
-            // A trial under way keeps the level it came from; a looser level ends it.
-            policy = new SandboxPolicy { Level = SandboxLevel.Relaxed };
-            SandboxProbation.Begin(policy, SandboxLevel.Relaxed);
-            policy.Level = SandboxLevel.Standard;
-            SandboxProbation.Begin(policy, SandboxLevel.Standard);
-            Assert.Equal(SandboxLevel.Relaxed, policy.Previous);
-            SandboxProbation.End(policy);
-            Assert.Equal(ProbationState.None, policy.Probation);
-            Assert.Throws<FormatException>(() => SandboxPolicy.Parse("{\"probation\": {\"state\": \"maybe\", \"previous\": \"off\"}}"));
+            Assert.DoesNotContain("probation", policy.ToJson());
+            Assert.Equal(SandboxLevel.Standard, SandboxPolicy.Parse("""{"level": "standard", "probation": "anything"}""").Level);
         }
 
-        /// The question that keeps a level on trial: the launcher waits for the answer after the
-        /// game ended; one that fails keeps the level.
-        [Fact]
-        public void TheTrialQuestionIsWaitedForAndFailingKeeps()
-        {
-            using var asked = new System.Threading.ManualResetEventSlim();
-            using var answer = new System.Threading.ManualResetEventSlim();
-            bool? kept = null;
-            var question = new TrialQuestion(() => { asked.Set(); answer.Wait(TestContext.Current.CancellationToken); return false; }, keep => kept = keep);
-            question.Wait();                         // not asked: at once
-            question.Start();
-            Assert.True(asked.Wait(5000, TestContext.Current.CancellationToken));
-            Assert.True(question.Asking);
-            var waiting = new System.Threading.Thread(question.Wait);
-            waiting.Start();
-            Assert.False(waiting.Join(200));         // the game ended: still waiting for the player
-            answer.Set();
-            Assert.True(waiting.Join(5000));
-            Assert.False(kept);
-            var failing = new TrialQuestion(() => throw new InvalidOperationException("no window"), keep => kept = keep);
-            failing.Start();
-            failing.Wait();
-            Assert.True(kept);
-        }
-
-        /// Linux: the policy's folders are full Linux paths there (Windows ones are refused at
-        /// Windows' own parse only on Windows).
         [Fact]
         public void APolicyNamesLinuxFolders()
         {

@@ -332,10 +332,11 @@ namespace OniMoono.Host.Launcher
             if (g.T.Dark != dark) g.T = Theme.For(dark);
             ui.BeginFrame();
             g.Clear(g.T.Window);
-            // Under the What's new dialog nothing takes the pointer or the keys.
+            // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            if (whatsNew)
+            bool dialog = whatsNew || lowerTo != null;
+            if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
                 ui.Keys.Clear();
@@ -349,11 +350,12 @@ namespace OniMoono.Host.Launcher
             else if (page.StartsWith("group:", StringComparison.Ordinal)) GroupPage(main, page[6..]);
             g.PopClip();
             Tooltip();
-            if (whatsNew)
+            if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (mx, my, pressed, released, wheel);
                 ui.Keys.AddRange(keys);
-                WhatsNewDialog();
+                if (whatsNew) WhatsNewDialog();
+                else LowerDialog();
             }
             if (status != null && Environment.TickCount64 < statusUntil) Toast(status);
             if (ui.Editing != textInput)

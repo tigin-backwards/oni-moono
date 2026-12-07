@@ -3,7 +3,7 @@
 Linux has the same sandbox, built from Linux's own tools: [SANDBOX-LINUX.md](SANDBOX-LINUX.md).
 
 Moono can run the game in a Windows sandbox: a less-privileged AppContainer (LPAC). It's off by
-default. Choose its level with Moono Tweaks' "Run in a sandbox (AppContainer)" (General), or for
+default. Choose its level on the [Moono launcher](LAUNCHER.md)'s Sandbox page, or for
 one start with the launch option `--sandbox off|relaxed|standard|strict`.
 
 On macOS the sandbox is a Seatbelt profile with the same levels and policy file:
@@ -118,7 +118,7 @@ Stated plainly, so it can be weighed:
   interface (see [What the review found](#what-the-review-found-and-the-fixes)).
 - **A mod can plant another mod.** The game writes its own mods folder, so a mod in the sandbox
   can add or change a mod there and turn it on. In the sandbox it stays sandboxed. Before you
-  turn the sandbox off or loosen it in Moono Tweaks, Moono lists every mod added or changed
+  turn the sandbox off or loosen it in the launcher, Moono lists every mod added or changed
   during sandboxed play and asks; the original game, started without Moono, runs them without
   asking (see [Mods written in the sandbox](#mods-written-in-the-sandbox)).
 
@@ -259,67 +259,39 @@ on a new profile, 2.60 s on its second start).
 
 ## Choosing the level
 
-The policy file decides (see below); the game's settings file only asks. Moono Tweaks runs in the
-game, where a mod can write the settings file too, so:
+The policy file decides (see below), and only what runs outside the game writes it: the
+[Moono launcher](LAUNCHER.md)'s Sandbox page, or the player in a text editor. The launcher shows
+before the game at every start while the sandbox has a level, so a level that doesn't suit the
+game is changed there before the next Play.
 
-- A tighter level chosen in Moono Tweaks (toward Strict) takes effect at the next start.
-- A looser one (toward Off) asks at the next start, in a Windows question from the launcher,
-  outside the sandbox: "The game asked to change Moono's sandbox from strict to relaxed, which
-  lets mods do more. A mod can ask for this too." (for Off: "The game asked to turn off Moono's
-  sandbox."). Yes changes it; No keeps the level. A mod can't answer it: the game isn't running
-  then, and from the sandbox it couldn't send input to the question anyway. Test runs
-  (`ONI_HOST_NO_DIALOG=1`) show no question and keep the level.
-- The question (and the one after a failed setup) is in the player's language with the English
-  text from Moono's program below it, so a translation can't change what it says. The language
-  is a language code (`zh`, `pt_br`, `zh-CN`) from the game's settings, read only as a `.po` in
-  Moono's own `translations` folder: a code that names any other file is refused, and the text
-  is English.
-- When programs or mods in the mods folder changed since the last sandboxed start, the question
-  lists them and says plainly that they will run without the sandbox (see
-  [Mods written in the sandbox](#mods-written-in-the-sandbox)).
-- The launcher answers the request either way and takes it out of the settings file; the screen
-  shows the level the game runs at.
+- The level chosen in the launcher applies from that Play. Choosing it there is the player's own
+  act, outside the game, and there is no trial: a mod can't request or lower it. A looser level
+  asks first only when sandboxed runs changed programs or mods in the mods folder, listing them
+  (see [Mods written in the sandbox](#mods-written-in-the-sandbox)).
+- The game's settings file has no say. Moono Tweaks shows the sandbox's row grayed out ("In the
+  launcher"). A `"sandbox"` entry in `settings.json` (an older Moono Tweaks', or a mod's) is
+  ignored and taken out, with a line in the log.
+- A policy file from an older Moono may hold a level on trial (`"probation"`): it is ignored,
+  the level is the file's, and the key is left out when the launcher writes the file again.
 - `--sandbox LEVEL` decides one start without changing the policy.
-- Once off (chosen in Moono Tweaks and confirmed, or `"level": "off"` in the policy file), the
-  next start takes back everything of the sandbox's: the folder grants kept between starts, the
-  ledger and the AppContainer profile. Moving between the sandboxed levels keeps the folder
-  grants.
+- Once off (in the launcher, or `"level": "off"` in the policy file), the next start takes back
+  everything of the sandbox's: the folder grants kept between starts, the ledger and the
+  AppContainer profile. Moving between the sandboxed levels keeps the folder grants.
 - Before deleting Moono (uninstalling), run `OniMoono.exe --sandbox-revoke` (it takes everything
   back the same way, and refuses while the game runs in the sandbox), or turn the sandbox off and
   start once.
 
-### Probation
-
-Turning the sandbox on, or choosing a stricter level in Moono Tweaks, puts the
-new level on trial. The policy file keeps the level it came from and the trial's state
-(`"probation": {"state": "pending", "previous": "off"}`), where only the launcher writes:
-
-- The first start at the new level is the trial. Once the game reaches its main menu, it tells
-  the launcher (`menu` over the pipe), and the launcher asks, outside the sandbox: "Moono is
-  running in the sandbox (strict). Keep it? (Yes: keep it. No: go back to off at the next
-  start.)" It shows 3 seconds after `menu`, with Keep (Yes) the default. No asks again: "Go back
-  to off at the next start?", with the warning that a mod can make the game crash or quit to get
-  the sandbox lowered and the list of what sandboxed runs changed in the mods folder (below), and
-  No (keep) the default there. Lowering so takes No and then Yes, in two boxes and at two
-  places on the screen, so one click or key press the game times (a mod can make the game send
-  `menu`) can't do it. The question stays when the game ends: the launcher waits for the answer
-  before it exits, and a question that fails keeps the level.
-- A trial that ends before the answer (a crash, a hang, a quit, the launcher ended) never goes
-  back by itself, as a mod could end the game on purpose to lower the level. Before the next
-  start the launcher asks: "The game didn't reach the main menu in the sandbox last time. Start
-  without the sandbox? (Yes: the sandbox goes off and the game starts. No: the sandbox stays
-  strict, and this start tries it again.)" (from a looser level than off: "Start with the sandbox
-  at standard instead?"), with the same warning and list. Only Yes goes back; No, or a question
-  that can't be shown, keeps the level, and that start is a new trial. The log says which.
-- Once the level is kept, nothing goes back by itself: a later crash changes nothing.
-- A looser level needs the question at the next start (above), not a trial. `--sandbox LEVEL`
-  starts no trial and ends none.
-- Test runs (`ONI_HOST_NO_DIALOG=1`) show neither question and keep the level.
-
 When the sandbox can't be set up (a folder whose permissions Moono can't change, for example),
 the launcher says why and asks whether to turn it off and start the game without it. No starts
 nothing. It never falls back to an unsandboxed start by itself: the player chose the sandbox to
-be safe, and a silent fallback would take that away.
+be safe, and a silent fallback would take that away. The question (a Windows message box; zenity
+or kdialog on Linux, a dialog on macOS) is in the player's language with the English text from
+Moono's program below it, so a translation can't change what it says: the language is a code
+from the game's settings, read only as a `.po` in Moono's own `translations` folder. When
+programs or mods in the mods folder changed since the last sandboxed start, it lists them and
+says plainly that they will run without the sandbox (see
+[Mods written in the sandbox](#mods-written-in-the-sandbox)). The setup runs after the launcher's
+window closed, so the question is a dialog of its own.
 
 **Drives without permissions.** A folder the sandbox needs (Moono's, the game's, the Workshop's,
 `Documents\Klei\OxygenNotIncluded`, LocalLow's, the policy's) on a drive whose file system keeps
@@ -628,8 +600,8 @@ enable a mod in `mods.json`, and it runs without the sandbox later. The launcher
   the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`, and keeps the run's
   changes in `%LOCALAPPDATA%\oni-moono\sandbox\mods-pending.json` until the player says yes to
   a looser level: each run's are added, so a later run's record doesn't hide them;
-- in each question that lowers the level (a looser level, the trial's questions, after a failed
-  setup), lists the changes kept from sandboxed runs, what changed since the last sandboxed
+- in each question that lowers the level (a looser level chosen in the launcher, the start
+  without the sandbox after a failed setup), lists the changes kept from sandboxed runs, what changed since the last sandboxed
   start, and the Workshop items the game subscribed to in the sandbox, and says these will run
   without the sandbox. Mod titles and paths there
   lose control, bidirectional and line separator characters and are cut to 80 and 160

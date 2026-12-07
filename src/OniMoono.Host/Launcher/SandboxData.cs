@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launcher
         {
             var entry = typed.Trim();
             problem = null;
-            if (entry.Length == 0) { problem = "Type a website, such as example.com."; return null; }
+            if (entry.Length == 0) { problem = "Type a website, such as example.org."; return null; }
             if (Uri.TryCreate(entry, UriKind.Absolute, out var url) && url.Scheme is "http" or "https" && (url.AbsolutePath is "/" or "") && url.Query.Length == 0)
                 entry = url.Host;
             entry = entry.TrimEnd('/') is var bare && !bare.Contains("://", StringComparison.Ordinal) ? bare.ToLowerInvariant() : entry;

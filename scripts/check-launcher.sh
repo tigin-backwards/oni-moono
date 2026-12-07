@@ -33,17 +33,22 @@ run() {
         timeout 120 "$root/scripts/contain.sh" "$player" --game "$game" --launcher on >> "$out/stdout.txt" 2>&1
 }
 fail=0
-check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+# check NAME COMMAND...: the command's success as a pass.
+check() { local name=$1; shift; if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fail=1; fi; }
+# shellcheck disable=SC2329  # (called through check)
+pages() { [ "$(find "$out/pages" -name '*.png' | wc -l)" -ge 10 ]; }
+# shellcheck disable=SC2329  # (called through check)
+base_off() { python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if "" not in m["enabledForDlc"] else 1)' "$1"; }
 run ONI_LAUNCHER_CAPTURE="$out/pages"
-check "every page drawn" '[ "$(ls "$out/pages" | wc -l)" -ge 10 ]'
+check "every page drawn" pages
 run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;page:mods;click:modon:0:MyLocalMod;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
-check "a switch writes settings.json" 'grep -q "\"fast-jobs\": false" "$settings"'
-check "the sandbox needs the launcher: on in settings.json" 'grep -q "\"launcher\": true" "$settings"'
-check "the level goes into the policy file" 'grep -q "\"level\": \"strict\"" "$sb/policy.json"'
-check "a typed website is allowed" 'grep -q "\"example.org\"" "$sb/policy.json"'
-check "Allow adds a refused website" 'grep -q "\"updates.example.net\"" "$sb/policy.json"'
-check "a check box turns a mod off for the base game" 'python3 -c "import json,sys; m=json.load(open(sys.argv[1]))[\"mods\"][0]; sys.exit(0 if \"\" not in m[\"enabledForDlc\"] else 1)" "$gs/mods/mods.json"'
-check "the launcher's log" 'grep -q "launcher: Quit" "$gs/oni-moono/launcher.log"'
+check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
+check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
+check "the level goes into the policy file" grep -q '"level": "strict"' "$sb/policy.json"
+check "a typed website is allowed" grep -q '"example.org"' "$sb/policy.json"
+check "Allow adds a refused website" grep -q '"updates.example.net"' "$sb/policy.json"
+check "a check box turns a mod off for the base game" base_off "$gs/mods/mods.json"
+check "the launcher's log" grep -q "launcher: Quit" "$gs/oni-moono/launcher.log"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

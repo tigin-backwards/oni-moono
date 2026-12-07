@@ -414,7 +414,6 @@ namespace OniMoono.Host
                 NativeCrashes.DescribeGame();
                 // App.Restart starts the game again once, however often it is called.
                 RestartOnce.Install();
-                if (sandboxChild != null) Sandbox.SandboxChild.WatchMenu();
                 StartupStats.Mark("host patches installed");
             });
         }

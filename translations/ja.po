@@ -1287,16 +1287,8 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "Moono はゲームのグラフィックスを開始できませんでした。すべてのレンダラーが失敗しました：\n{0}\n\nグラフィックドライバーがインストールされ、正常に動作しているか確認してください。ドライバーを更新した後は、コンピューターを再起動してください。\n\n詳しくはログを参照してください：\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
-msgstr "Moono はサンドボックスでゲームを起動できませんでした：\n{0}\n\nサンドボックスをオフにして、サンドボックスなしでゲームを起動しますか？\n\n（はい：ゲームはサンドボックスの外で起動し、Moono Tweaks で再びオンにするまでサンドボックスはオフのままです。いいえ：ゲームは起動しません。）"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
-msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
-msgstr "ゲームが Moono のサンドボックスをオフにするよう求めました。Mod も同じことを求めることができます。\n\nサンドボックスをオフにしますか？\n\n（はい：今後ゲームはサンドボックスの外で実行されます。いいえ：サンドボックスはオンのままです。）"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
-msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
-msgstr "ゲームが Moono のサンドボックスを「{0}」から「{1}」に変えるよう求めました。Mod にできることが増えます。Mod も同じことを求めることができます。\n\n「{1}」に変えますか？\n\n（はい：今後サンドボックスは「{1}」になります。いいえ：「{0}」のままです。）"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
+msgstr "Moono はサンドボックスでゲームを起動できませんでした：\n{0}\n\nサンドボックスをオフにして、サンドボックスなしでゲームを起動しますか？\n\n（はい：ゲームはサンドボックスの外で起動し、Moono ランチャー で再びオンにするまでサンドボックスはオフのままです。いいえ：ゲームは起動しません。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
@@ -1305,26 +1297,6 @@ msgstr "ゲームが開けませんでした:\n{0}\n\nこれはゲームのフ�
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono はすでにサンドボックスで実行中です。もう一度起動する前に閉じてください。"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
-msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
-msgstr "Moono はサンドボックス（{0}）で実行中です。このままにしますか？\n\n（はい：このままにします。いいえ：次回の起動時に「{1}」に戻します。）"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
-msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
-msgstr "次回の起動時に「{1}」に戻しますか？\n\n（はい：「{1}」に戻します。いいえ：サンドボックス（{0}）のままにします。）"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
-msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
-msgstr "MOD は、サンドボックスを弱めさせるために、答える前にゲームをクラッシュさせたり終了させたりできます。そうしたい場合だけ「はい」を選んでください。"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
-msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
-msgstr "前回、ゲームはサンドボックス内でメインメニューまで進みませんでした。サンドボックスなしで起動しますか？\n\n（はい：サンドボックスをオフにしてゲームを起動します。いいえ：サンドボックスは「{0}」のままで、今回の起動でもう一度試します。）"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
-msgstr "前回、ゲームはサンドボックス内でメインメニューまで進みませんでした。代わりにサンドボックスを「{1}」にして起動しますか？\n\n（はい：サンドボックスを「{1}」に戻してゲームを起動します。いいえ：「{0}」のままで、今回の起動でもう一度試します。）"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

@@ -1287,16 +1287,8 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "Moono konnte die Grafik des Spiels nicht starten. Jeder Renderer ist fehlgeschlagen:\n{0}\n\nPrüfe, ob dein Grafiktreiber installiert ist und funktioniert. Starte den Computer nach einem Treiberupdate neu.\n\nMehr steht im Log:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in Moono Tweaks. No: the game doesn't start.)"
-msgstr "Moono konnte das Spiel nicht in seiner Sandbox starten:\n{0}\n\nSandbox ausschalten und das Spiel ohne sie starten?\n\n(Ja: Das Spiel startet außerhalb der Sandbox, die aus bleibt, bis du sie in Moono Tweaks wieder einschaltest. Nein: Das Spiel startet nicht.)"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_OFF"
-msgid "The game asked to turn off Moono's sandbox. A mod can ask for this too.\n\nTurn the sandbox off?\n\n(Yes: the game runs outside the sandbox from now on. No: the sandbox stays on.)"
-msgstr "Das Spiel hat darum gebeten, Moonos Sandbox auszuschalten. Auch ein Mod kann darum bitten.\n\nSandbox ausschalten?\n\n(Ja: Das Spiel läuft ab jetzt außerhalb der Sandbox. Nein: Die Sandbox bleibt an.)"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_ASK_LOOSER"
-msgid "The game asked to change Moono's sandbox from {0} to {1}, which lets mods do more. A mod can ask for this too.\n\nChange it to {1}?\n\n(Yes: the sandbox is {1} from now on. No: it stays {0}.)"
-msgstr "Das Spiel hat darum gebeten, Moonos Sandbox von {0} auf {1} zu stellen, womit Mods mehr dürfen. Auch ein Mod kann darum bitten.\n\nAuf {1} stellen?\n\n(Ja: Die Sandbox ist ab jetzt {1}. Nein: Sie bleibt {0}.)"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
+msgstr "Moono konnte das Spiel nicht in seiner Sandbox starten:\n{0}\n\nSandbox ausschalten und das Spiel ohne sie starten?\n\n(Ja: Das Spiel startet außerhalb der Sandbox, die aus bleibt, bis du sie im Moono-Launcher wieder einschaltest. Nein: Das Spiel startet nicht.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
@@ -1305,26 +1297,6 @@ msgstr "Das Spiel konnte nicht öffnen:\n{0}\n\nEs ist ein Link auf {1}, außerh
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono läuft bereits in seiner Sandbox. Schließe es, bevor du es erneut startest."
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP"
-msgid "Moono is running in the sandbox ({0}). Keep it?\n\n(Yes: keep it. No: go back to {1} at the next start.)"
-msgstr "Moono läuft in der Sandbox ({0}). Beibehalten?\n\n(Ja: beibehalten. Nein: beim nächsten Start zurück zu {1}.)"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_KEEP_CONFIRM"
-msgid "Go back to {1} at the next start?\n\n(Yes: go back to {1}. No: keep the sandbox ({0}).)"
-msgstr "Beim nächsten Start zurück zu {1}?\n\n(Ja: zurück zu {1}. Nein: die Sandbox ({0}) beibehalten.)"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_MOD_CAN_ASK"
-msgid "A mod can make the game crash or quit before you answer, to get the sandbox lowered. Say Yes only if you want that."
-msgstr "Eine Mod kann das Spiel abstürzen oder beenden lassen, bevor du antwortest, damit die Sandbox gelockert wird. Wähle Ja nur, wenn du das willst."
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED_OFF"
-msgid "The game didn't reach the main menu in the sandbox last time. Start without the sandbox?\n\n(Yes: the sandbox goes off and the game starts. No: the sandbox stays {0}, and this start tries it again.)"
-msgstr "Das Spiel hat beim letzten Mal in der Sandbox das Hauptmenü nicht erreicht. Ohne Sandbox starten?\n\n(Ja: Die Sandbox wird ausgeschaltet und das Spiel startet. Nein: Die Sandbox bleibt auf {0}, und dieser Start versucht es erneut.)"
-
-msgctxt "STRINGS.MOONO.START.SANDBOX_UNFINISHED"
-msgid "The game didn't reach the main menu in the sandbox last time. Start with the sandbox at {1} instead?\n\n(Yes: the sandbox goes back to {1} and the game starts. No: it stays {0}, and this start tries it again.)"
-msgstr "Das Spiel hat beim letzten Mal in der Sandbox das Hauptmenü nicht erreicht. Stattdessen mit der Sandbox auf {1} starten?\n\n(Ja: Die Sandbox geht zurück auf {1} und das Spiel startet. Nein: Sie bleibt auf {0}, und dieser Start versucht es erneut.)"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
