@@ -1,0 +1,148 @@
+# Duplicant Stat Selector (2856555858): its card editor, trait popup and preset window pushed
+# past their limits.
+#
+# The mod puts its own buttons in each printing pod card's title bar. Stat editing turns the
+# card's traits and interests into lists rebuilt on every change; the trait popup
+# (DupeSkillsPopUp) lists every trait, filtered by a search field as it is typed; the preset
+# window (PresetWindow, from an asset bundle) lists saved presets beside the selected one's
+# details, with a search field, and a preset is made from the card, renamed through a dialog and
+# deleted.
+#
+# Traits are removed and added back in a row; the popup's search is typed past its width and in
+# Chinese, and its list scrolled to the end; a preset is made under a name longer than the
+# field with Chinese pasted, searched, renamed and deleted; the preset window is opened and closed three
+# times; the UI scale goes to 150 % with the editor open. The cards are random, so checks are
+# relational and only what does not follow the card is compared by structure: the first
+# Duplicant card is not always the first slot (a care package may come first), and the preset
+# list's ScrollRect, whose content exactly fits its width, reads a horizontal normalized
+# position of 1 or 0 by a float's last bit.
+from: early-base
+mods: [2856555858]
+setup:
+  - driver: {seed: 12345}
+  - driver: {setup.call: {target: "Immigration.Instance", method: "Sim200ms", args: [100000]}}   # Duplicants on offer now
+steps:
+  - expect_state: {"Immigration.Instance.ImmigrantsAvailable": true}
+  - call: {tool: building_control, args: {domain: side_surface, surface: facility, kind: telepad, action: open_immigrants, confirm: true}}
+  - ui_wait: {path: "**/ImmigrantScreen/Layout", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/DuplicantModelToggles/ModelDropDown"}
+  - click: {text: "Standard Duplicant", under: "**/CharacterContainer[0]"}
+  - click: {text: "REROLL", under: "**/CharacterContainer[0]"}
+  - expect_state: {"ui:**/CharacterContainer[0]::GetComponent<CharacterContainer>.stats.personality.model.Name": Minion}
+  # Stat editing: every trait removed, then three added back from the popup.
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/ChangeDupeStatButton"}
+  - ui_wait: {path: "**/CharacterContainer[0]/ModifyDupeStats", cond: stable}
+  - expect_ui: {"**/CharacterContainer[0]/**/TraitContainer/TraitEntry_*": {count: {save_as: traits}}}
+  - click: {ui: "**/CharacterContainer[0]/**/TraitContainer/TraitEntry_*[0]/RemoveButton"}
+  - click: {ui: "**/CharacterContainer[0]/**/TraitContainer/TraitEntry_*[0]/RemoveButton"}
+  - expect_ui: {"**/CharacterContainer[0]/**/TraitContainer/TraitEntry_*": {count: "== traits - 2"}}
+  - click: {ui: "**/CharacterContainer[0]/**/TraitContainer/AddButton"}
+  - ui_wait: {path: "**/DupeSkillsPopUp", cond: stable}
+  - ui_dump: {name: popup-search, root: "**/DupeSkillsPopUp/SearchBar"}
+  # The search typed past its width (no trait), in Chinese (none), then cleared; the list
+  # scrolled to its end.
+  - type: {ui: "**/DupeSkillsPopUp/SearchBar/Input", text: "no trait is called anything like this text, which runs well past the field"}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/DupeSkillsPopUp/ScrollArea/Content/PresetEntryPrefab": {count: 0}}
+  - ui_dump: {name: popup-long, root: "**/DupeSkillsPopUp/SearchBar"}
+  - shot: {name: popup-long, crop: "**/DupeSkillsPopUp", threshold: 0.04}
+  - click: {ui: "**/DupeSkillsPopUp/SearchBar/Input"}
+  - key: {code: "Ctrl+A"}
+  - driver: {clipboard.set: {text: "特质"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - type: {ui: "**/DupeSkillsPopUp/SearchBar/Input", text: "e", clear: true}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/DupeSkillsPopUp/ScrollArea/Content/PresetEntryPrefab": {count: ">= 10"}}
+  - scroll: {at: "**/DupeSkillsPopUp/ScrollArea", notches: -60}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - shot: {name: popup-end, crop: "**/DupeSkillsPopUp", threshold: 0.04}
+  - type: {ui: "**/DupeSkillsPopUp/SearchBar/Input", text: "Early", clear: true}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - click: {text: "Early Bird", under: "**/DupeSkillsPopUp"}
+  - ui_wait: {path: "**/DupeSkillsPopUp", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/**/TraitContainer/AddButton"}
+  - ui_wait: {path: "**/DupeSkillsPopUp", cond: stable}
+  - type: {ui: "**/DupeSkillsPopUp/SearchBar/Input", text: "Night Owl"}
+  - ui_wait: {path: "**/DupeSkillsPopUp/ScrollArea/Content", cond: stable}
+  - click: {text: "Night Owl", under: "**/DupeSkillsPopUp"}
+  - ui_wait: {path: "**/DupeSkillsPopUp", cond: gone}
+  - expect_ui:
+      "**/CharacterContainer[0]/**/TraitContainer/TraitEntry_EarlyBird": {active: true}
+      "**/CharacterContainer[0]/**/TraitContainer/TraitEntry_NightOwl": {active: true}
+      "**/CharacterContainer[0]/**/TraitContainer/TraitEntry_*": {count: "== traits"}
+  # The UI scale with the editor open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/CharacterContainer[0]/ModifyDupeStats", cond: stable}
+  - ui_dump: {name: editor-scale-150, root: "**/CharacterContainer[0]/TitleBar/*Button", mask_path: ['(?<=Content#4/CharacterContainer#)\d+']}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/CharacterContainer[0]/ModifyDupeStats", cond: stable}
+  # The preset window (it opens outside stat editing): a preset made from the card, renamed
+  # long and in Chinese, searched, deleted; then opened and closed three times.
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/ChangeDupeStatButton"}
+  - ui_wait: {path: "**/CharacterContainer[0]/ModifyDupeStats", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/DupePresetButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: stable}
+  - expect_ui: {"**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*": {count: {save_as: presets}}}
+  - ui_dump: {name: presets-open, root: "**/PresetWindow*/HorizontalLayout/ObjectList/SearchBar"}
+  # Made from the card: the naming dialog opens; a name longer than its field and than its
+  # 32-character limit is typed (the rest is dropped).
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ItemInfo/Buttons/GenerateFromCurrent"}
+  - ui_wait: {path: "**/FileNameDialog", cond: stable}
+  - type: {ui: "**/FileNameDialog/Panel/Body/LocTextInputField", text: "a preset name much longer than the field that holds it 0123456789", clear: true}
+  - ui_dump: {name: name-long, root: "**/FileNameDialog"}
+  - shot: {name: name-long, crop: "**/FileNameDialog", threshold: 0.04}
+  - click: {ui: "**/FileNameDialog/Panel/Body/ConfirmButton"}
+  - ui_wait: {path: "**/FileNameDialog", cond: gone}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content", cond: stable}
+  - expect_ui:
+      "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*": {count: "== presets + 1"}
+      "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/Label": {any_text: "a preset name much longer than t"}
+  - ui_dump: {name: presets-added, root: "**/PresetWindow*/HorizontalLayout/ObjectList", ignore_fields: [normalizedPosition]}
+  # Renamed in Chinese, pasted over the name.
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/RenameButton", index: -1}
+  - ui_wait: {path: "**/FileNameDialog", cond: stable}
+  - click: {ui: "**/FileNameDialog/Panel/Body/LocTextInputField"}
+  - key: {code: "Ctrl+A"}
+  - driver: {clipboard.set: {text: "设计预设"}}
+  - key: {code: "Ctrl+V"}
+  - ui_dump: {name: rename-chinese, root: "**/FileNameDialog"}
+  - click: {ui: "**/FileNameDialog/Panel/Body/ConfirmButton"}
+  - ui_wait: {path: "**/FileNameDialog", cond: gone}
+  - expect_ui: {"**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/Label": {any_text: "设计预设"}}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ObjectList/SearchBar/Input"}
+  - driver: {clipboard.set: {text: "设计"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*": {count: 1}}
+  - ui_dump: {name: presets-search, root: "**/PresetWindow*/HorizontalLayout/ObjectList", ignore_fields: [normalizedPosition]}
+  - shot: {name: presets-search, crop: "**/PresetWindow*/HorizontalLayout/ObjectList", threshold: 0.04}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ObjectList/SearchBar/DeleteButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content", cond: stable}
+  # Renamed short through the same dialog.
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/RenameButton", index: -1}
+  - ui_wait: {path: "**/FileNameDialog", cond: stable}
+  - type: {ui: "**/FileNameDialog/Panel/Body/LocTextInputField", text: "short", clear: true}
+  - click: {ui: "**/FileNameDialog/Panel/Body/ConfirmButton"}
+  - ui_wait: {path: "**/FileNameDialog", cond: gone}
+  - expect_ui: {"**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/Label": {any_text: "short"}}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*/DeleteButton", index: -1}
+  - ui_wait: {path: "**/MiddleCenter - InFrontOfEverything/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/MiddleCenter - InFrontOfEverything/ConfirmDialog/GameObject/Panel/OKButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content", cond: stable}
+  - expect_ui: {"**/PresetWindow*/HorizontalLayout/ObjectList/ScrollArea/Content/PresetEntryPrefab*": {count: "== presets"}}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ItemInfo/Buttons/CloseButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/DupePresetButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: stable}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ItemInfo/Buttons/CloseButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/DupePresetButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: stable}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ItemInfo/Buttons/CloseButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/DupePresetButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: stable}
+  - ui_dump: {name: presets-reopened, root: "**/PresetWindow*/HorizontalLayout/ObjectList/SearchBar"}
+  - click: {ui: "**/PresetWindow*/HorizontalLayout/ItemInfo/Buttons/CloseButton"}
+  - ui_wait: {path: "**/PresetWindow*/HorizontalLayout", cond: gone}

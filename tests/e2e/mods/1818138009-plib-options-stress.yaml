@@ -1,0 +1,127 @@
+# PLib options dialogs of three PLib versions, pushed past their limits: Customize Buildings
+# (1818138009, PLib 4.5), Duplicant Stat Selector (2856555858, PLib 4.25) and Blueprints
+# Expanded (3468585385, PLib 4.26). Each merges its own copy of PLib, whose OptionsDialog
+# builds the dialog in code: a KScrollRect over categories, each a header with a collapse
+# toggle over a grid of labels, TMP text fields, KSliders and check boxes, laid out by PLib's
+# own layout groups and sized to content.
+#
+# Customize Buildings' dialog is the largest (17 categories, about 120 entries): categories
+# are expanded and collapsed, the list is scrolled to its end, a number field gets more digits
+# than it is wide, a slider is dragged past both ends, check boxes are clicked in a row, and the
+# UI scale goes to 150 % with the dialog open. Every dialog is closed with CANCEL (nothing is
+# saved) and Customize Buildings' is opened and closed three times. No step may log an error.
+#
+# The number field typed into is left out of the dumps and shots until the dialog is opened
+# again: ours lays it out wider as it is typed into (it takes its text's preferred width), where
+# the original keeps its width until the next full layout (the UI scale change). Open finding.
+#
+# The scroll view is elastic: scrolled past its end it springs back over many frames, so the
+# scroll position and scrollbar value at the end of the two smaller dialogs are left out.
+#
+# Floats in the text fields are formatted by the runtime: Mono rounds a float to 7 significant
+# digits first ("166.66670", "1234568000000000"), .NET formats its exact value ("166.66667",
+# "1234567948140544"), ARCHITECTURE D2, kept. Those numbers are masked.
+from: main-menu
+mods: [1818138009, 2856555858, 3468585385]
+mask_text: ['\d+\.\d{5,}', '\d{13,}']
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  # Customize Buildings.
+  - click: {ui: "**/ModsScreen/**/Content/Customize Buildings/ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - expect_ui: {"**/ModOptions/Title/Text": {text: "~Customize Buildings"}}
+  - ui_dump: {name: cb-open, root: "**/ModOptions"}
+  - shot: {name: cb-open, crop: "**/ModOptions", threshold: 0.04}
+  # Two categories expanded at the top, the list scrolled to its end, the last category
+  # (about 1,400 pixels of entries) expanded there and collapsed again, then back to the top
+  # and the first two collapsed.
+  - click: {ui: "**/ModOptions/**/Category_Door/CategoryToggle"}
+  - click: {ui: "**/ModOptions/**/Category_Miscellaneous/CategoryToggle"}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: cb-expanded, root: "**/ModOptions/Body"}
+  # The wheel over the scrollbar: over the list it would also move any slider passing under
+  # the pointer, as the original's do.
+  - scroll: {at: "**/ModOptions/Body/Scroll/Scrollbar V", notches: -80}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: cb-end, root: "**/ModOptions/Body"}
+  - shot: {name: cb-end, crop: "**/ModOptions", threshold: 0.04}
+  - click: {ui: "**/ModOptions/**/Category_Tuning/CategoryToggle"}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: cb-end-expanded, root: "**/ModOptions/Body"}
+  - shot: {name: cb-end-expanded, crop: "**/ModOptions", threshold: 0.04}
+  - click: {ui: "**/ModOptions/**/Category_Tuning/CategoryToggle"}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: cb-end-collapsed, root: "**/ModOptions/Body"}
+  - shot: {name: cb-end-collapsed, crop: "**/ModOptions", threshold: 0.04}
+  - scroll: {at: "**/ModOptions/Body/Scroll/Scrollbar V", notches: 80}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - click: {ui: "**/ModOptions/**/Category_Miscellaneous/CategoryToggle"}
+  - click: {ui: "**/ModOptions/**/Category_Door/CategoryToggle"}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: cb-collapsed, root: "**/ModOptions/Body"}
+  # Auto Sweeper expanded: a number field typed past its width, a slider dragged past both
+  # ends, a check box clicked five times in a row.
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/CategoryToggle"}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - type: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/TextField", text: "12345678901234567890123456789012345678901234567890", clear: true}
+  - expect_state: {"ui:**/ModOptions/**/Category_Auto Sweeper/Entries/TextField::GetComponent<TMPro.TMP_InputField>.text": "1234567890123456"}   # its limit, 16
+  - drag: {from: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle/Handle", to: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle", by: [600, 0]}
+  - expect_state: {"ui:**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle::GetComponent<KSlider>.value": 32}
+  - ui_dump: {name: cb-slider-max, root: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid"}
+  - drag: {from: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle/Handle", to: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle", by: [-600, 0]}
+  - expect_state: {"ui:**/Category_Auto Sweeper/Entries/Slider Grid/SliderSingle::GetComponent<KSlider>.value": 0}
+  - ui_dump: {name: cb-slider-min, root: "**/ModOptions/**/Category_Auto Sweeper/Entries/Slider Grid"}
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox", index: 0}
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox", index: 0}
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox", index: 0}
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox", index: 0}
+  - click: {ui: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox", index: 0}
+  - ui_dump: {name: cb-edited, root: "**/ModOptions/**/Category_Auto Sweeper/Entries/CheckBox"}
+  # The UI scale with the dialog open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - ui_dump: {name: cb-scale-150, root: "**/ModOptions/Title"}
+  - ui_dump: {name: cb-scale-150-buttons, root: "**/ModOptions/Buttons"}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - click: {text: "CANCEL", under: "**/ModOptions"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}
+  # Opened and closed three times.
+  - click: {ui: "**/ModsScreen/**/Content/Customize Buildings/ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - click: {text: "CANCEL", under: "**/ModOptions"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}
+  - click: {ui: "**/ModsScreen/**/Content/Customize Buildings/ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - click: {ui: "**/ModOptions/close"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}
+  - click: {ui: "**/ModsScreen/**/Content/Customize Buildings/ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - ui_dump: {name: cb-reopened, root: "**/ModOptions"}
+  - click: {text: "CANCEL", under: "**/ModOptions"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}
+  # Duplicant Stat Selector's (PLib 4.25) and Blueprints Expanded's (PLib 4.26): scrolled to
+  # the end, then canceled.
+  - click: {ui: "**/ModsScreen/**/Content/Duplicant Stat Selector */ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - ui_dump: {name: dss-open, root: "**/ModOptions"}
+  - shot: {name: dss-open, crop: "**/ModOptions", threshold: 0.04}
+  - scroll: {at: "**/ModOptions/Body/Scroll/Scrollbar V", notches: -80}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: dss-end, root: "**/ModOptions/Body", ignore_fields: [normalizedPosition, value]}
+  - click: {text: "CANCEL", under: "**/ModOptions"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}
+  - click: {ui: "**/ModsScreen/**/Content/Blueprints Expanded/ModSettingsButton"}
+  - ui_wait: {path: "**/ModOptions", cond: stable}
+  - ui_dump: {name: bp-open, root: "**/ModOptions"}
+  - shot: {name: bp-open, crop: "**/ModOptions", threshold: 0.04}
+  - scroll: {at: "**/ModOptions/Body/Scroll/Scrollbar V", notches: -80}
+  - ui_wait: {path: "**/ModOptions/Body/Scroll/Viewport/ScrollContent", cond: stable}
+  - ui_dump: {name: bp-end, root: "**/ModOptions/Body", ignore_fields: [normalizedPosition, value]}
+  - click: {text: "CANCEL", under: "**/ModOptions"}
+  - ui_wait: {path: "**/ModOptions", cond: gone}

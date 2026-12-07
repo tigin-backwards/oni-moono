@@ -139,6 +139,8 @@ mods/2196347807-mod-filter-ui-stress
 mods/1928837153-sandbox-tools-ui-stress
 mods/1833427385-wgsm-ui-stress
 mods/1838445101-dgsm-ui-stress
+mods/2856555858-duplicant-stat-selector-ui-stress
+mods/1818138009-plib-options-stress
 
 # Ours only
 # u60-w2-restart-apply ours         # 176 (failed): a Moono Tweaks restart (W2)
