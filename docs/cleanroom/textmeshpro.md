@@ -2440,6 +2440,13 @@ it.
   and not once a frame.
 - Since the caret's rect follows the text's at those points, the caret geometry must be drawn in
   a rect equal to the text's after them, wherever the text has moved.
+- The vertical scrollbar shows a move made in the rebuild later, in the field's `LateUpdate`,
+  not in the rebuild itself. Setting its size there resizes its handle, whose `Image` would be
+  queued for a graphic rebuild while one runs: Unity logs that as an error, and ONI opens its
+  error dialog for it. Observed with Blueprints Expanded's Description field (a multi-line
+  field with a scrollbar): lines typed past the viewport scroll the text and move the handle
+  with no error in the original (#189, spec
+  `tests/e2e/mods/3468585385-blueprints-expanded-description.yaml`).
 
 **Where this implementation deviated before** (`Input/TMP_InputField.cs`): it calls the method
 only from `OnEnable`. It scrolls by moving the text component's RectTransform

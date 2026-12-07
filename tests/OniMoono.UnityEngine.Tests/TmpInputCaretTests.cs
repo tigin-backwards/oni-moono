@@ -478,5 +478,52 @@ namespace OniMoono.Tests
             Frame();
             Assert.True(control.canvasRenderer.cull);
         }
+        // ----- The vertical scrollbar -----
+
+        // Lines typed past the viewport move the text to the caret in the caret's rebuild; the
+        // scrollbar follows in LateUpdate, as shipped. Resized inside the graphic rebuild, its
+        // handle's Image logged "Trying to add Handle ... inside a graphic rebuild loop", an
+        // error ONI shows its error dialog for (Blueprints Expanded's Description, #189).
+        [Fact]
+        public void LinesTypedPastTheViewportMoveTheScrollbarOutsideTheGraphicRebuild()
+        {
+            var f = TmpInputTests.NewField(160f);
+            ((RectTransform)f.transform).sizeDelta = new Vector2(160f, 40f);
+            f.lineType = TMP_InputField.LineType.MultiLineNewline;
+            var barGo = new GameObject("Scrollbar", typeof(RectTransform));
+            barGo.transform.SetParent(f.transform, false);
+            var area = new GameObject("Sliding Area", typeof(RectTransform));
+            area.transform.SetParent(barGo.transform, false);
+            var handle = new GameObject("Handle", typeof(RectTransform));
+            handle.transform.SetParent(area.transform, false);
+            handle.AddComponent<Image>();
+            var bar = barGo.AddComponent<Scrollbar>();
+            bar.handleRect = (RectTransform)handle.transform;
+            bar.direction = Scrollbar.Direction.TopToBottom;
+            f.verticalScrollbar = bar;
+            f.gameObject.SetActive(false);
+            f.gameObject.SetActive(true);
+            Frame();
+            Focus(f);
+            var errors = new List<string>();
+            void Log(string message, string stack, LogType type)
+            {
+                if (type is LogType.Error or LogType.Exception or LogType.Assert) errors.Add(message);
+            }
+            Application.logMessageReceived += Log;
+            try
+            {
+                foreach (char c in "12345") Keys(Key(KeyCode.None, c), Key(KeyCode.Return, '\n'));
+                Frame();
+            }
+            finally
+            {
+                Application.logMessageReceived -= Log;
+            }
+            Assert.Empty(errors);
+            Assert.True(f.textComponent.rectTransform.anchoredPosition.y > 0f);
+            Assert.True(bar.size < 1f);
+            Assert.Equal(1f, bar.value, 3);
+        }
     }
 }

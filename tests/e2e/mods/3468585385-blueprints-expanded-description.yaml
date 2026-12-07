@@ -1,0 +1,38 @@
+# Blueprints Expanded (3468585385): the blueprint's Description, a multi-line TMP_InputField
+# with a vertical scrollbar, typed past its viewport.
+#
+# Typing lines into it until the text outgrew the viewport cut the top line off and threw (the
+# game's mod-error dialog). The selector opens through Use Blueprint on a blueprint made here.
+from: early-base
+mods: [3468585385]
+steps:
+  - run: {seconds: 5}
+  - driver: {camera.set: {cell: [124, 208], ortho: 10}}
+  - tool: {toolbar: New Blueprint}
+  - drag: {from: [132, 207], to: [133, 208]}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: stable}
+  - type: {ui: "**/BlueprintNameDialogue/Body/SearchBar/Input", text: "e2e"}
+  - click: {text: "OK", under: "**/BlueprintNameDialogue"}
+  - ui_wait: {path: "**/BlueprintNameDialogue", cond: gone}
+  - key: {code: Escape}
+  - tool: {toolbar: Use Blueprint}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - click: {text: "e2e", under: "**/blueprintSelector/FileHierarchy"}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - ui_dump: {name: description-empty, root: "**/blueprintSelector/BlueprintInfo/Description"}
+  - type: {ui: "**/blueprintSelector/BlueprintInfo/Description/Input", text: "1"}
+  - key: {code: Return}
+  - key: {code: "2"}
+  - key: {code: Return}
+  - key: {code: "3"}
+  - key: {code: Return}
+  - key: {code: "4"}
+  - key: {code: Return}
+  - key: {code: "5"}
+  - key: {code: Return}
+  - key: {code: "6"}
+  - key: {code: Return}
+  - key: {code: "7"}
+  - ui_wait: {path: "**/blueprintSelector", cond: stable}
+  - ui_dump: {name: description-typed, root: "**/blueprintSelector/BlueprintInfo/Description"}
+  - shot: {name: description-typed, crop: "**/blueprintSelector/BlueprintInfo/Description", threshold: 0.04}

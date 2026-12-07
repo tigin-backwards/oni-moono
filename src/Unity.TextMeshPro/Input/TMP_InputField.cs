@@ -47,6 +47,8 @@ namespace TMPro
         Scrollbar m_ListenedScrollbar;
         // The caret position and label the text was last scrolled for.
         int m_ScrolledForPosition = -1;
+        // The text moved in a caret rebuild: the scrollbar shows it in the next LateUpdate.
+        bool m_ScrollbarUpdateRequired;
         string m_ScrolledForLabel;
         // The IME composition the label shows at the caret (issue #30).
         string m_LabelComposition = "";
@@ -759,6 +761,11 @@ namespace TMPro
                     return;
                 }
             }
+            if (m_ScrollbarUpdateRequired)
+            {
+                m_ScrollbarUpdateRequired = false;
+                UpdateScrollbar();
+            }
             if (!isFocused) return;
             UpdateBlink();
         }
@@ -1440,10 +1447,13 @@ namespace TMPro
                 {
                     m_ScrolledForPosition = m_StringSelectPosition;
                     m_ScrolledForLabel = m_LabelShown;
+                    // The scrollbar follows in LateUpdate, as shipped: resizing its handle
+                    // here would queue the handle's graphic inside the graphic rebuild, an
+                    // error (and ONI's error dialog).
                     if (KeepCaretVisible())
                     {
                         AssignPositioningIfNeeded();
-                        UpdateScrollbar();
+                        m_ScrollbarUpdateRequired = true;
                     }
                 }
                 if (HasSelection) GenerateSelection(vh);
