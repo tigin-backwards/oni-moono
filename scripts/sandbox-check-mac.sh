@@ -33,9 +33,11 @@
 #             colony moved to the cloud and back (tools/LocalSavesTestMod, LOCAL_SAVES_MOD); each
 #             save whole, nothing in cloud_save_files, no file refused. local-off: outside the
 #             sandbox (not in all)
+#   launcher  (not in all) the Moono launcher's window, then Play into the sandbox, whose launcher
+#             presents the game's pictures; screenshots of both in OUT
 #   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
 #             docs/research/sandbox-overlay.md); a screenshot of the screen in OUT
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|local|local-off|present|all]
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|local|local-off|present|launcher|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -370,6 +372,23 @@ local_saves() {
 if [ "$which" = local ] || [ "$which" = all ]; then
     level=standard local_saves local
     level=strict local_saves local-strict
+fi
+# launcher (not in all; docs/LAUNCHER.md): the Moono launcher's window first, then Play goes on
+# to the sandbox, whose launcher presents the game's pictures in a window of its own.
+if [ "$which" = launcher ]; then
+    ONI_LAUNCHER_SCRIPT="wait:240;play" ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off play launcher standard 420 --launcher on --frames 2400 &
+    launcher_pid=$!
+    sleep 3
+    screencapture -x "$out/launcher-window.png" 2> /dev/null && pass "launcher: screenshot of its window" || fail "launcher: screencapture failed"
+    sleep "${PRESENT_SHOT_AFTER:-60}"
+    screencapture -x "$out/launcher-handover.png" 2> /dev/null && pass "launcher: screenshot after Play" || fail "launcher: screencapture failed"
+    wait "$launcher_pid"
+    log="$out/launcher/Player.log"
+    expect "launcher: shown" "$log" 'launcher: shown \(--launcher on\)'
+    expect "launcher: Play" "$log" 'launcher: Play'
+    expect "launcher: then the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
+    expect "launcher: the sandbox's launcher presents" "$log" 'sandbox: the launcher presents with Metal on'
+    expect "launcher: ran its frames" "$log" 'Exiting after 2400 frames'
 fi
 # present (not in all; docs/research/sandbox-overlay.md): the launcher presents the game's
 # pictures in its own window through memory it shares with the game; the game has no window.

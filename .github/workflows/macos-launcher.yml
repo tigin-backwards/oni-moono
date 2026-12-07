@@ -1,0 +1,63 @@
+# The Moono launcher on macOS (docs/LAUNCHER.md), on macos-latest (Apple Silicon): its pages
+# drawn dark and light, a script of clicks whose writes are checked, and the Mods page without
+# Steam (scripts/check-launcher.sh), then the launcher in front of the sandbox: Play goes on to the
+# sandbox's launcher, which presents the game's pictures (sandbox-check-mac.sh launcher). By hand
+# only: the runner has no Steam (the Steam double stands in). The setup is macos-e2e.yml's
+# (.github/actions/macos-player); the game stays on the runner, the screenshots are artifacts.
+name: macOS launcher
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: macos-launcher-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  launcher:
+    name: Launcher (osx-arm64)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/macos-player
+        with:
+          app-id: ${{ vars.REFS_APP_ID }}
+          app-key: ${{ secrets.REFS_APP_KEY }}
+          saves: early-base
+      # Our executable over the published apphost: the sandbox's crash watcher.
+      - name: The native host
+        run: |
+          scripts/build-native-host-mac.sh "$MAC_HOST"
+      - name: The launcher's pages and clicks
+        run: |
+          PLAYER="$MAC_HOST" ONI_GAME_DIR="$MAC_GAME" scripts/check-launcher.sh "$RUNNER_TEMP/launcher"
+      - if: ${{ !cancelled() }}
+        name: The launcher in front of the sandbox
+        run: |
+          scripts/sandbox-check-mac.sh "$MAC_HOST" "$MAC_GAME" "$STEAM_DOUBLE" tests/e2e/fixtures/early-base.sav "$RUNNER_TEMP/sandbox" launcher
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launcher-mac
+          path: |
+            ${{ runner.temp }}/launcher/pages/*.png
+            ${{ runner.temp }}/launcher/pages-light/*.png
+            ${{ runner.temp }}/launcher/after.png
+            ${{ runner.temp }}/launcher/home/**/launcher.log
+            ${{ runner.temp }}/launcher/stdout.txt
+            ${{ runner.temp }}/sandbox/*.png
+            ${{ runner.temp }}/sandbox/*/Player.log
+            ${{ runner.temp }}/sandbox/*.out
+          if-no-files-found: ignore
+          retention-days: 7

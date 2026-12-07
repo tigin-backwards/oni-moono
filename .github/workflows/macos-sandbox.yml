@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: The cases (strict, standard, relaxed, restart, crash, spoof, redteam, trial, local, present), space-separated; all by default (present is not in all).
+        description: The cases (strict, standard, relaxed, restart, crash, spoof, redteam, request, local, present, launcher), space-separated; all by default (present and launcher are not in all).
         type: string
         default: all
 

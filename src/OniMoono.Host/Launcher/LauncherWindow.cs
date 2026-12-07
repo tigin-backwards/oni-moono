@@ -168,6 +168,7 @@ namespace OniMoono.Host.Launcher
                 }
                 if (outcome != null) break;
                 if (releaseNext != null) { ui.Released = true; ui.Down = false; releaseNext = null; }
+                else if (scriptWait > 0) scriptWait--;
                 else if (frames > 3 && script.Count > 0 && !Mods.Loading) RunStep(script.Dequeue(), ref releaseNext);
                 Frame();
                 if (script.Count > 0 || releaseNext != null) ui.Animating = true;
@@ -182,7 +183,7 @@ namespace OniMoono.Host.Launcher
         /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
         /// widget of that id where it was last drawn, `type:TEXT` types into the focused field,
-        /// `key:enter|escape`, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
+        /// `key:enter|escape`, `wait:N` frames, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
         /// window as PNG, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
         {
@@ -192,6 +193,7 @@ namespace OniMoono.Host.Launcher
             switch (verb)
             {
                 case "page": page = arg; break;
+                case "wait": scriptWait = int.TryParse(arg, out var n) ? n : 60; break;
                 case "click":
                     if (ui.Boxes.TryGetValue(arg, out var b))
                     {
@@ -317,6 +319,8 @@ namespace OniMoono.Host.Launcher
         }
 
         bool textInput;
+        /// The test script's `wait:N`: frames left before its next step.
+        int scriptWait;
         /// Drawing the pages for ONI_LAUNCHER_CAPTURE: the pointer is left out.
         bool capturing;
 
