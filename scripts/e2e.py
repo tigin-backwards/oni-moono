@@ -258,6 +258,9 @@ STEP_KINDS = {'dig', 'build', 'run', 'expect', 'call', 'save', 'shot', 'file_sho
 DRIVER_COMMANDS = {
     'ping',
     'ui.action',
+    'ui.scale',
+    'screen.resolution',
+    'clipboard.set',
     'ui.find',
     'ui.at',
     'ui.dump',
@@ -296,6 +299,11 @@ DRIVER_COMMANDS = {
 
 def _cell(value):
     return isinstance(value, (list, tuple)) and len(value) == 2 and all(isinstance(v, (int, float)) for v in value)
+
+
+def _drag_point(value):
+    """A drag's point: a world cell [x, y], or a UI path (the element's center)."""
+    return _cell(value) or (isinstance(value, str) and value != '')
 
 
 def _rect(value):
@@ -448,11 +456,18 @@ def check_step(where, kind, value, in_setup):
         need(isinstance(value, dict) and value.get('ui'), 'type needs `ui` (the input field\'s path)')
         need(isinstance(value, dict) and isinstance(value.get('text'), str), 'type needs `text`')
     elif kind == 'drag':
-        need(isinstance(value, dict) and _cell(value.get('from')) and _cell(value.get('to')), 'drag takes {from: [x, y], to: [x, y]} (world cells)')
+        need(
+            isinstance(value, dict) and _drag_point(value.get('from')) and _drag_point(value.get('to')),
+            'drag takes {from, to}: world cells [x, y], or UI paths (their centers)',
+        )
         need(not isinstance(value, dict) or isinstance(value.get('hold', 0), int), 'drag `hold` is a number of frames')
         need(
-            not isinstance(value, dict) or (isinstance(value.get('via', []), list) and all(_cell(c) for c in value.get('via', []))),
-            'drag `via` is a list of world cells [x, y] passed through in order',
+            not isinstance(value, dict) or (isinstance(value.get('via', []), list) and all(_drag_point(c) for c in value.get('via', []))),
+            'drag `via` is a list of world cells [x, y] or UI paths passed through in order',
+        )
+        need(
+            not isinstance(value, dict) or 'by' not in value or _cell(value['by']),
+            'drag `by` is [dx, dy] in screen pixels, added to `to` (right and down)',
         )
     elif kind == 'click_world':
         need(
@@ -5086,9 +5101,12 @@ class Run:
             if value.get('enter'):
                 self.input.key('Return')
         elif kind == 'drag':
-            driver = self.need_driver()
-            start, end = driver.to_screen(value['from']), driver.to_screen(value['to'])
-            more = {'via': [driver.to_screen(c) for c in value['via']]} if value.get('via') else {}
+            # A point is a world cell or a UI path (its center, found when the step starts); `by`
+            # moves the end by screen pixels: a slider's handle dragged past either end.
+            start, end = self.screen_point(value['from']), self.screen_point(value['to'])
+            if value.get('by'):
+                end = (end[0] + value['by'][0], end[1] + value['by'][1])
+            more = {'via': [self.screen_point(c) for c in value['via']]} if value.get('via') else {}
             self.need_input().drag(
                 start, end, button=value.get('button', 'left'), mods=value.get('mods', ()), steps=value.get('steps', 8), hold=value.get('hold', 0), **more
             )

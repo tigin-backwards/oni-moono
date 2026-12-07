@@ -459,6 +459,25 @@ Delivers one of the management screens' game Actions (`ManageVitals`, `ManageCon
 `ManageReport`, `ManageDatabase`) to `KScreenManager` as a key-down and key-up, as the screen's
 hotkey does: e2e.py's `open: {management: …}`. The same in U59 and U60.
 
+### ui.scale `{percent}`
+
+Sets the UI scale as the Graphics options' slider does when released: the `UIScalePref`
+preference, then `SetUserScale(percent / 100)` on every `KCanvasScaler`, inactive ones
+included. A spec changes the scale this way while a mod's screen stays open (the options screen
+would close it). Result `{percent, scalers}`.
+
+### screen.resolution `{width, height}`
+
+`Screen.SetResolution(width, height, Screen.fullScreenMode)`, as the Graphics options' Apply
+does: the window's size changes while a screen stays open. Result `{width, height}`.
+
+### clipboard.set `{text}`
+
+Sets `GUIUtility.systemCopyBuffer`, so a real Ctrl+V (`key: {code: "Ctrl+V"}`) pastes the text
+into the focused field: text no key types (the original's Linux player gets no characters
+from keysyms its SDL does not know, so Chinese cannot be typed there) or text too long to
+type. Result `{text}`, the clipboard read back.
+
 ### Synthetic input: input.move, input.button, input.key, input.scroll, input.text, input.submit
 
 Input made inside the game, for a window that never has the desktop's focus or pointer

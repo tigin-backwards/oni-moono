@@ -45,6 +45,9 @@ namespace E2eDriver
                 case "gc.watch": return GcWatch.Start(a);
                 case "reports.watch": return Reports.Watch(a);
                 case "ui.action": return UiAction(a);
+                case "ui.scale": return UiScale(a);
+                case "screen.resolution": return ScreenResolution(a);
+                case "clipboard.set": return ClipboardSet(a);
                 case "imgui.scrollview": return ImguiProbe.Start(a);
                 case "templates.load": return Templates.Load(a);
                 case "game.load": return GameLoad(a);
@@ -95,6 +98,38 @@ namespace E2eDriver
             manager.OnKeyDown(new KButtonEvent(null, InputEventType.KeyDown, action));
             manager.OnKeyUp(new KButtonEvent(null, InputEventType.KeyUp, action));
             return new JObject { ["action"] = name };
+        }
+
+        /// ui.scale {percent}: the UI scale as the Graphics options' slider sets it on release
+        /// (GraphicsOptionsScreen.UpdateUIScale): the preference, then every KCanvasScaler,
+        /// inactive ones included, so a test changes it while a screen stays open.
+        static JToken UiScale(JObject a)
+        {
+            var percent = (float?)a["percent"] ?? throw new DriverError("ui.scale needs percent");
+            KPlayerPrefs.SetFloat(KCanvasScaler.UIScalePrefKey, percent);
+            var scalers = UnityEngine.Object.FindObjectsByType<KCanvasScaler>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+            foreach (var scaler in scalers) scaler.SetUserScale(percent / 100f);
+            return new JObject { ["percent"] = percent, ["scalers"] = scalers.Length };
+        }
+
+        /// screen.resolution {width, height}: the window's size, as the Graphics options' Apply
+        /// sets it (Screen.SetResolution in the current full-screen mode).
+        static JToken ScreenResolution(JObject a)
+        {
+            int width = (int?)a["width"] ?? throw new DriverError("screen.resolution needs width");
+            int height = (int?)a["height"] ?? throw new DriverError("screen.resolution needs height");
+            Screen.SetResolution(width, height, Screen.fullScreenMode);
+            return new JObject { ["width"] = width, ["height"] = height };
+        }
+
+        /// clipboard.set {text}: the system clipboard's text (GUIUtility.systemCopyBuffer), for a
+        /// real Ctrl+V to paste: text no key types (Chinese on the original's Linux player, whose
+        /// SDL drops the keysyms a layout maps for them) or too long to type.
+        static JToken ClipboardSet(JObject a)
+        {
+            var text = (string)a["text"] ?? throw new DriverError("clipboard.set needs text");
+            GUIUtility.systemCopyBuffer = text;
+            return new JObject { ["text"] = GUIUtility.systemCopyBuffer };
         }
 
         /// Answers `frames` frames from now with what `result` gives then.

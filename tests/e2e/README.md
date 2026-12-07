@@ -362,6 +362,8 @@ and nothing is clicked. A click is: move, 2 frames of hover, press, 2 frames, re
 - drag: {from: [108, 212], to: [136, 205]}                     # world cells; `mods`, `button`, `steps`,
                                                                # `hold` (frames at `to` before release)
 - drag: {from: [109, 207], via: [[109, 209], [110, 209]], to: [110, 207]}   # through cells in order
+- drag: {from: "**/Slider/**/Handle", to: "**/Slider", by: [400, 0]}   # UI paths (centers); `by`
+                                                               # moves the end by screen pixels
 - click_world: {cell: [150, 212]}
 - click_world: {cell: [106, 206], select: PiapiPlantHelper}  # clicks again until that is selected
 - click_world: {pos: [109.5, 206.2], select: Granite}          # a world position: debris lies low in its cell
@@ -377,7 +379,10 @@ Key names follow the game's `KKeyCode`: `A`–`Z`, `Alpha0`–`Alpha9` (or `0`�
 `Comma`, `Period`, `Slash`, `Minus`, `Equals`, `LeftBracket` and others (`KKEYCODES` in
 e2e.py). `type` types any printable ASCII, on a US keymap (or the spec's `keyboard`). A
 character no key has (`text: "存档"`) goes through a keycode the layout leaves empty, mapped to
-it for one press and emptied again, as xdotool types them.
+it for one press and emptied again, as xdotool types them. The original's Linux player gets no character
+from such a key (its SDL logs "The key you just pressed is not recognized"), so a spec run in
+both players pastes that text instead: `driver: {clipboard.set: {text: "设计图"}}`, then `key:
+{code: "Ctrl+V"}` in the focused field.
 
 ```yaml
 keyboard: fr                     # top level: the lane display's XKB layout (setxkbmap), for both players
