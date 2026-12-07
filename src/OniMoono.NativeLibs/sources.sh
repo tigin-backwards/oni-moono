@@ -18,3 +18,15 @@ native_sources=(
     # SPIRV-Headers, MIT
     "spirv-headers KhronosGroup/SPIRV-Headers 869266ad9e6050197d87cf0a22aab59abf7ad008 1aee8219bc4edfd9533a610ddc7144602ca785b680674af008fd20d922fcb0f4"
 )
+# The Moono launcher's SDL 3 and SDL3_ttf (sdl.cmd), the versions BRUTAL's 2026.10.3 SDL packages
+# ship: theirs import VCRUNTIME140_1.dll (HarfBuzz's C++), which #126 rules out.
+sdl_sources=(
+    # SDL release-3.4.12, Zlib
+    "sdl libsdl-org/SDL f87239e71e42da91ca317a12eefb82cfbf3393eb 363ab3eb2225d700bf0b67bc16349f9949125c747ac50da3ba805c2d3a61b2a0"
+    # SDL_ttf release-3.2.2, Zlib
+    "sdl-ttf libsdl-org/SDL_ttf a1ce3670aec736ecbf0936c43f2f0cc53aa61e5b 5024f953a5ce207e87ae73e09644ec3e5357d9907952209035b88bdaeac7edeb"
+    # FreeType 2.13.2, FTL: SDL_ttf 3.2.2's external/freetype (libsdl-org's VER-2-13-2-SDL)
+    "freetype libsdl-org/freetype 9973564cfa63763a3e4ac67c09147899539b1e07 026a05a49d114a1235d2926f4c03a9330e4b1a6efe7c217ec9607904c32907d4"
+    # HarfBuzz 8.5.0, MIT: SDL_ttf 3.2.2's external/harfbuzz (libsdl-org's 8.5.0-SDL)
+    "harfbuzz libsdl-org/harfbuzz 564bf9818a18709776856533829c0c04950773d6 a448dd6c22d8e1e1cf39438c662251c1f97f810b8780eed4a6d6ada948c99ddc"
+)
