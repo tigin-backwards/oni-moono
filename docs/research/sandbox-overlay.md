@@ -88,7 +88,9 @@ menu, and a second Shift+Tab closed it, the menu showing again. Steam Cloud stay
 **macOS, measured on the GitHub runner** (`macos-sandbox.yml`, case `present`, the Apple
 Paravirtual device, 960x540 windowed, Standard): 1,800 frames, the launcher's copy, present and
 wait 3.6-4.7 ms a picture (the game's frame rate there was not compared with it presenting
-itself). How it works:
+itself). A second run (3,600 frames, run 47891990955) screenshot the runner's screen: the
+launcher's window ("Oxygen Not Included", fitted to the 1024x768 screen) showed the fixture
+colony with the runner's stripped textures. How it works:
 IOSurface and `MTLSharedEvent` travel as Mach ports, which the launcher's Unix socket can't carry
 and the game's Seatbelt profile gives no service to fetch them from. So the launcher shares memory
 instead (a file's pages, sent as a descriptor as Steam's ring is), which both sides wrap in a
