@@ -58,6 +58,8 @@ namespace OniMoono.Host
                 OniMoono.Engine.Rendering.GraphicsDevice.Install(device);
                 // The crash window opens on the game window's monitor (Windows) and names its GPU.
                 if (OperatingSystem.IsWindows()) NativeCrashes.Describe("window", ((long)platform.Win32Handle).ToString("x"));
+                // PROTOTYPE (Gl.RemotePresent): the launcher shows the game; this window stays hidden.
+                if (OperatingSystem.IsWindows() && OniMoono.Desktop.Gl.RemotePresent.On) NativeCrashes.Describe("window-hidden", "1");
                 NativeCrashes.Describe("gpu", device.Caps.DeviceName);
             }
             StartupStats.Mark("window and device ready");

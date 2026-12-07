@@ -359,6 +359,8 @@ namespace OniMoono.Host
                     case "--gl-debug": o.GlDebug = true; break;
                     case "--background": o.Background = true; break;
                     case "--no-focus": o.NoFocus = true; break;
+                    // PROTOTYPE (Sandbox/SandboxPresent.cs, docs/research/sandbox-overlay.md).
+                    case "--sandbox-present-launcher": break;
                     case "--allow-multiple": o.AllowMultiple = true; break;
                     case "--no-forward": o.NoForward = true; break;
                     case "--splash":

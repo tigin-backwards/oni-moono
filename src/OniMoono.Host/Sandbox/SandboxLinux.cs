@@ -295,8 +295,13 @@ namespace OniMoono.Host.Sandbox
             if (o.AudioWav != null) extra.Add((Path.GetFullPath(o.AudioWav), true, "--audio-wav's folder"));
             string? resolv = null;
             try { resolv = File.ReadAllText("/etc/resolv.conf"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // PROTOTYPE (SandboxPresent): with the launcher presenting, the game needs no display at
+            // all: neither its socket nor its variables reach the sandbox.
+            Func<string, string?> planEnv = SandboxPresent.Wanted
+                ? name => name is "DISPLAY" or "WAYLAND_DISPLAY" or "XAUTHORITY" ? null : Environment.GetEnvironmentVariable(name)
+                : Environment.GetEnvironmentVariable;
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
-                Environment.GetEnvironmentVariable, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
+                planEnv, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
                 SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers(), soundPath));
             // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
             // which the C library finds none of the runtime's libraries; the time zone).
@@ -354,8 +359,21 @@ namespace OniMoono.Host.Sandbox
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, plan.Writable.ToArray(), plan.Readable.ToArray(),
                 Path.Combine(SandboxPolicy.FolderIn(localData), "steam-downloads"), lines, launcherLog);
             using var steamBroker = steam;
-            using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam };
+            using var present = SandboxPresent.Wanted
+                ? new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); })
+                : null;
+            if (present != null)
+            {
+                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (ONI_TEST_SANDBOX_PRESENT=launcher)");
+                Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
+            }
+            using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam, Present = present };
             server.Start();
+            // PROTOTYPE (docs/research/sandbox-overlay.md): the launcher presents a window of its own.
+            OniMoono.Desktop.Gl.LauncherProbeWindow? probeWindow = null;
+            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PRESENT") == "probe")
+                probeWindow = new OniMoono.Desktop.Gl.LauncherProbeWindow(1280, 720, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+            using var probeClose = new ProbeClose(probeWindow);
             // The game's sound server: the launcher's filter, passing on playback only.
             using var sound = plan is { SoundServer: { } soundServer, SoundFilter: { } }
                 ? new SandboxSoundFilter(soundPath, soundServer, server.IsWatcher, (what, why) =>
@@ -497,6 +515,9 @@ namespace OniMoono.Host.Sandbox
             // Harmony's MonoMod writes a helper library to /tmp unless told where (its
             // HelperDropPath switch): the game's own temporary folder.
             env["MONOMOD_HelperDropPath"] = temp;
+            // PROTOTYPE (SandboxPresent): no display for the game; the launcher's window shows it.
+            if (Environment.GetEnvironmentVariable(SandboxPresent.Variable) == "launcher")
+                foreach (var name in new[] { "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY" }) env.Remove(name);
             // No diagnostics socket or debugger pipes (the sandbox refuses the game's own sockets).
             env["DOTNET_EnableDiagnostics"] = "0";
             // Steam's overlay out of LD_PRELOAD: it has no Steam to talk to in the sandbox (Steam
@@ -571,6 +592,11 @@ namespace OniMoono.Host.Sandbox
     }
 
     /// What both launchers share.
+    sealed class ProbeClose(OniMoono.Desktop.Gl.LauncherProbeWindow? window) : IDisposable
+    {
+        public void Dispose() => window?.Close();
+    }
+
     internal static class SandboxLauncherShared
     {
         public const int MostRestarts = 20;
@@ -605,6 +631,8 @@ namespace OniMoono.Host.Sandbox
         public volatile bool Hello;
         /// The Steam broker (null: Steam left out).
         public Steam.SteamBroker? SteamBroker { get; init; }
+        /// PROTOTYPE: the launcher presents the game's pictures (SandboxPresent); else null.
+        public SandboxPresentServer? Present { get; init; }
         public LinuxBrokerServer(string path, BrokerService service, BlockLog blocks, List<string> hello)
         {
             this.path = path;
@@ -671,6 +699,23 @@ namespace OniMoono.Host.Sandbox
                     var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
                     switch (request["op"]?.GetValue<string>())
                     {
+                        // PROTOTYPE (SandboxPresent): the launcher's window and presentation.
+                        case "present" when Present != null:
+                            Present.ServePresent(stream, IntPtr.Zero, connection);
+                            return;
+                        case "present-input" when Present != null:
+                            Present.ServeInput(stream);
+                            return;
+                        case "present-control" when Present != null:
+                            Present.ServeControl(stream);
+                            return;
+                        case "present-window" when Present != null:
+                            BrokerProtocol.Write(stream, Present.Window(request), []);
+                            return;
+                        case "present-clipboard" when Present != null:
+                            var (clipAnswer, clipBody) = Present.Clipboard();
+                            BrokerProtocol.Write(stream, clipAnswer, clipBody);
+                            return;
                         // Steam's calls: this connection carries them until the game closes it.
                         case "steam":
                             SteamBroker?.Serve(stream);

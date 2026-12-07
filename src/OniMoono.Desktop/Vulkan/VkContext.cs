@@ -53,6 +53,10 @@ namespace OniMoono.Desktop.Vulkan
         /// with which of them (and VK_KHR_external_semaphore_win32, not used) the driver has.
         public long Luid;
         public bool DxgiInterop, ExternalMemoryWin32, Win32KeyedMutex, ExternalSemaphoreWin32;
+        /// PROTOTYPE (Gl.RemotePresent, Linux): the device shares memory and semaphores with the
+        /// sandbox's launcher by opaque descriptor (VkRemoteTarget), matched by these UUIDs.
+        public bool ExternalFd, ExternalSemaphoreFd;
+        public byte[] DeviceUuid = new byte[16], DriverUuid = new byte[16];
         /// The driver's ID, raw driverVersion and conformance version (VkPhysicalDeviceDriverProperties).
         public string DriverIdentity = "";
         public VkPipelineCache PipelineCache;
@@ -278,14 +282,19 @@ namespace OniMoono.Desktop.Vulkan
             if (!LoaderPresent(out var loader)) throw new VulkanUnavailableException(loader);
             if (OperatingSystem.IsWindows() && CppRuntimeTooOld() is { } runtime) throw new VulkanUnavailableException(runtime);
             GlfwPlatform.Initialize();
-            if (!Glfw.VulkanSupported()) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
+            // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game makes no surface.
+            bool remote = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On;
+            if (!remote && !Glfw.VulkanSupported()) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
             int instanceVersion = 0;
             Brutal.VulkanApi.Vulkan.EnumerateInstanceVersion(&instanceVersion);
             if (instanceVersion < RequiredApi) throw new VulkanUnavailableException($"the Vulkan loader is version {Version(instanceVersion)}; 1.3 is needed");
             var extensions = new HashSet<string>();
-            byte** required = Glfw.GetRequiredInstanceExtensions(out uint count);
-            if (required == null) throw new VulkanUnavailableException("GLFW names no surface extensions");
-            for (int i = 0; i < count; i++) extensions.Add(Marshal.PtrToStringUTF8((nint)required[i]));
+            if (!remote)
+            {
+                byte** required = Glfw.GetRequiredInstanceExtensions(out uint count);
+                if (required == null) throw new VulkanUnavailableException("GLFW names no surface extensions");
+                for (int i = 0; i < count; i++) extensions.Add(Marshal.PtrToStringUTF8((nint)required[i]));
+            }
             var layers = new HashSet<string>();
             // "info": the layer's and the loader's informational messages too (to see it is there);
             // "sync": synchronization validation too (VK_EXT_validation_features), off by default;
@@ -395,6 +404,8 @@ namespace OniMoono.Desktop.Vulkan
                 Win32KeyedMutex = Physical.SupportsExtension("VK_KHR_win32_keyed_mutex"u8);
                 ExternalSemaphoreWin32 = Physical.SupportsExtension("VK_KHR_external_semaphore_win32"u8);
             }
+            ExternalFd = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_memory_fd"u8);
+            ExternalSemaphoreFd = ExternalFd && Physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
             DxgiInterop = OperatingSystem.IsWindows() && OniMoono.Desktop.Gl.DxgiSwapChain.Enabled
                           && VkDxgiSupport.MissingExtensions(ExternalMemoryWin32, Win32KeyedMutex) == null;
             DriverInfo = DriverDescription(out int driverId);
@@ -417,6 +428,11 @@ namespace OniMoono.Desktop.Vulkan
             if (PushDescriptors) deviceExtensions.Add("VK_KHR_push_descriptor");
             if (MemoryBudget) deviceExtensions.Add("VK_EXT_memory_budget");
             if (MemoryPriority) deviceExtensions.Add("VK_EXT_memory_priority");
+            if (ExternalFd)
+            {
+                deviceExtensions.Add("VK_KHR_external_memory_fd");
+                if (ExternalSemaphoreFd) deviceExtensions.Add("VK_KHR_external_semaphore_fd");
+            }
             if (DxgiInterop)
             {
                 deviceExtensions.Add("VK_KHR_external_memory_win32");
@@ -521,6 +537,8 @@ namespace OniMoono.Desktop.Vulkan
             }
             Physical.GetProperties2(ref props);
             Luid = ids.DeviceLUIDValid ? *(long*)ids.DeviceLUID : 0;
+            DeviceUuid = new ReadOnlySpan<byte>(ids.DeviceUUID, 16).ToArray();
+            DriverUuid = new ReadOnlySpan<byte>(ids.DriverUUID, 16).ToArray();
             MaxPushDescriptors = PushDescriptors ? push.MaxPushDescriptors : 0;
             DriverName = Utf8(driver.DriverName, 256);
             driverId = (int)driver.DriverID;

@@ -38,7 +38,7 @@ namespace OniMoono.Host.Sandbox
             return new System.Net.Sockets.NetworkStream(Socket(name), ownsSocket: true);
         }
 
-        static System.Net.Sockets.Socket Socket(string name)
+        internal static System.Net.Sockets.Socket Socket(string name)
         {
             var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
             try

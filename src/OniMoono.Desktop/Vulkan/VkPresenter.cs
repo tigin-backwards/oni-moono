@@ -79,6 +79,9 @@ namespace OniMoono.Desktop.Vulkan
         /// tries, 1 to 8 s apart). It does reach the screen after DXGI's (measured), unlike
         /// OpenGL's SwapBuffers; DXGI is restarted all the same, for how Windows treats the picture.
         VkDxgiTarget dxgi;
+        /// PROTOTYPE, Linux (Gl.RemotePresent): the sandbox's launcher presents (VkRemoteTarget);
+        /// no surface or swapchain of the game's then.
+        VkRemoteTarget remote;
         readonly IntPtr dxgiWindow;
         bool dxgiLost;
         readonly DxgiRestarts dxgiRestarts = new();
@@ -126,10 +129,20 @@ namespace OniMoono.Desktop.Vulkan
             windowHeight = Math.Max(1, height);
             try
             {
-                if (!vk.Physical.GetSurfaceSupportKHR(vk.QueueFamily, surface)) throw new VulkanUnavailableException("the graphics queue cannot present to the window");
-                int modes = vk.Physical.GetSurfacePresentModesKHR_Count(surface);
-                presentModes = new VkPresentModeKHR[modes];
-                vk.Physical.GetSurfacePresentModesKHR_Write(surface, presentModes);
+                if (OperatingSystem.IsLinux() && Gl.RemotePresent.On)
+                {
+                    remote = VkRemoteTarget.Create(vk, windowWidth, windowHeight, out string why);
+                    if (remote == null) throw new VulkanUnavailableException($"the launcher's presentation could not start: {why}");
+                    SwapchainFormat = VkRemoteTarget.Format;
+                    presentModes = [];
+                }
+                else
+                {
+                    if (!vk.Physical.GetSurfaceSupportKHR(vk.QueueFamily, surface)) throw new VulkanUnavailableException("the graphics queue cannot present to the window");
+                    int modes = vk.Physical.GetSurfacePresentModesKHR_Count(surface);
+                    presentModes = new VkPresentModeKHR[modes];
+                    vk.Physical.GetSurfacePresentModesKHR_Write(surface, presentModes);
+                }
                 pool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit }, null);
                 for (int i = 0; i < Slots; i++)
                 {
@@ -154,7 +167,7 @@ namespace OniMoono.Desktop.Vulkan
                     else SwapchainFormat = VkDxgiTarget.Format;
                 }
                 else if (OperatingSystem.IsWindows()) EngineLog.Engine("present: Vulkan's swapchain (DXGI is off)");
-                if (dxgi == null)
+                if (dxgi == null && remote == null)
                 {
                     Recreate(windowWidth, windowHeight, 1);
                     if (swapchain.IsNull()) throw new VulkanUnavailableException("no swapchain could be made for the window");
@@ -411,7 +424,7 @@ namespace OniMoono.Desktop.Vulkan
                         PresenterTimings.FrameStarted = 0;
                         FramePresented();
                         // (DXGI's Present takes the interval itself.)
-                        for (int again = 1; again < frame.Interval && dxgi == null; again++) Show(frame.Buffer, frame.Interval, frame.Width, frame.Height, gameFrame: false);
+                        for (int again = 1; again < frame.Interval && dxgi == null && remote == null; again++) Show(frame.Buffer, frame.Interval, frame.Width, frame.Height, gameFrame: false);
                     }
                     lock (gate)
                     {
@@ -499,6 +512,7 @@ namespace OniMoono.Desktop.Vulkan
             lastWait = 0;
             if (OperatingSystem.IsWindows() && dxgiLost && RestartDxgi() is { } restarted) dxgi = restarted;
             if (OperatingSystem.IsWindows() && dxgi != null) ShowDxgi(b, interval, width, height);
+            else if (remote != null) ShowRemote(b, interval, width, height);
             else ShowSwapchain(b, interval, width, height);
             PresenterTimings.Add(ref PresenterTimings.Show, GlTimings.Now - t - lastWait);
             PresenterTimings.Add(ref PresenterTimings.Wait, lastWait);
@@ -763,6 +777,60 @@ namespace OniMoono.Desktop.Vulkan
             }
             lastWait = dxgi.LastWait;
             dxgiRestarts.Presented(GlTimings.Now);
+        }
+
+        /// PROTOTYPE, Linux: the copy goes into the launcher's image (VkRemoteTarget), the
+        /// submission waiting for `free` and signaling `ready`, then the launcher presents it. A
+        /// failure ends presenting (Failure): there is no window of the game's to fall back to.
+        void ShowRemote(VkBackBuffer b, int interval, int width, int height)
+        {
+            swapInterval = interval;
+            var cb = BeginSlot(out int s);
+            if (!remote.Prepare(width, height, waitIdle ??= () => vk.Queue.WaitIdle()))
+                throw new VulkanUnavailableException($"present: the launcher's presentation failed: {remote.Failure}");
+            width = remote.Width;
+            height = remote.Height;
+            VkCheck.Ok(vk.Device.PInvoke.vkResetCommandBuffer.Invoke(cb.Handle, 0), "vkResetCommandBuffer");
+            var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
+            VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(cb.Handle, &begin), "vkBeginCommandBuffer (presenter)");
+            var target = remote.Image;
+            ExternalBarrier(cb, target, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal, acquire: true,
+                VkPipelineStageFlags2.None, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
+            RecordCopy(cb, b, target, width, height);
+            var layout = VkImageLayout.TransferDstOptimal;
+            if (splash != null && splash.Active)
+            {
+                Barrier(cb, target, layout, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit,
+                    VkPipelineStageFlags2.ColorAttachmentOutputBit, VkAccessFlags2.ColorAttachmentReadBit | VkAccessFlags2.ColorAttachmentWriteBit);
+                layout = VkImageLayout.ColorAttachmentOptimal;
+                splash.Draw(cb, remote.View, VkRemoteTarget.Format, width, height, s);
+            }
+            else if (drawLoading) layout = RecordLoading(cb, target, remote.View, VkRemoteTarget.Format, width, height);
+            ExternalBarrier(cb, target, layout, VkImageLayout.General, acquire: false,
+                VkPipelineStageFlags2.AllCommandsBit, VkAccessFlags2.TransferWriteBit | VkAccessFlags2.ColorAttachmentWriteBit, VkPipelineStageFlags2.None, 0);
+            VkCheck.Ok(vk.Device.PInvoke.vkEndCommandBuffer.Invoke(cb.Handle), "vkEndCommandBuffer (presenter)");
+            bool semaphores = !remote.Ready.IsNull();
+            var wait = new VkSemaphoreSubmitInfo { Semaphore = remote.Free, StageMask = VkPipelineStageFlags2.AllTransferBit };
+            var signal = new VkSemaphoreSubmitInfo { Semaphore = remote.Ready, StageMask = VkPipelineStageFlags2.AllCommandsBit };
+            var buffer = new VkCommandBufferSubmitInfo { CommandBuffer = cb.Handle };
+            var submit = new VkSubmitInfo2
+            {
+                WaitSemaphoreInfoCount = semaphores ? 1 : 0, WaitSemaphoreInfos = &wait,
+                CommandBufferInfoCount = 1, CommandBufferInfos = &buffer,
+                SignalSemaphoreInfoCount = semaphores ? 1 : 0, SignalSemaphoreInfos = &signal,
+            };
+            vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), fences[s]);
+            submitted[s] = true;
+            AfterLoading(s);
+            // Without shared semaphores, the image is complete before the launcher reads it (and
+            // the launcher's copy was done before its last answer).
+            if (!semaphores)
+            {
+                var fence = fences[s];
+                VkCheck.Ok(VkFenceWait.Wait(vk, fence, "presenter: the picture before the launcher takes it", s), "vkWaitForFences (presenter)");
+            }
+            if (!remote.Show(interval)) throw new VulkanUnavailableException($"present: the launcher's presentation failed: {remote.Failure}");
+            lastWait = remote.LastWait;
         }
 
         /// D3D11's AcquireSync(1) timed out on the picture slot `s` submitted (#107): whether that
@@ -1057,6 +1125,8 @@ namespace OniMoono.Desktop.Vulkan
             if (ownsSplash) splash?.Dispose();
             if (OperatingSystem.IsWindows()) dxgi?.Dispose();
             dxgi = null;
+            remote?.Dispose();
+            remote = null;
             DestroyImages();
             if (!swapchain.IsNull()) vk.Device.DestroySwapchainKHR(swapchain, null);
             swapchain = default;

@@ -112,9 +112,13 @@ namespace OniMoono.Desktop.Vulkan
             VkSplash splash = null;
             try
             {
-                if (Glfw.CreateWindowSurface(vk.Instance.Handle.VkHandle, platform.Window, out ulong rawSurface) != 0)
-                    throw new VulkanUnavailableException("no Vulkan surface for the window");
-                surface = new VkSurfaceKHR((nint)rawSurface);
+                // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game has no surface.
+                if (!(OperatingSystem.IsLinux() && Gl.RemotePresent.On))
+                {
+                    if (Glfw.CreateWindowSurface(vk.Instance.Handle.VkHandle, platform.Window, out ulong rawSurface) != 0)
+                        throw new VulkanUnavailableException("no Vulkan surface for the window");
+                    surface = new VkSurfaceKHR((nint)rawSurface);
+                }
                 FillCaps();
                 frames = new VkFrames(vk);
                 programs = new VkPrograms(vk);

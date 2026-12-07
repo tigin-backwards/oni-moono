@@ -1,0 +1,549 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Brutal.GlfwApi;
+using Brutal.GlfwApi.Win32;
+using Brutal.Numerics;
+using static Brutal.GlfwApi.Glfw.Constants;
+
+namespace OniMoono.Desktop.Gl
+{
+    /// PROTOTYPE (docs/research/sandbox-overlay.md): the sandboxed game's pictures presented by
+    /// its launcher, outside the sandbox, so that Steam's overlay (loaded into the launcher)
+    /// hooks the launcher's swap chain and window. On only with ONI_TEST_SANDBOX_PRESENT=launcher
+    /// in a sandboxed run; the host sets Presenter before the window is made.
+    ///
+    /// The game keeps its GLFW window, hidden. The launcher opens a GLFW window of its own at
+    /// the same place and size (LauncherWindow) and sends the game GLFW's events as it gets them
+    /// (RemoteInput records), which the game's platform takes as its own window's. What the game
+    /// asks of its window (the cursor, the IME, the window's place, size and mode) goes the other
+    /// way as RemoteControl records: a few integers each, range-checked by the launcher. The
+    /// picture goes through a texture the launcher makes and shares with the game (Windows: D3D11
+    /// with an NT handle and a keyed mutex, imported as VkDxgiTarget imports its own).
+    internal interface IRemotePresenter
+    {
+        /// The window GLFW made (hidden): its handle, place, size, flags (RemoteControl.Geometry's)
+        /// and title. The launcher opens its own there (or keeps the one of an earlier start) and
+        /// starts sending its events to `input`. Null on success, else the reason.
+        string WindowMade(IntPtr handle, int x, int y, int width, int height, int flags, string title, Action<RemoteInput> input);
+
+        /// What the game asks of the launcher's window, sent on a thread of its own: the caller
+        /// never waits.
+        void Control(RemoteControl control, byte[] payload = null);
+
+        /// A shared texture `width` x `height` on adapter `luid`, made by the launcher; the
+        /// handle in this process (the caller closes it), or zero with the reason.
+        IntPtr Texture(long luid, int width, int height, out string reason);
+
+        /// Linux: the launcher's image memory and its two semaphores (ready, free) as descriptors
+        /// in this process (the caller closes or imports them), on the GPU whose device and
+        /// driver UUIDs these are. False, with the reason, when it could not make them.
+        /// `semaphores`: this side can import them (VK_KHR_external_semaphore_fd); without them on
+        /// either side, both sides wait for their GPU work on the CPU instead (ReadyFd, FreeFd -1).
+        bool TextureFd(byte[] deviceUuid, byte[] driverUuid, int width, int height, bool semaphores, out RemoteFdTexture texture, out string reason);
+
+        /// Linux: the launcher's clipboard text ("" when none or unreachable).
+        string ClipboardGet();
+
+        /// The picture in the texture (`width` x `height` of its top left) presented by the
+        /// launcher at sync interval `interval`, once the game's release reached it. False, with
+        /// the reason, on failure. `period`: the display's refresh period (Stopwatch ticks, 0
+        /// unknown); `lastWait`: the launcher's wait after the present.
+        bool Show(int width, int height, int interval, out long period, out long lastWait, out string failure);
+    }
+
+    /// The launcher's image and semaphores, Linux (IRemotePresenter.TextureFd).
+    internal struct RemoteFdTexture
+    {
+        public int MemoryFd, ReadyFd, FreeFd, MemoryType;
+        public ulong Size;
+    }
+
+    internal static class RemotePresent
+    {
+        /// Set by the host in a sandboxed run with launcher presentation; else null.
+        public static IRemotePresenter Presenter;
+
+        public static bool On => Presenter != null;
+
+        /// The longest side of a cursor image the launcher takes.
+        public const int MostCursorSide = 256;
+        /// The longest composition string the launcher sends, in UTF-16 units.
+        public const int MostComposition = 512;
+        /// The longest clipboard text either way, in UTF-8 bytes.
+        public const int MostClipboard = 1 << 20;
+    }
+
+    internal enum RemoteKind
+    {
+        Key = 1,        // A key, B scancode, C action, D mods
+        Char = 2,       // A code point, D mods
+        Button = 3,     // A button, B action, D mods
+        CursorPos = 4,  // X, Y (window points)
+        Scroll = 5,     // X, Y
+        Focus = 6,      // A 1 focused, 0 not
+        Size = 7,       // A width, B height (the window's, points)
+        Close = 8,
+        Iconify = 9,    // A 1 iconified
+        Probe = 10,     // test: A sequence number, X the launcher's Stopwatch timestamp when GLFW reported a key
+        Position = 11,  // A x, B y (the window's client area, screen points)
+        Maximize = 12,  // A 1 maximized, 0 restored
+        Composition = 13, // E bytes of UTF-16 follow: the IME's composition ("" when it ends)
+    }
+
+    /// One GLFW event of the launcher's window, as sent to the game: 40 bytes, and E bytes after
+    /// them (a composition's text).
+    internal struct RemoteInput
+    {
+        public RemoteKind Kind;
+        public int A, B, C, D, E;
+        public double X, Y;
+        public string Text;
+
+        public const int Size = 40;
+
+        public void Write(Span<byte> b)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(b, (int)Kind);
+            BinaryPrimitives.WriteInt32LittleEndian(b[4..], A);
+            BinaryPrimitives.WriteInt32LittleEndian(b[8..], B);
+            BinaryPrimitives.WriteInt32LittleEndian(b[12..], C);
+            BinaryPrimitives.WriteInt32LittleEndian(b[16..], D);
+            BinaryPrimitives.WriteInt32LittleEndian(b[20..], E);
+            BinaryPrimitives.WriteDoubleLittleEndian(b[24..], X);
+            BinaryPrimitives.WriteDoubleLittleEndian(b[32..], Y);
+        }
+
+        public static RemoteInput Read(ReadOnlySpan<byte> b) => new()
+        {
+            Kind = (RemoteKind)BinaryPrimitives.ReadInt32LittleEndian(b),
+            A = BinaryPrimitives.ReadInt32LittleEndian(b[4..]),
+            B = BinaryPrimitives.ReadInt32LittleEndian(b[8..]),
+            C = BinaryPrimitives.ReadInt32LittleEndian(b[12..]),
+            D = BinaryPrimitives.ReadInt32LittleEndian(b[16..]),
+            E = BinaryPrimitives.ReadInt32LittleEndian(b[20..]),
+            X = BinaryPrimitives.ReadDoubleLittleEndian(b[24..]),
+            Y = BinaryPrimitives.ReadDoubleLittleEndian(b[32..]),
+        };
+
+        public static RemoteInput Composition(string text)
+        {
+            if (text.Length > RemotePresent.MostComposition) text = text[..RemotePresent.MostComposition];
+            return new() { Kind = RemoteKind.Composition, Text = text, E = text.Length * 2 };
+        }
+    }
+
+    internal enum RemoteControlKind
+    {
+        CursorMode = 1,    // A: 0 normal, 1 hidden, 2 disabled (locked), 3 captured (confined)
+        CursorImage = 2,   // A width, B height (1..MostCursorSide), C, D the hotspot; A*B*4 bytes of RGBA follow
+        CursorDefault = 3,
+        Ime = 4,           // A 1 wanted, B, C the caret (client pixels)
+        Geometry = 5,      // A x, B y (client area, screen), C width, D height, E flags (GeometryFlags)
+        Hide = 6,          // the game quits: the window leaves the screen
+        Title = 7,         // A bytes of UTF-8 follow (at most 256)
+        ClipboardSet = 8,  // A bytes of UTF-8 follow (at most MostClipboard)
+    }
+
+    [Flags]
+    internal enum GeometryFlags
+    {
+        Decorated = 1,
+        Maximized = 2,
+        /// A fullscreen window or exclusive full screen: undecorated, over the monitor, on top.
+        Fullscreen = 4,
+    }
+
+    /// One request of the game's to the launcher's window: 28 bytes, and the payload its kind says.
+    internal struct RemoteControl
+    {
+        public RemoteControlKind Kind;
+        public int A, B, C, D, E, F;
+
+        public const int Size = 28;
+
+        public void Write(Span<byte> b)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(b, (int)Kind);
+            BinaryPrimitives.WriteInt32LittleEndian(b[4..], A);
+            BinaryPrimitives.WriteInt32LittleEndian(b[8..], B);
+            BinaryPrimitives.WriteInt32LittleEndian(b[12..], C);
+            BinaryPrimitives.WriteInt32LittleEndian(b[16..], D);
+            BinaryPrimitives.WriteInt32LittleEndian(b[20..], E);
+            BinaryPrimitives.WriteInt32LittleEndian(b[24..], F);
+        }
+
+        public static RemoteControl Read(ReadOnlySpan<byte> b) => new()
+        {
+            Kind = (RemoteControlKind)BinaryPrimitives.ReadInt32LittleEndian(b),
+            A = BinaryPrimitives.ReadInt32LittleEndian(b[4..]),
+            B = BinaryPrimitives.ReadInt32LittleEndian(b[8..]),
+            C = BinaryPrimitives.ReadInt32LittleEndian(b[12..]),
+            D = BinaryPrimitives.ReadInt32LittleEndian(b[16..]),
+            E = BinaryPrimitives.ReadInt32LittleEndian(b[20..]),
+            F = BinaryPrimitives.ReadInt32LittleEndian(b[24..]),
+        };
+
+        /// The payload's length this control carries, or -1 when its values are out of range: the
+        /// launcher's check, before it reads anything more of the game's.
+        public int PayloadLength() => Kind switch
+        {
+            RemoteControlKind.CursorMode => A is >= 0 and <= 3 ? 0 : -1,
+            RemoteControlKind.CursorImage => A is >= 1 and <= RemotePresent.MostCursorSide && B is >= 1 and <= RemotePresent.MostCursorSide
+                && C >= 0 && C < A && D >= 0 && D < B ? A * B * 4 : -1,
+            RemoteControlKind.CursorDefault or RemoteControlKind.Hide => 0,
+            RemoteControlKind.Ime => A is 0 or 1 && B is >= -32768 and <= 32767 && C is >= -32768 and <= 32767 ? 0 : -1,
+            RemoteControlKind.Geometry => A is >= -32768 and <= 32767 && B is >= -32768 and <= 32767 && C is >= 1 and <= 16384 && D is >= 1 and <= 16384
+                && (E & ~7) == 0 ? 0 : -1,
+            RemoteControlKind.Title => A is >= 0 and <= 256 ? A : -1,
+            RemoteControlKind.ClipboardSet => A is >= 0 and <= RemotePresent.MostClipboard ? A : -1,
+            _ => -1,
+        };
+    }
+
+    /// PROTOTYPE, the launcher's side: the visible window (GLFW, no client API), on a thread of
+    /// its own that makes it and pumps its events, each handed to `send` as it comes. The game's
+    /// requests (Post) are applied on that thread.
+    internal sealed class LauncherWindow
+    {
+        readonly Thread thread;
+        readonly ManualResetEventSlim made = new();
+        readonly ConcurrentQueue<(RemoteControl Control, byte[] Payload)> controls = new();
+        readonly Action<RemoteInput> send;
+        readonly Action<string> log;
+        volatile bool closing;
+        GlfwWindow window;
+        GlfwCursor customCursor;
+        Win32Cursor win32Cursor;
+        Win32Ime ime;
+        bool imeWanted, cursorShown = true;
+        (int x, int y) imeCaret;
+        string failure;
+        int probes, cursorImages;
+
+        public IntPtr Hwnd { get; private set; }
+        /// The window itself (the Linux presenter makes its surface on it).
+        public GlfwWindow Native => window;
+        public int Width { get; private set; }
+        public int Height { get; private set; }
+        /// The window's close button: true when the launcher handled it (the game did not answer
+        /// Windows and was ended), false to pass it to the game.
+        public Func<bool> CloseHung;
+
+        public static bool Probe;
+
+        public LauncherWindow(int x, int y, int width, int height, int flags, string title, bool noFocus, Action<RemoteInput> send, Action<string> log)
+        {
+            this.send = send;
+            this.log = log;
+            thread = new Thread(() =>
+            {
+                try
+                {
+                    Open(x, y, width, height, flags, title, noFocus);
+                }
+                catch (Exception e)
+                {
+                    failure = e.Message;
+                }
+                made.Set();
+                if (failure != null) return;
+                while (!closing)
+                {
+                    Glfw.WaitEventsTimeout(0.1);
+                    Apply();
+                }
+                win32Cursor?.Dispose();
+                ime?.Dispose();
+                window.Dispose();
+            })
+            { IsBackground = true, Name = "Launcher window" };
+            thread.Start();
+            made.Wait();
+            if (failure != null) throw new InvalidOperationException(failure);
+        }
+
+        void Open(int x, int y, int width, int height, int flags, string title, bool noFocus)
+        {
+            GlfwPlatform.Initialize();
+            Glfw.DefaultWindowHints();
+            Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_NO_API);
+            Glfw.WindowHint(GlfwWindowHint.Visible, GLFW_FALSE);
+            Glfw.WindowHint(GlfwWindowHint.FocusOnShow, noFocus ? GLFW_FALSE : GLFW_TRUE);
+            Glfw.WindowHint(GlfwWindowHint.PositionX, x);
+            Glfw.WindowHint(GlfwWindowHint.PositionY, y);
+            window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = title, Size = new int2(width, height), Monitor = GlfwMonitor.Null });
+            GlfwPlatform.SetIconOf(window);
+            if (OperatingSystem.IsWindows())
+            {
+                Hwnd = (IntPtr)window.GetWin32Window();
+                ime = new Win32Ime(Hwnd, () => imeWanted, () => imeCaret,
+                    text => send(RemoteInput.Composition(text)),
+                    text =>
+                    {
+                        foreach (var rune in text.EnumerateRunes()) send(new RemoteInput { Kind = RemoteKind.Char, A = rune.Value });
+                    },
+                    e => log?.Invoke($"sandbox: PROTOTYPE: the launcher's IME: {e.Message}"));
+            }
+            Geometry(x, y, width, height, flags);
+            var size = window.Size;
+            Width = size.X;
+            Height = size.Y;
+            window.OnKey += (_, key, scancode, action, mods) =>
+            {
+                send(new RemoteInput { Kind = RemoteKind.Key, A = (int)key, B = scancode, C = (int)action, D = (int)mods });
+                // Test hook: a key's way to the game timed (ONI_TEST_SANDBOX_PRESENT_PROBE).
+                if (Probe && key == GlfwKey.F12 && action == GlfwKeyAction.Press)
+                    send(new RemoteInput { Kind = RemoteKind.Probe, A = ++probes, X = System.Diagnostics.Stopwatch.GetTimestamp() });
+            };
+            window.OnChar += (_, codepoint) => send(new RemoteInput { Kind = RemoteKind.Char, A = (int)codepoint });
+            window.OnMouseButton += (_, button, action, mods) => send(new RemoteInput { Kind = RemoteKind.Button, A = (int)button, B = (int)action, D = (int)mods });
+            window.OnCursorPos += (_, pos) => send(new RemoteInput { Kind = RemoteKind.CursorPos, X = pos.X, Y = pos.Y });
+            window.OnScroll += (_, offset) => send(new RemoteInput { Kind = RemoteKind.Scroll, X = offset.X, Y = offset.Y });
+            window.OnFocus += (_, focused) => send(new RemoteInput { Kind = RemoteKind.Focus, A = focused == GlfwFocusEvent.GainFocus ? 1 : 0 });
+            window.OnSize += (_, s) =>
+            {
+                Width = s.X;
+                Height = s.Y;
+                send(new RemoteInput { Kind = RemoteKind.Size, A = s.X, B = s.Y });
+            };
+            window.OnPosition += (_, p) => send(new RemoteInput { Kind = RemoteKind.Position, A = p.X, B = p.Y });
+            window.OnMaximize += (_, m) => send(new RemoteInput { Kind = RemoteKind.Maximize, A = window.IsMaximised ? 1 : 0 });
+            window.OnIconify += (_, iconified) => send(new RemoteInput { Kind = RemoteKind.Iconify, A = iconified == GlfwIconifyEvent.Restored ? 0 : 1 });
+            window.OnClose += w =>
+            {
+                // The game decides (Application.wantsToQuit): the window stays until it ends,
+                // unless the game no longer answers Windows (CloseHung).
+                w.ShouldClose = false;
+                if (CloseHung?.Invoke() != true) send(new RemoteInput { Kind = RemoteKind.Close });
+            };
+            window.Visible = true;
+            log?.Invoke($"sandbox: PROTOTYPE: the launcher's window {Width}x{Height} at {x},{y} shows the game{(noFocus ? " (not focused)" : "")}");
+        }
+
+        readonly ConcurrentQueue<TaskCompletionSourceLite> clipboardReads = new();
+
+        sealed class TaskCompletionSourceLite
+        {
+            public string Text;
+            public readonly ManualResetEventSlim Done = new();
+        }
+
+        /// The clipboard's text, read on the window's thread (at most 2 s).
+        public string ReadClipboard()
+        {
+            var read = new TaskCompletionSourceLite();
+            clipboardReads.Enqueue(read);
+            Glfw.PostEmptyEvent();
+            return read.Done.Wait(2000) ? read.Text ?? "" : "";
+        }
+
+        /// A request of the game's (any thread): applied on the window's thread.
+        public void Post(RemoteControl control, byte[] payload)
+        {
+            controls.Enqueue((control, payload));
+            Glfw.PostEmptyEvent();
+        }
+
+        void Apply()
+        {
+            while (controls.TryDequeue(out var c))
+            {
+                try
+                {
+                    Apply(c.Control, c.Payload);
+                }
+                catch (Exception e) when (e is AggregateException or InvalidOperationException or ArgumentException)
+                {
+                    log?.Invoke($"sandbox: PROTOTYPE: the game's {c.Control.Kind} not applied: {e.Message}");
+                }
+            }
+            ime?.Apply();
+            while (clipboardReads.TryDequeue(out var read))
+            {
+                try { read.Text = Glfw.Clipboard ?? ""; }
+                catch (Exception) { read.Text = ""; }
+                read.Done.Set();
+            }
+        }
+
+        void Apply(RemoteControl c, byte[] payload)
+        {
+            switch (c.Kind)
+            {
+                case RemoteControlKind.CursorMode:
+                {
+                    var mode = c.A switch { 1 => GlfwCursorMode.Hidden, 2 => GlfwCursorMode.Disabled, 3 => GlfwCursorMode.Captured, _ => GlfwCursorMode.Normal };
+                    window.SetInputMode(GlfwInputMode.Cursor, (int)mode);
+                    cursorShown = mode is GlfwCursorMode.Normal or GlfwCursorMode.Captured;
+                    if (win32Cursor != null) win32Cursor.Shown = cursorShown;
+                    break;
+                }
+                case RemoteControlKind.CursorImage:
+                    SetCursorImage(payload, c.A, c.B, c.C, c.D);
+                    if (cursorImages++ == 0) log?.Invoke($"sandbox: PROTOTYPE: the game's cursor {c.A}x{c.B} (hotspot {c.C},{c.D}) on the launcher's window");
+                    break;
+                case RemoteControlKind.CursorDefault:
+                    win32Cursor?.Clear();
+                    window.SetCursor(default);
+                    if (!customCursor.IsNull()) customCursor.Dispose();
+                    customCursor = default;
+                    break;
+                case RemoteControlKind.Ime:
+                    imeWanted = c.A == 1;
+                    imeCaret = (c.B, c.C);
+                    break;
+                case RemoteControlKind.Geometry:
+                    Geometry(c.A, c.B, c.C, c.D, c.E);
+                    log?.Invoke($"sandbox: PROTOTYPE: the game's window {c.C}x{c.D} at {c.A},{c.B} ({(GeometryFlags)c.E}): the launcher's window is now {window.Size.X}x{window.Size.Y} at {window.Position.X},{window.Position.Y}");
+                    break;
+                case RemoteControlKind.Hide:
+                    window.Visible = false;
+                    break;
+                case RemoteControlKind.Title:
+                    window.Title = BlockText(System.Text.Encoding.UTF8.GetString(payload));
+                    break;
+                case RemoteControlKind.ClipboardSet:
+                    Glfw.SetClipboard(System.Text.Encoding.UTF8.GetString(payload));
+                    break;
+            }
+        }
+
+        static string BlockText(string s)
+        {
+            var b = new System.Text.StringBuilder(s.Length);
+            foreach (char ch in s) b.Append(char.IsControl(ch) ? ' ' : ch);
+            return b.ToString();
+        }
+
+        unsafe void SetCursorImage(byte[] rgba, int width, int height, int hotX, int hotY)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                win32Cursor ??= new Win32Cursor(Hwnd) { Shown = cursorShown };
+                if (!customCursor.IsNull())
+                {
+                    window.SetCursor(default);
+                    customCursor.Dispose();
+                    customCursor = default;
+                }
+                if (win32Cursor.Set(rgba, width, height, hotX, hotY)) return;
+                win32Cursor.Clear();
+            }
+            fixed (byte* p = rgba)
+            {
+                var cursor = Glfw.CreateCursor(new GlfwCursor.CreateInfo
+                {
+                    Image = new GlfwImage { Width = width, Height = height, Pixels = p },
+                    Hot = new int2(hotX, hotY),
+                });
+                window.SetCursor(cursor);
+                if (!customCursor.IsNull()) customCursor.Dispose();
+                customCursor = cursor;
+            }
+        }
+
+        /// The game's hidden window's place, size and mode, taken by this one (its client area
+        /// at x, y, width x height).
+        void Geometry(int x, int y, int width, int height, int flags)
+        {
+            var f = (GeometryFlags)flags;
+            bool fullscreen = (f & GeometryFlags.Fullscreen) != 0;
+            if (window.IsMaximised && (f & GeometryFlags.Maximized) == 0) window.Restore();
+            window.SetAttribute(GlfwWindowAttribute.Decorated, (f & GeometryFlags.Decorated) != 0 && !fullscreen ? GLFW_TRUE : GLFW_FALSE);
+            window.SetAttribute(GlfwWindowAttribute.Floating, fullscreen ? GLFW_TRUE : GLFW_FALSE);
+            if ((f & GeometryFlags.Maximized) != 0) window.Maximize();
+            else window.SetWindowed(new int2(x, y), new int2(width, height));
+        }
+
+        public void Close()
+        {
+            closing = true;
+            Glfw.PostEmptyEvent();
+            thread.Join(2000);
+        }
+    }
+
+    /// PROTOTYPE, Linux (ONI_TEST_SANDBOX_PRESENT=probe): the launcher presents a window of its
+    /// own with OpenGL (a color that changes each second, swapped at vsync), beside the
+    /// sandboxed game's, to see whether Steam's overlay, preloaded into the launcher, hooks a
+    /// launcher that presents, and takes Shift+Tab there. Keys the window still receives are
+    /// logged (the overlay takes them while it is open).
+    internal sealed unsafe class LauncherProbeWindow
+    {
+        readonly Thread thread;
+        volatile bool closing;
+
+        public LauncherProbeWindow(int width, int height, Action<string> log)
+        {
+            thread = new Thread(() =>
+            {
+                try
+                {
+                    GlfwPlatform.Initialize();
+                    Glfw.DefaultWindowHints();
+                    Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_OPENGL_API);
+                    Glfw.WindowHint(GlfwWindowHint.ContextVersionMajor, 3);
+                    Glfw.WindowHint(GlfwWindowHint.ContextVersionMinor, 3);
+                    Glfw.WindowHint(GlfwWindowHint.FocusOnShow, GLFW_TRUE);
+                    var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Oxygen Not Included (launcher probe)", Size = new int2(width, height), Monitor = GlfwMonitor.Null });
+                    window.Position = new int2(0, 0);
+                    window.MakeContextCurrent();
+                    Glfw.SwapInterval(1);
+                    var clearColor = (delegate* unmanaged<float, float, float, float, void>)Glfw.GetProcAddress("glClearColor"u8);
+                    var clear = (delegate* unmanaged<uint, void>)Glfw.GetProcAddress("glClear"u8);
+                    window.OnKey += (_, key, scancode, action, mods) => log($"sandbox: PROTOTYPE probe window: key {key} {action} mods {mods}");
+                    window.OnFocus += (_, focused) => log($"sandbox: PROTOTYPE probe window: focus {focused}");
+                    log($"sandbox: PROTOTYPE probe window {width}x{height} (OpenGL, launcher process {Environment.ProcessId}); LD_PRELOAD={Environment.GetEnvironmentVariable("LD_PRELOAD")}");
+                    long frames = 0;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    // Test: the overlay opened as the game's ActivateGameOverlay would open it
+                    // through the broker (Valve's library, already loaded and started here).
+                    int activateAt = int.TryParse(Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PRESENT_ACTIVATE"), out int a) ? a : -1;
+                    while (!closing)
+                    {
+                        if (activateAt >= 0 && clock.ElapsedMilliseconds >= activateAt * 1000L)
+                        {
+                            activateAt = -1;
+                            log("sandbox: PROTOTYPE probe window: " + ActivateOverlay());
+                        }
+                        int second = (int)(clock.ElapsedMilliseconds / 1000);
+                        clearColor((second % 3) == 0 ? 0.8f : 0.1f, (second % 3) == 1 ? 0.8f : 0.1f, (second % 3) == 2 ? 0.8f : 0.1f, 1f);
+                        clear(0x4000);
+                        window.SwapBuffers();
+                        Glfw.PollEvents();
+                        if (++frames % 600 == 0) log($"sandbox: PROTOTYPE probe window: {frames} swaps, {frames / clock.Elapsed.TotalSeconds:F1} a second");
+                    }
+                    window.Dispose();
+                }
+                catch (Exception e)
+                {
+                    log($"sandbox: PROTOTYPE probe window failed: {e.Message}");
+                }
+            })
+            { IsBackground = true, Name = "Launcher probe window" };
+            thread.Start();
+        }
+
+        public void Close()
+        {
+            closing = true;
+            thread.Join(2000);
+        }
+
+        static string ActivateOverlay()
+        {
+            if (!System.Runtime.InteropServices.NativeLibrary.TryLoad("libsteam_api.so", out IntPtr lib)) return "no libsteam_api.so loaded";
+            if (!System.Runtime.InteropServices.NativeLibrary.TryGetExport(lib, "SteamAPI_SteamFriends_v017", out IntPtr friendsFn)
+                || !System.Runtime.InteropServices.NativeLibrary.TryGetExport(lib, "SteamAPI_ISteamFriends_ActivateGameOverlay", out IntPtr activate))
+                return "no SteamAPI_SteamFriends_v017 or ActivateGameOverlay";
+            IntPtr friends = ((delegate* unmanaged<IntPtr>)friendsFn)();
+            if (friends == IntPtr.Zero) return "SteamFriends is null";
+            var dialog = System.Text.Encoding.UTF8.GetBytes("Friends\0");
+            fixed (byte* d = dialog) ((delegate* unmanaged<IntPtr, byte*, void>)activate)(friends, d);
+            return "ActivateGameOverlay(\"Friends\") called in the launcher";
+        }
+    }
+}

@@ -123,6 +123,14 @@ namespace OniMoono.Desktop
             if (!errorCallbackSet) Glfw.ErrorCallback += (code, description) => Debug.LogWarning($"GLFW {code}: {description}");
             errorCallbackSet = true;
             if (OperatingSystem.IsMacOS()) MacBundleLaunch();
+            // PROTOTYPE (Gl.RemotePresent, Linux): the sandbox's launcher shows the game, which has
+            // no display: GLFW's null platform (GLFW_PLATFORM_NULL), its window and monitor in memory.
+            if (OperatingSystem.IsLinux() && Gl.RemotePresent.On)
+            {
+                Glfw.SetInitHint(GlfwInitHint.Platform, 0x00060005);
+                if (!(initialized = InitWithoutJoysticks())) throw new InvalidOperationException("GLFW's null platform could not initialize.");
+                return;
+            }
             // Unity's Linux player is an X11 client (XWayland under Wayland compositors), where
             // window positions exist; prefer GLFW's X11 backend, else whatever GLFW finds. The
             // retry for when X11 is supported and DISPLAY set but its init fails is a guard only:
@@ -330,7 +338,8 @@ namespace OniMoono.Desktop
                 renderWindow.MakeContextCurrent();
             }
             // Before the window is shown, so that the focus it takes as it shows applies the mode.
-            if (OperatingSystem.IsWindows()) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
+            // (Gl.RemotePresent: the launcher's window has the IME, as the game asks: RemoteIme.)
+            if (OperatingSystem.IsWindows() && !Gl.RemotePresent.On) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
             // Precise scroll deltas at Unity's scale; the input method only while a text field
             // asks for it, its composition as Input.compositionString and its candidate window
             // at the field's caret, as Unity's Mac player (MacContentView).
@@ -339,7 +348,17 @@ namespace OniMoono.Desktop
                 MacContentView.Install(CocoaView, Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") == "1" ? null : new MacTextInput(this), e => callbackFailure ??= e);
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
-            window.Visible = true;
+            // PROTOTYPE (Gl.RemotePresent): the window stays hidden; the launcher shows its own
+            // over it and posts it the input.
+            if (Gl.RemotePresent.On)
+            {
+                var at = window.Position;
+                var size = window.Size;
+                string why = Gl.RemotePresent.Presenter.WindowMade(OperatingSystem.IsWindows() ? (IntPtr)window.GetWin32Window() : IntPtr.Zero,
+                    at.X, at.Y, size.X, size.Y, (int)RemoteGeometryFlags(), settings.Title, remoteEvents.Enqueue);
+                OniMoono.Engine.EngineLog.Engine(why == null ? $"window: PROTOTYPE: hidden; the launcher's window shows the game ({size.X}x{size.Y} at {at.X},{at.Y})" : $"window: PROTOTYPE: the launcher's window failed: {why}");
+            }
+            else window.Visible = true;
             // Shown first: GLFW maps a hidden window as it gives it a monitor (X11's
             // glfwSetWindowMonitor), before the context above existed.
             if (WindowManagerFullscreen && mode == FullScreenMode.FullScreenWindow && !noMonitor) TakeMonitor(monitor);
@@ -359,20 +378,7 @@ namespace OniMoono.Desktop
             {
                 // The modifiers held are read as each event comes in: one reported later (pumped
                 // meanwhile) would otherwise take those of the last event GLFW has seen.
-                window.OnKey += (w, key, scancode, action, mods) =>
-                {
-                    var step = OperatingSystem.IsWindows() ? altGr.Step(key, action, mods, ControlKeyDown()) : AltGrStep.None;
-                    if (step == AltGrStep.ControlRepeats) action = GlfwKeyAction.Repeat;
-                    // AltGr's Left Ctrl goes down before its Right Alt and up before it, as
-                    // Windows sends them.
-                    if (step == AltGrStep.PressControlFirst) ReportAltGrControl(GlfwKeyAction.Press, mods, Modifiers(rightAlt: false));
-                    if (step == AltGrStep.ReleaseControlFirst) ReportAltGrControl(GlfwKeyAction.Release, mods, Modifiers(rightAlt: true));
-                    var held = Modifiers();
-                    // macOS: a key the input method took (MacContentView) is a key down without
-                    // IMGUI events, read as GLFW reports it.
-                    bool taken = OperatingSystem.IsMacOS() && MacContentView.KeyTakenByInputMethod;
-                    Report(() => OnKey(key, scancode, action, mods, held, taken));
-                };
+                window.OnKey += (w, key, scancode, action, mods) => KeyEvent(key, scancode, action, mods);
                 // BRUTAL's own character thunk cuts the code point to 16 bits ((ushort)point), so
                 // characters above U+FFFF (emoji) arrived as others, or as a lone surrogate:
                 // ours replaces it, with the whole code point. BRUTAL's other callbacks stay.
@@ -389,7 +395,8 @@ namespace OniMoono.Desktop
                     var (x, y) = OperatingSystem.IsMacOS() ? MacContentView.UnityScroll(offset.X, offset.Y, MacContentView.ScrollPrecise) : (offset.X, offset.Y);
                     Report(() => feed.Scrolled(new Vector2((float)x, (float)y), MouseGuiPosition()));
                 };
-                window.OnCursorEnter += (_, entered) => Report(() => InputState.Instance.MousePresent = entered);
+                // PROTOTYPE: a hidden window gets WM_MOUSELEAVE after every move GLFW tracks.
+                if (!Gl.RemotePresent.On) window.OnCursorEnter += (_, entered) => Report(() => InputState.Instance.MousePresent = entered);
             }
             window.OnClose += _ => Report(() => closeRequested = true);
             window.OnFramebufferSize += (_, size) => Report(ReadFramebufferSize);
@@ -512,7 +519,11 @@ namespace OniMoono.Desktop
         public FullScreenMode FullScreenMode => mode;
         /// Scripted runs behave as a focused window with the mouse over it, whatever the desktop
         /// is doing.
-        public bool Focused => scripted || window.IsFocused;
+        public bool Focused => scripted || (Gl.RemotePresent.On ? remoteFocused : window.IsFocused);
+
+        /// PROTOTYPE (Gl.RemotePresent): the hidden window's focus as the launcher's window posts
+        /// it (WM_SETFOCUS, WM_KILLFOCUS); Windows' own answer (the active window) is never ours.
+        bool remoteFocused;
 
         /// Screen.dpi (ScreenDpi): the window's logical DPI on Windows, the RandR output's
         /// physical one on X11, else the monitor's physical one.
@@ -589,6 +600,9 @@ namespace OniMoono.Desktop
 
         /// The window and taskbar icon (the falling Gassy Moo, embedded). Wayland has no window icons: the
         /// compositor takes them from the desktop entry, and GLFW reports an error if asked.
+        /// The launcher's window shows the sandboxed game (Gl.RemotePresent): the same icon.
+        internal static void SetIconOf(GlfwWindow window) => SetIcon(window);
+
         static unsafe void SetIcon(GlfwWindow window)
         {
             if (Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.Wayland) return;
@@ -1265,6 +1279,7 @@ namespace OniMoono.Desktop
             }
             window.Refresh();
             RefreshWindowState();
+            SendRemoteGeometry();
         }
 
         /// The device that makes exclusive full screen DXGI's (the Direct3D 11 device), or null.
@@ -1305,6 +1320,135 @@ namespace OniMoono.Desktop
                 try { report(); }
                 finally { inGlfw--; }
             }
+        }
+
+        /// GLFW's key callback (the window's, or the launcher's window's: RemotePresent).
+        void KeyEvent(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
+        {
+            var step = OperatingSystem.IsWindows() ? altGr.Step(key, action, mods, ControlKeyDown()) : AltGrStep.None;
+            if (step == AltGrStep.ControlRepeats) action = GlfwKeyAction.Repeat;
+            // AltGr's Left Ctrl goes down before its Right Alt and up before it, as
+            // Windows sends them.
+            if (step == AltGrStep.PressControlFirst) ReportAltGrControl(GlfwKeyAction.Press, mods, Modifiers(rightAlt: false));
+            if (step == AltGrStep.ReleaseControlFirst) ReportAltGrControl(GlfwKeyAction.Release, mods, Modifiers(rightAlt: true));
+            var held = Modifiers();
+            // macOS: a key the input method took (MacContentView) is a key down without
+            // IMGUI events, read as GLFW reports it.
+            bool taken = OperatingSystem.IsMacOS() && MacContentView.KeyTakenByInputMethod;
+            Report(() => OnKey(key, scancode, action, mods, held, taken));
+        }
+
+        /// PROTOTYPE (Gl.RemotePresent): the launcher's window's events, as its thread receives
+        /// them; taken in order at each poll.
+        readonly System.Collections.Concurrent.ConcurrentQueue<Gl.RemoteInput> remoteEvents = new();
+        /// The keys down in the launcher's window (GLFW's own key state is the hidden window's).
+        readonly HashSet<GlfwKey> remoteKeys = new();
+
+        void DrainRemote()
+        {
+            while (remoteEvents.TryDequeue(out var e))
+            {
+                switch (e.Kind)
+                {
+                    case Gl.RemoteKind.Key:
+                    {
+                        var key = (GlfwKey)e.A;
+                        var action = (GlfwKeyAction)e.C;
+                        if (action == GlfwKeyAction.Press) remoteKeys.Add(key);
+                        else if (action == GlfwKeyAction.Release) remoteKeys.Remove(key);
+                        KeyEvent(key, e.B, action, (GlfwModifier)e.D);
+                        break;
+                    }
+                    case Gl.RemoteKind.Char:
+                    {
+                        var held = Modifiers();
+                        uint codepoint = (uint)e.A;
+                        Report(() => feed.Text(codepoint, held));
+                        break;
+                    }
+                    case Gl.RemoteKind.Button:
+                    {
+                        var held = Modifiers();
+                        var button = (GlfwMouseButton)e.A;
+                        var action = (GlfwButtonAction)e.B;
+                        Report(() => OnMouseButton(button, action, held));
+                        break;
+                    }
+                    case Gl.RemoteKind.CursorPos:
+                    {
+                        var pos = new double2(e.X, e.Y);
+                        Report(() => feed.MouseMoved(ToPixels(pos)));
+                        break;
+                    }
+                    case Gl.RemoteKind.Scroll:
+                    {
+                        var offset = new Vector2((float)e.X, (float)e.Y);
+                        Report(() => feed.Scrolled(offset, MouseGuiPosition()));
+                        break;
+                    }
+                    case Gl.RemoteKind.Focus:
+                        remoteFocused = e.A != 0;
+                        // As GLFW does for its own window: the keys held are released.
+                        if (!remoteFocused)
+                            foreach (var key in remoteKeys.ToArray())
+                            {
+                                remoteKeys.Remove(key);
+                                KeyEvent(key, 0, GlfwKeyAction.Release, 0);
+                            }
+                        ContentsDamaged?.Invoke();
+                        break;
+                    case Gl.RemoteKind.Size:
+                        if (e.A > 0 && e.B > 0 && e.A <= 16384 && e.B <= 16384) window.Size = new int2(e.A, e.B);
+                        break;
+                    case Gl.RemoteKind.Position:
+                        if (e.A is >= -32768 and <= 32767 && e.B is >= -32768 and <= 32767 && !window.IsMaximised) window.Position = new int2(e.A, e.B);
+                        break;
+                    case Gl.RemoteKind.Maximize:
+                        if (e.A == 1 && !window.IsMaximised) window.Maximize();
+                        else if (e.A == 0 && window.IsMaximised) window.Restore();
+                        break;
+                    case Gl.RemoteKind.Composition:
+                        OniMoono.Engine.Platform.ImeInput.Composition = e.Text ?? "";
+                        break;
+                    case Gl.RemoteKind.Close:
+                        closeRequested = true;
+                        break;
+                    case Gl.RemoteKind.Probe:
+                        OniMoono.Engine.EngineLog.Engine($"input: PROTOTYPE probe {e.A}: F12 reached the game's poll {(System.Diagnostics.Stopwatch.GetTimestamp() - (long)e.X) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F3} ms after the launcher's GLFW reported it (frame {Time.frameCount})");
+                        break;
+                }
+            }
+        }
+
+        /// PROTOTYPE (Gl.RemotePresent): the hidden window's mode, as the launcher's window takes it.
+        Gl.GeometryFlags RemoteGeometryFlags()
+        {
+            Gl.GeometryFlags f = 0;
+            if (mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow) f |= Gl.GeometryFlags.Decorated;
+            if (mode == FullScreenMode.MaximizedWindow || window.IsMaximised) f |= Gl.GeometryFlags.Maximized;
+            if (mode is FullScreenMode.FullScreenWindow or FullScreenMode.ExclusiveFullScreen) f |= Gl.GeometryFlags.Fullscreen;
+            return f;
+        }
+
+        /// The hidden window's place, size and mode to the launcher's window (after SetResolution).
+        void SendRemoteGeometry()
+        {
+            if (!Gl.RemotePresent.On) return;
+            var at = window.Position;
+            var size = window.Size;
+            Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.Geometry, A = at.X, B = at.Y, C = Math.Max(1, size.X), D = Math.Max(1, size.Y), E = (int)RemoteGeometryFlags() });
+        }
+
+        (bool Wanted, int X, int Y)? remoteImeSent;
+
+        /// What ImeInput asks for, to the launcher's window's IME when it changed.
+        void RemoteIme()
+        {
+            bool wanted = OniMoono.Engine.Platform.ImeInput.WantedNow;
+            var (x, y) = wanted ? OniMoono.Engine.Platform.ImeInput.CursorPixels : (0, 0);
+            if (remoteImeSent == (wanted, x, y)) return;
+            remoteImeSent = (wanted, x, y);
+            Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.Ime, A = wanted ? 1 : 0, B = Math.Clamp(x, -32768, 32767), C = Math.Clamp(y, -32768, 32767) });
         }
 
         /// GLFW's character callback: the Unicode code point typed (GLFWcharfun).
@@ -1377,6 +1521,7 @@ namespace OniMoono.Desktop
             // The IME mode the last frame left goes on before the messages since are read, so
             // their keys go through the input context it asks for.
             ime?.Apply();
+            if (Gl.RemotePresent.On) RemoteIme();
             if (OperatingSystem.IsMacOS()) MacContentView.Apply();
             // What came in while the last frame pumped messages, in the order it came, then the
             // messages since.
@@ -1390,6 +1535,7 @@ namespace OniMoono.Desktop
                     foreach (var report in reports) report();
                 }
                 Glfw.PollEvents();
+                if (Gl.RemotePresent.On) DrainRemote();
             }
             finally
             {
@@ -1411,7 +1557,7 @@ namespace OniMoono.Desktop
             }
             FollowMacSpace();
             ReadFramebufferSize();
-            if (!scripted) FollowCursorOutside();
+            if (!scripted && !Gl.RemotePresent.On) FollowCursorOutside();
             // Each close of the window is one quit request: Application.wantsToQuit may refuse it.
             bool open = !closeRequested;
             closeRequested = false;
@@ -1462,6 +1608,8 @@ namespace OniMoono.Desktop
                 _ => cursorVisible ? GlfwCursorMode.Normal : GlfwCursorMode.Hidden,
             };
             window.SetInputMode(GlfwInputMode.Cursor, (int)glfwMode);
+            if (Gl.RemotePresent.On)
+                Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.CursorMode, A = glfwMode switch { GlfwCursorMode.Hidden => 1, GlfwCursorMode.Disabled => 2, GlfwCursorMode.Captured => 3, _ => 0 } });
             if (win32Cursor != null) win32Cursor.Shown = glfwMode is GlfwCursorMode.Normal or GlfwCursorMode.Captured;
         }
 
@@ -1479,6 +1627,16 @@ namespace OniMoono.Desktop
                     rgba[o + 2] = c.b;
                     rgba[o + 3] = c.a;
                 }
+            if (Gl.RemotePresent.On)
+            {
+                if (width is >= 1 and <= Gl.RemotePresent.MostCursorSide && height is >= 1 and <= Gl.RemotePresent.MostCursorSide)
+                    Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl
+                    {
+                        Kind = Gl.RemoteControlKind.CursorImage, A = width, B = height,
+                        C = Math.Clamp((int)hotspot.x, 0, width - 1), D = Math.Clamp((int)hotspot.y, 0, height - 1),
+                    }, rgba);
+                return;
+            }
             if (OperatingSystem.IsWindows())
             {
                 win32Cursor ??= new Win32Cursor((IntPtr)window.GetWin32Window())
@@ -1509,6 +1667,7 @@ namespace OniMoono.Desktop
 
         public void SetDefaultCursor()
         {
+            if (Gl.RemotePresent.On) Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.CursorDefault });
             win32Cursor?.Clear();
             window.SetCursor(default);
             if (!customCursor.IsNull()) customCursor.Dispose();
@@ -1517,8 +1676,18 @@ namespace OniMoono.Desktop
 
         public string Clipboard
         {
-            get => Glfw.Clipboard ?? "";
-            set => Glfw.SetClipboard(value ?? "");
+            // PROTOTYPE (Gl.RemotePresent, Linux): no display in the game; the launcher's clipboard.
+            get => OperatingSystem.IsLinux() && Gl.RemotePresent.On ? Gl.RemotePresent.Presenter.ClipboardGet() : Glfw.Clipboard ?? "";
+            set
+            {
+                if (OperatingSystem.IsLinux() && Gl.RemotePresent.On)
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(value ?? "");
+                    if (bytes.Length <= Gl.RemotePresent.MostClipboard)
+                        Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.ClipboardSet, A = bytes.Length }, bytes);
+                }
+                else Glfw.SetClipboard(value ?? "");
+            }
         }
 
         /// The player quits: the window leaves the screen at once, and stays alive (hidden) for
@@ -1532,6 +1701,7 @@ namespace OniMoono.Desktop
                 if (DeviceExclusive is { Active: true } exclusive) exclusive.Leave();
                 else if (mode == FullScreenMode.ExclusiveFullScreen && !macInSpace && CurrentMonitor is var monitor && !monitor.IsNull()) window.SetWindowed(monitor.Position, window.Size);
                 window.Visible = false;
+                if (Gl.RemotePresent.On) Gl.RemotePresent.Presenter.Control(new Gl.RemoteControl { Kind = Gl.RemoteControlKind.Hide });
             }
             catch (Exception e)
             {
@@ -1585,7 +1755,7 @@ namespace OniMoono.Desktop
         EventModifiers Modifiers(bool? rightAlt = null)
         {
             EventModifiers m = 0;
-            bool Down(GlfwKey k) => window.GetKey(k) == GlfwKeyAction.Press;
+            bool Down(GlfwKey k) => Gl.RemotePresent.On ? remoteKeys.Contains(k) : window.GetKey(k) == GlfwKeyAction.Press;
             if (Down(GlfwKey.LeftShift) || Down(GlfwKey.RightShift)) m |= EventModifiers.Shift;
             if (ControlKeyDown() || altGr.Held) m |= EventModifiers.Control;
             if (Down(GlfwKey.LeftAlt) || (rightAlt ?? Down(GlfwKey.RightAlt))) m |= EventModifiers.Alt;
@@ -1593,7 +1763,9 @@ namespace OniMoono.Desktop
             return m;
         }
 
-        bool ControlKeyDown() => window.GetKey(GlfwKey.LeftControl) == GlfwKeyAction.Press || window.GetKey(GlfwKey.RightControl) == GlfwKeyAction.Press;
+        bool ControlKeyDown() => Gl.RemotePresent.On
+            ? remoteKeys.Contains(GlfwKey.LeftControl) || remoteKeys.Contains(GlfwKey.RightControl)
+            : window.GetKey(GlfwKey.LeftControl) == GlfwKeyAction.Press || window.GetKey(GlfwKey.RightControl) == GlfwKeyAction.Press;
 
         /// The Left Ctrl Windows sends with AltGr, which GLFW drops.
         AltGrControl altGr;

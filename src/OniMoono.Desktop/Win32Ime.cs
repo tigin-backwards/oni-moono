@@ -77,6 +77,16 @@ namespace OniMoono.Desktop
             glfwProc = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(proc));
         }
 
+        /// The launcher's window (Gl.RemotePresent): what the sandboxed game asks for, from its
+        /// messages, in place of ImeInput's.
+        public Win32Ime(nint hwnd, Func<bool> wanted, Func<(int x, int y)> cursor, Action<string> composed, Action<string> committed, Action<Exception> failed)
+            : this(wanted, cursor, new Imm32(hwnd), composed, committed, failed)
+        {
+            this.hwnd = hwnd;
+            proc = WindowProc;
+            glfwProc = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(proc));
+        }
+
         /// Without a window (tests).
         internal Win32Ime(Func<bool> wanted, Func<(int x, int y)> cursor, IContext context, Action<string> composed, Action<string> committed, Action<Exception> failed)
         {

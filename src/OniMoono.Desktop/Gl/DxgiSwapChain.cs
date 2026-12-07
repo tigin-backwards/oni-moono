@@ -132,6 +132,10 @@ namespace OniMoono.Desktop.Gl
         /// The part of the last Present spent waiting for the picture to be on its way.
         public long LastWait { get; private set; }
 
+        /// The display's refresh period (Stopwatch ticks; 0 unknown), for the launcher's
+        /// presentation of a sandboxed game's pictures (PROTOTYPE, RemotePresent).
+        public long RefreshPeriod => Interlocked.Read(ref refreshPeriod);
+
         /// A swap chain was made for the window: from then on, Windows will not show the device's
         /// own presentation reliably on it (OpenGL's SwapBuffers stays frozen), so a failure after
         /// this point is treated as one while running (DXGI is restarted).

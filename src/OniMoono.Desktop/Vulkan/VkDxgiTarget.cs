@@ -47,18 +47,23 @@ namespace OniMoono.Desktop.Vulkan
         public VkImageView View => view;
         public VkDeviceMemory Memory => memory;
         public const VkFormat Format = VkFormat.R8G8B8A8UNorm;
-        public int Width => chain.Width;
-        public int Height => chain.Height;
-        public long AdapterLuid => chain?.AdapterLuid ?? 0;
+        public int Width => remote ? remoteWidth : chain.Width;
+        public int Height => remote ? remoteHeight : chain.Height;
+        public long AdapterLuid => remote ? vk.Luid : chain?.AdapterLuid ?? 0;
         public string Failure => failure ?? chain?.Failure;
-        public long LastWait => chain?.LastWait ?? 0;
+        public long LastWait => remote ? remoteLastWait : chain?.LastWait ?? 0;
+
+        // PROTOTYPE (RemotePresent): the launcher makes the texture and presents it; no D3D11 here.
+        readonly bool remote = RemotePresent.On;
+        int remoteWidth, remoteHeight;
+        long remoteLastWait;
 
         /// Show failed because D3D11's AcquireSync(1) timed out: Vulkan's release of the picture
         /// did not reach D3D11 within MutexTimeoutMilliseconds.
         public bool HandoverTimedOut { get; private set; }
 
         /// The next picture waits for one more to retire first (DxgiSwapChain.HoldBack).
-        public void HoldBack() => chain?.HoldBack();
+        public void HoldBack() { if (!remote) chain?.HoldBack(); }
 
         VkDxgiTarget(VkContext vk, IntPtr hwnd)
         {
@@ -92,6 +97,14 @@ namespace OniMoono.Desktop.Vulkan
             if (!vk.DxgiInterop) return VkDxgiSupport.MissingExtensions(vk.ExternalMemoryWin32, vk.Win32KeyedMutex) ?? "the Vulkan device was made without the interop extensions";
             if (DxgiSwapChain.Faulty("adapter") || vk.Luid == 0) return "the Vulkan device gives no LUID to find its DXGI adapter by";
             if (!Importable(out string why)) return why;
+            if (remote)
+            {
+                remoteWidth = w;
+                remoteHeight = h;
+                if (!MakeShared(w, h)) return Failure;
+                EngineLog.Engine($"present: PROTOTYPE: the launcher presents the game's pictures (shared texture {capacityWidth}x{capacityHeight} made by the launcher, imported by NT handle, keyed mutex)");
+                return null;
+            }
             // The device and the import first, the swap chain last: once the window has had one,
             // the device's own presentation is not reliably shown on it.
             chain = DxgiSwapChain.Open(vk.Luid, out string reason);
@@ -155,6 +168,13 @@ namespace OniMoono.Desktop.Vulkan
             ReleaseShared();
             capacityWidth = capacityWidth == 0 ? w : Dxgi.Capacity(capacityWidth, w);
             capacityHeight = capacityHeight == 0 ? h : Dxgi.Capacity(capacityHeight, h);
+            if (remote)
+            {
+                IntPtr remoteHandle = RemotePresent.Presenter.Texture(vk.Luid, capacityWidth, capacityHeight, out string reason);
+                if (remoteHandle == IntPtr.Zero) return Fail($"the launcher's shared texture: {reason}");
+                try { return Import(remoteHandle); }
+                finally { Dxgi.CloseHandle(remoteHandle); }
+            }
             var desc = new Dxgi.Texture2DDesc
             {
                 Width = (uint)capacityWidth, Height = (uint)capacityHeight, MipLevels = 1, ArraySize = 1, Format = Dxgi.FormatR8G8B8A8Unorm,
@@ -266,8 +286,16 @@ namespace OniMoono.Desktop.Vulkan
             if (Failure != null) return false;
             w = Math.Max(1, w);
             h = Math.Max(1, h);
-            if (w != chain.Width || h != chain.Height) holdsPicture = false;
-            if (!chain.Resize(w, h)) return false;
+            if (remote)
+            {
+                remoteWidth = w;
+                remoteHeight = h;
+            }
+            else
+            {
+                if (w != chain.Width || h != chain.Height) holdsPicture = false;
+                if (!chain.Resize(w, h)) return false;
+            }
             if (w > capacityWidth || h > capacityHeight)
             {
                 idle();
@@ -297,6 +325,13 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (Failure != null) return false;
             acquires++;
+            if (remote)
+            {
+                if (!RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out long period, out remoteLastWait, out string why)) return Fail($"the launcher's present: {why}");
+                if (interval == 0 || period == 0) FramePacing.UnpacedPresent();
+                else FramePacing.PacedPresent(period);
+                return true;
+            }
             int hr = DxgiSwapChain.Faulty("lock", acquires) ? Dxgi.WaitTimedOut : Dxgi.AcquireSync(keyedMutex, 1, MutexTimeoutMilliseconds);
             HandoverTimedOut = hr == Dxgi.WaitTimedOut;
             if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(1) failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))})");
@@ -333,7 +368,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Whether a repeat may go now: the shared texture holds the last picture and the display
         /// has taken it (DxgiSwapChain.LastPictureRetired).
-        public bool MayRepeat() => Failure == null && holdsPicture && chain.LastPictureRetired();
+        public bool MayRepeat() => !remote && Failure == null && holdsPicture && chain.LastPictureRetired();
 
         /// Presents the last picture again (StallRepeats, DxgiSwapChain.PresentRepeat) from the
         /// shared texture, which still holds it: D3D11 alone, no Vulkan work. Show left the

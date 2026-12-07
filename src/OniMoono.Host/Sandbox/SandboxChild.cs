@@ -67,6 +67,8 @@ namespace OniMoono.Host.Sandbox
             // The engine's font lookup (SystemFonts) reads the user's fonts folder from here.
             if (given.UserFonts != null) AppContext.SetData("OniMoono.UserFontsFolder", given.UserFonts);
             BrokerClient.PipeName = given.Pipe;
+            // PROTOTYPE: the launcher presents the pictures and owns the visible window.
+            if (SandboxPresent.Wanted) OniMoono.Desktop.Gl.RemotePresent.Presenter = new SandboxPresentClient();
             AssemblyPolicy.PreloadSteam = false;
             OniMoono.Host.Install.VersionedStart.UpdatesFrom = given.UpdatesFrom;
             OniMoono.Host.Install.VersionedStart.GitHubVersion = given.GitHubVersion;

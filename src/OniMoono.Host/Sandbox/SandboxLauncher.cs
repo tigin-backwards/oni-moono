@@ -392,6 +392,7 @@ namespace OniMoono.Host.Sandbox
             ModsManifest? modsAtStart = null;
             var blockLog = new BlockLog(BlockLog.PathIn(localAppData));
             BrokerServer? server = null;
+            SandboxPresentServer? present = null;
             TrialQuestion? trialQuestion = null;
             StateRepositoryWatch.Snapshot? repositoryAtStart = null;
             var launcherLog = new List<string>();
@@ -466,6 +467,12 @@ namespace OniMoono.Host.Sandbox
                 var readable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && !g.Optional).Select(g => g.Target).Concat(plan.AlreadyReadable).ToArray();
                 steam = StartSteam(c, policy, level, gameDir, workshop, writable, readable, localAppData, lines, launcherLog);
                 server = new BrokerServer(sid, service, blockLog, lines, steam);
+                if (SandboxPresent.Wanted)
+                {
+                    server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+                    lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (ONI_TEST_SANDBOX_PRESENT=launcher)");
+                    Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
+                }
                 server.Start();
                 lines.Add(level == SandboxLevel.Relaxed
                     ? $"sandbox: relaxed: the game reaches the internet itself (internetClient); opens {string.Join(", ", policy.OpenEntries(level))} in the browser (policy {SandboxPolicy.PathIn(localAppData)})"
@@ -547,6 +554,7 @@ namespace OniMoono.Host.Sandbox
                     trialQuestion.Wait();
                 }
                 server?.Dispose();
+                present?.Dispose();
                 ulong[] subscribed = [];
                 if (steam != null) lock (steam.Core.Checks.Subscribed) subscribed = steam.Core.Checks.Subscribed.ToArray();
                 steam?.Dispose();
@@ -759,6 +767,9 @@ namespace OniMoono.Host.Sandbox
         Thread? accepting;
 
         public volatile bool RestartAsked;
+        /// PROTOTYPE: the launcher presents the game's pictures (SandboxPresent); else null.
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        public SandboxPresentServer? Present;
         /// The game reached its main menu (`menu`), and what the launcher does then once (a level
         /// on trial, SandboxProbation).
         public volatile bool MenuReached;
@@ -784,6 +795,7 @@ namespace OniMoono.Host.Sandbox
             child = process;
             childPid = pid;
             ExitingSince = null;
+            if (OperatingSystem.IsWindows()) Present?.SetChild(process, pid);
         }
 
         IntPtr sd, firstPipe = (IntPtr)(-1);
@@ -853,6 +865,22 @@ namespace OniMoono.Host.Sandbox
                     steam?.Serve(stream);
                     return;
                 }
+                // PROTOTYPE (SandboxPresent): the launcher's window's events, and the presenter's calls.
+                if (request["op"]?.GetValue<string>() == "present-input" && OperatingSystem.IsWindows())
+                {
+                    Present?.ServeInput(stream);
+                    return;
+                }
+                if (request["op"]?.GetValue<string>() == "present-control" && OperatingSystem.IsWindows())
+                {
+                    Present?.ServeControl(stream);
+                    return;
+                }
+                if (request["op"]?.GetValue<string>() == "present" && OperatingSystem.IsWindows())
+                {
+                    Present?.ServePresent(stream, child);
+                    return;
+                }
                 var (answer, answerBody) = Handle(request, body);
                 BrokerProtocol.Write(stream, answer, answerBody);
             }
@@ -897,6 +925,8 @@ namespace OniMoono.Host.Sandbox
                 case "block":
                     if (request["record"] is JsonObject record) blocks.Add((JsonObject)record.DeepClone());
                     return (Ok(), []);
+                case "present-window" when OperatingSystem.IsWindows():
+                    return (Present?.Window(request) ?? Error("no-present", "the launcher does not present"), []);
                 case "steam-hello":
                     return (steam?.Hello(child, childPid) ?? Error("no-steam", "Steam is left out of the sandbox"), []);
                 default:

@@ -128,6 +128,10 @@ typedef struct
     /* The sandbox's game asks for the dump from the runtime's RaiseFailFastException (fail_fast):
      * the dump is of the runtime's fault (runtime_fault), not of a noted one. */
     volatile LONG fail_fast;
+    /* The game's window is hidden on purpose: the sandbox's launcher shows the game in a window
+     * of its own (PROTOTYPE, docs/research/sandbox-overlay.md), and the game's thread still takes
+     * its hidden window's messages, which is what IsHungAppWindow asks. */
+    volatile LONG window_hidden;
 } shared_t;
 
 /* The sandbox's launcher's own values for the watcher (moono_crash_child_trust): in the sandbox
@@ -1254,6 +1258,7 @@ __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_
     else if (wcscmp(key, L"gpu") == 0) wcsncpy_s(shared->gpu, 128, value, _TRUNCATE);
     else if (wcscmp(key, L"mods") == 0) shared->mods = _wtoi(value);
     else if (wcscmp(key, L"window") == 0) shared->window = _wcstoui64(value, NULL, 16);
+    else if (wcscmp(key, L"window-hidden") == 0) shared->window_hidden = _wtoi(value);
     else if (wcscmp(key, L"dialog") == 0) shared->dialog_off = wcscmp(value, L"off") == 0;
     else if (wcscmp(key, L"save") == 0) wcsncpy_s(shared->save_path, PATH_MOST, value, _TRUNCATE);
 }
@@ -2245,7 +2250,7 @@ static int window_hung(void)
 {
     if (shared->clean || shared->seen == SEEN_UNHANDLED) return 0;
     HWND window = (HWND)(ULONG_PTR)shared->window;
-    if (!window || !IsWindow(window) || !IsWindowVisible(window)) return 0;
+    if (!window || !IsWindow(window) || (!IsWindowVisible(window) && !shared->window_hidden)) return 0;
     DWORD pid = 0;
     GetWindowThreadProcessId(window, &pid);
     if (pid != GetProcessId(game)) return 0;
