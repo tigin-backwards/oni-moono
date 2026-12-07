@@ -131,6 +131,15 @@ u60/u6-tutorial-hiding              # -
 u60/u8-front-end                    # -
 u60/u9-sandbox-tools                # -
 
+# Mod UI stress (2026-12-07): mods' own screens past their limits (long and pasted Chinese text,
+# lists scrolled and shrunk, sliders at both ends, UI scale and resolution changed while open)
+mods/3468585385-blueprints-expanded-ui-stress
+mods/1843965353-mod-manager-ui-stress
+mods/2196347807-mod-filter-ui-stress
+mods/1928837153-sandbox-tools-ui-stress
+mods/1833427385-wgsm-ui-stress
+mods/1838445101-dgsm-ui-stress
+
 # Ours only
 # u60-w2-restart-apply ours         # 176 (failed): a Moono Tweaks restart (W2)
 

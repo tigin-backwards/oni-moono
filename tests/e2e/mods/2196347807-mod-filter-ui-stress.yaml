@@ -1,0 +1,73 @@
+# Mod Filter (2196347807): its search field over the Mods screen pushed past its limits.
+#
+# The field is a copy of the Colony Summary screen's search bar (a TMP input field and a clear
+# button) put over the Mods screen's list; each keystroke filters the list, hiding and showing
+# rows in a ScrollRect whose content is sized to its rows, and toggles the enable/disable-all
+# button.
+#
+# The field is typed past its width (no mod listed), Chinese is pasted, letters are typed and
+# erased one at a time (the list shrinks and grows on each), the clear button empties it, the
+# UI scale goes to 150 % with a filter typed, and the screen is closed and opened again three
+# times. No step may log an error.
+from: main-menu
+mods: [2196347807]
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - ui_wait: {path: "**/ModsScreen/Panel/Search/LocTextInputField", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: {save_as: mods}}}
+  # Past the field's width: nothing listed.
+  - type: {ui: "**/ModsScreen/Panel/Search/LocTextInputField", text: "no mod is called anything like this, and the text runs well past the end of the field"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 0}}
+  - ui_dump: {name: long, root: "**/ModsScreen/Panel/Search"}
+  - shot: {name: long, crop: "**/ModsScreen/Panel", threshold: 0.04}
+  - click: {ui: "**/ModsScreen/Panel/Search/ClearButton"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: "== mods"}}
+  # Chinese, pasted.
+  - click: {ui: "**/ModsScreen/Panel/Search/LocTextInputField"}
+  - driver: {clipboard.set: {text: "模组过滤器"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 0}}
+  - ui_dump: {name: chinese, root: "**/ModsScreen/Panel/Search"}
+  - click: {ui: "**/ModsScreen/Panel/Search/ClearButton"}
+  # One letter at a time, then erased.
+  - type: {ui: "**/ModsScreen/Panel/Search/LocTextInputField", text: "e2edr"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: 1}}
+  - key: {code: Backspace}
+  - key: {code: Backspace}
+  - key: {code: Backspace}
+  - key: {code: Backspace}
+  - key: {code: Backspace}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: "== mods"}}
+  - ui_dump: {name: erased, root: "**/ModsScreen/Panel/ListView", mask_text: ['\d+\.\d+[\d.]*']}
+  # The UI scale with a filter typed.
+  - type: {ui: "**/ModsScreen/Panel/Search/LocTextInputField", text: "mod"}
+  - ui_wait: {path: "**/ModsScreen/Panel/ListView/Files/Viewport/Content", cond: stable}
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - ui_dump: {name: scale-150, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}
+  - shot: {name: scale-150, threshold: 0.04, mask: [[998, 322, 264, 194]]}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - click: {ui: "**/ModsScreen/Panel/Search/ClearButton"}
+  # Closed and opened again three times.
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - key: {code: Escape, until: "**/ModsScreen", cond: gone}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - expect_ui: {"**/ModsScreen/Panel/ListView/Files/Viewport/Content/*": {count: "== mods"}}
+  - ui_dump: {name: reopened, root: "**/ModsScreen/Panel", mask_text: ['\d+\.\d+[\d.]*']}

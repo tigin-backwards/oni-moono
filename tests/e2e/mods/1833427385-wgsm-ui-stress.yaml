@@ -1,0 +1,81 @@
+# WGSM - World Generation Settings Manager // by @Ony (1833427385): its traits selector
+# pushed past its limits.
+#
+# On the new game's destination screen the mod puts a settings button on each asteroid's row.
+# It opens "WGSM: Traits Selector" (traits-setup), a 700 x 550 dialog built in code (Ony.UnityUI):
+# two columns of rows, each a trait's icon, a check box and a label, with an OK button; the
+# dialog is hidden on close and built again on the next open. Each check box rebuilds the
+# asteroid's details panel.
+#
+# The destination is random (typing a coordinate rebuilds the asteroid rows without the mod's
+# buttons, in the original too), so its traits and the check boxes' states are compared only
+# by count; the selector's title bar by structure. The selector is opened, many check boxes are clicked in a row, OK applies them; it is opened and
+# closed three times; the UI scale goes to 150 % with the selector open; Remove All Traits clears
+# them; and the window is resized with the destination screen open. No step may log an error.
+from: early-base
+mods: [1833427385]
+steps:
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/**/Main MenuButton", cond: stable}
+  - click: {ui: "**/PauseScreen/**/Main MenuButton"}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/ConfigurableButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/ConfigurableButton"}   # Quit Without Saving
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "NEW GAME", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame", cond: stable}
+  - click: {ui: "**/ModeSelectScreen/Panel/Content/RootToggles/StandardGame"}
+  - ui_wait: {path: "**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/SpacedOutGame", cond: stable}
+  - click: {ui: "**/ClusterCategorySelectionScreen/Panel/Content/RootToggles/SpacedOutGame"}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout/Buttons/remove-all-button", cond: stable, frames: 1200}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout", cond: stable}
+  - expect_ui: {"**/ColonyDestinationScreen2/**/settings-icon/ButtonHolder/Button": {count: {save_as: asteroids}}}
+  # The first asteroid's selector: dumped, then check boxes clicked in a row and applied.
+  - click: {ui: "**/ColonyDestinationScreen2/**/settings-icon/ButtonHolder/Button", index: 0}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - expect_ui: {"**/traits-setup/**/traits*/trait_*": {count: {save_as: traits}}}
+  - ui_dump: {name: selector-title, root: "**/traits-setup/dialog_root/title_bar"}
+  - click: {ui: "**/traits-setup/**/traits/*/checkbox/checkbox-element", index: 0}
+  - click: {ui: "**/traits-setup/**/traits/*/checkbox/checkbox-element", index: 1}
+  - click: {ui: "**/traits-setup/**/traits/*/checkbox/checkbox-element", index: 2}
+  - click: {ui: "**/traits-setup/**/traits/*/checkbox/checkbox-element", index: 3}
+  - click: {ui: "**/traits-setup/**/traits2/*/checkbox/checkbox-element", index: 0}
+  - click: {ui: "**/traits-setup/**/traits2/*/checkbox/checkbox-element", index: 1}
+  - click: {ui: "**/traits-setup/**/traits2/*/checkbox/checkbox-element", index: 2}
+  - click: {ui: "**/traits-setup/**/traits/*/checkbox/checkbox-element", index: 0}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - expect_ui: {"**/traits-setup/**/traits*/trait_*": {count: "== traits"}}
+  # The UI scale with the selector open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - ui_dump: {name: selector-150, root: "**/traits-setup/dialog_root/title_bar"}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - click: {ui: "**/traits-setup/dialog_root/content/Button"}
+  - ui_wait: {path: "**/traits-setup", cond: gone}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout", cond: stable}
+  # Opened and closed three times.
+  - click: {ui: "**/ColonyDestinationScreen2/**/settings-icon/ButtonHolder/Button", index: 0}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - click: {ui: "**/traits-setup/dialog_root/content/Button"}
+  - ui_wait: {path: "**/traits-setup", cond: gone}
+  - click: {ui: "**/ColonyDestinationScreen2/**/settings-icon/ButtonHolder/Button", index: 0}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - click: {ui: "**/traits-setup/dialog_root/content/Button"}
+  - ui_wait: {path: "**/traits-setup", cond: gone}
+  - click: {ui: "**/ColonyDestinationScreen2/**/settings-icon/ButtonHolder/Button", index: 0}
+  - ui_wait: {path: "**/traits-setup", cond: stable}
+  - expect_ui: {"**/traits-setup/**/traits*/trait_*": {count: "== traits"}}
+  - ui_dump: {name: selector-reopened, root: "**/traits-setup/dialog_root/title_bar"}
+  - click: {ui: "**/traits-setup/dialog_root/content/Button"}
+  - ui_wait: {path: "**/traits-setup", cond: gone}
+  # Remove All Traits, then the window resized with the screen open, and back.
+  - click: {ui: "**/ColonyDestinationScreen2/Layout/Buttons/remove-all-button"}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout", cond: stable}
+  - driver: {screen.resolution: {width: 1024, height: 640}}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout", cond: stable, frames: 600}
+  - ui_dump: {name: resized, root: "**/ColonyDestinationScreen2/Layout/Buttons"}
+  - driver: {screen.resolution: {width: 1280, height: 720}}
+  - ui_wait: {path: "**/ColonyDestinationScreen2/Layout", cond: stable, frames: 600}
+  # The pointer rests on Remove All Traits, which the resize moved away and back: the original
+  # shows it hovered again, ours not (a host finding, not of this mod), so colors are left out.
+  - ui_dump: {name: resized-back, root: "**/ColonyDestinationScreen2/Layout/Buttons", ignore_fields: [color]}

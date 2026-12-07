@@ -1,0 +1,91 @@
+# Sandbox Tools (1928837153): its Filtered Destroy menu and its spawner categories pushed past
+# their limits.
+#
+# The mod replaces the sandbox Destroy tool's parameters with a Tool Filter menu built in code
+# (a list of check boxes with All and None), and adds categories to the spawner's selection list
+# (Ruins Props, Artifacts, Geysers, Scout Rover): the spawner's ExpandableSelectionWindow, a
+# KScrollRect over a VerticalLayoutGroup with a ContentSizeFitter, with a filter field typed into
+# to search every category.
+#
+# Sandbox is enabled through the game options. The filter menu's check boxes are clicked on and
+# off in a row and with All and None; the spawner's category list is scrolled to the mod's
+# categories, one is opened (the list grows), scrolled to its end, the filter is typed past its
+# width and pasted in Chinese (the list empties) and cleared; the UI scale goes to 150 % with
+# the list open. No step may log an error. The list's KScrollRect is elastic: content that
+# shrank springs back over frames, and its normalizedPosition reads 1 until it settles, so the
+# dumps after a change wait 60 still frames.
+from: early-base
+mods: [1928837153]
+steps:
+  # Options, Game, Enable sandbox tools.
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/LayoutContent", cond: stable}
+  - click: {ui: "**/PauseScreen/LayoutContent/ButtonContent/OptionsButton"}
+  - ui_wait: {path: "**/OptionsMenu/CenterContent/Content/Buttons/GameButton", cond: stable}
+  - click: {ui: "**/OptionsMenu/CenterContent/Content/Buttons/GameButton"}
+  - ui_wait: {path: "**/InGameContent/UnlockSandbox/Checkbox", cond: stable}
+  - click: {ui: "**/InGameContent/UnlockSandbox/Checkbox"}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton"}
+  - click: {ui: "**/OptionsMenu/CenterContent/Content/BottomButtons/DoneButton"}
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen", cond: gone}
+  - click: {ui: "**/TopLeftControlPanel(Clone)/SecondaryRow/SandboxToggle"}
+  - expect_state: {"Game.Instance.SandboxModeActive": true}
+  # The Tool Filter menu: every check box on and off in a row, then All and None.
+  - click: {text: "Filtered Destroy", under: "**/ToolMenu/prefabToolRow/SandboxToolSet"}
+  - ui_wait: {path: "**/ToolMenu/ToolParameters/Content", cond: stable}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[1]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[2]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[3]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[4]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[5]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[1]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[2]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[3]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[4]/Toggle"}
+  - click: {ui: "**/ToolParameters/Content/List/toggleEntry[5]/Toggle"}
+  - click: {text: "None", under: "**/ToolMenu/ToolParameters"}
+  - click: {text: "All", under: "**/ToolMenu/ToolParameters"}
+  - click: {text: "None", under: "**/ToolMenu/ToolParameters"}
+  - ui_wait: {path: "**/ToolMenu/ToolParameters/Content", cond: stable}
+  - ui_dump: {name: filter-none, root: "**/ToolMenu/ToolParameters/Content"}
+  - shot: {name: filter-none, crop: "**/ToolMenu/ToolParameters/Content", threshold: 0.04}
+  # The spawner's selection list: scrolled to the mod's categories, Geysers opened.
+  - click: {text: "Spawner", under: "**/ToolMenu/prefabToolRow/SandboxToolSet"}
+  - ui_wait: {path: "**/SandboxToolParameters/SelectorRow/ChangeSelectionButton", cond: stable}
+  - click: {ui: "**/SandboxToolParameters/SelectorRow/ChangeSelectionButton"}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable}
+  - ui_dump: {name: categories, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - scroll: {at: "**/SelectorRow/ExpandableSelectionWindow/Viewport", notches: -40}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable}
+  - ui_dump: {name: categories-end, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - shot: {name: categories-end, crop: "**/SelectorRow/ExpandableSelectionWindow", threshold: 0.04}
+  - click: {text: "Geysers", under: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content"}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable}
+  - expect_ui: {"**/SelectorRow/ExpandableSelectionWindow/Viewport/Content/*": {count: {save_as: geysers}}}
+  - scroll: {at: "**/SelectorRow/ExpandableSelectionWindow/Viewport", notches: -60}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable}
+  - ui_dump: {name: geysers-end, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - shot: {name: geysers-end, crop: "**/SelectorRow/ExpandableSelectionWindow", threshold: 0.04}
+  # The filter: past its width, Chinese pasted, cleared.
+  - type: {ui: "**/SelectorRow/ExpandableSelectionWindow/Filter/FilterInput", text: "nothing is called anything like this, and the text runs well past the field"}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable, stable: 60}
+  - ui_dump: {name: filter-long, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - shot: {name: filter-long, crop: "**/SelectorRow/ExpandableSelectionWindow", threshold: 0.04}
+  - key: {code: "Ctrl+A"}
+  - driver: {clipboard.set: {text: "间歇泉"}}
+  - key: {code: "Ctrl+V"}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable, stable: 60}
+  - ui_dump: {name: filter-chinese, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - type: {ui: "**/SelectorRow/ExpandableSelectionWindow/Filter/FilterInput", text: "steam", clear: true}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow/Viewport/Content", cond: stable, stable: 60}
+  - ui_dump: {name: filter-steam, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  # The UI scale with the list open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow", cond: stable, stable: 60}
+  - ui_dump: {name: scale-150, root: "**/SelectorRow/ExpandableSelectionWindow"}
+  - shot: {name: scale-150, threshold: 0.04}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/SelectorRow/ExpandableSelectionWindow", cond: stable, stable: 60}
+  - ui_dump: {name: scale-100, root: "**/SelectorRow/ExpandableSelectionWindow"}

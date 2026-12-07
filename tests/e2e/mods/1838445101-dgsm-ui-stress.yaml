@@ -1,0 +1,80 @@
+# DGSM - Duplicant Generation Settings Manager // by @Ony (1838445101): its Duplicant
+# configuration panel and "Choose one" dialogs pushed past their limits.
+#
+# The mod builds the panel in code with its own UI library (Ony.UnityUI): nested layout groups
+# and ContentSizeFitters over a scroll view, a CHANGE button per interest, trait and reaction.
+# A CHANGE button opens a "Choose one" dialog inside the panel (dialog for an interest,
+# traits-dialog for a trait or reaction), a fixed-size box with one button per choice; a choice
+# closes it and rebuilds the panel.
+#
+# The panel is opened; CHANGE dialogs are opened and a choice made in a row, so the panel
+# rebuilds several times; the panel is scrolled to its end; the UI scale goes to 150 % with a
+# dialog open; the panel is applied and opened again three times. The cards are random (the
+# seed does not make them the same in both players: a standard Duplicant in one, a bionic one
+# in another, and DGSM leaves the model choice hidden), so the checks are relational and only
+# the panel's header is compared by structure.
+from: early-base
+mods: [1838445101]
+setup:
+  - driver: {seed: 12345}
+  - driver: {setup.call: {target: "Immigration.Instance", method: "Sim200ms", args: [100000]}}   # Duplicants on offer now
+steps:
+  - expect_state: {"Immigration.Instance.ImmigrantsAvailable": true}
+  - call: {tool: building_control, args: {domain: side_surface, surface: facility, kind: telepad, action: open_immigrants, confirm: true}}
+  - ui_wait: {path: "**/ImmigrantScreen/Layout", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/dupSettings"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - expect_ui: {"**/duplicant_panel/edit_holder/**/Content/*/Button": {count: {save_as: changes}}}
+  # The last CHANGE button's dialog (a scroll view of choices), scrolled to its end and back,
+  # then a choice.
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/edit_holder/**/Content/*/Button", index: -1}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - scroll: {at: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content", notches: -40}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content", cond: stable}
+  - scroll: {at: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content", notches: 40}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content", cond: stable}
+  # The UI scale with the dialog open.
+  - driver: {ui.scale: {percent: 150}}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - driver: {ui.scale: {percent: 100}}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content/**/Button", index: 0}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: gone}
+  # The first three CHANGE buttons in a row, a choice each.
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/edit_holder/**/Content/*/Button", index: 0}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content/**/Button", index: 1}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/edit_holder/**/Content/*/Button", index: 1}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content/**/Button", index: 2}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/edit_holder/**/Content/*/Button", index: 2}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/*dialog/dialog_root/content/**/Button", index: 3}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel/*dialog", cond: gone}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - expect_ui: {"**/duplicant_panel/edit_holder/**/Content/*/Button": {count: "== changes"}}
+  # Scrolled to its end and back.
+  - scroll: {at: "**/CharacterContainer[0]/duplicant_panel/edit_holder", notches: -40}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - scroll: {at: "**/CharacterContainer[0]/duplicant_panel/edit_holder", notches: 40}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - ui_dump: {name: header, root: "**/CharacterContainer[0]/duplicant_panel/header"}
+  # Applied, then opened and applied again three times.
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/Button"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/dupSettings"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/Button"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/dupSettings"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/Button"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: gone}
+  - click: {ui: "**/CharacterContainer[0]/TitleBar/dupSettings"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: stable}
+  - expect_ui: {"**/duplicant_panel/edit_holder/**/Content/*/Button": {count: "== changes"}}
+  - click: {ui: "**/CharacterContainer[0]/duplicant_panel/Button"}
+  - ui_wait: {path: "**/CharacterContainer[0]/duplicant_panel", cond: gone}
+  - expect_ui: {"**/CharacterContainer[0]/TitleBar/dupSettings": {interactable: true}}
