@@ -4083,7 +4083,10 @@ Windows window sits at -32000,-32000, on no monitor; it keeps the monitor it was
 monitor is connected at all (Windows takes every display away while a graphics driver installs
 or restarts, and GLFW then lists none), the desktop mode and DPI are the last ones read and
 `SetResolution` does nothing: GLFW's monitor functions read a null monitor without checking, which
-crashed in `ntdll` (#87).
+crashed in `ntdll` (#87). At start-up the window waits up to 2 s for a monitor to come back, then
+opens without one: at the size asked for (else 1920x1080) at 0,0, exclusive fullscreen as a
+fullscreen window (crashes#29; `ONI_TEST_NO_MONITOR=1` opens it so, for
+tests/e2e/no-monitor-at-start.yaml).
 
 **Start window.** The window opens in the mode and size it had at the last run, as Unity's player
 does (`ScreenManagerPrefs`), then the game applies the resolution in its own settings

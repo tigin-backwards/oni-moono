@@ -68,6 +68,22 @@ namespace OniMoono.Tests
             Assert.Equal(other, last);
         }
 
+        [Fact]
+        public void TheWindowOpensWithoutAMonitor()
+        {
+            // GLFW lists no monitor at start-up (Windows took every display away; crashes#29):
+            // the desktop size is the one asked for, else 1920x1080, and exclusive fullscreen,
+            // which takes a monitor, opens as a fullscreen window. With a monitor, as read.
+            Assert.Equal(new int2(2560, 1440), GlfwPlatform.StartDesktopSize(new int2(2560, 1440), 1280, 720));
+            Assert.Equal(new int2(2560, 1440), GlfwPlatform.StartDesktopSize(default, 2560, 1440));
+            Assert.Equal(new int2(1920, 1080), GlfwPlatform.StartDesktopSize(default, 0, 0));
+            Assert.Equal(new int2(1280, 1080), GlfwPlatform.StartDesktopSize(new int2(0, 0), 1280, 0));
+            Assert.Equal(FullScreenMode.FullScreenWindow, GlfwPlatform.StartMode(FullScreenMode.ExclusiveFullScreen, noMonitor: true));
+            Assert.Equal(FullScreenMode.ExclusiveFullScreen, GlfwPlatform.StartMode(FullScreenMode.ExclusiveFullScreen, noMonitor: false));
+            foreach (var mode in new[] { FullScreenMode.FullScreenWindow, FullScreenMode.MaximizedWindow, FullScreenMode.Windowed })
+                Assert.Equal(mode, GlfwPlatform.StartMode(mode, noMonitor: true));
+        }
+
         /// The window's pixel (top left) as Input.mousePosition (bottom left), as GlfwPlatform maps it.
         static Vector2 Mouse(float x, float y, int2 rendering)
             => PointerPixels.Screen(GlfwPlatform.WindowToRendering(new Vector2(x, y), Window, rendering), rendering.Y);

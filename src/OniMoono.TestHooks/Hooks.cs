@@ -101,6 +101,7 @@ namespace OniMoono.TestHooks
 
             // The engine's and the renderers' test switches.
             LongWaits.StallFence = env("ONI_TEST_STALL_FENCE") == "1";
+            OniMoono.Desktop.GlfwPlatform.TestNoMonitor = env("ONI_TEST_NO_MONITOR") == "1";
             if (env("ONI_CAPTURE_WINDOW") is { Length: > 0 } window) OniMoono.Engine.Rendering.FrameRenderer.forcedWindow = OniMoono.Engine.Rendering.FrameRenderer.ParseWindow(window);
             if (int.TryParse(env("ONI_CAPTURE_MAX_TEXTURE"), out int maxTexture) && maxTexture > 0) OniMoono.Engine.Rendering.FrameRenderer.forcedMaxTexture = maxTexture;
             OniMoono.Desktop.Vulkan.VkFault.Use(env("ONI_VULKAN_FAIL"));

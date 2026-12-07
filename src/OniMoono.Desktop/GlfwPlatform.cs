@@ -229,11 +229,19 @@ namespace OniMoono.Desktop
             Glfw.WindowHint(GlfwWindowHint.X11InstanceName, ApplicationId);
             Glfw.WindowHint(GLFW_WAYLAND_APP_ID, ApplicationId);
 
-            var monitor = Glfw.PrimaryMonitor;
-            var monitors = Glfw.GetMonitors();
+            var monitors = TestNoMonitor ? default : StartMonitors();
+            var monitor = TestNoMonitor ? GlfwMonitor.Null : Glfw.PrimaryMonitor;
+            if (TestNoMonitor) OniMoono.Engine.EngineLog.Engine("window: no monitor connected (a test); the window opens without one");
             if (settings.Monitor >= 1 && settings.Monitor <= monitors.Length) monitor = monitors[settings.Monitor - 1];
-            var desktop = monitor.VideoMode;
-            mode = Supported(settings.Mode);
+            // With no monitor (GLFW lists none while Windows takes every display away), nothing
+            // may reach GLFW's monitor functions (CurrentMonitor): the window opens at the size
+            // asked for, else 1920x1080, at 0,0 (crashes#29).
+            bool noMonitor = monitor.IsNull();
+            var read = noMonitor ? default : monitor.VideoMode;
+            var desktopSize = StartDesktopSize(new int2(read.Width, read.Height), settings.Width, settings.Height);
+            var desktop = read.Width == desktopSize.X && read.Height == desktopSize.Y ? read : new GlfwVidMode { Width = desktopSize.X, Height = desktopSize.Y, RefreshRate = 60 };
+            var monitorPosition = noMonitor ? default : monitor.Position;
+            mode = StartMode(Supported(settings.Mode), noMonitor);
             // The size asked for is in pixels; GLFW's window sizes are in points (macOS).
             float scale = PixelsPerPoint(monitor);
             var desktopPixels = PointsToPixels(new int2(desktop.Width, desktop.Height), scale);
@@ -261,8 +269,8 @@ namespace OniMoono.Desktop
             if (mode != FullScreenMode.ExclusiveFullScreen || macSpace)
             {
                 var position = mode == FullScreenMode.FullScreenWindow && !macSpace
-                    ? monitor.Position
-                    : monitor.Position + (new int2(desktop.Width, desktop.Height) - windowPoints) / 2;
+                    ? monitorPosition
+                    : monitorPosition + (new int2(desktop.Width, desktop.Height) - windowPoints) / 2;
                 Glfw.WindowHint(GlfwWindowHint.PositionX, position.X);
                 Glfw.WindowHint(GlfwWindowHint.PositionY, position.Y);
             }
@@ -275,19 +283,19 @@ namespace OniMoono.Desktop
             Glfw.WindowHint(GlfwWindowHint.PositionX, GLFW_ANY_POSITION);
             Glfw.WindowHint(GlfwWindowHint.PositionY, GLFW_ANY_POSITION);
             windowedSize = windowPoints;
-            if (mode == FullScreenMode.FullScreenWindow && !macSpace) window.Position = monitor.Position;
-            else if (mode != FullScreenMode.ExclusiveFullScreen || macSpace) window.CenterToMonitor(monitor);
-            if (MacSpaces) window.Position = macPlacedAt = MacWindowPlace(monitor, settings.Position);
+            if (mode == FullScreenMode.FullScreenWindow && !macSpace) window.Position = monitorPosition;
+            else if ((mode != FullScreenMode.ExclusiveFullScreen || macSpace) && !noMonitor) window.CenterToMonitor(monitor);
+            if (MacSpaces && !noMonitor) window.Position = macPlacedAt = MacWindowPlace(monitor, settings.Position);
             windowedPosition = window.Position;
             windowedPositionKnown = mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow || macSpace;
             if (mode == FullScreenMode.ExclusiveFullScreen && !macSpace) desktopBeforeExclusive = desktop;
             if (scale != 1f)
                 OniMoono.Engine.EngineLog.Engine($"window: {width}x{height} pixels at {scale} pixels a point: {windowPoints.X}x{windowPoints.Y} points");
             if (settings.Monitor > 0)
-                OniMoono.Engine.EngineLog.Engine($"window: monitor {settings.Monitor} of {monitors.Length} at {monitor.Position.X},{monitor.Position.Y}; window at {window.Position.X},{window.Position.Y}");
+                OniMoono.Engine.EngineLog.Engine($"window: monitor {settings.Monitor} of {monitors.Length} at {monitorPosition.X},{monitorPosition.Y}; window at {window.Position.X},{window.Position.Y}");
             SetIcon(window);
             if (mode == FullScreenMode.MaximizedWindow && !macSpace
-                || mode == FullScreenMode.Windowed && TooLargeForWorkArea(monitor, windowPoints))
+                || mode == FullScreenMode.Windowed && !noMonitor && TooLargeForWorkArea(monitor, windowPoints))
                 window.Maximize();
             // OpenGL: rendering happens on this thread in a hidden window's context shared with
             // the presenter thread's (GlPresenter): the visible window's, or a context-free
@@ -334,7 +342,7 @@ namespace OniMoono.Desktop
             window.Visible = true;
             // Shown first: GLFW maps a hidden window as it gives it a monitor (X11's
             // glfwSetWindowMonitor), before the context above existed.
-            if (WindowManagerFullscreen && mode == FullScreenMode.FullScreenWindow) TakeMonitor(monitor);
+            if (WindowManagerFullscreen && mode == FullScreenMode.FullScreenWindow && !noMonitor) TakeMonitor(monitor);
             if (MacSpaces)
             {
                 macWindow = MacFullScreen.Window(CocoaView);
@@ -763,6 +771,42 @@ namespace OniMoono.Desktop
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr CreateWindowExW(int exStyle, string className, string windowName, int style, int x, int y, int width, int height, IntPtr parent, IntPtr menu,
             IntPtr instance, IntPtr param);
+
+        /// GLFW's monitors as the window opens. While it lists none (Windows takes every display
+        /// away as a graphics driver installs or restarts; GLFW reads them again on
+        /// WM_DISPLAYCHANGE, in its event processing), up to MonitorWait for one to come back.
+        static ReadOnlySpan<GlfwMonitor> StartMonitors()
+        {
+            var monitors = Glfw.GetMonitors();
+            if (monitors.Length > 0) return monitors;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (monitors.Length == 0 && waited.Elapsed < MonitorWait)
+            {
+                System.Threading.Thread.Sleep(100);
+                Glfw.PollEvents();
+                monitors = Glfw.GetMonitors();
+            }
+            OniMoono.Engine.EngineLog.Engine(monitors.Length > 0
+                ? $"window: no monitor connected; one came back after {waited.ElapsedMilliseconds} ms"
+                : $"window: no monitor connected after {MonitorWait.TotalSeconds:0} s; the window opens without one");
+            return monitors;
+        }
+
+        /// The test hooks' ONI_TEST_NO_MONITOR=1 (tests/e2e/no-monitor-at-start.yaml): the window
+        /// opens as though GLFW listed no monitor, without the wait.
+        internal static bool TestNoMonitor;
+
+        static readonly TimeSpan MonitorWait = TimeSpan.FromSeconds(2);
+
+        /// The desktop size a window opens against: the monitor's mode read, else (no monitor, or
+        /// its mode unreadable: GLFW gives 0x0) the size asked for, else 1920x1080.
+        internal static int2 StartDesktopSize(int2 read, int width, int height)
+            => read.X > 0 && read.Y > 0 ? read : new(width > 0 ? width : 1920, height > 0 ? height : 1080);
+
+        /// The mode a window opens in: exclusive fullscreen takes a monitor, so without one the
+        /// window opens as a fullscreen window.
+        internal static FullScreenMode StartMode(FullScreenMode asked, bool noMonitor)
+            => noMonitor && asked == FullScreenMode.ExclusiveFullScreen ? FullScreenMode.FullScreenWindow : asked;
 
         static float MonitorDpi(GlfwMonitor m) => ScreenDpi.Physical(m.Size.X, m.PhysicalSize.X);
 

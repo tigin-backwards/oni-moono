@@ -1,0 +1,14 @@
+# The window opens while GLFW lists no monitor (Windows takes every display away as a graphics
+# driver installs or restarts; crashes#29, where glfwGetVideoMode(NULL) crashed at start-up).
+# Ours only. ONI_TEST_NO_MONITOR=1 opens the window as though there were none: the start-up must
+# reach the main menu with no GLFW monitor call on the missing monitor. The hook proves the
+# handling, not that Windows leaves GLFW without a monitor (that is inferred from the crash).
+from: main-menu
+env: {ONI_TEST_NO_MONITOR: "1"}
+expect_log:
+  - 'window: no monitor connected \(a test\); the window opens without one'
+steps:
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - expect_state:
+      "UnityEngine.Screen.width": ">= 1"
+      "UnityEngine.Screen.height": ">= 1"
