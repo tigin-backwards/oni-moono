@@ -47,9 +47,11 @@ namespace OniMoono.Host
                 if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;
                 settings = PlayerSettings.Read(settingsPath, out settingsProblem);
                 if (outcome == Launcher.LauncherWindow.Outcome.Failed) return null;
-                // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it).
-                if (Sandbox.SandboxPolicy.Read(policyPath, out var problem) is { } now && problem == null && now.Level != Sandbox.SandboxLevel.Off && options.Sandbox == null)
-                    return null;
+                // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it):
+                // the policy's level, or --sandbox LEVEL's for this start.
+                bool sandboxed = options.Sandbox != null ? options.Sandbox != Sandbox.SandboxLevels.Off
+                    : Sandbox.SandboxPolicy.Read(policyPath, out var problem) is { } now && problem == null && now.Level != Sandbox.SandboxLevel.Off;
+                if (sandboxed) return null;
                 return Launcher.LauncherStart.RunGame(args, Log);
             }
             finally
