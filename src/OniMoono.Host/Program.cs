@@ -115,12 +115,15 @@ namespace OniMoono.Host
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int sandboxExit)
                 return Install.PlainPlayer.AfterLauncher(sandboxExit, args);
             // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
+            // PROTOTYPE (Sandbox/SandboxPresent): the launcher's window needs the main thread
+            // (AppKit), so the launch then runs on another (OniMoono.Desktop.Gl.MainDispatcher).
+            Func<Func<int?>, int?> macLaunch = Sandbox.SandboxPresent.Wanted && sandboxChild == null ? OniMoono.Desktop.Gl.MainDispatcher.Run : f => f();
             if (OperatingSystem.IsMacOS() && sandboxChild == null
-                && Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
+                && macLaunch(() => !OperatingSystem.IsMacOS() ? null : Sandbox.SandboxLauncherMac.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     EngineConfig.PlayerPrefsDomain ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
                     _ => null,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int macSandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden"))) is int macSandboxExit)
                 return Install.PlainPlayer.AfterLauncher(macSandboxExit, args);
             // Linux (docs/SANDBOX.md, "Linux"): the same, with Landlock and seccomp.
             if (OperatingSystem.IsLinux() && sandboxChild == null

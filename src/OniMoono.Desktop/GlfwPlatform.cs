@@ -122,10 +122,10 @@ namespace OniMoono.Desktop
             // Once a process: a platform made again (OpenGL after Vulkan could not start) keeps it.
             if (!errorCallbackSet) Glfw.ErrorCallback += (code, description) => Debug.LogWarning($"GLFW {code}: {description}");
             errorCallbackSet = true;
-            if (OperatingSystem.IsMacOS()) MacBundleLaunch();
+            if (OperatingSystem.IsMacOS() && !Gl.RemotePresent.On) MacBundleLaunch();
             // PROTOTYPE (Gl.RemotePresent, Linux): the sandbox's launcher shows the game, which has
             // no display: GLFW's null platform (GLFW_PLATFORM_NULL), its window and monitor in memory.
-            if (OperatingSystem.IsLinux() && Gl.RemotePresent.On)
+            if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && Gl.RemotePresent.On)
             {
                 Glfw.SetInitHint(GlfwInitHint.Platform, 0x00060005);
                 if (!(initialized = InitWithoutJoysticks())) throw new InvalidOperationException("GLFW's null platform could not initialize.");
@@ -344,7 +344,7 @@ namespace OniMoono.Desktop
             // asks for it, its composition as Input.compositionString and its candidate window
             // at the field's caret, as Unity's Mac player (MacContentView).
             // ONI_MAC_GLFW_TEXT_INPUT=1 leaves GLFW's own text input, for comparisons.
-            if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput)
+            if (OperatingSystem.IsMacOS() && !settings.IgnoreUserInput && !Gl.RemotePresent.On)
                 MacContentView.Install(CocoaView, Environment.GetEnvironmentVariable("ONI_MAC_GLFW_TEXT_INPUT") == "1" ? null : new MacTextInput(this), e => callbackFailure ??= e);
             // Showing it focuses it unless FocusOnShow is off (glfwShowWindow). An exclusive
             // fullscreen window is already shown and focused (_glfwCreateWindowWin32).
@@ -966,7 +966,7 @@ namespace OniMoono.Desktop
         static bool WindowManagerFullscreen => !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS();
 
         /// macOS: a fullscreen window is a full-screen Space, as in Klei's Mac player (MacFullScreen).
-        static bool MacSpaces => OperatingSystem.IsMacOS();
+        static bool MacSpaces => OperatingSystem.IsMacOS() && !Gl.RemotePresent.On;
 
         /// macOS: the window's NSWindow; whether it is in (or entering) a full-screen Space as last
         /// asked or seen; and the windowed size and mode to apply once it has left one (AppKit
@@ -1522,7 +1522,7 @@ namespace OniMoono.Desktop
             // their keys go through the input context it asks for.
             ime?.Apply();
             if (Gl.RemotePresent.On) RemoteIme();
-            if (OperatingSystem.IsMacOS()) MacContentView.Apply();
+            if (OperatingSystem.IsMacOS() && !Gl.RemotePresent.On) MacContentView.Apply();
             // What came in while the last frame pumped messages, in the order it came, then the
             // messages since.
             inGlfw++;
@@ -1677,10 +1677,10 @@ namespace OniMoono.Desktop
         public string Clipboard
         {
             // PROTOTYPE (Gl.RemotePresent, Linux): no display in the game; the launcher's clipboard.
-            get => OperatingSystem.IsLinux() && Gl.RemotePresent.On ? Gl.RemotePresent.Presenter.ClipboardGet() : Glfw.Clipboard ?? "";
+            get => !OperatingSystem.IsWindows() && Gl.RemotePresent.On ? Gl.RemotePresent.Presenter.ClipboardGet() : Glfw.Clipboard ?? "";
             set
             {
-                if (OperatingSystem.IsLinux() && Gl.RemotePresent.On)
+                if (!OperatingSystem.IsWindows() && Gl.RemotePresent.On)
                 {
                     var bytes = System.Text.Encoding.UTF8.GetBytes(value ?? "");
                     if (bytes.Length <= Gl.RemotePresent.MostClipboard)

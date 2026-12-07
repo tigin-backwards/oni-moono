@@ -402,6 +402,13 @@ namespace OniMoono.Host.Sandbox
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, writable, readable,
                 Path.Combine(SandboxPolicy.FolderIn(support), "steam-downloads"), lines, launcherLog, brokerFolder);
             var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
+            // PROTOTYPE (SandboxPresent): the launcher presents the game's pictures.
+            if (SandboxPresent.Wanted)
+            {
+                server.Present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); }) { PrivateFolder = brokerFolder };
+                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (ONI_TEST_SANDBOX_PRESENT=launcher)");
+                Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
+            }
             server.Libraries = libraries;
             server.SteamBroker = steam;
             server.Start();
@@ -472,6 +479,7 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 server.Dispose();
+                server.Present?.Dispose();
                 steam?.Dispose();
                 try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception d) when (d is IOException or UnauthorizedAccessException) { }
                 throw new SetupFailed($"{manifestPath} could not be written: {e.Message}");
@@ -519,6 +527,7 @@ namespace OniMoono.Host.Sandbox
                 AppendToLog(c.LogPath, end.Select(c.Scrub));
                 // The server first: its socket wakes its accept (UnixBrokerServer.Dispose).
                 server.Dispose();
+                server.Present?.Dispose();
                 steam?.Dispose();
                 try { Directory.Delete(brokerFolder, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
@@ -619,6 +628,8 @@ namespace OniMoono.Host.Sandbox
         Thread? accepting;
 
         public volatile bool RestartAsked;
+        /// PROTOTYPE: the launcher presents the game's pictures (SandboxPresent); else null.
+        public SandboxPresentServer? Present;
         /// The game reached its menu (its `menu`, once): OnMenu runs then, on its own thread.
         public volatile bool MenuReached;
         public Action? OnMenu;
@@ -696,6 +707,23 @@ namespace OniMoono.Host.Sandbox
                 var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
                 switch (request["op"]?.GetValue<string>())
                 {
+                    // PROTOTYPE (SandboxPresent): the launcher's window and presentation.
+                    case "present" when Present != null:
+                        Present.ServePresent(stream, IntPtr.Zero, connection);
+                        return;
+                    case "present-input" when Present != null:
+                        Present.ServeInput(stream);
+                        return;
+                    case "present-control" when Present != null:
+                        Present.ServeControl(stream);
+                        return;
+                    case "present-window" when Present != null:
+                        BrokerProtocol.Write(stream, Present.Window(request), []);
+                        return;
+                    case "present-clipboard" when Present != null:
+                        var (clipAnswer, clipBody) = Present.Clipboard();
+                        BrokerProtocol.Write(stream, clipAnswer, clipBody);
+                        return;
                     // Steam's calls: this connection carries them until the game closes it.
                     case "steam":
                         SteamBroker?.Serve(stream);

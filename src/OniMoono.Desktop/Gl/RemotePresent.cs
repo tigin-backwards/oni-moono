@@ -44,6 +44,11 @@ namespace OniMoono.Desktop.Gl
         /// either side, both sides wait for their GPU work on the CPU instead (ReadyFd, FreeFd -1).
         bool TextureFd(byte[] deviceUuid, byte[] driverUuid, int width, int height, bool semaphores, out RemoteFdTexture texture, out string reason);
 
+        /// macOS: memory the launcher shares for pictures `width` x `height` (BGRA8 rows of
+        /// `bytesPerRow`, `length` bytes), as a descriptor in this process (the caller maps and
+        /// closes it). False, with the reason, on failure.
+        bool TextureShm(int width, int height, out int fd, out int bytesPerRow, out long length, out string reason);
+
         /// Linux: the launcher's clipboard text ("" when none or unreachable).
         string ClipboardGet();
 
@@ -238,6 +243,17 @@ namespace OniMoono.Desktop.Gl
         {
             this.send = send;
             this.log = log;
+            // macOS: on the main thread (AppKit's), which MainDispatcher runs.
+            if (MainDispatcher.Active)
+            {
+                MainDispatcher.Invoke(() =>
+                {
+                    Open(x, y, width, height, flags, title, noFocus);
+                    MainDispatcher.GlfwStarted();
+                });
+                MainDispatcher.AddPump(Apply);
+                return;
+            }
             thread = new Thread(() =>
             {
                 try
@@ -361,6 +377,7 @@ namespace OniMoono.Desktop.Gl
                 }
             }
             ime?.Apply();
+            while (controlsActions.TryDequeue(out var a)) a();
             while (clipboardReads.TryDequeue(out var read))
             {
                 try { read.Text = Glfw.Clipboard ?? ""; }
@@ -461,9 +478,42 @@ namespace OniMoono.Desktop.Gl
         public void Close()
         {
             closing = true;
+            if (thread == null)
+            {
+                MainDispatcher.RemovePump(Apply);
+                MainDispatcher.Invoke(() =>
+                {
+                    win32Cursor?.Dispose();
+                    ime?.Dispose();
+                    window.Dispose();
+                });
+                return;
+            }
             Glfw.PostEmptyEvent();
             thread.Join(2000);
         }
+
+        /// Runs `action` on the window's thread (macOS: the main thread) and waits for it.
+        public void OnWindowThread(Action action)
+        {
+            if (thread == null) MainDispatcher.Invoke(action);
+            else
+            {
+                using var done = new ManualResetEventSlim();
+                Exception failure = null;
+                controlsActions.Enqueue(() =>
+                {
+                    try { action(); }
+                    catch (Exception e) { failure = e; }
+                    finally { done.Set(); }
+                });
+                Glfw.PostEmptyEvent();
+                done.Wait();
+                if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+            }
+        }
+
+        readonly ConcurrentQueue<Action> controlsActions = new();
     }
 
     /// PROTOTYPE, Linux (ONI_TEST_SANDBOX_PRESENT=probe): the launcher presents a window of its

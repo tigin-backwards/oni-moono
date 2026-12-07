@@ -30,7 +30,7 @@ namespace OniMoono.Host.Sandbox
         /// ONI_TEST_SANDBOX_PRESENT=launcher, or (for a start from Steam's launch options, which
         /// take no environment on Windows) the argument --sandbox-present-launcher, which the
         /// launcher turns into the variable for the game.
-        public static bool Wanted => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+        public static bool Wanted => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             && (Environment.GetEnvironmentVariable(Variable) == "launcher" || Array.IndexOf(Environment.GetCommandLineArgs(), "--sandbox-present-launcher") >= 0);
 
         public const int MostSide = 16384;
@@ -171,6 +171,38 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        public bool TextureShm(int width, int height, out int fd, out int bytesPerRow, out long length, out string reason)
+        {
+            fd = -1;
+            bytesPerRow = 0;
+            length = 0;
+            reason = "";
+            try
+            {
+                var s = Present();
+                if (presentSocket == null) { reason = "not a socket"; return false; }
+                var b = new byte[16];
+                b[0] = 5;
+                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(1), width);
+                BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(5), height);
+                s.Write(b, 0, 9);
+                s.Flush();
+                if (!Status(s, out reason)) return false;
+                s.ReadExactly(b.AsSpan(0, 12));
+                bytesPerRow = BinaryPrimitives.ReadInt32LittleEndian(b);
+                length = BinaryPrimitives.ReadInt64LittleEndian(b.AsSpan(4));
+                fd = (int)Steam.UnixDescriptors.Receive(presentSocket);
+                if (fd < 0) { reason = "the launcher's descriptor did not arrive"; return false; }
+                if (bytesPerRow < width * 4 || length < (long)bytesPerRow * height) { reason = "the launcher's memory is too small"; return false; }
+                return true;
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException or System.Net.Sockets.SocketException)
+            {
+                reason = e.Message;
+                return false;
+            }
+        }
+
         public bool TextureFd(byte[] deviceUuid, byte[] driverUuid, int width, int height, bool semaphores, out RemoteFdTexture texture, out string reason)
         {
             texture = new RemoteFdTexture { MemoryFd = -1, ReadyFd = -1, FreeFd = -1, MemoryType = -1 };
@@ -264,6 +296,11 @@ namespace OniMoono.Host.Sandbox
         int capacityWidth, capacityHeight, shows;
         // Show's own times (Stopwatch ticks): AcquireSync, the copy and present, the wait.
         long acquireTicks, presentTicks;
+
+        /// macOS: where the shared memory's file is made (and at once deleted).
+        public string? PrivateFolder;
+        OniMoono.Desktop.Metal.LauncherMetalPresenter? metal;
+        Steam.SteamMemory? metalMemory;
 
         public SandboxPresentServer(bool noFocus, Action<string> log)
         {
@@ -407,6 +444,12 @@ namespace OniMoono.Host.Sandbox
                             why = Show(w, h, interval);
                             if (why == null) (period, lastWait) = (chain!.RefreshPeriod, chain.LastWait);
                         }
+                        else if (OperatingSystem.IsMacOS() && metal != null)
+                        {
+                            long t0 = Stopwatch.GetTimestamp();
+                            why = metal.Show(w, h, interval);
+                            Count(0, Stopwatch.GetTimestamp() - t0);
+                        }
                         else if (OperatingSystem.IsLinux() && vulkan != null)
                         {
                             long t0 = Stopwatch.GetTimestamp();
@@ -456,6 +499,37 @@ namespace OniMoono.Host.Sandbox
                             Steam.UnixDescriptors.Send(socket, fd);
                             CloseFd(fd);
                         }
+                        break;
+                    }
+                    // macOS: memory the launcher shares for the pictures, sent as a descriptor.
+                    case 5 when OperatingSystem.IsMacOS() && socket != null:
+                    {
+                        stream.ReadExactly(b.AsSpan(0, 8));
+                        int w = BinaryPrimitives.ReadInt32LittleEndian(b), h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4));
+                        if (w < 1 || h < 1 || w > SandboxPresent.MostSide || h > SandboxPresent.MostSide) { Fail(stream, "bad size"); return; }
+                        if (window == null) { Fail(stream, "no window"); continue; }
+                        if (metal == null)
+                        {
+                            metal = OniMoono.Desktop.Metal.LauncherMetalPresenter.Create(window, out string reason);
+                            if (metal == null) { Fail(stream, reason); continue; }
+                            log($"sandbox: PROTOTYPE: the launcher presents with Metal on {metal.Description}");
+                        }
+                        Steam.SteamMemory? made = null;
+                        string? why = metal.MakeShared(w, h, length =>
+                        {
+                            made = Steam.SteamMemory.Create((int)length, gameWrites: true, PrivateFolder);
+                            return (made.GameHandle, (nint)made.View);
+                        }, out int fd, out int rowBytes, out long size);
+                        if (why != null) { Fail(stream, why); continue; }
+                        metalMemory = made;
+                        capacityWidth = w;
+                        capacityHeight = h;
+                        BinaryPrimitives.WriteInt32LittleEndian(b, 0);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), rowBytes);
+                        BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(8), size);
+                        stream.Write(b, 0, 16);
+                        stream.Flush();
+                        Steam.UnixDescriptors.Send(socket, fd);
                         break;
                     }
                     default:
@@ -553,8 +627,12 @@ namespace OniMoono.Host.Sandbox
             return null;
         }
 
+        bool disposed;
+
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
             events.CompleteAdding();
             if (OperatingSystem.IsWindows())
             {
@@ -563,6 +641,7 @@ namespace OniMoono.Host.Sandbox
                 chain?.Dispose();
             }
             vulkan?.Dispose();
+            metal?.Dispose();
             window?.Close();
         }
     }
