@@ -470,7 +470,7 @@ namespace OniMoono.Host.Sandbox
                 if (SandboxPresent.Wanted)
                 {
                     server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
-                    lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (ONI_TEST_SANDBOX_PRESENT=launcher)");
+                    lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (--sandbox-present-launcher)");
                     Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
                 }
                 server.Start();

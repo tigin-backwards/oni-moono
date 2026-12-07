@@ -25,13 +25,18 @@ namespace OniMoono.Host.Sandbox
     ///   and the wait after the present).
     internal static class SandboxPresent
     {
-        public const string Variable = "ONI_TEST_SANDBOX_PRESENT";
+        /// The launcher's word to the game it starts (and to its own later starts).
+        public const string Variable = "ONI_MOONO_SANDBOX_PRESENT";
+
+        /// Test runs: the test hooks' ONI_TEST_SANDBOX_PRESENT ("launcher", or on Linux "probe":
+        /// the launcher's own probe window, docs/research/sandbox-overlay.md); null otherwise.
+        public static string? TestSetting;
 
         /// ONI_TEST_SANDBOX_PRESENT=launcher, or (for a start from Steam's launch options, which
         /// take no environment on Windows) the argument --sandbox-present-launcher, which the
         /// launcher turns into the variable for the game.
         public static bool Wanted => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-            && (Environment.GetEnvironmentVariable(Variable) == "launcher" || Array.IndexOf(Environment.GetCommandLineArgs(), "--sandbox-present-launcher") >= 0);
+            && (TestSetting == "launcher" || Environment.GetEnvironmentVariable(Variable) == "launcher" || Array.IndexOf(Environment.GetCommandLineArgs(), "--sandbox-present-launcher") >= 0);
 
         public const int MostSide = 16384;
     }
@@ -306,7 +311,7 @@ namespace OniMoono.Host.Sandbox
         {
             this.noFocus = noFocus;
             this.log = log;
-            LauncherWindow.Probe = Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PRESENT_PROBE") == "1";
+
         }
 
         /// The game's hidden window (checked: the running game's), for the hang check at close.

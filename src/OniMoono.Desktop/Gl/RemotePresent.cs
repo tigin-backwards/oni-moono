@@ -526,6 +526,10 @@ namespace OniMoono.Desktop.Gl
         readonly Thread thread;
         volatile bool closing;
 
+        /// Test runs (the test hooks' ONI_TEST_SANDBOX_PRESENT_ACTIVATE): seconds after which the
+        /// launcher opens the overlay itself; -1 never.
+        public static int ActivateAfter = -1;
+
         public LauncherProbeWindow(int width, int height, Action<string> log)
         {
             thread = new Thread(() =>
@@ -551,7 +555,7 @@ namespace OniMoono.Desktop.Gl
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     // Test: the overlay opened as the game's ActivateGameOverlay would open it
                     // through the broker (Valve's library, already loaded and started here).
-                    int activateAt = int.TryParse(Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PRESENT_ACTIVATE"), out int a) ? a : -1;
+                    int activateAt = ActivateAfter;
                     while (!closing)
                     {
                         if (activateAt >= 0 && clock.ElapsedMilliseconds >= activateAt * 1000L)

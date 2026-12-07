@@ -364,14 +364,14 @@ namespace OniMoono.Host.Sandbox
                 : null;
             if (present != null)
             {
-                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (ONI_TEST_SANDBOX_PRESENT=launcher)");
+                lines.Add("sandbox: PROTOTYPE: the launcher presents the game's pictures and owns its visible window (--sandbox-present-launcher)");
                 Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
             }
             using var server = new LinuxBrokerServer(brokerPath, service, blockLog, lines) { SteamBroker = steam, Present = present };
             server.Start();
             // PROTOTYPE (docs/research/sandbox-overlay.md): the launcher presents a window of its own.
             OniMoono.Desktop.Gl.LauncherProbeWindow? probeWindow = null;
-            if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_PRESENT") == "probe")
+            if (SandboxPresent.TestSetting == "probe")
                 probeWindow = new OniMoono.Desktop.Gl.LauncherProbeWindow(1280, 720, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
             using var probeClose = new ProbeClose(probeWindow);
             // The game's sound server: the launcher's filter, passing on playback only.
