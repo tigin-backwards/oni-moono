@@ -140,7 +140,9 @@ namespace UnityEngine.UI
             base.OnEnable();
             if (m_Horizontal && m_HorizontalScrollbar) m_HorizontalScrollbar.onValueChanged.AddListener(SetHorizontalNormalizedPosition);
             if (m_Vertical && m_VerticalScrollbar) m_VerticalScrollbar.onValueChanged.AddListener(SetVerticalNormalizedPosition);
-            CanvasUpdateRegistry.RegisterCanvasElementForLayoutRebuild(this);
+            // Quietly: enabled during a layout rebuild, it waits for the next one and logs
+            // nothing (measured, UnityProbe rebuilddirty).
+            CanvasUpdateRegistry.TryRegisterCanvasElementForLayoutRebuild(this);
             SetDirty();
         }
 
@@ -584,7 +586,7 @@ namespace UnityEngine.UI
         protected void SetDirtyCaching()
         {
             if (!IsActive()) return;
-            CanvasUpdateRegistry.RegisterCanvasElementForLayoutRebuild(this);
+            CanvasUpdateRegistry.TryRegisterCanvasElementForLayoutRebuild(this);
             LayoutRebuilder.MarkLayoutForRebuild(rectTransform);
             view = null;
         }

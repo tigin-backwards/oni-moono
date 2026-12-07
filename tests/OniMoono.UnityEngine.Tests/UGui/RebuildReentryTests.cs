@@ -328,6 +328,47 @@ namespace OniMoono.Tests.UGui
             Assert.True(field == null);
         }
 
+        // A mod's layout controller that, while the layout rebuild sets its size, enables a
+        // scroll rect and gives it a new content: in the original neither logs (UnityProbe
+        // rebuilddirty).
+        sealed class EnablesScroll : UIBehaviour, ILayoutSelfController
+        {
+            public ScrollRect Target;
+            public RectTransform Spare;
+            public int Calls;
+            public void SetLayoutHorizontal() { }
+            public void SetLayoutVertical()
+            {
+                if (Target == null) return;
+                Calls++;
+                Target.enabled = true;
+                Target.content = Target.content == Spare ? (RectTransform)Target.viewport.GetChild(0) : Spare;
+            }
+        }
+
+        [Fact]
+        public void AScrollRectEnabledFromTheLayoutRebuildLogsNothing()
+        {
+            var canvas = NewCanvas();
+            var other = Under<ScrollRect>(DefaultControls.CreateScrollView(Sprites()), canvas.transform);
+            var spare = NewRect("Spare", other.viewport, 100, 300);
+            other.enabled = false;
+            var controller = NewRect("Controller", canvas.transform, 50, 50).gameObject.AddComponent<EnablesScroll>();
+            Frame();
+            controller.Target = other;
+            controller.Spare = spare;
+            var errors = Errors(() =>
+            {
+                LayoutRebuilder.MarkLayoutForRebuild((RectTransform)controller.transform);
+                Frame();
+                Frame();
+            });
+            Assert.Empty(errors);
+            Assert.True(controller.Calls > 0);
+            Assert.True(other.enabled);
+            Assert.Same(spare, other.content);
+        }
+
         // UI built from a component's OnEnable activated by a handler in the layout rebuild.
         sealed class BuildsOnEnable : MonoBehaviour
         {

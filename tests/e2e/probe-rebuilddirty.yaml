@@ -1,0 +1,8 @@
+# UnityProbe's `rebuilddirty` scenario (tools/UnityProbe/RebuildDirty.cs): changes made from
+# inside the canvas's graphic and layout rebuilds, and which of them log an error, at the main
+# menu. Needs SemanticsProbe.dll (built against the game's Managed) in a copy of OniMcp's mod
+# folder, E2E_ONIMCP pointing at the copy. Read the "RD" lines.
+from: main-menu
+env: {PROBE_SCENARIO: rebuilddirty}
+steps:
+  - ui_wait: {path: "**/RebuildDirtyProbeDone", cond: exists, frames: 20000}

@@ -452,6 +452,11 @@ namespace SemanticsProbe
                 go.AddComponent<DestroyFlags>();
                 return;
             }
+            if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "rebuilddirty")
+            {
+                go.AddComponent<RebuildDirty>();
+                return;
+            }
             if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "startpassdestroy")
             {
                 go.AddComponent<StartPassDestroy>();

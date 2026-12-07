@@ -644,6 +644,16 @@ Update pass and destroys itself. In the original the first two are still there i
 frame's LateUpdate and gone after it, the third is gone by LateUpdate (issue #130,
 ARCHITECTURE D67). `StartPassDestroyTests` encodes the results.
 
+With `PROBE_SCENARIO=rebuilddirty` only the rebuild-dirty probe runs (`RebuildDirty.cs`, lines
+`RD …`, at the main menu, `tests/e2e/probe-rebuilddirty.yaml`; give the original the setting
+through `E2E_ORIGINAL_ENV`): a canvas element of the probe's own makes one change at a time from
+inside the graphic rebuild and the layout rebuild (texts, images, sizes, activation, objects
+made, ScrollRects, masks), and each line counts the errors that frame logged. In the original,
+TextMeshPro texts changed, shown or made in the graphic rebuild log nothing and stay as they
+were until changed again; Images and legacy Text log "Trying to add …"; disabling a graphic or a
+ScrollRect in either rebuild logs "Trying to remove …"; a ScrollRect enabled or given a content
+in the layout rebuild logs nothing. `RebuildDirtyTests` encodes the results.
+
 With `PROBE_SCENARIO=cellchangecrash` only the cell-change probe runs (`CellChangeCrash.cs`, lines
 `CC …`, at the main menu, U60 or later): Klei's own `CellChangeMonitor` (given a grid) with that
 cascade, a moved child carrying a `KObject` destroyed after `RenderEveryTick` read it, with and

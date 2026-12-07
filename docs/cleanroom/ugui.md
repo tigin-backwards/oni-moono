@@ -111,6 +111,17 @@ raises once per frame before canvases render, and on `Canvas.ForceUpdateCanvases
   remove X from rebuild list while we are already inside a rebuild loop. This is not
   supported."; the element is still rebuilt in that pass. The other half still happens.
 - `IsRebuildingLayout()` and `IsRebuildingGraphics()` report the current phase.
+- What logs from inside a rebuild (measured 2026-12-07, UnityProbe `rebuilddirty`, one change
+  at a time from a canvas element's `Rebuild`):
+  - Graphic rebuild: an Image's or legacy Text's color, size, text or `SetMaterialDirty` logs
+    "Trying to add … for graphic rebuild" once; an Image activated or made there 3 times, a
+    `Mask` enabled twice, a nested `Canvas` enabled once per graphic under it. TextMeshPro texts
+    log nothing (textmeshpro.md). A ScrollRect enabled or given a content, a layout group or
+    RectMask2D enabled, a CanvasGroup's alpha: nothing.
+  - Layout rebuild: none of these log, a ScrollRect enabled or given a content included (it
+    registers quietly, with `TryRegister…`).
+  - Either rebuild: disabling or deactivating a graphic or a ScrollRect logs "Trying to remove
+    … from rebuild list" once.
 
 ### Graphic
 
