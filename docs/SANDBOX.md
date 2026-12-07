@@ -141,16 +141,9 @@ It can't reach Steam from the container, but its code runs there; keeping it out
   unreachable host does, and is logged.
 - At Standard and Strict: mods that open raw sockets (not HTTP through .NET): refused. At Relaxed
   they work.
-- The Steam overlay and Remote Play. (Steam Input now runs in the broker, outside the sandbox,
-  and its state reaches the game through the broker; not measured with a controller yet.) Their shared
-  objects (`SteamController_*`, `SteamXInput_mem`, `SteamGameStream_PID_mem`, the overlay's
-  `GameOverlay_*`, each with `-IPCWrapper`) are made by the game, and in the sandbox they land in
-  the container's own object folder, where Steam doesn't look. Links like Steam's connection's
-  don't help: those point the game at objects Steam made, and these the game makes itself,
-  where the sandbox may not create objects. Measured with Steam connected: the container's
-  folder held `SteamGameStream_PID_mem-IPCWrapper` and `SteamXInput_mem-IPCWrapper`, and no
-  overlay object (that test game was not started by Steam, which may matter for the overlay). So the
-  overlay is off in the sandbox.
+- Remote Play: not measured. Steam's overlay works, through the launcher (see [How the game is
+  shown](#how-the-game-is-shown)). Steam Input runs in the broker, outside the sandbox, and its
+  state reaches the game through the broker; not measured with a controller yet.
 - Programs the game or a mod starts (the game starts none in normal play; Moono's Restarter is
   replaced, see [Restart](#restart)). A refused start returns as a start that started nothing
   (`Process.Start` gives null, or false), never an exception into a mod that doesn't catch one.
@@ -159,6 +152,45 @@ It can't reach Steam from the container, but its code runs there; keeping it out
 
 The Klei account, items, metrics, news and the game's own crash reports work: their hosts are on
 the default list.
+
+## How the game is shown
+
+In the sandbox the launcher, outside it, shows the game: it owns the visible window and its swap
+chain, and the game renders into an image the launcher shares with it. Steam's overlay, which
+Steam loads into the launcher, then draws over the game, Shift+Tab and F12 included. The design,
+the measurements and the prior art: [research/sandbox-overlay.md](research/sandbox-overlay.md).
+
+- **Windows:** the launcher makes a Direct3D 11 texture (an NT handle and a keyed mutex) on the
+  game's GPU and duplicates its handle into the game. Vulkan imports it; Direct3D 11 opens it and
+  copies its back buffer into it. The launcher copies it into its swap chain and presents.
+- **Linux:** the launcher exports Vulkan memory as a descriptor over its socket (and two
+  semaphores where the driver shares them) and presents through a swapchain on its window. The
+  game then has no display: no X11 socket or `DISPLAY` reaches the sandbox, which closes the X11
+  hole of [SANDBOX-LINUX.md](SANDBOX-LINUX.md#what-still-gets-through) for it.
+- **macOS:** the launcher shares memory (a descriptor, as the Steam ring's), which both sides
+  wrap in a Metal buffer; the launcher copies it into its `CAMetalLayer`.
+- **Input:** the window's events (keys, characters, the mouse, focus, size, the IME's
+  composition) go to the game as fixed records; the game's requests (the cursor, the IME's state
+  and caret, the window's size and mode, the clipboard on Linux and macOS) come back as fixed
+  records the launcher checks before it reads anything more. The launcher never reads the
+  game's memory: it makes the shared images itself and only copies them on the GPU.
+- **Exclusive full screen** is a borderless window the monitor's size in the sandbox: no
+  display mode is changed. The game's option still offers it and reports a fullscreen window.
+- **The game presents itself** (and Steam's overlay isn't available) with OpenGL, which draws
+  to the game's own window: chosen in Moono Tweaks or `--renderer opengl`, or Windows' last
+  fallback when Vulkan and Direct3D 11 can't start; on Linux also when no Vulkan device shares
+  memory by descriptor, or the only one is software (lavapipe) without `--renderer vulkan`; on
+  macOS with a renderer other than Metal. The log says why (`sandbox: the game presents its
+  pictures itself (…)`). On Windows a failure to share the picture after the start does the
+  same.
+- **`--sandbox-present-game`** turns it off for one start, for diagnosis: the game presents
+  itself, as before. It isn't in Moono Tweaks.
+- **Hangs:** the launcher's window keeps answering Windows when the game hangs, so its close
+  button asks whether to end the game when the game's window does not answer (as Windows' "not
+  responding" box does); the crash watcher writes its hang dump as before.
+- **Steam's overlay library** loads in the sandboxed game as well on Windows (Steam follows
+  `CreateProcess`; see [What still gets through](#what-still-gets-through)); it can't reach
+  Steam from the container. The overlay that draws is the launcher's.
 
 ## Preferences and integrations
 
@@ -189,9 +221,10 @@ Windows 11 25H2 with an NVIDIA and an AMD GPU, December 2026.
 | The monitor's color profile (`GetICMProfile`) | not supported | fails in the sandbox; the game doesn't use it, and Windows' own color management happens outside the game |
 | Controllers through XInput | not verified | no controller was connected. XInput loads Windows' input host, whose broker connection (`CoreMessagingRegistrar`) was refused before `lpacAppExperience` and not after |
 | Controllers through DirectInput (other gamepads, joysticks) | not supported | every HID device's open is refused (22 of 22); DirectInput listed 2 devices of 17. No grant or capability for them was found: the devices' own access lists decide, and Windows gives AppContainers devices through its device broker, for packaged apps. The game reads none: GLFW's joysticks stay off, in the sandbox and outside it (controllers go through Steam Input) |
-| Steam overlay, Remote Play | not supported | see [What doesn't work in it](#what-doesnt-work-in-it); Steam Input runs in the Steam broker |
+| Steam overlay | works | in the launcher's window, which shows the game ([How the game is shown](#how-the-game-is-shown)); not with OpenGL or `--sandbox-present-game` |
+| Remote Play | not measured | Steam's capture would hook the launcher's present, as the overlay does |
 | RivaTuner Statistics Server (RTSS, MSI Afterburner's OSD) | not supported | its Vulkan layer (in Program Files) loads in the game, but its shared memory (`RTSSSharedMemoryV2`) has no entry for the sandbox. Sharing it would hand a mod RTSS's own memory, which RTSS reads and its hooks write: RTSS's attack surface |
-| NVIDIA overlay and in-game capture (ShadowPlay) | not supported | its capture library (`nvspcap64.dll`, System32) loads; its log and shared objects are refused or not found. Recording the desktop or the window from outside works |
+| NVIDIA overlay and in-game capture (ShadowPlay) | not measured | its capture library (`nvspcap64.dll`, System32) loads in the launcher, which presents the game's pictures, and in the game, where its log and shared objects are refused or not found. Recording the desktop or the window from outside works |
 | OBS game capture | not supported (not measured) | OBS loads its hook from `ProgramData\obs-studio-hook`, which gives no entry to LPAC processes (from OBS's source; not installed here). OBS's window and display capture need nothing in the game |
 | Discord overlay | not affected (not measured) | the current overlay is a window of Discord's own over the game; the old one injected a DLL from Discord's folder, which the sandbox can't read |
 

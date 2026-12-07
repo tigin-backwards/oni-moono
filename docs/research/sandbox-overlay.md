@@ -6,10 +6,10 @@ presents the game's frames and owns its window? Steam's overlay would then load 
 launcher and hook the launcher's present and window, unchanged, and nothing of Valve's would run
 next to mod code.
 
-Status: an experimental implementation, off by default, is on master. It turns on only with
-the launch option `--sandbox-present-launcher` or the test setting
-`ONI_TEST_SANDBOX_PRESENT=launcher`; without either, the game presents itself as before. Windows
-and Linux work; macOS is next ([Implementation](#implementation)). Measured, 2026-12-07:
+Status: on by default in the sandbox since 2026-12-07 (the user's decision: not a mode). The
+launcher presents the game's pictures whenever the sandbox runs, with Vulkan or Direct3D 11 on
+Windows, Vulkan on Linux and Metal on macOS; OpenGL and `--sandbox-present-game` leave the game
+presenting itself ([SANDBOX.md](../SANDBOX.md#how-the-game-is-shown)). Measured, 2026-12-07:
 
 - **Windows:** the sandboxed game's Vulkan pictures go through a texture the launcher makes, and
   the launcher presents them in its own window, at the same frame rate. Input, the cursor, the
@@ -101,10 +101,28 @@ and waits for the copy before it answers. The game runs on GLFW's null platform 
 `NSApplication`); the launcher's window needs AppKit's main thread, so the launch then runs on
 another thread while the main thread runs the window (`MainDispatcher`).
 
-**Not done yet:** exclusive fullscreen's display-mode change by the launcher (the game's request is mirrored as a
-borderless monitor-sized window); the Linux IME's composition (GLFW reports none); OpenGL and
-Direct3D 11 renderers (launcher presentation needs Vulkan on Windows and Linux); Steam's overlay
-on Windows, which needs the user ([What the user needs to try](#what-the-user-needs-to-try)).
+**The default, measured** (Windows, the same setup as above, one run each):
+
+| Case | Result |
+|---|---|
+| Vulkan (auto) | the launcher presents, 59.7 fps with vsync |
+| Direct3D 11 (`--renderer d3d11`) | the device's back buffer copied into the launcher's texture (opened with `OpenSharedResource1`, keyed mutex); the launcher presents, 60.6 fps |
+| OpenGL (`--renderer opengl`) | the launcher leaves it to the game before the start (`sandbox: the game presents its pictures itself (OpenGL draws to the game's own window)`), 57.2 fps |
+| Vulkan's import failing (`--dxgi-fault import`) | the game gives up on the launcher (`present: the sandbox's launcher can't present …`), shows its own window, presents through Vulkan's swapchain |
+| `Screen.SetResolution` exclusive | a borderless window over monitor 2 (2560x1440), no display mode changed; windowed again after |
+| `sandbox-check-windows.sh all` | 431 passed, 0 failed |
+| `sandbox-check-linux.sh all` | 211 passed, 0 failed (lavapipe as auto: the game presents itself there, the launcher saying why) |
+
+**The IME, as far as a test run goes:** `tools/ImeProbe` ran in both modes (Microsoft Pinyin
+selected for the game's thread). The game's side behaves alike: the same fields selected, the
+same composition mode (`Auto`), no IME wanted. In a test run the game is never focused, so no
+text field turns the IME on in either mode, and the launcher's IME (`Win32Ime` on its window,
+the same code as the game's) logged no change. What is left: a focused game with a CJK IME,
+typing into a text field (a person, or a test machine whose window may take the focus).
+
+**Not done:** exclusive full screen (a borderless monitor-sized window in the sandbox, by
+design: no display mode is changed from it); the Linux IME's composition (GLFW reports none);
+OpenGL (the game presents itself, without the overlay).
 
 **Windows with Steam, measured** (2026-12-07, the user's Steam, approved for one run; the launch
 option `"…\host\OniMoono.exe" --sandbox standard --sandbox-present-launcher -monitor 2 -- %command%`,

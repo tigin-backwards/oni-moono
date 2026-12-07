@@ -470,8 +470,11 @@ Steam double stood in for `steam_api`):
     launcher, outside the sandbox, which has no window. The game gets neither `DYLD_*` nor
     `STEAM_DYLD_INSERT_LIBRARIES` (that one passed with Steam's other variables before this
     measurement, unused: no library of Valve's runs in the game) and has no overlay: Shift+Tab
-    over the game's window drew nothing (captured before and after). Steam's overlay is not
-    offered in the sandbox, as on Windows and Linux;
+    over the game's window drew nothing (captured before and after). Since then the launcher
+    shows the game in a window of its own, where the overlay loaded in the launcher can draw
+    ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown); measured on the GitHub runner without
+    Steam: the game's pictures through shared memory into the launcher's Metal layer; the
+    overlay itself is not measured on a Mac);
   - **Steam Cloud**: the fixture save stayed out of `save_files` and `cloud_save_files` (the
     game moves a save in `save_files` into Steam Cloud's folder); Steam's cloud log for the runs
     has each of the game's files "Skipping un-modified" and the global change number stayed

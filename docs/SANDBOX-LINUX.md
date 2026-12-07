@@ -74,7 +74,11 @@ The game can't (each measured from inside the sandbox, `scripts/sandbox-check-li
 
 Stated plainly, so it can be weighed:
 
-- **X11.** Any program the X server accepts can read the screen, read the keyboard as you type
+- **X11, when the game draws with OpenGL.** With Vulkan the launcher shows the game and the game
+  has no display at all: no X11 or Wayland socket and no `DISPLAY` in the sandbox, its clipboard
+  the launcher's ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown)). With OpenGL (chosen, or no
+  Vulkan device that shares memory by descriptor) it keeps its display, and this holds: any
+  program the X server accepts can read the screen, read the keyboard as you type
   into other programs, read the clipboard, and send keys and clicks to other programs' windows
   (the XTEST extension), so a mod could type a command into an open terminal.
 
@@ -118,9 +122,10 @@ Stated plainly, so it can be weighed:
   socket of its own (see [Preferences and integrations](#preferences-and-integrations)).
 - Programs the game or a mod starts, as on Windows. Moono's Restarter is replaced (see
   [Restart](#restart)).
-- The Steam overlay (preloaded by Steam, `gameoverlayrenderer.so`): the launcher takes it out of
-  the game's `LD_PRELOAD`, as Windows leaves it out: it has no Steam to talk to in the sandbox.
-  Steam Input runs in the broker and its state reaches the game (its start measured with a real
+- The Steam overlay in the game's own window: `gameoverlayrenderer.so` is taken out of the
+  game's `LD_PRELOAD` (it has no Steam to talk to in the sandbox). The overlay works in the
+  launcher's window, which shows the game when it draws with Vulkan ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown);
+  measured with a real Steam: Shift+Tab opened it over the game's menu). Steam Input runs in the broker and its state reaches the game (its start measured with a real
   Steam, no controller attached; not measured with a controller).
 
 ## Preferences and integrations
@@ -143,7 +148,7 @@ session to confirm.
 | GPU choice, driver settings | as outside | `DRI_PRIME`, `__NV_PRIME_RENDER_OFFLOAD`, `MESA_VK_DEVICE_SELECT` pass through; `/etc/drirc`, `~/.drirc`, NVIDIA's `~/.nv/nvidia-application-profiles-rc` read only; the shader caches go to the game's own cache folder |
 | Vulkan layers | load | `/usr/share/vulkan`, `/etc/vulkan`, `~/.config/vulkan`, `~/.local/share/vulkan` read only (measured: Mesa's device-select layer) |
 | MangoHud | draws; no logging or `exec` | its layer and `~/.config/MangoHud` (or `MANGOHUD_CONFIGFILE`) read only; its log folder isn't writable, its media info (D-Bus) and `exec` items are refused |
-| The Steam overlay | off | `gameoverlayrenderer.so` is taken out of the game's `LD_PRELOAD`: Steam's client runs in the launcher's broker, so the overlay would have no Steam to talk to |
+| The Steam overlay | works with Vulkan | in the launcher's window, which shows the game ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown)); `gameoverlayrenderer.so` stays out of the game's `LD_PRELOAD`. With OpenGL the game keeps its own window and display, without the overlay |
 | OBS | capture from outside works; the in-game layer doesn't | obs-vkcapture's layer talks to OBS over an abstract socket the sandbox doesn't share (OBS would take what the game sends it). OBS's own window or screen capture (XComposite, PipeWire) runs outside and is unaffected |
 | GameMode | off | `gamemoderun` asks gamemoded over D-Bus, which the sandbox doesn't share: the session bus also reaches systemd (`StartTransientUnit` starts any program) and the portal (opens files and URIs), so it stays closed |
 | Sound | played; no recording | through the launcher's filter to PulseAudio or pipewire-pulse (see [Sound](#sound)); `~/.config/pulse` (client settings) read only; the default sink is the server's to change. No memory or descriptors shared with the server: the audio goes over the socket. Measured in a container (PipeWire 1.0.5): the game's own stream reached the server |

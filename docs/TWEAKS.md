@@ -357,6 +357,7 @@ launch options:
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
 - `--sandbox off|relaxed|standard|strict`: Windows, macOS and Linux, [the sandbox](#the-sandbox)'s level for this start, whatever the policy file says.
+- `--sandbox-present-game`: in the sandbox the game presents its pictures itself instead of the launcher, for diagnosis; Steam's overlay is then not available ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown)).
 - `--sandbox-revoke`: Windows, takes back everything of the sandbox's (before deleting Moono), then exits; macOS and Linux grant nothing to take back.
 - `--crash-dialog on|off`: Windows, the [crash window](#when-the-game-crashes).
 
