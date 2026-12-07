@@ -34,7 +34,9 @@
 #             colony moved to the cloud and back (tools/LocalSavesTestMod, LOCAL_SAVES_MOD); each
 #             save whole, nothing in cloud_save_files, no file refused. local-off: outside the
 #             sandbox (not in all)
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|local|local-off|all]
+#   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
+#             docs/research/sandbox-overlay.md); a screenshot of the screen in OUT
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|trial|local|local-off|present|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -377,6 +379,21 @@ local_saves() {
 if [ "$which" = local ] || [ "$which" = all ]; then
     level=standard local_saves local
     level=strict local_saves local-strict
+fi
+# present (not in all; docs/research/sandbox-overlay.md): the launcher presents the game's
+# pictures in its own window through memory it shares with the game; the game has no window.
+if [ "$which" = present ]; then
+    ONI_TEST_SANDBOX_PRESENT=launcher play present standard 420 --frames 1800 --frame-stats &
+    present_pid=$!
+    sleep "${PRESENT_SHOT_AFTER:-120}"
+    screencapture -x "$out/present.png" 2> /dev/null && pass "present: screenshot $out/present.png" || fail "present: screencapture failed"
+    wait "$present_pid"
+    log="$out/present/Player.log"
+    expect "present: ran its frames" "$log" 'Exiting after 1800 frames'
+    expect "present: the launcher presents" "$log" 'PROTOTYPE: the launcher presents with Metal on'
+    expect "present: the game drew into the shared memory" "$log" 'present: PROTOTYPE: the launcher presents the game.s pictures \([0-9]+x[0-9]+, through'
+    expect "present: pictures went through" "$log" 'PROTOTYPE: pictures 1-600'
+    expect "present: the launcher's window" "$log" 'PROTOTYPE: the launcher.s window [0-9]+x[0-9]+'
 fi
 if [ "$which" = local-off ]; then
     level=off local_saves local-off

@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: The cases (strict, standard, relaxed, restart, crash, spoof, redteam, trial), space-separated; all by default.
+        description: The cases (strict, standard, relaxed, restart, crash, spoof, redteam, trial, local, present), space-separated; all by default (present is not in all).
         type: string
         default: all
 
@@ -73,5 +73,6 @@ jobs:
           path: |
             ${{ runner.temp }}/sandbox/*/Player.log
             ${{ runner.temp }}/sandbox/*.out
+            ${{ runner.temp }}/sandbox/*.png
           if-no-files-found: ignore
           retention-days: 7
