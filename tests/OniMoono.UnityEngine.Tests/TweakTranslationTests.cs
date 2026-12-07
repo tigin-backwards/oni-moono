@@ -183,6 +183,21 @@ namespace OniMoono.Tests
 
         static string Show(string[] markup) => markup.Length == 0 ? "no placeholders" : string.Join(" ", markup);
 
+        /// The screen's sidebar and the end-to-end driver tell sections apart by their names:
+        /// no two sections share one in any language.
+        [Fact]
+        public void SectionNamesDifferInEveryLanguage()
+        {
+            var keys = GameTweakNames.Groups.Select(TweakStrings.GroupKey).ToArray();
+            Assert.Equal(keys.Length, GameTweakNames.Groups.Select(g => g.Title).Distinct().Count());
+            foreach (var file in Directory.GetFiles(Translations(), "*.po"))
+            {
+                var po = Po.Parse(File.ReadAllText(file, Encoding.UTF8)).Where(e => e.Context != null).ToDictionary(e => e.Context!, e => e.Str, StringComparer.Ordinal);
+                var names = keys.Select((k, i) => po.TryGetValue(k, out var t) && t.Length > 0 ? t : GameTweakNames.Groups[i].Title).ToArray();
+                Assert.True(names.Distinct().Count() == names.Length, $"{Path.GetFileName(file)} gives two sections the same name: {string.Join(", ", names)}");
+            }
+        }
+
         [Fact]
         public void ResolveFallsBackToEnglish()
         {

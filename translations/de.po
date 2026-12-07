@@ -34,6 +34,46 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr "Keine Optimierung passt zur Suche."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr "OPTIMIERUNGEN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr "Ergebnisse für „{0}“"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr "ALLE AUS"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr "ABSCHNITT ZURÜCKSETZEN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr "GEÄNDERT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr "IM LAUNCHER"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr "SANDBOX AN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr "Wähle die Stufe im Moono-Launcher."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr "Die Sandbox braucht den Moono-Launcher. Schalte „Moono-Launcher verwenden“ ein und wähle die Stufe dort."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr "An, solange die Sandbox an ist. Schalte zuerst die Sandbox im Launcher aus."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr "STARTOPTION"
@@ -306,6 +346,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "und {0} weitere"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
+msgstr "Grafik"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "Allgemein"
@@ -459,8 +503,8 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Verhindert, dass Mods Programme herunterladen und ausführen oder deine Dateien außerhalb der Spielordner lesen."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr "Gilt ab dem nächsten Start. Bei „locker“ erreichen Mods jede Website. Bei „Standard“ erreichen sie die Seiten des Spiels, gängige Mod-Seiten und die in der Richtliniendatei der Sandbox. „Streng“ lässt die Mod-Seiten weg. Eine lockerere Wahl musst du beim nächsten Start bestätigen."
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr "Bei „locker“ erreichen Mods jede Website. Bei „Standard“ erreichen sie die Seiten des Spiels, gängige Mod-Seiten und die in der Richtliniendatei der Sandbox. „Streng“ lässt die Mod-Seiten weg."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
 msgid "off"
@@ -497,6 +541,22 @@ msgstr "schnell"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "wenig Speicher"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr "Oberfläche und Logs"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr "Moono-Launcher verwenden"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr "Ein Fenster vor dem Spiel für Mods, Updates und die Sandbox."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr "„Spielen“ darin startet das Spiel. Die Sandbox braucht ihn."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
 msgid "Faster Load screen"

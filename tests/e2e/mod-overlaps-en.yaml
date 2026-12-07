@@ -42,7 +42,7 @@ steps:
       "**/MoonoTweaksScreen/**/Content/*/**/OverlapIcon": {count: "== high + low + aside"}
   - shot: screen
   # The mod's name in the search box: the rows it overlaps, under their headings.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "overlap test"}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "overlap test"}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/fast-jobs": {active: true}

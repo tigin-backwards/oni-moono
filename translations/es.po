@@ -34,6 +34,46 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr "Ningún ajuste coincide con la búsqueda."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr "AJUSTES"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr "Resultados de «{0}»"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr "DESACTIVAR TODO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr "RESTABLECER SECCIÓN"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr "CAMBIADO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr "EN EL LANZADOR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr "ENTORNO AISLADO ACTIVO"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr "Elige el nivel en el lanzador de Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr "El entorno aislado necesita el lanzador de Moono. Activa Usar el lanzador de Moono y elige el nivel allí."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr "Activado mientras el entorno aislado esté activo. Primero desactiva el entorno aislado en el lanzador."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr "OPCIÓN DE LANZAMIENTO"
@@ -306,6 +346,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "y {0} más"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
+msgstr "Gráficos"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "General"
@@ -459,8 +503,8 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Impide que los mods descarguen y ejecuten programas o lean tus archivos fuera de las carpetas del juego."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr "Se aplica desde el próximo inicio. Flexible permite a los mods acceder a cualquier sitio web. Estándar les permite acceder a los sitios del juego, a sitios habituales de mods y a los del archivo de directivas del entorno aislado. Estricto deja fuera los sitios de mods. Si eliges una opción menos estricta, se te pedirá confirmación en el próximo inicio."
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr "Flexible permite a los mods acceder a cualquier sitio web. Estándar les permite acceder a los sitios del juego, a sitios habituales de mods y a los del archivo de directivas del entorno aislado. Estricto deja fuera los sitios de mods."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
 msgid "off"
@@ -497,6 +541,22 @@ msgstr "rápida"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "poca memoria"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr "Interfaz y registros"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr "Usar el lanzador de Moono"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr "Una ventana antes del juego para los mods, las actualizaciones y el entorno aislado."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr "Jugar, en esa ventana, inicia el juego. El entorno aislado lo necesita."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
 msgid "Faster Load screen"

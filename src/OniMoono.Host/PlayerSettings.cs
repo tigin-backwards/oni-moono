@@ -53,6 +53,8 @@ namespace OniMoono.Host
         /// once it answered it); null when not asked. A file from before the levels has true
         /// (read as strict, what that was) or false (off).
         public string? Sandbox;
+        /// The Moono launcher before the game (Launcher.LauncherStart); null when not chosen.
+        public bool? Launcher;
 
         public static string PathIn(string persistentDataPath) => Path.Combine(persistentDataPath, "oni-moono", "settings.json");
         /// Where players from before the Moono name (oni-brutal) kept the file.
@@ -152,6 +154,7 @@ namespace OniMoono.Host
                         : throw new FormatException($"sandbox \"{value}\" is not one of: {string.Join(", ", OniMoono.Host.Sandbox.SandboxLevels.Names)}");
                 }
             }
+            if (root["launcher"] is JsonNode launcher) settings.Launcher = launcher.GetValue<bool>();
             return settings;
         }
 
@@ -176,6 +179,7 @@ namespace OniMoono.Host
             if (Gc != null) root["gc"] = Gc;
             if (AutoHdr != null) root["autoHdr"] = AutoHdr;
             if (Sandbox != null) root["sandbox"] = Sandbox;
+            if (Launcher != null) root["launcher"] = Launcher;
             return indented ? root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n" : root.ToJsonString();
         }
 
@@ -260,6 +264,10 @@ namespace OniMoono.Host
         public const string DefaultSandbox = OniMoono.Host.Sandbox.SandboxLevels.Off;
         public string Sandbox = DefaultSandbox;
         public OptionSource SandboxSource;
+        /// The Moono launcher before the game (off unless chosen; `--launcher on|off` for one start).
+        public const bool DefaultLauncher = false;
+        public bool Launcher = DefaultLauncher;
+        public OptionSource LauncherSource;
         /// The command line's `--game-tweak` values, in order (empty when it names none).
         public readonly IReadOnlyList<string> CommandLineTweaks;
         /// Names in the settings file that are not tweaks of this player.
@@ -287,7 +295,7 @@ namespace OniMoono.Host
             IReadOnlyList<string> commandLineTweaks, string? commandLineSplash, bool commandLineFrameStats, PlayerSettings file,
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
             IReadOnlyCollection<string>? offByDefault = null, string? commandLineGc = null, bool? commandLineStallRepeats = null,
-            string? commandLineAutoHdr = null, string? commandLineSandbox = null)
+            string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null)
         {
             var options = new EffectiveOptions(allTweaks, commandLineTweaks);
             foreach (var name in allTweaks)
@@ -319,6 +327,8 @@ namespace OniMoono.Host
             else if (file.AutoHdr != null) (options.AutoHdr, options.AutoHdrSource) = (file.AutoHdr, OptionSource.SettingsFile);
             if (commandLineSandbox != null) (options.Sandbox, options.SandboxSource) = (commandLineSandbox, OptionSource.CommandLine);
             else if (file.Sandbox != null) (options.Sandbox, options.SandboxSource) = (file.Sandbox, OptionSource.SettingsFile);
+            if (commandLineLauncher != null) (options.Launcher, options.LauncherSource) = (commandLineLauncher.Value, OptionSource.CommandLine);
+            else if (file.Launcher != null) (options.Launcher, options.LauncherSource) = (file.Launcher.Value, OptionSource.SettingsFile);
             return options;
         }
 
@@ -330,13 +340,13 @@ namespace OniMoono.Host
         public static PlayerSettings Apply(PlayerSettings file, IReadOnlyCollection<string> offByDefault,
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
-            string runningSandbox = DefaultSandbox)
+            string runningSandbox = DefaultSandbox, bool? launcher = null)
         {
             var result = new PlayerSettings
             {
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
                 StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, AutoHdr = file.AutoHdr,
-                Sandbox = file.Sandbox,
+                Sandbox = file.Sandbox, Launcher = file.Launcher,
             };
             foreach (var (name, on) in file.GameTweaks) result.GameTweaks[name] = on;
             foreach (var (name, on) in tweaks)
@@ -357,6 +367,7 @@ namespace OniMoono.Host
             // A request to the launcher: a level other than the one this run has; choosing that one
             // again takes the request back.
             if (sandbox != null) result.Sandbox = sandbox == runningSandbox ? null : sandbox;
+            if (launcher != null) result.Launcher = launcher == DefaultLauncher ? null : launcher;
             return result;
         }
 
@@ -392,6 +403,7 @@ namespace OniMoono.Host
             yield return $"gc {Gc} ({From(GcSource)})";
             yield return $"auto hdr {AutoHdr} ({From(AutoHdrSource)})";
             if (OperatingSystem.IsWindows()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
+            yield return $"launcher {(Launcher ? "on" : "off")} ({From(LauncherSource)})";
         }
 
         /// Where the renderer choice came from, for the log's renderer line.

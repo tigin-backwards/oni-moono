@@ -24,12 +24,29 @@ namespace OniMoono.Host
                 GameTweakNames.StallRepeatsRow => (Flag(effective.StallRepeats), effective.StallRepeatsSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultStallRepeats)),
                 GameTweakNames.UpdateCheckRow => (Flag(effective.UpdateCheck), false, Flag(EffectiveOptions.DefaultUpdateCheck)),
                 GameTweakNames.GcRow => Choice(row, effective.Gc, effective.GcSource == OptionSource.CommandLine, file.Gc, EffectiveOptions.DefaultGc),
-                GameTweakNames.SandboxRow => Choice(row, effective.Sandbox, effective.SandboxSource == OptionSource.CommandLine, file.Sandbox, EffectiveOptions.DefaultSandbox),
+                // Chosen in the launcher only: the game shows the level it runs at.
+                GameTweakNames.SandboxRow => (Math.Max(0, Array.IndexOf(row.Choices!, effective.Sandbox)), true, Array.IndexOf(row.Choices!, EffectiveOptions.DefaultSandbox)),
+                // The sandbox needs the launcher: on and locked while the game runs in it.
+                GameTweakNames.LauncherRow => (Flag(effective.Launcher || SandboxOn(effective)), effective.LauncherSource == OptionSource.CommandLine || SandboxOn(effective), Flag(EffectiveOptions.DefaultLauncher)),
                 GameTweakNames.AutoHdrRow => Choice(row, effective.AutoHdr, effective.AutoHdrSource == OptionSource.CommandLine, file.AutoHdr, EffectiveOptions.DefaultAutoHdr),
                 var name => (Flag(effective.Tweaks[name].On), effective.Tweaks[name].Source == OptionSource.CommandLine,
                     Flag(EffectiveOptions.DefaultOn(name, GameTweakNames.OffByDefault))),
             };
         }
+
+        static bool SandboxOn(EffectiveOptions effective) => effective.Sandbox != EffectiveOptions.DefaultSandbox;
+
+        /// Why a row is locked when the launch options didn't lock it (the screen's label and
+        /// tooltip): "launcher" for the sandbox, which the launcher sets; "needs-launcher" for the
+        /// sandbox while the launcher is off; "sandbox" for the launcher while the sandbox needs
+        /// it; "" otherwise.
+        public static string LockedBy(TweakInfo row, EffectiveOptions effective) => row.Id switch
+        {
+            GameTweakNames.SandboxRow when effective.SandboxSource == OptionSource.CommandLine => "",
+            GameTweakNames.SandboxRow => effective.Launcher || SandboxOn(effective) ? "launcher" : "needs-launcher",
+            GameTweakNames.LauncherRow when SandboxOn(effective) && effective.LauncherSource != OptionSource.CommandLine => "sandbox",
+            _ => "",
+        };
 
         /// A choice row's state. A running value that is not one of the row's choices (a renderer
         /// the command line chose that the screen does not offer) shows locked, at what the

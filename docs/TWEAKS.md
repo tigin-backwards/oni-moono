@@ -10,31 +10,43 @@ How the tweaks work, and how to write and translate one: [tweaks/README.md](twea
 
 ## Choosing them
 
-On the main menu, **Moono Tweaks** (under Mods) lists every tweak with an on/off switch, in the
-sections below, each with a line on what it does. Hovering a row says how it works, its
-measured gain where it is large enough to notice, and its launch option.
+On the main menu, **Moono Tweaks** (under Mods) has a sidebar of sections and the chosen
+section's rows, each with an on/off switch (or its choices) and a line on what it does, and its
+measured gain where it is large enough to notice. Hovering a row says how it works and its launch
+option. The [Moono launcher](LAUNCHER.md) shows the same sections and writes the same file.
 
-A **General** section holds ten options of the player:
+The player's options come first, in two sections:
 
-- The Gassy Moo loading splash (on by default).
-- The [update check](#update-check) (on by default).
-- Frame stats in the log (off by default).
-- Hiding personal paths in the log (on by default).
-- For laptops with two GPUs, the graphics card the game draws with (default, discrete or
-  integrated; default does what the original does).
-- The renderer: auto (the default), Vulkan, Direct3D 11 (Windows only, to opt in to) or OpenGL.
-  Auto is Vulkan, falling back to Direct3D 11 on Windows and then OpenGL; on integrated graphics
-  Direct3D 11 comes first.
-- On Windows, presenting through Direct3D as the original does (on by default).
-- [Garbage collection](#garbage-collection) (fast by default).
-- On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-- [Running in a sandbox](#the-sandbox), experimental: off (the default), relaxed, standard or strict.
+- **Graphics**:
+  - The renderer: auto (the default), Vulkan, Direct3D 11 (Windows only, to opt in to) or
+    OpenGL. Auto is Vulkan, falling back to Direct3D 11 on Windows and then OpenGL; on
+    integrated graphics Direct3D 11 comes first.
+  - For laptops with two GPUs, the graphics card the game draws with (default, discrete or
+    integrated; default does what the original does).
+  - On Windows, presenting through Direct3D as the original does (on by default), and a steady
+    display during saves and loads.
+  - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
+  - [Garbage collection](#garbage-collection) (fast by default).
+- **Interface and logs**:
+  - Using the [Moono launcher](LAUNCHER.md) (off by default).
+  - [Running in a sandbox](#the-sandbox), shown here and chosen in the launcher.
+  - The Gassy Moo loading splash (on by default).
+  - The [update check](#update-check) (on by default).
+  - Frame stats in the log (off by default).
+  - Hiding personal paths in the log (on by default).
+
+Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks).
 
 Using the screen:
 
-- **Search.** The search box above the list keeps the rows whose title, line, tooltip or tweak
-  name contain what you type, and the headings of the sections that keep a row. It matches in
-  the game's language, in any case, each word separately, as the game's searches do.
+- **Sections.** A section in the sidebar shows its rows. Its count is its rows, with a dot when
+  one of them is off its default. A row off its default says CHANGED beside its title.
+- **Turn all off, Reset section.** The section's button turns its tweaks off, or, while a row
+  of it is off its default, sets the section back to its defaults.
+- **Search.** The search box above the sidebar keeps the rows of every section whose title,
+  line, tooltip or tweak name contain what you type, under their sections' headings, and the
+  sidebar counts each section's matches. It matches in the game's language, in any case, each
+  word separately, as the game's searches do. A section in the sidebar empties it.
 - **Reset to defaults** sets every row back to its default.
 - **Version.** The title bar's left shows which Moono you run: its release's name
   (`Moono 2026.11.19.01`), or the commit of a build you made yourself.
@@ -258,8 +270,10 @@ the internet:
   policy file.
 - **Strict**: the game's sites and the policy file's only.
 
-Steam still works, and so does a mod made to misuse it. A level applies from the next start; a
-looser one asks you to confirm at the next start. What it stops and what it doesn't:
+Steam still works, and so does a mod made to misuse it. The level is chosen in the
+[Moono launcher](LAUNCHER.md), outside the game, which the sandbox needs: Moono Tweaks shows the
+row grayed out ("In the launcher"). With a level set, the launcher shows at every start whatever
+the settings file says. `--sandbox LEVEL` still decides one start without the launcher. What it stops and what it doesn't:
 [SANDBOX.md](SANDBOX.md); on macOS, [SANDBOX-MACOS.md](SANDBOX-MACOS.md); on Linux,
 [SANDBOX-LINUX.md](SANDBOX-LINUX.md).
 

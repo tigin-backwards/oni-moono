@@ -20,39 +20,40 @@ steps:
   - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField/**/Placeholder": {active: true, text: "Search"}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField/**/Placeholder": {active: true, text: "Search"}
       "**/MoonoTweaksScreen/**/Content/NoMatches": {exists: false}
-  # Every row shown before a search.
+  # The first section shown before a search.
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Rows": [">= 10", {save_as: rows}]
-  - expect_state: {"type:E2eDriver.TweaksScreen::Shown": "== rows"}
-  - shot: {name: search-empty, crop: "**/MoonoTweaksScreen/Panel/SearchBar"}
-  - ui_dump: {name: search, root: "**/MoonoTweaksScreen/Panel/SearchBar"}
+      "type:E2eDriver.TweaksScreen::SectionRows": [">= 1", {save_as: section}]
+  - expect_state: {"type:E2eDriver.TweaksScreen::Shown": "== section"}
+  - shot: {name: search-empty, crop: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
+  - ui_dump: {name: search, root: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
   # A word many rows have (the loading screen, the Load screen, the rows on screen): some rows
   # and their headings, not all.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "screen"}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "screen"}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField/**/Text": {text: "~screen"}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField/**/Text": {text: "~screen"}
       "**/MoonoTweaksScreen/**/Content/NoMatches": {exists: false}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": [">= 2", "< rows", {save_as: screen}]
-  - shot: {name: search-screen, crop: "**/MoonoTweaksScreen/Panel/SearchBar"}
+  - shot: {name: search-screen, crop: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
   # The same word in capitals: the same rows.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "SCREEN", clear: true}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "SCREEN", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": "== screen"
   # Two words in another order than the rows have them: the rows with both.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "screen load", clear: true}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "screen load", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": [">= 1", "<= screen"]
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "zzqx", clear: true}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "zzqx", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/Content/NoMatches", cond: stable}
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/NoMatches/**/Title": {active: true, text: "No tweaks match the search."}
@@ -60,21 +61,21 @@ steps:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": 0
   - shot: {name: search-none, crop: "**/MoonoTweaksScreen/**/Content/NoMatches"}
-  # No clear button (the screen's close button is right above): emptying the field brings
-  # every row back.
+  # No clear button (a section in the sidebar empties the field): emptying the field brings
+  # the section back.
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/ClearButton": {exists: false}
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "", clear: true}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/ClearButton": {exists: false}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/Content/NoMatches", cond: gone}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
-      "type:E2eDriver.TweaksScreen::Shown": "== rows"
+      "type:E2eDriver.TweaksScreen::Shown": "== section"
   # Typing again, then Escape: the field takes the camera's keys as text, and the screen
   # closes, as the Supply Closet's inventory does with its search field focused (measured in the
   # original, U60 761211).
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "wasd"}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "wasd"}
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField/**/Text": {text: "~wasd"}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField/**/Text": {text: "~wasd"}
   - expect_state: {"type:E2eDriver.TweaksScreen::Problems": ok}
   - key: {code: Escape}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: gone, frames: 600}

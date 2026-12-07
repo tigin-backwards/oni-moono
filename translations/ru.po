@@ -34,6 +34,46 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr "Нет настроек, подходящих под поиск."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr "НАСТРОЙКИ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr "Результаты по запросу «{0}»"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr "ВЫКЛЮЧИТЬ ВСЕ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr "СБРОСИТЬ РАЗДЕЛ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr "ИЗМЕНЕНО"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr "В ЛАУНЧЕРЕ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr "ПЕСОЧНИЦА ВКЛЮЧЕНА"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr "Уровень выбирается в лаунчере Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr "Песочнице нужен лаунчер Moono. Включите «Использовать лаунчер Moono» и выберите уровень в нём."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr "Включено, пока включена песочница. Сначала выключите песочницу в лаунчере."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr "ПАРАМЕТР ЗАПУСКА"
@@ -306,6 +346,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "и ещё {0}"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
+msgstr "Графика"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "Общие"
@@ -459,8 +503,8 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Не даёт модам скачивать и запускать программы или читать ваши файлы за пределами папок игры."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr "Действует со следующего запуска. В мягком режиме моды могут обращаться к любым сайтам. В стандартном — к сайтам игры, распространённым сайтам модов и сайтам из файла правил песочницы. Строгий режим исключает сайты модов. Более мягкий выбор нужно будет подтвердить при следующем запуске."
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr "В мягком режиме моды могут обращаться к любым сайтам. В стандартном — к сайтам игры, распространённым сайтам модов и сайтам из файла правил песочницы. Строгий режим исключает сайты модов."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
 msgid "off"
@@ -497,6 +541,22 @@ msgstr "быстрая"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "экономия памяти"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr "Интерфейс и журналы"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr "Использовать лаунчер Moono"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr "Окно перед игрой для модов, обновлений и песочницы."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr "Кнопка «Играть» в нём запускает игру. Песочнице он нужен."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
 msgid "Faster Load screen"

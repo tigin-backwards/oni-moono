@@ -61,25 +61,7 @@ namespace OniMoono.Host
             var saved = file;
             Func<string[], int[], string?> save = (ids, values) =>
             {
-                var tweaks = new Dictionary<string, bool>(StringComparer.Ordinal);
-                bool? splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null;
-                string? gpu = null, renderer = null, gc = null, autoHdr = null, sandbox = null;
-                for (int i = 0; i < ids.Length; i++)
-                {
-                    if (ids[i] == GameTweakNames.SplashRow) splash = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.FrameStatsRow) frameStats = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.LogPathsRow) hideLogPaths = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.GpuRow) gpu = rows.First(r => r.Id == GameTweakNames.GpuRow).Choices![values[i]];
-                    else if (ids[i] == GameTweakNames.RendererRow) renderer = rows.First(r => r.Id == GameTweakNames.RendererRow).Choices![values[i]];
-                    else if (ids[i] == GameTweakNames.DxgiRow) dxgi = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.StallRepeatsRow) stallRepeats = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.UpdateCheckRow) updateCheck = values[i] != 0;
-                    else if (ids[i] == GameTweakNames.GcRow) gc = rows.First(r => r.Id == GameTweakNames.GcRow).Choices![values[i]];
-                    else if (ids[i] == GameTweakNames.SandboxRow) sandbox = effective.SandboxSource == OptionSource.CommandLine ? null : rows.First(r => r.Id == GameTweakNames.SandboxRow).Choices![values[i]];
-                    else if (ids[i] == GameTweakNames.AutoHdrRow) autoHdr = rows.First(r => r.Id == GameTweakNames.AutoHdrRow).Choices![values[i]];
-                    else tweaks[ids[i]] = values[i] != 0;
-                }
-                var next = EffectiveOptions.Apply(saved, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc, stallRepeats, autoHdr, sandbox, Sandbox.SandboxChild.RunningLevel);
+                var next = SettingsEdit.Apply(saved, rows, ids, values, Sandbox.SandboxChild.RunningLevel, effective.SandboxSource == OptionSource.CommandLine);
                 try
                 {
                     next.Write(settingsPath);
@@ -112,6 +94,7 @@ namespace OniMoono.Host
                 rows.Select(r => r.Group.ChangesGameplay).ToArray(), rows.Select(r => r.Group == GameTweakNames.BugFixes).ToArray(),
                 rows.Select(r => r.Choices?.Select(c => TweakStrings.ChoiceKey(r, c)).ToArray()).ToArray(),
                 states.Select(s => s.Value).ToArray(), states.Select(s => s.Default).ToArray(), states.Select(s => s.Locked).ToArray(), off,
+                rows.Select(r => off[Array.IndexOf(rows, r)] ? "" : TweakRowState.LockedBy(r, effective)).ToArray(), rows.Select(r => !r.IsTweak).ToArray(),
                 settingsPath, save,
                 TweakStrings.All.Select(t => t.Key).ToArray(), TweakStrings.Filled(TweakStrings.All.Select(t => t.English).ToArray()), resolve, translations, version]);
         }

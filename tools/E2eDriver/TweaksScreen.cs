@@ -20,6 +20,20 @@ namespace E2eDriver
         /// How many rows the search shows now.
         public static int Shown => Read().Rows.Count(r => r.Row.activeSelf);
 
+        /// How many rows the chosen section has (every row while a search is on): what the
+        /// list shows with the search box empty.
+        public static int SectionRows
+        {
+            get
+            {
+                var screen = Read();
+                return screen.Section == null ? screen.Rows.Count : screen.Sections.First(s => s.Heading.name == screen.Section).Rows.Count;
+            }
+        }
+
+        /// The chosen section's name ("Simulation"), or "search" while the search box has text.
+        public static string Section => Read().Section?.Substring("Heading ".Length) ?? "search";
+
         /// "ok", or what the screen shows that disagrees with its search field's text: rows
         /// shown that the query does not match or hidden that it does, a heading shown over no
         /// shown row or hidden over one, the "no matches" line shown while a row is (or hidden
@@ -37,13 +51,30 @@ namespace E2eDriver
                 bool Matches(string text) => query.Length == 0 || text.Contains(query) || words.All(text.Contains);
                 var extra = new List<string>();
                 var missing = new List<string>();
+                var problems = new List<string>();
+                // With the search box empty: the chosen section's rows alone, under no heading.
+                if (screen.Section != null)
+                {
+                    if (query.Length > 0) problems.Add($"a section shown ({screen.Section}) while the search box has text");
+                    foreach (var (heading, rows) in screen.Sections)
+                    {
+                        bool chosen = heading.name == screen.Section;
+                        foreach (var row in rows)
+                            if (row.activeSelf != chosen) (chosen ? missing : extra).Add(row.name);
+                        if (heading.activeSelf) problems.Add($"'{heading.name}' shown with no search");
+                    }
+                    if (extra.Count > 0) problems.Add("shown outside the section: " + List(extra));
+                    if (missing.Count > 0) problems.Add("hidden in the section: " + List(missing));
+                    if (screen.NoMatches == null) problems.Add("no NoMatches line");
+                    else if (screen.NoMatches.activeSelf) problems.Add("NoMatches shown with no search");
+                    return problems.Count == 0 ? "ok" : $"section '{screen.Section}': " + string.Join("; ", problems);
+                }
                 foreach (var row in screen.Rows)
                 {
                     bool match = Matches(row.Text);
                     if (row.Row.activeSelf && !match) extra.Add(row.Row.name);
                     else if (!row.Row.activeSelf && match) missing.Add(row.Row.name);
                 }
-                var problems = new List<string>();
                 if (extra.Count > 0) problems.Add("shown without a match: " + List(extra));
                 if (missing.Count > 0) problems.Add("hidden but matching: " + List(missing));
                 foreach (var (heading, rows) in screen.Sections)
@@ -108,6 +139,8 @@ namespace E2eDriver
         sealed class State
         {
             public string Query;
+            /// The section the screen shows (its heading's name), or null while searching.
+            public string Section;
             public List<RowText> Rows = new List<RowText>();
             public List<(GameObject Heading, List<GameObject> Rows)> Sections = new List<(GameObject, List<GameObject>)>();
             public GameObject NoMatches;
@@ -130,7 +163,8 @@ namespace E2eDriver
             var menu = Values.FindType("OniMoono.GameTweaks.MoonoTweaksMenu") ?? throw new DriverError("no MoonoTweaksMenu in this player");
             var ids = (string[])Static(menu, "Ids");
             var choices = (string[][])Static(menu, "Choices");
-            var state = new State { Query = input.text ?? "" };
+            var section = screen.GetType().GetProperty("ShownSection")?.GetValue(screen) as string;
+            var state = new State { Query = input.text ?? "", Section = section };
             for (int c = 0; c < content.childCount; c++)
             {
                 var child = content.GetChild(c).gameObject;
@@ -141,7 +175,7 @@ namespace E2eDriver
                     int i = Array.IndexOf(ids, child.name);
                     if (i < 0) throw new DriverError("a row the menu does not list: " + child.name);
                     var refs = child.GetComponent<HierarchyReferences>();
-                    var title = child.transform.Find("TitleAndEffect/Title")?.GetComponent<LocText>();
+                    var title = child.transform.Find("TitleAndEffect/TitleLine/Title")?.GetComponent<LocText>();
                     var effect = child.transform.Find("TitleAndEffect/Effect")?.GetComponent<LocText>();
                     var tip = refs != null && refs.HasReference("Description") ? refs.GetReference<ToolTip>("Description") : null;
                     var parts = new List<string> { child.name, title?.text ?? "", effect?.text ?? "", Tip(tip) };

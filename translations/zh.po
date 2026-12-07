@@ -34,6 +34,46 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr "没有与搜索匹配的调整项。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr "调整"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr "“{0}”的搜索结果"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr "全部关闭"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr "重置本节"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr "已更改"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr "在启动器中设置"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr "沙盒已开启"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr "请在 Moono 启动器中选择级别。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr "沙盒需要 Moono 启动器。请开启“使用 Moono 启动器”，然后在启动器中选择级别。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr "沙盒开启时保持开启。请先在启动器中关闭沙盒。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr "启动选项"
@@ -306,6 +346,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "以及另外 {0} 项"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
+msgstr "图形"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "通用"
@@ -576,7 +620,7 @@ msgstr "两条路线代价相同时，复制人可能走另一条。每个复制
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GRAPHICS"
 msgid "Graphics & overlays"
-msgstr "图形"
+msgstr "图形与概览"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAZY_TABLE_REFRESH.TITLE"
 msgid "Update only the table rows in sight"
@@ -795,8 +839,8 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "阻止模组下载并运行程序，或读取游戏文件夹以外的你的文件。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr "从下次启动起生效。宽松：模组可以访问任何网站。标准：模组可以访问游戏的网站、常见的模组网站以及沙盒策略文件中列出的网站。严格：不包括模组网站。选择更宽松的级别时，下次启动会请你确认。"
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr "宽松：模组可以访问任何网站。标准：模组可以访问游戏的网站、常见的模组网站以及沙盒策略文件中列出的网站。严格：不包括模组网站。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
 msgid "off"
@@ -833,6 +877,22 @@ msgstr "快速"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "低内存"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr "界面和日志"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr "使用 Moono 启动器"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr "在游戏之前打开一个窗口，用于管理模组、更新和沙盒。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr "在其中点击“开始游戏”即可启动游戏。沙盒需要启动器。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
 msgid "Faster Load screen"

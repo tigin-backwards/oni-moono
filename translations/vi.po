@@ -33,6 +33,46 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr "Không tìm thấy tinh chỉnh nào phù hợp."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr "TINH CHỈNH"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr "Kết quả cho “{0}”"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr "TẮT TẤT CẢ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr "ĐẶT LẠI MỤC NÀY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr "ĐÃ ĐỔI"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr "TRONG TRÌNH KHỞI CHẠY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr "HỘP CÁT ĐANG BẬT"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr "Chọn mức trong trình khởi chạy Moono."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr "Hộp cát cần trình khởi chạy Moono. Hãy bật Dùng trình khởi chạy Moono, rồi chọn mức trong đó."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr "Bật khi hộp cát đang bật. Hãy tắt hộp cát trong trình khởi chạy trước."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr "TÙY CHỌN KHỞI CHẠY"
@@ -305,6 +345,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "và {0} mục khác"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
+msgstr "Đồ họa"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
 msgid "General"
 msgstr "Chung"
@@ -458,8 +502,8 @@ msgid "Stops mods from downloading and running programs or reading your files ou
 msgstr "Ngăn mod tải xuống và chạy chương trình hoặc đọc các tệp của bạn nằm ngoài các thư mục của trò chơi."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr "Có hiệu lực từ lần khởi động tiếp theo. Nới lỏng cho mod truy cập mọi trang web. Tiêu chuẩn cho mod truy cập các trang của trò chơi, các trang mod phổ biến và các trang có trong tệp chính sách của hộp cát. Nghiêm ngặt bỏ các trang mod. Khi chọn mức lỏng hơn, bạn sẽ được hỏi xác nhận ở lần khởi động tiếp theo."
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr "Nới lỏng cho mod truy cập mọi trang web. Tiêu chuẩn cho mod truy cập các trang của trò chơi, các trang mod phổ biến và các trang có trong tệp chính sách của hộp cát. Nghiêm ngặt bỏ các trang mod."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
 msgid "off"
@@ -496,6 +540,22 @@ msgstr "nhanh"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "ít RAM"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr "Giao diện và nhật ký"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr "Dùng trình khởi chạy Moono"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr "Một cửa sổ trước trò chơi để quản lý mod, cập nhật và hộp cát."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr "Nút Chơi trong đó khởi động trò chơi. Hộp cát cần trình khởi chạy."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_LOAD_SCREEN.TITLE"
 msgid "Faster Load screen"

@@ -20,10 +20,11 @@ steps:
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
   - expect_ui:
       "**/MoonoTweaksScreen/**/OverlapIcon": {exists: false}
-  # The screen has its rows (TweaksScreen fails on an empty list), every one shown.
+  # The screen has its rows (TweaksScreen fails on an empty list), the first section shown.
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Rows": [">= 10", {save_as: rows}]
+      "type:E2eDriver.TweaksScreen::SectionRows": [">= 1", {save_as: section}]
   - expect_state:
-      "type:E2eDriver.TweaksScreen::Shown": "== rows"
+      "type:E2eDriver.TweaksScreen::Shown": "== section"
   - shot: screen

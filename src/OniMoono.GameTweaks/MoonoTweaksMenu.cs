@@ -59,6 +59,11 @@ namespace OniMoono.GameTweaks
         internal static bool[] ChangesGameplay, BugFixes, Locked;
         /// The rows whose tweak this game version can't run (also Locked: not changeable, not saved).
         internal static bool[] Unavailable;
+        /// Why a row is locked beside the launch options (OniMoono.Host.TweakRowState.LockedBy):
+        /// "launcher", "needs-launcher", "sandbox" or "".
+        internal static string[] LockedBy;
+        /// The player's options (not tweaks): their sections come first, above TWEAKS.
+        internal static bool[] Options;
         /// Each row's value: 0 or 1 for a toggle, else the index in its Choices.
         internal static int[] Running, Defaults, Saved;
         internal static string[][] Choices;
@@ -92,7 +97,7 @@ namespace OniMoono.GameTweaks
         /// (null for none).
         public static void Install(Harmony harmony, string[] ids, string[] groups, string[] titles, string[] effects,
             string[] details, string[] gains, string[] notes, bool[] changesGameplay, bool[] bugFixes, string[][] choices, int[] running, int[] defaults, bool[] locked,
-            bool[] unavailable, string settingsPath, Func<string[], int[], string> save,
+            bool[] unavailable, string[] lockedBy, bool[] options, string settingsPath, Func<string[], int[], string> save,
             string[] keys, string[] englishTexts, Func<Dictionary<string, string>, string[]> resolveTexts, string translations, string version)
         {
             Version = version;
@@ -118,6 +123,8 @@ namespace OniMoono.GameTweaks
             Saved = (int[])running.Clone();
             Locked = locked;
             Unavailable = unavailable;
+            LockedBy = lockedBy;
+            Options = options;
             SettingsPath = settingsPath;
             Save = save;
             harmony.Patch(AccessTools.Method(typeof(MainMenu), "OnPrefabInit"), postfix: new HarmonyMethod(typeof(MoonoTweaksMenu), nameof(AddButton)));
@@ -186,6 +193,9 @@ namespace OniMoono.GameTweaks
             Gains = Texts(gainKeys);
             Choices = Array.ConvertAll(choiceKeys, c => c == null ? null : Texts(c));
         }
+
+        /// A row's section by its key's last part (SIMULATION).
+        internal static string GroupKeyName(int i) => groupKeys[i].Substring(groupKeys[i].LastIndexOf('.') + 1);
 
         /// A key's text in the game's language ("" for no key).
         internal static string Text(string key) =>
@@ -338,10 +348,13 @@ namespace OniMoono.GameTweaks
         }
     }
 
-    /// The Moono Tweaks screen, on the Mods screen's prefab (MoonoTweaksMenu.Open): a section
-    /// heading per group, then its rows (title, one-line effect, toggle; how it works and its
-    /// measured gain in the tooltip), under a search box that filters them; the footer says
-    /// when changes apply beside Reset to defaults, Restart to apply and Close.
+    /// The Moono Tweaks screen, on the Mods screen's prefab (MoonoTweaksMenu.Open), in two panes:
+    /// a sidebar of sections (the player's options, then the tweaks' groups under TWEAKS) under
+    /// a search box, and the chosen section's rows (title, one-line effect, measured gain, toggle;
+    /// how it works in the tooltip) under its heading, with Turn all off or Reset section. While
+    /// the search box has text, the sidebar counts each section's matches and the pane lists the
+    /// matches of every section under their headings. The footer says when changes apply beside
+    /// Reset to defaults, Restart to apply and Close.
     public class MoonoTweaksScreen : KModalScreen
     {
         static string Title => MoonoTweaksMenu.Ui("TITLE");
@@ -351,10 +364,18 @@ namespace OniMoono.GameTweaks
         /// The color of a low-grade overlap's icon, and of a tweak's that steps aside: the body
         /// text's light gray.
         const string Neutral = "C8CBD3";
+        /// The sidebar's background (a shade under the panel's), its separator's, the counts'
+        /// gray and the "changed" mark's pink (the game's selected-button color).
+        const string SidebarColor = "272A3A", SeparatorColor = "444A66", CountColor = "9A9DB0", ChangedColor = "B0507F";
         const float RowIconSize = 20f;
         /// Row padding (above and below, and the left inset) and the spacing between rows: a
         /// little tighter than the Mods screen's 10 px, so that about ten rows fit.
         const int RowPadding = 7, RowInset = 16, RowSpacing = 6;
+        /// The window's size (the Mods screen's is 700 × 580) and the sidebar's width.
+        const float PanelWidth = 1040f, PanelHeight = 660f, SidebarWidth = 250f;
+
+        /// The section shown when the screen opens: the last one chosen in this run.
+        static int lastSection;
 
         KButton closeTitle, close, apply, reset;
         GameObject entryPrefab;
@@ -364,16 +385,31 @@ namespace OniMoono.GameTweaks
         MultiToggle[] toggles;
         /// The choice rows' buttons (null for a toggle row).
         KButton[] choiceButtons;
+        /// Each row's "changed" mark.
+        GameObject[] changedMarks;
         /// The search box (null when the game has none to copy), each row and the text a search
-        /// looks in (Searchable), each section's heading with its rows (first, end), the line
-        /// shown when nothing matches and the list's scroll view.
+        /// looks in (Searchable), each section's heading in the list with its rows (first, end),
+        /// the line shown when nothing matches and the list's scroll view.
         KInputTextField search;
-        HorizontalLayoutGroup searchRow;
         GameObject[] rows;
         string[] searchable;
         readonly List<(GameObject Heading, int First, int End)> sections = new List<(GameObject, int, int)>();
         GameObject noMatches;
         KScrollRect scroll;
+        /// The sidebar's buttons and counts (one per section), the pane's heading, its note line
+        /// and its section button.
+        KButton[] sectionButtons;
+        LocText[] sectionCounts;
+        LocText paneTitle, paneNote;
+        KButton sectionAction;
+        ColorStyleSetting sidebarStyle, selectedStyle;
+        /// The section shown (when the search box is empty).
+        int section;
+        string query = "";
+
+        /// The section shown, by its heading's name in the list (for the end-to-end driver), or
+        /// null while a search shows every section's matches.
+        public string ShownSection => query.Trim().Length > 0 || sections.Count == 0 ? null : sections[section].Heading.name;
 
         /// The Mods screen's serialized state: its KScreen settings and its parts.
         [NameLookupReviewed("Every field of KModalScreen and its bases, copied whatever they are")]
@@ -400,6 +436,13 @@ namespace OniMoono.GameTweaks
             windowTitle.ApplySettings();
             closeTitle.onClick += Close;
             close.onClick += Close;
+            // The sidebar's and the section button's look, from the footer's buttons before
+            // they are changed: Reset's gray for the section button, Close's pink for the chosen
+            // section, and the sidebar's own color for the others.
+            selectedStyle = close.GetComponent<KImage>().colorStyleSetting;
+            sidebarStyle = SidebarStyle(reset.GetComponent<KImage>().colorStyleSetting);
+            var buttonSource = Instantiate(reset.gameObject);
+            buttonSource.SetActive(false);
             apply.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("RESTART_TO_APPLY");
             apply.onClick += Apply;
             // The Mods screen's Workshop button, as Reset to defaults (wider for its label).
@@ -431,6 +474,7 @@ namespace OniMoono.GameTweaks
             shown = (int[])MoonoTweaksMenu.Saved.Clone();
             toggles = new MultiToggle[shown.Length];
             choiceButtons = new KButton[shown.Length];
+            changedMarks = new GameObject[shown.Length];
             rows = new GameObject[shown.Length];
             searchable = new string[shown.Length];
             string group = null;
@@ -448,39 +492,215 @@ namespace OniMoono.GameTweaks
             }
             noMatches = NoMatches();
             scroll = entryParent.GetComponentInParent<KScrollRect>();
-            SearchBox();
-            Refresh();
-            if (search != null) StartCoroutine(AlignSearch());
+            section = Mathf.Clamp(lastSection, 0, sections.Count - 1);
+            Panes(buttonSource);
+            Destroy(buttonSource);
+            Show();
         }
 
-        /// Once the screen is laid out: the search box's insets set so that the field starts at
-        /// the rows' left edge and ends at their right edge.
-        System.Collections.IEnumerator AlignSearch()
+        /// A color style for the sidebar's buttons: the sidebar's color, a lighter one under the
+        /// pointer, the footer button's for a press.
+        static ColorStyleSetting SidebarStyle(ColorStyleSetting like)
         {
-            yield return null;
-            RectTransform row = null;
-            foreach (var r in rows)
-                if (r.activeSelf)
+            var style = ScriptableObject.CreateInstance<ColorStyleSetting>();
+            var color = Util.ColorFromHex(SidebarColor);
+            style.inactiveColor = color;
+            style.disabledColor = color;
+            style.hoverColor = Util.ColorFromHex("3A3F56");
+            style.disabledhoverColor = color;
+            style.activeColor = like != null ? like.activeColor : style.hoverColor;
+            style.disabledActiveColor = color;
+            return style;
+        }
+
+        /// The window as two panes: the Mods screen's panel made wider, its list moved into the
+        /// right pane under the section's heading, and the sidebar at its left.
+        void Panes(GameObject buttonSource)
+        {
+            var panel = windowTitle.transform.parent.parent;
+            if (panel is RectTransform panelRect) panelRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+            var listView = entryParent;
+            while (listView.parent != null && listView.parent != panel) listView = listView.parent;
+            var body = new GameObject("Body", typeof(RectTransform));
+            body.transform.SetParent(panel, worldPositionStays: false);
+            body.transform.SetSiblingIndex(listView.GetSiblingIndex());
+            var bodyLayout = body.AddComponent<HorizontalLayoutGroup>();
+            bodyLayout.childControlWidth = bodyLayout.childControlHeight = true;
+            bodyLayout.childForceExpandWidth = false;
+            bodyLayout.childForceExpandHeight = true;
+            var bodySize = body.AddComponent<LayoutElement>();
+            bodySize.flexibleHeight = 1f;
+            bodySize.flexibleWidth = 1f;
+
+            // The sidebar: the search box, then a button per section.
+            var sidebar = new GameObject("Sidebar", typeof(RectTransform));
+            sidebar.transform.SetParent(body.transform, worldPositionStays: false);
+            sidebar.AddComponent<Image>().color = Util.ColorFromHex(SidebarColor);
+            var column = sidebar.AddComponent<VerticalLayoutGroup>();
+            column.padding = new RectOffset(0, 0, 10, 10);
+            column.spacing = 2f;
+            column.childControlWidth = column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+            var sidebarSize = sidebar.AddComponent<LayoutElement>();
+            sidebarSize.minWidth = sidebarSize.preferredWidth = SidebarWidth;
+            sidebarSize.flexibleWidth = 0f;
+            SearchBox(sidebar.transform);
+            sectionButtons = new KButton[sections.Count];
+            sectionCounts = new LocText[sections.Count];
+            bool tweaksLabeled = false;
+            for (int s = 0; s < sections.Count; s++)
+            {
+                bool options = MoonoTweaksMenu.Options[sections[s].First];
+                if (!options && !tweaksLabeled)
                 {
-                    row = r.GetComponent<RectTransform>();
-                    break;
+                    tweaksLabeled = true;
+                    if (s > 0)
+                    {
+                        Separator(sidebar.transform);
+                        SidebarLabel(sidebar.transform, MoonoTweaksMenu.Ui("SIDEBAR_TWEAKS"));
+                    }
                 }
-            if (row == null) yield break;
-            Canvas.ForceUpdateCanvases();
-            var rowCorners = new Vector3[4];
-            var leftCorners = new Vector3[4];
-            var rightCorners = new Vector3[4];
-            row.GetWorldCorners(rowCorners);
-            search.GetComponent<RectTransform>().GetWorldCorners(leftCorners);
-            search.GetComponent<RectTransform>().GetWorldCorners(rightCorners);
-            float scale = searchRow.transform.lossyScale.x;
-            if (scale <= 0f) yield break;
-            var padding = searchRow.padding;
-            searchRow.padding = new RectOffset(
-                padding.left + Mathf.RoundToInt((rowCorners[0].x - leftCorners[0].x) / scale),
-                padding.right + Mathf.RoundToInt((rightCorners[2].x - rowCorners[2].x) / scale),
-                padding.top, padding.bottom);
-            LayoutRebuilder.MarkLayoutForRebuild(searchRow.GetComponent<RectTransform>());
+                SectionButton(sidebar.transform, buttonSource, s);
+            }
+
+            // The right pane: the section's heading and button, then the list.
+            var pane = new GameObject("Pane", typeof(RectTransform));
+            pane.transform.SetParent(body.transform, worldPositionStays: false);
+            var paneColumn = pane.AddComponent<VerticalLayoutGroup>();
+            paneColumn.padding = new RectOffset(0, 0, 8, 0);
+            paneColumn.spacing = 2f;
+            paneColumn.childControlWidth = paneColumn.childControlHeight = true;
+            paneColumn.childForceExpandWidth = true;
+            paneColumn.childForceExpandHeight = false;
+            var paneSize = pane.AddComponent<LayoutElement>();
+            paneSize.flexibleWidth = 1f;
+            paneSize.flexibleHeight = 1f;
+            PaneHeading(pane.transform, buttonSource);
+            listView.SetParent(pane.transform, worldPositionStays: false);
+            var listSize = listView.GetComponent<LayoutElement>();
+            if (listSize == null) listSize = listView.gameObject.AddComponent<LayoutElement>();
+            listSize.flexibleHeight = 1f;
+            listSize.flexibleWidth = 1f;
+        }
+
+        /// A button in the sidebar: the section's name at the left, its count (rows, or matches
+        /// while searching) at the right.
+        void SectionButton(Transform sidebar, GameObject source, int s)
+        {
+            var button = Util.KInstantiateUI<KButton>(source, sidebar.gameObject, force_active: true);
+            var (heading, first, _) = sections[s];
+            // Named by the section's key (Section SIMULATION), whatever the language.
+            button.name = "Section " + MoonoTweaksMenu.GroupKeyName(first);
+            button.ClearOnClick();
+            int index = s;
+            button.onClick += () => ChooseSection(index);
+            var image = button.GetComponent<KImage>();
+            image.colorStyleSetting = sidebarStyle;
+            image.ApplyColorStyleSetting();
+            var size = button.GetComponent<LayoutElement>();
+            if (size == null) size = button.gameObject.AddComponent<LayoutElement>();
+            size.minWidth = size.preferredWidth = -1f;
+            size.flexibleWidth = 1f;
+            size.minHeight = size.preferredHeight = 34f;
+            var label = button.GetComponentInChildren<LocText>();
+            label.text = MoonoTweaksMenu.Groups[first].ToUpperInvariant();
+            label.fontSize = 16;
+            label.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
+            label.margin = new Vector4(16f, 0f, 44f, 0f);
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            label.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+            var count = Instantiate(label.gameObject, label.transform.parent, worldPositionStays: false).GetComponent<LocText>();
+            count.name = "Count";
+            count.alignment = TMPro.TextAlignmentOptions.MidlineRight;
+            count.margin = new Vector4(0f, 0f, 14f, 0f);
+            count.fontSize = 13;
+            count.raycastTarget = false;
+            sectionButtons[s] = button;
+            sectionCounts[s] = count;
+        }
+
+        void Separator(Transform sidebar)
+        {
+            var line = new GameObject("Separator", typeof(RectTransform));
+            line.transform.SetParent(sidebar, worldPositionStays: false);
+            line.AddComponent<Image>().color = Util.ColorFromHex(SeparatorColor);
+            var size = line.AddComponent<LayoutElement>();
+            size.minHeight = size.preferredHeight = 1f;
+            // Inset as the buttons' text, with room above and below.
+            var holder = new GameObject("SeparatorRow", typeof(RectTransform));
+            holder.transform.SetParent(sidebar, worldPositionStays: false);
+            holder.transform.SetSiblingIndex(line.transform.GetSiblingIndex());
+            var row = holder.AddComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset(16, 16, 8, 8);
+            row.childControlWidth = row.childControlHeight = true;
+            row.childForceExpandWidth = true;
+            // (A forced expansion would make the row flexible, and the sidebar's room its.)
+            row.childForceExpandHeight = false;
+            var rowSize = holder.AddComponent<LayoutElement>();
+            rowSize.minHeight = rowSize.preferredHeight = 17f;
+            rowSize.flexibleHeight = 0f;
+            line.transform.SetParent(holder.transform, worldPositionStays: false);
+        }
+
+        /// A small gray label in the sidebar (TWEAKS), in the body font.
+        void SidebarLabel(Transform sidebar, string text)
+        {
+            var source = entryPrefab.GetComponent<HierarchyReferences>().GetReference<LocText>("Version");
+            var copy = Instantiate(source.gameObject, sidebar, worldPositionStays: false);
+            copy.name = "TweaksLabel";
+            copy.SetActive(true);
+            var tip = copy.GetComponent<ToolTip>();
+            if (tip != null) Destroy(tip);
+            var label = copy.GetComponent<LocText>();
+            label.text = text;
+            label.fontSize = 11;
+            label.color = Util.ColorFromHex(CountColor);
+            label.alignment = TMPro.TextAlignmentOptions.MidlineLeft;
+            label.margin = new Vector4(16f, 0f, 0f, 2f);
+            label.raycastTarget = false;
+            var size = copy.GetComponent<LayoutElement>();
+            if (size == null) size = copy.AddComponent<LayoutElement>();
+            size.flexibleWidth = 1f;
+            size.minHeight = size.preferredHeight = 18f;
+        }
+
+        /// The pane's heading: the section's name as Klei heads its screens' sections (capitals,
+        /// 22 pt), its note line for the gameplay-changing sections, and at the right the
+        /// section's button (Turn all off or Reset section) in the footer's gray.
+        void PaneHeading(Transform pane, GameObject buttonSource)
+        {
+            var entry = Util.KInstantiateUI<HierarchyReferences>(entryPrefab, pane.gameObject);
+            entry.name = "PaneHeading";
+            var drag = entry.GetComponent<DragMe>();
+            if (drag != null) Destroy(drag);
+            entry.transform.Find("DragReorderIndicator")?.gameObject.SetActive(false);
+            entry.GetReference<KButton>("ManageButton").gameObject.SetActive(false);
+            entry.GetReference<KImage>("BG").gameObject.SetActive(false);
+            var band = entry.GetComponent<Image>();
+            if (band != null) band.enabled = false;
+            var highlight = entry.GetComponent<MultiToggle>();
+            if (highlight != null) highlight.enabled = false;
+            entry.GetReference<MultiToggle>("EnabledToggle").gameObject.SetActive(false);
+            entry.GetReference<LocText>("Version").gameObject.SetActive(false);
+            var layout = entry.GetComponent<HorizontalLayoutGroup>();
+            if (layout != null) layout.padding = new RectOffset(RowInset + 8, RowInset + 8, 4, 6);
+            paneTitle = entry.GetReference<LocText>("Title");
+            paneTitle.fontSize = 22;
+            paneTitle.color = Color.white;
+            paneNote = BodyLine(paneTitle, "");
+            sectionAction = Util.KInstantiateUI<KButton>(buttonSource, paneTitle.transform.parent.parent.gameObject, force_active: true);
+            sectionAction.name = "SectionButton";
+            sectionAction.ClearOnClick();
+            sectionAction.onClick += SectionAction;
+            var size = sectionAction.GetComponent<LayoutElement>();
+            if (size == null) size = sectionAction.gameObject.AddComponent<LayoutElement>();
+            size.minWidth = size.preferredWidth = 150f;
+            size.flexibleWidth = 0f;
+            size.minHeight = size.preferredHeight = 32f;
+            var rect = sectionAction.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(150f, 32f);
+            entry.gameObject.SetActive(true);
         }
 
         /// What a search looks in: the row's title, its one-liner, its tooltip (without its
@@ -507,26 +727,53 @@ namespace OniMoono.GameTweaks
             return true;
         }
 
-        /// Shows the rows the search matches, and the headings of the sections that keep one;
-        /// with none, a line saying so. The list goes back to its top.
-        void Filter(string query)
+        void Filter(string text)
         {
-            query = query ?? "";
+            query = text ?? "";
+            Show();
+        }
+
+        /// A section from the sidebar: shown, and the search box emptied.
+        void ChooseSection(int s)
+        {
+            section = lastSection = s;
+            if (search != null && search.text.Length > 0) search.text = ""; // Filter shows it
+            else Show();
+        }
+
+        /// The list as the search box and the sidebar have it. Empty search: the chosen section's
+        /// rows under the pane's heading. Otherwise: the rows the search matches in every section,
+        /// under the headings of the sections that keep one (a line saying so when none does), and
+        /// each section's count of matches in the sidebar. The list goes back to its top.
+        void Show()
+        {
+            bool searching = query.Trim().Length > 0;
             bool any = false;
-            for (int i = 0; i < rows.Length; i++)
+            for (int s = 0; s < sections.Count; s++)
             {
-                bool show = Matches(searchable[i], query);
-                if (rows[i].activeSelf != show) rows[i].SetActive(show);
-                any |= show;
+                var (heading, first, end) = sections[s];
+                int matches = 0;
+                for (int i = first; i < end; i++)
+                {
+                    bool show = searching ? Matches(searchable[i], query) : s == section;
+                    if (rows[i].activeSelf != show) rows[i].SetActive(show);
+                    if (show) matches++;
+                }
+                any |= matches > 0;
+                bool headed = searching && matches > 0;
+                if (heading.activeSelf != headed) heading.SetActive(headed);
+                var image = sectionButtons[s].GetComponent<KImage>();
+                var style = !searching && s == section ? selectedStyle : sidebarStyle;
+                if (image.colorStyleSetting != style)
+                {
+                    image.colorStyleSetting = style;
+                    image.ApplyColorStyleSetting();
+                }
             }
-            foreach (var (heading, first, end) in sections)
-            {
-                bool show = false;
-                for (int i = first; i < end && !show; i++) show = rows[i].activeSelf;
-                if (heading.activeSelf != show) heading.SetActive(show);
-            }
-            if (noMatches.activeSelf == any) noMatches.SetActive(!any);
+            bool none = searching && !any;
+            if (noMatches.activeSelf != none) noMatches.SetActive(none);
             if (scroll != null) scroll.verticalNormalizedPosition = 1f;
+            Refresh();
         }
 
         /// The line in the list when the search matches nothing (hidden until then).
@@ -554,12 +801,12 @@ namespace OniMoono.GameTweaks
             return entry.gameObject;
         }
 
-        /// The search box above the list: a copy of the Supply Closet's (KleiInventoryScreen's
+        /// The search box at the sidebar's top: a copy of the Supply Closet's (KleiInventoryScreen's
         /// search field, in the locker prefab the main menu opens, without its clear button),
         /// with the game's "Search" placeholder. While it has the keyboard the screen is editing, as
         /// the game's search fields make their screens (KScreen.isEditing): its keys type
         /// and reach no hotkey. Left out, with a log line, when the game has no such field.
-        void SearchBox()
+        void SearchBox(Transform sidebar)
         {
             KInputTextField field = null;
             KButton clear = null;
@@ -580,21 +827,12 @@ namespace OniMoono.GameTweaks
                 Debug.LogWarning("[Moono] Moono Tweaks: no search box, the Supply Closet has none");
                 return;
             }
-            var panel = windowTitle.transform.parent.parent;
-            var list = entryParent;
-            while (list.parent != null && list.parent != panel) list = list.parent;
-            if (list.parent != panel)
-            {
-                Debug.LogWarning("[Moono] Moono Tweaks: no search box, the list is not in the screen's panel");
-                return;
-            }
             // The field with its clear button when they share a parent (the closet's search bar).
             var source = clear != null && clear.transform.parent == field.transform.parent ? field.transform.parent.gameObject : field.gameObject;
             var bar = new GameObject("SearchBar", typeof(RectTransform));
-            bar.transform.SetParent(panel, worldPositionStays: false);
-            bar.transform.SetSiblingIndex(list.GetSiblingIndex());
-            var row = searchRow = bar.AddComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(RowInset, RowInset, 8, 4);
+            bar.transform.SetParent(sidebar, worldPositionStays: false);
+            var row = bar.AddComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset(12, 12, 2, 10);
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = true;
             row.childForceExpandHeight = false;
@@ -606,6 +844,8 @@ namespace OniMoono.GameTweaks
             var copyLayout = copy.GetComponent<LayoutElement>();
             if (copyLayout == null) copyLayout = copy.AddComponent<LayoutElement>();
             copyLayout.flexibleWidth = 1f;
+            copyLayout.minWidth = 0f;
+            copyLayout.preferredWidth = -1f;
             copyLayout.minHeight = Mathf.Max(copyLayout.minHeight, 28f);
             copyLayout.preferredHeight = Mathf.Max(copyLayout.preferredHeight, 28f);
             search = copy.GetComponentInChildren<KInputTextField>(true);
@@ -620,8 +860,7 @@ namespace OniMoono.GameTweaks
             search.onValueChanged.AddListener(Filter);
             search.onFocus = (System.Action)Delegate.Combine(search.onFocus, (System.Action)(() => isEditing = true));
             search.onEndEdit.AddListener(_ => isEditing = false);
-            // No clear button: the screen's close button sits right above it, in the same style.
-            // The field spans the rows alone, as the wardrobe's search does in the Supply Closet.
+            // No clear button: a section's button empties the field, and so does Backspace.
             if (clear != null && source != field.gameObject)
                 foreach (var button in copy.GetComponentsInChildren<KButton>(true))
                     if (button.name == clear.name) button.gameObject.SetActive(false);
@@ -644,11 +883,11 @@ namespace OniMoono.GameTweaks
             return entry;
         }
 
-        /// A section's heading, as Klei heads the sections of its own screens (Game options, the
-        /// destination screen): its name in capitals, GRAYSTROKE at 18 pt (style_titleTextLarge's
-        /// size), regular and white, on the list's background with no row panel or band. The
-        /// gameplay-changing sections' (Changes gameplay, Bug fixes) are amber, each with a line
-        /// of body text under it.
+        /// A section's heading in the list (shown while searching), as Klei heads the sections of
+        /// its own screens (Game options, the destination screen): its name in capitals,
+        /// GRAYSTROKE at 18 pt (style_titleTextLarge's size), regular and white, on the list's
+        /// background with no row panel or band. The gameplay-changing sections' (Changes
+        /// gameplay, Bug fixes) are amber.
         GameObject Heading(string group, bool changesGameplay, bool bugFixes)
         {
             var entry = Entry("Heading " + group);
@@ -664,22 +903,23 @@ namespace OniMoono.GameTweaks
             title.text = group.ToUpperInvariant();
             title.fontSize = 18;
             title.color = changesGameplay ? Util.ColorFromHex(Warning) : Color.white;
-            if (changesGameplay) BodyLine(title, MoonoTweaksMenu.Ui(bugFixes ? "BUG_FIXES_NOTE" : "CHANGES_GAMEPLAY_NOTE"));
             entry.GetReference<MultiToggle>("EnabledToggle").gameObject.SetActive(false);
             entry.GetReference<LocText>("Version").gameObject.SetActive(false);
-            entry.gameObject.SetActive(true);
+            entry.gameObject.SetActive(false);
             return entry.gameObject;
         }
 
-        /// A row's tooltip, styled as the game's effect tooltips: how it works, then its measured
-        /// gain in the game's positive color, then where that was measured and the launch option
-        /// (if it has one).
+        /// A row's tooltip, styled as the game's effect tooltips: why it is locked when the
+        /// launcher sets it, how it works, then its measured gain in the game's positive color,
+        /// then where that was measured and the launch option (if it has one).
         static string Tooltip(int i)
         {
             var text = MoonoTweaksMenu.Details[i];
             // A tweak this game version can't run says so first.
             if (MoonoTweaksMenu.Unavailable[i])
                 text = $"<color=#{Warning}>{MoonoTweaksMenu.Ui("NOT_AVAILABLE_TIP")}</color>" + (text.Length > 0 ? "\n\n" + text : "");
+            else if (LockedTip(i) is { } locked)
+                text = locked + (text.Length > 0 ? "\n\n" + text : "");
             if (MoonoTweaksMenu.Gains[i].Length > 0)
                 text += (text.Length > 0 ? "\n\n" : "") + $"<color={Constants.POSITIVE_COLOR_STR}>{MoonoTweaksMenu.Gains[i]}</color>";
             if (MoonoTweaksMenu.Notes[i].Length > 0)
@@ -689,6 +929,24 @@ namespace OniMoono.GameTweaks
             if (overlaps.Length > 0) text += (text.Length > 0 ? "\n\n" : "") + overlaps;
             return text;
         }
+
+        /// What a row the launcher decides says about it, or null.
+        static string LockedTip(int i) => MoonoTweaksMenu.LockedBy[i] switch
+        {
+            "launcher" => MoonoTweaksMenu.Ui("SANDBOX_IN_LAUNCHER_TIP"),
+            "needs-launcher" => MoonoTweaksMenu.Ui("SANDBOX_NEEDS_LAUNCHER_TIP"),
+            "sandbox" => MoonoTweaksMenu.Ui("LAUNCHER_FOR_SANDBOX_TIP"),
+            _ => null,
+        };
+
+        /// The label beside a locked row's toggle.
+        static string LockedLabel(int i) => MoonoTweaksMenu.Unavailable[i] ? MoonoTweaksMenu.Ui("NOT_AVAILABLE")
+            : MoonoTweaksMenu.LockedBy[i] switch
+            {
+                "launcher" or "needs-launcher" => MoonoTweaksMenu.Ui("IN_LAUNCHER"),
+                "sandbox" => MoonoTweaksMenu.Ui("SANDBOX_ON"),
+                _ => MoonoTweaksMenu.Ui("LAUNCH_OPTION"),
+            };
 
         /// The icon of a row with mod overlaps (and of the main menu's overlap badge): the game's
         /// warning sign, amber for a high-grade overlap and light gray for a low one; for a tweak
@@ -722,6 +980,15 @@ namespace OniMoono.GameTweaks
             var tooltip = Tooltip(i);
             entry.GetReference<ToolTip>("Description").toolTip = tooltip;
             var effect = BodyLine(title, MoonoTweaksMenu.Effects[i]);
+            // The measured gain under the effect, in the game's positive color.
+            if (MoonoTweaksMenu.Gains[i].Length > 0)
+            {
+                var gain = Instantiate(effect.gameObject, effect.transform.parent, worldPositionStays: false).GetComponent<LocText>();
+                gain.name = "Gain";
+                gain.text = $"<color={Constants.POSITIVE_COLOR_STR}>{MoonoTweaksMenu.Gains[i]}</color>";
+                if (gain.GetComponent<ToolTip>() is { } gainTip) gainTip.toolTip = tooltip;
+            }
+            changedMarks[i] = ChangedMark(title);
             if (effect.GetComponent<ToolTip>() is { } effectTip)
             {
                 effectTip.toolTip = tooltip;
@@ -729,18 +996,21 @@ namespace OniMoono.GameTweaks
                 // around the lines and the label (the toggle or choice button keeps its own).
                 RowTip(entry.GetReference<KImage>("BG").gameObject, effectTip, tooltip);
             }
-            // The label beside the toggle: who set a row the launch options set (the section
+            // The label beside the toggle: who set a row that can't be changed here (the section
             // heading says which tweaks change gameplay).
             var label = entry.GetReference<LocText>("Version");
             bool unavailable = MoonoTweaksMenu.Unavailable[i];
             if (locked)
             {
-                label.text = MoonoTweaksMenu.Ui(unavailable ? "NOT_AVAILABLE" : "LAUNCH_OPTION");
+                label.text = LockedLabel(i);
                 label.fontSize = 12;
                 // One line: the effect beside it wraps instead.
                 label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
                 var layout = label.GetComponent<LayoutElement>();
-                if (layout != null) layout.flexibleWidth = 0f;
+                if (layout == null) layout = label.gameObject.AddComponent<LayoutElement>();
+                layout.flexibleWidth = 0f;
+                // As wide as its text, so that the effect beside it wraps short of it.
+                layout.minWidth = layout.preferredWidth = Mathf.Ceil(label.GetPreferredValues(label.text).x) + 4f;
             }
             else label.gameObject.SetActive(false);
             var toggle = entry.GetReference<MultiToggle>("EnabledToggle");
@@ -771,7 +1041,8 @@ namespace OniMoono.GameTweaks
                 effect.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
                 var dim = toggle.gameObject.AddComponent<CanvasGroup>();
                 dim.alpha = 0.45f;
-                if (tip != null) tip.OnToolTip = () => unavailable ? MoonoTweaksMenu.Ui("NOT_AVAILABLE_TIP") : MoonoTweaksMenu.Ui(shown[i] != 0 ? "LOCKED_ON" : "LOCKED_OFF");
+                if (tip != null) tip.OnToolTip = () => unavailable ? MoonoTweaksMenu.Ui("NOT_AVAILABLE_TIP")
+                    : LockedTip(i) ?? MoonoTweaksMenu.Ui(shown[i] != 0 ? "LOCKED_ON" : "LOCKED_OFF");
             }
             else
             {
@@ -785,6 +1056,47 @@ namespace OniMoono.GameTweaks
             }
             entry.gameObject.SetActive(true);
             return entry.gameObject;
+        }
+
+        /// The "changed" mark right of a row's title: a small pink tag, shown while the row is
+        /// off its default. The title and the mark share a line (TitleLine).
+        GameObject ChangedMark(LocText title)
+        {
+            var stack = title.transform.parent;
+            var line = new GameObject("TitleLine", typeof(RectTransform));
+            line.transform.SetParent(stack, worldPositionStays: false);
+            line.transform.SetSiblingIndex(title.transform.GetSiblingIndex());
+            var row = line.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 8f;
+            row.childAlignment = TextAnchor.MiddleLeft;
+            row.childControlWidth = row.childControlHeight = true;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = false;
+            title.transform.SetParent(line.transform, worldPositionStays: false);
+            var mark = new GameObject("Changed", typeof(RectTransform));
+            mark.transform.SetParent(line.transform, worldPositionStays: false);
+            mark.AddComponent<Image>().color = Util.ColorFromHex(ChangedColor);
+            var pad = mark.AddComponent<HorizontalLayoutGroup>();
+            pad.padding = new RectOffset(5, 5, 1, 1);
+            pad.childControlWidth = pad.childControlHeight = true;
+            pad.childForceExpandWidth = pad.childForceExpandHeight = false;
+            var source = entryPrefab.GetComponent<HierarchyReferences>().GetReference<LocText>("Version");
+            var text = Instantiate(source.gameObject, mark.transform, worldPositionStays: false);
+            text.name = "Text";
+            text.SetActive(true);
+            var tip = text.GetComponent<ToolTip>();
+            if (tip != null) Destroy(tip);
+            var textSize = text.GetComponent<LayoutElement>();
+            if (textSize != null) Destroy(textSize);
+            var label = text.GetComponent<LocText>();
+            label.text = MoonoTweaksMenu.Ui("CHANGED");
+            label.fontSize = 10;
+            label.color = Color.white;
+            label.alignment = TMPro.TextAlignmentOptions.Center;
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
+            mark.SetActive(false);
+            return mark;
         }
 
         /// A row with choices (the GPU's): the Mods rows' Manage button in the toggle's place,
@@ -808,7 +1120,7 @@ namespace OniMoono.GameTweaks
                 title.color = new Color(title.color.r, title.color.g, title.color.b, 0.55f);
                 effect.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
                 tip.toolTip = "";
-                tip.OnToolTip = () => string.Format(MoonoTweaksMenu.Ui("LOCKED_CHOICE"), MoonoTweaksMenu.Choices[i][shown[i]]);
+                tip.OnToolTip = () => LockedTip(i) ?? string.Format(MoonoTweaksMenu.Ui("LOCKED_CHOICE"), MoonoTweaksMenu.Choices[i][shown[i]]);
             }
             else
             {
@@ -902,7 +1214,7 @@ namespace OniMoono.GameTweaks
             rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0f, 0.5f);
             rect.anchoredPosition = new Vector2(14f, 0f);
-            rect.sizeDelta = new Vector2(222f, 0f);
+            rect.sizeDelta = new Vector2(360f, 0f);
             var label = note.GetComponent<LocText>();
             label.text = text;
             label.fontSize = 12;
@@ -950,15 +1262,89 @@ namespace OniMoono.GameTweaks
             return false;
         }
 
+        /// A row the player can change that is off its default.
+        bool Changed(int i) => !MoonoTweaksMenu.Locked[i] && shown[i] != MoonoTweaksMenu.Defaults[i];
+
+        /// What the section's button does now: Reset section while a row is off its default; else,
+        /// in a tweaks' section with a row on, Turn all off; else nothing (hidden).
+        enum SectionDo { None, Reset, TurnAllOff }
+
+        SectionDo ActionFor(int s)
+        {
+            var (_, first, end) = sections[s];
+            bool changed = false, anyOn = false;
+            for (int i = first; i < end; i++)
+            {
+                changed |= Changed(i);
+                anyOn |= !MoonoTweaksMenu.Locked[i] && MoonoTweaksMenu.Choices[i] == null && shown[i] != 0;
+            }
+            if (changed) return SectionDo.Reset;
+            return !MoonoTweaksMenu.Options[first] && anyOn ? SectionDo.TurnAllOff : SectionDo.None;
+        }
+
+        void SectionAction()
+        {
+            if (query.Trim().Length > 0) return;
+            var (_, first, end) = sections[section];
+            var action = ActionFor(section);
+            for (int i = first; i < end; i++)
+            {
+                if (MoonoTweaksMenu.Locked[i]) continue;
+                if (action == SectionDo.Reset) shown[i] = MoonoTweaksMenu.Defaults[i];
+                else if (action == SectionDo.TurnAllOff && MoonoTweaksMenu.Choices[i] == null) shown[i] = 0;
+                else continue;
+                if (choiceButtons[i] != null) ShowChoice(i);
+                else toggles[i].ChangeState(shown[i]);
+            }
+            Refresh();
+        }
+
         /// "Restart to apply" shows once the choices differ from what this run has; Reset to
-        /// defaults is available while a changeable row is off its default.
+        /// defaults is available while a changeable row is off its default. The rows' "changed"
+        /// marks, the sidebar's counts, and the pane's heading and section button follow.
         void Refresh()
         {
             apply.gameObject.SetActive(Differ(shown, MoonoTweaksMenu.Running));
             bool offDefault = false;
             for (int i = 0; i < shown.Length; i++)
-                if (!MoonoTweaksMenu.Locked[i] && shown[i] != MoonoTweaksMenu.Defaults[i]) offDefault = true;
+            {
+                bool changed = Changed(i);
+                offDefault |= changed;
+                if (changedMarks[i] != null && changedMarks[i].activeSelf != changed) changedMarks[i].SetActive(changed);
+            }
             reset.isInteractable = offDefault;
+            if (sectionButtons == null) return;
+            bool searching = query.Trim().Length > 0;
+            for (int s = 0; s < sections.Count; s++)
+            {
+                var (_, first, end) = sections[s];
+                int count = 0;
+                bool changed = false;
+                for (int i = first; i < end; i++)
+                {
+                    if (!searching || Matches(searchable[i], query)) count++;
+                    changed |= Changed(i);
+                }
+                // A dot before the count marks a section with changes.
+                sectionCounts[s].text = (changed ? $"<color=#{ChangedColor}>●</color> " : "") + $"<color=#{CountColor}>{count}</color>";
+            }
+            if (searching)
+            {
+                paneTitle.text = string.Format(MoonoTweaksMenu.Ui("RESULTS_FOR"), query.Trim()).ToUpperInvariant();
+                paneTitle.color = Color.white;
+                paneNote.gameObject.SetActive(false);
+                sectionAction.gameObject.SetActive(false);
+                return;
+            }
+            int at = sections[section].First;
+            paneTitle.text = MoonoTweaksMenu.Groups[at].ToUpperInvariant();
+            paneTitle.color = MoonoTweaksMenu.ChangesGameplay[at] ? Util.ColorFromHex(Warning) : Color.white;
+            paneNote.gameObject.SetActive(MoonoTweaksMenu.ChangesGameplay[at]);
+            if (MoonoTweaksMenu.ChangesGameplay[at]) paneNote.text = MoonoTweaksMenu.Ui(MoonoTweaksMenu.BugFixes[at] ? "BUG_FIXES_NOTE" : "CHANGES_GAMEPLAY_NOTE");
+            var action = ActionFor(section);
+            sectionAction.gameObject.SetActive(action != SectionDo.None);
+            if (action != SectionDo.None)
+                sectionAction.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui(action == SectionDo.Reset ? "RESET_SECTION" : "TURN_ALL_OFF");
         }
 
         /// Every row the launch options did not set back to its default, as if toggled.

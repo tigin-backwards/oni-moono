@@ -732,10 +732,14 @@ What worldgen made, captured as each world goes into its settling simulation (a 
 Our main menu's Moono Tweaks screen while it is open (ours only; a driver error otherwise), for
 `tests/e2e/moono-tweaks-search-*.yaml`. They read what the screen shows, so specs need no list
 of tweaks:
-- `type:E2eDriver.TweaksScreen::Rows`: its rows, shown or not; `::Shown`: those shown now.
+- `type:E2eDriver.TweaksScreen::Rows`: its rows, shown or not; `::Shown`: those shown now;
+  `::SectionRows`: the chosen section's rows (all rows while searching); `::Section`: the
+  chosen section's name, or `search`.
 - `type:E2eDriver.TweaksScreen::Problems`: `ok`, or what disagrees with the search field's
-  text: a row shown that the query does not match or hidden that it does, a section heading
-  shown over no shown row or hidden over one, the "no matches" line out of step. A row matches as
+  text. With the field empty: a row of another section shown, a row of the chosen one hidden,
+  a section heading in the list or the "no matches" line shown. While searching: a row shown
+  that the query does not match or hidden that it does, a section heading shown over no shown
+  row or hidden over one, the "no matches" line out of step. A row matches as
   the game's searches match a list: the whole query, or each of its words, lowercased, is in the
   row's name, title, one-liner, tooltip (without color tags) or choices.
 - `type:E2eDriver.TweaksScreen::Translated`: the rows whose title and one-liner are not the

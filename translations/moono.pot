@@ -40,6 +40,56 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_MATCHES"
 msgid "No tweaks match the search."
 msgstr ""
 
+#. The sidebar's label above the tweaks' sections (below the options' sections)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SIDEBAR_TWEAKS"
+msgid "TWEAKS"
+msgstr ""
+
+#. The right pane's heading while searching (shown in capitals); {0}: the search box's text
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESULTS_FOR"
+msgid "Results for “{0}”"
+msgstr ""
+
+#. The section's button: turns every tweak of the section off
+msgctxt "STRINGS.MOONO.TWEAKS.UI.TURN_ALL_OFF"
+msgid "TURN ALL OFF"
+msgstr ""
+
+#. The section's button while a row of it is off its default: sets the section's rows back to their defaults
+msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
+msgid "RESET SECTION"
+msgstr ""
+
+#. A small tag right of a row's title while the row is off its default
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
+msgid "CHANGED"
+msgstr ""
+
+#. Beside the sandbox row, which only the Moono launcher changes (one line)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
+msgid "IN THE LAUNCHER"
+msgstr ""
+
+#. Beside the launcher row while the sandbox is on, which needs the launcher (one line)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_ON"
+msgid "SANDBOX ON"
+msgstr ""
+
+#. The sandbox row's tooltip, first line, while the launcher is on
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_IN_LAUNCHER_TIP"
+msgid "Choose the level in the Moono launcher."
+msgstr ""
+
+#. The sandbox row's tooltip, first line, while the launcher is off; Use the Moono launcher is the launcher row's title
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SANDBOX_NEEDS_LAUNCHER_TIP"
+msgid "The sandbox needs the Moono launcher. Turn on Use the Moono launcher, then choose the level there."
+msgstr ""
+
+#. The launcher row's tooltip, first line, while the sandbox is on
+msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCHER_FOR_SANDBOX_TIP"
+msgid "On while the sandbox is on. Turn the sandbox off in the launcher first."
+msgstr ""
+
 #. Beside a row the launch options set (one line)
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
@@ -381,88 +431,8 @@ msgid "and {0} more"
 msgstr ""
 
 #. Section heading (shown in capitals)
-msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
-msgid "General"
-msgstr ""
-
-#. Row title (splash)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.TITLE"
-msgid "Gassy Moo loading splash"
-msgstr ""
-
-#. The line under the title (splash)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.EFFECT"
-msgid "Gassy Moos rain over the window while the game starts."
-msgstr ""
-
-#. Row title (update-check)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.TITLE"
-msgid "Update check"
-msgstr ""
-
-#. The line under the title (update-check)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.EFFECT"
-msgid "The main menu says when a newer Moono is out."
-msgstr ""
-
-#. Tooltip: how it works (update-check)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
-msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
-msgstr ""
-
-#. Row title (frame-stats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.TITLE"
-msgid "Frame stats in the log"
-msgstr ""
-
-#. The line under the title (frame-stats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.EFFECT"
-msgid "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead."
-msgstr ""
-
-#. Row title (log-paths)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.TITLE"
-msgid "Hide personal paths in the log"
-msgstr ""
-
-#. The line under the title (log-paths)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.EFFECT"
-msgid "Player.log hides your user name, folders and account IDs."
-msgstr ""
-
-#. Tooltip: how it works (log-paths)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.DETAIL"
-msgid "Mods still see the full text."
-msgstr ""
-
-#. Row title (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.TITLE"
-msgid "Graphics card"
-msgstr ""
-
-#. The line under the title (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.EFFECT"
-msgid "Integrated or discrete graphics, on PCs that have both. Needs a restart."
-msgstr ""
-
-#. Tooltip: how it works (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.DETAIL"
-msgid "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this."
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DEFAULT"
-msgid "default"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DISCRETE"
-msgid "discrete"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.INTEGRATED"
-msgid "integrated"
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
+msgid "Graphics"
 msgstr ""
 
 #. Row title (renderer)
@@ -498,6 +468,36 @@ msgstr ""
 #. A choice on the row's button (shown in capitals) and in its tooltip (renderer)
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.RENDERER.OPENGL"
 msgid "opengl"
+msgstr ""
+
+#. Row title (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.TITLE"
+msgid "Graphics card"
+msgstr ""
+
+#. The line under the title (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.EFFECT"
+msgid "Integrated or discrete graphics, on PCs that have both. Needs a restart."
+msgstr ""
+
+#. Tooltip: how it works (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GPU.DETAIL"
+msgid "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this."
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DEFAULT"
+msgid "default"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.DISCRETE"
+msgid "discrete"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.INTEGRATED"
+msgid "integrated"
 msgstr ""
 
 #. Row title (dxgi)
@@ -560,41 +560,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr ""
 
-#. Row title (sandbox); {0}: the sandbox's technical name, kept as is (AppContainer, Seatbelt or Landlock), which tells it apart from the game's Sandbox mode
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
-msgid "Run in a sandbox ({0})"
-msgstr ""
-
-#. The line under the title (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
-msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."
-msgstr ""
-
-#. Tooltip: how it works (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
-msgid "Takes effect from the next start. Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites. A looser choice asks you to confirm at the next start."
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
-msgid "off"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
-msgid "relaxed"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
-msgid "standard"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
-msgid "strict"
-msgstr ""
-
 #. Row title (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
 msgid "Garbage collection"
@@ -618,6 +583,116 @@ msgstr ""
 #. A choice on the row's button (shown in capitals) and in its tooltip (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
+msgstr ""
+
+#. Section heading (shown in capitals)
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
+msgid "Interface and logs"
+msgstr ""
+
+#. Row title (launcher)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
+msgid "Use the Moono launcher"
+msgstr ""
+
+#. The line under the title (launcher)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.EFFECT"
+msgid "A window before the game for mods, updates and the sandbox."
+msgstr ""
+
+#. Tooltip: how it works (launcher)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.DETAIL"
+msgid "Play in it starts the game. The sandbox needs it."
+msgstr ""
+
+#. Row title (sandbox); {0}: the sandbox's technical name, kept as is (AppContainer, Seatbelt or Landlock), which tells it apart from the game's Sandbox mode
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.TITLE"
+msgid "Run in a sandbox ({0})"
+msgstr ""
+
+#. The line under the title (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.EFFECT"
+msgid "Stops mods from downloading and running programs or reading your files outside the game's folders."
+msgstr ""
+
+#. Tooltip: how it works (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SANDBOX.DETAIL"
+msgid "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites."
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.OFF"
+msgid "off"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.RELAXED"
+msgid "relaxed"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STANDARD"
+msgid "standard"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (sandbox)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SANDBOX.STRICT"
+msgid "strict"
+msgstr ""
+
+#. Row title (splash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.TITLE"
+msgid "Gassy Moo loading splash"
+msgstr ""
+
+#. The line under the title (splash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SPLASH.EFFECT"
+msgid "Gassy Moos rain over the window while the game starts."
+msgstr ""
+
+#. Row title (update-check)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.TITLE"
+msgid "Update check"
+msgstr ""
+
+#. The line under the title (update-check)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.EFFECT"
+msgid "The main menu says when a newer Moono is out."
+msgstr ""
+
+#. Tooltip: how it works (update-check)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
+msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
+msgstr ""
+
+#. Row title (frame-stats)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.TITLE"
+msgid "Frame stats in the log"
+msgstr ""
+
+#. The line under the title (frame-stats)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.EFFECT"
+msgid "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead."
+msgstr ""
+
+#. Row title (log-paths)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.TITLE"
+msgid "Hide personal paths in the log"
+msgstr ""
+
+#. The line under the title (log-paths)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.EFFECT"
+msgid "Player.log hides your user name, folders and account IDs."
+msgstr ""
+
+#. Tooltip: how it works (log-paths)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LOG_PATHS.DETAIL"
+msgid "Mods still see the full text."
+msgstr ""
+
+#. Section heading (shown in capitals)
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.GENERAL"
+msgid "General"
 msgstr ""
 
 #. Row title (fast-load-screen)

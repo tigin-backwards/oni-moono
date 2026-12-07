@@ -17,35 +17,36 @@ steps:
   - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField/**/Placeholder": {active: true}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField/**/Placeholder": {active: true}
       "**/MoonoTweaksScreen/**/Content/NoMatches": {exists: false}
-  # Every row shown, and every row in Chinese: translations/zh.po covers the catalog, which
+  # The first section shown, and every row in Chinese: translations/zh.po covers the catalog, which
   # TweakTranslationTests.CompleteTranslationsCoverTheCatalog checks.
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Rows": [">= 10", {save_as: rows}]
+      "type:E2eDriver.TweaksScreen::SectionRows": [">= 1", {save_as: section}]
   - expect_state:
-      "type:E2eDriver.TweaksScreen::Shown": "== rows"
+      "type:E2eDriver.TweaksScreen::Shown": "== section"
       "type:E2eDriver.TweaksScreen::Translated": "== rows"
-  - shot: {name: search-empty, crop: "**/MoonoTweaksScreen/Panel/SearchBar"}
-  - ui_dump: {name: search, root: "**/MoonoTweaksScreen/Panel/SearchBar"}
+  - shot: {name: search-empty, crop: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
+  - ui_dump: {name: search, root: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
   # 存档 (saving): the rows about saves, by their Chinese text.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "存档"}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "存档"}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField/**/Text": {text: "~存档"}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField/**/Text": {text: "~存档"}
       "**/MoonoTweaksScreen/**/Content/NoMatches": {exists: false}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": [">= 2", "< rows"]
-  - shot: {name: search-chinese, crop: "**/MoonoTweaksScreen/Panel/SearchBar"}
+  - shot: {name: search-chinese, crop: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar"}
   # "screen": the rows whose name has it, not those whose English text alone does.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "screen", clear: true}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "screen", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": [">= 1", "< rows"]
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "zzqx", clear: true}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "zzqx", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/Content/NoMatches", cond: stable}
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/NoMatches/**/Title": {active: true, text: "没有与搜索匹配的调整项。"}
@@ -53,12 +54,12 @@ steps:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": 0
   - shot: {name: search-none, crop: "**/MoonoTweaksScreen/**/Content/NoMatches"}
-  # No clear button (the screen's close button is right above): emptying the field brings
-  # every row back.
+  # No clear button (a section in the sidebar empties the field): emptying the field brings
+  # the section back.
   - expect_ui:
-      "**/MoonoTweaksScreen/Panel/SearchBar/Search/ClearButton": {exists: false}
-  - type: {ui: "**/MoonoTweaksScreen/Panel/SearchBar/Search/FilterInputField", text: "", clear: true}
+      "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/ClearButton": {exists: false}
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "", clear: true}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/Content/NoMatches", cond: gone}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
-      "type:E2eDriver.TweaksScreen::Shown": "== rows"
+      "type:E2eDriver.TweaksScreen::Shown": "== section"

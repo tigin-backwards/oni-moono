@@ -270,13 +270,36 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)"],
+                          "dxgi on (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)", "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
                            "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "stall repeats on (default)",
-                           "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)"],
+                           "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)", "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
+        }
+
+        // ----- The Moono launcher -----
+
+        [Fact]
+        public void TheLauncherIsOffUntilChosen()
+        {
+            var file = new PlayerSettings();
+            var off = EffectiveOptions.Resolve(All, Changing, [], null, false, file);
+            Assert.False(off.Launcher);
+            Assert.Equal(OptionSource.Default, off.LauncherSource);
+            var on = EffectiveOptions.Apply(file, Changing, new Dictionary<string, bool>(), null, null, launcher: true);
+            Assert.True(on.Launcher);
+            Assert.Contains("\"launcher\": true", on.ToJson());
+            var read = PlayerSettings.Parse(on.ToJson());
+            Assert.True(read.Launcher);
+            Assert.True(EffectiveOptions.Resolve(All, Changing, [], null, false, read).Launcher);
+            // The command line wins for one start.
+            var once = EffectiveOptions.Resolve(All, Changing, [], null, false, read, commandLineLauncher: false);
+            Assert.False(once.Launcher);
+            Assert.Equal(OptionSource.CommandLine, once.LauncherSource);
+            // Back to the default: out of the file.
+            Assert.Null(EffectiveOptions.Apply(read, Changing, new Dictionary<string, bool>(), null, null, launcher: false).Launcher);
         }
 
         // ----- Windows: presenting through DXGI -----
