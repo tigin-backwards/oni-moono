@@ -74,6 +74,9 @@ namespace OniMoono.Host
         /// --no-focus: the window opens without taking the focus, and takes input once focused
         /// (Windows test runs on the user's second monitor: scripts/run-windows.sh).
         public bool NoFocus;
+        /// --sandbox-present-launcher: the sandbox's launcher presents the game's pictures
+        /// (Sandbox/SandboxPresent, experimental).
+        public bool SandboxPresentLauncher;
         /// --splash moo|none: the player's own loading splash (Gassy Moos falling while it loads),
         /// over the Moono Tweaks settings; null when not given (then the effective value).
         public string? Splash;
@@ -360,7 +363,7 @@ namespace OniMoono.Host
                     case "--background": o.Background = true; break;
                     case "--no-focus": o.NoFocus = true; break;
                     // PROTOTYPE (Sandbox/SandboxPresent.cs, docs/research/sandbox-overlay.md).
-                    case "--sandbox-present-launcher": break;
+                    case "--sandbox-present-launcher": o.SandboxPresentLauncher = true; break;
                     case "--allow-multiple": o.AllowMultiple = true; break;
                     case "--no-forward": o.NoForward = true; break;
                     case "--splash":

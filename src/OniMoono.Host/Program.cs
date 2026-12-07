@@ -26,6 +26,7 @@ namespace OniMoono.Host
             var apartment = MainApartment.MakeSingleThreaded();
             if (apartment != null) Launch.LaunchStep.Log.Add(apartment);
             var options = Options.Parse(args);
+            if (options != null && options.SandboxPresentLauncher) Sandbox.SandboxPresent.FromOption = true;
             if (options == null) return 2;
             if (testHooks != null) Launch.LaunchStep.Log.Add(testHooks);
             if (options.NativeOverridesForTestsOnly(Environment.GetEnvironmentVariable) is { } ignored)

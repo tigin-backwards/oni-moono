@@ -36,7 +36,10 @@ namespace OniMoono.Host.Sandbox
         /// take no environment on Windows) the argument --sandbox-present-launcher, which the
         /// launcher turns into the variable for the game.
         public static bool Wanted => (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-            && (TestSetting == "launcher" || Environment.GetEnvironmentVariable(Variable) == "launcher" || Array.IndexOf(Environment.GetCommandLineArgs(), "--sandbox-present-launcher") >= 0);
+            && (FromOption || TestSetting == "launcher" || Environment.GetEnvironmentVariable(Variable) == "launcher");
+
+        /// The launch option --sandbox-present-launcher (Options).
+        public static bool FromOption;
 
         public const int MostSide = 16384;
     }
