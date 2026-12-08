@@ -243,14 +243,18 @@ namespace OniMoono.Host.Launcher
             g.Text(modHead, x + 44, y, Face.Medium, 12, ui.Hot == "sort-name" ? t.Text : t.Muted);
             float statusX = x + w - Math.Min(230, w * 0.42f);
             // The sort control at the row's right; Status left of it when there is room.
-            string sortLabel = "Sort: " + SortName(model.Sort) + " ▾";
+            // (Its caret drawn, not a glyph: Windows' fallback fonts have no ▾.)
+            string sortLabel = "Sort: " + SortName(model.Sort);
             var (slw, slh) = g.Measure(sortLabel, Face.Medium, 12);
-            var sortBox = new Box(x + w - slw - 16, y - 6, slw + 16, slh + 12);
+            var sortBox = new Box(x + w - slw - 30, y - 6, slw + 30, slh + 12);
             if (statusX + 60 < sortBox.X) g.Text("Status", statusX, y, Face.Medium, 12, t.Muted);
             if (ui.Clicked("sort", sortBox, radius: 6)) sortOpen = !sortOpen;
             var sortLook = UiRules.LookFor(true, ui.Hot == "sort", ui.Held("sort"));
             if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
             g.Text(sortLabel, sortBox.X + 8, y, Face.Medium, 12, t.Text2);
+            float caretX = sortBox.Right - 13, caretY = sortBox.Y + sortBox.H / 2;
+            Span<(float, float)> caret = [(caretX - 3.5f, caretY - 1.5f), (caretX, caretY + 2), (caretX + 3.5f, caretY - 1.5f)];
+            g.Stroke(caret, 1.4f, t.Text2);
             sortMenuAt = sortBox;
             // The open menu covers the rows under it: they don't take its clicks.
             if (sortOpen) ui.Popup = SortMenuBox();
