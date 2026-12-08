@@ -175,7 +175,7 @@ namespace OniMoono.Desktop.Gl
     {
         Decorated = 1,
         Maximized = 2,
-        /// A fullscreen window or exclusive full screen: undecorated, over the monitor, on top.
+        /// A fullscreen window or exclusive full screen: undecorated, over the monitor.
         Fullscreen = 4,
     }
 
@@ -510,7 +510,8 @@ namespace OniMoono.Desktop.Gl
             }
             if (window.IsMaximised && (f & GeometryFlags.Maximized) == 0) window.Restore();
             window.SetAttribute(GlfwWindowAttribute.Decorated, (f & GeometryFlags.Decorated) != 0 && !fullscreen ? GLFW_TRUE : GLFW_FALSE);
-            window.SetAttribute(GlfwWindowAttribute.Floating, fullscreen ? GLFW_TRUE : GLFW_FALSE);
+            // Not floating (GLFW's topmost): the game's own fullscreen window isn't either, and a
+            // topmost one stayed over the window Alt+Tab switched to.
             if ((f & GeometryFlags.Maximized) != 0) window.Maximize();
             else window.SetWindowed(new int2(x, y), new int2(width, height));
         }
