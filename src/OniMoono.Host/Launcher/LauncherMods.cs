@@ -34,7 +34,7 @@ namespace OniMoono.Host.Launcher
 
         static string Names(List<ModRow> rows) => string.Join(", ", rows.Take(3).Select(r => r.Title)) + (rows.Count > 3 ? $" and {rows.Count - 3} more" : "");
 
-        bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? true;
+        bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? false;
 
         /// Play: with Update before Play on and updates pending, the updates first (Play waits,
         /// with their progress); else the game.
@@ -153,7 +153,7 @@ namespace OniMoono.Host.Launcher
         string? SettingsEditBefore(bool on)
         {
             var next = SettingsEdit.Apply(m.Settings, GameTweaks.GameTweakNames.Rows, [], [], EffectiveOptions.DefaultSandbox, sandboxFromCommandLine: true);
-            next.UpdateModsBeforePlay = on ? null : false;
+            next.UpdateModsBeforePlay = on ? true : null;
             try { next.Write(m.C.SettingsPath); }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return e.Message; }
             m.Settings = next;

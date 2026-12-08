@@ -56,7 +56,7 @@ namespace OniMoono.Host
         /// The Moono launcher before the game (Launcher.LauncherStart); null when not chosen.
         public bool? Launcher;
         /// The launcher's Update before Play (its Mods page): mods with updates are updated before
-        /// the game starts; null when not chosen (on).
+        /// the game starts; null when not chosen (off: opt-in).
         public bool? UpdateModsBeforePlay;
 
         public static string PathIn(string persistentDataPath) => Path.Combine(persistentDataPath, "oni-moono", "settings.json");
