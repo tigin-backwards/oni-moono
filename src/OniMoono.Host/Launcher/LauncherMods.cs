@@ -79,7 +79,7 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             var model = Mods;
-            if (model.Steam == null) model.Start();
+            model.Start();
             if (model.Tick()) { }
             if (model.Loading || model.Updating.Count > 0) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);

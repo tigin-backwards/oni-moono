@@ -57,7 +57,18 @@ namespace OniMoono.Host.Launcher
         /// The copy's store (GameStore): only Steam's has the Workshop.
         public readonly string Store;
         /// Steam answers: the Workshop's parts (updates, previews, notes, its page) show.
-        public bool Workshop => Steam is { Started: true };
+        public bool Workshop => Steam is { Started: true } || sample != null;
+
+        /// ONI_LAUNCHER_SAMPLE_WORKSHOP=ID,…: a made-up Workshop for screenshots and the docs
+        /// (the runner and the test lanes have no signed-in Steam): every Steam mod subscribed and
+        /// installed, those listed out of date, and an update that takes a few seconds. Never set
+        /// by a player's start.
+        readonly string? sample = Environment.GetEnvironmentVariable("ONI_LAUNCHER_SAMPLE_WORKSHOP");
+        readonly Dictionary<ulong, long> sampleStarted = new();
+        readonly HashSet<ulong> sampleDone = new();
+        const long SampleTicks = 6000;
+        const ulong SampleBytes = 5_400_000;
+        bool SampleOutdated(ulong id) => sample != null && !sampleDone.Contains(id) && sample.Split(',').Contains(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         public ModsModel(LauncherModel model, string gameSettings)
         {
@@ -68,12 +79,16 @@ namespace OniMoono.Host.Launcher
             Reload();
         }
 
+        bool started;
+
         /// Steam started (once the window shows: it takes a moment) and the details asked for.
         public void Start()
         {
-            if (Steam != null || reviewTask != null) return;
+            if (started) return;
+            started = true;
             if (m.GameBuild is { } b) reviewTask = Onimaxxing.Load(m.C.PersistentDataPath, b, m.C.Log);
             else Reviews = false;
+            if (sample != null) { m.C.Log("launcher: a sample Workshop (ONI_LAUNCHER_SAMPLE_WORKSHOP)"); Reload(); return; }
             // Not a Steam copy (Epic's): no Steam, so no Workshop; the mods are local.
             if (Store != GameStore.Steam)
             {
@@ -113,6 +128,11 @@ namespace OniMoono.Host.Launcher
                         // The game unpacks a Workshop mod into its mods/Steam folder (KMod.Steam).
                         var unpacked = Path.Combine(GameSettings, "mods", "Steam", e.Id);
                         row.Folder = Directory.Exists(unpacked) ? unpacked : row.Item?.Folder;
+                        if (sample != null)
+                        {
+                            row.Item = new WorkshopItem(id, WorkshopItem.Subscribed | WorkshopItem.Installed | (SampleOutdated(id) ? WorkshopItem.NeedsUpdate : 0), row.Folder, 0, 0);
+                            details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", (uint)DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds(), null);
+                        }
                         details.TryGetValue(id, out row.Details);
                         row.Outdated = row.Item is { } item && (item.Outdated || row.Details is { } d && item.InstalledAt != 0 && d.Updated > item.InstalledAt + 60);
                         reviews.TryGetValue(e.Id, out row.Review);
@@ -177,6 +197,14 @@ namespace OniMoono.Host.Launcher
                 Match();
                 changed = true;
             }
+            if (sample != null)
+                foreach (var row in Rows.Where(r => Updating.Contains(r.WorkshopId) && r.Outdated))
+                    if (Environment.TickCount64 - sampleStarted[row.WorkshopId] >= SampleTicks)
+                    {
+                        sampleDone.Add(row.WorkshopId);
+                        row.Outdated = false;
+                        changed = true;
+                    }
             if (Updating.Count > 0 && Steam is { Started: true } s)
                 foreach (var row in Rows.Where(r => Updating.Contains(r.WorkshopId)))
                 {
@@ -198,6 +226,8 @@ namespace OniMoono.Host.Launcher
             int done = rows.Count(r => !r.Outdated);
             var current = rows.FirstOrDefault(r => r.Outdated);
             var (bytes, total) = current != null && Steam != null ? Steam.Progress(current.WorkshopId) : (0UL, 0UL);
+            if (current != null && sample != null)
+                (bytes, total) = ((ulong)(SampleBytes * Math.Clamp((Environment.TickCount64 - sampleStarted[current.WorkshopId]) / (double)SampleTicks, 0, 1)), SampleBytes);
             return (done, rows.Count, current, bytes, total);
         }
 
@@ -205,6 +235,14 @@ namespace OniMoono.Host.Launcher
 
         public void Update(ModRow row)
         {
+            if (sample != null && row.WorkshopId != 0)
+            {
+                // One after the other, as Steam downloads them.
+                long after = Updating.Where(sampleStarted.ContainsKey).Select(id => sampleStarted[id] + SampleTicks).DefaultIfEmpty(Environment.TickCount64).Max();
+                sampleStarted[row.WorkshopId] = Math.Max(after, Environment.TickCount64);
+                if (!Updating.Contains(row.WorkshopId)) Updating.Add(row.WorkshopId);
+                return;
+            }
             if (Steam == null || row.WorkshopId == 0) return;
             if (Steam.Download(row.WorkshopId))
             {
@@ -306,6 +344,7 @@ namespace OniMoono.Host.Launcher
         public List<(DateTime When, string Text)>? Notes(ModRow row)
         {
             if (row.WorkshopId == 0) return [];
+            if (sample != null) return [(DateTime.UtcNow.AddDays(-1), "Fixed copied buildings keeping their old rotation.\nWorks with the game's latest update.")];
             if (!notes.TryGetValue(row.WorkshopId, out var task))
             {
                 var id = row.WorkshopId;
