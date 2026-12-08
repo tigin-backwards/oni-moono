@@ -62,6 +62,18 @@ namespace OniMoono.Host.Launcher
 
         public static Look LookFor(bool enabled, bool hot, bool held) => !enabled ? Look.Disabled : held ? Look.Pressed : hot ? Look.Hover : Look.Normal;
 
+        /// An eased value between `from` and `to` (ease-out cubic) `elapsed` ms into a `duration`
+        /// ms animation, and whether it still runs.
+        public static (float Value, bool Running) Ease(float from, float to, long elapsed, long duration)
+        {
+            if (duration <= 0 || elapsed >= duration) return (to, false);
+            float t = Math.Max(0, elapsed) / (float)duration, e = 1 - (1 - t) * (1 - t) * (1 - t);
+            return (from + (to - from) * e, true);
+        }
+
+        /// A color between two (each channel straight).
+        public static Rgba Mix(Rgba a, Rgba b, float t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A + (b.A - a.A) * t);
+
         /// The smallest height of a hit target (a check box, a chip, a link), padded around a
         /// smaller drawing.
         public const float MinTarget = 32;

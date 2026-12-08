@@ -9,8 +9,9 @@ namespace OniMoono.Host.Launcher
     internal enum Face { Regular, Medium, SemiBold, Mono }
 
     /// The launcher's drawing (LauncherWindow): SDL's renderer in the window's pixels, called in
-    /// logical units times the display's scale. Rounded rectangles are one white rounded square,
-    /// drawn as a nine-slice and tinted; text is SDL3_ttf's (HarfBuzz, FreeType) in the onimaxxing
+    /// logical units times the display's scale. Rounded rectangles are white rounded squares made
+    /// at the pixel radius they are drawn at (smooth edges at any scale), drawn as nine-slices and
+    /// tinted; lines (a check mark) are antialiased geometry; text is SDL3_ttf's (HarfBuzz, FreeType) in the onimaxxing
     /// fonts embedded in the player (Gabarito, Red Hat Mono), with the system's CJK fonts after
     /// them for names in other scripts.
     internal sealed unsafe class Gfx : IDisposable
@@ -19,8 +20,9 @@ namespace OniMoono.Host.Launcher
         readonly nint engine;
         public float Scale = 1f;
         public Theme T = Theme.For(true);
-        nint rounded, ringTexture;
-        const int RoundedRadius = 32;
+        /// Rounded squares (and rings) at the exact pixel radius they are drawn at (Shape): sharp
+        /// at any display scale, no texture shrunk from a large one.
+        readonly Dictionary<(int Radius, int Ring), nint> shapes = new();
         readonly Dictionary<(Face, int), nint> fonts = new();
         readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
         readonly List<(nint Data, int Length)> fallbacks = new();
@@ -36,8 +38,6 @@ namespace OniMoono.Host.Launcher
             Renderer = renderer;
             engine = Sdl.TtfCreateRendererTextEngine(renderer);
             Sdl.SetRenderDrawBlendMode(renderer, Sdl.BlendModeBlend);
-            rounded = MakeRounded();
-            ringTexture = MakeRounded(8);
             foreach (var (face, name) in new[] { (Face.Regular, "Gabarito-Regular.ttf"), (Face.Medium, "Gabarito-Medium.ttf"), (Face.SemiBold, "Gabarito-SemiBold.ttf"), (Face.Mono, "RedHatMono-Regular.ttf") })
                 faceData[face] = Embedded(name);
             foreach (var path in FallbackFonts())
@@ -82,11 +82,17 @@ namespace OniMoono.Host.Launcher
 
         /// A white square with rounded corners and smooth edges: the nine-slice every rounded
         /// rectangle is drawn from.
-        nint MakeRounded(float ring = 0)
+        nint Shape(int radius, int ring = 0)
         {
-            int size = RoundedRadius * 2 + 2;
+            if (!shapes.TryGetValue((radius, ring), out var t)) shapes[(radius, ring)] = t = MakeRounded(radius, ring);
+            return t;
+        }
+
+        nint MakeRounded(int radius, float ring = 0)
+        {
+            int size = radius * 2 + 2;
             var pixels = new byte[size * size * 4];
-            float r = RoundedRadius;
+            float r = radius;
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
@@ -153,9 +159,11 @@ namespace OniMoono.Host.Launcher
                 return;
             }
             float px = Math.Min(radius * Scale, Math.Min(r.W, r.H) / 2);
-            Sdl.SetTextureColorModFloat(rounded, c.R, c.G, c.B);
-            Sdl.SetTextureAlphaModFloat(rounded, c.A);
-            Sdl.RenderTexture9Grid(Renderer, rounded, null, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, px / RoundedRadius, &r);
+            int k = Math.Max(1, (int)MathF.Ceiling(px));
+            var tex = Shape(k);
+            Sdl.SetTextureColorModFloat(tex, c.R, c.G, c.B);
+            Sdl.SetTextureAlphaModFloat(tex, c.A);
+            Sdl.RenderTexture9Grid(Renderer, tex, null, k + 1, k + 1, k + 1, k + 1, px / k, &r);
         }
 
         /// A rounded outline of `width` over `inside` (the color under it).
@@ -169,12 +177,50 @@ namespace OniMoono.Host.Launcher
         /// cw_focus_ring), its corners following `radius`.
         public void Ring(Box b, Rgba c, float radius)
         {
-            // The ring texture's band is a quarter of its corner's radius: 2.5 units at 10.
+            // A 2-unit band, its texture at the drawn pixel radius and width.
             var r = Px(b.Inset(-4));
-            float px = Math.Min(Math.Max(radius + 4, 8) * Scale, Math.Min(r.W, r.H) / 2);
-            Sdl.SetTextureColorModFloat(ringTexture, c.R, c.G, c.B);
-            Sdl.SetTextureAlphaModFloat(ringTexture, c.A);
-            Sdl.RenderTexture9Grid(Renderer, ringTexture, null, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, px / RoundedRadius, &r);
+            float px = Math.Min((radius + 4) * Scale, Math.Min(r.W, r.H) / 2);
+            int k = Math.Max(2, (int)MathF.Ceiling(px)), band = Math.Max(1, (int)MathF.Round(2 * Scale));
+            var tex = Shape(k, band);
+            Sdl.SetTextureColorModFloat(tex, c.R, c.G, c.B);
+            Sdl.SetTextureAlphaModFloat(tex, c.A);
+            Sdl.RenderTexture9Grid(Renderer, tex, null, k + 1, k + 1, k + 1, k + 1, px / k, &r);
+        }
+
+        /// An antialiased polyline `width` units wide (a check mark): each segment a quad with a
+        /// one-pixel fringe fading to transparent, in the window's pixels.
+        public void Stroke(ReadOnlySpan<(float X, float Y)> points, float width, Rgba c)
+        {
+            if (points.Length < 2) return;
+            int segments = points.Length - 1;
+            var v = stackalloc Sdl.Vertex[segments * 8];
+            var idx = stackalloc int[segments * 18];
+            float half = Math.Max(0.5f, width * Scale / 2 - 0.5f);
+            int nv = 0, ni = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                float ax = points[i].X * Scale, ay = points[i].Y * Scale, bx = points[i + 1].X * Scale, by = points[i + 1].Y * Scale;
+                float dx = bx - ax, dy = by - ay, len = MathF.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-3f) continue;
+                dx /= len; dy /= len;
+                // Square ends reaching half the width past each point, so segments meet without a gap.
+                ax -= dx * half; ay -= dy * half; bx += dx * half; by += dy * half;
+                float nx = -dy, ny = dx;
+                int o = nv;
+                // Outer fringe (alpha 0), core edge, core edge, outer fringe: across the line.
+                foreach (var (off, alpha) in new[] { (-(half + 1), 0f), (-half, c.A), (half, c.A), (half + 1, 0f) })
+                {
+                    v[nv++] = new Sdl.Vertex { X = ax + nx * off, Y = ay + ny * off, R = c.R, G = c.G, B = c.B, A = alpha };
+                    v[nv++] = new Sdl.Vertex { X = bx + nx * off, Y = by + ny * off, R = c.R, G = c.G, B = c.B, A = alpha };
+                }
+                for (int s = 0; s < 3; s++)
+                {
+                    int p0 = o + s * 2;
+                    idx[ni++] = p0; idx[ni++] = p0 + 1; idx[ni++] = p0 + 2;
+                    idx[ni++] = p0 + 1; idx[ni++] = p0 + 3; idx[ni++] = p0 + 2;
+                }
+            }
+            if (nv > 0) Sdl.RenderGeometry(Renderer, 0, v, nv, idx, ni);
         }
 
         public void Picture(nint texture, Box b)
@@ -335,8 +381,8 @@ namespace OniMoono.Host.Launcher
             foreach (var f in fonts.Values) if (f != 0) Sdl.TtfCloseFont(f);
             fonts.Clear();
             if (engine != 0) Sdl.TtfDestroyRendererTextEngine(engine);
-            if (rounded != 0) Sdl.DestroyTexture(rounded);
-            if (ringTexture != 0) Sdl.DestroyTexture(ringTexture);
+            foreach (var t in shapes.Values) if (t != 0) Sdl.DestroyTexture(t);
+            shapes.Clear();
         }
     }
 }

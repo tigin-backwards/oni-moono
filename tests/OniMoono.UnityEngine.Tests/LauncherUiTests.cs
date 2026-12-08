@@ -27,6 +27,18 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AnimationsEaseOutAndEnd()
+        {
+            Assert.Equal((0f, true), UiRules.Ease(0, 1, 0, 140));
+            var (mid, running) = UiRules.Ease(0, 1, 70, 140);
+            Assert.True(running);
+            Assert.InRange(mid, 0.8f, 0.9f); // ease-out: most of the way at half the time (0.875)
+            Assert.Equal((1f, false), UiRules.Ease(0, 1, 140, 140));
+            Assert.Equal((0f, false), UiRules.Ease(1, 0, 500, 140));
+            Assert.Equal((1f, false), UiRules.Ease(0, 1, 0, 0)); // no duration: at once
+        }
+
+        [Fact]
         public void SmallTargetsArePaddedTo32()
         {
             var b = UiRules.Target(new Box(10, 10, 18, 18));

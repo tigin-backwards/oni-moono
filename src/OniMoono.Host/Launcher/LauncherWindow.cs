@@ -389,6 +389,9 @@ namespace OniMoono.Host.Launcher
             // Wayland, pixels on Windows): over pointScale.
             float density = ww > 0 ? (float)pw / ww : 1f, display = Sdl.GetWindowDisplayScale(window);
             if (!(display > 0.5f && display < 8f)) display = density;
+            // ONI_LAUNCHER_SCALE=1.25 (captures at a scale this display doesn't have).
+            if (float.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SCALE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var forced) && forced is > 0.5f and < 8f)
+                display = forced * density;
             g.Rescale(display);
             pointScale = density / display;
             width = pw / display;

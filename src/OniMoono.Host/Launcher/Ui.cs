@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace OniMoono.Host.Launcher
@@ -16,6 +17,34 @@ namespace OniMoono.Host.Launcher
     /// pointer hides it.
     internal sealed class Ui
     {
+        /// Animations by widget id (Animate): where each started, toward what, and the frame it
+        /// was last drawn in.
+        readonly Dictionary<string, (float From, float Target, long Start, int Seen)> animations = new();
+        int frameNo;
+
+        /// A widget's drawn value easing toward `target` over `ms` (ease-out): the state itself
+        /// changes at once, only its drawing follows. The first draw shows the target (no
+        /// animation on a page's first frame); reduced motion (Motion) shows it always. While one
+        /// runs the window draws again soon (Animating); at rest nothing redraws.
+        public float Animate(string id, float target, long ms = 140)
+        {
+            long now = Environment.TickCount64;
+            if (Motion.Reduced || !animations.TryGetValue(id, out var a))
+            {
+                animations[id] = (target, target, now - ms, frameNo);
+                return target;
+            }
+            if (target != a.Target)
+            {
+                float current = UiRules.Ease(a.From, a.Target, now - a.Start, ms).Value;
+                a = (current, target, now, frameNo);
+            }
+            var (value, running) = UiRules.Ease(a.From, a.Target, now - a.Start, ms);
+            animations[id] = (a.From, a.Target, a.Start, frameNo);
+            if (running) Animating = true;
+            return value;
+        }
+
         public string? KeyFocus;
         public bool KeyboardUsed;
         /// Under a dialog: the page's widgets take no focus.
@@ -147,6 +176,10 @@ namespace OniMoono.Host.Launcher
             if (KeyFocus != null && !lastOrder.Exists(o => o.Id == KeyFocus)) KeyFocus = null;
             activate = null;
             ActivationKey = 0;
+            // Widgets not drawn this frame forget their animation (drawn again: no animation).
+            if (animations.Count > 0)
+                foreach (var id in animations.Where(a => a.Value.Seen != frameNo).Select(a => a.Key).ToList()) animations.Remove(id);
+            frameNo++;
             Pressed = Released = false;
             Wheel = 0;
             Keys.Clear();
@@ -271,13 +304,10 @@ namespace OniMoono.Host.Launcher
 
         void CheckMark(Box box, Rgba c)
         {
-            // Two strokes as small squares along a check's lines.
+            // An antialiased check in the box's pixels (Gfx.Stroke), as a browser draws one.
             float s = box.W;
-            for (float t = 0; t <= 1; t += 0.08f)
-            {
-                G.Fill(new Box(box.X + s * (0.22f + 0.18f * t), box.Y + s * (0.50f + 0.20f * t), s * 0.13f, s * 0.13f), c);
-                G.Fill(new Box(box.X + s * (0.40f + 0.40f * t), box.Y + s * (0.70f - 0.45f * t), s * 0.13f, s * 0.13f), c);
-            }
+            Span<(float, float)> check = [(box.X + s * 0.24f, box.Y + s * 0.52f), (box.X + s * 0.43f, box.Y + s * 0.70f), (box.X + s * 0.77f, box.Y + s * 0.32f)];
+            G.Stroke(check, 2f, c);
         }
 
         /// A switch (36 × 20) for a toggle row; true when it changed `on`.
@@ -288,11 +318,12 @@ namespace OniMoono.Host.Launcher
             if (clicked) on = !on;
             var look = UiRules.LookFor(enabled, Hot == id, Held(id));
             if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(b.Inset(-4), look == UiRules.Look.Pressed ? T.Selected : T.Hover, 14);
-            var track = on ? (enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted)
-                : look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2;
-            G.Fill(b, track, 10);
-            float knob = on ? x + 18 : x + 2;
-            G.Fill(new Box(knob, y + 2, 16, 16), on ? T.PrimaryText : T.Window, 8);
+            var onTrack = enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted;
+            var offTrack = look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2;
+            // The knob and the track's color ease to the new state (the state itself is `on`).
+            float p = Animate(id, on ? 1 : 0);
+            G.Fill(b, UiRules.Mix(offTrack, onTrack, p), 10);
+            G.Fill(new Box(x + 2 + 16 * p, y + 2, 16, 16), UiRules.Mix(T.Window, T.PrimaryText, p), 8);
             return clicked;
         }
 

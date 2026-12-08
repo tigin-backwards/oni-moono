@@ -33,6 +33,8 @@ namespace OniMoono.Host.Launcher
             KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
         public const ushort ModShift = 0x3, ModCtrl = 0xc0, ModAlt = 0x300, ModGui = 0xc00;
 
+        /// SDL_Vertex: a position, a color and a texture coordinate.
+        [StructLayout(LayoutKind.Sequential)] public struct Vertex { public float X, Y, R, G, B, A, U, V; }
         [StructLayout(LayoutKind.Sequential)] public struct FRect { public float X, Y, W, H; public FRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; } }
         [StructLayout(LayoutKind.Sequential)] public struct Rect { public int X, Y, W, H; }
         [StructLayout(LayoutKind.Explicit, Size = 128)] public struct Event { [FieldOffset(0)] public uint Type; }
@@ -66,6 +68,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, FRect*, byte> RenderFillRect;
         public static delegate* unmanaged<nint, nint, FRect*, FRect*, byte> RenderTexture;
         public static delegate* unmanaged<nint, nint, FRect*, float, float, float, float, float, FRect*, byte> RenderTexture9Grid;
+        public static delegate* unmanaged<nint, nint, Vertex*, int, int*, int, byte> RenderGeometry;
         public static delegate* unmanaged<nint, Rect*, byte> SetRenderClipRect;
         public static delegate* unmanaged<nint, uint, int, int, int, nint> CreateTexture;
         public static delegate* unmanaged<nint, Rect*, void*, int, byte> UpdateTexture;
@@ -153,6 +156,7 @@ namespace OniMoono.Host.Launcher
                 RenderFillRect = (delegate* unmanaged<nint, FRect*, byte>)S("SDL_RenderFillRect");
                 RenderTexture = (delegate* unmanaged<nint, nint, FRect*, FRect*, byte>)S("SDL_RenderTexture");
                 RenderTexture9Grid = (delegate* unmanaged<nint, nint, FRect*, float, float, float, float, float, FRect*, byte>)S("SDL_RenderTexture9Grid");
+                RenderGeometry = (delegate* unmanaged<nint, nint, Vertex*, int, int*, int, byte>)S("SDL_RenderGeometry");
                 SetRenderClipRect = (delegate* unmanaged<nint, Rect*, byte>)S("SDL_SetRenderClipRect");
                 CreateTexture = (delegate* unmanaged<nint, uint, int, int, int, nint>)S("SDL_CreateTexture");
                 UpdateTexture = (delegate* unmanaged<nint, Rect*, void*, int, byte>)S("SDL_UpdateTexture");
