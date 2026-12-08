@@ -26,7 +26,8 @@ namespace OniMoono.Host.Launcher
     }
 
     /// The launcher's palette: the crash window's (the onimaxxing site's), dark or light
-    /// (crash_window.c, cw_palette_for).
+    /// (crash_window.c, cw_palette_for). Every text color is at least 4.5:1 against the window,
+    /// the sidebar, the panels and a selected row (light's amber and green darker for it).
     internal sealed record Theme(bool Dark, Rgba Window, Rgba Sidebar, Rgba Text, Rgba Text2, Rgba Muted, Rgba Panel, Rgba Border, Rgba Hover,
         Rgba Selected, Rgba Ring, Rgba Primary, Rgba PrimaryText, Rgba Amber, Rgba Green, Rgba Field)
     {
@@ -36,7 +37,7 @@ namespace OniMoono.Host.Launcher
                 Rgba.Hex(0x100C0A), Rgba.Hex(0xD9A441), Rgba.Hex(0x8FBF8A), Rgba.Hex(0x120F0C))
             : new(false, Rgba.Hex(0xFFFCF6), Rgba.Hex(0xF7F4ED), Rgba.Hex(0x15110D), Rgba.Hex(0x413C38), Rgba.Hex(0x68625E), Rgba.Hex(0xF7F4ED),
                 Rgba.Hex(0xDDD9CF), Rgba.Hex(0xF1EDE5), Rgba.Hex(0xEBE7DE), Rgba.Hex(0x948E89), Rgba.Hex(0x15110D),
-                Rgba.Hex(0xFAFAFA), Rgba.Hex(0x9A6A12), Rgba.Hex(0x3F7A3A), Rgba.Hex(0xFFFFFF));
+                Rgba.Hex(0xFAFAFA), Rgba.Hex(0x80570B), Rgba.Hex(0x33662F), Rgba.Hex(0xFFFFFF));
     }
 
     internal enum Face { Regular, Medium, SemiBold, Mono }

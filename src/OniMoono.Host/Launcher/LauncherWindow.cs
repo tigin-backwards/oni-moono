@@ -541,17 +541,29 @@ namespace OniMoono.Host.Launcher
             }
             else y += 4;
             var view = new Box(main.X, y, main.W, height - y);
-            float content = rows.Sum(r => RowHeight(r, w - 220)) + 24;
+            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + 24;
             float scroll = ui.Scroll("page", view, content);
             g.PushClip(view);
             float ry = y - scroll;
             foreach (var row in rows)
             {
-                float h = RowHeight(row, w - 220);
+                float h = RowHeight(row, TextWidth(row, w));
                 Row(new Box(x, ry, w, h), row);
                 ry += h;
             }
             g.PopClip();
+        }
+
+        /// The row's control at its right: the choices' width, or the switch's.
+        float ControlWidth(TweakInfo row) => row.Choices != null ? row.Choices.Sum(c => g.Measure(ChoiceLabel(row, c), Face.Medium, 13).W + 22) + 6 : 36;
+
+        /// What the title, effect and gain wrap in: the row less its control and, on a row that
+        /// can't be changed here, the label beside the control that says why.
+        float TextWidth(TweakInfo row, float w)
+        {
+            var why = m.State(row).Why;
+            float label = why.Length > 0 && m.State(row).Locked ? g.Measure(why, Face.Regular, 12).W + 16 : 0;
+            return Math.Max(200, w - ControlWidth(row) - label - 40);
         }
 
         float RowHeight(TweakInfo row, float textWidth)
@@ -565,7 +577,7 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             var (value, byDefault, locked, why) = m.State(row);
-            float textWidth = b.W - 220;
+            float textWidth = TextWidth(row, b.W);
             bool hover = ui.Hover("row:" + row.Id, b);
             g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
             float y = b.Y + 14;
@@ -588,7 +600,7 @@ namespace OniMoono.Host.Launcher
             {
                 var labels = row.Choices.Select(c => ChoiceLabel(row, c)).ToArray();
                 int index = value;
-                float sw = labels.Sum(l => g.Measure(l, Face.Medium, 13).W + 22) + 6;
+                float sw = ControlWidth(row);
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
                     Say("Couldn't save: " + problem);
             }
@@ -600,9 +612,10 @@ namespace OniMoono.Host.Launcher
             }
             if (locked && why.Length > 0)
             {
-                var (ww, _) = g.Measure(why, Face.Regular, 12);
-                float right = row.Choices != null ? b.Right : b.Right - 48;
-                g.Text(why, right - ww, b.Y + 52, Face.Regular, 12, t.Muted);
+                // Beside the control, on its line.
+                var (ww, wh) = g.Measure(why, Face.Regular, 12);
+                float controlH = row.Choices != null ? 32 : 28;
+                g.Text(why, b.Right - ControlWidth(row) - 12 - ww, b.Y + 14 + (controlH - wh) / 2, Face.Regular, 12, t.Muted);
             }
             if (hover && ui.Hot == "row:" + row.Id)
             {

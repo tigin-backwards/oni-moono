@@ -8,7 +8,8 @@
 #   Documents, AppData and LocalLow (--run-home);
 # - the offline Steam double replaces steam_api64.dll;
 # - the game's audio goes to <run home>\fmodoutput.wav (--audio-wav).
-# As scripts/run.sh, `--game-tweak none --splash none --log-paths full` come first.
+# As scripts/run.sh, `--game-tweak none --splash none --log-paths full` come first
+# (ONI_TWEAK_SETTINGS=1 leaves them out: the run home's settings and the defaults apply).
 # The window opens windowed on the second monitor without taking the focus (`-screen-fullscreen 0
 # -monitor 2 --no-focus`; ONI_WIN_MONITOR=N picks another monitor), so a test never covers or
 # takes over the user's main one. Focus it, and act on its process, only through
@@ -63,5 +64,7 @@ for (\$i = 0; \$i -lt 600; \$i++) {
   Start-Sleep -Seconds 1
 }" 2>&1 | tr -d '\r' &
 fi
-exec "$stage/host/OniMoono.exe" --game "$game" --run-home "$run_home" --audio-wav "$run_home" --game-tweak none --splash none --log-paths full \
+tweaks=(--game-tweak none --splash none --log-paths full)
+[ "${ONI_TWEAK_SETTINGS:-}" = 1 ] && tweaks=()
+exec "$stage/host/OniMoono.exe" --game "$game" --run-home "$run_home" --audio-wav "$run_home" "${tweaks[@]}" \
   --native-override "steam_api64=$stage_win\\$stub\\steam_api64.dll" -screen-fullscreen 0 -monitor "${ONI_WIN_MONITOR:-2}" --no-focus "$@"
