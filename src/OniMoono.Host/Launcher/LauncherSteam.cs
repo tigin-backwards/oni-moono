@@ -171,6 +171,41 @@ namespace OniMoono.Host.Launcher
             return ((ulong)Math.Max(0, done), (ulong)Math.Max(0, total));
         }
 
+        readonly Dictionary<ulong, uint> subscribedPage = new();
+        readonly Dictionary<ulong, (int Result, int Returned, int Total, List<(ulong Id, uint Subscribed)> Items)> subscribedAnswers = new();
+
+        /// One page (50) of the account's subscribed items with when each was subscribed
+        /// (ISteamRemoteStorage::EnumerateUserSubscribedFiles: deprecated, still answered for
+        /// legacy items); the call (0: not sent).
+        public ulong EnumerateSubscribed(uint start)
+        {
+            if (!Started || storage == 0) return 0;
+            ulong call = ((delegate* unmanaged<nint, uint, ulong>)F("SteamAPI_ISteamRemoteStorage_EnumerateUserSubscribedFiles"))(storage, start);
+            if (call != 0) subscribedPage[call] = start;
+            return call;
+        }
+
+        /// A page's answer once it came (taken once): EResult, returned, total, the items.
+        public (int Result, int Returned, int Total, List<(ulong Id, uint Subscribed)> Items)? TakeSubscribed(ulong call)
+        {
+            Drain();
+            return subscribedAnswers.Remove(call, out var a) ? a : null;
+        }
+
+        /// RemoteStorageEnumerateUserSubscribedFilesResult_t (1314): EResult, returned, total,
+        /// 50 item ids (8-aligned on Windows), 50 subscription times.
+        void AnswerSubscribed(ulong call)
+        {
+            int ids = Pack == 8 ? 16 : 12, times = ids + 50 * 8, size = times + 50 * 4;
+            var buf = stackalloc byte[size];
+            byte failed = 0;
+            bool got = ((delegate* unmanaged<int, ulong, byte*, int, int, byte*, byte>)F("SteamAPI_ManualDispatch_GetAPICallResult"))(pipe, call, buf, size, 1314, &failed) != 0 && failed == 0;
+            var items = new List<(ulong, uint)>();
+            int result = got ? *(int*)buf : 2, returned = got ? *(int*)(buf + 4) : 0, total = got ? *(int*)(buf + 8) : 0;
+            for (int i = 0; i < Math.Min(50, returned); i++) items.Add((*(ulong*)(buf + ids + i * 8), *(uint*)(buf + times + i * 4)));
+            subscribedAnswers[call] = (result, returned, total, items);
+        }
+
         public List<(ulong File, int Result)> TakeFileResults()
         {
             var list = new List<(ulong, int)>(fileResults);
@@ -226,6 +261,7 @@ namespace OniMoono.Host.Launcher
                     fileResults.Add((file, fileGot && failed == 0 ? *(int*)fileBuf : 2));
                 }
                 else if (id == 703 && detailQueries.Remove(*(ulong*)param, out var query)) Answer(*(ulong*)param, query);
+                else if (id == 703 && subscribedPage.Remove(*(ulong*)param)) AnswerSubscribed(*(ulong*)param);
                 ((delegate* unmanaged<int, void>)F("SteamAPI_ManualDispatch_FreeLastCallback"))(pipe);
             }
         }

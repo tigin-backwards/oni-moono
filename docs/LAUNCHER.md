@@ -22,8 +22,10 @@ the game's build.
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub.
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, on or
-  off, and status (Update available, Broken on this game version, Not on the Workshop, Not
-  reviewed yet). Filters, a search, Update for one mod, Update all, Check for updates and
+  off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
+  from the Workshop, an update running or failed, Update available), else Local, else when the
+  Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search, a sort (name A–Z or
+  Z–A, date added, recently updated; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, Check for updates and
   Update before Play. The selected mod's panel: its preview, Open folder, its Workshop page, its
   description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
@@ -52,7 +54,7 @@ Steam the list shows from `mods.json` and the mods' folders.
 - **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
   copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's
   item state says so or its install is older than the upload. A removed or private item says
-  Not on the Workshop instead. Update before Play (off by default; `settings.json`'s
+  Removed from the Workshop instead. Update before Play (off by default; `settings.json`'s
   `updateModsBeforePlay`), when ticked, makes Play download them first, with their progress and
   Play without updating. It never updates Moono itself.
 - **Release notes:** the Workshop's change notes (its changelog page: Steam's API has none), the

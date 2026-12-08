@@ -233,9 +233,25 @@ namespace OniMoono.Host.Launcher
             y += 44;
             // The table: On, Mod, Status.
             g.Text("On", x + 4, y, Face.Medium, 12, t.Muted);
-            g.Text("Mod", x + 44, y, Face.Medium, 12, t.Muted);
+            // The Mod column's header flips the name order (A–Z, Z–A), its arrow showing which.
+            bool byName = model.Sort is ModsModel.ModSort.NameAscending or ModsModel.ModSort.NameDescending;
+            string modHead = "Mod" + (byName ? (model.Sort == ModsModel.ModSort.NameAscending ? " ↑" : " ↓") : "");
+            var (mhw, mhh) = g.Measure(modHead, Face.Medium, 12);
+            var modHeader = new Box(x + 40, y - 6, mhw + 8, mhh + 12);
+            if (ui.Clicked("sort-name", modHeader, radius: 4))
+                model.SetSort(model.Sort == ModsModel.ModSort.NameAscending ? ModsModel.ModSort.NameDescending : ModsModel.ModSort.NameAscending);
+            g.Text(modHead, x + 44, y, Face.Medium, 12, ui.Hot == "sort-name" ? t.Text : t.Muted);
             float statusX = x + w - Math.Min(230, w * 0.42f);
-            g.Text("Status", statusX, y, Face.Medium, 12, t.Muted);
+            // The sort control at the row's right; Status left of it when there is room.
+            string sortLabel = "Sort: " + SortName(model.Sort) + " ▾";
+            var (slw, slh) = g.Measure(sortLabel, Face.Medium, 12);
+            var sortBox = new Box(x + w - slw - 16, y - 6, slw + 16, slh + 12);
+            if (statusX + 60 < sortBox.X) g.Text("Status", statusX, y, Face.Medium, 12, t.Muted);
+            if (ui.Clicked("sort", sortBox, radius: 6)) sortOpen = !sortOpen;
+            var sortLook = UiRules.LookFor(true, ui.Hot == "sort", ui.Held("sort"));
+            if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
+            g.Text(sortLabel, sortBox.X + 8, y, Face.Medium, 12, t.Text2);
+            sortMenuAt = sortBox;
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
             var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => r.Outdated, "attention" => r.Broken, _ => true })
@@ -261,6 +277,7 @@ namespace OniMoono.Host.Launcher
             g.PopClip();
             if (modsProblem != null) Say(modsProblem);
             modsProblem = null;
+            if (sortOpen) SortMenu(model);
             var selected = model.Rows.FirstOrDefault(r => r.Entry.Key == selectedMod);
             // Another mod: its panel from the top, drawn again at once (not at the next event).
             if (selectedMod != panelMod)
@@ -281,6 +298,48 @@ namespace OniMoono.Host.Launcher
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return e.Message; }
             m.Settings = next;
             return null;
+        }
+
+        bool sortOpen;
+        Box sortMenuAt;
+
+        static string SortName(ModsModel.ModSort sort) => sort switch
+        {
+            ModsModel.ModSort.NameDescending => "Name Z–A",
+            ModsModel.ModSort.Added => "Date added",
+            ModsModel.ModSort.Updated => "Recently updated",
+            _ => "Name A–Z",
+        };
+
+        /// The sort's menu under its control: the four orders, the arrows and Enter (a group),
+        /// Escape or a press elsewhere closes it.
+        void SortMenu(ModsModel model)
+        {
+            var t = g.T;
+            var sorts = new[] { ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated };
+            float mw = 190, ih = 32;
+            var menu = new Box(sortMenuAt.Right - mw, sortMenuAt.Bottom + 4, mw, sorts.Length * ih + 8);
+            g.Fill(menu.Inset(-1), t.Control.With(0.5f), 9);
+            g.Fill(menu, t.Window, 8);
+            bool chose = false;
+            for (int i = 0; i < sorts.Length; i++)
+            {
+                var item = new Box(menu.X + 4, menu.Y + 4 + i * ih, mw - 8, ih);
+                string id = "sort:" + sorts[i];
+                if (ui.Clicked(id, item, group: "sortmenu", radius: 6)) { model.SetSort(sorts[i]); chose = true; }
+                var look = UiRules.LookFor(true, ui.Hot == id, ui.Held(id));
+                if (look != UiRules.Look.Normal) g.Fill(item, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 6);
+                bool current = model.Sort == sorts[i];
+                g.Text(SortName(sorts[i]), item.X + 28, item.Y + (ih - g.LineHeight(Face.Regular, 13)) / 2, current ? Face.SemiBold : Face.Regular, 13, t.Text);
+                if (current)
+                {
+                    Span<(float, float)> tick = [(item.X + 10, item.Y + 16), (item.X + 14, item.Y + 20), (item.X + 21, item.Y + 12)];
+                    g.Stroke(tick, 1.6f, t.Text);
+                }
+            }
+            // A press outside the menu and its control closes it, as Escape does.
+            bool pressedOutside = ui.Pressed && !menu.Contains(ui.MouseX, ui.MouseY) && !sortMenuAt.Contains(ui.MouseX, ui.MouseY);
+            if (chose || pressedOutside || ui.Key(Sdl.KeyEscape)) sortOpen = false;
         }
 
         void ModRowView(Box b, ModRow row, float statusX)
@@ -357,7 +416,10 @@ namespace OniMoono.Host.Launcher
         (string, Rgba) Status(ModRow row)
         {
             var t = g.T;
-            if (row.Gone) return ("Not on the Workshop", t.Amber);
+            // Problems first: flagged, broken, removed, an update running or failed, one waiting.
+            if (row.Review is { Flagged: true }) return ("Flagged by onimaxxing", t.Amber);
+            if (row.Broken) return ("Broken on this game version", t.Amber);
+            if (row.Gone) return ("Removed from the Workshop", t.Amber);
             switch (Mods.UpdateOf(row))
             {
                 case { Phase: UpdatePhase.Queued }: return ("Queued", t.Text);
@@ -368,12 +430,17 @@ namespace OniMoono.Host.Launcher
                 case { Phase: UpdatePhase.Failed } u: return ("Couldn't update: " + u.Failure, t.Amber);
             }
             if (row.Outdated) return ("Update available", t.Text);
-            if (row.Broken) return ("Broken on this game version", t.Amber);
             // (On a copy without the Workshop every mod is local: no need to say so.)
-            if (row.Local) return (Mods.Store == GameStore.Steam ? "Not on the Workshop" : "", t.Muted);
-            if (row.Review is { Flagged: true }) return ("Flagged by onimaxxing", t.Amber);
-            if (row.Unreviewed && Mods.Reviews == true) return ("Not reviewed yet", t.Muted);
-            return ("", t.Muted);
+            if (row.Local) return (Mods.Store == GameStore.Steam ? "Local" : "", t.Muted);
+            // Healthy: when the Workshop last updated it (empty while the details load).
+            return (row.Details is { Updated: > 0 } d ? "Updated " + UpdatedAgo(DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime) : "", t.Muted);
+        }
+
+        /// "today", "yesterday", "3 days ago" up to 30 days, then "Mar 3, 2025".
+        static string UpdatedAgo(DateTime utc)
+        {
+            var days = (DateTime.UtcNow - utc).TotalDays;
+            return days < 1 ? "today" : days < 2 ? "yesterday" : days <= 30 ? $"{(int)days} days ago" : utc.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
         }
 
         /// A mod's preview as a texture once it is decoded (ModsModel.Picture): its thumbnail for

@@ -23,6 +23,11 @@ namespace OniMoono.Host.Launcher
         public bool Local => Entry.Platform != ModsFile.Steam;
         /// Steam has a newer upload than the one installed.
         public bool Outdated;
+        /// When it was added (a Workshop mod: subscribed, from Steam; a local one: its folder made)
+        /// and last updated (the Workshop's upload, or the folder's last write), for the sorts.
+        public DateTime? Added, Updated;
+        /// Its place in the game's mods.json (the game adds new mods at the end).
+        public int ListIndex;
         /// Steam answered for the item that it is gone from the Workshop or private.
         public bool Gone => Details is { OnWorkshop: false };
         /// Broken on this game version: onimaxxing found it broken by the update or not
@@ -77,6 +82,8 @@ namespace OniMoono.Host.Launcher
             m = model;
             Store = GameStore.Of(model.C.GameDir, OperatingSystem.IsWindows());
             GameSettings = gameSettings;
+            LauncherState.Read(model.C.PersistentDataPath);
+            Sort = LauncherState.ModSort;
             Dlc = ModsFile.ActiveDlc(gameSettings, model.C.DataDir);
             Reload();
         }
@@ -188,7 +195,22 @@ namespace OniMoono.Host.Launcher
                     row.Version = ModFolder.Version(row.Folder);
                     rows.Add(row);
                 }
-            Rows = rows.OrderBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                row.ListIndex = i;
+                if (row.WorkshopId != 0)
+                {
+                    row.Added = subscribedAt.TryGetValue(row.WorkshopId, out var at) ? DateTimeOffset.FromUnixTimeSeconds(at).UtcDateTime : null;
+                    row.Updated = row.Details is { Updated: > 0 } d ? DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime : null;
+                }
+                else if (row.Folder != null && Directory.Exists(row.Folder))
+                {
+                    try { row.Added = Directory.GetCreationTimeUtc(row.Folder); row.Updated = Directory.GetLastWriteTimeUtc(row.Folder); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            Rows = Sorted(rows, Sort);
             if (staleRecords.Count > 0) RewriteRecords(staleRecords);
             Match();
         }
@@ -216,6 +238,68 @@ namespace OniMoono.Host.Launcher
             }
             try { OniMoono.Mods.ModRecords.Write(path, records); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.C.Log($"launcher: the mods' record not written: {e.Message}"); }
+        }
+
+        /// The list's order (the Mods page's sort control, kept in LauncherState).
+        public enum ModSort { NameAscending, NameDescending, Added, Updated }
+        public ModSort Sort = LauncherState.ModSort;
+
+        /// The rows in an order: by name (either way); newest added first (Workshop mods by
+        /// when they were subscribed, local ones by when their folder was made; without Steam's
+        /// times, mods.json's order, newest last there); most recently updated first.
+        internal static List<ModRow> Sorted(IEnumerable<ModRow> rows, ModSort sort)
+        {
+            var byName = StringComparer.CurrentCultureIgnoreCase;
+            return sort switch
+            {
+                ModSort.NameDescending => rows.OrderByDescending(r => r.Title, byName).ToList(),
+                ModSort.Added => rows.OrderByDescending(r => r.Added ?? DateTime.MinValue).ThenByDescending(r => r.ListIndex).ToList(),
+                ModSort.Updated => rows.OrderByDescending(r => r.Updated ?? DateTime.MinValue).ThenBy(r => r.Title, byName).ToList(),
+                _ => rows.OrderBy(r => r.Title, byName).ToList(),
+            };
+        }
+
+        public void SetSort(ModSort sort)
+        {
+            Sort = sort;
+            LauncherState.ModSort = sort;
+            LauncherState.Save(m.C.PersistentDataPath);
+            Rows = Sorted(Rows, sort);
+        }
+
+        // ----- When Workshop mods were subscribed (EnumerateUserSubscribedFiles, 50 a page) -----
+
+        readonly Dictionary<ulong, uint> subscribedAt = new();
+        ulong subscribedCall;
+        uint subscribedNext;
+        long subscribedSent;
+        bool subscribedDone;
+
+        void SubscribedTick(long now)
+        {
+            if (subscribedDone || Steam is not { Started: true } s) return;
+            if (subscribedCall == 0)
+            {
+                subscribedCall = s.EnumerateSubscribed(subscribedNext);
+                subscribedSent = now;
+                if (subscribedCall == 0) { subscribedDone = true; m.C.Log("launcher: Steam gave no subscription times; Date added follows mods.json's order"); }
+                return;
+            }
+            if (s.TakeSubscribed(subscribedCall) is not { } page)
+            {
+                if (now - subscribedSent > 10_000) { subscribedDone = true; m.C.Log("launcher: Steam's subscription times didn't come; Date added follows mods.json's order"); }
+                return;
+            }
+            subscribedCall = 0;
+            if (page.Result != 1) { subscribedDone = true; m.C.Log($"launcher: Steam's subscription times failed (EResult {page.Result}); Date added follows mods.json's order"); return; }
+            foreach (var (id, at) in page.Items) subscribedAt[id] = at;
+            subscribedNext += (uint)page.Returned;
+            if (page.Returned == 0 || subscribedNext >= page.Total)
+            {
+                subscribedDone = true;
+                m.C.Log($"launcher: subscription times of {subscribedAt.Count} Workshop mods ({page.Total} subscribed)");
+                Reload();
+            }
         }
 
         /// Each Workshop mod's review, and each local mod's candidate by static ID.
@@ -271,6 +355,7 @@ namespace OniMoono.Host.Launcher
                 changed = true;
             }
             long now = Environment.TickCount64;
+            SubscribedTick(now);
             if (notesStore != null && notesStore.Tick(now)) changed = true;
             if (Checking is { } check && check.Tick(now))
             {
