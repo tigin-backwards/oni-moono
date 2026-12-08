@@ -1,0 +1,392 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text.Json.Nodes;
+using OniMoono.Host.Launcher;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The launcher's mod updates (ModUpdates) against a made-up Steam: each path from Steam's
+    /// download to the game's copy, and each way it fails without waiting for ever.
+    public sealed class ModUpdatesTests : IDisposable
+    {
+        const ulong Id = 1234, File = 99;
+        const uint Upload = 1_800_000_000;
+        readonly string dir = Directory.CreateTempSubdirectory("mod-updates-").FullName;
+        readonly FakeSteam steam = new();
+        readonly FakeGame game = new();
+        readonly List<string> log = new();
+        readonly ModUpdates updates;
+        long now = 1_000_000;
+
+        public ModUpdatesTests()
+        {
+            updates = new ModUpdates(steam, game, Path.Combine(dir, "staging"), log.Add);
+            steam.Zip = MakeZip(Path.Combine(dir, "steam", "mod.zip"), "new");
+            steam.Details = new WorkshopDetails(Id, "Mod", "", Upload, null, 1, File, new FileInfo(steam.Zip).Length);
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Installed | WorkshopItem.NeedsUpdate;
+            steam.InstalledAt = Upload - 86400;
+        }
+
+        public void Dispose() => Directory.Delete(dir, true);
+
+        static string MakeZip(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            System.IO.File.Delete(path);
+            using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+            using (var w = new StreamWriter(zip.CreateEntry("mod_info.yaml").Open())) w.Write("version: " + text);
+            return path;
+        }
+
+        ModUpdate Run(int seconds = 1)
+        {
+            for (int i = 0; i < seconds * 10; i++)
+            {
+                now += 100;
+                steam.Step(now);
+                updates.Tick(now);
+            }
+            return updates.Of(Id)!;
+        }
+
+        /// Steam downloads it: its install, now current, becomes the game's copy.
+        void SteamFinishes(uint installedAt)
+        {
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Installed;
+            steam.InstalledAt = installedAt;
+            steam.DownloadResults.Add((Id, 1));
+        }
+
+        [Fact]
+        public void SteamsDownloadBecomesTheGamesCopy()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            Assert.Equal(1, steam.Downloads);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+            Assert.Equal((steam.Zip, Upload), (game.Source, game.Version));
+            Assert.Equal(0, steam.FileDownloads);
+        }
+
+        [Fact]
+        public void SteamOkButStillOldDownloadsTheUploadDirectly()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            SteamFinishes(Upload - 86400);
+            Run();
+            Assert.Equal(1, steam.FileDownloads);
+            Assert.True(u.Direct);
+            steam.FinishFile(1);
+            Run();
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+            Assert.EndsWith(Id + ".zip", game.Source);
+            Assert.Equal(Upload, game.Version);
+        }
+
+        [Fact]
+        public void SteamsErrorDownloadsTheUploadDirectly()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            steam.DownloadResults.Add((Id, 2));
+            Run();
+            Assert.True(u.Direct);
+            Assert.Contains(log, l => l.Contains("EResult 2"));
+            steam.FinishFile(1);
+            Assert.Equal(UpdatePhase.Updated, Run().Phase);
+        }
+
+        [Fact]
+        public void SteamHavingNothingToDoWithAnOldInstallDownloadsDirectly()
+        {
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Installed;
+            var u = updates.Start(Id, "Mod", now);
+            Assert.Equal(0, steam.Downloads);
+            Assert.True(u.Direct);
+        }
+
+        [Fact]
+        public void OfflineFailsAtOnce()
+        {
+            steam.Online = false;
+            var u = updates.Start(Id, "Mod", now);
+            Assert.Equal((UpdatePhase.Failed, "offline"), (u.Phase, u.Failure));
+            Assert.Equal(0, steam.Downloads);
+        }
+
+        [Fact]
+        public void ARemovedItemIsNotOnTheWorkshop()
+        {
+            steam.Details = steam.Details! with { Result = 9 };
+            var u = updates.Start(Id, "Mod", now);
+            Assert.Equal((UpdatePhase.Failed, "not on the Workshop"), (u.Phase, u.Failure));
+        }
+
+        [Fact]
+        public void AStallAsksSteamOnceMoreThenDownloadsDirectly()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            Run(31);
+            Assert.Equal(2, steam.Downloads);
+            Assert.False(u.Direct);
+            Run(31);
+            Assert.Equal(2, steam.Downloads);
+            Assert.True(u.Direct);
+            // The direct download stalls too: it fails rather than waits.
+            Run(61);
+            Assert.Equal(UpdatePhase.Failed, u.Phase);
+            Assert.False(updates.Running);
+        }
+
+        [Fact]
+        public void ABusyItemIsNotAskedForAgain()
+        {
+            steam.State |= WorkshopItem.Downloading;
+            updates.Start(Id, "Mod", now);
+            Assert.Equal(0, steam.Downloads);
+        }
+
+        [Fact]
+        public void ADownloadOfTheWrongSizeFails()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            steam.DownloadResults.Add((Id, 2));
+            Run();
+            steam.FinishFile(1, extra: true);
+            Run();
+            Assert.Equal(UpdatePhase.Failed, u.Phase);
+            Assert.Contains("bytes", u.Failure);
+        }
+
+        [Fact]
+        public void ADownloadThatIsNotAZipFails()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            steam.DownloadResults.Add((Id, 2));
+            Run();
+            steam.FinishFile(1, garbage: true);
+            Run();
+            Assert.Equal((UpdatePhase.Failed, "the download isn't a zip"), (u.Phase, u.Failure));
+        }
+
+        [Fact]
+        public void TheDirectDownloadsErrorFails()
+        {
+            var u = updates.Start(Id, "Mod", now);
+            steam.DownloadResults.Add((Id, 2));
+            Run();
+            steam.FileResults.Add((File, 3));
+            Assert.Equal((UpdatePhase.Failed, "offline"), (Run().Phase, u.Failure));
+        }
+
+        [Fact]
+        public void TheGameRunningDefersTheInstall()
+        {
+            game.Running = true;
+            var u = updates.Start(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal(UpdatePhase.WaitingForGame, u.Phase);
+            Assert.False(updates.Running); // Play doesn't wait for it.
+            Assert.Null(game.Source);
+            game.Running = false;
+            Run(2);
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+        }
+
+        [Fact]
+        public void ACopyNotTheGamesIsOutOfDateByItsLabelVersion()
+        {
+            var item = new WorkshopItem(Id, WorkshopItem.Subscribed | WorkshopItem.Installed, null, 0, Upload + 5);
+            var details = new WorkshopDetails(Id, "Mod", "", Upload, null);
+            Assert.True(ModUpdates.OutOfDate(item, details, Upload - 100));
+            Assert.False(ModUpdates.OutOfDate(item, details, Upload));
+            // Without the game's label version: Steam's install decides.
+            Assert.False(ModUpdates.OutOfDate(item, details, 1));
+            Assert.True(ModUpdates.OutOfDate(item with { InstalledAt = Upload - 3600 }, details, 1));
+        }
+
+        [Fact]
+        public void TheGamesCopyIsReplacedWholeWithTheUploadsVersion()
+        {
+            var settings = Path.Combine(dir, "game");
+            var folder = Path.Combine(settings, "mods", "Steam", Id.ToString());
+            Directory.CreateDirectory(folder);
+            System.IO.File.WriteAllText(Path.Combine(folder, "old.dll"), "old");
+            System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), $$"""
+                {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"{{Id}}","title":"Mod","version":1700000000},"status":3,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":"x","staticID":"m"}]}
+                """);
+            Assert.Null(new GameModCopy(settings, () => false).Install(Id, steam.Zip!, Upload));
+            Assert.False(System.IO.File.Exists(Path.Combine(folder, "old.dll")));
+            Assert.Equal("version: new", System.IO.File.ReadAllText(Path.Combine(folder, "mod_info.yaml")));
+            var entry = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(settings, "mods", "mods.json")))!["mods"]![0]!;
+            Assert.Equal((long)Upload, entry["label"]!["version"]!.GetValue<long>());
+            Assert.Equal(1, entry["status"]!.GetValue<int>());
+            Assert.Null(entry["reinstall_path"]);
+            Assert.False(Directory.Exists(folder + ".moono-new") || Directory.Exists(folder + ".moono-old"));
+        }
+
+        [Fact]
+        public void SteamsDownloadResultIsReadAtThisSystemsOffsets()
+        {
+            var p = new byte[24];
+            BitConverter.GetBytes(457140U).CopyTo(p, 0);
+            int at = OperatingSystem.IsWindows() ? 8 : 4;
+            BitConverter.GetBytes(Id).CopyTo(p, at);
+            BitConverter.GetBytes(15).CopyTo(p, at + 8);
+            Assert.Equal((Id, 15), LauncherSteam.DownloadResult(p));
+            BitConverter.GetBytes(1U).CopyTo(p, 0);
+            Assert.Null(LauncherSteam.DownloadResult(p));
+        }
+
+        [Fact]
+        public void TheUploadsFileAndSizeAreReadAtThisSystemsOffsets()
+        {
+            var d = new byte[10240];
+            BitConverter.GetBytes(Id).CopyTo(d, 0);
+            BitConverter.GetBytes(9).CopyTo(d, 8);
+            int file = OperatingSystem.IsWindows() ? 9216 : 9208;
+            BitConverter.GetBytes(0xABCDUL).CopyTo(d, file);
+            BitConverter.GetBytes(123456).CopyTo(d, file + 276);
+            var details = LauncherSteam.Parse(d, null);
+            Assert.Equal((9, 0xABCDUL, 123456L, false), (details.Result, details.File, details.FileSize, details.OnWorkshop));
+        }
+
+        [Fact]
+        public void AnUpdateAsksTheWorkshopUncachedFirst()
+        {
+            updates.Start(Id, "Mod", now);
+            Assert.Equal(new[] { Id }, steam.Queries[0].Ids);
+            Assert.Equal((0U, false), (steam.Queries[0].MaxAge, steam.Queries[0].Long));
+        }
+
+        [Fact]
+        public void ACheckOf320ModsIsSevenQueries()
+        {
+            var ids = Enumerable.Range(1, 320).Select(i => (ulong)i).ToList();
+            var check = new WorkshopCheck(steam, ids, 300, false, now, log.Add);
+            while (!check.Ended) { now += 100; check.Tick(now); }
+            Assert.True(check.Done);
+            Assert.Equal(7, steam.Queries.Count);
+            Assert.All(steam.Queries, q => Assert.Equal((300U, false), (q.MaxAge, q.Long)));
+            Assert.Equal(320, check.Found.Count);
+            Assert.Equal(20, steam.Queries[6].Ids.Length);
+            Assert.Contains(log, l => l.Contains("7 queries"));
+        }
+
+        [Fact]
+        public void LimitExceededBacksOffThenGivesUpKeepingWhatCame()
+        {
+            var ids = Enumerable.Range(1, 60).Select(i => (ulong)i).ToList();
+            foreach (var r in new[] { 1, 25, 10, 25, 25 }) steam.QueryResults.Enqueue(r);
+            var check = new WorkshopCheck(steam, ids, 0, false, now, log.Add);
+            var sentAt = new List<long>();
+            int sent = 0;
+            while (!check.Ended)
+            {
+                check.Tick(now);
+                if (steam.Queries.Count > sent) { sent = steam.Queries.Count; sentAt.Add(now); }
+                now += 100;
+            }
+            Assert.True(check.Failed);
+            Assert.Equal(5, steam.Queries.Count);
+            // The second batch: at once, then after 2, 5 and 15 seconds.
+            Assert.Equal(new long[] { 2000, 5000, 15000 }, sentAt.Skip(1).Zip(sentAt.Skip(2), (a, b) => b - a).Select(d => d / 100 * 100));
+            Assert.Equal(50, check.Found.Count);
+        }
+
+        [Fact]
+        public void NoAnswerCountsAsATryAndUpdatesFailWithoutWaitingForEver()
+        {
+            steam.Silent = true;
+            var u = updates.Start(Id, "Mod", now);
+            Run(80);
+            Assert.Equal((UpdatePhase.Failed, "the Workshop didn't answer"), (u.Phase, u.Failure));
+            Assert.Equal(4, steam.Queries.Count);
+        }
+
+        sealed class FakeGame : IGameCopy
+        {
+            public bool Running;
+            public string? Source;
+            public uint Version;
+            public bool GameRunning() => Running;
+            public string? Install(ulong id, string source, uint updated)
+            {
+                (Source, Version) = (source, updated);
+                return null;
+            }
+        }
+
+        sealed class FakeSteam : IWorkshop
+        {
+            public bool Online = true;
+            public uint State, InstalledAt;
+            public string? Zip;
+            public WorkshopDetails? Details;
+            public int Downloads, FileDownloads;
+            public string? FilePath;
+            public readonly List<(ulong, int)> DownloadResults = new(), FileResults = new();
+
+            public bool LoggedOn => Online;
+            public WorkshopItem Item(ulong id) => new(id, State, Zip, 0, InstalledAt);
+            public (ulong Done, ulong Total) Progress(ulong id) => (0, 0);
+            public bool Download(ulong id)
+            {
+                Downloads++;
+                return true;
+            }
+            public List<(ulong Id, int Result)> TakeDownloadResults() => Take(DownloadResults);
+            /// Each query's ids, cache age and long description; the EResults to answer with
+            /// (then OK); Silent: no answer.
+            public readonly List<(ulong[] Ids, uint MaxAge, bool Long)> Queries = new();
+            public readonly Queue<int> QueryResults = new();
+            public bool Silent;
+            readonly Dictionary<ulong, DetailsAnswer> answers = new();
+
+            public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
+            {
+                Queries.Add((ids.ToArray(), maxAge, longDescription));
+                int result = QueryResults.Count > 0 ? QueryResults.Dequeue() : 1;
+                if (!Silent)
+                    answers[(ulong)Queries.Count] = new DetailsAnswer(result, result != 1 ? [] : ids.Select(id => id == Id && Details != null ? Details : new WorkshopDetails(id, "", "", Upload, null)).ToList());
+                return (ulong)Queries.Count;
+            }
+
+            public DetailsAnswer? TakeDetails(ulong call) => answers.Remove(call, out var a) ? a : null;
+            public bool DownloadFile(ulong file, string path)
+            {
+                FileDownloads++;
+                FilePath = path;
+                return true;
+            }
+            public (ulong Done, ulong Total) FileProgress(ulong file) => (0, 0);
+            public List<(ulong File, int Result)> TakeFileResults() => Take(FileResults);
+            public void Step(long now) { }
+
+            /// The direct download lands: the upload, or one too long, or not a zip.
+            public void FinishFile(int result, bool extra = false, bool garbage = false)
+            {
+                if (garbage) System.IO.File.WriteAllBytes(FilePath!, new byte[Details!.FileSize]);
+                else
+                {
+                    System.IO.File.Copy(Zip!, FilePath!, true);
+                    if (extra) System.IO.File.AppendAllText(FilePath!, "x");
+                }
+                FileResults.Add((File, result));
+            }
+
+            static List<(ulong, int)> Take(List<(ulong, int)> list)
+            {
+                var taken = list.ToList();
+                list.Clear();
+                return taken;
+            }
+        }
+    }
+}

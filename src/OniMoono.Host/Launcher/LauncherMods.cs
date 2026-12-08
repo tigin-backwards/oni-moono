@@ -27,7 +27,10 @@ namespace OniMoono.Host.Launcher
             var broken = Mods.Rows.Where(r => r.On && r.Broken).ToList();
             if (broken.Count > 0)
                 yield return new Card(broken.Count == 1 ? "1 mod broken on this game version" : $"{broken.Count} mods broken on this game version", Names(broken), "mods:attention", true);
-            var outdated = Mods.Rows.Where(r => r.Outdated).ToList();
+            var failed = Mods.Rows.Where(r => r.Outdated && Mods.UpdateOf(r) is { Phase: UpdatePhase.Failed or UpdatePhase.WaitingForGame }).ToList();
+            if (failed.Count > 0)
+                yield return new Card(failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", Names(failed), "mods:outdated", true);
+            var outdated = Mods.Rows.Where(r => r.Outdated && !failed.Contains(r)).ToList();
             if (outdated.Count > 0)
                 yield return new Card(outdated.Count == 1 ? "1 mod update" : $"{outdated.Count} mod updates", Names(outdated), "mods:outdated", false);
         }
@@ -41,7 +44,7 @@ namespace OniMoono.Host.Launcher
         void PressPlay()
         {
             var outdated = Mods.Rows.Where(r => r.Outdated).ToList();
-            if (UpdateBeforePlay && outdated.Count > 0 && Mods.Steam is { Started: true })
+            if (UpdateBeforePlay && outdated.Count > 0 && Mods.Updates != null)
             {
                 foreach (var r in outdated) Mods.Update(r);
                 Mods.PlayAfterUpdates = true;
@@ -50,22 +53,43 @@ namespace OniMoono.Host.Launcher
             outcome = Outcome.Play;
         }
 
+        /// When Update before Play's wait ended with failures: the summary shows this long, then
+        /// the game starts with the installed versions.
+        long failSummaryUntil;
+        const long FailSummaryMs = 3000;
+
         /// The Play page's button area while updates run: the disabled button, the progress and
         /// Play without updating. True while it shows.
         bool PlayUpdating(float x, float y)
         {
-            if (mods is not { PlayAfterUpdates: true } || !mods.UpdatesRunning)
-            {
-                if (mods is { PlayAfterUpdates: true }) outcome = Outcome.Play;
-                return false;
-            }
+            if (mods is not { PlayAfterUpdates: true }) return false;
             var t = g.T;
-            ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
-            var (done, all, current, bytes, total) = mods.UpdateProgress();
             float px = x + 172;
+            if (!mods.UpdatesRunning)
+            {
+                // Every update ended: on failures a short summary first, then the game with the
+                // installed versions.
+                var failed = mods.FailedUpdates;
+                if (failed.Count == 0 || failSummaryUntil != 0 && Environment.TickCount64 >= failSummaryUntil)
+                {
+                    outcome = Outcome.Play;
+                    return false;
+                }
+                if (failSummaryUntil == 0) failSummaryUntil = Environment.TickCount64 + FailSummaryMs;
+                ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+                g.Text(failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", px, y, Face.SemiBold, 14, t.Amber);
+                g.Text(g.Fit(string.Join(", ", failed.Take(2).Select(u => $"{u.Title}: {u.Failure ?? "the game is running"}")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : ""), Face.Regular, 13, 460),
+                    px, y + 20, Face.Regular, 13, t.Muted);
+                g.Text("Starting with the installed versions…", px, y + 38, Face.Regular, 13, t.Text2);
+                ui.Animating = true;
+                return true;
+            }
+            ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+            var (done, all, current) = mods.UpdateProgress();
+            ulong bytes = current?.Bytes ?? 0, total = current?.Total ?? 0;
             g.Text($"Updating mods · {Math.Min(done + 1, all)} of {all}", px, y, Face.SemiBold, 14, t.Text);
             if (current != null)
-                g.Text(total > 0 ? $"{current.Title} · {bytes / 1e6:0.0} of {total / 1e6:0.0} MB" : current.Title, px, y + 20, Face.Regular, 13, t.Muted);
+                g.Text(total > 0 ? $"{current.Title} · {bytes / 1e6:0.0} of {total / 1e6:0.0} MB" : $"{current.Title} · queued", px, y + 20, Face.Regular, 13, t.Muted);
             var bar = new Box(px, y + 42, 300, 4);
             g.Fill(bar, t.Border, 2);
             float share = all == 0 ? 0 : (done + (total > 0 ? (float)bytes / total : 0)) / all;
@@ -80,7 +104,7 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             var model = Mods;
             model.Start();
-            if (model.Loading || model.Updating.Count > 0) ui.Animating = true;
+            if (model.Loading || model.UpdatesRunning) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);
             float x = main.X + 32, y = 28, w = main.W - panelW - 32 - 24;
             g.Text("Mods", x, y, Face.SemiBold, 28, t.Text);
@@ -89,7 +113,17 @@ namespace OniMoono.Host.Launcher
             if (model.Workshop)
             {
                 var check = new Box(x + w - 150, y + 2, 150, 34);
-                if (ui.Button("check-updates", check, "Check for updates")) { model.Check(); Say("Checked for updates"); }
+                bool checking = model.Checking is { Ended: false };
+                if (ui.Button("check-updates", check, checking ? "Checking…" : "Check for updates", enabled: !checking))
+                    Say(model.Check() ? "Checking for updates" : "Checked a moment ago");
+                if (model.CheckFailed)
+                {
+                    const string why = "Couldn't check for updates";
+                    var (fw, _) = g.Measure(why, Face.Regular, 13);
+                    float fx = x + 110;
+                    g.Text(why, fx, y + 12, Face.Regular, 13, t.Amber);
+                    if (ui.Link("check-retry", fx + fw + 10, y + 12, "Retry", 13, t.Text)) model.Check(force: true);
+                }
                 bool before = UpdateBeforePlay;
                 var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
                 if (ui.Check("update-before-play", check.X - 26 - lw - 20, y + 10, ref before, "Update before Play"))
@@ -189,10 +223,11 @@ namespace OniMoono.Host.Launcher
             var (status, color) = Status(row);
             float statusW = b.Right - statusX - (row.Outdated ? 90 : 8);
             if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + 19, Face.Regular, 13, color);
-            if (row.Outdated && Mods.Steam is { Started: true })
+            if (row.Outdated && Mods.Updates != null)
             {
-                bool busy = Mods.Updating.Contains(row.WorkshopId);
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : "Update", enabled: !busy, size: 13)) Mods.Update(row);
+                var u = Mods.UpdateOf(row);
+                bool busy = u is { Active: true }, retry = u is { Phase: UpdatePhase.Failed };
+                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : retry ? "Retry" : "Update", enabled: !busy, size: 13)) Mods.Update(row);
             }
         }
 
@@ -215,8 +250,17 @@ namespace OniMoono.Host.Launcher
         (string, Rgba) Status(ModRow row)
         {
             var t = g.T;
-            if (row.Outdated) return (Mods.Updating.Contains(row.WorkshopId) ? "Updating…" : "Update available", t.Text);
-            if (Mods.Updating.Contains(row.WorkshopId)) return ("Updated", t.Muted);
+            if (row.Gone) return ("Not on the Workshop", t.Amber);
+            switch (Mods.UpdateOf(row))
+            {
+                case { Phase: UpdatePhase.Queued }: return ("Queued", t.Text);
+                case { Phase: UpdatePhase.Downloading } u: return (u.Total > 0 ? $"Downloading {Math.Min(100, 100 * u.Bytes / u.Total)}%" : "Downloading", t.Text);
+                case { Phase: UpdatePhase.Installing }: return ("Installing", t.Text);
+                case { Phase: UpdatePhase.WaitingForGame }: return ("Installs when the game closes", t.Amber);
+                case { Phase: UpdatePhase.Updated }: return ("Updated", t.Muted);
+                case { Phase: UpdatePhase.Failed } u: return ("Couldn't update: " + u.Failure, t.Amber);
+            }
+            if (row.Outdated) return ("Update available", t.Text);
             if (row.Broken) return ("Broken on this game version", t.Amber);
             // (On a copy without the Workshop every mod is local: no need to say so.)
             if (row.Local) return (Mods.Store == GameStore.Steam ? "Not on the Workshop" : "", t.Muted);
@@ -357,7 +401,7 @@ namespace OniMoono.Host.Launcher
 
         string Description(ModRow row)
         {
-            var text = row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "";
+            var text = Mods.LongDescription(row) is { Length: > 0 } full ? full : row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "";
             // The Workshop's BBCode as plain text.
             text = System.Text.RegularExpressions.Regex.Replace(text, @"\[/?[a-zA-Z0-9]+(=[^\]]*)?\]", "");
             text = System.Text.RegularExpressions.Regex.Replace(text.Replace("\r", ""), @"[ \t]+\n", "\n");

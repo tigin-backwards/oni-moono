@@ -1,0 +1,474 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+
+namespace OniMoono.Host.Launcher
+{
+    /// Where one mod's update stands (ModUpdates).
+    internal enum UpdatePhase { Queued, Downloading, Installing, WaitingForGame, Updated, Failed }
+
+    /// One mod's update: its phase, the bytes downloaded, and why it failed.
+    internal sealed class ModUpdate
+    {
+        public required ulong Id;
+        public required string Title;
+        public UpdatePhase Phase;
+        /// For Failed: "offline", "Steam error 2", "not on the Workshop", ….
+        public string? Failure;
+        public ulong Bytes, Total;
+        /// The Workshop's current upload: its update time, file handle and size.
+        public uint Updated;
+        public ulong File;
+        public long FileSize;
+        /// Steam's DownloadItem (Steam), then the upload's file directly (Direct).
+        public bool Direct;
+        public long StartedAt, ProgressAt;
+        public int Tries;
+        /// Steam's DownloadItemResult_t said OK.
+        public bool SteamOk;
+        /// The verified zip (or folder) the game's copy is made from.
+        public string? Source;
+        /// The upload's details, asked for uncached before anything else.
+        public WorkshopCheck? Details;
+        /// Still going: Play's Update before Play waits for these.
+        public bool Active => Phase is UpdatePhase.Queued or UpdatePhase.Downloading or UpdatePhase.Installing;
+        public bool Ended => !Active;
+    }
+
+    /// The game's copies of Workshop mods (mods/Steam/ID and mods.json), which ModUpdates
+    /// installs as the game does.
+    internal interface IGameCopy
+    {
+        bool GameRunning();
+        /// Installs `source` (a zip, or a folder) as the item's copy with mods.json's
+        /// label.version `updated`; null on success, else why not.
+        string? Install(ulong id, string source, uint updated);
+    }
+
+    /// A check of the Workshop's details for many items (docs/LAUNCHER.md, "Mod updates"): one
+    /// query per 50 items, one at a time, answered from Steam's cache up to MaxAge seconds old.
+    /// Busy, Limit Exceeded or no answer in TimeoutMs asks again after 2, 5 and 15 seconds, then
+    /// gives up (Failed); what came before stays found.
+    internal sealed class WorkshopCheck
+    {
+        public const int Batch = 50;
+        public const long TimeoutMs = 10_000;
+        public static readonly long[] BackoffMs = [2_000, 5_000, 15_000];
+
+        readonly IWorkshop steam;
+        readonly Action<string> log;
+        readonly List<ulong[]> batches = new();
+        readonly bool longDescription;
+        readonly long startedAt;
+        int next, attempt;
+        ulong call;
+        long sentAt, retryAt;
+        public readonly uint MaxAge;
+        public readonly Dictionary<ulong, WorkshopDetails> Found = new();
+        public bool Done, Failed;
+        /// The last failure's words ("Steam error 25", "no answer").
+        public string? Why;
+        public int Batches => batches.Count;
+
+        public WorkshopCheck(IWorkshop steam, IReadOnlyList<ulong> ids, uint maxAge, bool longDescription, long now, Action<string> log)
+        {
+            this.steam = steam;
+            this.log = log;
+            this.longDescription = longDescription;
+            MaxAge = maxAge;
+            startedAt = retryAt = now;
+            for (int i = 0; i < ids.Count; i += Batch) batches.Add(ids.Skip(i).Take(Batch).ToArray());
+            if (batches.Count == 0) Done = true;
+        }
+
+        public bool Ended => Done || Failed;
+
+        /// Sends, polls and retries; true when it ended in this call.
+        public bool Tick(long now)
+        {
+            if (Ended) return false;
+            if (call == 0)
+            {
+                if (now < retryAt) return false;
+                call = steam.QueryDetails(batches[next], MaxAge, longDescription);
+                sentAt = now;
+                if (call == 0) return Retry(now, "not sent");
+            }
+            var answer = steam.TakeDetails(call);
+            if (answer == null) return now - sentAt > TimeoutMs && Retry(now, "no answer");
+            if (answer.Result == 1)
+            {
+                foreach (var d in answer.Items) Found[d.Id] = d;
+                (call, attempt) = (0, 0);
+                if (++next < batches.Count) return false;
+                Done = true;
+                log($"launcher: the Workshop's details for {batches.Sum(b => b.Length)} mods: {batches.Count} queries, {now - startedAt} ms (cached up to {MaxAge} s)");
+                return true;
+            }
+            return Retry(now, $"Steam error {answer.Result}");
+        }
+
+        bool Retry(long now, string why)
+        {
+            call = 0;
+            Why = why;
+            if (attempt >= BackoffMs.Length)
+            {
+                Failed = true;
+                log($"launcher: the Workshop's details: {why}; gave up after {attempt + 1} tries");
+                return true;
+            }
+            retryAt = now + BackoffMs[attempt++];
+            log($"launcher: the Workshop's details: {why}; asking again in {BackoffMs[attempt - 1] / 1000} s");
+            return false;
+        }
+    }
+
+    /// The launcher's mod updates (docs/LAUNCHER.md, "Mod updates"). For each mod:
+    ///
+    /// 1. The Workshop's details, uncached: the upload's update time, file handle and size (a
+    ///    removed or private item: "not on the Workshop").
+    /// 2. Steam first: with Steam's state NeedsUpdate (not downloading or pending, which the game
+    ///    and Mod Updater guard too) DownloadItem, and its DownloadItemResult_t, with a stall
+    ///    watchdog: StallMs without bytes or the Downloading bit asks once more, then gives up on
+    ///    Steam's path.
+    /// 3. Steam's install verified: its timestamp no older than the upload's (less Margin) and,
+    ///    for a legacy item's single file, its size the upload's.
+    /// 4. Else the direct path: ISteamRemoteStorage::UGCDownloadToLocation of the upload's file
+    ///    (the legacy items' path; the game's ForceDownloadContent and Mod Updater use it) to the
+    ///    launcher's own folder, its size checked and opened as a zip. Steam's own install is
+    ///    left alone.
+    /// 5. The game's copy installed from that zip as the game installs it (IGameCopy), only
+    ///    while the game isn't running.
+    ///
+    /// Updated only when the game's copy is the upload's; else Failed with the reason. Nothing
+    /// waits for ever: the overall limit and the watchdogs end each step.
+    internal sealed class ModUpdates
+    {
+        /// The slack between the Workshop's update time and Steam's install time (Mod Updater's).
+        public const uint Margin = 600;
+        public const long StallMs = 30_000;
+        /// A step's overall limit: 2 minutes, and a minute for each 6 MB (100 KB/s).
+        public static long LimitMs(ulong bytes) => 120_000 + (long)(bytes / 100);
+
+        /// Out of date: the game's copy (mods.json's label.version, the upload's rtimeUpdated
+        /// the game unpacked) is older than the Workshop's upload; without that, Steam's state
+        /// says so or its install is older than the upload (less ModUpdates.Margin).
+        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy)
+        {
+            if (item == null) return false;
+            // (A Workshop mod's label.version is a time; a made-up list's may be 1.)
+            if (gameCopy > 1_000_000_000 && d is { Updated: > 0 }) return d.Updated > gameCopy;
+            if (item.Outdated) return true;
+            return d is { Updated: > 0 } && item.InstalledAt != 0 && d.Updated > item.InstalledAt + ModUpdates.Margin;
+        }
+
+        readonly IWorkshop steam;
+        readonly IGameCopy game;
+        readonly string staging;
+        readonly Action<string> log;
+        readonly List<ModUpdate> all = new();
+        long gameCheckedAt = long.MinValue;
+        bool gameRunning;
+
+        public ModUpdates(IWorkshop steam, IGameCopy game, string staging, Action<string> log)
+        {
+            this.steam = steam;
+            this.game = game;
+            this.staging = staging;
+            this.log = log;
+        }
+
+        public IReadOnlyList<ModUpdate> All => all;
+        public ModUpdate? Of(ulong id) => all.FirstOrDefault(u => u.Id == id);
+        public bool Running => all.Any(u => u.Active);
+
+        /// Starts an update (again after an end: Retry); the running one when one runs.
+        public ModUpdate Start(ulong id, string title, long now)
+        {
+            if (Of(id) is { Active: true } running) return running;
+            all.RemoveAll(u => u.Id == id);
+            var u = new ModUpdate { Id = id, Title = title, StartedAt = now, ProgressAt = now };
+            all.Add(u);
+            log($"launcher: updating {title} ({id})");
+            if (!steam.LoggedOn) return Fail(u, "offline");
+            u.Details = new WorkshopCheck(steam, [id], 0, false, now, log);
+            Tick(now);
+            return u;
+        }
+
+        /// The upload's details came: Steam's path, or straight to its install's check.
+        void Begin(ModUpdate u, long now)
+        {
+            var check = u.Details!;
+            u.Details = null;
+            u.StartedAt = u.ProgressAt = now;
+            ulong id = u.Id;
+            string title = u.Title;
+            if (check.Failed || !check.Found.TryGetValue(id, out var details)) { Fail(u, check.Failed ? "the Workshop didn't answer" : "not on the Workshop"); return; }
+            log($"launcher: {title} ({id}): the Workshop's upload of {details.Updated}, {details.FileSize} bytes (EResult {details.Result})");
+            if (!details.OnWorkshop) { Fail(u, details.Result is 9 or 15 ? "not on the Workshop" : $"Steam error {details.Result}"); return; }
+            (u.Updated, u.File, u.FileSize, u.Total) = (details.Updated, details.File, details.FileSize, (ulong)Math.Max(0, details.FileSize));
+            var item = steam.Item(id);
+            if (item.Busy) { u.Tries = 1; log($"launcher: {title} ({id}): Steam is downloading it already"); }
+            else if (item.Outdated)
+            {
+                u.Tries = 1;
+                if (!steam.Download(id)) { log($"launcher: {title} ({id}): Steam didn't start its download"); Direct(u, now); }
+            }
+            else AfterSteam(u, item, now);
+        }
+
+        ModUpdate Fail(ModUpdate u, string why)
+        {
+            u.Phase = UpdatePhase.Failed;
+            u.Failure = why;
+            log($"launcher: {u.Title} ({u.Id}) couldn't update: {why}");
+            return u;
+        }
+
+        /// The words for a failing EResult.
+        public static string Describe(int result) => result switch
+        {
+            3 or 20 => "offline", // No Connection, Service Unavailable
+            9 or 15 => "not on the Workshop", // File Not Found, Access Denied (private)
+            _ => $"Steam error {result}",
+        };
+
+        /// Steam's install is the upload: its time, and a single file's size.
+        bool SteamCurrent(ModUpdate u, WorkshopItem item, out string why)
+        {
+            why = "";
+            if (item.Folder == null) { why = "Steam has no install"; return false; }
+            if (item.InstalledAt + Margin < u.Updated) { why = $"Steam's install is from {item.InstalledAt}, the upload from {u.Updated}"; return false; }
+            if (System.IO.File.Exists(item.Folder) && u.FileSize > 0 && new FileInfo(item.Folder).Length != u.FileSize)
+            {
+                why = $"Steam's install is {new FileInfo(item.Folder).Length} bytes, the upload {u.FileSize}";
+                return false;
+            }
+            if (!System.IO.File.Exists(item.Folder) && !Directory.Exists(item.Folder)) { why = "Steam's install is missing"; return false; }
+            return true;
+        }
+
+        /// Steam's path ended (or had nothing to do): its install if current, else the direct path.
+        void AfterSteam(ModUpdate u, WorkshopItem item, long now)
+        {
+            if (SteamCurrent(u, item, out var why))
+            {
+                log($"launcher: {u.Title} ({u.Id}): Steam's install is current");
+                Install(u, item.Folder!, now);
+            }
+            else
+            {
+                log($"launcher: {u.Title} ({u.Id}): {why}; downloading the upload directly");
+                Direct(u, now);
+            }
+        }
+
+        string StagedPath(ulong id) => Path.Combine(staging, id + ".zip");
+
+        void Direct(ModUpdate u, long now)
+        {
+            u.Direct = true;
+            u.Phase = UpdatePhase.Queued;
+            u.StartedAt = u.ProgressAt = now;
+            u.Bytes = 0;
+            var path = StagedPath(u.Id);
+            try
+            {
+                Directory.CreateDirectory(staging);
+                System.IO.File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail(u, e.Message); return; }
+            if (u.File == 0) { Fail(u, "the Workshop has no file for it"); return; }
+            if (!steam.DownloadFile(u.File, path)) Fail(u, "Steam didn't start the download");
+        }
+
+        /// The staged download checked: the upload's size, and a zip.
+        string? CheckStaged(ModUpdate u)
+        {
+            var path = StagedPath(u.Id);
+            if (!System.IO.File.Exists(path)) return "the download is missing";
+            long size = new FileInfo(path).Length;
+            if (u.FileSize > 0 && size != u.FileSize) return $"the download is {size} bytes, not {u.FileSize}";
+            try
+            {
+                using var zip = ZipFile.OpenRead(path);
+                if (zip.Entries.Count == 0) return "the download is an empty zip";
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                return "the download isn't a zip";
+            }
+            return null;
+        }
+
+        void Install(ModUpdate u, string source, long now)
+        {
+            u.Source = source;
+            u.Phase = UpdatePhase.Installing;
+            TryInstall(u, now);
+        }
+
+        void TryInstall(ModUpdate u, long now)
+        {
+            if (now - gameCheckedAt >= 1000 || u.Phase == UpdatePhase.Installing)
+            {
+                gameRunning = game.GameRunning();
+                gameCheckedAt = now;
+            }
+            if (gameRunning)
+            {
+                if (u.Phase != UpdatePhase.WaitingForGame) log($"launcher: {u.Title} ({u.Id}): the game is running; installing once it closes");
+                u.Phase = UpdatePhase.WaitingForGame;
+                return;
+            }
+            if (game.Install(u.Id, u.Source!, u.Updated) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
+            u.Phase = UpdatePhase.Updated;
+            log($"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
+            if (u.Direct) try { System.IO.File.Delete(StagedPath(u.Id)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        /// Steam's results and each running update's state; true when something changed.
+        public bool Tick(long now)
+        {
+            bool changed = false;
+            foreach (var (id, result) in steam.TakeDownloadResults())
+            {
+                log($"launcher: Steam's download result for {id}: EResult {result}");
+                if (Of(id) is not { Active: true, Direct: false } u) continue;
+                if (result == 1) u.SteamOk = true;
+                else { log($"launcher: {u.Title} ({id}): Steam's download failed ({Describe(result)}); downloading the upload directly"); Direct(u, now); }
+                changed = true;
+            }
+            foreach (var (file, result) in steam.TakeFileResults())
+            {
+                log($"launcher: the direct download of file {file}: EResult {result}");
+                if (all.FirstOrDefault(u => u.Active && u.Direct && u.File == file) is not { } u) continue;
+                changed = true;
+                if (result != 1) { Fail(u, Describe(result)); continue; }
+                if (CheckStaged(u) is { } bad) { Fail(u, bad); continue; }
+                Install(u, StagedPath(u.Id), now);
+            }
+            foreach (var u in all.ToList())
+            {
+                if (u.Details is { } check)
+                {
+                    if (check.Tick(now) || check.Ended) { Begin(u, now); changed = true; }
+                    continue;
+                }
+                if (u.Phase == UpdatePhase.WaitingForGame) { TryInstall(u, now); changed |= u.Phase != UpdatePhase.WaitingForGame; continue; }
+                if (u.Phase is not (UpdatePhase.Queued or UpdatePhase.Downloading)) continue;
+                var (done, total) = u.Direct ? steam.FileProgress(u.File) : steam.Progress(u.Id);
+                if (done != u.Bytes) { u.Bytes = done; u.ProgressAt = now; changed = true; }
+                if (total > 0) u.Total = total;
+                if (u.Direct)
+                {
+                    var phase = done > 0 ? UpdatePhase.Downloading : UpdatePhase.Queued;
+                    if (phase != u.Phase) { u.Phase = phase; changed = true; }
+                    if (now - u.StartedAt > LimitMs((ulong)Math.Max(0, u.FileSize))) { Fail(u, "timed out"); changed = true; }
+                    else if (now - u.ProgressAt > 2 * StallMs) { Fail(u, "the download stalled"); changed = true; }
+                    continue;
+                }
+                var item = steam.Item(u.Id);
+                bool downloading = (item.State & WorkshopItem.Downloading) != 0;
+                var steamPhase = downloading || done > 0 ? UpdatePhase.Downloading : UpdatePhase.Queued;
+                if (steamPhase != u.Phase) { u.Phase = steamPhase; changed = true; }
+                bool clean = !item.Outdated && !item.Busy;
+                if (u.SteamOk && clean) { AfterSteam(u, item, now); changed = true; }
+                else if (now - u.StartedAt > LimitMs(Math.Max(u.Total, item.SizeOnDisk)))
+                {
+                    log($"launcher: {u.Title} ({u.Id}): Steam's download timed out; downloading the upload directly");
+                    Direct(u, now);
+                    changed = true;
+                }
+                else if (!downloading && now - u.ProgressAt > StallMs)
+                {
+                    changed = true;
+                    // Clean without a result: Steam had nothing to download; its install decides.
+                    if (clean) AfterSteam(u, item, now);
+                    else if (u.Tries >= 2)
+                    {
+                        log($"launcher: {u.Title} ({u.Id}): Steam's download stalled; downloading the upload directly");
+                        Direct(u, now);
+                    }
+                    else
+                    {
+                        log($"launcher: {u.Title} ({u.Id}): Steam's download stalled; asking Steam again");
+                        u.ProgressAt = now;
+                        u.Tries++;
+                        if (!item.Busy && !steam.Download(u.Id)) Direct(u, now);
+                    }
+                }
+            }
+            return changed;
+        }
+    }
+
+    /// The game's copies as the game makes them (KMod.Steam.MakeMod, KMod.Mod.Install,
+    /// KMod.Manager.Subscribe, build 766087): mods/Steam/ID deleted and the upload's zip (or
+    /// Steam's folder) copied in whole, with mods.json's label.version the upload's
+    /// rtimeUpdated, so the game's next start sees its copy current and keeps it. The game
+    /// deletes the folder, config files included, on its own reinstall; so does this. The new
+    /// copy is made beside the old one and swapped in.
+    internal sealed class GameModCopy : IGameCopy
+    {
+        readonly string gameSettings;
+        readonly Func<bool> running;
+
+        public GameModCopy(string gameSettings, Func<bool> running)
+        {
+            this.gameSettings = gameSettings;
+            this.running = running;
+        }
+
+        public bool GameRunning() => running();
+
+        public string? Install(ulong id, string source, uint updated)
+        {
+            var mods = Path.Combine(gameSettings, "mods");
+            var folder = Path.Combine(mods, "Steam", id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            string fresh = folder + ".moono-new", old = folder + ".moono-old";
+            try
+            {
+                if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                if (Directory.Exists(old)) Directory.Delete(old, true);
+                Directory.CreateDirectory(fresh);
+                if (System.IO.File.Exists(source)) ZipFile.ExtractToDirectory(source, fresh);
+                else if (Directory.Exists(source)) CopyFolder(source, fresh);
+                else return "the source is missing";
+                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                if (list == null) return problem;
+                bool hadFolder = Directory.Exists(folder);
+                if (hadFolder) Directory.Move(folder, old);
+                try { Directory.Move(fresh, folder); }
+                catch (Exception) when (hadFolder) { Directory.Move(old, folder); throw; }
+                if (hadFolder) Directory.Delete(old, true);
+                if (list.Entries.FirstOrDefault(e => e.Platform == ModsFile.Steam && e.Id == id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { } entry)
+                {
+                    if (entry.Node["label"] is System.Text.Json.Nodes.JsonObject label) label["version"] = (long)updated;
+                    entry.Node["status"] = 1; // Installed
+                    entry.Node["reinstall_path"] = null;
+                    list.Write();
+                }
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                try { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
+                return e.Message;
+            }
+        }
+
+        static void CopyFolder(string from, string to)
+        {
+            foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+                System.IO.File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), true);
+        }
+    }
+}

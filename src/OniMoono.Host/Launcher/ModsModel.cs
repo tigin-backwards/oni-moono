@@ -23,6 +23,8 @@ namespace OniMoono.Host.Launcher
         public bool Local => Entry.Platform != ModsFile.Steam;
         /// Steam has a newer upload than the one installed.
         public bool Outdated;
+        /// Steam answered for the item that it is gone from the Workshop or private.
+        public bool Gone => Details is { OnWorkshop: false };
         /// Broken on this game version: onimaxxing found it broken by the update or not
         /// loading on this build.
         public bool Broken => Review is { } r && (r.Broken || r.NotLoading);
@@ -50,8 +52,9 @@ namespace OniMoono.Host.Launcher
         public bool? Reviews;
         Task<Dictionary<string, ModReview>>? reviewTask;
         readonly Dictionary<ulong, WorkshopDetails> details = new();
-        /// The updates started here, in order, and whether the Play button waits for them.
-        public readonly List<ulong> Updating = new();
+        /// The updates started here (null without the Workshop), and whether the Play button
+        /// waits for them.
+        public ModUpdates? Updates;
         public bool PlayAfterUpdates;
 
         /// The copy's store (GameStore): only Steam's has the Workshop.
@@ -61,14 +64,13 @@ namespace OniMoono.Host.Launcher
 
         /// ONI_LAUNCHER_SAMPLE_WORKSHOP=ID,…: a made-up Workshop for screenshots and the docs
         /// (the runner and the test lanes have no signed-in Steam): every Steam mod subscribed and
-        /// installed, those listed out of date, and an update that takes a few seconds. Never set
-        /// by a player's start.
+        /// installed, those listed out of date, and an update that takes a few seconds
+        /// (SampleWorkshop). Never set by a player's start.
         readonly string? sample = Environment.GetEnvironmentVariable("ONI_LAUNCHER_SAMPLE_WORKSHOP");
-        readonly Dictionary<ulong, long> sampleStarted = new();
-        readonly HashSet<ulong> sampleDone = new();
-        const long SampleTicks = 6000;
-        const ulong SampleBytes = 5_400_000;
-        bool SampleOutdated(ulong id) => sample != null && !sampleDone.Contains(id) && sample.Split(',').Contains(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SampleWorkshop? sampleSteam;
+        IWorkshop? Source => Steam is { Started: true } s ? s : sampleSteam;
+        /// Where direct downloads land before the game's copy is made from them.
+        string Staging => Path.Combine(m.C.PersistentDataPath, "oni-moono", "mod-updates");
 
         public ModsModel(LauncherModel model, string gameSettings)
         {
@@ -88,7 +90,14 @@ namespace OniMoono.Host.Launcher
             started = true;
             if (m.GameBuild is { } b) reviewTask = Onimaxxing.Load(m.C.PersistentDataPath, b, m.C.Log);
             else Reviews = false;
-            if (sample != null) { m.C.Log("launcher: a sample Workshop (ONI_LAUNCHER_SAMPLE_WORKSHOP)"); Reload(); return; }
+            if (sample != null)
+            {
+                m.C.Log("launcher: a sample Workshop (ONI_LAUNCHER_SAMPLE_WORKSHOP)");
+                sampleSteam = new SampleWorkshop(sample.Split(',').Select(id => ulong.TryParse(id, out var n) ? n : 0));
+                Updates = new ModUpdates(sampleSteam, new SampleGameCopy(), Staging, m.C.Log);
+                Reload();
+                return;
+            }
             // Not a Steam copy (Epic's): no Steam, so no Workshop; the mods are local.
             if (Store != GameStore.Steam)
             {
@@ -98,18 +107,50 @@ namespace OniMoono.Host.Launcher
             var library = Sandbox.Steam.SteamRecord.GameLibrary(m.C.DataDir);
             if (m.C.Options.NativeOverrides.TryGetValue(OperatingSystem.IsWindows() ? "steam_api64" : "steam_api", out var testDouble)) library = testDouble;
             Steam = new LauncherSteam(library, m.C.Log);
-            Check();
+            if (Steam.Started) Updates = new ModUpdates(Steam, new GameModCopy(GameSettings, GameRunning), Staging, m.C.Log);
+            Check(OpenMaxAge);
         }
 
-        /// The subscribed items' state and page details again ("Check for updates").
-        public void Check()
+        /// The details on the launcher's start: from the Workshop itself, then kept for the
+        /// launcher's session (until Check for updates).
+        public const uint OpenMaxAge = 0;
+        /// Check for updates asks the Workshop itself, at most once a minute.
+        public const long CheckEveryMs = 60_000;
+        /// The running check of the Workshop's details, and whether the last one failed (the rows
+        /// then keep what they last knew).
+        public WorkshopCheck? Checking;
+        public bool CheckFailed;
+        long lastCheck = long.MinValue / 2;
+
+        /// The subscribed items' state and page details again: Steam's cache up to `maxAge`
+        /// seconds old. False when "Check for updates" came again within a minute.
+        public bool Check(uint maxAge = 0, bool force = false)
         {
-            if (Steam is { Started: true } s)
+            long now = Environment.TickCount64;
+            if (maxAge == 0 && !force && now - lastCheck < CheckEveryMs) return false;
+            if (maxAge == 0) lastCheck = now;
+            if (Steam is { Started: true } s && Checking is not { Ended: false })
             {
                 var ids = Rows.Where(r => r.WorkshopId != 0).Select(r => r.WorkshopId).ToList();
-                foreach (var d in s.Details(ids, TimeSpan.FromSeconds(8))) details[d.Id] = d;
+                Checking = new WorkshopCheck(s, ids, maxAge, false, now, m.C.Log);
+                CheckFailed = false;
             }
             Reload();
+            return true;
+        }
+
+        readonly Dictionary<ulong, WorkshopCheck> descriptions = new();
+        readonly Dictionary<ulong, string> longDescriptions = new();
+
+        /// A Workshop mod's full description, asked for once when its panel shows (the checks
+        /// leave it out); null until it came.
+        public string? LongDescription(ModRow row)
+        {
+            if (row.WorkshopId == 0 || Steam is not { Started: true } s) return null;
+            if (longDescriptions.TryGetValue(row.WorkshopId, out var text)) return text;
+            if (!descriptions.ContainsKey(row.WorkshopId))
+                descriptions[row.WorkshopId] = new WorkshopCheck(s, [row.WorkshopId], 3600, true, Environment.TickCount64, m.C.Log);
+            return null;
         }
 
         public void Reload()
@@ -124,17 +165,14 @@ namespace OniMoono.Host.Launcher
                     if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var id))
                     {
                         row.WorkshopId = id;
-                        row.Item = Steam is { Started: true } s ? s.Item(id) : null;
+                        row.Item = Source?.Item(id);
                         // The game unpacks a Workshop mod into its mods/Steam folder (KMod.Steam).
                         var unpacked = Path.Combine(GameSettings, "mods", "Steam", e.Id);
                         row.Folder = Directory.Exists(unpacked) ? unpacked : row.Item?.Folder;
-                        if (sample != null)
-                        {
-                            row.Item = new WorkshopItem(id, WorkshopItem.Subscribed | WorkshopItem.Installed | (SampleOutdated(id) ? WorkshopItem.NeedsUpdate : 0), row.Folder, 0, 0);
-                            details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", (uint)DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds(), null);
-                        }
+                        if (sampleSteam != null)
+                            details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", sampleSteam.Updated, null);
                         details.TryGetValue(id, out row.Details);
-                        row.Outdated = row.Item is { } item && (item.Outdated || row.Details is { } d && item.InstalledAt != 0 && d.Updated > item.InstalledAt + 60);
+                        row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && ModUpdates.OutOfDate(row.Item, row.Details, e.Version);
                         reviews.TryGetValue(e.Id, out row.Review);
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
@@ -197,64 +235,64 @@ namespace OniMoono.Host.Launcher
                 Match();
                 changed = true;
             }
-            if (sample != null)
-                foreach (var row in Rows.Where(r => Updating.Contains(r.WorkshopId) && r.Outdated))
-                    if (Environment.TickCount64 - sampleStarted[row.WorkshopId] >= SampleTicks)
-                    {
-                        sampleDone.Add(row.WorkshopId);
-                        row.Outdated = false;
-                        changed = true;
-                    }
-            if (Updating.Count > 0 && Steam is { Started: true } s)
-                foreach (var row in Rows.Where(r => Updating.Contains(r.WorkshopId)))
+            long now = Environment.TickCount64;
+            if (Checking is { } check && check.Tick(now))
+            {
+                foreach (var d in check.Found.Values) details[d.Id] = d;
+                CheckFailed = check.Failed;
+                Reload();
+                changed = true;
+            }
+            foreach (var (id, c) in descriptions.ToList())
+                if (c.Tick(now) || c.Ended)
                 {
-                    var item = s.Item(row.WorkshopId);
-                    if (row.Item?.State != item.State) changed = true;
-                    row.Item = item;
-                    if (!item.Outdated && !item.Busy && row.Outdated) { row.Outdated = false; changed = true; }
+                    descriptions.Remove(id);
+                    longDescriptions[id] = c.Found.TryGetValue(id, out var d) ? d.Description : "";
+                    changed = true;
                 }
+            if (Updates is { } updates && Source is { } steam)
+            {
+                sampleSteam?.Tick(Environment.TickCount64);
+                if (updates.Tick(Environment.TickCount64)) changed = true;
+                foreach (var row in Rows)
+                    if (updates.Of(row.WorkshopId) is { } u)
+                    {
+                        row.Item = steam.Item(row.WorkshopId);
+                        if (u.Phase == UpdatePhase.Updated && row.Outdated) { row.Outdated = false; changed = true; }
+                    }
+                // (The fresh details each update read, for the rows' notes and dates.)
+            }
             return changed;
         }
 
         public bool Loading => reviewTask != null;
 
-        /// Updates still running, as "Updating mods · 1 of 2" counts them, and the current one's
-        /// bytes.
-        public (int Done, int All, ModRow? Current, ulong Bytes, ulong Total) UpdateProgress()
+        /// Updates started here, as "Updating mods · 1 of 2" counts them, and the current one
+        /// with its bytes.
+        public (int Done, int All, ModUpdate? Current) UpdateProgress()
         {
-            var rows = Rows.Where(r => Updating.Contains(r.WorkshopId)).ToList();
-            int done = rows.Count(r => !r.Outdated);
-            var current = rows.FirstOrDefault(r => r.Outdated);
-            var (bytes, total) = current != null && Steam != null ? Steam.Progress(current.WorkshopId) : (0UL, 0UL);
-            if (current != null && sample != null)
-                (bytes, total) = ((ulong)(SampleBytes * Math.Clamp((Environment.TickCount64 - sampleStarted[current.WorkshopId]) / (double)SampleTicks, 0, 1)), SampleBytes);
-            return (done, rows.Count, current, bytes, total);
+            var all = Updates?.All ?? [];
+            return (all.Count(u => u.Ended), all.Count, all.FirstOrDefault(u => u.Phase == UpdatePhase.Downloading) ?? all.FirstOrDefault(u => u.Active));
         }
 
-        public bool UpdatesRunning => Rows.Any(r => Updating.Contains(r.WorkshopId) && r.Outdated);
+        public bool UpdatesRunning => Updates is { Running: true };
 
+        /// The updates that ended without one (failed, or waiting for the game to close).
+        public List<ModUpdate> FailedUpdates => Updates?.All.Where(u => u.Phase is UpdatePhase.Failed or UpdatePhase.WaitingForGame).ToList() ?? [];
+
+        public ModUpdate? UpdateOf(ModRow row) => row.WorkshopId == 0 ? null : Updates?.Of(row.WorkshopId);
+
+        /// Update (and Retry): Steam downloads it now.
         public void Update(ModRow row)
         {
-            if (sample != null && row.WorkshopId != 0)
-            {
-                // One after the other, as Steam downloads them.
-                long after = Updating.Where(sampleStarted.ContainsKey).Select(id => sampleStarted[id] + SampleTicks).DefaultIfEmpty(Environment.TickCount64).Max();
-                sampleStarted[row.WorkshopId] = Math.Max(after, Environment.TickCount64);
-                if (!Updating.Contains(row.WorkshopId)) Updating.Add(row.WorkshopId);
-                return;
-            }
-            if (Steam == null || row.WorkshopId == 0) return;
-            if (Steam.Download(row.WorkshopId))
-            {
-                if (!Updating.Contains(row.WorkshopId)) Updating.Add(row.WorkshopId);
-                m.C.Log($"launcher: updating {row.Title} ({row.WorkshopId})");
-            }
-            else m.C.Log($"launcher: Steam didn't start the update of {row.Title} ({row.WorkshopId})");
+            if (Updates == null || row.WorkshopId == 0) return;
+            Updates.Start(row.WorkshopId, row.Title, Environment.TickCount64);
+            Reload();
         }
 
         public void UpdateAll()
         {
-            foreach (var row in Rows.Where(r => r.Outdated)) Update(row);
+            foreach (var row in Rows.Where(r => r.Outdated && UpdateOf(r) is not { Active: true })) Update(row);
         }
 
         /// Whether the original game runs now: the mods list is then the
@@ -359,5 +397,84 @@ namespace OniMoono.Host.Launcher
         }
 
         public void Dispose() => Steam?.Dispose();
+    }
+
+    /// The sample Workshop's Steam (ONI_LAUNCHER_SAMPLE_WORKSHOP): the listed items out of date
+    /// until an update, which downloads 5.4 MB in 6 seconds, one after the other.
+    internal sealed class SampleWorkshop : IWorkshop
+    {
+        const long Ms = 6000;
+        const ulong Bytes = 5_400_000;
+        readonly HashSet<ulong> outdated;
+        readonly Dictionary<ulong, long> starts = new();
+        readonly Dictionary<ulong, uint> done = new();
+        readonly List<(ulong, int)> results = new();
+        long now = Environment.TickCount64;
+        /// The Workshop's last update of every item: a day ago.
+        public readonly uint Updated = (uint)DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds();
+
+        public SampleWorkshop(IEnumerable<ulong> outdated) => this.outdated = outdated.ToHashSet();
+
+        public bool LoggedOn => true;
+
+        public WorkshopItem Item(ulong id)
+        {
+            uint state = WorkshopItem.Subscribed | WorkshopItem.Installed;
+            bool old = outdated.Contains(id) && !done.ContainsKey(id);
+            if (old) state |= WorkshopItem.NeedsUpdate;
+            if (old && starts.TryGetValue(id, out var at)) state |= now >= at ? WorkshopItem.Downloading : WorkshopItem.DownloadPending;
+            uint installed = done.TryGetValue(id, out var when) ? when : old ? Updated - 30 * 86400 : Updated + 3600;
+            return new WorkshopItem(id, state, Path.GetTempPath(), Bytes, installed);
+        }
+
+        public (ulong Done, ulong Total) Progress(ulong id) =>
+            starts.TryGetValue(id, out var at) && !done.ContainsKey(id) && now >= at ? ((ulong)(Bytes * Math.Clamp((now - at) / (double)Ms, 0, 1)), Bytes) : (0, 0);
+
+        public bool Download(ulong id)
+        {
+            if (!outdated.Contains(id) || done.ContainsKey(id)) { results.Add((id, 1)); return true; }
+            long after = starts.Values.Select(at => at + Ms).DefaultIfEmpty(now).Max();
+            starts[id] = Math.Max(after, now);
+            return true;
+        }
+
+        public void Tick(long time)
+        {
+            now = time;
+            foreach (var (id, at) in starts)
+                if (!done.ContainsKey(id) && now - at >= Ms)
+                {
+                    done[id] = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    results.Add((id, 1));
+                }
+        }
+
+        public List<(ulong Id, int Result)> TakeDownloadResults()
+        {
+            var list = new List<(ulong, int)>(results);
+            results.Clear();
+            return list;
+        }
+
+        readonly Dictionary<ulong, DetailsAnswer> answers = new();
+        ulong calls;
+
+        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
+        {
+            answers[++calls] = new DetailsAnswer(1, ids.Select(id => new WorkshopDetails(id, "", "", Updated, null, 1, id, (long)Bytes)).ToList());
+            return calls;
+        }
+
+        public DetailsAnswer? TakeDetails(ulong call) => answers.Remove(call, out var a) ? a : null;
+        public bool DownloadFile(ulong file, string path) => false;
+        public (ulong Done, ulong Total) FileProgress(ulong file) => (0, 0);
+        public List<(ulong File, int Result)> TakeFileResults() => [];
+    }
+
+    /// The sample Workshop's game copies: installed without touching a file.
+    internal sealed class SampleGameCopy : IGameCopy
+    {
+        public bool GameRunning() => false;
+        public string? Install(ulong id, string source, uint updated) => null;
     }
 }

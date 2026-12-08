@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -16,18 +17,57 @@ namespace OniMoono.Host.Launcher
     }
 
     /// A Workshop item's page details (ISteamUGC's query): title, description, when it was last
-    /// updated and its preview picture's address.
-    internal sealed record WorkshopDetails(ulong Id, string Title, string Description, uint Updated, string? PreviewUrl);
+    /// updated and its preview picture's address. Result is Steam's EResult for the item: 1 (OK),
+    /// else the item is gone from the Workshop or private (9 File Not Found, 15 Access Denied).
+    /// File and FileSize: the upload's content handle (m_hFile, for
+    /// ISteamRemoteStorage::UGCDownloadToLocation) and its size in bytes.
+    internal sealed record WorkshopDetails(ulong Id, string Title, string Description, uint Updated, string? PreviewUrl, int Result = 1, ulong File = 0, long FileSize = 0)
+    {
+        public bool OnWorkshop => Result == 1;
+    }
+
+    /// A details query's answer: Steam's EResult (1 OK; 10 Busy, 25 Limit Exceeded: ask again
+    /// later) and the items.
+    internal sealed record DetailsAnswer(int Result, List<WorkshopDetails> Items);
+
+    /// What the launcher's mod updates need of Steam (ModUpdates): LauncherSteam's, a sample's
+    /// (ModsModel) or a test's.
+    internal interface IWorkshop
+    {
+        /// Steam's connection to its servers (ISteamUser::BLoggedOn).
+        bool LoggedOn { get; }
+        WorkshopItem Item(ulong id);
+        (ulong Done, ulong Total) Progress(ulong id);
+        /// Asks Steam to download an item now (false: Steam didn't take the request).
+        bool Download(ulong id);
+        /// The DownloadItemResult_t callbacks since the last call: the item and its EResult.
+        List<(ulong Id, int Result)> TakeDownloadResults();
+        /// Sends a details query for up to 50 items, answered from Steam's cache when it is at most
+        /// `maxAge` seconds old (0: the Workshop); the call (0: not sent).
+        ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription);
+        /// A query's answer once it came (taken once), else null.
+        DetailsAnswer? TakeDetails(ulong call);
+        /// Starts downloading an upload's file (ISteamRemoteStorage::UGCDownloadToLocation, the
+        /// legacy items' path) to `path` (false: Steam didn't take the request).
+        bool DownloadFile(ulong file, string path);
+        /// Bytes downloaded and expected of a DownloadFile.
+        (ulong Done, ulong Total) FileProgress(ulong file);
+        /// The finished DownloadFiles since the last call: the file handle and its EResult.
+        List<(ulong File, int Result)> TakeFileResults();
+    }
 
     /// Steam for the launcher (docs/LAUNCHER.md, "Mods"): the game's own steam_api, started as the
     /// game (app 457140) in the launcher's process, outside the game and any sandbox, with its
     /// callbacks taken by manual dispatch as the sandbox's broker takes them (SteamBroker). It
     /// reads the subscribed items, their state and downloads, asks for their details, and
     /// downloads updates at high priority. All calls on the launcher's thread.
-    internal sealed unsafe class LauncherSteam : IDisposable
+    internal sealed unsafe class LauncherSteam : IDisposable, IWorkshop
     {
-        nint ugc;
+        nint ugc, user, storage;
+        readonly Dictionary<ulong, ulong> fileCalls = new();
+        readonly List<(ulong File, int Result)> fileResults = new();
         int pipe;
+        readonly List<(ulong Id, int Result)> downloadResults = new();
         public readonly bool Started;
         public readonly string? Problem;
         readonly nint lib;
@@ -52,6 +92,10 @@ namespace OniMoono.Host.Launcher
                 pipe = ((delegate* unmanaged<int>)F("SteamAPI_GetHSteamPipe"))();
                 foreach (var name in new[] { "SteamAPI_SteamUGC_v016", "SteamAPI_SteamUGC_v017", "SteamAPI_SteamUGC_v018", "SteamAPI_SteamUGC_v020", "SteamAPI_SteamUGC_v021" })
                     if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { ugc = ((delegate* unmanaged<nint>)accessor)(); break; }
+                foreach (var name in new[] { "SteamAPI_SteamUser_v023", "SteamAPI_SteamUser_v022", "SteamAPI_SteamUser_v021", "SteamAPI_SteamUser_v020", "SteamAPI_SteamUser_v019" })
+                    if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { user = ((delegate* unmanaged<nint>)accessor)(); break; }
+                foreach (var name in new[] { "SteamAPI_SteamRemoteStorage_v016", "SteamAPI_SteamRemoteStorage_v014" })
+                    if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { storage = ((delegate* unmanaged<nint>)accessor)(); break; }
                 Started = ugc != 0;
                 if (!Started) Problem = "this Steam API has no Workshop interface the launcher knows";
                 log(Started ? $"launcher: Steam started from {library}" : $"launcher: Steam started, but {Problem}");
@@ -105,76 +149,139 @@ namespace OniMoono.Host.Launcher
         /// Asks Steam to download an item now, before others.
         public bool Download(ulong id) => Started && ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamUGC_DownloadItem"))(ugc, id, 1) != 0;
 
+        /// Steam's connection to its servers; true when this Steam API has no ISteamUser the
+        /// launcher knows (a download then fails on its own).
+        public bool LoggedOn => Started && (user == 0 || ((delegate* unmanaged<nint, byte>)F("SteamAPI_ISteamUser_BLoggedOn"))(user) != 0);
+
+        public bool DownloadFile(ulong file, string path)
+        {
+            if (!Started || storage == 0 || file == 0) return false;
+            var bytes = Encoding.UTF8.GetBytes(path + "\0");
+            ulong call;
+            fixed (byte* p = bytes) call = ((delegate* unmanaged<nint, ulong, byte*, uint, ulong>)F("SteamAPI_ISteamRemoteStorage_UGCDownloadToLocation"))(storage, file, p, 0);
+            if (call == 0) return false;
+            fileCalls[call] = file;
+            return true;
+        }
+
+        public (ulong Done, ulong Total) FileProgress(ulong file)
+        {
+            int done = 0, total = 0;
+            if (Started && storage != 0) ((delegate* unmanaged<nint, ulong, int*, int*, byte>)F("SteamAPI_ISteamRemoteStorage_GetUGCDownloadProgress"))(storage, file, &done, &total);
+            return ((ulong)Math.Max(0, done), (ulong)Math.Max(0, total));
+        }
+
+        public List<(ulong File, int Result)> TakeFileResults()
+        {
+            var list = new List<(ulong, int)>(fileResults);
+            fileResults.Clear();
+            return list;
+        }
+
+        /// RemoteStorageDownloadUGCResult_t's size (1317): EResult, the handle, the app, the size,
+        /// the file name (260) and the owner.
+        static int FileResultSize => Pack == 8 ? 296 : 288;
+
+        public List<(ulong Id, int Result)> TakeDownloadResults()
+        {
+            var list = new List<(ulong, int)>(downloadResults);
+            downloadResults.Clear();
+            return list;
+        }
+
+        /// DownloadItemResult_t (3406): the app, the item, the EResult, at this packing's offsets
+        /// (the item's 8 bytes at 8 on Windows, 4 elsewhere). Null for another app's.
+        internal static (ulong Id, int Result)? DownloadResult(ReadOnlySpan<byte> p)
+        {
+            if (BitConverter.ToUInt32(p) != 457140) return null;
+            int at = Pack == 8 ? 8 : 4;
+            return (BitConverter.ToUInt64(p[at..]), BitConverter.ToInt32(p[(at + 8)..]));
+        }
         /// Takes Steam's callbacks (they must be taken, manual dispatch, though none is used):
         /// called each frame of the launcher's.
-        public void Pump(ulong waiting = 0, byte[]? result = null, int resultId = 0) => Drain(waiting, result, resultId);
+        public void Pump() => Drain();
 
-        bool Drain(ulong waiting, byte[]? result, int resultId)
+        void Drain()
         {
-            if (!Started) return false;
-            bool got = false;
+            if (!Started) return;
             ((delegate* unmanaged<int, void>)F("SteamAPI_ManualDispatch_RunFrame"))(pipe);
             var msg = stackalloc byte[32];
+            var fileBuf = stackalloc byte[296];
             while (((delegate* unmanaged<int, byte*, byte>)F("SteamAPI_ManualDispatch_GetNextCallback"))(pipe, msg) != 0)
             {
                 int id = *(int*)(msg + 4);
                 byte* param = (byte*)*(nint*)(msg + 8);
-                if (id == 703 && waiting != 0 && result != null) // SteamAPICallCompleted_t
+                int size = *(int*)(msg + 16);
+                if (id == 3406 && size >= (Pack == 8 ? 24 : 16) && DownloadResult(new ReadOnlySpan<byte>(param, size)) is { } download)
+                    downloadResults.Add(download);
+                if (id == 703 && fileCalls.Remove(*(ulong*)param, out var file))
                 {
-                    ulong call = *(ulong*)param;
-                    if (call == waiting)
-                    {
-                        byte failed = 0;
-                        fixed (byte* r = result)
-                            got = ((delegate* unmanaged<int, ulong, byte*, int, int, byte*, byte>)F("SteamAPI_ManualDispatch_GetAPICallResult"))(pipe, call, r, result.Length, resultId, &failed) != 0 && failed == 0;
-                    }
+                    byte failed = 0;
+                    bool fileGot = ((delegate* unmanaged<int, ulong, byte*, int, int, byte*, byte>)F("SteamAPI_ManualDispatch_GetAPICallResult"))(pipe, *(ulong*)param, fileBuf, FileResultSize, 1317, &failed) != 0;
+                    fileResults.Add((file, fileGot && failed == 0 ? *(int*)fileBuf : 2));
                 }
+                else if (id == 703 && detailQueries.Remove(*(ulong*)param, out var query)) Answer(*(ulong*)param, query);
                 ((delegate* unmanaged<int, void>)F("SteamAPI_ManualDispatch_FreeLastCallback"))(pipe);
             }
-            return got;
         }
 
-        /// The items' page details from Steam, waiting up to `timeout` (an empty list on none).
-        public List<WorkshopDetails> Details(IReadOnlyList<ulong> ids, TimeSpan timeout)
+        readonly Dictionary<ulong, ulong> detailQueries = new();
+        readonly Dictionary<ulong, DetailsAnswer> detailAnswers = new();
+
+        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
         {
-            var list = new List<WorkshopDetails>();
-            if (!Started || ids.Count == 0) return list;
-            for (int start = 0; start < ids.Count; start += 50)
+            if (!Started || ids.Count == 0) return 0;
+            var batch = ids.ToArray();
+            ulong query;
+            fixed (ulong* p = batch) query = ((delegate* unmanaged<nint, ulong*, uint, ulong>)F("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest"))(ugc, p, (uint)batch.Length);
+            if (query == ulong.MaxValue) return 0;
+            if (longDescription) ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamUGC_SetReturnLongDescription"))(ugc, query, 1);
+            ((delegate* unmanaged<nint, ulong, uint, byte>)F("SteamAPI_ISteamUGC_SetAllowCachedResponse"))(ugc, query, maxAge);
+            ulong call = ((delegate* unmanaged<nint, ulong, ulong>)F("SteamAPI_ISteamUGC_SendQueryUGCRequest"))(ugc, query);
+            if (call == 0)
             {
-                var batch = new ulong[Math.Min(50, ids.Count - start)];
-                for (int i = 0; i < batch.Length; i++) batch[i] = ids[start + i];
-                ulong query;
-                fixed (ulong* p = batch) query = ((delegate* unmanaged<nint, ulong*, uint, ulong>)F("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest"))(ugc, p, (uint)batch.Length);
-                if (query == ulong.MaxValue) continue;
-                ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamUGC_SetReturnLongDescription"))(ugc, query, 1);
-                ulong call = ((delegate* unmanaged<nint, ulong, ulong>)F("SteamAPI_ISteamUGC_SendQueryUGCRequest"))(ugc, query);
-                // SteamUGCQueryCompleted_t (3401): handle, result, matching results, total, cached.
-                var result = new byte[280];
-                var until = DateTime.UtcNow + timeout;
-                bool done = false;
-                while (!done && DateTime.UtcNow < until)
-                {
-                    done = Drain(call, result, 3401);
-                    if (!done) Thread.Sleep(20);
-                }
-                if (done)
-                {
-                    uint matching = BitConverter.ToUInt32(result, 12);
-                    var details = new byte[10240];
-                    for (uint i = 0; i < matching; i++)
-                    {
-                        byte ok;
-                        fixed (byte* d = details) ok = ((delegate* unmanaged<nint, ulong, uint, byte*, byte>)F("SteamAPI_ISteamUGC_GetQueryUGCResult"))(ugc, query, i, d);
-                        if (ok == 0) continue;
-                        var url = new byte[1024];
-                        byte hasUrl;
-                        fixed (byte* u = url) hasUrl = ((delegate* unmanaged<nint, ulong, uint, byte*, uint, byte>)F("SteamAPI_ISteamUGC_GetQueryUGCPreviewURL"))(ugc, query, i, u, (uint)url.Length);
-                        list.Add(Parse(details, hasUrl != 0 ? Text(url, 0, url.Length) : null));
-                    }
-                }
                 ((delegate* unmanaged<nint, ulong, byte>)F("SteamAPI_ISteamUGC_ReleaseQueryUGCRequest"))(ugc, query);
+                return 0;
             }
-            return list;
+            detailQueries[call] = query;
+            return call;
+        }
+
+        public DetailsAnswer? TakeDetails(ulong call)
+        {
+            Drain();
+            return detailAnswers.Remove(call, out var answer) ? answer : null;
+        }
+
+        /// A finished query's results (SteamUGCQueryCompleted_t, 3401: handle, EResult, results
+        /// returned, total, cached), the query released.
+        void Answer(ulong call, ulong query)
+        {
+            var result = new byte[280];
+            byte failed = 0;
+            bool got;
+            fixed (byte* r = result)
+                got = ((delegate* unmanaged<int, ulong, byte*, int, int, byte*, byte>)F("SteamAPI_ManualDispatch_GetAPICallResult"))(pipe, call, r, result.Length, 3401, &failed) != 0 && failed == 0;
+            var list = new List<WorkshopDetails>();
+            int code = got ? BitConverter.ToInt32(result, 8) : 2;
+            if (got && code == 1)
+            {
+                uint returned = BitConverter.ToUInt32(result, 12);
+                var details = new byte[10240];
+                var url = new byte[1024];
+                for (uint i = 0; i < returned; i++)
+                {
+                    byte ok;
+                    fixed (byte* d = details) ok = ((delegate* unmanaged<nint, ulong, uint, byte*, byte>)F("SteamAPI_ISteamUGC_GetQueryUGCResult"))(ugc, query, i, d);
+                    if (ok == 0) continue;
+                    byte hasUrl;
+                    Array.Clear(url);
+                    fixed (byte* u = url) hasUrl = ((delegate* unmanaged<nint, ulong, uint, byte*, uint, byte>)F("SteamAPI_ISteamUGC_GetQueryUGCPreviewURL"))(ugc, query, i, u, (uint)url.Length);
+                    list.Add(Parse(details, hasUrl != 0 ? Text(url, 0, url.Length) : null));
+                }
+            }
+            ((delegate* unmanaged<nint, ulong, byte>)F("SteamAPI_ISteamUGC_ReleaseQueryUGCRequest"))(ugc, query);
+            detailAnswers[call] = new DetailsAnswer(code, list);
         }
 
         /// SteamUGCDetails_t's fields the launcher reads, at their offsets for this packing.
@@ -185,7 +292,12 @@ namespace OniMoono.Host.Launcher
             const int title = 24, description = title + 129;
             int owner = Align(description + 8000, 8);
             int updated = owner + 8 + 4;
-            return new WorkshopDetails(id, Text(d, title, 129), Text(d, description, 8000), BitConverter.ToUInt32(d, updated), string.IsNullOrEmpty(previewUrl) ? null : previewUrl);
+            // Then rtimeAddedToUserList, the visibility, three bools and the tags (1025), the file
+            // handle, the preview's, the file name (260) and the file size.
+            int file = Align(owner + 8 + 4 * 4 + 3 + 1025, 8);
+            int fileSize = file + 8 + 8 + 260;
+            return new WorkshopDetails(id, Text(d, title, 129), Text(d, description, 8000), BitConverter.ToUInt32(d, updated), string.IsNullOrEmpty(previewUrl) ? null : previewUrl,
+                BitConverter.ToInt32(d, 8), BitConverter.ToUInt64(d, file), BitConverter.ToInt32(d, fileSize));
         }
 
         static string Text(byte[] b, int at, int most)

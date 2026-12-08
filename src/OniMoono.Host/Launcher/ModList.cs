@@ -21,7 +21,9 @@ namespace OniMoono.Host.Launcher
         public readonly string Path;
         public readonly JsonObject Root;
 
-        public sealed record Entry(JsonObject Node, int Platform, string Id, string Title, string StaticId, int Status, int Crashes)
+        /// Version: label.version, for a Workshop mod the Workshop's update time of the copy the game
+        /// unpacked (KMod.Steam.MakeMod).
+        public sealed record Entry(JsonObject Node, int Platform, string Id, string Title, string StaticId, int Status, int Crashes, long Version = 0)
         {
             public bool OnFor(string dlc) => Node["enabledForDlc"] is JsonArray list && list.Any(n => n?.GetValue<string>() == dlc);
             public string Key => Platform + ":" + Id;
@@ -61,7 +63,8 @@ namespace OniMoono.Host.Launcher
                     var label = node["label"] as JsonObject;
                     static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
                     static int I(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : 0;
-                    yield return new Entry(node, I(label?["distribution_platform"]), S(label?["id"]), S(label?["title"]), S(node["staticID"]), I(node["status"]), I(node["crash_count"]));
+                    static long L(JsonNode? n) => n is JsonValue v && v.TryGetValue<long>(out var l) ? l : 0;
+                    yield return new Entry(node, I(label?["distribution_platform"]), S(label?["id"]), S(label?["title"]), S(node["staticID"]), I(node["status"]), I(node["crash_count"]), L(label?["version"]));
                 }
             }
         }

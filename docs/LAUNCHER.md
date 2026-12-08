@@ -45,12 +45,14 @@ running (it writes the file when it quits).
 The Workshop data comes from Steam's own API (ISteamUGC), with the game's `steam_api` started
 in the launcher as the game (app 457140), its callbacks taken by manual dispatch as the
 sandbox's broker takes them: the subscribed items, their state and download progress, their
-page details (title, description, preview), and DownloadItem at high priority for an update.
+page details (title, description, preview), and the updates ("Mod updates" below).
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
-- **Update available:** Steam's item state says so, or the item's page was updated after the
-  installed copy. Update before Play (off by default; `settings.json`'s
+- **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
+  copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's
+  item state says so or its install is older than the upload. A removed or private item says
+  Not on the Workshop instead. Update before Play (off by default; `settings.json`'s
   `updateModsBeforePlay`), when ticked, makes Play download them first, with their progress and
   Play without updating. It never updates Moono itself.
 - **Release notes:** the Workshop's change notes (its changelog page: Steam's API has none), the
@@ -65,6 +67,47 @@ Steam the list shows from `mods.json` and the mods' folders.
   `ONI_ONIMAXXING=off` fetches nothing. The full analysis (each file's findings) is on
   onimaxxing.com, one click away: the launcher doesn't fetch it, as that request would name the
   mod.
+
+## Mod updates
+
+ONI's Workshop mods are legacy items: one zip each, which Steam's ISteamUGC::DownloadItem
+supports only in part ("will not work with legacy ISteamRemoteStorage workshop items", though it
+often does). And the game copies a mod into `mods/Steam/ID` only when `label.version` changes,
+so a stale copy there can outlive a fixed Steam install. An update (`ModUpdates`) therefore runs
+these steps, each logged with Steam's EResult to `oni-moono/launcher.log`:
+
+The Workshop's details come in queries of 50 mods (7 for 320), one at a time, without the long
+descriptions (the selected mod's panel asks for its own, once), from the Workshop itself, not
+Steam's cache: when the launcher opens, kept for its session, and again on Check for updates
+(once a minute at most). Busy, Limit Exceeded or no answer in 10 seconds asks again after 2, 5 and 15
+seconds, then the page says Couldn't check for updates, with Retry; the rows keep what they last
+knew. The log has each check's query count and time.
+
+1. **The current upload,** from the Workshop uncached: its update time, file handle and size. A
+   removed or private item ends here: Couldn't update: not on the Workshop.
+2. **Steam first:** with Steam's state Needs Update, DownloadItem at high priority, and its
+   DownloadItemResult_t. Never asked again while Steam has the item downloading or pending. 30
+   seconds with no bytes and no Downloading state asks once more, then moves to step 4; so does
+   an overall limit (2 minutes, and a minute for each 6 MB) and a failing result.
+3. **Steam's install checked:** its time no older than the upload's (less 10 minutes, Mod
+   Updater's margin) and its file the upload's size.
+4. **Else the upload directly:** ISteamRemoteStorage::UGCDownloadToLocation of the upload's file
+   (the legacy path; the game's own repair of a corrupt mod and Mod Updater use it) to
+   `oni-moono/mod-updates/ID.zip`, its size checked and opened as a zip. Steam's own install is
+   left as it is.
+5. **The game's copy,** from Steam's install or the download, as the game installs one
+   (KMod.Mod.Install): `mods/Steam/ID` replaced whole (the game deletes it, config files
+   included, on its own reinstall), made beside the old one and swapped in, with `mods.json`'s
+   `label.version` the upload's time, `status` Installed and no `reinstall_path`. The game's
+   next start then finds its copy current (KMod.Manager.Subscribe compares `label.version`)
+   and keeps it. Only while the original game isn't running: otherwise the row says Installs
+   when the game closes and the launcher installs it then.
+
+The row shows Queued, Downloading N%, Installing, then Updated only once the game's copy is the
+upload; else Couldn't update and the reason (offline, Steam error N, not on the Workshop, the
+download's size, not a zip, timed out), with Retry. Update before Play waits for the updates
+still running and never longer: after a failure it shows which mods couldn't update for three
+seconds and starts the game with the installed versions. Local and dev mods are never touched.
 
 ## Copies without Steam
 
