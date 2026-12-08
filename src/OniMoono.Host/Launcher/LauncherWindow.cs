@@ -563,33 +563,28 @@ namespace OniMoono.Host.Launcher
             float x = main.X + 36, y = 32;
             Heading("sel:play-heading", x, y, "Oxygen Not Included");
             y += 60;
-            // Continue (the save the main menu's Resume would load) is the page's primary action
-            // when there is one, Load… opens the colony picker, Play goes to the main menu. Enter
-            // presses the primary one, unless the keyboard's focus is on something else.
+            // Play (the main menu) is always the page's primary action, first, as on the game's own
+            // menu; then Continue (the save the main menu's Resume would load) and Load… (the colony
+            // picker). Enter presses Play, unless the keyboard's focus is on something else.
             var resume = ContinueSave();
             if (!PlayUpdating(x, y))
             {
                 bool enter = !ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn);
                 float bx = x;
-                if (resume != null)
-                {
-                    if (ui.Button("continue", new Box(bx, y, 150, 44), "Continue", Ui.ButtonKind.Primary, size: 16, face: Face.SemiBold) || enter)
-                        Continue(resume);
-                    bx += 162;
-                }
-                if (Saves() is { Count: > 0 })
-                {
-                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
-                    bx += 132;
-                }
-                if (ui.Button("play", new Box(bx, y, resume != null ? 120 : 150, 44), "Play",
-                        resume != null ? Ui.ButtonKind.Tonal : Ui.ButtonKind.Primary, size: 16, face: resume != null ? Face.Medium : Face.SemiBold)
-                    || resume == null && enter)
+                if (ui.Button("play", new Box(bx, y, 150, 44), "Play", Ui.ButtonKind.Primary, size: 16, face: Face.SemiBold) || enter)
                 {
                     playSave = null;
                     PressPlay();
                 }
                 if (resume != null && ui.Hot == "play") Tip("play", "The game's main menu");
+                bx += 162;
+                if (resume != null)
+                {
+                    if (ui.Button("continue", new Box(bx, y, 132, 44), "Continue", Ui.ButtonKind.Tonal, size: 16)) Continue(resume);
+                    bx += 144;
+                }
+                if (Saves() is { Count: > 0 })
+                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
             }
             y += 44 + 20;
             if (resume != null) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;

@@ -17,8 +17,9 @@ The sidebar: Play, Mods (how many are on), Sandbox (its level), Graphics, Interf
 then the tweaks' sections under Tweaks. At the bottom, Moono's version (its release page) and
 the game's build.
 
-- **Play.** Continue (the colony the main menu's Resume would load, with its picture, cycle and
-  when it was last played), Load… (a colony picker) and Play (the main menu), and cards only for
+- **Play.** Play (the main menu; always the primary button, as on the game's menu, and Enter's),
+  Continue (the colony the main menu's Resume would load, with its picture, cycle and when it was
+  last played) and Load… (a colony picker), and cards only for
   what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub.
@@ -84,7 +85,7 @@ Continue and Load start the game straight into a colony, past the main menu.
 
 - **Continue** loads the save the main menu's Resume would: the newest save whose DLC fits the
   DLC that is on, as `SaveLoader.GetLatestSaveForCurrentDLC` picks it, if the Resume button would
-  show for it (not from a newer game). It is the page's primary action; Enter presses it.
+  show for it (not from a newer game). Clicking the colony card under the buttons does the same.
 - **Load…** lists the colonies last played first, one row per colony folder: a chevron, its
   picture, name, cycle, when it was last played, its DLC, and how many saves it has at the
   right. The heading counts them ("214 colonies · 5,012 saves", "12 of 214 colonies" while
