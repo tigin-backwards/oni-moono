@@ -267,6 +267,9 @@ namespace OniMoono.Host.Launcher
         /// ONI_LAUNCHER_AUTOPLAY=1, else as if closed.
         Outcome Capture(string dir)
         {
+            // The pages as they are, not where the pointer happens to be.
+            capturing = true;
+            (ui.MouseX, ui.MouseY) = (-1, -1);
             Directory.CreateDirectory(dir);
             var pages = new List<(string Name, string Page, bool WhatsNew)> { ("play", "play", false), ("whats-new", "play", true), ("mods", "mods", false), ("sandbox", "sandbox", false) };
             foreach (var group in m.Groups) pages.Add(("section-" + group.Key.ToLowerInvariant().Replace('_', '-'), "group:" + group.Key, false));

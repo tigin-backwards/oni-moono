@@ -221,7 +221,13 @@ namespace OniMoono.Host.Launcher
             else if (click) selectedMod = row.Entry.Key;
             // The thumbnail: the preview, else the initials on a tint.
             var thumb = new Box(b.X + 40, b.Y + 10, 36, 36);
-            if (Picture(row) is { Texture: not 0 } pic) g.Picture(pic.Texture, Cover(thumb, pic.W, pic.H));
+            if (Picture(row) is { Texture: not 0 } pic)
+            {
+                // Cropped to its square (a wide preview's sides cut off).
+                g.PushClip(thumb);
+                g.Picture(pic.Texture, Cover(thumb, pic.W, pic.H));
+                g.PopClip();
+            }
             else
             {
                 g.Fill(thumb, t.Panel, 6);
