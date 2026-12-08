@@ -32,6 +32,16 @@ steps:
   - shot: {name: badge-tip, pointer: stay}
   - click: {ui: "**/MoonoOverlapBadge"}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - shot: screen
+  # The screen opens on its first section. The mod's name in the search box: the rows it
+  # overlaps, under their headings, each with its icon.
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "overlap test"}
+  - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/fast-jobs": {active: true}
+      "**/MoonoTweaksScreen/**/Content/fast-anim-cleanup": {active: true}
+      "**/MoonoTweaksScreen/**/Content/fast-sublimation": {active: true}
+      "**/MoonoTweaksScreen/**/Content/fast-smi-lookups": {active: true}
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/fast-jobs/**/OverlapIcon": {active: true}
       "**/MoonoTweaksScreen/**/Content/fast-anim-cleanup/**/OverlapIcon": {active: true}
@@ -40,15 +50,6 @@ steps:
   # Those rows alone have an icon: one row per overlap.
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/*/**/OverlapIcon": {count: "== high + low + aside"}
-  - shot: screen
-  # The mod's name in the search box: the rows it overlaps, under their headings.
-  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "overlap test"}
-  - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
-  - expect_ui:
-      "**/MoonoTweaksScreen/**/Content/fast-jobs": {active: true}
-      "**/MoonoTweaksScreen/**/Content/fast-anim-cleanup": {active: true}
-      "**/MoonoTweaksScreen/**/Content/fast-sublimation": {active: true}
-      "**/MoonoTweaksScreen/**/Content/fast-smi-lookups": {active: true}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": "== high + low + aside"

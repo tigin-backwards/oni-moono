@@ -30,8 +30,6 @@ steps:
   # The screen's first Chinese text fills the font atlas: on a busy machine that takes a while.
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: exists, frames: 600}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable, frames: 1200}
-  - expect_ui:
-      "**/MoonoTweaksScreen/**/Content/*/**/OverlapIcon": {count: "== high + low + aside"}
   - shot: screen
   - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "overlap test"}
   - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
@@ -40,6 +38,8 @@ steps:
       "**/MoonoTweaksScreen/**/Content/fast-anim-cleanup": {active: true}
       "**/MoonoTweaksScreen/**/Content/fast-sublimation": {active: true}
       "**/MoonoTweaksScreen/**/Content/fast-smi-lookups": {active: true}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/*/**/OverlapIcon": {count: "== high + low + aside"}
   - expect_state:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": "== high + low + aside"
