@@ -113,5 +113,11 @@ check "Play without updating is there" grep -q "has play-anyway: yes" "$log"
 check "Retry has the keyboard's focus" grep -q "focus play-retry: yes" "$log"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expanded" "$1")" -ge 2 ]' _ "$log"
+# Selectable text: a double click selects a word of the mod panel's title, Ctrl+C copies it,
+# Ctrl+A then the whole title.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblclick:sel:title;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/selection.png;quit"
+check "a double click selects a word, Ctrl+C copies it" grep -q "script clipboard: Blueprints$" "$log"
+check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expanded$" "$log"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

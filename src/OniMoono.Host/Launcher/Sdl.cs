@@ -33,6 +33,9 @@ namespace OniMoono.Host.Launcher
             KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
         public const ushort ModShift = 0x3, ModCtrl = 0xc0, ModAlt = 0x300, ModGui = 0xc00;
 
+        /// TTF_SubString: a cluster's (or a range's piece's) bytes and its box in the text.
+        [StructLayout(LayoutKind.Sequential)] public struct SubString { public uint Flags; public int Offset, Length, LineIndex, ClusterIndex; public Rect Rect; }
+
         /// SDL_Vertex: a position, a color and a texture coordinate.
         [StructLayout(LayoutKind.Sequential)] public struct Vertex { public float X, Y, R, G, B, A, U, V; }
         [StructLayout(LayoutKind.Sequential)] public struct FRect { public float X, Y, W, H; public FRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; } }
@@ -112,6 +115,8 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, nint, byte*, nuint, nint> TtfCreateText;
         public static delegate* unmanaged<nint, void> TtfDestroyText;
         public static delegate* unmanaged<nint, int, byte> TtfSetTextWrapWidth;
+        public static delegate* unmanaged<nint, int, int, SubString*, byte> TtfGetTextSubStringForPoint;
+        public static delegate* unmanaged<nint, int, int, int*, SubString**> TtfGetTextSubStringsForRange;
         public static delegate* unmanaged<nint, int*, int*, byte> TtfGetTextSize;
         public static delegate* unmanaged<nint, float, float, float, float, byte> TtfSetTextColorFloat;
         public static delegate* unmanaged<nint, float, float, byte> TtfDrawRendererText;
@@ -201,6 +206,8 @@ namespace OniMoono.Host.Launcher
                 TtfDestroyText = (delegate* unmanaged<nint, void>)T("TTF_DestroyText");
                 TtfSetTextWrapWidth = (delegate* unmanaged<nint, int, byte>)T("TTF_SetTextWrapWidth");
                 TtfGetTextSize = (delegate* unmanaged<nint, int*, int*, byte>)T("TTF_GetTextSize");
+                TtfGetTextSubStringForPoint = (delegate* unmanaged<nint, int, int, SubString*, byte>)T("TTF_GetTextSubStringForPoint");
+                TtfGetTextSubStringsForRange = (delegate* unmanaged<nint, int, int, int*, SubString**>)T("TTF_GetTextSubStringsForRange");
                 TtfSetTextColorFloat = (delegate* unmanaged<nint, float, float, float, float, byte>)T("TTF_SetTextColorFloat");
                 TtfDrawRendererText = (delegate* unmanaged<nint, float, float, byte>)T("TTF_DrawRendererText");
                 return true;

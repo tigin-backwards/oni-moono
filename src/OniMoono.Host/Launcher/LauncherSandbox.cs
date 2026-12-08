@@ -91,7 +91,7 @@ namespace OniMoono.Host.Launcher
             if (m.PolicyProblem != null)
             {
                 y += g.Text($"The sandbox's policy file can't be read, so the sandbox is off: {m.PolicyProblem}", x, y, Face.Regular, 14, t.Amber, w).H + 8;
-                g.Text(m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w);
+                ui.SelectableText("sel:policy-path", m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w);
                 return;
             }
             // The levels, as four cards.
@@ -176,7 +176,7 @@ namespace OniMoono.Host.Launcher
             {
                 var row = new Box(b.X, y, b.W, 40);
                 g.Fill(new Box(row.X, row.Bottom - 1, row.W, 1), t.Border);
-                g.Text(g.Fit(site, Face.Regular, 14, row.W - 100), row.X, row.Y + 11, Face.Regular, 14, t.Text2);
+                ui.SelectableText("sel:site:" + site, g.Fit(site, Face.Regular, 14, row.W - 100), row.X, row.Y + 11, Face.Regular, 14, t.Text2);
                 if (ui.Button("remove:" + site, new Box(row.Right - 80, row.Y + 5, 80, 30), "Remove", Ui.ButtonKind.Quiet, size: 13) && m.Remove(site) is { } problem)
                     Say("Couldn't save: " + problem);
                 y += 42;

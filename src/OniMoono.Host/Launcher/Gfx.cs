@@ -330,6 +330,38 @@ namespace OniMoono.Host.Launcher
             return (e.W / Scale, e.H / Scale);
         }
 
+        /// The byte offset (UTF-8) in `text`, as drawn with these settings, nearest the point (x, y)
+        /// from its top left, in units; the point is clamped into the text first.
+        public int OffsetAt(string text, Face face, float size, float wrap, float x, float y)
+        {
+            var e = Entry(text, face, size, wrap);
+            if (e.Text == 0) return 0;
+            int px = (int)Math.Clamp(x * Scale, 0, Math.Max(0, e.W - 1)), py = (int)Math.Clamp(y * Scale, 0, Math.Max(0, e.H - 1));
+            Sdl.SubString sub;
+            if (Sdl.TtfGetTextSubStringForPoint(e.Text, px, py, &sub) == 0) return 0;
+            // The cluster's start or end, by the side of its middle the point is on.
+            return px > sub.Rect.X + sub.Rect.W / 2 ? sub.Offset + sub.Length : sub.Offset;
+        }
+
+        /// The boxes of the bytes [from, to) of `text` as drawn at (x, y), filled with `c`.
+        public void FillRange(string text, Face face, float size, float wrap, int from, int to, float x, float y, Rgba c)
+        {
+            if (to <= from) return;
+            var e = Entry(text, face, size, wrap);
+            if (e.Text == 0) return;
+            int count;
+            var subs = Sdl.TtfGetTextSubStringsForRange(e.Text, from, to - from, &count);
+            if (subs == null) return;
+            Sdl.SetRenderDrawColorFloat(Renderer, c.R, c.G, c.B, c.A);
+            for (int i = 0; i < count; i++)
+            {
+                var r = subs[i]->Rect;
+                var f = new Sdl.FRect(MathF.Round(x * Scale) + r.X, MathF.Round(y * Scale) + r.Y, r.W, r.H);
+                Sdl.RenderFillRect(Renderer, &f);
+            }
+            Sdl.Free(subs);
+        }
+
         /// The text cut to `width` with an ellipsis.
         public string Fit(string text, Face face, float size, float width)
         {

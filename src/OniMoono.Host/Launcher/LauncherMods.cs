@@ -107,7 +107,7 @@ namespace OniMoono.Host.Launcher
                 ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
                 var line = ModUpdates.FailureLine(checkFailedOnPlay, mods.Steam is { Started: true, LoggedOn: false } ? "Steam is offline" : mods.Checking?.Why,
                     failed.Select(u => (u.Title, u.Failure ?? "the game is running")).ToList());
-                g.Text(g.Fit(line, Face.SemiBold, 14, 520), px, y, Face.SemiBold, 14, t.Amber);
+                ui.SelectableText("sel:failure", g.Fit(line, Face.SemiBold, 14, 520), px, y, Face.SemiBold, 14, t.Amber);
                 // Enter retries (the keyboard's focus is on Retry), never plays without updating.
                 if (!failureShown) { failureShown = true; ui.KeyFocus = "play-retry"; }
                 if (ui.Button("play-retry", new Box(px, y + 24, 80, 30), "Retry", size: 13))
@@ -266,6 +266,7 @@ namespace OniMoono.Host.Launcher
             {
                 if (selectedMod != null) ui.ResetScroll("panel:" + selectedMod);
                 panelMod = selectedMod;
+                ui.ClearSelection();
                 ui.Animating = true;
             }
             if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52), selected);
@@ -418,8 +419,9 @@ namespace OniMoono.Host.Launcher
                 ui.Animating = true;
             }
             y += picBox.H + 14;
-            y += g.Text(row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
-            y += g.Text(Meta(row), x, y, Face.Regular, 13, t.Muted, w).H + 12;
+            // The panel's text can be selected and copied (not the controls' labels).
+            y += ui.SelectableText("sel:title", row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
+            y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
             float bx = x;
             if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
@@ -440,7 +442,7 @@ namespace OniMoono.Host.Launcher
             if (description.Length > 0)
             {
                 var cut = description.Length > 700 ? description[..700].TrimEnd() + "…" : description;
-                y += g.Text(cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
+                y += ui.SelectableText("sel:description", cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
             }
             // Release notes: the Workshop's newest change notes; for an update, what's available.
             // A mod without the Workshop (local, or Steam not answering) has none to show.
@@ -456,7 +458,8 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             g.Text("Release notes", x, y, Face.SemiBold, 15, t.Text);
-            var notes = Mods.Notes(row);
+            var (state, notes, why) = Mods.Notes(row);
+            if (state == NotesState.Loading) ui.Animating = true;
             string when = row.Local ? "" : row.Outdated && row.Review?.Version is { } avail && avail != row.Version
                 ? $"Available: {avail}" + (row.Version != null ? $" (you have {row.Version})" : "")
                 : notes is { Count: > 0 } ? Ago(notes[0].When) : "";
@@ -466,9 +469,21 @@ namespace OniMoono.Host.Launcher
                 g.Text(g.Fit(when, Face.Regular, 12, w - 110), Math.Max(x + 110, x + w - ww), y + 2, Face.Regular, 12, t.Muted);
             }
             y += 26;
+            if (state == NotesState.Failed)
+            {
+                // Not "no notes": the page couldn't be read (rate-limited, offline). Retry asks again.
+                const string failed = "Couldn't load the release notes.";
+                var (fw, fh) = g.Measure(failed, Face.Regular, 13);
+                g.Text(failed, x, y, Face.Regular, 13, t.Text2);
+                if (ui.Link("notes-retry", x + fw + 8, y, "Retry", 13, t.Text)) Mods.RetryNotes(row);
+                if (ui.Hot == "notes-retry" && why != null) Tip("notes-retry", why);
+                y += fh + 6;
+                if (ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+                return y + 34;
+            }
             string body = row.Local ? "Local mods have no release notes." : notes == null ? "Loading…" : notes.Count == 0 ? "No change notes on the Workshop."
                 : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : "No notes for this update.";
-            y += g.Text(body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
+            y += ui.SelectableText("sel:notes", body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
             if (ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
             return y + 34;
         }
@@ -489,7 +504,7 @@ namespace OniMoono.Host.Launcher
                 foreach (var (k, v) in Findings(review))
                 {
                     g.Text(k, x, y, Face.Regular, 13, t.Muted);
-                    y += Math.Max(g.Text(v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, 18) + 6;
+                    y += Math.Max(ui.SelectableText("sel:analysis:" + k, v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, 18) + 6;
                 }
                 y += 4;
             }

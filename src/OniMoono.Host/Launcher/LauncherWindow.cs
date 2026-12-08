@@ -204,7 +204,8 @@ namespace OniMoono.Host.Launcher
         /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
         /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
         /// until it is (logging how many), `wait:N` frames, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
-        /// window as PNG, `play` and `quit`.
+        /// window as PNG, `dblclick:` a selectable text (its id, `sel:…`) selects a word there,
+        /// `clipboard` logs what the clipboard holds, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
         {
             int colon = step.IndexOf(':');
@@ -219,10 +220,21 @@ namespace OniMoono.Host.Launcher
                     {
                         (ui.MouseX, ui.MouseY) = (b.X + b.W / 2, b.Y + b.H / 2);
                         ui.Down = ui.Pressed = true;
+                        ui.Clicks = 1;
                         releaseNext = arg;
                     }
                     else m.C.Log($"launcher: script: no widget {arg} on this page");
                     break;
+                case "dblclick":
+                    if (ui.Boxes.TryGetValue(arg, out var db))
+                    {
+                        (ui.MouseX, ui.MouseY) = (db.X + Math.Min(20, db.W / 2), db.Y + db.H / 2);
+                        ui.Down = ui.Pressed = true;
+                        ui.Clicks = 2;
+                        releaseNext = arg;
+                    }
+                    break;
+                case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
                 case "key":
@@ -236,6 +248,8 @@ namespace OniMoono.Host.Launcher
                         "down" => (Sdl.KeyDown, (ushort)0),
                         "left" => (Sdl.KeyLeft, (ushort)0),
                         "right" => (Sdl.KeyRight, (ushort)0),
+                        "ctrl+c" => (Sdl.KeyC, OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl),
+                        "ctrl+a" => (Sdl.KeyA, OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl),
                         _ => (Sdl.KeyEscape, (ushort)0),
                     });
                     break;
@@ -352,7 +366,7 @@ namespace OniMoono.Host.Launcher
                         ui.MouseX = *(float*)(b + 28) * pointScale;
                         ui.MouseY = *(float*)(b + 32) * pointScale;
                         bool down = b[25] != 0;
-                        if (down) { ui.Down = true; ui.Pressed = true; }
+                        if (down) { ui.Down = true; ui.Pressed = true; ui.Clicks = b[26]; }
                         else { ui.Down = false; ui.Released = true; }
                         break;
                     case Sdl.EventMouseWheel:
@@ -372,6 +386,8 @@ namespace OniMoono.Host.Launcher
         }
 
         bool textInput;
+        /// The page the text selection was made on.
+        string? selectionPage;
         /// Window units to logical units (Frame).
         float pointScale = 1f;
         /// The test script's `wait:N`: frames left before its next step.
@@ -411,6 +427,8 @@ namespace OniMoono.Host.Launcher
                 ui.Keys.Clear();
             }
             ui.Inert = dialog;
+            // Another page: the selection goes.
+            if (page != selectionPage) { ui.ClearSelection(); selectionPage = page; }
             Sidebar();
             var main = new Box(SidebarWidth, 0, width - SidebarWidth, height);
             g.PushClip(main);
@@ -521,8 +539,8 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             float x = main.X + 36, y = 32;
-            Heading(g, x, y, "Oxygen Not Included", GameLine());
-            y += 84;
+            Heading(g, x, y, "Oxygen Not Included");
+            y += 60;
             // Enter plays, unless the keyboard's focus is on something else (Enter presses that).
             if (!PlayUpdating(x, y) && (ui.Button("play", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || (!ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn))))
                 PressPlay();
@@ -553,21 +571,6 @@ namespace OniMoono.Host.Launcher
                 whatsNew = true;
                 notes ??= LoadNotes();
             }
-        }
-
-        /// "Steam · Spaced Out and 4 packs installed": the store and the DLC folders the game has.
-        string GameLine()
-        {
-            var store = Mods.Store is { Length: > 0 } known ? known : "Installed";
-            var dlc = Path.Combine(m.C.DataDir, "StreamingAssets", "dlc");
-            if (!Directory.Exists(dlc)) return store;
-            var names = Directory.GetDirectories(dlc).Select(Path.GetFileName).ToList();
-            bool spacedOut = names.Remove("expansion1");
-            int packs = names.Count;
-            var parts = new List<string>();
-            if (spacedOut) parts.Add("Spaced Out");
-            if (packs > 0) parts.Add(packs == 1 ? "1 pack" : $"{packs} packs");
-            return parts.Count == 0 ? store : $"{store} · {string.Join(" and ", parts)} installed";
         }
 
         string VersionLine()
@@ -661,7 +664,7 @@ namespace OniMoono.Host.Launcher
                 g.Text("Changed", chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
             }
             y += th + 2;
-            y += g.Text(row.Effect, b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
+            y += ui.SelectableText("sel:effect:" + row.Id, row.Effect, b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
             if (GameTweakNames.GainText(row) is { } gain) g.Text(gain.Text, b.X, y, Face.Regular, 12, t.Green, textWidth);
             // The control at the right: a switch, or the choices.
             float cy = b.Y + 14;

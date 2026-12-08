@@ -126,11 +126,13 @@ namespace OniMoono.Host.Launcher
             var (tw, th) = g.Text(title, x, y, Face.SemiBold, 16, t.Text);
             g.Text(When(r), x + tw + 10, y + 2, Face.Regular, 13, t.Muted);
             y += 28;
+            int line = 0;
             foreach (var (heading, text) in NoteLines(r.Body))
             {
+                line++;
                 if (heading) { g.Text(text, x, y + 6, Face.SemiBold, 12, t.Muted); y += 26; continue; }
                 g.Text("•", x + 2, y, Face.Regular, 14, t.Muted);
-                y += g.Text(text, x + 16, y, Face.Regular, 14, t.Text2, wrap - 16).H + 6;
+                y += ui.SelectableText($"sel:release:{r.Tag}:{line}", text, x + 16, y, Face.Regular, 14, t.Text2, wrap - 16).H + 6;
             }
         }
     }

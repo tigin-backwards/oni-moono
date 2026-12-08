@@ -271,6 +271,7 @@ namespace OniMoono.Host.Launcher
                 changed = true;
             }
             long now = Environment.TickCount64;
+            if (notesStore != null && notesStore.Tick(now)) changed = true;
             if (Checking is { } check && check.Tick(now))
             {
                 foreach (var d in check.Found.Values) details[d.Id] = d;
@@ -368,7 +369,6 @@ namespace OniMoono.Host.Launcher
         // ----- The side panel's pictures and notes -----
 
         readonly Dictionary<string, Task<byte[]?>> pictures = new();
-        readonly Dictionary<ulong, Task<List<(DateTime When, string Text)>>> notes = new();
         static readonly HttpClient http = MakeHttp();
 
         static HttpClient MakeHttp()
@@ -421,23 +421,21 @@ namespace OniMoono.Host.Launcher
         /// The mod's full description is still being asked for (LongDescription).
         public bool DescriptionLoading(ModRow row) => row.WorkshopId != 0 && descriptions.ContainsKey(row.WorkshopId);
 
-        /// A Workshop mod's change notes, newest first (null while loading).
-        public List<(DateTime When, string Text)>? Notes(ModRow row)
+        ReleaseNotesStore? notesStore;
+        ReleaseNotesStore NotesStore => notesStore ??= new ReleaseNotesStore(ReleaseNotesStore.DefaultHandler(), Path.Combine(m.C.PersistentDataPath, "oni-moono", "notes"), m.C.Log);
+
+        /// A Workshop mod's change notes, newest first, and whether they are loading or failed
+        /// (ReleaseNotesStore: the selected mod's only, debounced, one request at a time, kept on
+        /// disk by its upload).
+        public (NotesState State, List<(DateTime When, string Text)>? Notes, string? Why) Notes(ModRow row)
         {
-            if (row.WorkshopId == 0) return [];
-            if (sample != null) return [(DateTime.UtcNow.AddDays(-1), "Fixed copied buildings keeping their old rotation.\nWorks with the game's latest update.")];
-            if (!notes.TryGetValue(row.WorkshopId, out var task))
-            {
-                var id = row.WorkshopId;
-                notes[id] = task = Task.Run(async () =>
-                {
-                    if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") == "1") return new List<(DateTime, string)>();
-                    try { return ChangeNotes.Parse(await http.GetStringAsync($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{id}")); }
-                    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return new List<(DateTime, string)>(); }
-                });
-            }
-            return task.IsCompleted ? task.Result : null;
+            if (row.WorkshopId == 0) return (NotesState.Loaded, [], null);
+            if (sample != null) return (NotesState.Loaded, [(DateTime.UtcNow.AddDays(-1), "Fixed copied buildings keeping their old rotation.\nWorks with the game's latest update.")], null);
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") == "1") return (NotesState.Loaded, [], null);
+            return NotesStore.Get(row.WorkshopId, row.Details?.Updated ?? 0, Environment.TickCount64);
         }
+
+        public void RetryNotes(ModRow row) => NotesStore.Retry(row.WorkshopId, row.Details?.Updated ?? 0, Environment.TickCount64);
 
         public void Dispose() => Steam?.Dispose();
     }

@@ -45,6 +45,90 @@ namespace OniMoono.Host.Launcher
             return value;
         }
 
+        // ----- Selectable text (as the crash window's: drag, double- and triple-click, copy) -----
+
+        /// The press's click count (2: a double click), from SDL's button event.
+        public int Clicks;
+        /// The selected text: its block's id and text, and the byte range (anchor to caret).
+        string? selId, selText;
+        int selAnchor, selCaret;
+        bool selDragging, selPressedElsewhere;
+        /// The scroll view the selection began in: dragging past its edge scrolls it.
+        string? selScroll;
+
+        /// Lets the selection go (another page, another mod).
+        public void ClearSelection() => (selId, selText, selDragging) = (null, null, false);
+
+        /// Read-only text that can be selected and copied: drawn as G.Text draws it, with the
+        /// I-beam over it. Not in the Tab order; Ctrl+C (Cmd+C) copies, Ctrl+A selects the block.
+        public (float W, float H) SelectableText(string id, string text, float x, float y, Face face, float size, Rgba color, float wrap = 0)
+        {
+            if (text.Length == 0) return G.Text(text, x, y, face, size, color, wrap);
+            var (w, h) = G.Measure(text, face, size, wrap);
+            var box = new Box(x, y, w, h);
+            Boxes[id] = box;
+            bool over = Over(box) && (Active == null || Active == id);
+            if (over && Hot == null) Cursor = UiRules.CursorFor(UiRules.Element.Text);
+            if (over && Pressed && Active == null)
+            {
+                Active = id;
+                selPressedElsewhere = false;
+                int at = G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y);
+                (selId, selText, selAnchor, selCaret, selDragging, selScroll) = (id, text, at, at, true, scrolling);
+                if (Clicks >= 2)
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+                    (selAnchor, selCaret) = Clicks == 2 ? Around(bytes, at, word: true) : Around(bytes, at, word: false);
+                    selDragging = false;
+                }
+            }
+            else if (selDragging && selId == id && Down)
+                selCaret = G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y);
+            if (selId == id)
+            {
+                selText = text;
+                if (selCaret != selAnchor)
+                    G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
+            }
+            return G.Text(text, x, y, face, size, color, wrap);
+        }
+
+        /// The word (or, with `word` false, the paragraph) around a byte offset.
+        static (int, int) Around(byte[] t, int at, bool word)
+        {
+            bool Stop(byte c) => word ? c is (byte)' ' or (byte)'\n' or (byte)'\t' : c == (byte)'\n';
+            int from = Math.Clamp(at, 0, t.Length), to = from;
+            while (from > 0 && !Stop(t[from - 1])) from--;
+            while (to < t.Length && !Stop(t[to])) to++;
+            return (from, to);
+        }
+
+        /// Copy and select-all for the selection, and a press elsewhere letting it go.
+        void SelectionKeys()
+        {
+            if (Pressed) selPressedElsewhere = true;
+            if (!Down) selDragging = false;
+            if (selId == null || selText == null || Focus != null) return;
+            for (int i = 0; i < Keys.Count; i++)
+            {
+                var (key, mod) = Keys[i];
+                bool command = OperatingSystem.IsMacOS() ? (mod & Sdl.ModGui) != 0 : (mod & Sdl.ModCtrl) != 0;
+                if (!command) continue;
+                if (key == Sdl.KeyC && selCaret != selAnchor)
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(selText);
+                    int from = Math.Clamp(Math.Min(selAnchor, selCaret), 0, bytes.Length), to = Math.Clamp(Math.Max(selAnchor, selCaret), 0, bytes.Length);
+                    Sdl.SetClipboard(System.Text.Encoding.UTF8.GetString(bytes, from, to - from));
+                    Keys.RemoveAt(i--);
+                }
+                else if (key == Sdl.KeyA)
+                {
+                    (selAnchor, selCaret) = (0, System.Text.Encoding.UTF8.GetByteCount(selText));
+                    Keys.RemoveAt(i--);
+                }
+            }
+        }
+
         public string? KeyFocus;
         public bool KeyboardUsed;
         /// Under a dialog: the page's widgets take no focus.
@@ -88,6 +172,7 @@ namespace OniMoono.Host.Launcher
             ring = null;
             scrolling = null;
             if (Pressed) KeyboardUsed = false;
+            SelectionKeys();
             Navigate();
         }
 
@@ -176,6 +261,9 @@ namespace OniMoono.Host.Launcher
             if (KeyFocus != null && !lastOrder.Exists(o => o.Id == KeyFocus)) KeyFocus = null;
             activate = null;
             ActivationKey = 0;
+            // A press that no selectable text took (a button, empty space): the selection goes.
+            if (selPressedElsewhere && !(selDragging && Active == selId)) { selId = selText = null; }
+            selPressedElsewhere = false;
             // Widgets not drawn this frame forget their animation (drawn again: no animation).
             if (animations.Count > 0)
                 foreach (var id in animations.Where(a => a.Value.Seen != frameNo).Select(a => a.Key).ToList()) animations.Remove(id);
@@ -522,6 +610,12 @@ namespace OniMoono.Host.Launcher
             if (Over(view) && Wheel != 0) y -= Wheel * 48;
             // The keyboard's focus moved off the view last frame: brought into it.
             if (scrollBy.Remove(id, out var by)) y += by;
+            // A selection dragged past the view's edge scrolls it.
+            if (selDragging && selScroll == id && Down)
+            {
+                if (MouseY > view.Bottom) { y += Math.Min(24, (MouseY - view.Bottom) * 0.5f + 2); Animating = true; }
+                else if (MouseY < view.Y) { y -= Math.Min(24, (view.Y - MouseY) * 0.5f + 2); Animating = true; }
+            }
             scrolling = id;
             y = Math.Clamp(y, 0, max);
             scrolls[id] = y;

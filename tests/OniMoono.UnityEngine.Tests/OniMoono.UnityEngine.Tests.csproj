@@ -132,6 +132,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/LauncherSteam.cs" Link="Host/Launcher/LauncherSteam.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModUpdates.cs" Link="Host/Launcher/ModUpdates.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModRecords.cs" Link="Host/Launcher/ModRecords.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ReleaseNotesStore.cs" Link="Host/Launcher/ReleaseNotesStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/UiRules.cs" Link="Host/Launcher/UiRules.cs" />
     <Compile Include="../../src/OniMoono.Host/SettingsEdit.cs" Link="Host/SettingsEdit.cs" />
     <Compile Include="../../src/OniMoono.Host/RestartOnce.cs" Link="Host/RestartOnce.cs" />

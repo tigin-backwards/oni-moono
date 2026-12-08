@@ -56,7 +56,13 @@ Steam the list shows from `mods.json` and the mods' folders.
   `updateModsBeforePlay`), when ticked, makes Play download them first, with their progress and
   Play without updating. It never updates Moono itself.
 - **Release notes:** the Workshop's change notes (its changelog page: Steam's API has none), the
-  newest one; for an update, the version onimaxxing has and the one installed.
+  newest one; for an update, the version onimaxxing has and the one installed. Steam
+  rate-limits those pages, so the launcher asks politely (ReleaseNotesStore): only for the
+  selected mod, once it stayed selected 300 ms, one request at a time, compressed, and keeps
+  what came on disk by the mod and its upload (`oni-moono/notes/ID-UPDATED.json`), so a mod's
+  notes are fetched once an upload. A refusal (429, with its Retry-After) or a failure is
+  asked again after 2, 5 and 15 seconds, then says "Couldn't load the release notes." with
+  Retry; it is never shown as "no notes", nor kept.
 - **Security analysis:** onimaxxing's review, from its public catalog for the game's build
   (`https://cdn.onimaxxing.com/mods-data/BUILD/catalog.json`): one file for every mod, fetched
   whole and kept a day, so the request names no mod of yours. It gives how far the mod reaches
@@ -147,6 +153,13 @@ Local and dev mods are never touched.
   elsewhere. Every control has a hover look (the crash window's accent), a pressed look and a
   disabled one; check boxes, switches, chips and links take presses in at least 32 units
   around them.
+- **Selectable text.** The text that is read, not pressed, can be selected and copied: the mod
+  panel's name, ID and version, description, release notes and findings, What's new, failure
+  reasons, the policy file's path, the allowed URLs and the tweaks' descriptions. Drag selects
+  (past a panel's edge it scrolls), a double click selects a word, a triple click a paragraph,
+  Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in the crash window. Buttons, tabs,
+  labels and the mod rows (a click there picks the mod) aren't selectable. The selection goes
+  with another page or mod.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
@@ -161,8 +174,8 @@ Local and dev mods are never touched.
 An Epic copy (or any copy without `steam_api`) has no Steam client and no Workshop. The launcher
 starts no Steam there, and the same holds for a Steam copy while Steam doesn't answer:
 
-- The Play page's header names the store ("Epic" for a copy with EOS's SDK or the Epic Games
-  Launcher's `.egstore` folder) and shows no mod-update card.
+- The Play page shows no mod-update card. (The store is told by EOS's SDK or the Epic Games
+  Launcher's `.egstore` folder.)
 - The Mods page lists the local mods (`mods/Local`, `mods/Dev`, often Workshop mods copied by
   hand) with their own preview (`preview.png`, else a tile) and their `mod.yaml` description.
   Update, Update all, Check for updates, Update before Play, the Out of date filter, the
