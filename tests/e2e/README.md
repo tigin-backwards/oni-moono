@@ -229,6 +229,9 @@ blocked_plugins: {libSimDLL.so: missing}   # each player runs a copy of its inst
                                  # with these native plugins `missing` or `unreadable` (mode 000)
 stray_plugins: [x86_64/SimDLL.dll]   # and these paths under Plugins added, empty (`DIR/` a folder),
                                  # as Steam can leave another branch's (stray-plugin-folder.yaml)
+game_settings: {autoResumeGame: true}   # the copy's settings.yml (the game's debug settings):
+                                 # the main menu resumes the latest save at start-up, and the
+                                 # runner waits for that colony (save-quit-to-menu-autoresume.yaml)
 extra_saves: [terra-wide]        # more colonies in the profile: fixtures/NAME.sav (and NAME.png)
                                  # as save_files/NAME/NAME.sav, for the Load screen
 retired_colonies: [retired-chart-colony]   # Colony Summary entries: fixtures/NAME.json as

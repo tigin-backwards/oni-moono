@@ -1,0 +1,26 @@
+# Save and Quit to the main menu after a start that skipped it (#191).
+#
+# The game's debug setting autoResumeGame (settings.yml beside the *_Data folder) has the main
+# menu resume the latest save as it first shows (MainMenu.OnSpawn, ResumeGame), as the reporter's
+# game did. The colony then runs, the pause menu's Main Menu saves (Save and Quit) and returns
+# to the main menu: LoadingOverlay's Update calls App.LoadScene("frontend"), and App.LateUpdate
+# runs Game.StopBE, which reads every registered SaveLoadRoot's gameObject.
+from: main-menu
+extra_saves: [early-base]
+game_settings: {autoResumeGame: true}
+steps:
+  - run: {seconds: 5}
+  # The colony runs when Escape opens the pause menu, as a player's does: the pause menu's own
+  # pause is the only one, and its Deactivate in the quit's frame releases it.
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - wait_state: {state: {"SpeedControlScreen.Instance.IsPaused": false}, seconds: 30}
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/**/Main MenuButton", cond: stable}
+  - click: {ui: "**/PauseScreen/**/Main MenuButton"}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton"}   # Save and Quit
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - expect_state:
+      "file:save_files/early-base/early-base.sav": exists

@@ -1,0 +1,22 @@
+# Main Menu from the pause menu, with Save and Quit (#191).
+#
+# The game saves, then LoadingOverlay's Update calls PauseScreen.TriggerQuitGame
+# (App.LoadScene("frontend")), and App.LateUpdate runs Game.StopBE, which destroys every
+# SaveLoadRoot still registered with the SaveManager, before the frontend scene loads.
+from: early-base
+steps:
+  - run: {seconds: 5}
+  # The colony runs when Escape opens the pause menu, as a player's does: the pause menu's own
+  # pause is the only one, and its Deactivate in the quit's frame releases it.
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - wait_state: {state: {"SpeedControlScreen.Instance.IsPaused": false}, seconds: 30}
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/**/Main MenuButton", cond: stable}
+  - click: {ui: "**/PauseScreen/**/Main MenuButton"}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton"}   # Save and Quit
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - expect_state:
+      "file:save_files/e2e/early-base.sav": exists

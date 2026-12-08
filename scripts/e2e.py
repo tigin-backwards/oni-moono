@@ -160,6 +160,7 @@ TOP_KEYS = {
     'scaled_screen',
     'blocked_plugins',
     'stray_plugins',
+    'game_settings',
     'data_collection',
     'extra_saves',
     'retired_colonies',
@@ -214,6 +215,9 @@ TEST_MODS = (
 # `blocked_plugins`: how a plugin of the run's copy of the install is blocked (blocked_install).
 # `stray_plugins`: paths under Plugins added to that copy, `DIR/` an empty folder, else an empty
 # file (what Steam can leave of another branch's build: #49).
+# `game_settings`: the game's debug settings (GenericGameSettings, `settings.yml` beside the
+# *_Data folder) in that copy, as {name: value}: `autoResumeGame: true` resumes the latest save
+# from the main menu at start-up (#191).
 BLOCKED_HOW = ('unreadable', 'missing')
 # The game's own translations (`language`), as Localization.PreinstalledLanguages names them.
 PREINSTALLED_LANGUAGES = ('zh_klei', 'ko_klei', 'ru_klei')
@@ -549,6 +553,8 @@ def check_spec(spec):
     stray = spec.get('stray_plugins', [])
     if not isinstance(stray, list) or not all(isinstance(p, str) and re.fullmatch(r'[\w.-]+(/[\w.-]+)*/?', p) and '..' not in p.split('/') for p in stray):
         problems.append('`stray_plugins` lists paths under Plugins (`DIR/` for an empty folder)')
+    if not isinstance(spec.get('game_settings', {}), dict):
+        problems.append('`game_settings` maps GenericGameSettings names to values')
     extra = spec.get('extra_saves', [])
     if not isinstance(extra, list) or not all(isinstance(n, str) and re.fullmatch(r'[\w.-]+', n) for n in extra):
         problems.append('`extra_saves` is a list of fixture names')
@@ -3409,6 +3415,7 @@ class Player:
         workshop=None,
         update_check=None,
         stray_plugins=(),
+        game_settings=None,
         game_tweaks=(),
         extra_env=None,
         test_mods=(),
@@ -3425,6 +3432,7 @@ class Player:
         self.extra_env = dict(extra_env or {})
         self.blocked_plugins = dict(blocked_plugins or {})
         self.stray_plugins = list(stray_plugins or ())
+        self.game_settings = dict(game_settings or {})
         self.keyboard = keyboard
         self.display_dpi = display_dpi
         self.window_manager = window_manager
@@ -3702,11 +3710,11 @@ class Player:
         # use it in turn), at the same path for both, so the plugin's path in a load error is the
         # same in their logs.
         install = os.path.join(OUT, f'.blocked-{self.lane.number}')
-        altered = bool(self.blocked_plugins or self.stray_plugins)
+        altered = bool(self.blocked_plugins or self.stray_plugins or self.game_settings)
         if self.kind == 'original':
             executable = self.env['E2E_ORIGINAL']
             if altered:
-                blocked_install(os.path.dirname(executable), self.blocked_plugins, install, self.stray_plugins)
+                blocked_install(os.path.dirname(executable), self.blocked_plugins, install, self.stray_plugins, self.game_settings)
                 # The executable itself copied (Unity's unity.lock goes beside it; the copy is
                 # the lane's own, as original_player's folder is).
                 copy = os.path.join(install, os.path.basename(executable))
@@ -3721,7 +3729,7 @@ class Player:
         else:
             game = self.env['QA_U57_GAME']
             if altered:
-                game = blocked_install(game, self.blocked_plugins, install, self.stray_plugins)
+                game = blocked_install(game, self.blocked_plugins, install, self.stray_plugins, self.game_settings)
             env.update(ONI_GAME_DIR=game, ONI_RUN_HOME=self.home, ONI_CONFIG='release')
             # The main menu's update check reads the spec's releases file, as this tag (else
             # scripts/run.sh turns it off).
@@ -4072,14 +4080,14 @@ def original_player(executable, lane, root=OUT):
     return os.path.join(folder, os.path.basename(executable))
 
 
-def blocked_install(source, plugins, dest, stray=()):
+def blocked_install(source, plugins, dest, stray=(), settings=None):
     """A copy of the game install at `source` whose native plugins cannot be loaded, as when the
     operating system or an antivirus blocks them. `plugins` maps file names to how
     (`blocked_plugins`): `unreadable` copies the plugin with mode 000, `missing` leaves it out.
     `stray` lists paths under Plugins added to the copy (`stray_plugins`): `DIR/` an empty
     folder, anything else an empty file. Everything else is linked, with real folders only on the
-    way to a blocked plugin or a stray path. Built in the runner's output folder, never in the
-    install."""
+    way to a blocked plugin or a stray path. `settings` (`game_settings`) is written as the
+    copy's settings.yml. Built in the runner's output folder, never in the install."""
     names = list(plugins)
     source = os.path.realpath(source)
     found = {}
@@ -4125,6 +4133,12 @@ def blocked_install(source, plugins, dest, stray=()):
         if os.path.lexists(added):
             os.remove(added)  # a link into the install: replaced, never written through
         open(added, 'w').close()
+    if settings:
+        path = os.path.join(dest, 'settings.yml')
+        if os.path.lexists(path):
+            os.remove(path)  # a link into the install: replaced, never written through
+        with open(path, 'w') as f:
+            f.write(''.join(f'{k}: {json.dumps(v)}\n' for k, v in settings.items()))
     return dest
 
 
@@ -4895,6 +4909,26 @@ class Run:
         self.mcp.call('game_control', domain='speed', action='pause', confirm=True)
         self.dismiss_load_dialogs()
 
+    def wait_auto_resumed(self):
+        """`game_settings: {autoResumeGame: true}`: the main menu resumes the latest save by itself;
+        waits until that colony has its Duplicants, so that its load's dialogs are open (or were
+        never) before they are dismissed."""
+        deadline = time.time() + 900
+        while True:
+            if not self.player.alive():
+                raise SpecFailure('autoResumeGame: the player exited while resuming')
+            if isinstance(self.driver.state('Game.Instance'), dict):
+                try:
+                    status = self.mcp.read('oni://colony/status')
+                except (urllib.error.URLError, ConnectionError, TimeoutError, SpecFailure):
+                    status = {}
+                if isinstance(status, dict) and status.get('duplicantCount', 0) > 0:
+                    self.frames(30)
+                    return
+            if time.time() > deadline:
+                raise SpecFailure('autoResumeGame: the colony did not load within 15 minutes')
+            time.sleep(2)
+
     def dismiss_load_dialogs(self):
         for _ in range(5):
             headers = [e for title in self.LOAD_DIALOGS for e in self.driver.find(text=title)]
@@ -5522,6 +5556,7 @@ class Run:
                 tweaks_menu=spec.get('tweaks_menu', False),
                 blocked_plugins=spec.get('blocked_plugins'),
                 stray_plugins=spec.get('stray_plugins'),
+                game_settings=spec.get('game_settings'),
                 data_collection=spec.get("data_collection", False),
                 extra_saves=spec.get('extra_saves', ()),
                 retired_colonies=spec.get('retired_colonies', ()),
@@ -5546,6 +5581,8 @@ class Run:
             if uses_driver:
                 self.driver = Driver(self.lane.driver_port).connect(120, self.player.alive)
                 self.driver.on_reply = self.player.watchdog.progress
+                if (spec.get('game_settings') or {}).get('autoResumeGame'):
+                    self.wait_auto_resumed()
                 self.dismiss_load_dialogs()
             steps = [('setup', i, s) for i, s in enumerate(spec['setup'], 1)] + [('steps', i, s) for i, s in enumerate(spec['steps'], 1)]
             for block, number, step in steps:
