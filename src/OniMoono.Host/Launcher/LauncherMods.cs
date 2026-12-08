@@ -112,6 +112,11 @@ namespace OniMoono.Host.Launcher
             // Workshop's, so only with Steam (not on Epic's copy, or with Steam closed).
             if (model.Workshop)
             {
+                // Beside the heading, or under it in a narrow window.
+                var (lw0, _) = g.Measure("Update before Play", Face.Regular, 14);
+                var (hw, _) = g.Measure("Mods", Face.SemiBold, 28);
+                bool below = hw + 24 + lw0 + 26 + 20 + 150 > w;
+                if (below) y += 44;
                 var check = new Box(x + w - 150, y + 2, 150, 34);
                 bool checking = model.Checking is { Ended: false };
                 if (ui.Button("check-updates", check, checking ? "Checking…" : "Check for updates", enabled: !checking))
@@ -120,13 +125,14 @@ namespace OniMoono.Host.Launcher
                 {
                     const string why = "Couldn't check for updates";
                     var (fw, _) = g.Measure(why, Face.Regular, 13);
-                    float fx = x + 110;
+                    float fx = below ? x : x + hw + 24;
+                    if (below) y += 40;
                     g.Text(why, fx, y + 12, Face.Regular, 13, t.Amber);
                     if (ui.Link("check-retry", fx + fw + 10, y + 12, "Retry", 13, t.Text)) model.Check(force: true);
                 }
                 bool before = UpdateBeforePlay;
                 var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
-                if (ui.Check("update-before-play", check.X - 26 - lw - 20, y + 10, ref before, "Update before Play"))
+                if (ui.Check("update-before-play", check.X - 26 - lw - 20, check.Y + 8, ref before, "Update before Play"))
                 {
                     var next = SettingsEditBefore(before);
                     if (next != null) Say("Couldn't save: " + next);
@@ -151,12 +157,17 @@ namespace OniMoono.Host.Launcher
                 g.Text(label, chip.X + 12, chip.Y + 8, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
                 cx += chip.W + 8;
             }
-            if (outdated > 0 && model.Workshop && ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
+            if (outdated > 0 && model.Workshop)
+            {
+                // Right of the chips, or under them when they reach it.
+                if (cx > x + w - 110 - 8) y += 42;
+                if (ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
+            }
             y += 44;
             // The table: On, Mod, Status.
             g.Text("On", x + 4, y, Face.Medium, 12, t.Muted);
             g.Text("Mod", x + 44, y, Face.Medium, 12, t.Muted);
-            float statusX = x + w - 230;
+            float statusX = x + w - Math.Min(230, w * 0.42f);
             g.Text("Status", statusX, y, Face.Medium, 12, t.Muted);
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
@@ -329,6 +340,8 @@ namespace OniMoono.Host.Launcher
             if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
             if (row.Folder != null) bx += 120;
+            // (Under Open folder in a narrow panel.)
+            if (bx + 128 > x + w && bx > x) { bx = x; y += 40; }
             if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
