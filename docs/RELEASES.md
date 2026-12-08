@@ -13,6 +13,7 @@ commit of `master`, for the game's current update (U60 since the
 |---|---|
 | `.github/workflows/build.yml` | On every push to `master` (and when run by hand): the Linux archive on Ubuntu, the Windows archive natively on Windows (MSVC builds `OniMoono.exe`), and the unit tests that need no game; for a release also the macOS (osx-arm64) archive on a Mac runner (clang builds `OniMoono`; `.github/workflows/macos-package.yml` builds and tests the same archive on pushes). Every archive comes from `scripts/release.sh` (`MOONO_PLATFORMS` picks one), so they are the archives a local `release.sh` makes. |
 | `.github/workflows/release.yml` | Run by hand with the release's tag. Calls `build.yml` without caches (its Windows job ships the previous release's `OniMoono.exe` when the stub is unchanged: [Reproducibility](#reproducibility)), checks each archive against its manifest, has `attest.yml` sign provenance for the archives, the manifests and every file in the archives, and creates a **draft** release with the archives and manifests. It never publishes. |
+| `.github/workflows/virustotal.yml` | Started when a Release run ends (or by hand with its run id). Has VirusTotal scan that run's Windows executables ([VirusTotal](#virustotal)). Nothing waits on it. |
 | `.github/workflows/attest.yml` | Signs SLSA build provenance for the digests it is given, and does nothing else. |
 | `.github/workflows/workshop.yml` | Run by hand with a release tag (or, for a dry run, the release.yml run that built it). Downloads the release's assets and verifies their provenance from master, lays out the Workshop item (that release alone) (`scripts/workshop-item.py`, [INSTALL-MODES.md](INSTALL-MODES.md#workshop-item)), has `attest.yml` attest its `SHA256SUMS` and every file in it, puts the bundle for `SHA256SUMS` in the item (`attestation/`), checks it with gh, and keeps it as the `workshop-item` artifact. Nothing is uploaded to Steam. |
 | `.github/workflows/workshop-upload.yml` | Run by hand with a `workshop.yml` run's number. Checks that run's item as `verify.sh` does and that its attestation is that run's, writes the VDF, and (mode `upload`, in the `steam-workshop` environment, which alone holds the Steam secrets) signs in with a cached steamcmd session and uploads it to the Steam Workshop. [WORKSHOP-UPLOAD.md](WORKSHOP-UPLOAD.md). |
@@ -82,11 +83,13 @@ Keep them few.
 
 ### VirusTotal
 
-`release.yml`'s VirusTotal job (`scripts/virustotal.py`) has VirusTotal scan the Windows
-archive's own executables, so their new digests are known (and gain reputation) right away:
+`virustotal.yml` (`scripts/virustotal.py`) has VirusTotal scan the Windows archive's own
+executables, so their new digests are known (and gain reputation) right away:
 
-- Runs after the digests job, beside attest and draft, dry runs included. It never fails or
-  holds up the release, and skips with a notice when the `VT_API_KEY` secret is empty.
+- A workflow of its own, started when a Release run ends (dry runs included), from that run's
+  archives; by hand, with the Release run's id. The Release run is done once its draft exists,
+  so nothing waits on the scan: publish without it. It never fails or holds up a release, and
+  skips with a notice when the `VT_API_KEY` secret is empty.
 - Scans every `.exe` and `.dll` under `player/` except the files the `deps.json` files give to the
   .NET runtime pack or to Microsoft's packages (`Microsoft.*`, `System.*`).
 - Skips files whose digest matches the last published release's Windows manifest.
