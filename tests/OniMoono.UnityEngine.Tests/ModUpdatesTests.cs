@@ -227,6 +227,67 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AnInstallIsRecordedWithItsUpload()
+        {
+            updates.Start(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal((Id, File, Upload, steam.Zip), game.Records.Single());
+        }
+
+        [Fact]
+        public void TheRecordDecidesOutOfDate()
+        {
+            var item = new WorkshopItem(Id, WorkshopItem.Subscribed | WorkshopItem.Installed | WorkshopItem.NeedsUpdate, null, 0, Upload - 86400);
+            var details = new WorkshopDetails(Id, "Mod", "", Upload, null, 1, File, 10);
+            var record = new OniMoono.Mods.ModRecord { Id = Id, File = File, Updated = Upload };
+            // Steam's flag and its old date are hints: the record says this upload is installed.
+            Assert.False(ModUpdates.OutOfDate(item, details, Upload, record));
+            // Another upload, or a game copy unpacked since by the game.
+            Assert.True(ModUpdates.OutOfDate(item, details with { File = File + 1 }, Upload, record));
+            Assert.True(ModUpdates.OutOfDate(item, details with { Updated = Upload + 60 }, Upload, record));
+            Assert.True(ModUpdates.OutOfDate(item, details, Upload - 100, record));
+            // No record: as before (here Steam's flag, without the game's label version).
+            Assert.True(ModUpdates.OutOfDate(item, details, 1, null));
+        }
+
+        [Fact]
+        public void RecordsAreWrittenWholeAndReadBack()
+        {
+            var path = Path.Combine(dir, "oni-moono", OniMoono.Mods.ModRecords.FileName);
+            var all = new Dictionary<ulong, OniMoono.Mods.ModRecord>
+            {
+                [Id] = new() { Id = Id, File = File, Updated = Upload, Sha256 = new string('a', 64), Written = "2026-12-08T00:00:00Z" },
+                [7] = new() { Id = 7, File = 8, Updated = 9, Sha256 = new string('b', 64), Written = "x" },
+            };
+            OniMoono.Mods.ModRecords.Write(path, all);
+            OniMoono.Mods.ModRecords.Write(path, all);
+            var back = OniMoono.Mods.ModRecords.Read(path);
+            Assert.Equal(2, back.Count);
+            Assert.Equal((File, Upload, new string('a', 64)), (back[Id].File, back[Id].Updated, back[Id].Sha256));
+            Assert.False(System.IO.File.Exists(path + ".tmp"));
+            Assert.Empty(OniMoono.Mods.ModRecords.Read(Path.Combine(dir, "none.json")));
+        }
+
+        [Fact]
+        public void AZipAndItsUnpackedFolderHashTheSame()
+        {
+            var zip = Path.Combine(dir, "content.zip");
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(z.CreateEntry("mod_info.yaml").Open())) w.Write("version: 1");
+                using (var w = new StreamWriter(z.CreateEntry("archived_versions/old/mod.dll").Open())) w.Write("old");
+                z.CreateEntry("empty/");
+            }
+            var folder = Path.Combine(dir, "unpacked");
+            ZipFile.ExtractToDirectory(zip, folder);
+            var hash = OniMoono.Mods.ModRecords.ContentHash(zip);
+            Assert.Equal(hash, OniMoono.Mods.ModRecords.ContentHash(folder));
+            System.IO.File.WriteAllText(Path.Combine(folder, "mod_info.yaml"), "version: 2");
+            Assert.NotEqual(hash, OniMoono.Mods.ModRecords.ContentHash(folder));
+        }
+
+        [Fact]
         public void TheGamesCopyIsReplacedWholeWithTheUploadsVersion()
         {
             var settings = Path.Combine(dir, "game");
@@ -236,7 +297,7 @@ namespace OniMoono.Tests
             System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), $$"""
                 {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"{{Id}}","title":"Mod","version":1700000000},"status":3,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":"x","staticID":"m"}]}
                 """);
-            Assert.Null(new GameModCopy(settings, () => false).Install(Id, steam.Zip!, Upload));
+            Assert.Null(new GameModCopy(settings, () => false, Path.Combine(dir, "records.json")).Install(Id, steam.Zip!, Upload));
             Assert.False(System.IO.File.Exists(Path.Combine(folder, "old.dll")));
             Assert.Equal("version: new", System.IO.File.ReadAllText(Path.Combine(folder, "mod_info.yaml")));
             var entry = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(settings, "mods", "mods.json")))!["mods"]![0]!;
@@ -334,6 +395,12 @@ namespace OniMoono.Tests
             public string? Install(ulong id, string source, uint updated)
             {
                 (Source, Version) = (source, updated);
+                return null;
+            }
+            public List<(ulong Id, ulong File, uint Updated, string Source)> Records = new();
+            public string? Record(ulong id, ulong file, uint updated, string source)
+            {
+                Records.Add((id, file, updated, source));
                 return null;
             }
         }

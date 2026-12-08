@@ -107,7 +107,7 @@ namespace OniMoono.Host.Launcher
             var library = Sandbox.Steam.SteamRecord.GameLibrary(m.C.DataDir);
             if (m.C.Options.NativeOverrides.TryGetValue(OperatingSystem.IsWindows() ? "steam_api64" : "steam_api", out var testDouble)) library = testDouble;
             Steam = new LauncherSteam(library, m.C.Log);
-            if (Steam.Started) Updates = new ModUpdates(Steam, new GameModCopy(GameSettings, GameRunning), Staging, m.C.Log);
+            if (Steam.Started) Updates = new ModUpdates(Steam, new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath)), Staging, m.C.Log);
             Check(OpenMaxAge);
         }
 
@@ -153,8 +153,13 @@ namespace OniMoono.Host.Launcher
             return null;
         }
 
+        /// The launcher's record of the mods it installed (OniMoono.Mods.ModRecords), read again
+        /// with the list.
+        Dictionary<ulong, OniMoono.Mods.ModRecord> records = new();
+
         public void Reload()
         {
+            records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
             File = ModsFile.Read(ModsFile.PathIn(GameSettings), out Problem);
             var rows = new List<ModRow>();
             if (File != null)
@@ -172,7 +177,7 @@ namespace OniMoono.Host.Launcher
                         if (sampleSteam != null)
                             details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", sampleSteam.Updated, null);
                         details.TryGetValue(id, out row.Details);
-                        row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && ModUpdates.OutOfDate(row.Item, row.Details, e.Version);
+                        row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && ModUpdates.OutOfDate(row.Item, row.Details, e.Version, records.GetValueOrDefault(id));
                         reviews.TryGetValue(e.Id, out row.Review);
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
@@ -476,5 +481,6 @@ namespace OniMoono.Host.Launcher
     {
         public bool GameRunning() => false;
         public string? Install(ulong id, string source, uint updated) => null;
+        public string? Record(ulong id, ulong file, uint updated, string source) => null;
     }
 }

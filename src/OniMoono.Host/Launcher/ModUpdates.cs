@@ -46,6 +46,9 @@ namespace OniMoono.Host.Launcher
         /// Installs `source` (a zip, or a folder) as the item's copy with mods.json's
         /// label.version `updated`; null on success, else why not.
         string? Install(ulong id, string source, uint updated);
+        /// The launcher's record of the install (OniMoono.Mods.ModRecords): the upload and its
+        /// content's hash, from `source`; null on success, else why not.
+        string? Record(ulong id, ulong file, uint updated, string source);
     }
 
     /// A check of the Workshop's details for many items (docs/LAUNCHER.md, "Mod updates"): one
@@ -157,8 +160,12 @@ namespace OniMoono.Host.Launcher
         /// Out of date: the game's copy (mods.json's label.version, the upload's rtimeUpdated
         /// the game unpacked) is older than the Workshop's upload; without that, Steam's state
         /// says so or its install is older than the upload (less ModUpdates.Margin).
-        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy)
+        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy, OniMoono.Mods.ModRecord? record = null)
         {
+            // The launcher's record decides when there is one (Steam's flags and dates are hints):
+            // another upload than the one installed, or a game copy the game unpacked since.
+            if (record != null && d is { Updated: > 0, File: > 0 })
+                return !record.Is(d.File, d.Updated) || gameCopy > 1_000_000_000 && gameCopy != record.Updated;
             if (item == null) return false;
             // (A Workshop mod's label.version is a time; a made-up list's may be 1.)
             if (gameCopy > 1_000_000_000 && d is { Updated: > 0 }) return d.Updated > gameCopy;
@@ -342,6 +349,8 @@ namespace OniMoono.Host.Launcher
             if (game.Install(u.Id, u.Source!, u.Updated) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
             u.Phase = UpdatePhase.Updated;
             log($"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
+            // What is installed now, for the out-of-date check and the game's verified-mod-updates.
+            if (game.Record(u.Id, u.File, u.Updated, u.Source!) is { } unrecorded) log($"launcher: {u.Title} ({u.Id}): not recorded: {unrecorded}");
             if (u.Direct) try { System.IO.File.Delete(StagedPath(u.Id)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
@@ -453,13 +462,34 @@ namespace OniMoono.Host.Launcher
     /// copy is made beside the old one and swapped in.
     internal sealed class GameModCopy : IGameCopy
     {
-        readonly string gameSettings;
+        readonly string gameSettings, records;
         readonly Func<bool> running;
 
-        public GameModCopy(string gameSettings, Func<bool> running)
+        /// `records`: the launcher's record file (OniMoono.Mods.ModRecords.PathIn).
+        public GameModCopy(string gameSettings, Func<bool> running, string records)
         {
             this.gameSettings = gameSettings;
             this.running = running;
+            this.records = records;
+        }
+
+        public string? Record(ulong id, ulong file, uint updated, string source)
+        {
+            try
+            {
+                var all = OniMoono.Mods.ModRecords.Read(records);
+                all[id] = new OniMoono.Mods.ModRecord
+                {
+                    Id = id, File = file, Updated = updated, Sha256 = OniMoono.Mods.ModRecords.ContentHash(source),
+                    Written = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                };
+                OniMoono.Mods.ModRecords.Write(records, all);
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return e.Message;
+            }
         }
 
         public bool GameRunning() => running();
