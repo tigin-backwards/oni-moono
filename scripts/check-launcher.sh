@@ -119,6 +119,11 @@ check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expan
 run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblclick:sel:title;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/selection.png;quit"
 check "a double click selects a word, Ctrl+C copies it" grep -q "script clipboard: Blueprints$" "$log"
 check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expanded$" "$log"
+# Read-only text outside the panel too: the Play page's heading.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:play;wait:10;dblclick:sel:play-heading;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;quit"
+check "a page's heading can be selected and copied" grep -q "script clipboard: Oxygen$" "$log"
+check "Ctrl+A selects the whole heading" grep -q "script clipboard: Oxygen Not Included$" "$log"
 # The sort's menu: a click on an order over the rows sorts the list (kept in launcher-state.json)
 # and leaves the selected mod as it was (the rows under the open menu don't take the click).
 : > "$log"

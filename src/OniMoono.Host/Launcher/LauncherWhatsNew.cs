@@ -63,7 +63,7 @@ namespace OniMoono.Host.Launcher
             if (d.X < 40) d = d with { X = 40 };
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, y = d.Y + 22;
-            g.Text("What's new", x, y, Face.SemiBold, 20, t.Text);
+            ui.SelectableText("sel:whatsnew-heading", "What's new", x, y, Face.SemiBold, 20, t.Text);
             var all = "All releases on GitHub";
             var (aw, _) = g.Measure(all, Face.Regular, 13);
             if (ui.Link("all-releases", d.Right - 24 - aw, y + 5, all, 13)) Sdl.Open("https://github.com/tigin-backwards/oni-moono/releases");
@@ -72,8 +72,8 @@ namespace OniMoono.Host.Launcher
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
             float wrap = d.W - 48 - 18;
             List<MoonoRelease>? releases = notes is { IsCompleted: true } ? notes.Result : null;
-            if (releases == null) { g.Text("Loading the release notes…", x, y, Face.Regular, 14, t.Muted); ui.Animating = true; }
-            else if (releases.Count == 0) g.Text("The release notes couldn't be loaded.", x, y, Face.Regular, 14, t.Muted);
+            if (releases == null) { ui.SelectableText("sel:whatsnew-loading", "Loading the release notes…", x, y, Face.Regular, 14, t.Muted); ui.Animating = true; }
+            else if (releases.Count == 0) ui.SelectableText("sel:whatsnew-failed", "The release notes couldn't be loaded.", x, y, Face.Regular, 14, t.Muted);
             else
             {
                 var shown = releases.Where(r => !r.Prerelease || GameVersionCheck.ThisIsBeta).Take(30).ToList();
@@ -123,14 +123,14 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             var title = UpdateCheck.Version(r.Tag) ?? r.Title;
-            var (tw, th) = g.Text(title, x, y, Face.SemiBold, 16, t.Text);
-            g.Text(When(r), x + tw + 10, y + 2, Face.Regular, 13, t.Muted);
+            var (tw, th) = ui.SelectableText("sel:whatsnew-title:" + r.Tag, title, x, y, Face.SemiBold, 16, t.Text);
+            ui.SelectableText("sel:whatsnew-when:" + r.Tag, When(r), x + tw + 10, y + 2, Face.Regular, 13, t.Muted);
             y += 28;
             int line = 0;
             foreach (var (heading, text) in NoteLines(r.Body))
             {
                 line++;
-                if (heading) { g.Text(text, x, y + 6, Face.SemiBold, 12, t.Muted); y += 26; continue; }
+                if (heading) { ui.SelectableText($"sel:release:{r.Tag}:{line}", text, x, y + 6, Face.SemiBold, 12, t.Muted); y += 26; continue; }
                 g.Text("•", x + 2, y, Face.Regular, 14, t.Muted);
                 y += ui.SelectableText($"sel:release:{r.Tag}:{line}", text, x + 16, y, Face.Regular, 14, t.Text2, wrap - 16).H + 6;
             }

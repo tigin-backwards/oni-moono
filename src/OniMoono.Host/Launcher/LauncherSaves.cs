@@ -111,13 +111,13 @@ namespace OniMoono.Host.Launcher
             if (d.X < 40) d = d with { X = 40 };
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, y = d.Y + 22;
-            g.Text("Load a colony", x, y, Face.SemiBold, 20, t.Text);
+            ui.SelectableText("sel:load-heading", "Load a colony", x, y, Face.SemiBold, 20, t.Text);
             y += 44;
             var footer = d.Bottom - 64;
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
             var all = Saves();
-            if (all == null) g.Text("Reading the saves…", x, y, Face.Regular, 14, t.Muted);
-            else if (all.Count == 0) g.Text("No saves yet.", x, y, Face.Regular, 14, t.Muted);
+            if (all == null) ui.SelectableText("sel:load-reading", "Reading the saves…", x, y, Face.Regular, 14, t.Muted);
+            else if (all.Count == 0) ui.SelectableText("sel:load-empty", "No saves yet.", x, y, Face.Regular, 14, t.Muted);
             else
             {
                 var colonies = SaveFiles.Colonies(all);

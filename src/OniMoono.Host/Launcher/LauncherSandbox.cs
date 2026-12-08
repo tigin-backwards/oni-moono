@@ -28,9 +28,9 @@ namespace OniMoono.Host.Launcher
             var d = new Box((width - dw) / 2, (height - dh) / 2, dw, dh);
             g.Frame(d, t.Border, t.Window, 12);
             var name = Levels.First(l => l.Level == level).Name;
-            g.Text(level == SandboxLevel.Off ? "Turn the sandbox off?" : $"Change the sandbox to {name}?", d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text);
+            ui.SelectableText("sel:lower-heading", level == SandboxLevel.Off ? "Turn the sandbox off?" : $"Change the sandbox to {name}?", d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text);
             g.PushClip(new Box(d.X, d.Y + 56, d.W, d.H - 120));
-            g.Text(text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
+            ui.SelectableText("sel:lower-changes", text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
             g.PopClip();
             if (ui.Button("lower-yes", new Box(d.Right - 24 - 140, d.Bottom - 56, 140, 36), level == SandboxLevel.Off ? "Turn it off" : $"Change to {name}", Ui.ButtonKind.Primary))
             {
@@ -84,13 +84,13 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             float x = main.X + 36, y = 32, w = Math.Min(860, main.W - 72);
-            g.Text("Sandbox", x, y, Face.SemiBold, 28, t.Text);
+            Heading("sel:sandbox-heading", x, y, "Sandbox");
             y += 44;
-            y += g.Text("Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play.",
+            y += ui.SelectableText("sel:sandbox-intro", "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play.",
                 x, y, Face.Regular, 14, t.Muted, w).H + 18;
             if (m.PolicyProblem != null)
             {
-                y += g.Text($"The sandbox's policy file can't be read, so the sandbox is off: {m.PolicyProblem}", x, y, Face.Regular, 14, t.Amber, w).H + 8;
+                y += ui.SelectableText("sel:sandbox-policy-problem", $"The sandbox's policy file can't be read, so the sandbox is off: {m.PolicyProblem}", x, y, Face.Regular, 14, t.Amber, w).H + 8;
                 ui.SelectableText("sel:policy-path", m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w);
                 return;
             }
@@ -125,12 +125,12 @@ namespace OniMoono.Host.Launcher
         void RefusedColumn(Box b)
         {
             var t = g.T;
-            g.Text("Refused recently", b.X, b.Y, Face.SemiBold, 16, t.Text);
+            ui.SelectableText("sel:sandbox-refused-heading", "Refused recently", b.X, b.Y, Face.SemiBold, 16, t.Text);
             float y = b.Y + 34;
             var list = m.RecentRefusals;
             if (list.Count == 0)
             {
-                g.Text(m.SandboxLevel == SandboxLevel.Off ? "Sandbox disabled" : "Nothing in the last week.", b.X, y, Face.Regular, 14, t.Muted, b.W);
+                ui.SelectableText("sel:sandbox-refused-empty", m.SandboxLevel == SandboxLevel.Off ? "Sandbox disabled" : "Nothing in the last week.", b.X, y, Face.Regular, 14, t.Muted, b.W);
                 return;
             }
             var view = new Box(b.X, y, b.W + 12, b.Bottom - y);
@@ -145,10 +145,10 @@ namespace OniMoono.Host.Launcher
                 bool website = r.Kind is "network" or "browser";
                 bool allowed = website && m.Allows(r);
                 float textW = row.W - 28 - (website ? 90 : 0);
-                g.Text(g.Fit(r.Who, Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
-                g.Text(g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
+                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(r.Who, Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
+                ui.SelectableText("sel:sandbox-refused-what:" + i, g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
                 if (!website) continue;
-                if (allowed) g.Text("Allowed", row.Right - 14 - g.Measure("Allowed", Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);
+                if (allowed) ui.SelectableText("sel:sandbox-refused-allowed:" + i, "Allowed", row.Right - 14 - g.Measure("Allowed", Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);
                 else if (ui.Button("allow:" + i, new Box(row.Right - 84, row.Y + 11, 72, 30), "Allow") && m.Allow(Host(r.Target), open: r.Kind == "browser") is { } problem)
                     Say("Couldn't save: " + problem);
             }
@@ -158,7 +158,7 @@ namespace OniMoono.Host.Launcher
         void AllowedColumn(Box b)
         {
             var t = g.T;
-            g.Text("Allowed URLs", b.X, b.Y, Face.SemiBold, 16, t.Text);
+            ui.SelectableText("sel:sandbox-allowed-heading", "Allowed URLs", b.X, b.Y, Face.SemiBold, 16, t.Text);
             float y = b.Y + 34;
             var field = new Box(b.X, y, b.W - 82, 36);
             bool add = ui.Button("add-site", new Box(b.Right - 72, y, 72, 36), "Add");
@@ -169,9 +169,9 @@ namespace OniMoono.Host.Launcher
                 if (siteProblem == null) siteTyped = "";
             }
             y += 44;
-            if (siteProblem != null) y += g.Text(siteProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
+            if (siteProblem != null) y += ui.SelectableText("sel:sandbox-site-problem", siteProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
             var sites = m.Allowed.ToList();
-            if (sites.Count == 0) { g.Text("None yet.", b.X, y + 4, Face.Regular, 14, t.Muted); return; }
+            if (sites.Count == 0) { ui.SelectableText("sel:sandbox-allowed-empty", "None yet.", b.X, y + 4, Face.Regular, 14, t.Muted); return; }
             foreach (var site in sites)
             {
                 var row = new Box(b.X, y, b.W, 40);

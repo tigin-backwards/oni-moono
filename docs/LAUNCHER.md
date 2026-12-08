@@ -175,13 +175,15 @@ Local and dev mods are never touched.
   elsewhere. Every control has a hover look (the crash window's accent), a pressed look and a
   disabled one; check boxes, switches, chips and links take presses in at least 32 units
   around them.
-- **Selectable text.** The text that is read, not pressed, can be selected and copied: the mod
-  panel's name, ID and version, description, release notes and findings, What's new, failure
-  reasons, the policy file's path, the allowed URLs and the tweaks' descriptions. Drag selects
-  (past a panel's edge it scrolls), a double click selects a word, a triple click a paragraph,
-  Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in the crash window. Buttons, tabs,
-  labels and the mod rows (a click there picks the mod) aren't selectable. The selection goes
-  with another page or mod.
+- **Selectable text.** Read-only text can be selected and copied, as on a web page: headings,
+  descriptions, status lines, empty states, the mod panel, the Sandbox page and the dialogs'
+  text. Text inside a control isn't, so a press there does what the control does: buttons,
+  links, tabs, the sidebar's pages, menu items, the mod rows, the Play page's cards and the
+  Load picker's saves. Tooltips aren't selectable either (they close when the pointer leaves
+  what they describe). Drag selects (past a panel's edge it scrolls), a double click selects a
+  word, a triple click a paragraph, Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in
+  the crash window. The selection goes with another page or mod, or when a dialog opens or
+  closes.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
