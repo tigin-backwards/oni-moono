@@ -448,6 +448,11 @@ namespace OniMoono.Host.Launcher
         /// The Workshop's last update of every item: a day ago.
         public readonly uint Updated = (uint)DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds();
 
+        /// ONI_LAUNCHER_SAMPLE_FAIL=ID,…: the sample's items whose first update fails (Steam error 2;
+        /// Retry then finds Steam's copy current).
+        readonly HashSet<ulong> failing = (Environment.GetEnvironmentVariable("ONI_LAUNCHER_SAMPLE_FAIL") ?? "").Split(',')
+            .Select(id => ulong.TryParse(id, out var n) ? n : 0).Where(n => n != 0).ToHashSet();
+
         public SampleWorkshop(IEnumerable<ulong> outdated) => this.outdated = outdated.ToHashSet();
 
         public bool LoggedOn => true;
@@ -480,7 +485,7 @@ namespace OniMoono.Host.Launcher
                 if (!done.ContainsKey(id) && now - at >= Ms)
                 {
                     done[id] = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    results.Add((id, 1));
+                    results.Add((id, failing.Contains(id) ? 2 : 1));
                 }
         }
 
@@ -501,9 +506,24 @@ namespace OniMoono.Host.Launcher
         }
 
         public DetailsAnswer? TakeDetails(ulong call) => answers.Remove(call, out var a) ? a : null;
-        public bool DownloadFile(ulong file, string path) => false;
+        readonly List<(ulong, int)> fileResults = new();
+
+        /// The direct download of a failing item ends in Steam error 2 (ONI_LAUNCHER_SAMPLE_FAIL).
+        public bool DownloadFile(ulong file, string path)
+        {
+            if (!failing.Contains(file)) return false;
+            fileResults.Add((file, 2));
+            return true;
+        }
+
         public (ulong Done, ulong Total) FileProgress(ulong file) => (0, 0);
-        public List<(ulong File, int Result)> TakeFileResults() => [];
+
+        public List<(ulong File, int Result)> TakeFileResults()
+        {
+            var list = new List<(ulong, int)>(fileResults);
+            fileResults.Clear();
+            return list;
+        }
     }
 
     /// The sample Workshop's game copies: installed without touching a file.

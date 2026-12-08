@@ -287,6 +287,16 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AFailureSaysWhatAndWhy()
+        {
+            Assert.Equal("Couldn't check for updates (Steam is offline)", ModUpdates.FailureLine(true, "Steam is offline", []));
+            Assert.Equal("Couldn't check for updates", ModUpdates.FailureLine(true, null, []));
+            Assert.Equal("Couldn't update DGSM (Steam error 2)", ModUpdates.FailureLine(false, null, [("DGSM", "Steam error 2")]));
+            Assert.Equal("Couldn't update 3 mods: A (offline), B (timed out) and 1 more",
+                ModUpdates.FailureLine(false, null, [("A", "offline"), ("B", "timed out"), ("C", "not on the Workshop")]));
+        }
+
+        [Fact]
         public void ALockedOldCopyLeavesTheNewCopyWithItsVersion()
         {
             if (OperatingSystem.IsWindows()) return; // (a held file blocks the move there: the install fails whole)

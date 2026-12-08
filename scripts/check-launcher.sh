@@ -99,5 +99,19 @@ check "Space turns a mod back on" python3 -c 'import json, sys; m = json.load(op
 check "Enter chooses a level" grep -q '"level": "standard"' "$sb/policy.json"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Space flips a switch" bash -c '! grep -q "\"fast-jobs\": false" "$1"' _ "$settings"
+# Update before Play when an update fails (a sample Workshop whose Blueprints Expanded update
+# fails once: ONI_LAUNCHER_SAMPLE_WORKSHOP, ONI_LAUNCHER_SAMPLE_FAIL): no game, the reason, Retry
+# with the keyboard's focus (Enter retries, and the retry succeeds), Play without updating.
+: > "$log"
+run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_SAMPLE_FAIL=3468585385 \
+    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:update-before-play;wait:5;page:play;wait:5;play;wait:600;has:play-retry;has:play-anyway;focus:play-retry;capture:$out/play-failed.png;key:enter;wait:600;quit" || true
+# (Play only after Enter's retry succeeded: the sample's second try does.)
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a failed update stops Play" python3 -c 'import sys; t = open(sys.argv[1]).read(); k, p = t.find("script key:enter"), t.find("launcher: Play\n"); sys.exit(0 if k >= 0 and (p < 0 or p > k) else 1)' "$log"
+check "a failed update says why, with Retry" grep -q "has play-retry: yes" "$log"
+check "Play without updating is there" grep -q "has play-anyway: yes" "$log"
+check "Retry has the keyboard's focus" grep -q "focus play-retry: yes" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expanded" "$1")" -ge 2 ]' _ "$log"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

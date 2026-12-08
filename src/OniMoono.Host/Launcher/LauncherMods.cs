@@ -56,10 +56,8 @@ namespace OniMoono.Host.Launcher
         /// The check failed when Play asked: the summary says so before the game starts.
         bool checkFailedOnPlay;
 
-        /// When Update before Play's wait ended with failures: the summary shows this long, then
-        /// the game starts with the installed versions.
-        long failSummaryUntil;
-        const long FailSummaryMs = 3000;
+        /// The failure was shown (Retry took the keyboard's focus once).
+        bool failureShown;
 
         /// The Play page's button area while updates run: the disabled button, the progress and
         /// Play without updating. True while it shows.
@@ -97,22 +95,34 @@ namespace OniMoono.Host.Launcher
             if (mods is not { PlayAfterUpdates: true }) return false;
             if (!mods.UpdatesRunning)
             {
-                // Every update ended: on failures a short summary first, then the game with the
-                // installed versions.
+                // Every update ended. All done: the game. A failure (after the automatic retries
+                // of a stall or a timeout): its reason, Retry and Play without updating; Play
+                // stays off until the updates succeed or the player chooses.
                 var failed = mods.FailedUpdates;
-                if (failed.Count == 0 && !checkFailedOnPlay || failSummaryUntil != 0 && Environment.TickCount64 >= failSummaryUntil)
+                if (failed.Count == 0 && !checkFailedOnPlay)
                 {
                     outcome = Outcome.Play;
                     return false;
                 }
-                if (failSummaryUntil == 0) failSummaryUntil = Environment.TickCount64 + FailSummaryMs;
                 ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
-                g.Text(failed.Count == 0 ? "Couldn't check for updates" : failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", px, y, Face.SemiBold, 14, t.Amber);
-                g.Text(g.Fit(failed.Count == 0 ? mods.Checking?.Why ?? "The Workshop didn't answer"
-                        : string.Join(", ", failed.Take(2).Select(u => $"{u.Title}: {u.Failure ?? "the game is running"}")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : ""), Face.Regular, 13, 460),
-                    px, y + 20, Face.Regular, 13, t.Muted);
-                g.Text("Starting with the installed versions…", px, y + 38, Face.Regular, 13, t.Text2);
-                ui.Animating = true;
+                var line = ModUpdates.FailureLine(checkFailedOnPlay, mods.Steam is { Started: true, LoggedOn: false } ? "Steam is offline" : mods.Checking?.Why,
+                    failed.Select(u => (u.Title, u.Failure ?? "the game is running")).ToList());
+                g.Text(g.Fit(line, Face.SemiBold, 14, 520), px, y, Face.SemiBold, 14, t.Amber);
+                // Enter retries (the keyboard's focus is on Retry), never plays without updating.
+                if (!failureShown) { failureShown = true; ui.KeyFocus = "play-retry"; }
+                if (ui.Button("play-retry", new Box(px, y + 24, 80, 30), "Retry", size: 13))
+                {
+                    failureShown = false;
+                    if (checkFailedOnPlay)
+                    {
+                        checkFailedOnPlay = false;
+                        mods.PlayAfterUpdates = false;
+                        mods.Check(force: true);
+                        waitingForCheck = true;
+                    }
+                    else foreach (var r in mods.Rows.Where(r => mods.UpdateOf(r) is { Phase: UpdatePhase.Failed or UpdatePhase.WaitingForGame })) mods.Update(r);
+                }
+                if (ui.Link("play-anyway", px + 96, y + 31, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
                 return true;
             }
             ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);

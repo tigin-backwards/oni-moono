@@ -124,11 +124,13 @@ directly could be reinstalled, with a restart prompt, at every start.
 The row shows Queued, Downloading N%, Installing, then Updated only once the game's copy is the
 upload; else Couldn't update and the reason (offline, Steam error N, not on the Workshop, the
 download's size, not a zip, timed out), with Retry. Update before Play waits for the updates
-still running and never longer: after a failure it shows which mods couldn't update for three
-seconds and starts the game with the installed versions. Pressed before the first check of the
-Workshop has answered, Play waits for it ("Checking for updates…", with Play without updating),
-so an early Play or Enter doesn't skip the updates. A check that failed shows "Couldn't check
-for updates" for three seconds the same way. Local and dev mods are never touched.
+still running (each step retries a stall or a timeout once by itself). When one fails, Play stays
+off and the page says what and why ("Couldn't update DGSM (Steam error 2)", "Couldn't check for
+updates (Steam is offline)"), with Retry, which has the keyboard's focus (Enter retries), and
+Play without updating; the game starts only when the updates succeed or the player chooses.
+Pressed before the first check of the Workshop has answered, Play waits for it ("Checking for
+updates…", with Play without updating), so an early Play or Enter doesn't skip the updates.
+Local and dev mods are never touched.
 
 ## Keyboard, pointer and contrast
 

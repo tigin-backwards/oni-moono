@@ -192,6 +192,16 @@ namespace OniMoono.Host.Launcher
         /// check and the updates it found.
         internal enum PlayStep { Play, WaitForCheck, CheckFailed, Update }
 
+        /// The Play page's line when Update before Play couldn't finish: "Couldn't check for
+        /// updates (Steam is offline)", "Couldn't update DGSM (Steam error 2)", "Couldn't update
+        /// 3 mods: A (…), B (…) and 1 more".
+        internal static string FailureLine(bool checkFailed, string? checkWhy, IReadOnlyList<(string Title, string Why)> failed)
+        {
+            if (checkFailed || failed.Count == 0) return checkWhy is { Length: > 0 } why ? $"Couldn't check for updates ({why})" : "Couldn't check for updates";
+            if (failed.Count == 1) return $"Couldn't update {failed[0].Title} ({failed[0].Why})";
+            return $"Couldn't update {failed.Count} mods: " + string.Join(", ", failed.Take(2).Select(f => $"{f.Title} ({f.Why})")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : "");
+        }
+
         internal static PlayStep OnPlay(bool updateBeforePlay, bool checking, bool checkFailed, int outdated) =>
             !updateBeforePlay ? PlayStep.Play
             : checking ? PlayStep.WaitForCheck
