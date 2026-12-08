@@ -365,8 +365,20 @@ namespace OniMoono.Host.Launcher
             Sdl.Free(subs);
         }
 
+        // Fit's answers (by text, face, size and width in pixels): its search measures a dozen
+        // cut strings, each a string made anew, for every cut row of every frame otherwise.
+        readonly Dictionary<(string, Face, int, int), string> fits = new();
+
         /// The text cut to `width` with an ellipsis.
         public string Fit(string text, Face face, float size, float width)
+        {
+            var key = (text, face, (int)MathF.Round(size * Scale), (int)MathF.Floor(width * Scale));
+            if (fits.TryGetValue(key, out var fit)) return fit;
+            if (fits.Count >= 4000) fits.Clear();
+            return fits[key] = FitUncached(text, face, size, width);
+        }
+
+        string FitUncached(string text, Face face, float size, float width)
         {
             if (Measure(text, face, size).W <= width) return text;
             int lo = 0, hi = text.Length;
@@ -409,6 +421,7 @@ namespace OniMoono.Host.Launcher
         {
             if (Math.Abs(scale - Scale) < 0.001f) return;
             Scale = scale;
+            fits.Clear();
             foreach (var e in texts.Values) if (e.Text != 0) Sdl.TtfDestroyText(e.Text);
             texts.Clear();
         }
