@@ -211,4 +211,7 @@ the shipped package on both sides showed it too.
   `OxygenNotIncluded.exe` write there but not Moono's `OniMoono.exe`, or a read-only file. The
   game's own handling is unchanged: an unhandled failure in `KMod.Manager.Save` still stops the
   start-up in `Global.Awake`, and a failed save still shows the game's dialog (issue #160;
-  `src/OniMoono.Host/Launch/WriteDenied.cs`).
+  `src/OniMoono.Host/Launch/WriteDenied.cs`). Controlled folder access allows a program by its
+  path. The first Update from a release's player moves Moono to the GitHub install's entry
+  point (`…\oni-moono\github\OniMoono.exe`), a new path to allow once; updates and version
+  switches keep that path, and the message says so when Moono runs from it (issue #181).

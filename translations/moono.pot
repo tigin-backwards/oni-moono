@@ -1585,6 +1585,11 @@ msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
 msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
 msgstr ""
 
+#. A paragraph after WRITE_DENIED or WRITE_DENIED_CFA when Moono runs from its GitHub or versioned install's entry point, whose path updates keep (an earlier copy of Moono ran from another path, which was allowed before)
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_STAYS"
+msgid "This program stays at this path through Moono's updates and version switches, so you allow it once."
+msgstr ""
+
 #. Windows message box as WRITE_DENIED, when the file is read-only; {0}: the file. Properties and Read-only as File Explorer shows them in the language
 msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
 msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."

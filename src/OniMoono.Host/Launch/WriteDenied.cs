@@ -28,6 +28,12 @@ namespace OniMoono.Host.Launch
         readonly bool windows;
         /// The program to allow (this process's executable).
         readonly string program;
+        /// #181. Whether `program` is a versioned install's entry point (the GitHub install's,
+        /// the Workshop's), which updates and version switches keep at the same path: the message
+        /// then says it is allowed once. Controlled folder access allows programs by path, and
+        /// the first Update from a release's player moves Moono to the GitHub install's entry
+        /// point, a new path to allow.
+        public bool StablePath;
         /// Whether Controlled folder access blocks (null: unknown).
         public Func<bool?> FolderAccessOn = ControlledFolderAccessOn;
         public Func<string, bool> ReadOnly = IsReadOnly;
@@ -102,7 +108,15 @@ namespace OniMoono.Host.Launch
             if (!windows) return (StartText.WriteDeniedOther, StartText.Text(StartText.WriteDeniedOther, path));
             if (ReadOnly(path)) return (StartText.WriteDeniedReadOnly, StartText.Text(StartText.WriteDeniedReadOnly, path));
             var name = FolderAccessOn() == true ? StartText.WriteDeniedBlocked : StartText.WriteDenied;
-            return (name, StartText.Text(name, path, program));
+            var text = StartText.Text(name, path, program);
+            // Before "Then try again.", the message's last paragraph.
+            if (StablePath)
+            {
+                int last = text.LastIndexOf("\n\n", StringComparison.Ordinal);
+                var stays = StartText.Text(StartText.WriteDeniedStays);
+                text = last < 0 ? text + "\n\n" + stays : text[..last] + "\n\n" + stays + text[last..];
+            }
+            return (name, text);
         }
 
         static bool IsReadOnly(string path)

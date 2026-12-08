@@ -61,6 +61,15 @@ namespace OniMoono.Tests
             Assert.Contains(Program, text);
             Assert.Equal(StartText.WriteDenied, OnWindows(folderAccess: false).Message(path).Name);
 
+            // #181: a versioned install's entry point keeps its path through updates.
+            Assert.DoesNotContain("allow it once", text);
+            var stable = OnWindows(folderAccess: true);
+            stable.StablePath = true;
+            (name, text) = stable.Message(path);
+            Assert.Equal(StartText.WriteDeniedBlocked, name);
+            Assert.Contains(Program, text);
+            Assert.EndsWith("so you allow it once.\n\nThen try again.", text);
+
             // A read-only file is the cause whatever the protection says.
             (name, text) = OnWindows(folderAccess: true, readOnly: true).Message(path);
             Assert.Equal(StartText.WriteDeniedReadOnly, name);

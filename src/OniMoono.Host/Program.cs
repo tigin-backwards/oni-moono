@@ -219,6 +219,8 @@ namespace OniMoono.Host
             // a read-only file) is told to the player, with what to do (#160).
             new Launch.WriteDenied(gameSettings, OperatingSystem.IsWindows(), Environment.ProcessPath ?? "OniMoono.exe")
             {
+                StablePath = restartEntry != null && Environment.ProcessPath != null
+                    && string.Equals(Path.GetFullPath(Environment.ProcessPath), restartEntry, StringComparison.OrdinalIgnoreCase),
                 Show = Launch.WriteDenied.PlayerMessage(Environment.GetEnvironmentVariable),
                 // In the sandbox (Linux, macOS) the game starts no dialog program: the launcher does.
                 Launcher = Sandbox.SandboxChild.Current != null && !OperatingSystem.IsWindows()

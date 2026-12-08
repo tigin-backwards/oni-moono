@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launch
             NotFound = "NOT_FOUND", NoneChosen = "NONE_CHOSEN", SteamBusy = "STEAM_BUSY", NoSteam = "NO_STEAM",
             ChooseBox = "CHOOSE_BOX", ChooseDialog = "CHOOSE_DIALOG",
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
-            WriteDeniedOther = "WRITE_DENIED_OTHER", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
+            WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE";
 
@@ -66,6 +66,9 @@ namespace OniMoono.Host.Launch
                 "In Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\n" +
                 "Then try again.",
                 "Windows message box as WRITE_DENIED, when Controlled folder access is on; {0}: the file, {1}: Moono's program to allow"),
+            (WriteDeniedStays,
+                "This program stays at this path through Moono's updates and version switches, so you allow it once.",
+                "A paragraph after WRITE_DENIED or WRITE_DENIED_CFA when Moono runs from its GitHub or versioned install's entry point, whose path updates keep (an earlier copy of Moono ran from another path, which was allowed before)"),
             (WriteDeniedReadOnly,
                 "Windows didn't let Moono write to:\n{0}\n\n" +
                 "The file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again.",

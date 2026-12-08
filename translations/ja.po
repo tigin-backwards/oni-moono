@@ -1270,6 +1270,10 @@ msgctxt "STRINGS.MOONO.START.WRITE_DENIED_CFA"
 msgid "Windows didn't let Moono write to:\n{0}\n\nWindows Security's Controlled folder access is on, and it stops programs it doesn't know from changing files in Documents. Allow this program:\n{1}\n\nIn Windows Security: Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Browse all apps.\n\nThen try again."
 msgstr "WindowsがMoonoによる次のファイルへの書き込みを許可しませんでした:\n{0}\n\nWindows セキュリティのコントロールされたフォルダー アクセスがオンになっており、知らないプログラムがドキュメント内のファイルを変更するのを防いでいます。次のプログラムを許可してください:\n{1}\n\nWindows セキュリティで: ウイルスと脅威の防止 → ランサムウェア防止の管理 → コントロールされたフォルダー アクセスによるアプリを許可する → 許可されたアプリを追加する → すべてのアプリを参照。\n\nその後、もう一度お試しください。"
 
+msgctxt "STRINGS.MOONO.START.WRITE_DENIED_STAYS"
+msgid "This program stays at this path through Moono's updates and version switches, so you allow it once."
+msgstr "このプログラムは Moono の更新やバージョン切り替えの後も同じパスのままなので、許可は一度だけで済みます。"
+
 msgctxt "STRINGS.MOONO.START.WRITE_DENIED_READ_ONLY"
 msgid "Windows didn't let Moono write to:\n{0}\n\nThe file is read-only. In File Explorer, right-click it → Properties, clear Read-only, then try again."
 msgstr "WindowsがMoonoによる次のファイルへの書き込みを許可しませんでした:\n{0}\n\nこのファイルは読み取り専用です。エクスプローラーで右クリック → プロパティを開き、読み取り専用のチェックを外してから、もう一度お試しください。"
