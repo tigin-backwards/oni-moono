@@ -1,0 +1,13 @@
+# no-repeat-scene-gc (src/OniMoono.GameTweaks/SceneChangeGc.cs, always on; #192,
+# docs/tweaks/no-repeat-scene-gc.md). Ours only (`--player ours`): the original has no such
+# tweak. Loading a save from the colony changes scene through App.LateUpdate, whose GC.Collect
+# after Resources.UnloadUnusedAssets is skipped: ours collected inside UnloadUnusedAssets.
+from: 2minnow
+steps:
+  - run: {seconds: 5}
+  - save: reload
+  - load: reload
+  - run: {seconds: 3}
+  - expect_state:
+      "type:OniMoono.GameTweaks.SceneChangeGc::Skipped": ">= 1"
+      "type:OniMoono.GameTweaks.SceneChangeGc::Collected": 0

@@ -249,9 +249,10 @@ namespace OniMoono.Host.GameTweaks
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),
         /// wait-timelapse-writes (OniMoono.GameTweaks.TimelapseWrites), the sim-data-check
         /// diagnostic (OniMoono.GameTweaks.SimDataCheck, #91), defer-failed-load-shutdown
-        /// (OniMoono.GameTweaks.FailedLoadShutdown, #150) and failed-load-dialog
-        /// (OniMoono.GameTweaks.FailedLoadDialog, #150).
-        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog"];
+        /// (OniMoono.GameTweaks.FailedLoadShutdown, #150), failed-load-dialog
+        /// (OniMoono.GameTweaks.FailedLoadDialog, #150) and no-repeat-scene-gc
+        /// (OniMoono.GameTweaks.SceneChangeGc, #192).
+        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog", "no-repeat-scene-gc"];
 
         /// Guarded patches of the game that are no row and install only with a setting:
         /// verified-mod-updates (OniMoono.GameTweaks.VerifiedModUpdates) with the launcher on and
