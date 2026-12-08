@@ -331,12 +331,13 @@ namespace OniMoono.Host.Launcher
         }
 
         /// The list's order (the Mods page's sort control, kept in LauncherState).
-        public enum ModSort { NameAscending, NameDescending, Added, Updated }
+        public enum ModSort { NameAscending, NameDescending, Added, Updated, Enabled }
         public ModSort Sort = LauncherState.ModSort;
 
         /// The rows in an order: by name (either way); newest added first (Workshop mods by
         /// when they were subscribed, local ones by when their folder was made; without Steam's
-        /// times, mods.json's order, newest last there); most recently updated first.
+        /// times, mods.json's order, newest last there); most recently updated first; the ones on first,
+        /// by name. Rows keep their place when a mod is turned on or off, until the list is read again.
         internal static List<ModRow> Sorted(IEnumerable<ModRow> rows, ModSort sort)
         {
             var byName = StringComparer.CurrentCultureIgnoreCase;
@@ -345,6 +346,7 @@ namespace OniMoono.Host.Launcher
                 ModSort.NameDescending => rows.OrderByDescending(r => r.Title, byName).ToList(),
                 ModSort.Added => rows.OrderByDescending(r => r.Added ?? DateTime.MinValue).ThenByDescending(r => r.ListIndex).ToList(),
                 ModSort.Updated => rows.OrderByDescending(r => r.Updated ?? DateTime.MinValue).ThenBy(r => r.Title, byName).ToList(),
+                ModSort.Enabled => rows.OrderByDescending(r => r.On).ThenBy(r => r.Title, byName).ToList(),
                 _ => rows.OrderBy(r => r.Title, byName).ToList(),
             };
         }

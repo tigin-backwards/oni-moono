@@ -321,12 +321,13 @@ namespace OniMoono.Host.Launcher
             ModsModel.ModSort.NameDescending => "Name Z–A",
             ModsModel.ModSort.Added => "Date added",
             ModsModel.ModSort.Updated => "Recently updated",
+            ModsModel.ModSort.Enabled => "Enabled first",
             _ => "Name A–Z",
         };
 
-        /// The sort's menu under its control: the four orders, the arrows and Enter (a group),
+        /// The sort's menu under its control: the five orders, the arrows and Enter (a group),
         /// Escape or a press elsewhere closes it.
-        static readonly ModsModel.ModSort[] sorts = [ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated];
+        static readonly ModsModel.ModSort[] sorts = [ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated, ModsModel.ModSort.Enabled];
         const float SortMenuW = 190, SortItemH = 32;
         Box SortMenuBox() => new(sortMenuAt.Right - SortMenuW, sortMenuAt.Bottom + 4, SortMenuW, sorts.Length * SortItemH + 8);
 
