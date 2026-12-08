@@ -96,10 +96,6 @@ The launcher passes `--load-save PATH` to the game (through the sandbox too), an
 [load-save-at-start](tweaks/load-save-at-start.md) has the main menu resume it as the game's
 own Resume does. Play still goes to the main menu.
 
-BRUTAL's logo (BRUTAL License §2.2: shown before gameplay) is on the Play page and in the colony
-picker whenever there is a save to start, since these starts skip the main menu where Moono
-shows it otherwise ([LICENSING.md](LICENSING.md#brutals-terms)).
-
 ## Mod updates
 
 ONI's Workshop mods are legacy items: one zip each, which Steam's ISteamUGC::DownloadItem

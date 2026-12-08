@@ -192,14 +192,10 @@ Rules for new engine code:
 
 The BRUTAL License asks every distributed copy for BRUTAL's copyright notice in the credits or
 equivalent (§2.1: the README), its logo before gameplay (§2.2: drawn on the game's main menu by
-`BrutalCredit`, unaltered, as large as the menu's news tiles; and, for the launcher's Continue
-and Load, which skip the main menu, on the launcher's Play page and in its colony picker
-whenever there is a save to start, unaltered, larger than the launcher's own logo, the white
-logo on the dark theme and the black one on the light), and `NOTICE.txt` alongside (§2.3:
-copied next to the player by the build, so every setup and release carries it). The logos and
-notice are Ahwoo's, from ahwootech/brutal-branding (the logos' first, 712 by 168 versions).
-`NOTICE.txt` also carries Mesa's MIT notice and GLU's SGI Free Software License B notice after
-BRUTAL's (above).
+`BrutalCredit`, unaltered, as large as the menu's news tiles), and `NOTICE.txt` alongside (§2.3:
+copied next to the player by the build, so every setup and release carries it). The logo and
+notice are Ahwoo's, from ahwootech/brutal-branding. `NOTICE.txt` also carries Mesa's MIT notice
+and GLU's SGI Free Software License B notice after BRUTAL's (above).
 
 ## This project's license
 All Rights Reserved.

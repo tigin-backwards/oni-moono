@@ -89,29 +89,6 @@ namespace OniMoono.Host.Launcher
             return card.Bottom;
         }
 
-        // ----- BRUTAL's logo (BRUTAL License §2.2: before gameplay) -----
-
-        /// Continue and Load start the game straight into a colony, past the main menu where
-        /// BrutalCredit shows BRUTAL's logo; so the Play page and the colony picker show it, the
-        /// branding set's variant for the theme (white on dark, black on light), unaltered but for
-        /// its scale: 178 by 42, a quarter of its size, larger than the launcher's own logo.
-        readonly nint[] brutalLogos = new nint[2];
-        const float BrutalW = 178, BrutalH = 42;
-
-        void BrutalLogo(float x, float y)
-        {
-            int i = g.T.Dark ? 0 : 1;
-            if (brutalLogos[i] == 0)
-            {
-                using var stream = typeof(LauncherWindow).Assembly.GetManifestResourceStream(i == 0 ? "LOGO_BRUTAL_WHT.png" : "LOGO_BRUTAL_BLK.png");
-                if (stream == null) return;
-                var data = new byte[stream.Length];
-                stream.ReadExactly(data);
-                brutalLogos[i] = g.Image(data, out _, out _);
-            }
-            if (brutalLogos[i] != 0) g.Picture(brutalLogos[i], new Box(x, y, BrutalW, BrutalH));
-        }
-
         /// The colony picker: each colony folder's newest save, its other saves under it; Enter or
         /// a click loads one, Escape closes.
         void LoadDialog()
@@ -151,7 +128,6 @@ namespace OniMoono.Host.Launcher
                 }
                 g.PopClip();
             }
-            BrutalLogo(x, footer + 11);
             if (ui.Button("load-close", new Box(d.Right - 24 - 90, footer + 14, 90, 36), "Close", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) loadPicker = false;
         }
 

@@ -613,10 +613,8 @@ namespace OniMoono.Host.Launcher
                 }
                 y += 74;
             }
-            // The version line, quiet, at the bottom; BRUTAL's logo above it while Continue or
-            // Load can start a colony past the main menu (BrutalLogo).
+            // The version line, quiet, at the bottom.
             float ly = height - 44;
-            if (Saves() is { Count: > 0 }) BrutalLogo(x, Math.Max(y + 12, ly - BrutalH - 18));
             var line = VersionLine();
             var (lw, _) = g.Text(line + " · ", x, ly, Face.Regular, 13, t.Muted);
             if (ui.Link("whats-new", x + lw, ly, "What's new", 13, t.Text2))
@@ -785,7 +783,6 @@ namespace OniMoono.Host.Launcher
             if (logo != 0) g.Destroy(logo);
             DisposeMods();
             foreach (var (tex, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);
-            foreach (var tex in brutalLogos) if (tex != 0) g.Destroy(tex);
             savePictures.Clear();
             g.Dispose();
             foreach (var c in cursors) if (c != 0) { }
