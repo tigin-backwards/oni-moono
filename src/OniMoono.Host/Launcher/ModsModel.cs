@@ -390,6 +390,8 @@ namespace OniMoono.Host.Launcher
                 var cache = row.WorkshopId != 0 ? Path.Combine(m.C.PersistentDataPath, "oni-moono", "previews", row.WorkshopId + ".img") : null;
                 pictures[key] = task = Task.Run(async () =>
                 {
+                    // ONI_LAUNCHER_SLOW_PREVIEWS=MS (captures of the loading state): each preview later.
+                    if (int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SLOW_PREVIEWS"), out var slow)) await Task.Delay(slow);
                     try
                     {
                         if (cache != null && System.IO.File.Exists(cache) && row.Details is { } d && System.IO.File.GetLastWriteTimeUtc(cache) > DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime)
@@ -412,6 +414,12 @@ namespace OniMoono.Host.Launcher
         }
 
         public void ForgetPicture(ModRow row) => pictures.Remove(row.Entry.Key);
+
+        /// The mod's preview is still being fetched or read.
+        public bool PictureLoading(ModRow row) => pictures.TryGetValue(row.Entry.Key, out var task) && !task.IsCompleted;
+
+        /// The mod's full description is still being asked for (LongDescription).
+        public bool DescriptionLoading(ModRow row) => row.WorkshopId != 0 && descriptions.ContainsKey(row.WorkshopId);
 
         /// A Workshop mod's change notes, newest first (null while loading).
         public List<(DateTime When, string Text)>? Notes(ModRow row)

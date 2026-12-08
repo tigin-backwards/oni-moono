@@ -215,14 +215,17 @@ namespace OniMoono.Host.Launcher
             var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => r.Outdated, "attention" => r.Broken, _ => true })
                 .Where(r => modSearch.Trim().Length == 0 || r.Title.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
-            var view = new Box(x - 4, y, w + 12, height - y - 8);
+            // The list's scrollbar inside its own column (its right edge meets the panel), the
+            // rows 10 units narrower for it when the list overflows.
+            var view = new Box(x - 4, y, w + 4, height - y - 8);
             const float rowH = 56;
-            float scroll = ui.Scroll("mods", view, shown.Count * rowH + 8);
+            float listH = shown.Count * rowH + 8, rowW = listH > view.H ? w - 10 : w;
+            float scroll = ui.Scroll("mods", view, listH);
             g.PushClip(view);
             float ry = y - scroll;
             foreach (var row in shown)
             {
-                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, w, rowH), row, statusX);
+                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), row, statusX);
                 ry += rowH;
             }
             if (shown.Count == 0)
@@ -233,6 +236,13 @@ namespace OniMoono.Host.Launcher
             if (modsProblem != null) Say(modsProblem);
             modsProblem = null;
             var selected = model.Rows.FirstOrDefault(r => r.Entry.Key == selectedMod);
+            // Another mod: its panel from the top, drawn again at once (not at the next event).
+            if (selectedMod != panelMod)
+            {
+                if (selectedMod != null) ui.ResetScroll("panel:" + selectedMod);
+                panelMod = selectedMod;
+                ui.Animating = true;
+            }
             if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52), selected);
         }
 
@@ -363,7 +373,8 @@ namespace OniMoono.Host.Launcher
             g.Frame(p, t.Border, t.Panel, 10);
             float x = p.X + 18, w = p.W - 36;
             var view = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
-            float scroll = ui.Scroll("panel:" + row.Entry.Key, view, panelHeight);
+            // The content's height as last drawn for this mod (the first frame: the view's).
+            float scroll = ui.Scroll("panel:" + row.Entry.Key, view, panelHeights.GetValueOrDefault(row.Entry.Key, view.H));
             g.PushClip(view);
             float y = p.Y + 18 - scroll, top = y;
             var picBox = new Box(x, y, w, w * 9 / 16);
@@ -373,6 +384,13 @@ namespace OniMoono.Host.Launcher
                 g.PushClip(picBox);
                 g.Picture(pic.Texture, Cover(picBox, pic.W, pic.H));
                 g.PopClip();
+            }
+            else if (Mods.PictureLoading(row))
+            {
+                // This mod's preview on its way (never the last mod's).
+                var (lw, lh) = g.Measure("Loading…", Face.Regular, 13);
+                g.Text("Loading…", picBox.X + (picBox.W - lw) / 2, picBox.Y + (picBox.H - lh) / 2, Face.Regular, 13, t.Muted);
+                ui.Animating = true;
             }
             y += picBox.H + 14;
             y += g.Text(row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
@@ -387,6 +405,13 @@ namespace OniMoono.Host.Launcher
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
             var description = Description(row);
+            // The full description on its way and no short one yet: say so (this mod's own text
+            // shows the moment it comes; the last mod's never does).
+            if (description.Length == 0 && Mods.DescriptionLoading(row))
+            {
+                y += g.Text("Loading the description…", x, y, Face.Regular, 13, t.Muted, w).H + 18;
+                ui.Animating = true;
+            }
             if (description.Length > 0)
             {
                 var cut = description.Length > 700 ? description[..700].TrimEnd() + "…" : description;
@@ -396,7 +421,9 @@ namespace OniMoono.Host.Launcher
             // A mod without the Workshop (local, or Steam not answering) has none to show.
             if (row.WorkshopId != 0 && Mods.Workshop) y = ReleaseNotes(row, x, y, w);
             y = Analysis(row, x, y, w);
-            panelHeight = y + scroll - top + 18;
+            // From the panel's top (18 above `top`) to 18 under the last line: the same at any
+            // scroll position, so the scrollbar keeps its size while scrolling.
+            panelHeights[row.Entry.Key] = y - top + 36;
             g.PopClip();
         }
 
@@ -469,7 +496,9 @@ namespace OniMoono.Host.Launcher
             return y + 30;
         }
 
-        float panelHeight;
+        readonly Dictionary<string, float> panelHeights = new();
+        /// The mod the panel showed last frame.
+        string? panelMod;
 
         string Description(ModRow row)
         {
