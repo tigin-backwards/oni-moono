@@ -39,6 +39,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Simulation not tied to FPS](sim-step-pace.md) (`sim-step-pace`)
 - [Colony images written in the background](wait-timelapse-writes.md) (`wait-timelapse-writes`)
 - [Forced mod downloads with the launcher's updates](verified-mod-updates.md) (`verified-mod-updates`)
+- [Loading the launcher's save at start](load-save-at-start.md) (`load-save-at-start`)
 
 ## How "exactly the same" is checked
 

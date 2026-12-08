@@ -1,0 +1,16 @@
+# The launcher's Continue (docs/LAUNCHER.md, "Continue and Load"): the save the main menu's Resume
+# would load, started straight into. Two colonies: the Spaced Out one written last (vanilla-base,
+# a base-game colony, can't load with Spaced Out on). Continue passes `--load-save PATH`; on the
+# main menu's first spawn load-save-at-start sets the game's own AutoResumeSaveFile key in memory,
+# and MainMenu.OnSpawn resumes that save. Ours only (`--player ours`).
+from: main-menu
+resumes: true
+extra_saves: [vanilla-base, early-base]
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;has:continue;click:continue"}
+expect_log:
+  - 'load-save-at-start: loading .*early-base\.sav'
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "SaveLoader.GetActiveSaveFilePath()": {contains: "save_files/early-base/early-base.sav"}
+  - shot: continued

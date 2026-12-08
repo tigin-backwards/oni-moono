@@ -22,6 +22,9 @@ namespace OniMoono.Host
         /// paths, and on Windows the Documents and local application data folders the game reads)
         /// under DIR instead of the user's (RunHome).
         public string? RunHome;
+        /// `--load-save PATH` (the launcher's Continue and Load): the game loads that save from its
+        /// main menu's first frame, as its own Resume does (OniMoono.GameTweaks.LoadSaveAtStart).
+        public string? LoadSave;
         /// Test runs (the test hooks' `--audio-wav DIR`, TestHookSeam): the game's audio written to
         /// DIR/fmodoutput.wav instead of the sound device; the sandbox grants the folder.
         public string? AudioWav;
@@ -309,6 +312,7 @@ namespace OniMoono.Host
                     // (one of ours too, or a `--` option the game or a mod reads).
                     case "--game-arg" when at < gameFrom: o.GameArguments.Add(args[++i]); break;
                     case "--run-home": o.RunHome = Path.GetFullPath(args[++i]); break;
+                    case "--load-save": o.LoadSave = Path.GetFullPath(args[++i]); break;
                     case "--headless": o.Headless = true; break;
                     case "--batchmode": o.BatchMode = true; break;
                     case "--check-types": o.CheckTypes = true; break;
@@ -621,7 +625,7 @@ namespace OniMoono.Host
                         break;
                     default:
                         Console.Error.WriteLine($"Unknown option {args[i]}");
-                        Console.Error.WriteLine($"usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--no-forward] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-present-game] [--sandbox-revoke] [--launcher on|off] [--install-versioned [ROOT]] [--crash-dumps on|off|full] [--crash-dialog on|off] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|all|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG]{TestHookSeam.Usage} [-- STEAM-COMMAND [ARG...]]");
+                        Console.Error.WriteLine($"usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--load-save PATH] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--no-forward] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-present-game] [--sandbox-revoke] [--launcher on|off] [--install-versioned [ROOT]] [--crash-dumps on|off|full] [--crash-dialog on|off] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|all|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG]{TestHookSeam.Usage} [-- STEAM-COMMAND [ARG...]]");
                         return false;
                 }
                 // Unity's player arguments and stray words among ours, with their values: the

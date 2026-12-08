@@ -17,8 +17,9 @@ The sidebar: Play, Mods (how many are on), Sandbox (its level), Graphics, Interf
 then the tweaks' sections under Tweaks. At the bottom, Moono's version (its release page) and
 the game's build.
 
-- **Play.** The Play button, and cards only for what needs you: mods broken on this game
-  version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
+- **Play.** Continue (the colony the main menu's Resume would load, with its picture, cycle and
+  when it was last played), Load… (a colony picker) and Play (the main menu), and cards only for
+  what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub.
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
@@ -76,6 +77,28 @@ Steam the list shows from `mods.json` and the mods' folders.
   `ONI_ONIMAXXING=off` fetches nothing. The full analysis (each file's findings) is on
   onimaxxing.com, one click away: the launcher doesn't fetch it, as that request would name the
   mod.
+
+## Continue and Load
+
+Continue and Load start the game straight into a colony, past the main menu.
+
+- **Continue** loads the save the main menu's Resume would: the newest save whose DLC fits the
+  DLC that is on, as `SaveLoader.GetLatestSaveForCurrentDLC` picks it, if the Resume button would
+  show for it (not from a newer game). It is the page's primary action; Enter presses it.
+- **Load…** lists the colonies newest first, one per colony folder, each with its picture,
+  name, cycle, when it was last played and its DLC, and up to three of its other saves
+  (autosaves) under it. A save the game wouldn't load says why and can't be picked. The arrows
+  move, Enter loads, Escape closes.
+- Saves are read from `save_files` and `cloud_save_files`, headers only, off the window's thread,
+  and kept by file and write time.
+
+The launcher passes `--load-save PATH` to the game (through the sandbox too), and
+[load-save-at-start](tweaks/load-save-at-start.md) has the main menu resume it as the game's
+own Resume does. Play still goes to the main menu.
+
+BRUTAL's logo (BRUTAL License §2.2: shown before gameplay) is on the Play page and in the colony
+picker whenever there is a save to start, since these starts skip the main menu where Moono
+shows it otherwise ([LICENSING.md](LICENSING.md#brutals-terms)).
 
 ## Mod updates
 

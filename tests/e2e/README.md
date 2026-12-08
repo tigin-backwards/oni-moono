@@ -234,6 +234,8 @@ game_settings: {autoResumeGame: true}   # the copy's settings.yml (the game's de
                                  # runner waits for that colony (save-quit-to-menu-autoresume.yaml)
 extra_saves: [terra-wide]        # more colonies in the profile: fixtures/NAME.sav (and NAME.png)
                                  # as save_files/NAME/NAME.sav, for the Load screen
+resumes: true                    # the start loads a colony by itself (the launcher's Continue or
+                                 # Load): its Duplicants and load dialogs are waited for first
 retired_colonies: [retired-chart-colony]   # Colony Summary entries: fixtures/NAME.json as
                                  # RetiredColonies/COLONY/COLONY.json, as a save writes them
 data_collection: true            # the Data Collection option on, for a spec that opens the Supply

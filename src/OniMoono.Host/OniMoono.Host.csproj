@@ -90,8 +90,10 @@
   <ItemGroup>
     <!-- The helper App.Restart starts from the player's directory. -->
     <None Include="Restarter" CopyToOutputDirectory="PreserveNewest" />
-    <!-- BRUTAL License §2.2 and §2.3: the logo on the main menu (BrutalCredit), NOTICE.txt beside the player. -->
+    <!-- BRUTAL License §2.2 and §2.3: the logo on the main menu (BrutalCredit) and the launcher's Play page, NOTICE.txt beside the player. -->
     <EmbeddedResource Include="Branding/LOGO_BRUTAL_WHT.png" LogicalName="LOGO_BRUTAL_WHT.png" />
+    <!-- §2.2 again: the launcher's Play page, for Continue and Load, which skip the main menu (the dark-on-light variant for the light theme). -->
+    <EmbeddedResource Include="Branding/LOGO_BRUTAL_BLK.png" LogicalName="LOGO_BRUTAL_BLK.png" />
     <!-- The sandbox's Steam table and version records (docs/SANDBOX.md, "Steam"), and the stand-in
          library the sandboxed game binds steam_api64 or steam_api to (tools/SteamBroker/gen.py),
          each system's. -->

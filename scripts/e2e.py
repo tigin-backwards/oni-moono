@@ -163,6 +163,7 @@ TOP_KEYS = {
     'game_settings',
     'data_collection',
     'extra_saves',
+    'resumes',
     'retired_colonies',
     'display_dpi',
     'window_manager',
@@ -4910,7 +4911,7 @@ class Run:
         self.dismiss_load_dialogs()
 
     def wait_auto_resumed(self):
-        """`game_settings: {autoResumeGame: true}`: the main menu resumes the latest save by itself;
+        """`game_settings: {autoResumeGame: true}` or `resumes: true`: the main menu resumes a save by itself;
         waits until that colony has its Duplicants, so that its load's dialogs are open (or were
         never) before they are dismissed."""
         deadline = time.time() + 900
@@ -5581,7 +5582,9 @@ class Run:
             if uses_driver:
                 self.driver = Driver(self.lane.driver_port).connect(120, self.player.alive)
                 self.driver.on_reply = self.player.watchdog.progress
-                if (spec.get('game_settings') or {}).get('autoResumeGame'):
+                # A start that loads a colony by itself (the game's autoResumeGame, or `resumes:`
+                # for the launcher's Continue and Load): its load's dialogs before the steps.
+                if (spec.get('game_settings') or {}).get('autoResumeGame') or spec.get('resumes'):
                     self.wait_auto_resumed()
                 self.dismiss_load_dialogs()
             steps = [('setup', i, s) for i, s in enumerate(spec['setup'], 1)] + [('steps', i, s) for i, s in enumerate(spec['steps'], 1)]

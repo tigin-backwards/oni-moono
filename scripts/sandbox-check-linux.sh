@@ -27,6 +27,8 @@
 #   crash    a native crash in the sandbox is recorded by the watcher outside: Player.log's record
 #   restart  App.Restart (ONI_TEST_APP_RESTART) starts the game again through the launcher
 #   steam    steam://rungameid/457140 and App.Quit (the DLC screen's restart) does the same
+#   loadsave the launcher's Continue (no AutoResumeSaveFile in the prefs): the sandboxed game gets
+#            --load-save and loads that save; the key never reaches kplayerprefs.yaml
 #   github   a GitHub install at strict, through its entry point: the game's update request
 #            (ONI_TEST_GITHUB_UPDATE) installs a release from a local server in the launcher, the
 #            restart starts it; a version name with a path in it is refused
@@ -58,7 +60,7 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|github|request|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|loadsave|github|request|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
 # The game is e2e's, the DLC content's install (out/local-tools/qa.env's QA_U57_GAME), unless
 # ONI_GAME_DIR names one: the fixture is a Spaced Out colony.
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
@@ -347,6 +349,19 @@ if [ "$which" = steam ] || [ "$which" = all ]; then
     expect "steam: the game asked through Steam's link" "$first" 'the game asked to restart \(steam://rungameid/457140\)'
     expect "steam: the launcher started it again" "$first" 'asked to restart; starting it again'
     refuse "steam: nothing went to Steam" "$first" 'sandbox blocked: process .*steam://'
+fi
+
+if [ "$which" = loadsave ] || [ "$which" = all ]; then
+    # (An empty strings map, not none: the game reads a missing one as null.)
+    no_resume() { sed -i -e '/AutoResumeSaveFile/d' -e 's/^strings:$/strings: {}/' "$(dirname "$log")/kplayerprefs.yaml"; }
+    prepare=no_resume ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_SCRIPT="wait:60;has:continue;click:continue" \
+        play loadsave "${ONI_SANDBOX_CHECK_LIMIT:-900}" --launcher on --frames 1500
+    prepare=""
+    expect "loadsave: the game ran its frames" "$log" 'Exiting after 1500 frames'
+    common loadsave
+    expect "loadsave: the launcher's save reached the sandboxed game" "$log" 'load-save-at-start: loading .*early-base\.sav'
+    expect "loadsave: the save loaded" "$log" 'Loaded \[.*early-base\.sav\]'
+    refuse "loadsave: no AutoResumeSaveFile left behind" "$(dirname "$log")/kplayerprefs.yaml" 'AutoResumeSaveFile'
 fi
 
 if [ "$which" = github ] || [ "$which" = all ]; then

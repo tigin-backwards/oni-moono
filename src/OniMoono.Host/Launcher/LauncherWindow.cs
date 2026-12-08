@@ -205,12 +205,15 @@ namespace OniMoono.Host.Launcher
                 if (frames > 2) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
+            // The save Play goes into (Continue, Load), for the game's start (`--load-save`).
+            m.SaveToLoad = outcome == Outcome.Play ? playSave : null;
             return outcome.Value;
         }
 
         /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
-        /// widget of that id where it was last drawn, `type:TEXT` types into the focused field,
+        /// widget of that id where it was last drawn (`*…`: the one whose id ends so, as
+        /// `click:*early-base.sav` for a save whose path the script can't know), `type:TEXT` types into the focused field,
         /// `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `hover:ID` puts the pointer
         /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
         /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
@@ -227,6 +230,7 @@ namespace OniMoono.Host.Launcher
                 case "page": page = arg; break;
                 case "wait": scriptWait = int.TryParse(arg, out var n) ? n : 60; break;
                 case "click":
+                    if (arg.StartsWith('*') && ui.Boxes.Keys.FirstOrDefault(k => k.EndsWith(arg[1..], StringComparison.Ordinal)) is { } whole) arg = whole;
                     if (ui.Boxes.TryGetValue(arg, out var b))
                     {
                         (ui.MouseX, ui.MouseY) = (b.X + b.W / 2, b.Y + b.H / 2);
@@ -432,7 +436,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || lowerTo != null;
+            bool dialog = whatsNew || lowerTo != null || loadPicker;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -455,7 +459,8 @@ namespace OniMoono.Host.Launcher
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (mx, my, pressed, released, wheel);
                 ui.Keys.AddRange(keys);
-                if (whatsNew) WhatsNewDialog();
+                if (loadPicker) LoadDialog();
+                else if (whatsNew) WhatsNewDialog();
                 else LowerDialog();
             }
             if (status != null && Environment.TickCount64 < statusUntil) Toast(status);
@@ -556,10 +561,41 @@ namespace OniMoono.Host.Launcher
             float x = main.X + 36, y = 32;
             Heading(g, x, y, "Oxygen Not Included");
             y += 60;
-            // Enter plays, unless the keyboard's focus is on something else (Enter presses that).
-            if (!PlayUpdating(x, y) && (ui.Button("play", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || (!ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn))))
-                PressPlay();
-            y += 48 + 28;
+            // Continue (the save the main menu's Resume would load) is the page's primary action
+            // when there is one, Load… opens the colony picker, Play goes to the main menu. Enter
+            // presses the primary one, unless the keyboard's focus is on something else.
+            var resume = ContinueSave();
+            if (!PlayUpdating(x, y))
+            {
+                bool enter = !ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn);
+                float bx = x;
+                if (resume != null)
+                {
+                    if (ui.Button("continue", new Box(bx, y, 150, 48), "Continue", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || enter)
+                    {
+                        playSave = resume.Path;
+                        m.C.Log($"launcher: Continue: {ColonyName(resume)} ({Path.GetFileName(resume.Path)})");
+                        PressPlay();
+                    }
+                    bx += 162;
+                }
+                if (Saves() is { Count: > 0 })
+                {
+                    if (ui.Button("load", new Box(bx, y + 6, 104, 36), "Load…", Ui.ButtonKind.Tonal)) loadPicker = true;
+                    bx += 116;
+                }
+                if (ui.Button("play", new Box(bx, y + (resume != null ? 6 : 0), resume != null ? 104 : 150, resume != null ? 36 : 48), "Play",
+                        resume != null ? Ui.ButtonKind.Tonal : Ui.ButtonKind.Primary, size: resume != null ? 14 : 18, face: resume != null ? Face.Medium : Face.SemiBold)
+                    || resume == null && enter)
+                {
+                    playSave = null;
+                    PressPlay();
+                }
+                if (resume != null && ui.Hot == "play") Tip("play", "The game's main menu");
+            }
+            y += 48 + 20;
+            if (resume != null) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;
+            else y += 8;
             foreach (var card in Cards())
             {
                 var b = new Box(x, y, Math.Min(560, main.W - 72), 64);
@@ -577,8 +613,10 @@ namespace OniMoono.Host.Launcher
                 }
                 y += 74;
             }
-            // The version line, quiet, at the bottom.
+            // The version line, quiet, at the bottom; BRUTAL's logo above it while Continue or
+            // Load can start a colony past the main menu (BrutalLogo).
             float ly = height - 44;
+            if (Saves() is { Count: > 0 }) BrutalLogo(x, Math.Max(y + 12, ly - BrutalH - 18));
             var line = VersionLine();
             var (lw, _) = g.Text(line + " · ", x, ly, Face.Regular, 13, t.Muted);
             if (ui.Link("whats-new", x + lw, ly, "What's new", 13, t.Text2))
@@ -746,6 +784,9 @@ namespace OniMoono.Host.Launcher
         {
             if (logo != 0) g.Destroy(logo);
             DisposeMods();
+            foreach (var (tex, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);
+            foreach (var tex in brutalLogos) if (tex != 0) g.Destroy(tex);
+            savePictures.Clear();
             g.Dispose();
             foreach (var c in cursors) if (c != 0) { }
         }

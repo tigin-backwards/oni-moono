@@ -257,7 +257,9 @@ namespace OniMoono.Host.GameTweaks
         /// verified-mod-updates (OniMoono.GameTweaks.VerifiedModUpdates) with the launcher on and
         /// Update before Play ticked (UpdateGate).
         public const string VerifiedModUpdates = "verified-mod-updates";
-        public static readonly string[] Gated = [VerifiedModUpdates];
+        /// load-save-at-start (OniMoono.GameTweaks.LoadSaveAtStart): with `--load-save PATH`.
+        public const string LoadSaveAtStart = "load-save-at-start";
+        public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart];
 
         /// verified-mod-updates' gate: the launcher on (it checks and updates the Workshop mods
         /// before each start) and its Update before Play ticked.

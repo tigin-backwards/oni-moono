@@ -18,6 +18,8 @@ namespace OniMoono.Host.Launcher
     internal sealed partial class LauncherModel
     {
         public readonly LauncherContext C;
+        /// The save the game starts into (the Play page's Continue or Load), null for the menu.
+        public string? SaveToLoad;
         public PlayerSettings Settings;
         public EffectiveOptions Effective;
         public string? SettingsProblem;

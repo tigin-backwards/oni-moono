@@ -14,7 +14,7 @@ namespace OniMoono.Host
     {
         /// The launcher, when this start shows it: null to go on (Play with the sandbox on, or no
         /// launcher), else the exit code to end with (its window closed, or the game it started).
-        static int? RunLauncher(string[] args, Options options, string dataDir, string settingsPath, string gameSettings, ref PlayerSettings settings, ref string? settingsProblem)
+        static int? RunLauncher(ref string[] args, Options options, string dataDir, string settingsPath, string gameSettings, ref PlayerSettings settings, ref string? settingsProblem)
         {
             var folder = Launcher.LauncherStart.SandboxFolder(options.RunHome);
             var policyPath = Sandbox.SandboxPolicy.PathIn(folder);
@@ -47,6 +47,13 @@ namespace OniMoono.Host
                 if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;
                 settings = PlayerSettings.Read(settingsPath, out settingsProblem);
                 if (outcome == Launcher.LauncherWindow.Outcome.Failed) return null;
+                // Continue or Load: the game (here, or the sandbox's) starts into that save.
+                if (model.SaveToLoad is { } save)
+                {
+                    args = [.. args.TakeWhile(a => a != "--"), "--load-save", save, .. args.SkipWhile(a => a != "--")];
+                    options.LoadSave = save;
+                    Log($"launcher: the game starts into {save}");
+                }
                 // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it):
                 // the policy's level, or --sandbox LEVEL's for this start.
                 bool sandboxed = options.Sandbox != null ? options.Sandbox != Sandbox.SandboxLevels.Off
@@ -157,7 +164,7 @@ namespace OniMoono.Host
             // The Moono launcher (Launcher/LauncherStart, docs/LAUNCHER.md): its window before the
             // game when the player chose it or the sandbox needs it. Play starts the game: in the
             // sandbox (below), else in a process of its own that this one waits for.
-            if (sandboxChild == null && RunLauncher(args, options, dataDir, settingsPath, gameSettings, ref settings, ref settingsProblem) is int launcherExit)
+            if (sandboxChild == null && RunLauncher(ref args, options, dataDir, settingsPath, gameSettings, ref settings, ref settingsProblem) is int launcherExit)
                 return Install.PlainPlayer.AfterLauncher(launcherExit, args);
             // Moono's sandbox (Windows, docs/SANDBOX.md): this process becomes its launcher and
             // runs the game in it, or goes on as the game.
@@ -414,6 +421,12 @@ namespace OniMoono.Host
                 // The launcher's Update before Play: the game's forced downloads left out (VerifiedModUpdates).
                 if (GameTweaks.GameTweakNames.UpdateGate(effective.Launcher || Environment.GetEnvironmentVariable("ONI_MOONO_LAUNCHED") == "1", settings.UpdateModsBeforePlay))
                     tweaksOn.Add(GameTweaks.GameTweakNames.VerifiedModUpdates);
+                // The launcher's Continue or Load: that save from the main menu's first frame.
+                if (options.LoadSave != null)
+                {
+                    GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.LoadSaveAtStart")!.GetField("Path")!.SetValue(null, options.LoadSave);
+                    tweaksOn.Add(GameTweaks.GameTweakNames.LoadSaveAtStart);
+                }
                 GameTweaks.GameTweaks.Install(tweaksOn);
                 if (effective.FrameStats) GameTweaks.GameTweaks.InstallFrameStats();
                 GameTweaks.GameTweaks.InstallMemoryLine();
