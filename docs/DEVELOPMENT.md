@@ -541,7 +541,7 @@ deletes a copy an earlier build left. `scripts/release.sh` sets `MOONO_TEST_HOOK
 `build.sh` and `build.ps1`. The same switch builds the native executables with
 `MOONO_NO_TEST_HOOKS` (`build-linux.sh`, `build-mac.sh`, `build.cmd`). That define leaves out
 `moono_crash_test` and its export, which `--test-native-crash` calls, and the native test
-variables: `ONI_TEST_DUMP_NO_READ`, `ONI_TEST_WER_POSITIONAL`, `ONI_MOONO_TEST_MACOS_VERSION`,
+variables: `ONI_TEST_DUMP_NO_READ`, `ONI_TEST_DUMP_ADD_MS`, `ONI_TEST_WER_POSITIONAL`, `ONI_MOONO_TEST_MACOS_VERSION`,
 `ONI_MOONO_TEST_ALERT_SECONDS` and the crash window's `ONI_MOONO_CRASH_OPEN`. It also compiles
 the loader mod without `ONI_MOONO_LOADER_TEST_FAILURE`: the Workshop workflow builds it with
 `-p:MoonoTestHooks=false`.

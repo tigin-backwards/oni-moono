@@ -5052,6 +5052,17 @@ with the game.
     cannot end while the watcher holds it suspended (`TerminateProcess` from inside the write
     left it running for 5 s), and a handle without `PROCESS_VM_READ` gives a 57 KB dump without
     stack ranges or thread names, unlike that one, whose cause is still open.
+  - **Its pause.** The game stays suspended for the whole write. A quit to the main menu in a
+    large colony paused it 18.7 s, with 115,171 failed reads (#192). So a hang dump adds the
+    runtime's memory for at most 3 s from the suspend, or until 1,024 reads have failed: after
+    that, the data library's reads fail, it is given no more regions, and dbghelp none either.
+    The threads, their stacks and registers and the handles are dbghelp's own and stay. The
+    hang lines then add "; it stopped adding the runtime's memory after 3 s or 1024 failed
+    reads, to keep the pause short". The runtime's regions are also cut to committed memory
+    that can be read (`VirtualQueryEx`) before they go to dbghelp, so a region the data
+    library names in memory that is only reserved is no failed read. Which reads failed in
+    #192 is not known: the dump does not say. A crash's dump has no limit: the game is ending anyway.
+    `ONI_TEST_DUMP_ADD_MS` sets the limit for `check-native-crash.sh`.
   - **The game answers again.** The watcher may not write the log while the game runs, so it
     leaves the line in the shared page and the game logs it after its next frame (one load a
     frame):

@@ -1466,6 +1466,27 @@ static ULONG64 dump_size;
 static ULONG dump_read_failures;
 static HRESULT dump_read_status;
 static DWORD dump_stack_error;
+/* A hang dump's limit on what it adds to dbghelp's own (the runtime's data, its regions): the
+ * game stays suspended all the while, and a quit to the main menu in a large colony had it
+ * paused 18.7 s, 115,171 reads failing (#192). Past DUMP_HANG_ADD_MS since the suspend, or once
+ * DUMP_FAILURES_MOST reads have failed, the data library's reads fail, it is given no more
+ * regions, and dbghelp none either: the dump keeps the threads, their stacks and registers, the
+ * handles and what was added by then. dump_deadline: that tick (GetTickCount64), 0 for no limit
+ * (a crash's dump, the game ending anyway); dump_cut: the last dump_file stopped adding at it. */
+#define DUMP_HANG_ADD_MS 3000
+#define DUMP_FAILURES_MOST 1024
+static ULONGLONG dump_deadline;
+static int dump_cut;
+
+/* Whether the dump being written is past its limit (dump_deadline, DUMP_FAILURES_MOST); notes
+ * dump_cut when it is. */
+static int dump_overdue(void)
+{
+    if (!dump_deadline) return 0;
+    if (dump_read_failures < DUMP_FAILURES_MOST && GetTickCount64() < dump_deadline) return 0;
+    dump_cut = 1;
+    return 1;
+}
 /* The hang dumps this watcher wrote (this session's), oldest first: pruning keeps them, and the
  * crash window's zip takes them (crash_dialog.h's CRASH_HANG_DUMPS_MOST, HANG_DUMPS_MOST below). */
 static wchar_t session_hangs[CRASH_HANG_DUMPS_MOST][PATH_MOST];
@@ -1575,7 +1596,8 @@ static const GUID iid_enum_memory_regions = { 0x471c35b4, 0x7c2f, 0x4ef0, { 0xa9
 #define DAC_BYTES_MOST (256ull << 20)
 #define CLRDATA_ENUM_MEM_MINI 0
 
-static struct { ULONG64 at; ULONG size; } *dac_found;
+typedef struct { ULONG64 at; ULONG size; } dac_range;
+static dac_range *dac_found;
 static int dac_count, dac_next, dac_most;
 static ULONG64 dac_bytes;
 static ULONG64 dac_runtime_base;
@@ -1714,6 +1736,7 @@ static HRESULT STDMETHODCALLTYPE dac_read(dac_target *self, CLRDATA_ADDRESS addr
     (void)self;
     SIZE_T got = 0;
     *read = 0;
+    if (dump_overdue()) return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
     if (ReadProcessMemory(game, (void *)(ULONG_PTR)address, buffer, size, &got)) { *read = (ULONG32)got; return S_OK; }
     ULONG32 done = 0;
     while (done < size)
@@ -1810,7 +1833,7 @@ static ULONG STDMETHODCALLTYPE dac_regions_ref(dac_regions *self) { (void)self; 
 static HRESULT STDMETHODCALLTYPE dac_region(dac_regions *self, CLRDATA_ADDRESS at, ULONG32 size)
 {
     (void)self;
-    if (!size || dac_bytes + size > DAC_BYTES_MOST) return E_FAIL;
+    if (!size || dac_bytes + size > DAC_BYTES_MOST || dump_overdue()) return E_FAIL;
     if (!add_region(at, size)) return E_OUTOFMEMORY;
     dac_bytes += size;
     return S_OK;
@@ -1925,6 +1948,49 @@ static void merge_regions(void)
     dac_count = kept + 1;
 }
 
+/* dac_found (sorted, merged) cut to the game's committed memory that can be read, so a region
+ * the data library names in memory the runtime only reserved (the GC reserves its tables and
+ * regions far ahead) is not a read that fails in dbghelp. The game suspended. */
+static void readable_regions(void)
+{
+    if (!dac_count) return;
+    int most = dac_count + 1024, kept = 0;
+    if (most > DAC_REGIONS_MOST) most = DAC_REGIONS_MOST;
+    dac_range *readable = malloc((size_t)most * sizeof *readable);
+    if (!readable) return;
+    for (int i = 0; i < dac_count; i++)
+    {
+        ULONG64 at = dac_found[i].at, end = at + dac_found[i].size;
+        while (at < end)
+        {
+            MEMORY_BASIC_INFORMATION m;
+            if (dump_overdue() || !VirtualQueryEx(game, (void *)(ULONG_PTR)at, &m, sizeof m)) break;
+            ULONG64 to = (ULONG64)m.BaseAddress + m.RegionSize;
+            if (to <= at) break;
+            if (to > end) to = end;
+            if (m.State == MEM_COMMIT && m.Protect && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+            {
+                /* A region split in pieces adds to the count: grow, up to DAC_REGIONS_MOST. */
+                if (kept == most)
+                {
+                    int more = most * 2 < DAC_REGIONS_MOST ? most * 2 : DAC_REGIONS_MOST;
+                    dac_range *grown = more > most ? realloc(readable, (size_t)more * sizeof *readable) : NULL;
+                    if (!grown) { i = dac_count; break; }
+                    readable = grown;
+                    most = more;
+                }
+                readable[kept].at = at;
+                readable[kept++].size = (ULONG)(to - at);
+            }
+            at = to;
+        }
+    }
+    free(dac_found);
+    dac_found = readable;
+    dac_most = most;
+    dac_count = kept;
+}
+
 /* Adds the memory above to the dump; the rest as without a callback. */
 static BOOL CALLBACK dump_callback(void *context, PMINIDUMP_CALLBACK_INPUT in, PMINIDUMP_CALLBACK_OUTPUT out)
 {
@@ -1938,6 +2004,7 @@ static BOOL CALLBACK dump_callback(void *context, PMINIDUMP_CALLBACK_INPUT in, P
         out->Status = S_OK;
         return TRUE;
     case MemoryCallback:
+        if (dump_overdue()) return FALSE;
         if (extra_next < extra_count)
         {
             out->MemoryBase = extra[extra_next].at;
@@ -2030,7 +2097,7 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_
  * memory (--crash-dumps full). `comment`: a comment stream (what the dump is of), or NULL. Under
  * dump_lock. */
 static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int full, const wchar_t *comment,
-                      wchar_t *path, ULONG64 *size_out, double *paused)
+                      ULONG budget_ms, wchar_t *path, ULONG64 *size_out, double *paused)
 {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     process_fn suspend = (process_fn)GetProcAddress(ntdll, "NtSuspendProcess");
@@ -2061,7 +2128,20 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     LARGE_INTEGER frequency, from, to;
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&from);
+#ifndef MOONO_NO_TEST_HOOKS
+    /* ONI_TEST_DUMP_ADD_MS (test builds): a hang dump's limit in place of DUMP_HANG_ADD_MS. */
+    wchar_t budget_text[16];
+    if (budget_ms && GetEnvironmentVariableW(L"ONI_TEST_DUMP_ADD_MS", budget_text, 16))
+    {
+        ULONG value = wcstoul(budget_text, NULL, 10);
+        if (value) budget_ms = value;
+    }
+#endif
     if (suspend) suspend(game);
+    dump_read_failures = 0;
+    dump_read_status = S_OK;
+    dump_cut = 0;
+    dump_deadline = budget_ms ? GetTickCount64() + budget_ms : 0;
     MINIDUMP_EXCEPTION_INFORMATION fault = { thread, (PEXCEPTION_POINTERS)fault_at, TRUE };
     /* The threads' registers and stacks, 1 KB around each value on them that points into
      * readable memory (a heap block, an object: MiniDumpWithIndirectlyReferencedMemory) and a
@@ -2095,12 +2175,11 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
      * runtime's. */
     if (!full) runtime_data_memory();
     merge_regions();
+    readable_regions();
     MINIDUMP_CALLBACK_INFORMATION callback = { dump_callback, NULL };
     MINIDUMP_USER_STREAM stream = { CommentStreamW, 0, (PVOID)comment };
     MINIDUMP_USER_STREAM_INFORMATION streams = { 1, &stream };
     if (comment) stream.BufferSize = (ULONG)((wcslen(comment) + 1) * sizeof(wchar_t));
-    dump_read_failures = 0;
-    dump_read_status = S_OK;
     HANDLE target = game, unreadable = NULL;
 #ifndef MOONO_NO_TEST_HOOKS
     if (GetEnvironmentVariableW(L"ONI_TEST_DUMP_NO_READ", NULL, 0)
@@ -2125,6 +2204,7 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
 #endif
     if (unreadable) CloseHandle(unreadable);
     dump_thread = 0;
+    dump_deadline = 0;
     if (resume) resume(game);
     QueryPerformanceCounter(&to);
     if (paused) *paused = (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)frequency.QuadPart;
@@ -2144,7 +2224,7 @@ static int write_dump(ULONG64 fault_at, DWORD thread)
     if (!dumped && shared->installed && shared->dumps)
     {
         dumped = wrote = 1;
-        dump_file(L"crash", fault_at, thread, shared->dumps == 2, NULL, dump_path, &dump_size, NULL);
+        dump_file(L"crash", fault_at, thread, shared->dumps == 2, NULL, 0, dump_path, &dump_size, NULL);
     }
     LeaveCriticalSection(&dump_lock);
     return wrote;
@@ -2243,6 +2323,7 @@ static struct
     ULONG read_failures;             /* the dump's failed reads of the game's memory */
     HRESULT read_status;             /* the first one's */
     DWORD stack_error;               /* our read of the main thread's stack after it: its error */
+    int cut;                         /* it stopped adding memory at its limit (dump_cut) */
 } hang;
 
 /* The game's window is there, its own, shown, not being debugged, and Windows calls it hung. */
@@ -2303,6 +2384,14 @@ static void put_hang_dump(out_t *o, int with_path)
             put_hex(o, (ULONG)hang.read_status, 8);
             put(o, "), so it holds less of it");
         }
+        if (hang.cut && !hang.stack_error)
+        {
+            put(o, "; it stopped adding the runtime's memory after ");
+            put_dec(o, DUMP_HANG_ADD_MS / 1000);
+            put(o, " s or ");
+            put_dec(o, DUMP_FAILURES_MOST);
+            put(o, " failed reads, to keep the pause short");
+        }
     }
     else if (hang.no_dump)
     {
@@ -2330,6 +2419,7 @@ static void hang_tick(void)
         hang.paused = 0;
         hang.read_failures = 0;
         hang.stack_error = 0;
+        hang.cut = 0;
         hang.no_dump = NULL;
         SYSTEMTIME local;
         FILETIME at;
@@ -2352,7 +2442,7 @@ static void hang_tick(void)
             swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld",
                        (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame);
             EnterCriticalSection(&dump_lock);
-            if (!dumped) dump_file(L"hang", 0, 0, 0, comment, hang.path, &hang.size, &hang.paused);
+            if (!dumped) dump_file(L"hang", 0, 0, 0, comment, DUMP_HANG_ADD_MS, hang.path, &hang.size, &hang.paused);
             LeaveCriticalSection(&dump_lock);
             if (hang.path[0])
             {
@@ -2360,6 +2450,7 @@ static void hang_tick(void)
                 hang.read_failures = dump_read_failures;
                 hang.read_status = dump_read_status;
                 hang.stack_error = dump_stack_error;
+                hang.cut = dump_cut;
                 if (session_hang_count < CRASH_HANG_DUMPS_MOST) wcscpy_s(session_hangs[session_hang_count++], PATH_MOST, hang.path);
             }
             else hang.no_dump = "it could not be written";
