@@ -127,7 +127,6 @@ namespace OniMoono.Host.Launcher
         {
             if (activate != id) return false;
             activate = null;
-            ActivationKey = 0;
             return true;
         }
 
@@ -147,6 +146,7 @@ namespace OniMoono.Host.Launcher
             // The focus gone from the page (another page, a closed dialog): from the top again.
             if (KeyFocus != null && !lastOrder.Exists(o => o.Id == KeyFocus)) KeyFocus = null;
             activate = null;
+            ActivationKey = 0;
             Pressed = Released = false;
             Wheel = 0;
             Keys.Clear();
