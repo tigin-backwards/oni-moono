@@ -175,6 +175,9 @@ namespace OniMoono.Host.Launcher
                 frames++;
                 // Steam and the mods once the window shows (Steam takes a moment to start).
                 if (frames == 2 && Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
+                // Steam's callbacks, onimaxxing's catalog and the updates, whichever page shows
+                // (the script waits for the catalog before its steps).
+                if (frames > 2) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
             return outcome.Value;

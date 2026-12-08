@@ -80,7 +80,6 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             var model = Mods;
             model.Start();
-            if (model.Tick()) { }
             if (model.Loading || model.Updating.Count > 0) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);
             float x = main.X + 32, y = 28, w = main.W - panelW - 32 - 24;
