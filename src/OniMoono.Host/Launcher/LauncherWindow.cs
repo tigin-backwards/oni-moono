@@ -180,7 +180,7 @@ namespace OniMoono.Host.Launcher
                 // presents), a frame is due 16 ms after the last one began, its present's wait for
                 // vsync included. (16 ms after the last one ended, frames came every 17 ms or so
                 // on Windows, and about one in seven missed its refresh.)
-                bool live = ui.Animating || frames < 2 || mods?.Steam?.OverlayActive == true;
+                bool live = ui.Animating || frames < 2 || mods is { Ready: false } || mods?.Steam?.OverlayActive == true;
                 int sinceFrame = (int)((System.Diagnostics.Stopwatch.GetTimestamp() - frameStart) * 1000 / System.Diagnostics.Stopwatch.Frequency);
                 bool got = Sdl.WaitEventTimeout(&e, live ? Math.Clamp(16 - sinceFrame, 0, 16) : 250) != 0;
                 LauncherTrace.On?.Woke(got);

@@ -46,7 +46,8 @@ namespace OniMoono.Host.Launcher
         {
             // (Steam's start and the first check, when Play came before them.)
             if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
-            if (!UpdateBeforePlay || Mods.Updates == null) { outcome = Outcome.Play; return; }
+            // (While Steam starts, Updates isn't there yet: the decision waits for it too.)
+            if (!UpdateBeforePlay || Mods.Ready && Mods.Updates == null) { outcome = Outcome.Play; return; }
             // The decision waits for the Workshop's answer (PlayUpdating): Play in the first
             // second doesn't skip the updates.
             waitingForCheck = true;
@@ -69,7 +70,7 @@ namespace OniMoono.Host.Launcher
             if (waitingForCheck && mods != null)
             {
                 var outdated = mods.Rows.Where(r => r.Outdated).ToList();
-                switch (ModUpdates.OnPlay(true, mods.Checking is { Ended: false }, mods.CheckFailed, outdated.Count))
+                switch (ModUpdates.OnPlay(true, !mods.Ready || mods.Checking is { Ended: false }, mods.CheckFailed, outdated.Count))
                 {
                     case ModUpdates.PlayStep.WaitForCheck:
                         ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
@@ -278,7 +279,7 @@ namespace OniMoono.Host.Launcher
                 ry += rowH;
             }
             if (shown.Count == 0)
-                g.Text(model.Problem != null ? "The game's mods list can't be read: " + model.Problem
+                g.Text(!model.ListReady ? "Reading the mods list…" : model.Problem != null ? "The game's mods list can't be read: " + model.Problem
                     : model.Rows.Count == 0 ? "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder." : "No mods match.",
                     x, y + 12, Face.Regular, 14, t.Muted, w);
             g.PopClip();

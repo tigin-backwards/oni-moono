@@ -53,7 +53,9 @@ namespace OniMoono.Host.Launcher
         public string? Problem;
         public readonly string Dlc;
         public LauncherSteam? Steam;
-        public List<ModRow> Rows = new();
+        List<ModRow> rows = new();
+        /// The mods (none until the background's first read is in: ListReady).
+        public List<ModRow> Rows => rows;
         Dictionary<string, ModReview> reviews = new();
         /// The authors onimaxxing's catalog names, by Workshop ID.
         Dictionary<string, ModAuthor> catalogAuthors = new();
@@ -91,7 +93,59 @@ namespace OniMoono.Host.Launcher
             LauncherState.Read(model.C.PersistentDataPath);
             Sort = LauncherState.ModSort;
             Dlc = ModsFile.ActiveDlc(gameSettings, model.C.DataDir);
-            Reload();
+            // The list (mods.json, each mod's folder: tens of ms) is read off the window's thread;
+            // the sample's at once, for the screenshots.
+            if (sample != null) Reload();
+            else
+            {
+                var sw = Stopwatch.StartNew();
+                listTask = Task.Run(() =>
+                {
+                    var read = Build(null);
+                    m.C.Log($"launcher: the mods list read ({read.Rows.Count} mods, {sw.Elapsed.TotalMilliseconds:F0} ms, in the background)");
+                    return read;
+                });
+            }
+        }
+
+        /// The list's first read, then Steam's start (its SteamAPI_Init can take seconds) with a
+        /// read that has Steam's items, off the window's thread; taken in by Tick (Loaded).
+        Task<ListRead>? listTask;
+        Task<(LauncherSteam Steam, ListRead Read, int Generation)>? steamTask;
+        /// The list is in (the page shows it loading until then).
+        public bool ListReady => listTask == null;
+        /// The list and Steam are in: checks and updates can start.
+        public bool Ready => listTask == null && steamTask == null;
+
+        /// Takes the background's work in, once done (on the window's thread). True when
+        /// something came.
+        bool Loaded()
+        {
+            bool came = false;
+            if (listTask is { IsCompleted: true } list)
+            {
+                listTask = null;
+                if (list.IsCompletedSuccessfully) Apply(list.Result);
+                else m.C.Log($"launcher: the mods list not read: {list.Exception?.InnerException?.Message}");
+                came = true;
+            }
+            if (listTask == null && steamTask is { IsCompleted: true } start)
+            {
+                steamTask = null;
+                if (start.IsCompletedSuccessfully)
+                {
+                    var (steam, read, at) = start.Result;
+                    Steam = steam;
+                    if (steam.Started) Updates = new ModUpdates(steam, new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath)), Staging, m.C.Log);
+                    // A change on the page meanwhile (a mod turned off): read again instead.
+                    if (at == generation) Apply(read);
+                    else Reload();
+                }
+                else m.C.Log($"launcher: Steam's start failed: {start.Exception?.InnerException?.Message}");
+                Check(OpenMaxAge, reload: false);
+                came = true;
+            }
+            return came;
         }
 
         bool started;
@@ -119,9 +173,16 @@ namespace OniMoono.Host.Launcher
             }
             var library = Sandbox.Steam.SteamRecord.GameLibrary(m.C.DataDir);
             if (m.C.Options.NativeOverrides.TryGetValue(OperatingSystem.IsWindows() ? "steam_api64" : "steam_api", out var testDouble)) library = testDouble;
-            Steam = new LauncherSteam(library, m.C.Log);
-            if (Steam.Started) Updates = new ModUpdates(Steam, new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath)), Staging, m.C.Log);
-            Check(OpenMaxAge);
+            // Steam's start and a read with its items, in the background; the first check of the
+            // details once they're in (Loaded).
+            int at = generation;
+            steamTask = Task.Run(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                var steam = new LauncherSteam(library, m.C.Log);
+                m.C.Log($"launcher: Steam's start took {sw.Elapsed.TotalMilliseconds:F0} ms (in the background)");
+                return (steam, Build(steam.Started ? steam : null), at);
+            });
         }
 
         /// The details on the launcher's start: from the Workshop itself, then kept for the
@@ -137,18 +198,19 @@ namespace OniMoono.Host.Launcher
 
         /// The subscribed items' state and page details again: Steam's cache up to `maxAge`
         /// seconds old. False when "Check for updates" came again within a minute.
-        public bool Check(uint maxAge = 0, bool force = false)
+        public bool Check(uint maxAge = 0, bool force = false, bool reload = true)
         {
+            if (!Ready) return false;
             long now = Environment.TickCount64;
             if (maxAge == 0 && !force && now - lastCheck < CheckEveryMs) return false;
             if (maxAge == 0) lastCheck = now;
             if (Steam is { Started: true } s && Checking is not { Ended: false })
             {
-                var ids = Rows.Where(r => r.WorkshopId != 0).Select(r => r.WorkshopId).ToList();
+                var ids = rows.Where(r => r.WorkshopId != 0).Select(r => r.WorkshopId).ToList();
                 Checking = new WorkshopCheck(s, ids, maxAge, false, now, m.C.Log);
                 CheckFailed = false;
             }
-            Reload();
+            if (reload) Reload();
             return true;
         }
 
@@ -170,21 +232,37 @@ namespace OniMoono.Host.Launcher
         /// with the list.
         Dictionary<ulong, OniMoono.Mods.ModRecord> records = new();
 
+        /// The list read again, on the window's thread.
         public void Reload()
         {
-            records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
+            generation++;
+            Apply(Build(Source));
+        }
+
+        /// A read of the list (Build), to take into the model (Apply).
+        sealed record ListRead(Dictionary<ulong, OniMoono.Mods.ModRecord> Records, ModsFile? File, string? Problem, List<ModRow> Rows,
+            List<(ulong Id, ulong File, uint Updated, string Source)> Stale);
+
+        /// Counts the window thread's reads: a background read that began before one is stale.
+        int generation;
+
+        /// Reads mods.json, the launcher's records and each mod's folder (tens of ms), with
+        /// `source`'s items: on any thread, writing nothing of the model's.
+        ListRead Build(IWorkshop? source)
+        {
+            var records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
             var staleRecords = new List<(ulong Id, ulong File, uint Updated, string Source)>();
-            File = ModsFile.Read(ModsFile.PathIn(GameSettings), out Problem);
-            var rows = new List<ModRow>();
-            if (File != null)
-                foreach (var e in File.Entries)
+            var file = ModsFile.Read(ModsFile.PathIn(GameSettings), out var problem);
+            var read = new List<ModRow>();
+            if (file != null)
+                foreach (var e in file.Entries)
                 {
                     if (e.Status == 0) continue; // not installed
                     var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc) };
                     if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var id))
                     {
                         row.WorkshopId = id;
-                        row.Item = Source?.Item(id);
+                        row.Item = source?.Item(id);
                         // The game unpacks a Workshop mod into its mods/Steam folder (KMod.Steam).
                         var unpacked = Path.Combine(GameSettings, "mods", "Steam", e.Id);
                         row.Folder = Directory.Exists(unpacked) ? unpacked : row.Item?.Folder;
@@ -199,11 +277,11 @@ namespace OniMoono.Host.Launcher
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
                     row.Version = ModFolder.Version(row.Folder);
-                    rows.Add(row);
+                    read.Add(row);
                 }
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < read.Count; i++)
             {
-                var row = rows[i];
+                var row = read[i];
                 row.ListIndex = i;
                 if (row.WorkshopId != 0)
                 {
@@ -216,8 +294,14 @@ namespace OniMoono.Host.Launcher
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 }
             }
-            Rows = Sorted(rows, Sort);
-            if (staleRecords.Count > 0) RewriteRecords(staleRecords);
+            return new ListRead(records, file, problem, Sorted(read, Sort), staleRecords);
+        }
+
+        /// Takes a read into the model (on the window's thread).
+        void Apply(ListRead r)
+        {
+            (records, File, Problem, rows) = (r.Records, r.File, r.Problem, r.Rows);
+            if (r.Stale.Count > 0) RewriteRecords(r.Stale);
             Match();
         }
 
@@ -270,7 +354,7 @@ namespace OniMoono.Host.Launcher
             Sort = sort;
             LauncherState.ModSort = sort;
             LauncherState.Save(m.C.PersistentDataPath);
-            Rows = Sorted(Rows, sort);
+            rows = Sorted(rows, sort);
         }
 
         // ----- When Workshop mods were subscribed (EnumerateUserSubscribedFiles, 50 a page) -----
@@ -314,7 +398,7 @@ namespace OniMoono.Host.Launcher
             var byStatic = new Dictionary<string, ModReview>(StringComparer.Ordinal);
             foreach (var r in reviews.Values)
                 if (r.StaticId.Length > 0) byStatic.TryAdd(r.StaticId, r);
-            foreach (var row in Rows)
+            foreach (var row in rows)
             {
                 if (row.WorkshopId != 0)
                 {
@@ -385,14 +469,14 @@ namespace OniMoono.Host.Launcher
                 authorNames[id] = name;
                 changed = true;
             }
-            foreach (var row in Rows)
+            foreach (var row in rows)
                 if (row.Details is { Owner: not 0 } d && !catalogAuthors.ContainsKey(row.Entry.Id) && !catalogOwners.ContainsKey(d.Owner) && namesAsked.Add(d.Owner) && !s.RequestName(d.Owner))
                     Got(d.Owner, s.Name(d.Owner));
             foreach (var id in s.NamesCame())
                 if (namesAsked.Contains(id)) Got(id, s.Name(id));
             if (!changed) return false;
             WriteNames();
-            foreach (var row in Rows)
+            foreach (var row in rows)
                 if (row.WorkshopId != 0) row.Author = AuthorOf(row);
             return true;
         }
@@ -422,8 +506,9 @@ namespace OniMoono.Host.Launcher
         /// progress. True when something changed.
         public bool Tick()
         {
+            bool changed = Loaded();
+            if (!ListReady) return changed;
             Steam?.Pump();
-            bool changed = false;
             if (reviewTask is { IsCompleted: true } t)
             {
                 reviewTask = null;
@@ -454,7 +539,7 @@ namespace OniMoono.Host.Launcher
             {
                 sampleSteam?.Tick(Environment.TickCount64);
                 if (updates.Tick(Environment.TickCount64)) changed = true;
-                foreach (var row in Rows)
+                foreach (var row in rows)
                     if (updates.Of(row.WorkshopId) is { } u)
                     {
                         row.Item = steam.Item(row.WorkshopId);
@@ -465,7 +550,7 @@ namespace OniMoono.Host.Launcher
             return changed;
         }
 
-        public bool Loading => reviewTask != null;
+        public bool Loading => reviewTask != null || !Ready;
 
         /// Updates started here, as "Updating mods · 1 of 2" counts them, and the current one
         /// with its bytes.
@@ -492,7 +577,8 @@ namespace OniMoono.Host.Launcher
 
         public void UpdateAll()
         {
-            foreach (var row in Rows.Where(r => r.Outdated && UpdateOf(r) is not { Active: true })) Update(row);
+            if (!Ready) return;
+            foreach (var row in rows.Where(r => r.Outdated && UpdateOf(r) is not { Active: true })) Update(row);
         }
 
         /// Whether the original game runs now: the mods list is then the
@@ -603,7 +689,14 @@ namespace OniMoono.Host.Launcher
 
         public void RetryNotes(ModRow row) => NotesStore.Retry(row.WorkshopId, row.Details?.Updated ?? 0, Environment.TickCount64);
 
-        public void Dispose() => Steam?.Dispose();
+        public void Dispose()
+        {
+            // (Play during Steam's start: it ends first, then lets Steam go.)
+            try { steamTask?.Wait(); }
+            catch (AggregateException) { }
+            if (steamTask is { IsCompletedSuccessfully: true } t && Steam == null) Steam = t.Result.Steam;
+            Steam?.Dispose();
+        }
     }
 
     /// The sample Workshop's Steam (ONI_LAUNCHER_SAMPLE_WORKSHOP): the listed items out of date
