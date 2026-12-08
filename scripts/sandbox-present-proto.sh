@@ -43,6 +43,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtrW(IntPtr h, int i);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
@@ -64,7 +65,10 @@ $last = ""
 for ($t = 0; $t -lt 70; $t++) {
   $r = New-Object W+RECT
   if (-not [W]::GetWindowRect($target, [ref]$r)) { "poke: t=$t window gone"; break }
-  $now = "$($r.L),$($r.T) - $($r.R),$($r.B)"
+  # WS_EX_TOPMOST (0x8): the launcher's window over the monitor must not be, or it stays over
+  # the window Alt+Tab switches to.
+  $top = ([int64][W]::GetWindowLongPtrW($target, -20) -band 0x8) -ne 0
+  $now = "$($r.L),$($r.T) - $($r.R),$($r.B)$(if ($top) { ' TOPMOST' })"
   if ($now -ne $last) { "poke: t=$t window rect $now"; $last = $now }
   if ($t -eq 40 -and $Shot) {
     try {
