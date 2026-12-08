@@ -64,6 +64,14 @@ USER_EXCEPTIONS = {
         {'PipLicksButt.dll': '5097a9efba2a237a72a5e8bc39a814e94acd4001266d4a3bc8fc67f37859e493'},
         "the user's exception for loading-animation-pip-d3d11, 2026-11-24 (Pip Licks Butt 1.0.0.0)",
     ),
+    '2837919908': (
+        '17881367367258103999',
+        {
+            'Rocketry Expanded.dll': 'c88546b8037bbe865a123ced94730a1dfda72576c70ba72c10d2d7a72675fd2a',
+            'archived_versions/U59/Rocketry Expanded.dll': '51f436c97c75eeada3af8f3de8ed3ab52b2f3d3b853a02945fdc9b9397cea147',
+        },
+        "the user's exception for #191, 2026-12-07 (Rocketry Expanded, trusted by the user)",
+    ),
 }
 # The builds onimaxxing publishes data for, newest first: the fallback's order (see above).
 REVIEWED_BUILDS = (766087, 764961, 764025, 763796, 763023, 761654, 761211, 761015, 744825)
