@@ -111,7 +111,10 @@ After each install the launcher records it in `oni-moono/mods-installed.json`, b
 file's path and bytes, in order: the same for the zip and for it unpacked). The file is written
 whole through a temporary file. A recorded mod is out of date when the Workshop's upload isn't
 the recorded one, or the game unpacked another copy since (`label.version`). Steam's flags and
-install time are hints only.
+install time are hints only. When the record is of an older upload but Steam's install and the
+game's copy are both of the current one (Steam and the game updated the mod themselves), the
+mod is current and the record is written again from Steam's install. The hash isn't compared
+with the game's copy: mods write their config files into their folders.
 
 With Update before Play ticked, the game also leaves out its own forced downloads, which judge
 by Steam's install time
@@ -122,7 +125,10 @@ The row shows Queued, Downloading N%, Installing, then Updated only once the gam
 upload; else Couldn't update and the reason (offline, Steam error N, not on the Workshop, the
 download's size, not a zip, timed out), with Retry. Update before Play waits for the updates
 still running and never longer: after a failure it shows which mods couldn't update for three
-seconds and starts the game with the installed versions. Local and dev mods are never touched.
+seconds and starts the game with the installed versions. Pressed before the first check of the
+Workshop has answered, Play waits for it ("Checking for updates…", with Play without updating),
+so an early Play or Enter doesn't skip the updates. A check that failed shows "Couldn't check
+for updates" for three seconds the same way. Local and dev mods are never touched.
 
 ## Keyboard, pointer and contrast
 

@@ -58,11 +58,17 @@ every Workshop mod, so a forced download from Steam's install time is redundant 
 another updater would have caused one. Another updater's own update of changed content still
 applies: the patch stops only the forced download from Steam's install time.
 
-- **Mod Updater** (2018291283), with its auto-update on, takes `SteamUGCService`'s clients for
-  its own service, which leaves this patch with nothing to stop.
+- **Mod Updater** (2018291283), with its auto-update on (its default), takes
+  `SteamUGCService`'s clients for its own service, which leaves this patch with nothing to stop.
+  When Steam's install time is older than the upload, it reinstalls the mod once per upload,
+  then records that and stops. With its auto-update off, the game's service runs, and this
+  tweak stops the loop as without it.
 - **Mod Manager** (1843965353) patches other methods (a postfix on
   `OnSteamUGCQueryDetailsCompleted`, a prefix on `Manager.Unsubscribe`, `Steam.UpdateMods`).
-  Its auto-updater compares `label.version`, which the launcher's install keeps current.
+  Its auto-updater judges by its own log of updates (`ModUpdatesLog`) and Steam's install time
+  (`GetItemInstallInfo`), not by `label.version`. When Steam's install time is older than the
+  upload, it offers the update at every start, and if accepted it reinstalls the mod once per
+  upload. This tweak doesn't change that.
 
 A foreign patch of `NeedsUpdate`, or a `SteamUGCService` gone or of another type, is named in
 Player.log (`… (also: OWNER patches SteamUGCService.NeedsUpdate; it stays on)`) and changes

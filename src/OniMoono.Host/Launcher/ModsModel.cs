@@ -160,6 +160,7 @@ namespace OniMoono.Host.Launcher
         public void Reload()
         {
             records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
+            var staleRecords = new List<(ulong Id, ulong File, uint Updated, string Source)>();
             File = ModsFile.Read(ModsFile.PathIn(GameSettings), out Problem);
             var rows = new List<ModRow>();
             if (File != null)
@@ -177,7 +178,10 @@ namespace OniMoono.Host.Launcher
                         if (sampleSteam != null)
                             details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", sampleSteam.Updated, null);
                         details.TryGetValue(id, out row.Details);
-                        row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && ModUpdates.OutOfDate(row.Item, row.Details, e.Version, records.GetValueOrDefault(id));
+                        bool outOfDate = ModUpdates.OutOfDate(row.Item, row.Details, e.Version, records.GetValueOrDefault(id), out bool stale);
+                        row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && outOfDate;
+                        // Steam and the game updated it since the launcher did: recorded as it is now.
+                        if (stale && row.Details is { } now && row.Item?.Folder is { } steamCopy) staleRecords.Add((id, now.File, now.Updated, steamCopy));
                         reviews.TryGetValue(e.Id, out row.Review);
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
@@ -185,7 +189,33 @@ namespace OniMoono.Host.Launcher
                     rows.Add(row);
                 }
             Rows = rows.OrderBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (staleRecords.Count > 0) RewriteRecords(staleRecords);
             Match();
+        }
+
+        /// Records of uploads Steam and the game installed since the launcher's: written again from
+        /// Steam's current install (dropped when it can't be read).
+        void RewriteRecords(List<(ulong Id, ulong File, uint Updated, string Source)> stale)
+        {
+            var path = OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath);
+            foreach (var (id, file, updated, source) in stale)
+            {
+                try
+                {
+                    records[id] = new OniMoono.Mods.ModRecord
+                    {
+                        Id = id, File = file, Updated = updated, Sha256 = OniMoono.Mods.ModRecords.ContentHash(source),
+                        Written = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                    };
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    records.Remove(id);
+                }
+                m.C.Log($"launcher: Workshop {id}: updated by Steam and the game since the launcher's install; recorded as it is now");
+            }
+            try { OniMoono.Mods.ModRecords.Write(path, records); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.C.Log($"launcher: the mods' record not written: {e.Message}"); }
         }
 
         /// Each Workshop mod's review, and each local mod's candidate by static ID.

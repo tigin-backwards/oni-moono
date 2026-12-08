@@ -160,18 +160,44 @@ namespace OniMoono.Host.Launcher
         /// Out of date: the game's copy (mods.json's label.version, the upload's rtimeUpdated
         /// the game unpacked) is older than the Workshop's upload; without that, Steam's state
         /// says so or its install is older than the upload (less ModUpdates.Margin).
-        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy, OniMoono.Mods.ModRecord? record = null)
+        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy, OniMoono.Mods.ModRecord? record = null) =>
+            OutOfDate(item, d, gameCopy, record, out _);
+
+        /// `recordStale`: the record is of another upload, but Steam and the game updated the mod
+        /// since (Steam's install current, the game's copy unpacked from this upload): current,
+        /// and the record to write again.
+        internal static bool OutOfDate(WorkshopItem? item, WorkshopDetails? d, long gameCopy, OniMoono.Mods.ModRecord? record, out bool recordStale)
         {
+            recordStale = false;
+            bool steamCurrent = item != null && !item.Outdated && item.InstalledAt != 0 && d is { Updated: > 0 } && item.InstalledAt + Margin >= d.Updated;
             // The launcher's record decides when there is one (Steam's flags and dates are hints):
             // another upload than the one installed, or a game copy the game unpacked since.
             if (record != null && d is { Updated: > 0, File: > 0 })
-                return !record.Is(d.File, d.Updated) || gameCopy > 1_000_000_000 && gameCopy != record.Updated;
+            {
+                if (record.Is(d.File, d.Updated)) return gameCopy > 1_000_000_000 && gameCopy != record.Updated;
+                if (gameCopy == d.Updated && steamCurrent) { recordStale = true; return false; }
+                return true;
+            }
             if (item == null) return false;
-            // (A Workshop mod's label.version is a time; a made-up list's may be 1.)
-            if (gameCopy > 1_000_000_000 && d is { Updated: > 0 }) return d.Updated > gameCopy;
+            // (A Workshop mod's label.version is a time; a made-up list's may be 1.) The game's
+            // copy current by its label, but Steam's install older than the upload: the game would
+            // have unpacked Steam's stale file under the new label.
+            if (gameCopy > 1_000_000_000 && d is { Updated: > 0 })
+                return d.Updated > gameCopy || item.InstalledAt != 0 && item.InstalledAt + Margin < d.Updated;
             if (item.Outdated) return true;
             return d is { Updated: > 0 } && item.InstalledAt != 0 && d.Updated > item.InstalledAt + ModUpdates.Margin;
         }
+
+        /// What Play does with Update before Play ticked (LauncherMods.PressPlay), by the details
+        /// check and the updates it found.
+        internal enum PlayStep { Play, WaitForCheck, CheckFailed, Update }
+
+        internal static PlayStep OnPlay(bool updateBeforePlay, bool checking, bool checkFailed, int outdated) =>
+            !updateBeforePlay ? PlayStep.Play
+            : checking ? PlayStep.WaitForCheck
+            : checkFailed ? PlayStep.CheckFailed
+            : outdated > 0 ? PlayStep.Update
+            : PlayStep.Play;
 
         readonly IWorkshop steam;
         readonly IGameCopy game;
@@ -502,7 +528,8 @@ namespace OniMoono.Host.Launcher
             try
             {
                 if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
-                if (Directory.Exists(old)) Directory.Delete(old, true);
+                // (A copy a lock kept last time.)
+                DeleteBestEffort(old);
                 Directory.CreateDirectory(fresh);
                 if (System.IO.File.Exists(source)) ZipFile.ExtractToDirectory(source, fresh);
                 else if (Directory.Exists(source)) CopyFolder(source, fresh);
@@ -513,7 +540,8 @@ namespace OniMoono.Host.Launcher
                 if (hadFolder) Directory.Move(folder, old);
                 try { Directory.Move(fresh, folder); }
                 catch (Exception) when (hadFolder) { Directory.Move(old, folder); throw; }
-                if (hadFolder) Directory.Delete(old, true);
+                // The new copy's version before anything that can fail (a locked old file): the
+                // content and label.version never disagree.
                 if (list.Entries.FirstOrDefault(e => e.Platform == ModsFile.Steam && e.Id == id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { } entry)
                 {
                     if (entry.Node["label"] is System.Text.Json.Nodes.JsonObject label) label["version"] = (long)updated;
@@ -521,6 +549,7 @@ namespace OniMoono.Host.Launcher
                     entry.Node["reinstall_path"] = null;
                     list.Write();
                 }
+                if (hadFolder) DeleteBestEffort(old);
                 return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -528,6 +557,14 @@ namespace OniMoono.Host.Launcher
                 try { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
                 return e.Message;
             }
+        }
+
+        /// The old copy deleted when it can be (a file a running program holds stays until the
+        /// next install).
+        static void DeleteBestEffort(string folder)
+        {
+            try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
         static void CopyFolder(string from, string to)

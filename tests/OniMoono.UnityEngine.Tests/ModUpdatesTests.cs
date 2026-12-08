@@ -252,6 +252,69 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void ARecordOfAnOlderUploadIsStaleWhenSteamAndTheGameUpdatedTheMod()
+        {
+            var steamCurrent = new WorkshopItem(Id, WorkshopItem.Subscribed | WorkshopItem.Installed, null, 0, Upload + 5);
+            var details = new WorkshopDetails(Id, "Mod", "", Upload, null, 1, File + 1, 10);
+            var record = new OniMoono.Mods.ModRecord { Id = Id, File = File, Updated = Upload - 86400 };
+            Assert.False(ModUpdates.OutOfDate(steamCurrent, details, Upload, record, out bool stale));
+            Assert.True(stale);
+            // Steam's install older, or the game's copy older: out of date, the record kept.
+            Assert.True(ModUpdates.OutOfDate(steamCurrent with { InstalledAt = Upload - 86400 }, details, Upload, record, out stale));
+            Assert.False(stale);
+            Assert.True(ModUpdates.OutOfDate(steamCurrent, details, Upload - 86400, record, out stale));
+            Assert.False(stale);
+        }
+
+        [Fact]
+        public void WithoutARecordAGameCopyOverAStaleSteamInstallIsOutOfDate()
+        {
+            // The game unpacked Steam's old file under the new label.version.
+            var stale = new WorkshopItem(Id, WorkshopItem.Subscribed | WorkshopItem.Installed, null, 0, Upload - 86400);
+            var details = new WorkshopDetails(Id, "Mod", "", Upload, null, 1, File, 10);
+            Assert.True(ModUpdates.OutOfDate(stale, details, Upload));
+            Assert.False(ModUpdates.OutOfDate(stale with { InstalledAt = Upload + 5 }, details, Upload));
+        }
+
+        [Fact]
+        public void PlayWaitsForTheCheckBeforeDecidingOnUpdates()
+        {
+            Assert.Equal(ModUpdates.PlayStep.Play, ModUpdates.OnPlay(false, checking: true, false, 3));
+            Assert.Equal(ModUpdates.PlayStep.WaitForCheck, ModUpdates.OnPlay(true, checking: true, false, 0));
+            Assert.Equal(ModUpdates.PlayStep.CheckFailed, ModUpdates.OnPlay(true, false, checkFailed: true, 3));
+            Assert.Equal(ModUpdates.PlayStep.Update, ModUpdates.OnPlay(true, false, false, 2));
+            Assert.Equal(ModUpdates.PlayStep.Play, ModUpdates.OnPlay(true, false, false, 0));
+        }
+
+        [Fact]
+        public void ALockedOldCopyLeavesTheNewCopyWithItsVersion()
+        {
+            if (OperatingSystem.IsWindows()) return; // (a held file blocks the move there: the install fails whole)
+            var settings = Path.Combine(dir, "locked");
+            var folder = Path.Combine(settings, "mods", "Steam", Id.ToString());
+            var held = Path.Combine(folder, "held");
+            Directory.CreateDirectory(held);
+            System.IO.File.WriteAllText(Path.Combine(held, "x.dll"), "old");
+            System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), $$"""
+                {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"{{Id}}","title":"Mod","version":1700000000},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"m"}]}
+                """);
+            // Its old files can't be deleted (as a program holding them on Windows).
+            System.IO.File.SetUnixFileMode(held, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                Assert.Null(new GameModCopy(settings, () => false, Path.Combine(dir, "records.json")).Install(Id, steam.Zip!, Upload));
+                Assert.Equal("version: new", System.IO.File.ReadAllText(Path.Combine(folder, "mod_info.yaml")));
+                var entry = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(settings, "mods", "mods.json")))!["mods"]![0]!;
+                Assert.Equal((long)Upload, entry["label"]!["version"]!.GetValue<long>());
+                Assert.True(Directory.Exists(folder + ".moono-old"));
+            }
+            finally
+            {
+                System.IO.File.SetUnixFileMode(Path.Combine(folder + ".moono-old", "held"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        [Fact]
         public void RecordsAreWrittenWholeAndReadBack()
         {
             var path = Path.Combine(dir, "oni-moono", OniMoono.Mods.ModRecords.FileName);

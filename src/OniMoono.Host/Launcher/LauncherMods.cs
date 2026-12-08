@@ -43,15 +43,18 @@ namespace OniMoono.Host.Launcher
         /// with their progress); else the game.
         void PressPlay()
         {
-            var outdated = Mods.Rows.Where(r => r.Outdated).ToList();
-            if (UpdateBeforePlay && outdated.Count > 0 && Mods.Updates != null)
-            {
-                foreach (var r in outdated) Mods.Update(r);
-                Mods.PlayAfterUpdates = true;
-                return;
-            }
-            outcome = Outcome.Play;
+            // (Steam's start and the first check, when Play came before them.)
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
+            if (!UpdateBeforePlay || Mods.Updates == null) { outcome = Outcome.Play; return; }
+            // The decision waits for the Workshop's answer (PlayUpdating): Play in the first
+            // second doesn't skip the updates.
+            waitingForCheck = true;
         }
+
+        /// Play was pressed with Update before Play ticked, before the details check ended.
+        bool waitingForCheck;
+        /// The check failed when Play asked: the summary says so before the game starts.
+        bool checkFailedOnPlay;
 
         /// When Update before Play's wait ended with failures: the summary shows this long, then
         /// the game starts with the installed versions.
@@ -62,23 +65,51 @@ namespace OniMoono.Host.Launcher
         /// Play without updating. True while it shows.
         bool PlayUpdating(float x, float y)
         {
-            if (mods is not { PlayAfterUpdates: true }) return false;
             var t = g.T;
             float px = x + 172;
+            if (waitingForCheck && mods != null)
+            {
+                var outdated = mods.Rows.Where(r => r.Outdated).ToList();
+                switch (ModUpdates.OnPlay(true, mods.Checking is { Ended: false }, mods.CheckFailed, outdated.Count))
+                {
+                    case ModUpdates.PlayStep.WaitForCheck:
+                        ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+                        g.Text("Checking for updates…", px, y, Face.SemiBold, 14, t.Text);
+                        if (ui.Link("play-anyway", px, y + 26, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
+                        ui.Animating = true;
+                        return true;
+                    case ModUpdates.PlayStep.CheckFailed:
+                        waitingForCheck = false;
+                        checkFailedOnPlay = true;
+                        mods.PlayAfterUpdates = true;
+                        break;
+                    case ModUpdates.PlayStep.Update:
+                        waitingForCheck = false;
+                        foreach (var r in outdated) mods.Update(r);
+                        mods.PlayAfterUpdates = true;
+                        break;
+                    default:
+                        waitingForCheck = false;
+                        outcome = Outcome.Play;
+                        return false;
+                }
+            }
+            if (mods is not { PlayAfterUpdates: true }) return false;
             if (!mods.UpdatesRunning)
             {
                 // Every update ended: on failures a short summary first, then the game with the
                 // installed versions.
                 var failed = mods.FailedUpdates;
-                if (failed.Count == 0 || failSummaryUntil != 0 && Environment.TickCount64 >= failSummaryUntil)
+                if (failed.Count == 0 && !checkFailedOnPlay || failSummaryUntil != 0 && Environment.TickCount64 >= failSummaryUntil)
                 {
                     outcome = Outcome.Play;
                     return false;
                 }
                 if (failSummaryUntil == 0) failSummaryUntil = Environment.TickCount64 + FailSummaryMs;
                 ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
-                g.Text(failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", px, y, Face.SemiBold, 14, t.Amber);
-                g.Text(g.Fit(string.Join(", ", failed.Take(2).Select(u => $"{u.Title}: {u.Failure ?? "the game is running"}")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : ""), Face.Regular, 13, 460),
+                g.Text(failed.Count == 0 ? "Couldn't check for updates" : failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", px, y, Face.SemiBold, 14, t.Amber);
+                g.Text(g.Fit(failed.Count == 0 ? mods.Checking?.Why ?? "The Workshop didn't answer"
+                        : string.Join(", ", failed.Take(2).Select(u => $"{u.Title}: {u.Failure ?? "the game is running"}")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : ""), Face.Regular, 13, 460),
                     px, y + 20, Face.Regular, 13, t.Muted);
                 g.Text("Starting with the installed versions…", px, y + 38, Face.Regular, 13, t.Text2);
                 ui.Animating = true;
