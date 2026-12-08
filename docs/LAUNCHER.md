@@ -93,8 +93,11 @@ knew. The log has each check's query count and time.
    Updater's margin) and its file the upload's size.
 4. **Else the upload directly:** ISteamRemoteStorage::UGCDownloadToLocation of the upload's file
    (the legacy path; the game's own repair of a corrupt mod and Mod Updater use it) to
-   `oni-moono/mod-updates/ID.zip`, its size checked and opened as a zip. Steam's own install is
-   left as it is.
+   `oni-moono/mod-updates/ID.zip`, its size checked and opened as a zip. Then, only while the
+   game isn't running, Steam's own legacy file (GetItemInstallInfo's path) is replaced with it
+   the way the game's SteamUGCService.ForceDownloadContent does (a file beside it, swapped in),
+   so the upload, Steam's copy and the game's agree and the game's start-up sync has nothing to
+   copy or download again.
 5. **The game's copy,** from Steam's install or the download, as the game installs one
    (KMod.Mod.Install): `mods/Steam/ID` replaced whole (the game deletes it, config files
    included, on its own reinstall), made beside the old one and swapped in, with `mods.json`'s

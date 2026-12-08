@@ -139,10 +139,10 @@ namespace OniMoono.Host.Launcher
     ///    for a legacy item's single file, its size the upload's.
     /// 4. Else the direct path: ISteamRemoteStorage::UGCDownloadToLocation of the upload's file
     ///    (the legacy items' path; the game's ForceDownloadContent and Mod Updater use it) to the
-    ///    launcher's own folder, its size checked and opened as a zip. Steam's own install is
-    ///    left alone.
-    /// 5. The game's copy installed from that zip as the game installs it (IGameCopy), only
-    ///    while the game isn't running.
+    ///    launcher's own folder, its size checked and opened as a zip.
+    /// 5. Only while the game isn't running: after a direct download Steam's own legacy file
+    ///    replaced with it (ReplaceFile, as the game's ForceDownloadContent), and the game's copy
+    ///    installed from that zip as the game installs it (IGameCopy).
     ///
     /// Updated only when the game's copy is the upload's; else Failed with the reason. Nothing
     /// waits for ever: the overall limit and the watchdogs end each step.
@@ -326,10 +326,47 @@ namespace OniMoono.Host.Launcher
                 u.Phase = UpdatePhase.WaitingForGame;
                 return;
             }
+            // The upload downloaded directly: Steam's own legacy file replaced with it too, so the
+            // upload, Steam's copy and the game's agree and the game's start-up sync (which
+            // re-copies from Steam's file when label.version differs, and downloads again when
+            // Steam's is older) has nothing to undo.
+            if (u.Direct && steam.Item(u.Id) is { Folder: { } steamFile } && System.IO.File.Exists(steamFile))
+            {
+                if (ReplaceFile(u.Source!, steamFile) is { } why) log($"launcher: {u.Title} ({u.Id}): Steam's file not replaced: {why}");
+                else
+                {
+                    var after = steam.Item(u.Id);
+                    log($"launcher: {u.Title} ({u.Id}): Steam's file replaced with the upload ({new FileInfo(steamFile).Length} bytes); Steam's install time now reads {after.InstalledAt}, its state {after.State}");
+                }
+            }
             if (game.Install(u.Id, u.Source!, u.Updated) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
             u.Phase = UpdatePhase.Updated;
             log($"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
             if (u.Direct) try { System.IO.File.Delete(StagedPath(u.Id)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
+        /// `final` replaced by a copy of `source` as the game's SteamUGCService does it
+        /// (ForceDownloadContent, SwapDownloadedFile): written beside it, then swapped in; null on
+        /// success, else why not.
+        internal static string? ReplaceFile(string source, string final)
+        {
+            string temporary = final + ".download", backup = final + ".bak";
+            try
+            {
+                System.IO.File.Copy(source, temporary, true);
+                if (System.IO.File.Exists(final))
+                {
+                    System.IO.File.Replace(temporary, final, backup, ignoreMetadataErrors: true);
+                    System.IO.File.Delete(backup);
+                }
+                else System.IO.File.Move(temporary, final);
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                try { System.IO.File.Delete(temporary); System.IO.File.Delete(backup); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
+                return e.Message;
+            }
         }
 
         /// Steam's results and each running update's state; true when something changed.

@@ -82,11 +82,15 @@ namespace OniMoono.Tests
             Run();
             Assert.Equal(1, steam.FileDownloads);
             Assert.True(u.Direct);
-            steam.FinishFile(1);
+            System.IO.File.WriteAllText(steam.Zip!, "Steam's stale copy");
+            steam.FinishFile(1, from: MakeZip(Path.Combine(dir, "upload.zip"), "new"));
             Run();
             Assert.Equal(UpdatePhase.Updated, u.Phase);
             Assert.EndsWith(Id + ".zip", game.Source);
             Assert.Equal(Upload, game.Version);
+            // Steam's legacy file is the upload now, swapped in with nothing left beside it.
+            Assert.Equal(System.IO.File.ReadAllBytes(Path.Combine(dir, "upload.zip")), System.IO.File.ReadAllBytes(steam.Zip!));
+            Assert.False(System.IO.File.Exists(steam.Zip + ".download") || System.IO.File.Exists(steam.Zip + ".bak"));
         }
 
         [Fact]
@@ -182,6 +186,17 @@ namespace OniMoono.Tests
             Run();
             steam.FileResults.Add((File, 3));
             Assert.Equal((UpdatePhase.Failed, "offline"), (Run().Phase, u.Failure));
+        }
+
+        [Fact]
+        public void SteamsFileIsLeftAloneWhenItsInstallWasCurrent()
+        {
+            var before = System.IO.File.ReadAllBytes(steam.Zip!);
+            updates.Start(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal(before, System.IO.File.ReadAllBytes(steam.Zip!));
+            Assert.DoesNotContain(log, l => l.Contains("Steam's file replaced"));
         }
 
         [Fact]
@@ -370,12 +385,12 @@ namespace OniMoono.Tests
             public void Step(long now) { }
 
             /// The direct download lands: the upload, or one too long, or not a zip.
-            public void FinishFile(int result, bool extra = false, bool garbage = false)
+            public void FinishFile(int result, bool extra = false, bool garbage = false, string? from = null)
             {
                 if (garbage) System.IO.File.WriteAllBytes(FilePath!, new byte[Details!.FileSize]);
                 else
                 {
-                    System.IO.File.Copy(Zip!, FilePath!, true);
+                    System.IO.File.Copy(from ?? Zip!, FilePath!, true);
                     if (extra) System.IO.File.AppendAllText(FilePath!, "x");
                 }
                 FileResults.Add((File, result));
