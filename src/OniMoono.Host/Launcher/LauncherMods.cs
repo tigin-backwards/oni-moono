@@ -252,6 +252,8 @@ namespace OniMoono.Host.Launcher
             if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
             g.Text(sortLabel, sortBox.X + 8, y, Face.Medium, 12, t.Text2);
             sortMenuAt = sortBox;
+            // The open menu covers the rows under it: they don't take its clicks.
+            if (sortOpen) ui.Popup = SortMenuBox();
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
             var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => r.Outdated, "attention" => r.Broken, _ => true })
@@ -278,7 +280,12 @@ namespace OniMoono.Host.Launcher
             g.PopClip();
             if (modsProblem != null) Say(modsProblem);
             modsProblem = null;
-            if (sortOpen) SortMenu(model);
+            if (sortOpen)
+            {
+                ui.InPopup = true;
+                SortMenu(model);
+                ui.InPopup = false;
+            }
             var selected = model.Rows.FirstOrDefault(r => r.Entry.Key == selectedMod);
             // Another mod: its panel from the top, drawn again at once (not at the next event).
             if (selectedMod != panelMod)
@@ -314,12 +321,15 @@ namespace OniMoono.Host.Launcher
 
         /// The sort's menu under its control: the four orders, the arrows and Enter (a group),
         /// Escape or a press elsewhere closes it.
+        static readonly ModsModel.ModSort[] sorts = [ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated];
+        const float SortMenuW = 190, SortItemH = 32;
+        Box SortMenuBox() => new(sortMenuAt.Right - SortMenuW, sortMenuAt.Bottom + 4, SortMenuW, sorts.Length * SortItemH + 8);
+
         void SortMenu(ModsModel model)
         {
             var t = g.T;
-            var sorts = new[] { ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated };
-            float mw = 190, ih = 32;
-            var menu = new Box(sortMenuAt.Right - mw, sortMenuAt.Bottom + 4, mw, sorts.Length * ih + 8);
+            float mw = SortMenuW, ih = SortItemH;
+            var menu = SortMenuBox();
             g.Fill(menu.Inset(-1), t.Control.With(0.5f), 9);
             g.Fill(menu, t.Window, 8);
             bool chose = false;

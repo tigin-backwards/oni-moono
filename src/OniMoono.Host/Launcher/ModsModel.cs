@@ -57,6 +57,8 @@ namespace OniMoono.Host.Launcher
         Dictionary<string, ModReview> reviews = new();
         /// The authors onimaxxing's catalog names, by Workshop ID.
         Dictionary<string, ModAuthor> catalogAuthors = new();
+        /// Every uploader the catalog names, by Steam ID (ModCatalog.Owners).
+        Dictionary<ulong, string> catalogOwners = new();
         /// Whether onimaxxing's catalog was read (false: no review is known, rather than none done).
         public bool? Reviews;
         Task<ModCatalog>? reviewTask;
@@ -327,7 +329,8 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        // ----- Authors: onimaxxing's catalog first, else the owner's Steam persona name -----
+        // ----- Authors: onimaxxing's catalog (the mod's, else its owner's other mods'), else the
+        // owner's Steam persona name -----
 
         /// Persona names by Steam ID: Steam's answers, kept on disk (oni-moono/authors.json) so
         /// they show at once next time; asked of Steam again each session.
@@ -337,10 +340,11 @@ namespace OniMoono.Host.Launcher
 
         ModAuthor? AuthorOf(ModRow row)
         {
-            if (catalogAuthors.TryGetValue(row.Entry.Id, out var a)) return a;
+            if (catalogAuthors.TryGetValue(row.Entry.Id, out var a)) return a with { Name = ModAuthor.Drawable(a.Name) };
             if (row.Details is not { Owner: not 0 } d) return null;
+            if (catalogOwners.TryGetValue(d.Owner, out var known)) return new ModAuthor(ModAuthor.Drawable(known), d.Owner);
             authorNames ??= ReadNames();
-            return authorNames.TryGetValue(d.Owner, out var name) ? new ModAuthor(name, d.Owner) : null;
+            return authorNames.TryGetValue(d.Owner, out var name) ? new ModAuthor(ModAuthor.Drawable(name), d.Owner) : null;
         }
 
         Dictionary<ulong, string> ReadNames()
@@ -369,7 +373,7 @@ namespace OniMoono.Host.Launcher
         }
 
         /// Asks Steam, all at once, for the names of the Workshop mods' owners the catalog doesn't
-        /// name (once each a session), and takes the names that came. Never waits for them.
+        /// name, neither for the mod nor for another of theirs (once each a session), and takes the names that came. Never waits for them.
         bool NamesTick()
         {
             if (Steam is not { Started: true } s || reviewTask != null) return false;
@@ -382,7 +386,7 @@ namespace OniMoono.Host.Launcher
                 changed = true;
             }
             foreach (var row in Rows)
-                if (row.Details is { Owner: not 0 } d && !catalogAuthors.ContainsKey(row.Entry.Id) && namesAsked.Add(d.Owner) && !s.RequestName(d.Owner))
+                if (row.Details is { Owner: not 0 } d && !catalogAuthors.ContainsKey(row.Entry.Id) && !catalogOwners.ContainsKey(d.Owner) && namesAsked.Add(d.Owner) && !s.RequestName(d.Owner))
                     Got(d.Owner, s.Name(d.Owner));
             foreach (var id in s.NamesCame())
                 if (namesAsked.Contains(id)) Got(id, s.Name(id));
@@ -423,7 +427,7 @@ namespace OniMoono.Host.Launcher
             if (reviewTask is { IsCompleted: true } t)
             {
                 reviewTask = null;
-                if (t.IsCompletedSuccessfully) (reviews, catalogAuthors) = (t.Result.Reviews, t.Result.Authors);
+                if (t.IsCompletedSuccessfully) (reviews, catalogAuthors, catalogOwners) = (t.Result.Reviews, t.Result.Authors, t.Result.Owners);
                 Reviews = reviews.Count > 0;
                 Match();
                 changed = true;

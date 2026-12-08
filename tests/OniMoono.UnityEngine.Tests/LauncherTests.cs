@@ -176,6 +176,11 @@ namespace OniMoono.Tests
             // The authors the catalog names (a mod without a name has none).
             Assert.Equal(new ModAuthor("Ann", 76561198000000001), Assert.Single(catalog.Authors).Value);
             Assert.Equal("https://steamcommunity.com/profiles/76561198000000001/myworkshopfiles/?appid=457140", catalog.Authors["1"].Page);
+            Assert.Equal("Ann", Assert.Single(catalog.Owners).Value);
+            // Emoji (no launcher font has them) are left out of the drawn name.
+            Assert.Equal("Tai", ModAuthor.Drawable("\U0001F923 \U0001F449 Tai \U0001F975"));
+            Assert.Equal("Sgt_Imalas", ModAuthor.Drawable("Sgt_Imalas"));
+            Assert.Equal("\U0001F923", ModAuthor.Drawable("\U0001F923"));
             var a = reviews["1"];
             Assert.Equal((4, true, "1.2", true, true), (a.Level, a.Reviewed, a.Version, a.ChatWebhook, a.Broken));
             Assert.True(a.Flagged);

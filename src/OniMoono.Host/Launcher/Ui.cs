@@ -167,6 +167,7 @@ namespace OniMoono.Host.Launcher
         {
             Cursor = Sdl.SystemCursorDefault;
             Hot = null;
+            Popup = null;
             Boxes.Clear();
             Animating = false;
             ring = null;
@@ -275,7 +276,13 @@ namespace OniMoono.Host.Launcher
             if (!Down) Active = null;
         }
 
-        bool Over(Box b) => b.Contains(MouseX, MouseY) && (G.Clip is not { } c || c.Contains(MouseX, MouseY));
+        bool Over(Box b) => b.Contains(MouseX, MouseY) && (G.Clip is not { } c || c.Contains(MouseX, MouseY))
+            && (InPopup || Popup is not { } p || !p.Contains(MouseX, MouseY));
+
+        /// A menu open over the page, drawn after it (set before the page's widgets, each frame):
+        /// the widgets under it don't take the pointer; the menu's own draw with InPopup set.
+        public Box? Popup;
+        public bool InPopup;
 
         /// The pointer over `b`, and nothing pressed elsewhere.
         public bool Hover(string id, Box b)

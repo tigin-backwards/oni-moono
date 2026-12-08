@@ -22,8 +22,8 @@ the game's build.
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub.
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
-  (a Workshop mod's: the name onimaxxing's catalog gives, else the uploader's Steam name, kept in
-  `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
+  (a Workshop mod's: the name onimaxxing's catalog gives for the mod or another of its uploader's,
+  else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
   from the Workshop, an update running or failed, Update available), else Local, else when the
   Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search (names and authors), a sort (name A–Z or
   Z–A, date added, recently updated; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, Check for updates and

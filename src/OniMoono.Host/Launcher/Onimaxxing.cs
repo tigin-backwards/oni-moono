@@ -35,13 +35,31 @@ namespace OniMoono.Host.Launcher
     {
         /// Their Workshop page: the mods they uploaded for the game.
         public string Page => $"https://steamcommunity.com/profiles/{SteamId}/myworkshopfiles/?appid=457140";
+
+        /// The name as the launcher's fonts can draw it: emoji and pictographs (no font of the
+        /// launcher's has them) left out, spaces collapsed; the name as it was when nothing is left.
+        public static string Drawable(string name)
+        {
+            var b = new System.Text.StringBuilder(name.Length);
+            foreach (var r in name.EnumerateRunes())
+            {
+                int v = r.Value;
+                if (v >= 0x1F000 || v is >= 0x2600 and <= 0x27BF or 0x200D or 0xFE0E or 0xFE0F) continue;
+                if (System.Text.Rune.IsWhiteSpace(r) && (b.Length == 0 || b[^1] == ' ')) continue;
+                b.Append(System.Text.Rune.IsWhiteSpace(r) ? " " : r.ToString());
+            }
+            var drawn = b.ToString().Trim();
+            return drawn.Length > 0 ? drawn : name;
+        }
     }
 
     /// The catalog as the launcher reads it: the reviews, and every mod's author (the catalog
     /// names them, resolved on onimaxxing's side, so the launcher asks Steam only for the rest).
-    internal sealed record ModCatalog(Dictionary<string, ModReview> Reviews, Dictionary<string, ModAuthor> Authors)
+    /// Names, by Steam ID, of everyone who uploaded a mod in the catalog: a mod the catalog lacks
+    /// is most often by one of them.
+    internal sealed record ModCatalog(Dictionary<string, ModReview> Reviews, Dictionary<string, ModAuthor> Authors, Dictionary<ulong, string> Owners)
     {
-        public static ModCatalog Empty => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+        public static ModCatalog Empty => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), new());
     }
 
     /// onimaxxing's catalog of Workshop mods for a game build (https://cdn.onimaxxing.com/mods-data/
@@ -126,7 +144,10 @@ namespace OniMoono.Host.Launcher
                 var owners = cols["creatorId"] as JsonArray;
                 for (int i = 0; i < ids.Count; i++)
                     if (ids[i]?.ToString() is { Length: > 0 } id && T(names, i) is { Length: > 0 } name && ulong.TryParse(T(owners, i), out var owner) && owner != 0)
+                    {
                         catalog.Authors[id] = new ModAuthor(name, owner);
+                        catalog.Owners[owner] = name;
+                    }
                 if (cols["analysis"] is not JsonArray analyses) return catalog;
                 for (int i = 0; i < ids.Count && i < analyses.Count; i++)
                 {
