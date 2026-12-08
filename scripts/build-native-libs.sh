@@ -62,9 +62,12 @@ if [ -f "$dest/SDL3_ttf.dll" ]; then
                 *) to="$sdl_stage/$name" ;;
             esac
             mkdir -p "$to"
-            # Not the Xcode projects: SDL_ttf's framework there has symlinks to folders later in
-            # the archive, which Git Bash's tar on the Windows runner can't create.
-            tar -xzf "$archive" -C "$to" --strip-components=1 --exclude=Xcode
+            # Without the archive's symlinks (SDL_ttf's Xcode framework, harfbuzz's README): Git
+            # Bash's tar on the Windows runner can't make one whose target comes later in the
+            # archive, and the MSVC build reads none of them.
+            links=()
+            while read -r link; do links+=(--exclude="$link"); done < <(tar -tvzf "$archive" | awk '$1 ~ /^l/ {print $6}')
+            tar -xzf "$archive" -C "$to" --strip-components=1 "${links[@]}"
         done
         cp "$dir/sdl.cmd" "$sdl_stage/"
         (cd "$sdl_stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_MSVC" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c sdl.cmd "${NATIVE_LIBS_JOBS:-0}" 2>&1 | tr -d '\r' | tail -40) || true
