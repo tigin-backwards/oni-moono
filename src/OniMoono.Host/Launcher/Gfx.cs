@@ -175,12 +175,16 @@ namespace OniMoono.Host.Launcher
 
         /// The keyboard's focus ring: a 2-unit line 2 units outside `b` (the crash window's
         /// cw_focus_ring), its corners following `radius`.
-        public void Ring(Box b, Rgba c, float radius)
+        public void Ring(Box b, Rgba c, float radius) => Outline(b.Inset(-4), c, radius + 4, 2);
+
+        /// A rounded outline `width` units wide inside `b`, nothing filled (a circle when the
+        /// radius is half the size).
+        public void Outline(Box b, Rgba c, float radius, float width)
         {
-            // A 2-unit band, its texture at the drawn pixel radius and width.
-            var r = Px(b.Inset(-4));
-            float px = Math.Min((radius + 4) * Scale, Math.Min(r.W, r.H) / 2);
-            int k = Math.Max(2, (int)MathF.Ceiling(px)), band = Math.Max(1, (int)MathF.Round(2 * Scale));
+            // The band's texture at the drawn pixel radius and width.
+            var r = Px(b);
+            float px = Math.Min(radius * Scale, Math.Min(r.W, r.H) / 2);
+            int k = Math.Max(2, (int)MathF.Ceiling(px)), band = Math.Max(1, (int)MathF.Round(width * Scale));
             var tex = Shape(k, band);
             Sdl.SetTextureColorModFloat(tex, c.R, c.G, c.B);
             Sdl.SetTextureAlphaModFloat(tex, c.A);

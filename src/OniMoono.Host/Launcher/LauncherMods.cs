@@ -147,21 +147,40 @@ namespace OniMoono.Host.Launcher
             model.Start();
             if (model.Loading || model.UpdatesRunning) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);
-            float x = main.X + 32, y = 28, w = main.W - panelW - 32 - 24;
+            // The list's column, with the page's left margin (32) between it and the panel too.
+            float x = main.X + 32, y = 28, w = main.W - panelW - 24 - 32 - 32;
             g.Text("Mods", x, y, Face.SemiBold, 28, t.Text);
-            // Update before Play and Check for updates, at the right of the heading: the
-            // Workshop's, so only with Steam (not on Epic's copy, or with Steam closed).
+            // Check for updates and Update before Play, right of the heading: the Workshop's, so
+            // only with Steam (not on Epic's copy, or with Steam closed). Quiet, not outlined:
+            // outlines are for focus and the page's primary action (Update all).
             if (model.Workshop)
             {
-                // Beside the heading, or under it in a narrow window.
-                var (lw0, _) = g.Measure("Update before Play", Face.Regular, 14);
+                const string checkLabel = "Check for updates", beforeLabel = "Update before Play";
+                var (cw, _) = g.Measure(checkLabel, Face.Medium, 13);
+                var (bw, _) = g.Measure(beforeLabel, Face.Regular, 13);
                 var (hw, _) = g.Measure("Mods", Face.SemiBold, 28);
-                bool below = hw + 24 + lw0 + 26 + 20 + 150 > w;
+                float actionsW = (cw + 40) + 20 + (bw + 10 + 36);
+                // Beside the heading, or under it in a narrow window.
+                bool below = hw + 24 + actionsW > w;
                 if (below) y += 44;
-                var check = new Box(x + w - 150, y + 2, 150, 34);
+                var check = new Box(x + w - cw - 40, y + 2, cw + 40, 34);
                 bool checking = model.Checking is { Ended: false };
-                if (ui.Button("check-updates", check, checking ? "Checking…" : "Check for updates", enabled: !checking))
+                if (ui.Button("check-updates", check, "", Ui.ButtonKind.Quiet, enabled: !checking))
                     Say(model.Check() ? "Checking for updates" : "Checked a moment ago");
+                var iconColor = checking ? t.Muted : ui.Hot == "check-updates" ? t.Text : t.Text2;
+                ui.RefreshIcon(check.X + 18, check.Y + check.H / 2, iconColor);
+                var label = checking ? "Checking…" : checkLabel;
+                g.Text(label, check.X + 32, check.Y + (check.H - g.LineHeight(Face.Medium, 13)) / 2, Face.Medium, 13, iconColor);
+                if (ui.Hot == "check-updates") Tip("check-updates", "Ask the Steam Workshop for new versions of your mods");
+                // Update before Play: a switch, as on the Tweaks pages.
+                float sx = check.X - 20 - 36;
+                g.Text(beforeLabel, sx - 10 - bw, check.Y + (check.H - g.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, t.Text2);
+                bool before = UpdateBeforePlay;
+                if (ui.Switch("update-before-play", sx, check.Y + 7, ref before))
+                {
+                    var next = SettingsEditBefore(before);
+                    if (next != null) Say("Couldn't save: " + next);
+                }
                 if (model.CheckFailed)
                 {
                     const string why = "Couldn't check for updates";
@@ -171,38 +190,44 @@ namespace OniMoono.Host.Launcher
                     g.Text(why, fx, y + 12, Face.Regular, 13, t.Amber);
                     if (ui.Link("check-retry", fx + fw + 10, y + 12, "Retry", 13, t.Text)) model.Check(force: true);
                 }
-                bool before = UpdateBeforePlay;
-                var (lw, _) = g.Measure("Update before Play", Face.Regular, 14);
-                if (ui.Check("update-before-play", check.X - 26 - lw - 20, check.Y + 8, ref before, "Update before Play"))
-                {
-                    var next = SettingsEditBefore(before);
-                    if (next != null) Say("Couldn't save: " + next);
-                }
             }
             y += 50;
-            var search = new Box(x, y, w, 36);
-            ui.Field("mod-search", search, ref modSearch, $"Search {model.Rows.Count} mods", out _);
-            y += 46;
-            // The filters, and Update all at the right.
+            // A filled search field with its magnifier (no outline at rest).
+            var search = new Box(x, y, w, 38);
+            ui.Field("mod-search", search, ref modSearch, $"Search {model.Rows.Count} mods", out _, search: true);
+            y += 50;
+            // The filters as quiet tabs (the chosen one underlined), counts only when there are
+            // some, as badges; Update all, the page's primary action, at the right.
             int outdated = model.Rows.Count(r => r.Outdated), attention = model.Rows.Count(r => r.Broken);
-            float cx = x;
-            foreach (var (id, label, warn) in new[] { ("all", "All", false), ("on", "On", false), ("outdated", $"Out of date · {outdated}", false), ("attention", $"Needs a look · {attention}", true) })
+            float cx = x - 8;
+            foreach (var (id, label, count) in new[] { ("all", "All", 0), ("on", "On", 0), ("outdated", "Out of date", outdated), ("attention", "Needs a look", attention) })
             {
                 if (id == "outdated" && !model.Workshop) continue;
-                var (tw, _) = g.Measure(label, Face.Medium, 13);
-                var chip = new Box(cx, y - 1, tw + 24, 32);
-                if (ui.Clicked("filter:" + id, chip, group: "filters", radius: 16)) { modFilter = id; ui.ResetScroll("mods"); }
+                var (tw, th) = g.Measure(label, Face.Medium, 13);
+                string badge = count > 0 ? count.ToString(CultureInfo.InvariantCulture) : "";
+                float badgeW = badge.Length > 0 ? g.Measure(badge, Face.SemiBold, 11).W + 12 : 0;
+                var tab = new Box(cx, y - 1, tw + 16 + (badgeW > 0 ? badgeW + 6 : 0), 32);
+                if (ui.Clicked("filter:" + id, tab, group: "filters", radius: 6)) { modFilter = id; ui.ResetScroll("mods"); }
                 var look = UiRules.LookFor(true, ui.Hot == "filter:" + id, ui.Held("filter:" + id));
-                if (modFilter == id) g.Frame(chip, t.Control, t.Selected, 16);
-                else g.Frame(chip, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Window }, 16);
-                g.Text(label, chip.X + 12, chip.Y + 8, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
-                cx += chip.W + 8;
+                bool chosen = modFilter == id;
+                if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(tab, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 6);
+                g.Text(label, tab.X + 8, tab.Y + (tab.H - th) / 2, chosen ? Face.SemiBold : Face.Medium, 13, chosen ? t.Text : t.Text2);
+                if (badgeW > 0)
+                {
+                    var bb = new Box(tab.X + 8 + tw + 6, tab.Y + 8, badgeW, 16);
+                    bool warnBadge = id == "attention";
+                    g.Fill(bb, warnBadge ? t.Amber : t.Primary, 8);
+                    var (bwid, bh) = g.Measure(badge, Face.SemiBold, 11);
+                    g.Text(badge, bb.X + (bb.W - bwid) / 2, bb.Y + (bb.H - bh) / 2, Face.SemiBold, 11, warnBadge ? t.Window : t.PrimaryText);
+                }
+                if (chosen) g.Fill(new Box(tab.X + 8, tab.Bottom - 2, tab.W - 16, 2), t.Text, 1);
+                cx += tab.W + 4;
             }
             if (outdated > 0 && model.Workshop)
             {
-                // Right of the chips, or under them when they reach it.
+                // Right of the tabs, or under them when they reach it.
                 if (cx > x + w - 110 - 8) y += 42;
-                if (ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
+                if (ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all", Ui.ButtonKind.Primary)) model.UpdateAll();
             }
             y += 44;
             // The table: On, Mod, Status.
@@ -307,7 +332,7 @@ namespace OniMoono.Host.Launcher
             {
                 var u = Mods.UpdateOf(row);
                 bool busy = u is { Active: true }, retry = u is { Phase: UpdatePhase.Failed };
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : retry ? "Retry" : "Update", enabled: !busy, size: 13)) Mods.Update(row);
+                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : retry ? "Retry" : "Update", Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
             }
         }
 
@@ -396,12 +421,12 @@ namespace OniMoono.Host.Launcher
             y += g.Text(row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
             y += g.Text(Meta(row), x, y, Face.Regular, 13, t.Muted, w).H + 12;
             float bx = x;
-            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", size: 13))
+            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
             if (row.Folder != null) bx += 120;
             // (Under Open folder in a narrow panel.)
             if (bx + 128 > x + w && bx > x) { bx = x; y += 40; }
-            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", size: 13))
+            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
             var description = Description(row);
@@ -482,7 +507,7 @@ namespace OniMoono.Host.Launcher
                 {
                     y += g.Text($"Same ID as {c.Title} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it).",
                         x, y, Face.Regular, 13, t.Text2, w).H + 10;
-                    if (ui.Button("compare", new Box(x, y, 150, 32), "Compare files", size: 13)) Mods.Compare(row);
+                    if (ui.Button("compare", new Box(x, y, 150, 32), "Compare files", Ui.ButtonKind.Tonal, size: 13)) Mods.Compare(row);
                     return y + 44;
                 }
                 if (!comparison.IsCompleted) { ui.Animating = true; g.Text("Comparing…", x, y, Face.Regular, 13, t.Muted); return y + 30; }

@@ -226,7 +226,8 @@ namespace OniMoono.Host.Launcher
 
         // ----- Widgets -----
 
-        public enum ButtonKind { Primary, Secondary, Quiet, Danger }
+        /// Tonal: a filled surface, no outline (secondary actions where outlines would crowd).
+        public enum ButtonKind { Primary, Secondary, Quiet, Danger, Tonal }
 
         /// A button with its label centered; true when clicked.
         public bool Button(string id, Box b, string label, ButtonKind kind = ButtonKind.Secondary, bool enabled = true, float size = 14, Face face = Face.Medium)
@@ -246,6 +247,11 @@ namespace OniMoono.Host.Launcher
                     bg = look switch { UiRules.Look.Hover => T.Primary.With(0.9f).Over(T.Window), UiRules.Look.Pressed => T.Primary.With(0.8f).Over(T.Window), _ => T.Primary };
                     fg = T.PrimaryText;
                     G.Fill(b, bg, 8);
+                    break;
+                case ButtonKind.Tonal:
+                    fg = look == UiRules.Look.Disabled ? T.Muted : T.Text;
+                    G.Fill(b, look switch { UiRules.Look.Hover => T.Selected, UiRules.Look.Pressed => T.Selected, UiRules.Look.Disabled => T.Panel, _ => T.Hover }, 6);
+                    if (look == UiRules.Look.Pressed) G.Fill(b, T.Text.With(0.06f), 6);
                     break;
                 case ButtonKind.Quiet:
                     fg = look == UiRules.Look.Disabled ? T.Muted : look == UiRules.Look.Normal ? T.Text2 : T.Text;
@@ -300,6 +306,30 @@ namespace OniMoono.Host.Launcher
             if (on) CheckMark(box, T.PrimaryText);
             if (label.Length > 0) G.Text(label, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
             return clicked;
+        }
+
+        /// A magnifier centered at (x, y): a 5-unit ring and its handle.
+        public void SearchIcon(float x, float y, Rgba c)
+        {
+            G.Outline(new Box(x - 6, y - 6, 10, 10), c, 5, 1.6f);
+            Span<(float, float)> handle = [(x + 2.6f, y + 2.6f), (x + 6, y + 6)];
+            G.Stroke(handle, 1.6f, c);
+        }
+
+        /// A refresh arrow (↻) centered at (x, y): an arc and its head.
+        public void RefreshIcon(float x, float y, Rgba c)
+        {
+            const int n = 14;
+            Span<(float, float)> arc = stackalloc (float, float)[n];
+            for (int i = 0; i < n; i++)
+            {
+                float a = (float)(Math.PI * (-0.35 + 1.6 * i / (n - 1)));
+                arc[i] = (x + 6 * MathF.Cos(a), y + 6 * MathF.Sin(a));
+            }
+            G.Stroke(arc, 1.6f, c);
+            var (ex, ey) = arc[0];
+            Span<(float, float)> head = [(ex - 3.2f, ey - 2.4f), (ex, ey), (ex + 0.6f, ey - 3.6f)];
+            G.Stroke(head, 1.6f, c);
         }
 
         void CheckMark(Box box, Rgba c)
@@ -357,7 +387,7 @@ namespace OniMoono.Host.Launcher
         }
 
         /// A one-line text field; true when its text changed. Enter submits (`submitted`).
-        public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14)
+        public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14, bool search = false)
         {
             submitted = false;
             Focusable(id, b, field: true, radius: 7);
@@ -369,7 +399,7 @@ namespace OniMoono.Host.Launcher
                 Active = id;
                 KeyFocus = id;
                 if (!focused) { Focus = id; focused = true; caret = anchor = text.Length; CaretStart = Environment.TickCount64; }
-                else caret = anchor = CaretAt(text, MouseX - (b.X + 10), size);
+                else caret = anchor = CaretAt(text, MouseX - (b.X + (search ? 34 : 10)), size);
             }
             else if (Pressed && focused && !over) { Focus = null; focused = false; }
             string before = text;
@@ -419,9 +449,19 @@ namespace OniMoono.Host.Launcher
                 }
                 if (text != before || Keys.Count > 0) CaretStart = Environment.TickCount64;
             }
-            G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
             float tx = b.X + 10, lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
-            G.PushClip(new Box(b.X + 6, b.Y, b.W - 12, b.H));
+            if (search)
+            {
+                // A filled search field: a lighter surface, no outline at rest; its boundary the
+                // underline (3:1); focused by the pointer a thin outline in the text color.
+                G.Fill(b, over && !focused ? T.Selected : T.Hover, 8);
+                if (focused) G.Outline(b, T.Text2, 8, 1.5f);
+                else G.Fill(new Box(b.X + 8, b.Bottom - 1, b.W - 16, 1), T.Control);
+                SearchIcon(b.X + 18, b.Y + b.H / 2, T.Muted);
+                tx = b.X + 34;
+            }
+            else G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
+            G.PushClip(new Box(tx - 4, b.Y, b.Right - 6 - (tx - 4), b.H));
             if (text.Length == 0 && !focused) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
             else
             {
