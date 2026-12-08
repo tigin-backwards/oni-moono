@@ -21,12 +21,13 @@ the game's build.
   version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub.
-- **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, on or
-  off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
+- **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
+  (a Workshop mod's: the name onimaxxing's catalog gives, else the uploader's Steam name, kept in
+  `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
   from the Workshop, an update running or failed, Update available), else Local, else when the
-  Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search, a sort (name A–Z or
+  Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search (names and authors), a sort (name A–Z or
   Z–A, date added, recently updated; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, Check for updates and
-  Update before Play. The selected mod's panel: its preview, Open folder, its Workshop page, its
+  Update before Play. The selected mod's panel: its preview, its author (a link to their Workshop page), Open folder, its Workshop page, its
   description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
   week (Allow adds a refused website), and the allowed URLs (a host, a `*.` wildcard host or a

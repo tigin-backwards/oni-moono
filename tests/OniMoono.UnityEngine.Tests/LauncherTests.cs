@@ -166,17 +166,21 @@ namespace OniMoono.Tests
         public void TheCatalogsColumnsAreReviews()
         {
             var json = """
-                {"format":2,"cols":{"id":["1","2"],"title":["A","B"],
+                {"format":2,"cols":{"id":["1","2"],"title":["A","B"],"creatorName":["Ann",""],"creatorId":["76561198000000001","76561198000000002"],
                  "analysis":[{"level":4,"levelConfidence":"confirmed","traits":["harmony","nativeBinaries"],"reviewed":true,"version":"1.2","malware":false,
                    "credentials":false,"chatWebhook":true,"obfuscated":false,"notLoading":false,"brokenByUpdate":true},null]}}
                 """;
-            var reviews = Onimaxxing.Parse(json);
+            var catalog = Onimaxxing.Parse(json);
+            var reviews = catalog.Reviews;
             Assert.Single(reviews);
+            // The authors the catalog names (a mod without a name has none).
+            Assert.Equal(new ModAuthor("Ann", 76561198000000001), Assert.Single(catalog.Authors).Value);
+            Assert.Equal("https://steamcommunity.com/profiles/76561198000000001/myworkshopfiles/?appid=457140", catalog.Authors["1"].Page);
             var a = reviews["1"];
             Assert.Equal((4, true, "1.2", true, true), (a.Level, a.Reviewed, a.Version, a.ChatWebhook, a.Broken));
             Assert.True(a.Flagged);
             Assert.Equal("Native binaries", ModReview.LevelText(4, false).Label);
-            Assert.Empty(Onimaxxing.Parse("not json"));
+            Assert.Empty(Onimaxxing.Parse("not json").Reviews);
         }
 
         [Fact]
@@ -187,9 +191,10 @@ namespace OniMoono.Tests
             System.Text.Encoding.UTF8.GetBytes("Title").CopyTo(d, 24);
             System.Text.Encoding.UTF8.GetBytes("About it").CopyTo(d, 24 + 129);
             int owner = OperatingSystem.IsWindows() ? 8160 : 8156;
+            BitConverter.GetBytes(76561198000000001UL).CopyTo(d, owner);
             BitConverter.GetBytes(1_700_000_000U).CopyTo(d, owner + 12);
             var details = LauncherSteam.Parse(d, "https://images.example/p.png");
-            Assert.Equal((42UL, "Title", "About it", 1_700_000_000U), (details.Id, details.Title, details.Description, details.Updated));
+            Assert.Equal((42UL, "Title", "About it", 1_700_000_000U, 76561198000000001UL), (details.Id, details.Title, details.Description, details.Updated, details.Owner));
         }
 
         [Fact]

@@ -255,7 +255,8 @@ namespace OniMoono.Host.Launcher
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
             var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => r.Outdated, "attention" => r.Broken, _ => true })
-                .Where(r => modSearch.Trim().Length == 0 || r.Title.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+                .Where(r => modSearch.Trim().Length == 0 || r.Title.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                    || r.Author?.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) == true).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
             // The list's scrollbar inside its own column (its right edge meets the panel), the
             // rows 10 units narrower for it when the list overflows.
@@ -385,7 +386,15 @@ namespace OniMoono.Host.Launcher
             }
             float nameW = statusX - (b.X + 88) - 12;
             g.Text(g.Fit(row.Title, Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
-            g.Text(g.Fit(Meta(row), Face.Regular, 12, nameW), b.X + 88, b.Y + 30, Face.Regular, 12, t.Muted);
+            // "9.4.1 · Workshop · by Sgt_Imalas": the author's name is cut first, so the version shows.
+            var meta = Meta(row);
+            var (metaW, _) = g.Measure(meta, Face.Regular, 12);
+            g.Text(g.Fit(meta, Face.Regular, 12, nameW), b.X + 88, b.Y + 30, Face.Regular, 12, t.Muted);
+            if (row.Author is { } author && metaW < nameW)
+            {
+                var by = g.Fit(" · by " + author.Name, Face.Regular, 12, nameW - metaW);
+                if (by.Length > 7) g.Text(by, b.X + 88 + metaW, b.Y + 30, Face.Regular, 12, t.Muted);
+            }
             var (status, color) = Status(row);
             float statusW = b.Right - statusX - (row.Outdated ? 90 : 8);
             if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + 19, Face.Regular, 13, color);
@@ -492,6 +501,14 @@ namespace OniMoono.Host.Launcher
             y += picBox.H + 14;
             // The panel's text can be selected and copied (not the controls' labels).
             y += ui.SelectableText("sel:title", row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
+            // The author, a link to their Workshop page.
+            if (row.Author is { } author)
+            {
+                var (byW, byH) = g.Measure("by ", Face.Regular, 13);
+                g.Text("by ", x, y, Face.Regular, 13, t.Muted);
+                if (ui.Link("author", x + byW, y, g.Fit(author.Name, Face.Regular, 13, w - byW), 13)) Sdl.Open(author.Page);
+                y += byH + 2;
+            }
             y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
             float bx = x;
             if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", Ui.ButtonKind.Tonal, size: 13))

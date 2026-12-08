@@ -21,7 +21,7 @@ namespace OniMoono.Host.Launcher
     /// else the item is gone from the Workshop or private (9 File Not Found, 15 Access Denied).
     /// File and FileSize: the upload's content handle (m_hFile, for
     /// ISteamRemoteStorage::UGCDownloadToLocation) and its size in bytes.
-    internal sealed record WorkshopDetails(ulong Id, string Title, string Description, uint Updated, string? PreviewUrl, int Result = 1, ulong File = 0, long FileSize = 0)
+    internal sealed record WorkshopDetails(ulong Id, string Title, string Description, uint Updated, string? PreviewUrl, int Result = 1, ulong File = 0, long FileSize = 0, ulong Owner = 0)
     {
         public bool OnWorkshop => Result == 1;
     }
@@ -63,7 +63,7 @@ namespace OniMoono.Host.Launcher
     /// downloads updates at high priority. All calls on the launcher's thread.
     internal sealed unsafe class LauncherSteam : IDisposable, IWorkshop
     {
-        nint ugc, user, storage;
+        nint ugc, user, storage, friends;
         readonly Dictionary<ulong, ulong> fileCalls = new();
         readonly List<(ulong File, int Result)> fileResults = new();
         int pipe;
@@ -96,6 +96,8 @@ namespace OniMoono.Host.Launcher
                     if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { user = ((delegate* unmanaged<nint>)accessor)(); break; }
                 foreach (var name in new[] { "SteamAPI_SteamRemoteStorage_v016", "SteamAPI_SteamRemoteStorage_v014" })
                     if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { storage = ((delegate* unmanaged<nint>)accessor)(); break; }
+                foreach (var name in new[] { "SteamAPI_SteamFriends_v018", "SteamAPI_SteamFriends_v017" })
+                    if (NativeLibrary.TryGetExport(lib, name, out var accessor)) { friends = ((delegate* unmanaged<nint>)accessor)(); break; }
                 Started = ugc != 0;
                 if (!Started) Problem = "this Steam API has no Workshop interface the launcher knows";
                 log(Started ? $"launcher: Steam started from {library}" : $"launcher: Steam started, but {Problem}");
@@ -262,8 +264,37 @@ namespace OniMoono.Host.Launcher
                 }
                 else if (id == 703 && detailQueries.Remove(*(ulong*)param, out var query)) Answer(*(ulong*)param, query);
                 else if (id == 703 && subscribedPage.Remove(*(ulong*)param)) AnswerSubscribed(*(ulong*)param);
+                // PersonaStateChange_t: a user's name (asked for by RequestName) came.
+                else if (id == 304 && size >= 8) namesCame.Add(*(ulong*)param);
                 ((delegate* unmanaged<int, void>)F("SteamAPI_ManualDispatch_FreeLastCallback"))(pipe);
             }
+        }
+
+        // ----- Users' persona names (ISteamFriends), for the mods' authors -----
+
+        readonly List<ulong> namesCame = new();
+
+        /// Asks Steam for a user's persona name. True: it comes later (NamesCame); false: Steam
+        /// has it now (Name), or can't ask.
+        public bool RequestName(ulong steamId) =>
+            Started && friends != 0 && ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamFriends_RequestUserInformation"))(friends, steamId, 1) != 0;
+
+        /// A user's persona name as Steam has it (null: not known yet).
+        public string? Name(ulong steamId)
+        {
+            if (!Started || friends == 0) return null;
+            var p = ((delegate* unmanaged<nint, ulong, byte*>)F("SteamAPI_ISteamFriends_GetFriendPersonaName"))(friends, steamId);
+            var name = p == null ? null : Marshal.PtrToStringUTF8((nint)p);
+            return string.IsNullOrEmpty(name) || name == "[unknown]" ? null : name;
+        }
+
+        /// The users whose names came since the last call.
+        public List<ulong> NamesCame()
+        {
+            Drain();
+            var came = namesCame.ToList();
+            namesCame.Clear();
+            return came;
         }
 
         readonly Dictionary<ulong, ulong> detailQueries = new();
@@ -338,7 +369,7 @@ namespace OniMoono.Host.Launcher
             int file = Align(owner + 8 + 4 * 4 + 3 + 1025, 8);
             int fileSize = file + 8 + 8 + 260;
             return new WorkshopDetails(id, Text(d, title, 129), Text(d, description, 8000), BitConverter.ToUInt32(d, updated), string.IsNullOrEmpty(previewUrl) ? null : previewUrl,
-                BitConverter.ToInt32(d, 8), BitConverter.ToUInt64(d, file), BitConverter.ToInt32(d, fileSize));
+                BitConverter.ToInt32(d, 8), BitConverter.ToUInt64(d, file), BitConverter.ToInt32(d, fileSize), BitConverter.ToUInt64(d, owner));
         }
 
         static string Text(byte[] b, int at, int most)

@@ -19,6 +19,8 @@ namespace OniMoono.Host.Launcher
         public WorkshopItem? Item;
         public WorkshopDetails? Details;
         public ModReview? Review;
+        /// Who uploaded it (a Workshop mod's; null while unknown, and for local mods).
+        public ModAuthor? Author;
         public bool On;
         public bool Local => Entry.Platform != ModsFile.Steam;
         /// Steam has a newer upload than the one installed.
@@ -53,9 +55,11 @@ namespace OniMoono.Host.Launcher
         public LauncherSteam? Steam;
         public List<ModRow> Rows = new();
         Dictionary<string, ModReview> reviews = new();
+        /// The authors onimaxxing's catalog names, by Workshop ID.
+        Dictionary<string, ModAuthor> catalogAuthors = new();
         /// Whether onimaxxing's catalog was read (false: no review is known, rather than none done).
         public bool? Reviews;
-        Task<Dictionary<string, ModReview>>? reviewTask;
+        Task<ModCatalog>? reviewTask;
         readonly Dictionary<ulong, WorkshopDetails> details = new();
         /// The updates started here (null without the Workshop), and whether the Play button
         /// waits for them.
@@ -310,13 +314,83 @@ namespace OniMoono.Host.Launcher
                 if (r.StaticId.Length > 0) byStatic.TryAdd(r.StaticId, r);
             foreach (var row in Rows)
             {
-                if (row.WorkshopId != 0) reviews.TryGetValue(row.Entry.Id, out row.Review);
+                if (row.WorkshopId != 0)
+                {
+                    reviews.TryGetValue(row.Entry.Id, out row.Review);
+                    row.Author = AuthorOf(row);
+                }
                 else
                 {
                     var staticId = row.Entry.StaticId.Length > 0 ? row.Entry.StaticId : ModFolder.StaticId(row.Folder) ?? "";
                     row.Candidate = staticId.Length > 0 ? byStatic.GetValueOrDefault(staticId) : null;
                 }
             }
+        }
+
+        // ----- Authors: onimaxxing's catalog first, else the owner's Steam persona name -----
+
+        /// Persona names by Steam ID: Steam's answers, kept on disk (oni-moono/authors.json) so
+        /// they show at once next time; asked of Steam again each session.
+        Dictionary<ulong, string>? authorNames;
+        readonly HashSet<ulong> namesAsked = new();
+        string AuthorsPath => Path.Combine(m.C.PersistentDataPath, "oni-moono", "authors.json");
+
+        ModAuthor? AuthorOf(ModRow row)
+        {
+            if (catalogAuthors.TryGetValue(row.Entry.Id, out var a)) return a;
+            if (row.Details is not { Owner: not 0 } d) return null;
+            authorNames ??= ReadNames();
+            return authorNames.TryGetValue(d.Owner, out var name) ? new ModAuthor(name, d.Owner) : null;
+        }
+
+        Dictionary<ulong, string> ReadNames()
+        {
+            try
+            {
+                if (System.IO.File.Exists(AuthorsPath)
+                    && System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(AuthorsPath)) is System.Text.Json.Nodes.JsonObject o)
+                    return o.Where(p => ulong.TryParse(p.Key, out _) && p.Value?.ToString() is { Length: > 0 })
+                        .ToDictionary(p => ulong.Parse(p.Key), p => p.Value!.ToString());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+            return new();
+        }
+
+        void WriteNames()
+        {
+            try
+            {
+                var o = new System.Text.Json.Nodes.JsonObject();
+                foreach (var (id, name) in authorNames!) o[id.ToString()] = name;
+                Directory.CreateDirectory(Path.GetDirectoryName(AuthorsPath)!);
+                System.IO.File.WriteAllText(AuthorsPath, o.ToJsonString());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.C.Log($"launcher: the authors' names not written: {e.Message}"); }
+        }
+
+        /// Asks Steam, all at once, for the names of the Workshop mods' owners the catalog doesn't
+        /// name (once each a session), and takes the names that came. Never waits for them.
+        bool NamesTick()
+        {
+            if (Steam is not { Started: true } s || reviewTask != null) return false;
+            authorNames ??= ReadNames();
+            bool changed = false;
+            void Got(ulong id, string? name)
+            {
+                if (name == null || authorNames.GetValueOrDefault(id) == name) return;
+                authorNames[id] = name;
+                changed = true;
+            }
+            foreach (var row in Rows)
+                if (row.Details is { Owner: not 0 } d && !catalogAuthors.ContainsKey(row.Entry.Id) && namesAsked.Add(d.Owner) && !s.RequestName(d.Owner))
+                    Got(d.Owner, s.Name(d.Owner));
+            foreach (var id in s.NamesCame())
+                if (namesAsked.Contains(id)) Got(id, s.Name(id));
+            if (!changed) return false;
+            WriteNames();
+            foreach (var row in Rows)
+                if (row.WorkshopId != 0) row.Author = AuthorOf(row);
+            return true;
         }
 
         readonly Dictionary<string, Task<(bool Same, string Why)>> comparisons = new();
@@ -349,13 +423,14 @@ namespace OniMoono.Host.Launcher
             if (reviewTask is { IsCompleted: true } t)
             {
                 reviewTask = null;
-                if (t.IsCompletedSuccessfully) reviews = t.Result;
+                if (t.IsCompletedSuccessfully) (reviews, catalogAuthors) = (t.Result.Reviews, t.Result.Authors);
                 Reviews = reviews.Count > 0;
                 Match();
                 changed = true;
             }
             long now = Environment.TickCount64;
             SubscribedTick(now);
+            if (NamesTick()) changed = true;
             if (notesStore != null && notesStore.Tick(now)) changed = true;
             if (Checking is { } check && check.Tick(now))
             {

@@ -30,6 +30,20 @@ namespace OniMoono.Host.Launcher
         };
     }
 
+    /// A Workshop mod's author: the uploader's Steam ID and persona name.
+    internal readonly record struct ModAuthor(string Name, ulong SteamId)
+    {
+        /// Their Workshop page: the mods they uploaded for the game.
+        public string Page => $"https://steamcommunity.com/profiles/{SteamId}/myworkshopfiles/?appid=457140";
+    }
+
+    /// The catalog as the launcher reads it: the reviews, and every mod's author (the catalog
+    /// names them, resolved on onimaxxing's side, so the launcher asks Steam only for the rest).
+    internal sealed record ModCatalog(Dictionary<string, ModReview> Reviews, Dictionary<string, ModAuthor> Authors)
+    {
+        public static ModCatalog Empty => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+    }
+
     /// onimaxxing's catalog of Workshop mods for a game build (https://cdn.onimaxxing.com/mods-data/
     /// BUILD/catalog.json): one public file for every mod, fetched whole, so the request names no
     /// mod of the player's. Kept a day in the oni-moono folder. Only the catalog is read: a mod's
@@ -50,20 +64,20 @@ namespace OniMoono.Host.Launcher
         public static uint LoadedBuild { get; private set; }
 
         /// The catalog for the game's build, else the newest one before it (Builds).
-        public static async Task<Dictionary<string, ModReview>> Load(string persistentDataPath, uint build, Action<string> log)
+        public static async Task<ModCatalog> Load(string persistentDataPath, uint build, Action<string> log)
         {
             foreach (var b in Builds.Where(b => b < build).Prepend(build).Distinct())
             {
-                var reviews = await LoadBuild(persistentDataPath, b, log);
-                if (reviews.Count > 0) { LoadedBuild = b; return reviews; }
+                var catalog = await LoadBuild(persistentDataPath, b, log);
+                if (catalog.Reviews.Count > 0) { LoadedBuild = b; return catalog; }
                 if (Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") != null) break;
             }
-            return new();
+            return ModCatalog.Empty;
         }
 
         /// One build's catalog by Workshop ID: the cached copy when young enough, else fetched
         /// (the cached copy, however old, when that fails). Empty when there is neither.
-        static async Task<Dictionary<string, ModReview>> LoadBuild(string persistentDataPath, uint build, Action<string> log)
+        static async Task<ModCatalog> LoadBuild(string persistentDataPath, uint build, Action<string> log)
         {
             var cache = CachePath(persistentDataPath, build);
             string? json = null;
@@ -95,21 +109,29 @@ namespace OniMoono.Host.Launcher
                     catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { }
                 }
             }
-            return json == null ? new() : Parse(json);
+            return json == null ? ModCatalog.Empty : Parse(json);
         }
 
-        /// The catalog's columns (`cols`: one array per field, one entry per mod) as reviews.
-        public static Dictionary<string, ModReview> Parse(string json)
+        /// The catalog's columns (`cols`: one array per field, one entry per mod) as reviews, and
+        /// the authors (creatorName, creatorId) of every mod it lists.
+        public static ModCatalog Parse(string json)
         {
-            var reviews = new Dictionary<string, ModReview>(StringComparer.Ordinal);
+            var catalog = ModCatalog.Empty;
+            var reviews = catalog.Reviews;
             try
             {
-                if (JsonNode.Parse(json)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids || cols["analysis"] is not JsonArray analyses) return reviews;
+                if (JsonNode.Parse(json)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids) return catalog;
+                static string? T(JsonArray? col, int at) => col != null && at < col.Count ? col[at]?.ToString() : null;
+                var names = cols["creatorName"] as JsonArray;
+                var owners = cols["creatorId"] as JsonArray;
+                for (int i = 0; i < ids.Count; i++)
+                    if (ids[i]?.ToString() is { Length: > 0 } id && T(names, i) is { Length: > 0 } name && ulong.TryParse(T(owners, i), out var owner) && owner != 0)
+                        catalog.Authors[id] = new ModAuthor(name, owner);
+                if (cols["analysis"] is not JsonArray analyses) return catalog;
                 for (int i = 0; i < ids.Count && i < analyses.Count; i++)
                 {
                     if (analyses[i] is not JsonObject a || ids[i]?.ToString() is not { Length: > 0 } id) continue;
                     static bool B(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-                    static string? T(JsonArray? col, int at) => col != null && at < col.Count ? col[at]?.ToString() : null;
                     reviews[id] = new ModReview(
                         a["level"] is JsonValue l && l.TryGetValue<int>(out var level) ? level : 0,
                         a["levelConfidence"]?.ToString() == "possible",
@@ -119,7 +141,7 @@ namespace OniMoono.Host.Launcher
                 }
             }
             catch (System.Text.Json.JsonException) { }
-            return reviews;
+            return catalog;
         }
 
         /// A local copy of a Workshop mod (an Epic player's, or one copied by hand) checked against
