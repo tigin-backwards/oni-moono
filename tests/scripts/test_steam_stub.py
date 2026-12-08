@@ -47,6 +47,42 @@ class GenOptionsTests(unittest.TestCase):
         self.assertEqual(body(asm, 'SteamAPI_ISteamApps_BIsDlcInstalled')[:3], ['xor eax, eax', 'cmp esi, 5315880', 'setne al'])
         self.assertEqual(body(asm, 'SteamAPI_ISteamUser_UserHasLicenseForApp')[:3], ['xor eax, eax', 'cmp edx, 5315880', 'sete al'])
 
+    def test_no_dlc_list_by_default(self):
+        asm = self.gen()
+        self.assertEqual(body(asm, 'SteamAPI_ISteamApps_GetDLCCount')[0], 'xor eax, eax')
+        self.assertNotIn('stub_dlc', asm)
+
+    def test_the_dlc_list(self):
+        """GetDLCCount and BGetDLCDataByIndex list the DLCs (the sandbox broker's allowed apps),
+        called as Steamworks.NET calls them; --dlc-except lists its app as not available."""
+        child = textwrap.dedent(r'''
+            import ctypes, json, sys
+            lib = ctypes.CDLL(sys.argv[1])
+            f = lib.SteamAPI_ISteamApps_BGetDLCDataByIndex
+            f.restype = ctypes.c_bool
+            out = [lib.SteamAPI_ISteamApps_GetDLCCount(ctypes.c_void_p(1))]
+            for i in (0, 6, 7, -1):
+                app, available, name = ctypes.c_uint32(9), ctypes.c_bool(False), ctypes.create_string_buffer(b'x' * 8)
+                out.append([f(ctypes.c_void_p(1), ctypes.c_int(i), ctypes.byref(app), ctypes.byref(available), name, ctypes.c_int(8)), app.value, available.value, name.raw[:1].decode()])
+            print(json.dumps(out))
+        ''')
+        results = {}
+        for options in (('--dlc',), ('--dlc-except', '5315880')):
+            with tempfile.TemporaryDirectory() as d:
+                subprocess.run([sys.executable, '-I', os.path.join(STUB, 'gen.py'), NATIVE, os.path.join(d, 's.s'), *options], check=True)
+                subprocess.run(['as', '--64', '-o', os.path.join(d, 's.o'), os.path.join(d, 's.s')], check=True)
+                subprocess.run(['ld', '-shared', '-o', os.path.join(d, 'l.so'), os.path.join(d, 's.o')], check=True)
+                script = os.path.join(d, 'child.py')
+                with open(script, 'w') as f:
+                    f.write(child)
+                done = subprocess.run([sys.executable, '-I', script, os.path.join(d, 'l.so')], capture_output=True, text=True, check=True)
+                import json
+
+                results[options[0]] = json.loads(done.stdout)
+        past = [False, 9, False, 'x']
+        self.assertEqual(results['--dlc'], [7, [True, 1452490, True, '\0'], [True, 5315880, True, '\0'], past, past])
+        self.assertEqual(results['--dlc-except'][2], [True, 5315880, False, '\0'])
+
     def test_ugc_leaves_its_functions_to_ugc_s(self):
         asm = self.gen('--dlc', '--ugc')
         self.assertNotIn('SteamAPI_ISteamUGC_GetItemInstallInfo:', asm)
@@ -97,6 +133,14 @@ class MacOSAssemblyTests(unittest.TestCase):
         with open(NATIVE, encoding='utf-8') as f:
             expected = sorted(set(re.findall(r'EntryPoint\s*=\s*"([A-Za-z0-9_]+)"', f.read())))
         self.assertEqual(names, expected)
+
+    def test_the_dlc_list(self):
+        asm = self.gen('--dlc')
+        self.assertEqual(body(asm, '_SteamAPI_ISteamApps_GetDLCCount')[0], 'movz x0, #0x7')
+        self.assertEqual(
+            body(asm, '_SteamAPI_ISteamApps_BGetDLCDataByIndex')[:4], ['cmp w1, #7', 'b.hs 1f', 'adrp x16, _stub_dlc@PAGE', 'add x16, x16, _stub_dlc@PAGEOFF']
+        )
+        self.assertIn('_stub_dlc:\n  .long 1452490, 1\n', asm)
 
     def test_no_workshop_part(self):
         with tempfile.TemporaryDirectory() as d:
@@ -162,6 +206,38 @@ CHILD = textwrap.dedent(r'''
                        open(target, 'rb').read().decode()]
     print(json.dumps(out))
 ''')
+
+
+class PeDlcTests(unittest.TestCase):
+    """steam_api64.dll with --dlc: BGetDLCDataByIndex's table, as its lea addresses it."""
+
+    def test_the_table(self):
+        import struct
+
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'steam_api64.dll')
+            subprocess.run([sys.executable, '-I', os.path.join(STUB, 'gen.py'), NATIVE, out, '--dlc-except', '5315880'], check=True)
+            with open(out, 'rb') as f:
+                image = f.read()
+        pe = struct.unpack_from('<I', image, 0x3C)[0]
+        sections = pe + 24 + struct.unpack_from('<H', image, pe + 20)[0]
+        spans = [struct.unpack_from('<IIII', image, sections + 40 * i + 8) for i in range(3)]
+
+        def at(rva):
+            return next(raw + rva - va for _, va, size, raw in spans if va <= rva < va + size)
+
+        export = at(struct.unpack_from('<I', image, pe + 24 + 112)[0])
+        count, functions, names = struct.unpack_from('<III', image, export + 24)
+        for i in range(count):
+            name_at = at(struct.unpack_from('<I', image, at(names) + 4 * i)[0])
+            if image[name_at : image.index(b'\0', name_at)] == b'SteamAPI_ISteamApps_BGetDLCDataByIndex':
+                rva = struct.unpack_from('<I', image, at(functions) + 4 * i)[0]
+        code = at(rva)
+        self.assertEqual(image[code : code + 8], bytes([0x31, 0xC0, 0x81, 0xFA, 7, 0, 0, 0]))
+        table = rva + 0x13 + struct.unpack_from('<i', image, code + 0xF)[0]
+        pairs = [struct.unpack_from('<II', image, at(table) + 8 * k) for k in range(7)]
+        self.assertEqual(pairs[0], (1452490, 1))
+        self.assertEqual(pairs[6], (5315880, 0))
 
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'the ELF double')

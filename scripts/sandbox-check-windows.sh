@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Moono's sandbox on Windows (docs/SANDBOX.md): out/win/host (scripts/build-windows.sh) started
 # with --sandbox standard (or the level a case names), in a run home of its own each case, its
-# Steam through the broker with the offline Steam double as the broker's "Valve library" (never
-# the user's Steam: runq stops a job whose game Steam tracks); pages and folders checked, never
-# shown (ONI_MOONO_SANDBOX_NO_OPEN=1).
+# Steam through the broker with the offline all-DLC Steam double as the broker's "Valve library"
+# (never the user's Steam: runq stops a job whose game Steam tracks); pages and folders checked,
+# never shown (ONI_MOONO_SANDBOX_NO_OPEN=1).
 #   menu     the game reaches the menu and resumes a fixture save, Steam started through the
 #            broker; the escape probe (ONI_TEST_SANDBOX_PROBE) is denied everything but the
 #            allowed hosts (the game's, a common mod host's), and Steam's: Valve's libraries not
@@ -74,6 +74,13 @@ pass() { echo "ok   $1"; ok=$((ok + 1)); }
 fail() { echo "FAIL $1"; bad=$((bad + 1)); }
 expect() { if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi; }
 refuse() { if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2" | cut -c1-300)"; else pass "$1"; fi; }
+# no_game_errors CASE: the game logged no error (Klei's "[ERROR]" lines: a SaveGame exception, a
+# missing sound event), each of which opens KCrashReporter's error dialog (with mods, the one that
+# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks.
+no_game_errors() {
+    refuse "$1: no error of the game's" "$log" '^\[[0-9:.]+\] \[[0-9]+\] \[ERROR\]'
+    refuse "$1: no error dialog" "$log" 'ReportErrorDialog'
+}
 once() { local n; n=$(grep -Ec -- "$3" "$2" || true); if [ "$n" = 1 ]; then pass "$1"; else fail "$1: $n lines matching $3"; fi; }
 # A command that ends the script (set -e) says so, with its line, rather than stopping silently.
 set -E; err=0
@@ -87,6 +94,10 @@ stage="$(wslpath "$stage_win")"
 mkdir -p "$stage"
 rm -rf "$stage/host" "$stage/steamstub"
 cp -rL "$root/out/win/host" "$root/out/win/steamstub" "$stage/"
+# The all-DLC Steam double, as e2e's: the fixture is a Spaced Out colony, which without the DLC
+# loads with missing prefabs and errors (the mods' error dialog with the test mods). It lists the
+# DLCs too (GetDLCCount), which the broker allows the game to ask about.
+python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$stage/steamstub/steam_api64.dll" --dlc
 homes_win="${ONI_RUN_HOME:-$win_temp\\oni-sandbox-check\\homes}"
 game="${ONI_WIN_GAME_DIR:-C:\\Program Files (x86)\\Steam\\steamapps\\common\\OxygenNotIncluded}"
 # The fixture save (not in git): this checkout's, else the main checkout's of a worktree.
@@ -197,10 +208,9 @@ foreach (\$k in @('HKCU:\\', 'HKCU:\\Software\\OniMoonoTests', 'HKCU:\\Software\
 if [ "$which" = menu ] || [ "$which" = all ]; then
     winps "if (-not (Test-Path '$gpu_key')) { New-Item -Path '$gpu_key' | Out-Null }; New-ItemProperty -LiteralPath '$gpu_key' -Name '$stage_win\host\OniMoono.exe' -Value 'GpuPreference=2;' -PropertyType String -Force | Out-Null" > /dev/null || fail "menu: the GPU preference not set"
     ONI_TEST_SANDBOX_PROBE=1 play menu 300 --frames 2400
-    # The fixture's colony logs two errors of the game's, in or out of the sandbox, so the game
-    # exits with 1 (baseline): the end that counts is its frames run out.
+    # With the DLC the fixture's colony logs no error of the game's (one would make the exit 1).
     expect "menu: ran its frames" "$log" 'Exiting after 2400 frames'
-    [ "$status" -le 1 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
+    [ "$status" = 0 ] && pass "menu: exit $status (as outside the sandbox)" || fail "menu: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"
     expect "menu: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     [ -s "$home/fmodoutput.wav" ] && pass "menu: the game's audio in the run home (--audio-wav)" || fail "menu: no $home/fmodoutput.wav"
     expect "menu: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
@@ -215,6 +225,7 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     # Windows' own refusals (its DLLs talking to services) and the game's are never told as native.
     refuse "menu: no native refusal told without a mod" "$log" 'sandbox blocked: .*(through a P/Invoke|from native code)'
     expect "menu: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
+    no_game_errors menu
     expect "menu: the probe ran" "$log" 'sandbox probe: done'
     expect "menu: the window frame has the visual style" "$log" 'sandbox probe: the window.s visual style: themed'
     expect "menu: Steam started in the broker" "$log" 'sandbox: Steam started in the broker \(outside the sandbox\)'
@@ -537,6 +548,7 @@ if [ "$which" = cloud ] || [ "$which" = all ]; then
     expect "cloud: the game's folder in the sync root granted" "$log" 'sandbox: grant folder .*Documents.Klei.OxygenNotIncluded: modify .*\(kept from now on\)'
     expect "cloud: ran its frames" "$log" 'Exiting after 2400 frames'
     expect "cloud: the online-only save loaded" "$log" 'Loaded \[.*early-base\.sav\]'
+    no_game_errors cloud
     expect "cloud: the online-only mod ran" "$log" 'SandboxOpenTest: done'
     expect "cloud: a new save written" "$log" 'PERF savetest savetest-1-game [0-9]+ ms'
     prov="$stage/cloud-provider.log"
@@ -602,6 +614,7 @@ local_start() {
     home_name=$c prepared=1 tweaks="" play "$c-$step" 600 --frames 30000
     expect "$c-$step: in the sandbox" "$log" 'sandbox: standard \(--sandbox standard\)'
     expect "$c-$step: the local colony loaded" "$log" 'Loaded \[.*save_files.colony.colony\.sav\]'
+    no_game_errors "$c-$step"
     expect "$c-$step: the test mod's checks done" "$log" 'LocalSaves: done.?$'
     refuse "$c-$step: no check failed" "$log" 'LocalSaves: (FAIL|done, )'
     [ "$status" -le 1 ] && pass "$c-$step: exit $status" || fail "$c-$step: exit $status ($(tail -3 "$home.out" | tr '\n' ' '))"

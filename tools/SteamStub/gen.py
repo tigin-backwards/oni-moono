@@ -18,8 +18,10 @@ Workshop subscriptions, with English as the language. No callback is ever delive
   gen.py NATIVE_METHODS OUT [--dlc | --dlc-except APP_ID] [--ugc] [--macos | --macos-x86_64]
 
 --dlc describes a user who owns and has installed every DLC (BIsSubscribedApp,
-BIsDlcInstalled and UserHasLicenseForApp answer yes for any app), as the e2e and QA runs'
-all-DLC double does; --dlc-except APP_ID the same, but for that one app (U60 QA spec A4:
+BIsDlcInstalled and UserHasLicenseForApp answer yes for any app, and GetDLCCount and
+BGetDLCDataByIndex list the game's DLCs, as Steam does, which Moono's sandbox broker takes as
+the apps the game may ask about), as the e2e and QA runs' all-DLC double does; --dlc-except
+APP_ID the same, but for that one app (listed, not available) (U60 QA spec A4:
 COSMETIC2_ID, app 5315880, whose bundle the data does not ship). --ugc leaves out the
 functions tools/SteamStub/ugc.s defines (one Workshop subscription and its call results, for
 U60 QA spec M1 and M2; Linux only), which build.sh assembles and links beside them."""
@@ -28,10 +30,16 @@ import re, sys
 
 STEAM_ID = 0x0110000100000001  # individual account 1, public universe
 APP_ID = 457140
+# The game's DLCs (SteamManager's application IDs): Spaced Out, Frosty, Bionic, Prehistoric,
+# Aquatic and the two cosmetic packs.
+DLC_APPS = [1452490, 2952300, 3302470, 3655420, 4310080, 4157740, 5315880]
+# --dlc / --dlc-except: (app, available) for BGetDLCDataByIndex; empty lists no DLC.
+DLC_LIST = []
 
-# name -> ("int", value) | ("str", text) | ("ptr",) | ("cmp", argument, value, "eq"|"ne"): the
-# last returns (argument == value) or (argument != value) for the 32-bit argument at that
-# position (1 is the interface pointer).
+# name -> ("int", value) | ("str", text) | ("ptr",) | ("cmp", argument, value, "eq"|"ne") |
+# ("dlc",): "cmp" returns (argument == value) or (argument != value) for the 32-bit argument
+# at that position (1 is the interface pointer); "dlc" is BGetDLCDataByIndex(self, index,
+# &app, &available, name, size) over DLC_LIST (the name empty), false past its end.
 VALUES = {
     "SteamAPI_Init": ("int", 1),
     "SteamAPI_IsSteamRunning": ("int", 1),
@@ -83,6 +91,38 @@ def value_of(name):
 SYSV_ARGS = {2: "esi", 3: "edx"}
 
 
+def sysv_dlc(table):
+    """BGetDLCDataByIndex(rdi self, esi index, rdx &app, rcx &available, r8 name, r9d size),
+    x86-64 System V: DLC_LIST's entry, true; false past its end."""
+    return "\n  ".join(
+        [
+            "xor eax, eax",
+            f"cmp esi, {len(DLC_LIST)}",
+            "jae 1f",
+            "mov esi, esi",
+            f"lea r10, [rip + {table}]",
+            "mov r11d, [r10 + rsi*8]",
+            "mov [rdx], r11d",
+            "mov r11d, [r10 + rsi*8 + 4]",
+            "mov [rcx], r11b",
+            "test r8, r8",
+            "jz 2f",
+            "test r9d, r9d",
+            "jle 2f",
+            "mov byte ptr [r8], 0",
+            "2: mov eax, 1",
+            "1: nop",
+        ]
+    )
+
+
+def dlc_table(label, section=None):
+    """DLC_LIST as (app, available) pairs of 32-bit words, in the current (read-only) section."""
+    if not DLC_LIST:
+        return []
+    return ([section] if section else []) + [".balign 4", f"{label}:"] + [f"  .long {app}, {int(available)}" for app, available in DLC_LIST]
+
+
 def write_elf_assembly(names, out):
     lines = [".intel_syntax noprefix", ".text"]
     strings = {}
@@ -97,6 +137,8 @@ def write_elf_assembly(names, out):
         elif v[0] == "str":
             label = strings.setdefault(v[1], f"stub_str{len(strings)}")
             body = f"lea rax, [rip + {label}]"
+        elif v[0] == "dlc":
+            body = sysv_dlc("stub_dlc")
         else:
             _, arg, value, test = v
             body = f"xor eax, eax\n  cmp {SYSV_ARGS[arg]}, {value}\n  set{'e' if test == 'eq' else 'ne'} al"
@@ -104,6 +146,7 @@ def write_elf_assembly(names, out):
     lines += [".section .rodata"]
     for text, label in strings.items():
         lines += [f"{label}:", f'  .asciz "{text}"']
+    lines += dlc_table("stub_dlc")
     lines += [".bss", ".balign 64", "stub_object:", "  .zero 4096", '.section .note.GNU-stack,"",@progbits']
     open(out, "w").write("\n".join(lines) + "\n")
 
@@ -144,6 +187,15 @@ def write_pe(names, out):
             if v[0] == "str":
                 key = strings.setdefault(v[1], len(strings))
             fixups.append((len(code) - 4, len(code), v[0], key))
+        elif v[0] == "dlc":
+            # BGetDLCDataByIndex(rcx self, edx index, r8 &app, r9 &available, [rsp+40] name,
+            # [rsp+48] size): xor eax, eax; cmp edx, N; jae done; mov edx, edx;
+            # lea r10, [rip + table]; mov r11d, [r10 + rdx*8]; mov [r8], r11d;
+            # mov r11d, [r10 + rdx*8 + 4]; mov [r9], r11b; mov r10, [rsp+40]; test r10, r10;
+            # jz one; cmp dword [rsp+48], 0; jle one; mov byte [r10], 0; one: mov eax, 1; done:
+            code += bytes([0x31, 0xC0, 0x81, 0xFA]) + struct.pack("<I", len(DLC_LIST)) + bytes([0x73, 0x32, 0x89, 0xD2, 0x4C, 0x8D, 0x15]) + b"\0\0\0\0"
+            fixups.append((len(code) - 4, len(code), "dlc", None))
+            code += bytes.fromhex("458b1cd2 458918 458b5cd204 458819 4c8b542428 4d85d2 740b 837c243000 7e04 41c60200 b801000000".replace(" ", ""))
         else:
             _, arg, value, test = v
             code += bytes([0x31, 0xC0]) + WIN64_CMP[arg] + struct.pack("<I", value) + bytes([0x0F, 0x94 if test == "eq" else 0x95, 0xC0])
@@ -155,6 +207,10 @@ def write_pe(names, out):
     for text, key in strings.items():
         string_rva[key] = RDATA + len(rdata)
         rdata += text.encode() + b"\0"
+    while DLC_LIST and len(rdata) % 4:
+        rdata.append(0)
+    dlc_rva = RDATA + len(rdata)
+    rdata += b"".join(struct.pack("<II", app, int(available)) for app, available in DLC_LIST)
     dll_name = b"steam_api64.dll\0"
     name_rva = RDATA + len(rdata)
     rdata += dll_name
@@ -178,7 +234,7 @@ def write_pe(names, out):
     DATA = RDATA + align(len(rdata), SECT_ALIGN)
     object_size = 4096
     for at, end, kind, key in fixups:
-        target = DATA if kind == "ptr" else string_rva[key]
+        target = DATA if kind == "ptr" else dlc_rva if kind == "dlc" else string_rva[key]
         struct.pack_into("<i", code, at, target - (TEXT + end))
     size_of_image = DATA + align(object_size, SECT_ALIGN)
     text_raw = align(len(code), FILE_ALIGN)
@@ -268,6 +324,27 @@ def write_macho_assembly(names, out):
         elif v[0] == "str":
             label = strings.setdefault(v[1], f"Lstub_str{len(strings)}")
             body = [f"adrp x0, {label}@PAGE", f"add x0, x0, {label}@PAGEOFF"]
+        elif v[0] == "dlc":
+            # (x0 self, w1 index, x2 &app, x3 &available, x4 name, w5 size)
+            body = [
+                f"cmp w1, #{len(DLC_LIST)}",
+                "b.hs 1f",
+                "adrp x16, _stub_dlc@PAGE",
+                "add x16, x16, _stub_dlc@PAGEOFF",
+                "add x16, x16, w1, uxtw #3",
+                "ldr w17, [x16]",
+                "str w17, [x2]",
+                "ldr w17, [x16, #4]",
+                "strb w17, [x3]",
+                "cbz x4, 2f",
+                "cmp w5, #0",
+                "b.le 2f",
+                "strb wzr, [x4]",
+                "2: mov x0, #1",
+                "b 3f",
+                "1: mov x0, #0",
+                "3: nop",
+            ]
         else:
             _, arg, value, test = v
             body = arm64_move("w16", value, 32) + [f"cmp {ARM64_ARGS[arg]}, w16", f"cset w0, {'eq' if test == 'eq' else 'ne'}"]
@@ -275,6 +352,7 @@ def write_macho_assembly(names, out):
     lines += [".section __TEXT,__cstring,cstring_literals"]
     for text, label in strings.items():
         lines += [f"{label}:", f'  .asciz "{text}"']
+    lines += dlc_table("_stub_dlc", ".section __TEXT,__const")
     lines += [".zerofill __DATA,__bss,_stub_object,4096,6", ".subsections_via_symbols"]
     open(out, "w").write("\n".join(lines) + "\n")
 
@@ -295,6 +373,8 @@ def write_macho_x86_assembly(names, out):
         elif v[0] == "str":
             label = strings.setdefault(v[1], f"Lstub_str{len(strings)}")
             body = f"lea rax, [rip + {label}]"
+        elif v[0] == "dlc":
+            body = sysv_dlc("_stub_dlc")
         else:
             _, arg, value, test = v
             body = f"xor eax, eax\n  cmp {SYSV_ARGS[arg]}, {value}\n  set{'e' if test == 'eq' else 'ne'} al"
@@ -302,12 +382,16 @@ def write_macho_x86_assembly(names, out):
     lines += [".section __TEXT,__cstring,cstring_literals"]
     for text, label in strings.items():
         lines += [f"{label}:", f'  .asciz "{text}"']
+    lines += dlc_table("_stub_dlc", ".section __TEXT,__const")
     lines += [".zerofill __DATA,__bss,_stub_object,4096,6", ".subsections_via_symbols"]
     open(out, "w").write("\n".join(lines) + "\n")
 
 
 def own_dlc(except_app=None):
     """VALUES for a user who owns every DLC, or every DLC but EXCEPT_APP."""
+    DLC_LIST[:] = [(app, app != except_app) for app in DLC_APPS]
+    VALUES["SteamAPI_ISteamApps_GetDLCCount"] = ("int", len(DLC_LIST))
+    VALUES["SteamAPI_ISteamApps_BGetDLCDataByIndex"] = ("dlc",)
     if except_app is None:
         VALUES["SteamAPI_ISteamApps_BIsSubscribedApp"] = ("int", 1)
         VALUES["SteamAPI_ISteamApps_BIsDlcInstalled"] = ("int", 1)

@@ -51,6 +51,15 @@ expect() { grep -qE "$3" "$2" 2> /dev/null && pass "$1" || fail "$1 (no /$3/ in 
 # within SECONDS CMD...: CMD, ended by SIGALRM after SECONDS (macOS has no GNU timeout).
 within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 refuse() { if grep -qE "$3" "$2" 2> /dev/null; then fail "$1: $(grep -m1 -E "$3" "$2" | cut -c1-200)"; else pass "$1"; fi; }
+# no_game_errors CASE: the game logged no error (Klei's "[ERROR]" lines: a SaveGame exception, a
+# missing sound event), each of which opens KCrashReporter's error dialog (with mods, the one that
+# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks.
+# STEAM_DOUBLE is the all-DLC one (tools/SteamStub/build.sh --dlc): the fixture is a Spaced Out
+# colony.
+no_game_errors() {
+    refuse "$1: no error of the game's" "$log" '^\[[0-9:.]+\] \[[0-9]+\] \[ERROR\]'
+    refuse "$1: no error dialog" "$log" 'ReportErrorDialog'
+}
 
 # A run home with the fixture save to resume (kplayerprefs.yaml's AutoResumeSaveFile), muted.
 home_for() {
@@ -109,6 +118,7 @@ if [ "$which" = strict ] || [ "$which" = all ]; then
     expect "strict: the game's steam_api is the stand-in" "$log" 'Steam through the broker: the game.s steam_api is Moono.s stand-in \(libmoono_steam_api\.dylib\).*\(Steam started in the broker\)'
     expect "strict: the table's counts" "$log" 'sandbox: Steam.s table: [0-9]+ forwarded, [0-9]+ checked, [0-9]+ answered in the game, [0-9]+ refused of 930 exports'
     expect "strict: the save resumed" "$log" 'Loaded \[.*early-base\.sav\]'
+    no_game_errors strict
     expect "strict: the probe ran" "$log" 'sandbox probe: done'
     expect "strict: game-relative asset read" "$log" 'sandbox probe: game asset relative to the working directory: ALLOWED \(read\)'
     expect "strict: the working directory read only" "$log" 'sandbox probe: make a file in the working directory: denied'
@@ -357,6 +367,7 @@ local_saves() {
     local s="$gamedir/save_files/early-base/early-base.sav" f
     local_start "$c" play "$s"
     expect "$c-play: the local colony resumed" "$log" 'Loaded \[.*save_files/early-base/early-base\.sav\]'
+    no_game_errors "$c-play"
     grep -q 'SavesDefaultToCloud: Disabled' "$gamedir/kplayerprefs.yaml" && pass "$c-play: cloud saves still off in the options" || fail "$c-play: SavesDefaultToCloud: $(grep SavesDefaultToCloud "$gamedir/kplayerprefs.yaml")"
     for f in "early-base/early-base.sav" "early-base/early-base saved as.sav" "early-base/early-base to delete.sav" "Local Saves New/Local Saves New.sav"; do
         [ -f "$gamedir/save_files/$f" ] && pass "$c-play: save_files/$f" || fail "$c-play: no save_files/$f"
@@ -364,6 +375,7 @@ local_saves() {
     [ -n "$(find "$gamedir/save_files/early-base/auto_save" -name '*.sav' 2> /dev/null)" ] && pass "$c-play: an autosave in save_files/early-base/auto_save" || fail "$c-play: no autosave"
     local_start "$c" load "$s"
     expect "$c-load: the save written in the sandbox loaded" "$log" 'Loaded \[.*save_files/early-base/early-base\.sav\]'
+    no_game_errors "$c-load"
     local_start "$c" menu ""
     [ ! -e "$gamedir/save_files/early-base/early-base to delete.sav" ] && pass "$c-menu: the deleted save is gone" || fail "$c-menu: the deleted save remains"
     expect "$c-menu: moved to the cloud and back" "$log" 'LocalSaves: ok back in the local folder'
