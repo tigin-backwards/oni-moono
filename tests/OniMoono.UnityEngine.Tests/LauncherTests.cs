@@ -34,6 +34,8 @@ namespace OniMoono.Tests
             Assert.False(LauncherDecision.Decide(Parse(), on, SandboxLevel.Off, Env((LauncherDecision.LaunchedVariable, "1")), quiet: false).Show);
             Assert.False(LauncherDecision.Decide(Parse(), on, SandboxLevel.Off, Env(), quiet: true).Show);
             Assert.False(LauncherDecision.Decide(Parse("--headless"), on, SandboxLevel.Off, Env(), quiet: false).Show);
+            Assert.False(LauncherDecision.Decide(Parse("--frames", "60"), on, SandboxLevel.Off, Env(), quiet: false).Show);
+            Assert.True(LauncherDecision.Decide(Parse("--frames", "60", "--launcher", "on"), off, SandboxLevel.Off, Env(), quiet: true).Show);
             Assert.False(LauncherDecision.Decide(Parse("--sandbox", "strict"), on, SandboxLevel.Off, Env(), quiet: false).Show);
         }
 

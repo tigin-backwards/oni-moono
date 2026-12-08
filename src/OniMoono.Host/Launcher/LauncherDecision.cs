@@ -21,10 +21,12 @@ namespace OniMoono.Host.Launcher
             if (env(LaunchedVariable) == "1") return (false, "the game it started");
             if (o.Headless || o.BatchMode) return (false, "a headless run");
             if (o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null
-                || o.DumpScript != null || o.DeviceScenes != null || o.TestNativeCrash != null || o.Frames >= 0)
+                || o.DumpScript != null || o.DeviceScenes != null || o.TestNativeCrash != null)
                 return (false, "a check run");
             if (o.Launcher == false) return (false, "--launcher off");
+            // Asked for: shown in a run that ends by itself too (--frames: the tests').
             if (o.Launcher == true) return (true, "--launcher on");
+            if (o.Frames >= 0) return (false, "a run that ends by itself (--frames)");
             // A test spec's way to ask (its runs pass no arguments of their own).
             if (env(TestVariable) == "on") return (true, TestVariable + "=on");
             if (quiet) return (false, "a test run (--launcher on shows it)");

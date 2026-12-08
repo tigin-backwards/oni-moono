@@ -27,7 +27,7 @@ else
 fi
 mkdir -p "$gs/mods/Local/MyLocalMod" "$sb"
 cat > "$gs/mods/mods.json" <<'JSON'
-{"version":1,"mods":[{"label":{"distribution_platform":0,"id":"MyLocalMod","title":"My Local Mod","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"me.local"},
+{"version":1,"mods":[{"label":{"distribution_platform":0,"id":"MyLocalMod","title":"My Local Mod","version":1},"status":1,"enabled":false,"enabledForDlc":["","EXPANSION1_ID"],"crash_count":0,"reinstall_path":null,"staticID":"me.local"},
  {"label":{"distribution_platform":1,"id":"3468585385","title":"Blueprints Expanded","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"be"}]}
 JSON
 printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local/MyLocalMod/mod.yaml"
@@ -58,8 +58,9 @@ check() { local name=$1; shift; if "$@"; then echo "ok   $name"; else echo "FAIL
 pages() { [ "$(find "$out/pages" -name '*.png' | wc -l)" -ge 10 ]; }
 # shellcheck disable=SC2329  # (called through check)
 pages_light() { [ "$(find "$out/pages-light" -name '*.png' | wc -l)" -ge 10 ]; }
+# (Off for the DLC the game's Mods screen shows: the base game's, or Spaced Out's where the copy has it.)
 # shellcheck disable=SC2329  # (called through check)
-base_off() { python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if "" not in m["enabledForDlc"] else 1)' "$1"; }
+base_off() { python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 1 else 1)' "$1"; }
 run ONI_LAUNCHER_CAPTURE="$out/pages" ONI_LAUNCHER_THEME=dark
 check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
@@ -71,7 +72,7 @@ check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher":
 check "the level goes into the policy file" grep -q '"level": "strict"' "$sb/policy.json"
 check "a typed website is allowed" grep -q '"example.org"' "$sb/policy.json"
 check "Allow adds a refused website" grep -q '"updates.example.net"' "$sb/policy.json"
-check "a check box turns a mod off for the base game" base_off "$gs/mods/mods.json"
+check "a check box turns a mod off for the DLC shown" base_off "$gs/mods/mods.json"
 log="$gs/oni-moono/launcher.log"
 check "the launcher's log" grep -q "launcher: Quit" "$log"
 # No Steam (ONI_LAUNCHER_STEAM=off here; an Epic copy has none): the Workshop's parts are left out.
