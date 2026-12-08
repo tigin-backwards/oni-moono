@@ -495,7 +495,6 @@ namespace OniMoono.Host.Launcher
             if (r.Malware) return ("Malware", t.Amber);
             if (r.Flagged) return ("Needs a look", t.Amber);
             if (!r.Reviewed) return ("Not reviewed yet", t.Muted);
-            if (row.Outdated) return ("Reviewed (the update)", t.Green);
             return ("No concerns", t.Green);
         }
 
