@@ -174,9 +174,12 @@ namespace OniMoono.Host.Launcher
             Sdl.Event e;
             while (outcome == null)
             {
+                LauncherTrace.On?.BeforeWait();
                 bool got = Sdl.WaitEventTimeout(&e, ui.Animating || frames < 2 ? 16 : 250) != 0;
+                LauncherTrace.On?.Woke(got);
                 while (got)
                 {
+                    LauncherTrace.On?.Event(&e);
                     Handle(ref e);
                     got = Sdl.PollEvent(&e) != 0;
                 }
@@ -397,6 +400,7 @@ namespace OniMoono.Host.Launcher
 
         void Frame(bool present = true)
         {
+            if (present) LauncherTrace.On?.BeginFrame(g);
             int pw, ph, ww, wh;
             Sdl.GetWindowSizeInPixels(window, &pw, &ph);
             Sdl.GetWindowSize(window, &ww, &wh);
@@ -455,7 +459,10 @@ namespace OniMoono.Host.Launcher
             SetCursor(ui.Cursor);
             ui.EndFrame();
             g.EndFrame();
-            if (present) Sdl.RenderPresent(renderer);
+            if (!present) return;
+            LauncherTrace.On?.Built();
+            Sdl.RenderPresent(renderer);
+            LauncherTrace.On?.Presented(page, g, m.C.Log);
         }
 
         void SetCursor(int shape)

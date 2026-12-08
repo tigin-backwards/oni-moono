@@ -283,12 +283,16 @@ namespace OniMoono.Host.Launcher
             return font;
         }
 
+        /// Texts made (shaped) so far (ONI_LAUNCHER_TRACE).
+        public int TextsMade;
+
         TextEntry Entry(string text, Face face, float size, float wrap)
         {
             var font = Font(face, size);
             int wrapPx = wrap > 0 ? Math.Max(1, (int)(wrap * Scale)) : 0;
             if (!texts.TryGetValue((font, text, wrapPx), out var e))
             {
+                TextsMade++;
                 var bytes = Sdl.Utf8(text);
                 e = new TextEntry();
                 fixed (byte* p = bytes) e.Text = font == 0 ? 0 : Sdl.TtfCreateText(engine, font, p, (nuint)(bytes.Length - 1));

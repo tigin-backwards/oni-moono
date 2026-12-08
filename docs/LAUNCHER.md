@@ -237,6 +237,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
+- `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)
+  and after how long, the events taken, the frame's build and present in ms, the bytes
+  allocated, the texts shaped (a page's first frame shapes its own), and the time from the
+  frame's first input event to the end of its present.
 - Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks.
 - The unit tests: `LauncherTests` (the decision, the settings, the policy, the block log, the
   mods list, the catalog), `ModUpdatesTests` (each update path against a made-up Steam, the
