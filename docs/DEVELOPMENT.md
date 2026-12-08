@@ -555,8 +555,8 @@ export.
 that holds `OniMoono.TestHooks.dll` or `.pdb`. It also fails one with any of these in any
 file, as UTF-8 or UTF-16 (native strings, .NET names and string literals): `ONI_TEST_`,
 `ONI_TWEAK_TEST_`, `ONI_MOONO_TEST_`, `ONI_MOONO_LOADER_TEST_`, `moono_crash_test`,
-`sandbox probe:`, `prefs probe:`, `example.com`. `release.sh` runs it on each archive's folder,
-and `workshop.yml` on the Workshop item.
+`sandbox probe:`, `prefs probe:`, `resolve example.com`. `release.sh` runs it on each archive's
+folder, and `workshop.yml` on the Workshop item.
 
 ### Game tests in CI
 

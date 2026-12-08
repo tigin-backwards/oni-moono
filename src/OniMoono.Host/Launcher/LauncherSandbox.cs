@@ -48,8 +48,8 @@ namespace OniMoono.Host.Launcher
         [
             (SandboxLevel.Off, "Off", "No sandbox"),
             (SandboxLevel.Relaxed, "Relaxed", "Any website"),
-            (SandboxLevel.Standard, "Standard", "Game and mod sites, your list"),
-            (SandboxLevel.Strict, "Strict", "Game sites and your list"),
+            (SandboxLevel.Standard, "Standard", "Klei, Steam, Discord, Patreon, GitHub"),
+            (SandboxLevel.Strict, "Strict", "Klei, Steam"),
         ];
 
         /// What a refusal was, for a row: a website by its host, else what the mod tried.
@@ -96,10 +96,12 @@ namespace OniMoono.Host.Launcher
             }
             // The levels, as four cards.
             float cw = (w - 30) / 4;
+            // One height for the four: the tallest line, wrapped, under each name.
+            float cardH = 54 + Levels.Max(l => g.Measure(l.Line, Face.Regular, 13, cw - 28).H);
             for (int i = 0; i < Levels.Length; i++)
             {
                 var (level, name, line) = Levels[i];
-                var b = new Box(x + i * (cw + 10), y, cw, 72);
+                var b = new Box(x + i * (cw + 10), y, cw, cardH);
                 bool chosen = m.SandboxLevel == level;
                 if (ui.Clicked("level:" + name, b) && !chosen)
                 {
@@ -112,9 +114,9 @@ namespace OniMoono.Host.Launcher
                 if (chosen) g.Frame(b, t.Text, t.Selected, 8, 1.5f);
                 else g.Frame(b, t.Border, hot ? t.Hover : t.Panel, 8);
                 g.Text(name, b.X + 14, b.Y + 14, Face.SemiBold, 16, t.Text);
-                g.Text(g.Fit(line, Face.Regular, 13, b.W - 28), b.X + 14, b.Y + 40, Face.Regular, 13, t.Muted);
+                g.Text(line, b.X + 14, b.Y + 40, Face.Regular, 13, t.Muted, b.W - 28);
             }
-            y += 72 + 28;
+            y += cardH + 28;
             float col = (w - 24) / 2;
             RefusedColumn(new Box(x, y, col, height - y - 24));
             AllowedColumn(new Box(x + col + 24, y, col, height - y - 24));
@@ -128,7 +130,7 @@ namespace OniMoono.Host.Launcher
             var list = m.RecentRefusals;
             if (list.Count == 0)
             {
-                g.Text(m.SandboxLevel == SandboxLevel.Off ? "Nothing: the sandbox is off." : "Nothing in the last week.", b.X, y, Face.Regular, 14, t.Muted, b.W);
+                g.Text(m.SandboxLevel == SandboxLevel.Off ? "Sandbox disabled" : "Nothing in the last week.", b.X, y, Face.Regular, 14, t.Muted, b.W);
                 return;
             }
             var view = new Box(b.X, y, b.W + 12, b.Bottom - y);
@@ -156,11 +158,11 @@ namespace OniMoono.Host.Launcher
         void AllowedColumn(Box b)
         {
             var t = g.T;
-            g.Text("Websites you allowed", b.X, b.Y, Face.SemiBold, 16, t.Text);
+            g.Text("Allowed URLs", b.X, b.Y, Face.SemiBold, 16, t.Text);
             float y = b.Y + 34;
             var field = new Box(b.X, y, b.W - 82, 36);
             bool add = ui.Button("add-site", new Box(b.Right - 72, y, 72, 36), "Add");
-            if (ui.Field("site", field, ref siteTyped, "example.org", out bool submitted)) siteProblem = null;
+            if (ui.Field("site", field, ref siteTyped, "example.com or https://example.com/files/", out bool submitted)) siteProblem = null;
             if (add || submitted)
             {
                 siteProblem = m.Allow(siteTyped);

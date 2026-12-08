@@ -7,8 +7,8 @@ UTF-8 or UTF-16 text (native strings and symbols, .NET metadata names and string
   names: the hooks read them, the player's own assemblies and executables don't);
 - moono_crash_test (the executables' crash test, MOONO_NO_TEST_HOOKS);
 - "sandbox probe:" and "prefs probe:" (the sandbox probes' log lines);
-- example.com (the probes' host not allowed; the sandbox's policy examples name it only in
-  documentation comments, which no binary holds).
+- "resolve example.com" (the probes' lookup of their host not allowed; the launcher's Sandbox
+  page names example.com in its field's placeholder, so the host alone isn't a marker).
 
 And that each Windows stub (an OniMoono.exe that loads moono_host_main, src/OniMoono.NativeHost/stub.c)
 has the native host it loads, OniMoonoHost.dll, beside it (at a Workshop item's top, in
@@ -25,7 +25,16 @@ import sys
 import zipfile
 
 HOOKS_FILES = ("OniMoono.TestHooks.dll", "OniMoono.TestHooks.pdb")
-MARKERS = ("ONI_TEST_", "ONI_TWEAK_TEST_", "ONI_MOONO_TEST_", "ONI_MOONO_LOADER_TEST_", "moono_crash_test", "sandbox probe:", "prefs probe:", "example.com")
+MARKERS = (
+    "ONI_TEST_",
+    "ONI_TWEAK_TEST_",
+    "ONI_MOONO_TEST_",
+    "ONI_MOONO_LOADER_TEST_",
+    "moono_crash_test",
+    "sandbox probe:",
+    "prefs probe:",
+    "resolve example.com",
+)
 PATTERNS = [(m, m.encode("ascii")) for m in MARKERS] + [(m, m.encode("utf-16-le")) for m in MARKERS]
 
 

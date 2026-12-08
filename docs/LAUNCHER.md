@@ -27,7 +27,8 @@ the game's build.
   Update before Play. The selected mod's panel: its preview, Open folder, its Workshop page, its
   description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
-  week (Allow adds a refused website), and the websites you allowed (Add, Remove).
+  week (Allow adds a refused website), and the allowed URLs (a host, a `*.` wildcard host or a
+  URL prefix: Add, Remove).
 - **Graphics, Interface and logs, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
@@ -49,9 +50,9 @@ Steam is let go before the game starts (in the sandbox the broker starts it agai
 Steam the list shows from `mods.json` and the mods' folders.
 
 - **Update available:** Steam's item state says so, or the item's page was updated after the
-  installed copy. Update before Play (on by default; `settings.json`'s
-  `updateModsBeforePlay`) makes Play download them first, with their progress and Play without
-  updating. It never updates Moono itself.
+  installed copy. Update before Play (off by default; `settings.json`'s
+  `updateModsBeforePlay`), when ticked, makes Play download them first, with their progress and
+  Play without updating. It never updates Moono itself.
 - **Release notes:** the Workshop's change notes (its changelog page: Steam's API has none), the
   newest one; for an update, the version onimaxxing has and the one installed.
 - **Security analysis:** onimaxxing's review, from its public catalog for the game's build
