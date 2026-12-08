@@ -134,6 +134,9 @@ namespace OniMoono.Host.Launcher
             catch (Exception) { return 0; }
         }
 
+        /// A texture from a decoded picture's pixels, or 0.
+        public nint Texture(DecodedPicture.Pixels p) => p.Rgba.Length == 0 ? 0 : Texture(p.Rgba, p.W, p.H);
+
         public void Destroy(nint texture)
         {
             if (texture != 0) Sdl.DestroyTexture(texture);
@@ -419,6 +422,55 @@ namespace OniMoono.Host.Launcher
             if (engine != 0) Sdl.TtfDestroyRendererTextEngine(engine);
             foreach (var t in shapes.Values) if (t != 0) Sdl.DestroyTexture(t);
             shapes.Clear();
+        }
+    }
+
+    /// An image file decoded on a worker thread (ModsModel.Picture), so that the launcher's frames
+    /// only upload it: the picture, halved while it is wider than 1,536 pixels (the side panel's
+    /// picture is at most about 700), and a thumbnail halved down to a short side of 96 to 191
+    /// pixels (a mod's row shows it 36 units square). Halving averages 2x2 pixels, so the
+    /// thumbnail isn't the aliased minification of a full-size texture.
+    internal sealed class DecodedPicture
+    {
+        public readonly record struct Pixels(byte[] Rgba, int W, int H);
+
+        public required Pixels Full;
+        public required Pixels Thumb;
+
+        public static DecodedPicture? From(byte[]? data)
+        {
+            if (data == null) return null;
+            try
+            {
+                using var image = Brutal.StbApi.Stb.LoadFromMemory(data, 4);
+                var full = new Pixels(image.AsSpan().ToArray(), image.Width, image.Height);
+                if (full.W <= 0 || full.H <= 0) return null;
+                while (full.W > 1536) full = Halve(full);
+                var thumb = full;
+                while (Math.Min(thumb.W, thumb.H) / 2 >= 96) thumb = Halve(thumb);
+                return new DecodedPicture { Full = full, Thumb = thumb };
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// Half the size (an odd last row or column dropped), each pixel the mean of four.
+        static Pixels Halve(Pixels p)
+        {
+            int w = Math.Max(1, p.W / 2), h = Math.Max(1, p.H / 2);
+            if (p.W < 2 || p.H < 2) return p;
+            var o = new byte[w * h * 4];
+            var s = p.Rgba;
+            int stride = p.W * 4;
+            for (int y = 0; y < h; y++)
+            {
+                int r0 = 2 * y * stride, r1 = r0 + stride, d = y * w * 4;
+                for (int x = 0; x < w; x++, d += 4)
+                {
+                    int a = r0 + 8 * x, b = r1 + 8 * x;
+                    for (int c = 0; c < 4; c++) o[d + c] = (byte)((s[a + c] + s[a + 4 + c] + s[b + c] + s[b + 4 + c] + 2) >> 2);
+                }
+            }
+            return new Pixels(o, w, h);
         }
     }
 }

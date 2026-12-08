@@ -368,7 +368,7 @@ namespace OniMoono.Host.Launcher
 
         // ----- The side panel's pictures and notes -----
 
-        readonly Dictionary<string, Task<byte[]?>> pictures = new();
+        readonly Dictionary<string, Task<DecodedPicture?>> pictures = new();
         static readonly HttpClient http = MakeHttp();
 
         static HttpClient MakeHttp()
@@ -378,9 +378,10 @@ namespace OniMoono.Host.Launcher
             return h;
         }
 
-        /// A mod's preview picture's bytes: its Workshop preview (cached in the oni-moono
-        /// folder), else its folder's preview.png; null while loading or when it has none.
-        public byte[]? Picture(ModRow row)
+        /// A mod's preview picture, decoded (with its thumbnail) off the launcher's thread: its
+        /// Workshop preview (cached in the oni-moono folder), else its folder's preview.png; null
+        /// while loading or when it has none.
+        public DecodedPicture? Picture(ModRow row)
         {
             var key = row.Entry.Key;
             if (!pictures.TryGetValue(key, out var task))
@@ -388,7 +389,8 @@ namespace OniMoono.Host.Launcher
                 var url = row.Details?.PreviewUrl;
                 var local = ModFolder.Preview(row.Folder);
                 var cache = row.WorkshopId != 0 ? Path.Combine(m.C.PersistentDataPath, "oni-moono", "previews", row.WorkshopId + ".img") : null;
-                pictures[key] = task = Task.Run(async () =>
+                pictures[key] = task = Task.Run(async () => DecodedPicture.From(await Bytes()));
+                async Task<byte[]?> Bytes()
                 {
                     // ONI_LAUNCHER_SLOW_PREVIEWS=MS (captures of the loading state): each preview later.
                     if (int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SLOW_PREVIEWS"), out var slow)) await Task.Delay(slow);
@@ -408,7 +410,7 @@ namespace OniMoono.Host.Launcher
                     }
                     catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { }
                     return null;
-                });
+                }
             }
             return task.IsCompletedSuccessfully ? task.Result : null;
         }

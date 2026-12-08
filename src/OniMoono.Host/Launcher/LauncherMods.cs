@@ -14,7 +14,8 @@ namespace OniMoono.Host.Launcher
         ModsModel? mods;
         string modFilter = "all", modSearch = "";
         string? selectedMod;
-        readonly Dictionary<string, (nint Texture, int W, int H)> modPictures = new();
+        // The side panel's pictures and the rows' thumbnails, as textures (by the mod's key).
+        readonly Dictionary<string, (nint Texture, int W, int H)> modPictures = new(), modThumbs = new();
         string? modsProblem;
 
         ModsModel Mods => mods ??= new ModsModel(m, m.C.GameSettings);
@@ -309,7 +310,7 @@ namespace OniMoono.Host.Launcher
             else if (click) selectedMod = row.Entry.Key;
             // The thumbnail: the preview, else the initials on a tint.
             var thumb = new Box(b.X + 40, b.Y + 10, 36, 36);
-            if (Picture(row) is { Texture: not 0 } pic)
+            if (Picture(row, thumb: true) is { Texture: not 0 } pic)
             {
                 // Cropped to its square (a wide preview's sides cut off).
                 g.PushClip(thumb);
@@ -375,14 +376,17 @@ namespace OniMoono.Host.Launcher
             return ("", t.Muted);
         }
 
-        (nint Texture, int W, int H)? Picture(ModRow row)
+        /// A mod's preview as a texture once it is decoded (ModsModel.Picture): its thumbnail for
+        /// its row, the picture for the side panel.
+        (nint Texture, int W, int H)? Picture(ModRow row, bool thumb)
         {
-            if (modPictures.TryGetValue(row.Entry.Key, out var have)) return have;
-            var bytes = Mods.Picture(row);
-            if (bytes == null) return null;
-            var tex = g.Image(bytes, out var w, out var h);
-            modPictures[row.Entry.Key] = (tex, w, h);
-            return (tex, w, h);
+            var textures = thumb ? modThumbs : modPictures;
+            if (textures.TryGetValue(row.Entry.Key, out var have)) return have;
+            if (Mods.Picture(row) is not { } picture) return null;
+            var pixels = thumb ? picture.Thumb : picture.Full;
+            var made = (g.Texture(pixels), pixels.W, pixels.H);
+            textures[row.Entry.Key] = made;
+            return made;
         }
 
         /// A picture's box that covers `b`, cropped by the clip (centered).
@@ -405,7 +409,7 @@ namespace OniMoono.Host.Launcher
             float y = p.Y + 18 - scroll, top = y;
             var picBox = new Box(x, y, w, w * 9 / 16);
             g.Fill(picBox, t.Window, 8);
-            if (Picture(row) is { Texture: not 0 } pic)
+            if (Picture(row, thumb: false) is { Texture: not 0 } pic)
             {
                 g.PushClip(picBox);
                 g.Picture(pic.Texture, Cover(picBox, pic.W, pic.H));
@@ -582,7 +586,7 @@ namespace OniMoono.Host.Launcher
 
         void DisposeMods()
         {
-            foreach (var (tex, _, _) in modPictures.Values) g.Destroy(tex);
+            foreach (var (tex, _, _) in modPictures.Values.Concat(modThumbs.Values)) g.Destroy(tex);
             mods?.Dispose();
         }
     }
