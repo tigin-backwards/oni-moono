@@ -4,7 +4,7 @@
 # (ONI_LAUNCHER_SCRIPT) whose writes are checked: a tweak's switch into settings.json, the
 # sandbox's level and an allowed website into the policy file, a mod's check box into mods.json;
 # and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
-# the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape).
+# the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); and the Load picker.
 #   scripts/check-launcher.sh [OUT]       (OUT: where the PNGs go; default out/check-launcher)
 # Linux: needs Xvfb and a built host (ONI_CONFIG, default debug); queues itself as a linux-player
 # job. macOS (the runner, .github/workflows/macos-launcher.yml): PLAYER and ONI_GAME_DIR name the
@@ -130,5 +130,47 @@ check "Ctrl+A selects the whole heading" grep -q "script clipboard: Oxygen Not I
 run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:5;click:sort;wait:3;click:sort:Updated;wait:3;click:sort;wait:3;click:sort:Added;wait:5;dblclick:sel:title;wait:3;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/sorted.png;quit"
 check "a sort chosen from its menu is kept" grep -q '"modSort":"Added"' "$gs/oni-moono/launcher-state.json"
 check "the rows under the open menu don't take its clicks" grep -q "script clipboard: Blueprints Expanded$" "$log"
+# The Load picker (docs/LAUNCHER.md, "Continue and Load"): saves made here (their headers only,
+# in the DLC this copy has), three colonies, one of them saved by a much older game. The search
+# leaves the colonies whose name matches, Escape clears it and then closes the dialog; a click
+# opens a colony and a click on one of its saves loads it (ONI_LAUNCHER_NO_GAME: what Play would
+# start, no game); Right opens a colony and Left closes it, Enter on a save loads it.
+python3 - "$gs/save_files" "$game" <<'PY'
+import json, os, struct, sys, time
+out, game = sys.argv[1], sys.argv[2]
+dlc = os.path.join(game, 'OxygenNotIncluded_Data', 'StreamingAssets', 'dlc')
+ids = ['EXPANSION1_ID'] if os.path.isdir(os.path.join(dlc, 'expansion1')) else ['']
+now = time.time()
+for n, (name, files, major) in enumerate([('Alpha Base', ['Alpha Base.sav', 'auto_save/Alpha Base Cycle 5.sav', 'auto_save/Alpha Base Cycle 4.sav'], 7),
+                                         ('Beta Colony', ['Beta Colony.sav'], 7), ('Gamma Old', ['Gamma Old.sav'], 6)]):
+    for k, f in enumerate(files):
+        path = os.path.join(out, name, f)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        j = json.dumps({'numberOfCycles': 9 - k, 'numberOfDuplicants': 3, 'baseName': name, 'isAutoSave': k > 0, 'saveMajorVersion': major,
+                        'saveMinorVersion': 38, 'dlcId': None, 'dlcIds': ids}).encode()
+        open(path, 'wb').write(struct.pack('<IiIi', 1, len(j), 1, 1) + j)
+        t = now - 3600 * (10 * n + k)
+        os.utime(path, (t, t))
+PY
+: > "$log"
+run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_SCRIPT="page:play;wait:20;click:load;wait:10;has:*Gamma Old;click:load-search;type:BETA;wait:3;has:*Beta Colony;has:*Alpha Base;\
+capture:$out/load-search.png;key:escape;wait:3;has:*Alpha Base;key:escape;wait:3;has:load-close;click:load;wait:10;click:*Alpha Base;wait:20;has:*Alpha Base Cycle 4.sav;\
+capture:$out/load-open.png;click:*Alpha Base Cycle 5.sav;wait:10;quit"
+check "the search leaves the colonies it matches" grep -qE "has .*/Beta Colony: yes" "$log"
+check "the search leaves out the others" grep -q "has \*Alpha Base: no" "$log"
+check "Escape clears the search" grep -qE "has .*/Alpha Base: yes" "$log"
+check "Escape then closes the picker" grep -q "has load-close: no" "$log"
+check "a colony saved by a much older game is listed" grep -qE "has .*/Gamma Old: yes" "$log"
+check "a click opens a colony" grep -qE "has .*Alpha Base Cycle 4.sav: yes" "$log"
+check "a click on a save loads it" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 5.sav" "$log"
+: > "$log"
+run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_SCRIPT="page:play;wait:20;tabto:load;key:enter;wait:10;tabto:*Alpha Base;key:right;wait:20;has:*Alpha Base Cycle 4.sav;key:left;wait:20;has:*Alpha Base Cycle 4.sav;\
+key:enter;wait:20;arrowto:*Alpha Base Cycle 4.sav;key:left;wait:3;focus:*Alpha Base;key:right;wait:3;key:right;wait:3;focus:*Alpha Base.sav;arrowto:*Alpha Base Cycle 4.sav;key:enter;wait:10;quit"
+check "the keyboard reaches a colony" grep -qE "tabto .*/Alpha Base: reached" "$log"
+check "Right opens a colony" grep -qE "has .*Alpha Base Cycle 4.sav: yes" "$log"
+check "Left closes it" grep -q "has \*Alpha Base Cycle 4.sav: no" "$log"
+check "the arrows reach a save" grep -qE "arrowto .*Alpha Base Cycle 4.sav: reached" "$log"
+check "Left on a save goes to its colony, Right to its first save" grep -qE "focus .*/Alpha Base/Alpha Base.sav: yes" "$log"
+check "Enter on a save loads it" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 4.sav" "$log"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

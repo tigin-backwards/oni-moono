@@ -212,12 +212,13 @@ namespace OniMoono.Host.Launcher
 
         /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
-        /// widget of that id where it was last drawn (`*…`: the one whose id ends so, as
-        /// `click:*early-base.sav` for a save whose path the script can't know), `type:TEXT` types into the focused field,
+        /// widget of that id where it was last drawn (`*…` here and in the steps that take an ID:
+        /// the one whose id ends so, as `click:*early-base.sav` for a save whose path the script
+        /// can't know), `type:TEXT` types into the focused field,
         /// `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `hover:ID` puts the pointer
         /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
         /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
-        /// until it is (logging how many), `wait:N` frames, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
+        /// until it is (logging how many), `wait:N` frames, `wheel:N` turns the wheel N notches where the pointer is (negative: down), `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
         /// window as PNG, `dblclick:` a selectable text (its id, `sel:…`) selects a word there,
         /// `clipboard` logs what the clipboard holds, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
@@ -225,12 +226,14 @@ namespace OniMoono.Host.Launcher
             int colon = step.IndexOf(':');
             var (verb, arg) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
             m.C.Log($"launcher: script {step}");
+            // `*…`: the widget drawn last frame whose id ends so.
+            if (verb is "click" or "dblclick" or "hover" or "has" or "focus" or "tabto" or "arrowto" && arg.StartsWith('*')
+                && ui.Boxes.Keys.FirstOrDefault(k => k.EndsWith(arg[1..], StringComparison.Ordinal)) is { } whole) arg = whole;
             switch (verb)
             {
                 case "page": page = arg; break;
                 case "wait": scriptWait = int.TryParse(arg, out var n) ? n : 60; break;
                 case "click":
-                    if (arg.StartsWith('*') && ui.Boxes.Keys.FirstOrDefault(k => k.EndsWith(arg[1..], StringComparison.Ordinal)) is { } whole) arg = whole;
                     if (ui.Boxes.TryGetValue(arg, out var b))
                     {
                         (ui.MouseX, ui.MouseY) = (b.X + b.W / 2, b.Y + b.H / 2);
@@ -249,6 +252,7 @@ namespace OniMoono.Host.Launcher
                         releaseNext = arg;
                     }
                     break;
+                case "wheel": ui.Wheel = float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var notches) ? notches : -1; break;
                 case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
@@ -575,7 +579,7 @@ namespace OniMoono.Host.Launcher
                 }
                 if (Saves() is { Count: > 0 })
                 {
-                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = true;
+                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
                     bx += 132;
                 }
                 if (ui.Button("play", new Box(bx, y, resume != null ? 120 : 150, 44), "Play",
@@ -778,7 +782,7 @@ namespace OniMoono.Host.Launcher
         {
             if (logo != 0) g.Destroy(logo);
             DisposeMods();
-            foreach (var (tex, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);
+            foreach (var (tex, _, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);
             savePictures.Clear();
             g.Dispose();
             foreach (var c in cursors) if (c != 0) { }

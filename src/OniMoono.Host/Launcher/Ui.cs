@@ -196,7 +196,8 @@ namespace OniMoono.Host.Launcher
                     MoveTo(lastOrder[next]);
                     taken = true;
                 }
-                else if (Focus == null && at >= 0 && lastOrder[at].Group.Length > 0 && key is Sdl.KeyUp or Sdl.KeyDown or Sdl.KeyLeft or Sdl.KeyRight)
+                else if (Focus == null && at >= 0 && lastOrder[at].Group.Length > 0
+                    && (key is Sdl.KeyUp or Sdl.KeyDown || key is Sdl.KeyLeft or Sdl.KeyRight && !TreeGroups.Contains(lastOrder[at].Group)))
                 {
                     int step = key is Sdl.KeyUp or Sdl.KeyLeft ? -1 : 1, next = at + step;
                     if (next >= 0 && next < lastOrder.Count && lastOrder[next].Group == lastOrder[at].Group) MoveTo(lastOrder[next]);
@@ -211,6 +212,24 @@ namespace OniMoono.Host.Launcher
                 }
                 if (taken) Keys.RemoveAt(i--);
             }
+        }
+
+        /// Groups that are trees (the Load picker's colonies and their saves): Up and Down move,
+        /// Left and Right are left to the focused row (open, close, to its parent).
+        public readonly HashSet<string> TreeGroups = new();
+
+        /// The keyboard's focus moved to a widget drawn last frame (as an arrow key moves it).
+        public void FocusTo(string id)
+        {
+            if (lastOrder.Find(o => o.Id == id) is { Id: not null } to) MoveTo(to);
+        }
+
+        /// A field takes the typing (a dialog's search as it opens), its caret at its start.
+        public void FocusField(string id)
+        {
+            KeyFocus = Focus = id;
+            caret = anchor = 0;
+            CaretStart = Environment.TickCount64;
         }
 
         void MoveTo((string Id, string Group, bool Field) to)

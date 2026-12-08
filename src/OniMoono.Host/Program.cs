@@ -54,6 +54,8 @@ namespace OniMoono.Host
                     options.LoadSave = save;
                     Log($"launcher: the game starts into {save}");
                 }
+                // The launcher's tests (scripts/check-launcher.sh): what Play would start, no game.
+                if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_NO_GAME") == "1") return 0;
                 // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it):
                 // the policy's level, or --sandbox LEVEL's for this start.
                 bool sandboxed = options.Sandbox != null ? options.Sandbox != Sandbox.SandboxLevels.Off

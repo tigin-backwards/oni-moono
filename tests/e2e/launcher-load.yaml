@@ -1,11 +1,12 @@
 # The launcher's Load… (docs/LAUNCHER.md, "Continue and Load"): the colony picker, an older colony
 # than Continue's chosen, started straight into it. early-base (Orbit) is copied first, landing
-# (also Orbit, its own folder) after, so Continue would load landing; the picker loads early-base.
+# (also Orbit, its own folder) after, so Continue would load landing; the picker opens early-base's
+# colony and loads its save.
 # Ours only (`--player ours`).
 from: main-menu
 resumes: true
 extra_saves: [early-base, landing]
-env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;click:load;wait:30;click:*early-base.sav"}
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;click:load;wait:30;click:*early-base;wait:20;click:*early-base.sav"}
 expect_log:
   - 'load-save-at-start: loading .*early-base\.sav'
 steps:

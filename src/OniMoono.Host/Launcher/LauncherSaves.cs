@@ -14,42 +14,104 @@ namespace OniMoono.Host.Launcher
     /// Load".
     internal sealed unsafe partial class LauncherWindow
     {
-        /// The saves' headers, read off the window's thread once the launcher opened.
-        Task<List<SaveInfo>>? saves;
+        /// The saves' headers, read off the window's thread once the launcher opened, with the
+        /// DLC that is on and the Load picker's colonies made from them there too.
+        Task<(List<SaveInfo> All, HashSet<string> ActiveDlc, LoadList Load)>? saves;
         HashSet<string>? activeDlc;
         bool loadPicker;
         /// The save Play loads (Continue's or Load's), null for the main menu.
         string? playSave;
-        readonly Dictionary<string, (nint Texture, int W, int H)> savePictures = new();
-        readonly Dictionary<string, Task<byte[]?>> savePictureBytes = new();
+        /// The colony pictures as textures, by file and size (the list's thumbnail, the card's
+        /// picture), with when each was last drawn; and the ones being read and decoded.
+        readonly Dictionary<(string Path, bool Thumb), (nint Texture, int W, int H, long Seen)> savePictures = new();
+        readonly Dictionary<string, (Task<DecodedPicture?> Task, long Asked)> savePictureDecodes = new();
+        /// The Load picker: its colonies, the search, the colonies open.
+        LoadList? loadList;
+        string loadSearch = "", loadShownFor = "";
+        List<LoadColony> loadShown = [];
+        LoadList? loadShownOf;
+        readonly HashSet<string> loadOpen = new();
+        /// The picker opens this frame: its search takes the typing.
+        bool loadOpening;
 
         List<SaveInfo>? Saves()
         {
-            saves ??= Task.Run(() => SaveFiles.All(m.C.GameSettings));
-            activeDlc ??= SaveFiles.ActiveDlc(m.C.DataDir, m.C.GameSettings);
+            if (saves == null)
+            {
+                uint build = m.GameBuild ?? 0;
+                saves = Task.Run(() =>
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var all = SaveFiles.All(m.C.GameSettings);
+                    var dlc = SaveFiles.ActiveDlc(m.C.DataDir, m.C.GameSettings);
+                    var load = new LoadList(all, dlc, build);
+                    m.C.Log($"launcher: the saves read ({all.Count} saves, {load.Colonies.Count} colonies, {sw.Elapsed.TotalMilliseconds:F0} ms, in the background)");
+                    return (all, dlc, load);
+                });
+            }
             if (!saves.IsCompleted) { ui.Animating = true; return null; }
-            return saves.IsCompletedSuccessfully ? saves.Result : [];
+            if (!saves.IsCompletedSuccessfully)
+            {
+                activeDlc ??= [];
+                return [];
+            }
+            activeDlc ??= saves.Result.ActiveDlc;
+            loadList ??= saves.Result.Load;
+            return saves.Result.All;
         }
 
         SaveInfo? ContinueSave() => Saves() is { } all ? SaveFiles.Continue(all, activeDlc!, m.GameBuild ?? 0) : null;
 
-        /// A save's colony picture (the PNG the game writes beside it), read off the thread.
-        (nint Texture, int W, int H)? SavePicture(SaveInfo s)
+        /// At most this many pictures read and decoded at once (a fast scroll past many colonies
+        /// doesn't queue a decode for each), and textures kept beyond those drawn recently.
+        const int PictureDecodes = 4, PicturesKept = 64;
+
+        /// A save's colony picture (the PNG the game writes beside it), read and decoded off the
+        /// window's thread when it is first drawn: the frame only uploads it.
+        (nint Texture, int W, int H)? SavePicture(SaveInfo s, bool thumb)
         {
             if (s.Picture == null) return null;
-            if (savePictures.TryGetValue(s.Picture, out var have)) return have;
-            if (!savePictureBytes.TryGetValue(s.Picture, out var task))
-                savePictureBytes[s.Picture] = task = Task.Run(() =>
+            long now = Environment.TickCount64;
+            if (savePictures.TryGetValue((s.Picture, thumb), out var have))
+            {
+                savePictures[(s.Picture, thumb)] = have with { Seen = now };
+                return (have.Texture, have.W, have.H);
+            }
+            if (!savePictureDecodes.TryGetValue(s.Picture, out var decode))
+            {
+                if (savePictureDecodes.Count(d => !d.Value.Task.IsCompleted) >= PictureDecodes) { ui.Animating = true; return null; }
+                var path = s.Picture;
+                decode = (Task.Run(() =>
                 {
-                    try { return (byte[]?)File.ReadAllBytes(s.Picture); }
+                    try { return DecodedPicture.From(File.ReadAllBytes(path)); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-                });
-            if (!task.IsCompleted) { ui.Animating = true; return null; }
-            var bytes = task.Result;
-            int w = 0, h = 0;
-            var tex = bytes != null ? g.Image(bytes, out w, out h) : 0;
-            savePictures[s.Picture] = (tex, w, h);
-            return savePictures[s.Picture];
+                }), now);
+            }
+            savePictureDecodes[s.Picture] = decode with { Asked = now };
+            if (!decode.Task.IsCompleted) { ui.Animating = true; return null; }
+            var picture = decode.Task.IsCompletedSuccessfully ? decode.Task.Result : null;
+            var pixels = picture == null ? default : thumb ? picture.Thumb : picture.Full;
+            var made = (picture == null ? 0 : g.Texture(pixels), pixels.W, pixels.H, now);
+            savePictures[(s.Picture, thumb)] = made;
+            // (The other size is made from the same decode when it is asked for next.)
+            if (savePictures.ContainsKey((s.Picture, !thumb))) savePictureDecodes.Remove(s.Picture);
+            return (made.Item1, made.W, made.H);
+        }
+
+        /// After a frame: decodes no row asked for since they began (scrolled past) are dropped,
+        /// and textures not drawn for a second go once there are many.
+        void ForgetSavePictures()
+        {
+            long now = Environment.TickCount64;
+            if (savePictureDecodes.Count > 0)
+                foreach (var (path, d) in savePictureDecodes.Where(d => d.Value.Task.IsCompleted && now - d.Value.Asked > 1000).ToList())
+                    savePictureDecodes.Remove(path);
+            if (savePictures.Count > PicturesKept)
+                foreach (var (key, p) in savePictures.Where(p => now - p.Value.Seen > 1000).ToList())
+                {
+                    if (p.Texture != 0) g.Destroy(p.Texture);
+                    savePictures.Remove(key);
+                }
         }
 
         static string LastPlayed(DateTime utc)
@@ -85,7 +147,7 @@ namespace OniMoono.Host.Launcher
             g.Frame(card, look == UiRules.Look.Normal ? t.Panel : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 10);
             var pic = new Box(card.X + 12, card.Y + 12, 157, 88);
             g.Fill(pic, t.Hover, 6);
-            if (SavePicture(s) is { Texture: not 0 } p)
+            if (SavePicture(s, thumb: false) is { Texture: not 0 } p)
             {
                 g.PushClip(pic);
                 g.Picture(p.Texture, Cover(pic, p.W, p.H));
@@ -97,85 +159,338 @@ namespace OniMoono.Host.Launcher
             g.Text(g.Fit(SaveLine(s), Face.Regular, 13, tw), tx, card.Y + 62, Face.Regular, 13, t.Text2);
             if (s.AutoSave) g.Text("Autosave", tx, card.Y + 82, Face.Regular, 12, t.Muted);
             if (click) Continue(s);
+            ForgetSavePictures();
             return card.Bottom;
         }
 
-        /// The colony picker: each colony folder's newest save, its other saves under it; Enter or
-        /// a click loads one, Escape closes.
+        const float ColonyRowH = 76, SaveRowH = 36;
+
+        /// The colony picker: a search by colony name (it has the typing as the picker opens),
+        /// then one row per colony, last played first; a click, Enter or Space opens it to list its
+        /// saves (newest first) and closes it again, Right and Left too; several can be open. A
+        /// click or Enter on a save loads it. Only the rows in view are laid out and drawn. Escape
+        /// clears the search, then closes. No hints: the chevrons and each save's Load say it.
         void LoadDialog()
         {
             var t = g.T;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
-            float dw = Math.Min(640, width - 80), dh = Math.Min(560, height - 80);
+            float dw = Math.Min(640, width - 80), dh = Math.Min(620, height - 80);
             var d = new Box((width - dw) / 2 + SidebarWidth / 2 - 40, (height - dh) / 2, dw, dh);
             if (d.X < 40) d = d with { X = 40 };
             g.Frame(d, t.Border, t.Window, 12);
-            float x = d.X + 24, y = d.Y + 22;
+            float x = d.X + 24, y = d.Y + 22, w = d.W - 48;
             ui.SelectableText("sel:load-heading", "Load a colony", x, y, Face.SemiBold, 20, t.Text);
-            y += 44;
+            Saves();
+            // "214 colonies · 5,012 saves", or "12 of 214 colonies" while a search is typed (the
+            // count as last drawn: the list filters below).
+            if (loadList is { Colonies.Count: > 0 } counted)
+            {
+                static string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
+                var count = loadSearch.Trim().Length > 0 && loadShownOf == counted && loadShownFor == loadSearch.Trim()
+                    ? $"{N(loadShown.Count)} of {N(counted.Colonies.Count)} colonies"
+                    : $"{N(counted.Colonies.Count)} {(counted.Colonies.Count == 1 ? "colony" : "colonies")} · {N(counted.Source.Count)} {(counted.Source.Count == 1 ? "save" : "saves")}";
+                var (cw, _) = g.Measure(count, Face.Regular, 13);
+                ui.SelectableText("sel:load-count", count, x + w - cw, y + 6, Face.Regular, 13, t.Muted);
+            }
+            y += 42;
+            if (loadOpening) { ui.FocusField("load-search"); loadOpening = false; }
+            // Escape: the search's text first (as the Mods page's search clears it), then the dialog.
+            bool clearsSearch = ui.Focus == "load-search" && loadSearch.Length > 0;
+            ui.Field("load-search", new Box(x, y, w, 38), ref loadSearch, "Search colonies", out _, search: true);
+            // Down from the search: to the first colony.
+            if (ui.Focus == "load-search" && ui.Key(Sdl.KeyDown) && loadShown.Count > 0 && loadShownOf == loadList) ui.FocusTo(loadShown[0].Id);
+            y += 50;
             var footer = d.Bottom - 64;
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
-            var all = Saves();
-            if (all == null) ui.SelectableText("sel:load-reading", "Reading the saves…", x, y, Face.Regular, 14, t.Muted);
-            else if (all.Count == 0) ui.SelectableText("sel:load-empty", "No saves yet.", x, y, Face.Regular, 14, t.Muted);
-            else
-            {
-                var colonies = SaveFiles.Colonies(all);
-                const float colonyH = 76, saveH = 32;
-                float content = colonies.Sum(c => colonyH + Math.Min(3, c.Saves.Count - 1) * saveH + 8);
-                float scroll = ui.Scroll("load", view, content);
-                g.PushClip(view);
-                float ry = y - scroll, rw = d.W - 48 - 10;
-                foreach (var (folder, list) in colonies)
-                {
-                    if (ry + colonyH > view.Y && ry < view.Bottom) SaveRow(new Box(x, ry, rw, colonyH - 6), list[0], main: true);
-                    ry += colonyH;
-                    foreach (var other in list.Skip(1).Take(3))
-                    {
-                        if (ry + saveH > view.Y && ry < view.Bottom) SaveRow(new Box(x + 24, ry, rw - 24, saveH - 4), other, main: false);
-                        ry += saveH;
-                    }
-                    ry += 8;
-                }
-                g.PopClip();
-            }
-            if (ui.Button("load-close", new Box(d.Right - 24 - 90, footer + 14, 90, 36), "Close", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) loadPicker = false;
-        }
-
-        void SaveRow(Box b, SaveInfo s, bool main)
-        {
-            var t = g.T;
-            var why = SaveFiles.CantLoad(s, activeDlc!, m.GameBuild ?? 0);
-            string id = "save:" + s.Path;
-            bool clicked = why == null && ui.Clicked(id, b, group: "load", radius: 8);
-            var look = UiRules.LookFor(why == null, ui.Hot == id, ui.Held(id));
-            if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(b, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 8);
-            var name = ColonyName(s);
-            if (main)
-            {
-                var pic = new Box(b.X + 8, b.Y + 8, 96, 54);
-                g.Fill(pic, t.Hover, 4);
-                if (SavePicture(s) is { Texture: not 0 } p)
-                {
-                    g.PushClip(pic);
-                    g.Picture(p.Texture, Cover(pic, p.W, p.H));
-                    g.PopClip();
-                }
-                float tx = pic.Right + 14, tw = b.Right - 12 - tx;
-                g.Text(g.Fit(name, Face.SemiBold, 15, tw), tx, b.Y + 12, Face.SemiBold, 15, why == null ? t.Text : t.Muted);
-                g.Text(g.Fit(why ?? SaveLine(s), Face.Regular, 13, tw), tx, b.Y + 36, Face.Regular, 13, why == null ? t.Text2 : t.Amber);
-            }
-            else
-            {
-                var label = $"{(s.AutoSave ? "Autosave" : Path.GetFileNameWithoutExtension(s.Path))} · {SaveLine(s)}";
-                g.Text(g.Fit(why != null ? $"{label} · {why}" : label, Face.Regular, 13, b.W - 16), b.X + 8, b.Y + (b.H - g.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, why == null ? t.Text2 : t.Muted);
-            }
-            if (clicked)
+            if (loadList == null) ui.SelectableText("sel:load-reading", "Reading the saves…", x, y, Face.Regular, 14, t.Muted);
+            else if (loadList.Colonies.Count == 0) ui.SelectableText("sel:load-empty", "No saves yet.", x, y, Face.Regular, 14, t.Muted);
+            else ColonyList(loadList, view, x, w);
+            if (ui.Button("load-close", new Box(d.Right - 24 - 90, footer + 14, 90, 36), "Close", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) && !clearsSearch)
             {
                 loadPicker = false;
+                loadSearch = "";
+                loadOpen.Clear();
+                ui.ResetScroll("load");
+            }
+            ForgetSavePictures();
+        }
+
+        /// The colonies the search leaves, their open ones' saves under them: each row's place
+        /// is counted (fixed heights), only those in the view are drawn; the rows just past the
+        /// view and the focused one register for the keyboard too, so that the arrows reach past
+        /// the view's edge (the view scrolls to them).
+        void ColonyList(LoadList list, Box view, float x, float w)
+        {
+            var t = g.T;
+            ui.TreeGroups.Add("load");
+            var q = loadSearch.Trim();
+            if (q != loadShownFor || loadShownOf != list)
+            {
+                loadShownOf = list;
+                loadShown = q.Length == 0 ? list.Colonies : list.Colonies.Where(c => c.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+                if (q != loadShownFor) ui.ResetScroll("load");
+                loadShownFor = q;
+            }
+            if (loadShown.Count == 0)
+            {
+                ui.SelectableText("sel:load-none", $"No colony is named like “{q}”.", x, view.Y, Face.Regular, 14, t.Muted, w);
+                return;
+            }
+            float content = 8;
+            foreach (var c in loadShown) content += ColonyRowH + (loadOpen.Contains(c.Folder) ? c.Saves.Count * SaveRowH + 6 : 0);
+            float scroll = ui.Scroll("load", view, content);
+            float rw = content > view.H ? w - 10 : w;
+            g.PushClip(view);
+            // The keyboard's row, when it is one of the picker's (drawn or not).
+            (LoadColony C, int Save)? focus = ui.KeyFocus != null && list.Rows.TryGetValue(ui.KeyFocus, out var f) ? f : null;
+            // The last focusable row above the view (registered before the first one drawn), and
+            // whether the first one below it is registered yet.
+            (string Id, Box B)? before = null;
+            bool drawn = false, after = false;
+            string? registered = null;
+            void Register(string id, Box b)
+            {
+                if (id == registered) return;
+                ui.Focusable(id, b, "load", radius: 8);
+                registered = id;
+            }
+            // An undrawn row: kept as `before` above the view, registered as the first one below
+            // it, and the focused one wherever it is.
+            void Undrawn(string id, Box b)
+            {
+                bool isFocus = id == ui.KeyFocus;
+                if (b.Bottom <= view.Y)
+                {
+                    if (isFocus) Register(id, b);
+                    before = (id, b);
+                }
+                else if (drawn && !after) { Register(id, b); after = true; }
+                else if (isFocus) Register(id, b);
+            }
+            void Drawn()
+            {
+                if (!drawn && before is { } bf) Register(bf.Id, bf.B);
+                drawn = true;
+            }
+            (LoadColony C, int Save)? keyed = null;
+            float ry = view.Y - scroll;
+            foreach (var c in loadShown)
+            {
+                bool open = loadOpen.Contains(c.Folder);
+                var row = new Box(x, ry, rw, ColonyRowH - 6);
+                bool inView = ry + ColonyRowH > view.Y && ry < view.Bottom;
+                float p = open ? 1 : 0;
+                if (inView)
+                {
+                    Drawn();
+                    p = ui.Animate("load-open:" + c.Folder, p, 180);
+                    if (ColonyRow(row, c, p))
+                    {
+                        keyed = (c, -1);
+                        if (open) loadOpen.Remove(c.Folder);
+                        else loadOpen.Add(c.Folder);
+                        m.C.Log($"launcher: Load: {c.Name} {(open ? "closed" : "opened")}");
+                    }
+                    registered = c.Id;
+                }
+                else Undrawn(c.Id, row);
+                ry += ColonyRowH;
+                if (p <= 0) continue;
+                // Its saves: those in the view (in the part shown while it opens or closes).
+                float area = c.Saves.Count * SaveRowH * p, top = ry;
+                if (ry < view.Bottom && ry + area > view.Y)
+                {
+                    int first = Math.Max(0, (int)((view.Y - top) / SaveRowH)), last = Math.Min(c.Saves.Count - 1, (int)((Math.Min(view.Bottom, top + area) - top) / SaveRowH));
+                    if (open)
+                    {
+                        // The loadable rows just outside the drawn ones, and the focused one.
+                        if (focus is { } fc && fc.C == c && fc.Save >= 0 && fc.Save < first) Register(c.SaveIds[fc.Save], SaveBox(c, top, fc.Save, x, rw));
+                        int up = c.Loadable(first - 1, -1);
+                        if (up >= 0) before = (c.SaveIds[up], SaveBox(c, top, up, x, rw));
+                    }
+                    g.PushClip(new Box(view.X, top, view.W, area));
+                    for (int i = first; i <= last; i++)
+                    {
+                        if (open && c.Why[i] == null) Drawn();
+                        if (SaveRow(SaveBox(c, top, i, x, rw), c, i, interactive: open)) keyed = (c, i);
+                        if (open && c.Why[i] == null) registered = c.SaveIds[i];
+                    }
+                    g.PopClip();
+                    if (open)
+                    {
+                        int down = c.Loadable(last + 1, 1);
+                        if (down >= 0 && drawn && !after) { Register(c.SaveIds[down], SaveBox(c, top, down, x, rw)); after = true; }
+                        if (focus is { } fc2 && fc2.C == c && fc2.Save > last) Register(c.SaveIds[fc2.Save], SaveBox(c, top, fc2.Save, x, rw));
+                    }
+                }
+                else if (open)
+                {
+                    // All above the view or all below it: its last loadable save is `before`,
+                    // its first the row after; the focused one registers where it is.
+                    if (top + area <= view.Y)
+                    {
+                        if (focus is { } fc && fc.C == c && fc.Save >= 0) Register(c.SaveIds[fc.Save], SaveBox(c, top, fc.Save, x, rw));
+                        int lastLoad = c.Loadable(c.Saves.Count - 1, -1);
+                        if (lastLoad >= 0) before = (c.SaveIds[lastLoad], SaveBox(c, top, lastLoad, x, rw));
+                    }
+                    else
+                    {
+                        int firstLoad = c.Loadable(0, 1);
+                        if (firstLoad >= 0 && drawn && !after) { Register(c.SaveIds[firstLoad], SaveBox(c, top, firstLoad, x, rw)); after = true; }
+                        if (focus is { } fc && fc.C == c && fc.Save >= 0) Register(c.SaveIds[fc.Save], SaveBox(c, top, fc.Save, x, rw));
+                    }
+                }
+                ry += area + 6 * p;
+            }
+            g.PopClip();
+            // Right opens the focused colony (on an open one: to its first save), Left closes it
+            // (on a save: to its colony), as a tree's arrows do.
+            if (focus is { } at && !ui.Editing)
+            {
+                bool right = ui.Key(Sdl.KeyRight), left = ui.Key(Sdl.KeyLeft);
+                var c = at.C;
+                if (right && at.Save < 0)
+                {
+                    if (!loadOpen.Contains(c.Folder)) { loadOpen.Add(c.Folder); m.C.Log($"launcher: Load: {c.Name} opened"); }
+                    else if (c.Loadable(0, 1) is >= 0 and var i) ui.FocusTo(c.SaveIds[i]);
+                }
+                else if (left && at.Save < 0 && loadOpen.Remove(c.Folder)) m.C.Log($"launcher: Load: {c.Name} closed");
+                else if (left && at.Save >= 0) ui.FocusTo(c.Id);
+            }
+            if (keyed is { Save: >= 0 } chosen)
+            {
+                var s = chosen.C.Saves[chosen.Save];
+                loadPicker = false;
                 playSave = s.Path;
-                m.C.Log($"launcher: Load: {name} ({Path.GetFileName(s.Path)})");
+                m.C.Log($"launcher: Load: {chosen.C.Name} ({Path.GetFileName(s.Path)})");
                 PressPlay();
+            }
+        }
+
+        static Box SaveBox(LoadColony c, float top, int i, float x, float rw) => new(x + 32, top + i * SaveRowH, rw - 32, SaveRowH - 4);
+
+        /// A colony's row: its newest save's picture, name, cycle, when it was last played, its
+        /// DLC and how many saves it has, and a chevron that turns as it opens (`open`, 0 to 1).
+        /// True when clicked (or Enter or Space).
+        bool ColonyRow(Box b, LoadColony c, float open)
+        {
+            var t = g.T;
+            var s = c.Saves[0];
+            bool clicked = ui.Clicked(c.Id, b, group: "load", radius: 8);
+            var look = UiRules.LookFor(true, ui.Hot == c.Id, ui.Held(c.Id));
+            if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(b, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 8);
+            // The chevron at the left: right (closed) turning down (open).
+            float cx = b.X + 16, cy = b.Y + b.H / 2, a = open * MathF.PI / 2;
+            (float, float) Turn(float px, float py) => (cx + px * MathF.Cos(a) - py * MathF.Sin(a), cy + px * MathF.Sin(a) + py * MathF.Cos(a));
+            Span<(float, float)> chevron = [Turn(-2, -5), Turn(3, 0), Turn(-2, 5)];
+            g.Stroke(chevron, 1.6f, look == UiRules.Look.Normal ? t.Text2 : t.Text);
+            var pic = new Box(b.X + 32, b.Y + 8, 96, 54);
+            g.Fill(pic, t.Hover, 4);
+            if (SavePicture(s, thumb: true) is { Texture: not 0 } p)
+            {
+                g.PushClip(pic);
+                g.Picture(p.Texture, Cover(pic, p.W, p.H));
+                g.PopClip();
+            }
+            // "25 saves" at the right.
+            var saves = c.Saves.Count == 1 ? "1 save" : c.Saves.Count.ToString("N0", CultureInfo.InvariantCulture) + " saves";
+            var (sw, sh) = g.Measure(saves, Face.Regular, 13);
+            g.Text(saves, b.Right - 12 - sw, b.Y + (b.H - sh) / 2, Face.Regular, 13, t.Text2);
+            float tx = pic.Right + 14, tw = b.Right - 12 - sw - 16 - tx;
+            // A colony none of whose saves the game would load says why (its newest's reason).
+            var why = c.Loads ? null : c.Why[0];
+            g.Text(g.Fit(c.Name, Face.SemiBold, 15, tw), tx, b.Y + 12, Face.SemiBold, 15, why == null ? t.Text : t.Muted);
+            g.Text(g.Fit(why ?? SaveLine(s), Face.Regular, 13, tw), tx, b.Y + 36, Face.Regular, 13, why == null ? t.Text2 : t.Amber);
+            return clicked;
+        }
+
+        /// One of an open colony's saves: Autosave or its file's name, its cycle and when it was
+        /// written, and Load at its right (brighter when hovered); one the game wouldn't load says
+        /// why in amber and takes no click. True when clicked (or Enter).
+        bool SaveRow(Box b, LoadColony c, int i, bool interactive)
+        {
+            var t = g.T;
+            var s = c.Saves[i];
+            var why = c.Why[i];
+            string id = c.SaveIds[i];
+            bool clicked = false;
+            if (why == null && interactive) clicked = ui.Clicked(id, b, group: "load", radius: 8);
+            else ui.Boxes[id] = b;
+            var look = UiRules.LookFor(why == null && interactive, ui.Hot == id, ui.Held(id));
+            if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(b, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 8);
+            // A loadable save shows what its click does: Load at its right, brighter when hovered.
+            float textW = b.W - 16, ty = b.Y + (b.H - g.LineHeight(Face.Regular, 13)) / 2;
+            if (why == null && interactive)
+            {
+                var (lw, lh) = g.Measure("Load", Face.Medium, 13);
+                var chip = new Box(b.Right - lw - 28, b.Y + (b.H - 24) / 2, lw + 20, 24);
+                bool lit = look != UiRules.Look.Normal || ui.Focused(id);
+                g.Fill(chip, lit ? t.Selected : t.Hover, 6);
+                g.Text("Load", chip.X + 10, chip.Y + (chip.H - lh) / 2, Face.Medium, 13, lit ? t.Text : t.Text2);
+                textW = chip.X - b.X - 16;
+            }
+            var label = $"{(s.AutoSave ? "Autosave" : Path.GetFileNameWithoutExtension(s.Path))} · Cycle {s.Cycle} · {LastPlayed(s.Written)}";
+            if (why == null) g.Text(g.Fit(label, Face.Regular, 13, textW), b.X + 8, ty, Face.Regular, 13, interactive ? t.Text2 : t.Muted);
+            else
+            {
+                // The reason in amber after the save's line (the line cut first).
+                var reason = " · " + why;
+                var (rw, _) = g.Measure(reason, Face.Regular, 13);
+                var fitted = g.Fit(label, Face.Regular, 13, Math.Max(40, textW - rw));
+                var (lw2, _) = g.Measure(fitted, Face.Regular, 13);
+                g.Text(fitted, b.X + 8, ty, Face.Regular, 13, t.Muted);
+                g.Text(g.Fit(reason, Face.Regular, 13, textW - lw2), b.X + 8 + lw2, ty, Face.Regular, 13, t.Amber);
+            }
+            return clicked;
+        }
+    }
+
+    /// A colony in the Load picker: its folder, its name (its newest save's), its saves newest
+    /// first with why each wouldn't load (null: it would), and the rows' ids.
+    internal sealed class LoadColony
+    {
+        public required string Folder, Name, Id;
+        public required List<SaveInfo> Saves;
+        public required string?[] Why;
+        public required string[] SaveIds;
+        /// One of its saves loads.
+        public bool Loads => Array.IndexOf(Why, null) >= 0;
+
+        /// The first save from `from` on (by `step`) the game would load, or -1.
+        public int Loadable(int from, int step)
+        {
+            for (int i = from; i >= 0 && i < Saves.Count; i += step)
+                if (Why[i] == null) return i;
+            return -1;
+        }
+    }
+
+    /// The Load picker's colonies, made once from the saves read (SaveFiles.Colonies), and each
+    /// row's colony and save by its id (the keyboard's).
+    internal sealed class LoadList
+    {
+        public readonly List<SaveInfo> Source;
+        public readonly List<LoadColony> Colonies = new();
+        public readonly Dictionary<string, (LoadColony C, int Save)> Rows = new();
+
+        public LoadList(List<SaveInfo> all, HashSet<string> activeDlc, uint gameBuild)
+        {
+            Source = all;
+            foreach (var (folder, list) in SaveFiles.Colonies(all))
+            {
+                var s = list[0];
+                var c = new LoadColony
+                {
+                    Folder = folder,
+                    Name = s.Colony.Length > 0 ? s.Colony : Path.GetFileNameWithoutExtension(s.Path),
+                    Id = "colony:" + folder,
+                    Saves = list,
+                    Why = list.Select(x => SaveFiles.CantLoad(x, activeDlc, gameBuild)).ToArray(),
+                    SaveIds = list.Select(x => "save:" + x.Path).ToArray(),
+                };
+                Colonies.Add(c);
+                Rows[c.Id] = (c, -1);
+                for (int i = 0; i < list.Count; i++) Rows[c.SaveIds[i]] = (c, i);
             }
         }
     }

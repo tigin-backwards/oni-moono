@@ -85,12 +85,28 @@ Continue and Load start the game straight into a colony, past the main menu.
 - **Continue** loads the save the main menu's Resume would: the newest save whose DLC fits the
   DLC that is on, as `SaveLoader.GetLatestSaveForCurrentDLC` picks it, if the Resume button would
   show for it (not from a newer game). It is the page's primary action; Enter presses it.
-- **Load…** lists the colonies newest first, one per colony folder, each with its picture,
-  name, cycle, when it was last played and its DLC, and up to three of its other saves
-  (autosaves) under it. A save the game wouldn't load says why and can't be picked. The arrows
-  move, Enter loads, Escape closes.
-- Saves are read from `save_files` and `cloud_save_files`, headers only, off the window's thread,
-  and kept by file and write time.
+- **Load…** lists the colonies last played first, one row per colony folder: a chevron, its
+  picture, name, cycle, when it was last played, its DLC, and how many saves it has at the
+  right. The heading counts them ("214 colonies · 5,012 saves", "12 of 214 colonies" while
+  searching). The search has the typing when the picker opens and filters the colonies by name,
+  ignoring case. A click on a colony opens or closes it (several can be open); an open one lists
+  all of its saves, newest first, each with a Load at its right, and a click on a save loads it.
+  A save the game wouldn't load says why in amber and can't be picked; so does a colony none of
+  whose saves would. On the keyboard the rows are one group: Down from the search goes to the
+  first colony, Up and Down move, Enter, Space or Right opens a colony (Right again goes to its
+  first save), Left closes it (on a save, goes to its colony), Enter on a save loads it. Escape
+  clears the search, then closes. The picker shows no keyboard hints.
+- Saves are read from `save_files` and `cloud_save_files`, headers only, on up to four threads
+  off the window's, and kept by file and write time. The picker draws only the rows in view, and
+  each colony picture is read and decoded off the window's thread the first time its row shows,
+  four at a time.
+- With 5,000 saves in 200 colonies (Linux, Xvfb, a release build), the headers take about
+  100 ms in the background, the picker's first frame 30 ms (most of it shaping its text for the
+  first time), a scrolling frame 0.2 ms (0.5 ms at the 95th percentile) and a keystroke in the
+  search at most 2.3 ms. The game's Load screen reads every header two to four times on its main
+  thread each time it opens (two reads: 240-340 ms for the same saves with the game's own code
+  on .NET 10), lists 20 colonies a page and decodes their pictures there too; with 4,637 saves
+  the original took 1.5-2.3 s to open it ([research/load-screen-many-saves.md](research/load-screen-many-saves.md)).
 
 The launcher passes `--load-save PATH` to the game (through the sandbox too), and
 [load-save-at-start](tweaks/load-save-at-start.md) has the main menu resume it as the game's
@@ -164,9 +180,9 @@ Local and dev mods are never touched.
 
 - **Keyboard.** Tab and Shift+Tab move through everything in reading order: the sidebar, then the
   page's controls. A group is one Tab stop whose members the arrow keys move between: the
-  sidebar, the Play page's cards, the filter chips, the mod list, the level cards and a
-  setting's choices. Enter or Space presses the focused control; on a mod's row Enter selects
-  it and Space turns it on or off. Escape closes the What's new and lower-level dialogs and
+  sidebar, the Play page's cards, the filter chips, the mod list, the Load picker's rows, the
+  level cards and a setting's choices. Enter or Space presses the focused control; on a mod's
+  row Enter selects it and Space turns it on or off. Escape closes the What's new and lower-level dialogs and
   clears a field. Enter on the Play page plays when nothing else has the focus. The focus ring
   (the text color, 2 units outside the control, as the crash window draws it) shows only while
   the keyboard is used: a press of the pointer hides it, as the crash window's
@@ -179,7 +195,7 @@ Local and dev mods are never touched.
   descriptions, status lines, empty states, the mod panel, the Sandbox page and the dialogs'
   text. Text inside a control isn't, so a press there does what the control does: buttons,
   links, tabs, the sidebar's pages, menu items, the mod rows, the Play page's cards and the
-  Load picker's saves. Tooltips aren't selectable either (they close when the pointer leaves
+  Load picker's rows. Tooltips aren't selectable either (they close when the pointer leaves
   what they describe). Drag selects (past a panel's edge it scrolls), a double click selects a
   word, a triple click a paragraph, Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in
   the crash window. The selection goes with another page or mod, or when a dialog opens or
@@ -254,12 +270,14 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   whose writes it checks (a tweak's switch, the sandbox's level, a typed and an allowed website,
   a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
-  Escape closing it.
+  Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
+  pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game).
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
-  `type:`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `tabto:` and `arrowto:` a
-  widget (Tab or Down until it has the focus), `focus:` (logs whether it has), `has:`,
+  `type:`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
+  down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
+  whether it has), `has:` (`*END` in place of an id: the widget whose id ends so),
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
