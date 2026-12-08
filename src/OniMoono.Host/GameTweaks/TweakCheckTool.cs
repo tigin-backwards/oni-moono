@@ -27,7 +27,7 @@ namespace OniMoono.Host.GameTweaks
     internal static class TweakCheckTool
     {
         /// The tweaks and the always-on patches, each checked as a tweak (the menu apart).
-        static readonly string[] Tweaks = [.. GameTweakNames.All, .. GameTweakNames.AlwaysOn];
+        static readonly string[] Tweaks = [.. GameTweakNames.All, .. GameTweakNames.AlwaysOn, .. GameTweakNames.Gated];
 
         /// The build's label: its folder's name without `oni-` (`linux-744825`).
         public static string Label(string gameDir)

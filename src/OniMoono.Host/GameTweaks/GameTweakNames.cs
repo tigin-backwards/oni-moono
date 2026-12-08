@@ -253,6 +253,16 @@ namespace OniMoono.Host.GameTweaks
         /// (OniMoono.GameTweaks.FailedLoadDialog, #150).
         public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog"];
 
+        /// Guarded patches of the game that are no row and install only with a setting:
+        /// verified-mod-updates (OniMoono.GameTweaks.VerifiedModUpdates) with the launcher on and
+        /// Update before Play ticked (UpdateGate).
+        public const string VerifiedModUpdates = "verified-mod-updates";
+        public static readonly string[] Gated = [VerifiedModUpdates];
+
+        /// verified-mod-updates' gate: the launcher on (it checks and updates the Workshop mods
+        /// before each start) and its Update before Play ticked.
+        public static bool UpdateGate(bool launcherOn, bool? updateModsBeforePlay) => launcherOn && updateModsBeforePlay == true;
+
         /// Every `--game-tweak` name, in the screen's order.
         public static readonly string[] All = Rows.Where(r => r.IsTweak).Select(r => r.Id).ToArray();
 
@@ -262,7 +272,7 @@ namespace OniMoono.Host.GameTweaks
         public const string Menu = "moono-tweaks-menu";
 
         /// What TweakInstall checks against the game: every tweak, the menu and AlwaysOn.
-        public static readonly string[] Checked = [.. All, Menu, .. AlwaysOn];
+        public static readonly string[] Checked = [.. All, Menu, .. AlwaysOn, .. Gated];
 
         /// The tweaks that change what the game does (each documented in its class); `exact` turns
         /// on every tweak but these.

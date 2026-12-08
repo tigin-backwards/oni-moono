@@ -408,7 +408,11 @@ namespace OniMoono.Host
                 MonoNestedTypeNames.Install();
                 // Type.GetType in a patched method looks where Mono's does (D49).
                 MonoTypeByName.Install();
-                GameTweaks.GameTweaks.Install(effective.EnabledTweaks.ToHashSet(StringComparer.Ordinal));
+                var tweaksOn = effective.EnabledTweaks.ToHashSet(StringComparer.Ordinal);
+                // The launcher's Update before Play: the game's forced downloads left out (VerifiedModUpdates).
+                if (GameTweaks.GameTweakNames.UpdateGate(effective.Launcher || Environment.GetEnvironmentVariable("ONI_MOONO_LAUNCHED") == "1", settings.UpdateModsBeforePlay))
+                    tweaksOn.Add(GameTweaks.GameTweakNames.VerifiedModUpdates);
+                GameTweaks.GameTweaks.Install(tweaksOn);
                 if (effective.FrameStats) GameTweaks.GameTweaks.InstallFrameStats();
                 GameTweaks.GameTweaks.InstallMemoryLine();
                 if (!options.NoTweaksMenu) MoonoTweaksMenu.Install(effective, settings, settingsPath);

@@ -85,7 +85,7 @@ namespace OniMoono.Host.GameTweaks
             if (on(LoadScreenPreviews.Name)) yield return (LoadScreenPreviews.Name, LoadScreenPreviews.Install, false);
             // The tweaks built against the game's types (src/OniMoono.GameTweaks).
             System.Reflection.MethodInfo? install = null;
-            foreach (var name in GameTweakNames.Typed.Concat(GameTweakNames.AlwaysOn))
+            foreach (var name in GameTweakNames.Typed.Concat(GameTweakNames.AlwaysOn).Concat(GameTweakNames.Gated))
             {
                 if (!on(name)) continue;
                 install ??= TypedAssembly.GetType("OniMoono.GameTweaks.Patches")!.GetMethod("Install")!;

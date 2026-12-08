@@ -42,6 +42,7 @@ namespace OniMoono.GameTweaks
                 case FastPipeRebuilds.Name: FastPipeRebuilds.Install(harmony); return true;
                 case CompactReportDays.Name: CompactReportDays.Install(harmony); return true;
                 case OwnWorkshopItem.Name: OwnWorkshopItem.Install(harmony); return true;
+                case VerifiedModUpdates.Name: VerifiedModUpdates.Install(harmony); return true;
                 case TimelapseWrites.Name: TimelapseWrites.Install(harmony); return true;
                 case TableScrollJumps.Name: TableScrollJumps.Install(harmony); return true;
                 case PartitionerSlotQuarantine.Name: PartitionerSlotQuarantine.Install(harmony); return true;

@@ -106,6 +106,18 @@ knew. The log has each check's query count and time.
    and keeps it. Only while the original game isn't running: otherwise the row says Installs
    when the game closes and the launcher installs it then.
 
+After each install the launcher records it in `oni-moono/mods-installed.json`, beside
+`settings.json`. The record holds the upload's file handle and time, and a SHA-256 of its content (each
+file's path and bytes, in order: the same for the zip and for it unpacked). The file is written
+whole through a temporary file. A recorded mod is out of date when the Workshop's upload isn't
+the recorded one, or the game unpacked another copy since (`label.version`). Steam's flags and
+install time are hints only.
+
+With Update before Play ticked, the game also leaves out its own forced downloads, which judge
+by Steam's install time
+([verified-mod-updates](tweaks/verified-mod-updates.md)). Otherwise a mod the launcher updated
+directly could be reinstalled, with a restart prompt, at every start.
+
 The row shows Queued, Downloading N%, Installing, then Updated only once the game's copy is the
 upload; else Couldn't update and the reason (offline, Steam error N, not on the Workshop, the
 download's size, not a zip, timed out), with Retry. Update before Play waits for the updates

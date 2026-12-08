@@ -100,7 +100,7 @@ namespace OniMoono.Tests
                 .Select(Path.GetFileNameWithoutExtension).Where(n => n != "README").ToArray();
             Assert.NotEmpty(files);
             foreach (var id in files)
-                Assert.True(GameTweakNames.Rows.Any(r => r.Id == id) || GameTweakNames.Retired.Any(r => r.Old == id) || GameTweakNames.AlwaysOn.Contains(id),
+                Assert.True(GameTweakNames.Rows.Any(r => r.Id == id) || GameTweakNames.Retired.Any(r => r.Old == id) || GameTweakNames.AlwaysOn.Contains(id) || GameTweakNames.Gated.Contains(id),
                     $"docs/tweaks/{id}.md names no tweak");
         }
 
