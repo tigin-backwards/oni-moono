@@ -183,5 +183,41 @@ namespace OniMoono.Tests
                 RestartOnce.Reset();
             }
         }
+
+        [Fact]
+        public void ACopyNotFromSteamRestartsWithMoonosRestarter()
+        {
+            // #181: Windows, not Steam's copy (Epic's), or forced by check-restart.sh.
+            Assert.True(RestartOnce.Own(windows: true, steamCopy: false, forced: false));
+            Assert.False(RestartOnce.Own(windows: true, steamCopy: true, forced: false));
+            Assert.True(RestartOnce.Own(windows: true, steamCopy: true, forced: true));
+            Assert.False(RestartOnce.Own(windows: false, steamCopy: false, forced: true));
+            RestartOnce.Reset();
+            var started = new List<System.Diagnostics.ProcessStartInfo>();
+            var start = RestartOnce.Start;
+            RestartOnce.Start = started.Add;
+            int restarters = StandInApp.Restarters, quits = StandInApp.Quits;
+            Assert.True(RestartOnce.Patch(typeof(StandInApp), ownRestart: true));
+            try
+            {
+                var app = new StandInApp();
+                for (int i = 0; i < 3; i++) app.Restart();
+                // The game's own Restart never ran; Moono's started one Restarter and each call quit.
+                Assert.Equal(restarters, StandInApp.Restarters);
+                Assert.Equal(quits + 3, StandInApp.Quits);
+                var info = Assert.Single(started);
+                var exe = Path.GetFullPath(Environment.ProcessPath!);
+                Assert.Equal(Path.Combine(Path.GetDirectoryName(exe)!, "Restarter.exe"), info.FileName);
+                Assert.StartsWith("\"" + exe + "\"", info.Arguments, StringComparison.Ordinal);
+                Assert.True(info.UseShellExecute);
+            }
+            finally
+            {
+                new HarmonyLib.Harmony("OniMoono.Host.RestartOnce").UnpatchAll("OniMoono.Host.RestartOnce");
+                RestartOnce.Reset();
+                RestartOnce.Start = start;
+                StandInApp.Quits = quits;
+            }
+        }
     }
 }

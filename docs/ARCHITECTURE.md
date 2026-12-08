@@ -4499,6 +4499,12 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
     records the entry point in `ONI_MOONO_RESTART_EXE` (`RestartEntry`, for a version folder
     of the install, not a bootstrap copy), and both Restarters start it in place of the
     executable they are given.
+- **A copy not from Steam on Windows** (Epic's, `Launch.StandaloneLaunch.IsSteamCopy` false)
+  restarts with Moono's `App.Restart`, the Steam build's code (`RestartOnce.RestartHere`): the
+  `Restarter.exe` beside the process's executable, then `App.Quit`. Klei builds each store's
+  `App` separately, and an Epic player's restart started Epic's Oxygen Not Included without
+  Moono (issue #181). An Epic copy was not at hand to read its `App.Restart`.
+  `ONI_MOONO_OWN_RESTART=1` uses Moono's on a Steam copy too (`check-restart.sh`).
 - **Test.** `ONI_TEST_APP_RESTART=FRAME` calls the game's `App.Restart` at the first frame from
   FRAME with `App.instance`; the host clears it, so the restarted player plays on.
   The log's `restart:` line names what a restart starts and the recorded arguments.

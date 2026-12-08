@@ -418,8 +418,10 @@ namespace OniMoono.Host
                 if (!options.NoTweaksMenu) MoonoTweaksMenu.Install(effective, settings, settingsPath);
                 StateMachineSaveNames.Install(dataDir, AppContext.BaseDirectory);
                 NativeCrashes.DescribeGame();
-                // App.Restart starts the game again once, however often it is called.
-                RestartOnce.Install();
+                // App.Restart starts the game again once, however often it is called; on Windows
+                // a copy not from Steam (Epic's) restarts with Moono's App.Restart (#181).
+                RestartOnce.Install(RestartOnce.Own(OperatingSystem.IsWindows(), Launch.StandaloneLaunch.IsSteamCopy(options.GameDir, OperatingSystem.IsWindows()),
+                    Environment.GetEnvironmentVariable(RestartOnce.OwnVariable) == "1"));
                 StartupStats.Mark("host patches installed");
             });
         }
