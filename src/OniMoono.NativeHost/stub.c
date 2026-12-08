@@ -14,8 +14,9 @@
  *   the discrete GPU, 0 for the integrated one);
  * - the manifest, the icon and fixed version information (stub.rc);
  * - loading OniMoonoHost.dll by its full path in this executable's own folder (in a Workshop
- *   item's folder: windows-x64\player\ under it), never through the DLL search path, and calling
- *   its moono_host_main with this process's arguments.
+ *   item's folder: windows-x64\player\ under it; in a versioned install's ROOT without one:
+ *   player\VERSION\ under it, the version state\current names), never through the DLL search
+ *   path, and calling its moono_host_main with this process's arguments.
  *
  * moono_host_main's signature is this stub's contract with every later OniMoonoHost.dll: change
  * it only with a new export name and a new stub (stub.lock, scripts/stub-lock.py). The same
@@ -88,6 +89,31 @@ static HMODULE load(wchar_t *folder_end, const wchar_t *name, DWORD *error)
     return module;
 }
 
+/* ROOT\state\current's version (ROOT: this executable's folder, `folder_end` in `path`), as
+ * host.c's pick_version reads it: its first line, letters, digits, dots and dashes, not starting
+ * with a dot, at most 64 characters; 0 when there is none such. */
+static int current_version(wchar_t *folder_end, wchar_t *version, size_t size)
+{
+    if (wcscpy_s(folder_end, LONG_PATH - (size_t)(folder_end - path), L"state\\current") != 0) return 0;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    char text[80];
+    DWORD read = 0;
+    BOOL ok = ReadFile(file, text, sizeof text - 1, &read, NULL);
+    CloseHandle(file);
+    if (!ok) return 0;
+    size_t n = 0;
+    for (DWORD i = 0; i < read && text[i] != '\r' && text[i] != '\n'; i++)
+    {
+        char c = text[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-')) return 0;
+        if (n + 1 >= size || n >= 64) return 0;
+        version[n++] = (wchar_t)c;
+    }
+    version[n] = 0;
+    return n > 0 && version[0] != L'.';
+}
+
 int wmain(int argc, wchar_t **argv)
 {
     DWORD length = GetModuleFileNameW(NULL, path, LONG_PATH);
@@ -103,6 +129,21 @@ int wmain(int argc, wchar_t **argv)
         DWORD again = 0;
         host = load(slash + 1, L"windows-x64\\player\\" HOST_DLL, &again);
         if (!host && again != ERROR_FILE_NOT_FOUND && again != ERROR_PATH_NOT_FOUND) error = again;
+    }
+    /* A versioned install's ROOT with no DLL of its own: an entry point from before the stub
+     * copies only the new version's OniMoono.exe in. The host of the version state\current
+     * names, which puts its DLL in ROOT at its start (Entry.cs). */
+    if (!host && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND))
+    {
+        wchar_t version[80];
+        if (current_version(slash + 1, version, _countof(version)))
+        {
+            static wchar_t name[128];
+            DWORD again = 0;
+            swprintf_s(name, _countof(name), L"player\\%ls\\" HOST_DLL, version);
+            host = load(slash + 1, name, &again);
+            if (!host && again != ERROR_FILE_NOT_FOUND && again != ERROR_PATH_NOT_FOUND) error = again;
+        }
     }
     if (!host) return fail(error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? L"is missing beside OniMoono.exe" : L"could not be loaded", error);
     host_main_fn host_main = (host_main_fn)(void *)GetProcAddress(host, "moono_host_main");

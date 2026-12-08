@@ -118,6 +118,10 @@ which can't export data. It is two files:
   `LOAD_LIBRARY_SEARCH_SYSTEM32` for its imports; never the DLL search path) and calls its
   `moono_host_main` with its module and arguments. At a Workshop item's top, where no DLL may be
   (the original game would load it as a mod's), it loads `windows-x64\player\OniMoonoHost.dll`.
+  In a versioned install's ROOT without the DLL (an entry point from before the stub, 2026.12.05.01
+  and older, copies in only the new version's `OniMoono.exe`), it loads the one in
+  `player\VERSION\`, the version `state\current` names; that version's start then puts the DLL
+  in ROOT.
   When the DLL is missing or doesn't load, a message box says so (on standard error instead when
   that is redirected or `ONI_HOST_NO_DIALOG=1`), and the exit code is 1. It is the same file in
   every release: Windows and antivirus software judge an executable by its hash (SmartScreen's and
