@@ -72,7 +72,21 @@ namespace OniMoono.Host.Launcher
                 fixed (byte* title = Sdl.Utf8("Moono"))
                     window = Sdl.CreateWindow(title, 1120, 700, Sdl.WindowResizable | Sdl.WindowHighPixelDensity | Sdl.WindowHidden);
                 if (window == 0) throw new InvalidOperationException("no window: " + Sdl.Error());
-                Sdl.SetWindowMinimumSize(window, 900, 600);
+                // The size in logical units: on Windows window units are pixels, so times the
+                // display's scale there (elsewhere they are points already).
+                float grow = 1f;
+                {
+                    int pw0, ph0, ww0, wh0;
+                    Sdl.GetWindowSizeInPixels(window, &pw0, &ph0);
+                    Sdl.GetWindowSize(window, &ww0, &wh0);
+                    float ds = Sdl.GetWindowDisplayScale(window), dens = ww0 > 0 ? (float)pw0 / ww0 : 1f;
+                    if (ds > 0.5f && ds < 8f) grow = Math.Max(1f, ds / dens);
+                }
+                if (grow > 1.01f) Sdl.SetWindowSize(window, (int)(1120 * grow), (int)(700 * grow));
+                Sdl.SetWindowMinimumSize(window, (int)(900 * grow), (int)(600 * grow));
+                // ONI_LAUNCHER_SIZE=WxH (captures at a size, the smallest one included).
+                if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_SIZE") is { } size && size.Split('x') is [var sw, var sh] && int.TryParse(sw, out var w0) && int.TryParse(sh, out var h0))
+                    Sdl.SetWindowSize(window, (int)(w0 * grow), (int)(h0 * grow));
                 PlaceOnMonitor(window, model.C.Options.Monitor);
                 renderer = Sdl.CreateRenderer(window, null);
                 if (renderer == 0) throw new InvalidOperationException("no renderer: " + Sdl.Error());
@@ -186,7 +200,10 @@ namespace OniMoono.Host.Launcher
         /// One step of ONI_LAUNCHER_SCRIPT (the launcher's tests: `;` between steps): `page:ID`
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
         /// widget of that id where it was last drawn, `type:TEXT` types into the focused field,
-        /// `key:enter|escape`, `wait:N` frames, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
+        /// `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `hover:ID` puts the pointer
+        /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
+        /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
+        /// until it is (logging how many), `wait:N` frames, `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
         /// window as PNG, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
         {
@@ -208,7 +225,37 @@ namespace OniMoono.Host.Launcher
                     break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
-                case "key": ui.Keys.Add((arg == "enter" ? Sdl.KeyReturn : Sdl.KeyEscape, 0)); break;
+                case "key":
+                    ui.Keys.Add(arg switch
+                    {
+                        "enter" => (Sdl.KeyReturn, (ushort)0),
+                        "tab" => (Sdl.KeyTab, (ushort)0),
+                        "shift+tab" => (Sdl.KeyTab, Sdl.ModShift),
+                        "space" => (Sdl.KeySpace, (ushort)0),
+                        "up" => (Sdl.KeyUp, (ushort)0),
+                        "down" => (Sdl.KeyDown, (ushort)0),
+                        "left" => (Sdl.KeyLeft, (ushort)0),
+                        "right" => (Sdl.KeyRight, (ushort)0),
+                        _ => (Sdl.KeyEscape, (ushort)0),
+                    });
+                    break;
+                case "hover":
+                    if (ui.Boxes.TryGetValue(arg, out var hb)) (ui.MouseX, ui.MouseY) = (hb.X + hb.W / 2, hb.Y + hb.H / 2);
+                    else (ui.MouseX, ui.MouseY) = (-1, -1);
+                    break;
+                case "tabto" or "arrowto":
+                {
+                    // Tab (or Down) until the keyboard's focus is on the widget.
+                    int presses = 0;
+                    for (; presses < 400 && ui.KeyFocus != arg; presses++)
+                    {
+                        ui.Keys.Add((verb == "tabto" ? Sdl.KeyTab : Sdl.KeyDown, 0));
+                        Frame(present: false);
+                    }
+                    m.C.Log($"launcher: script {verb} {arg}: {(ui.KeyFocus == arg ? $"reached after {presses}" : "not reached")}");
+                    break;
+                }
+                case "focus": m.C.Log($"launcher: script focus {arg}: {(ui.KeyFocus == arg ? "yes" : "no (" + (ui.KeyFocus ?? "none") + ")")}"); break;
                 case "capture": Frame(present: false); Save(arg); break;
                 case "play": PressPlay(); break;
                 case "quit": outcome = Outcome.Quit; break;
@@ -293,14 +340,14 @@ namespace OniMoono.Host.Launcher
                     case Sdl.EventMouseMotion when capturing:
                         break;
                     case Sdl.EventMouseMotion:
-                        ui.MouseX = *(float*)(b + 28);
-                        ui.MouseY = *(float*)(b + 32);
+                        ui.MouseX = *(float*)(b + 28) * pointScale;
+                        ui.MouseY = *(float*)(b + 32) * pointScale;
                         break;
                     case Sdl.EventMouseButtonDown:
                     case Sdl.EventMouseButtonUp:
                         if (b[24] != 1) break;
-                        ui.MouseX = *(float*)(b + 28);
-                        ui.MouseY = *(float*)(b + 32);
+                        ui.MouseX = *(float*)(b + 28) * pointScale;
+                        ui.MouseY = *(float*)(b + 32) * pointScale;
                         bool down = b[25] != 0;
                         if (down) { ui.Down = true; ui.Pressed = true; }
                         else { ui.Down = false; ui.Released = true; }
@@ -322,6 +369,8 @@ namespace OniMoono.Host.Launcher
         }
 
         bool textInput;
+        /// Window units to logical units (Frame).
+        float pointScale = 1f;
         /// The test script's `wait:N`: frames left before its next step.
         int scriptWait;
         /// Drawing the pages for ONI_LAUNCHER_CAPTURE: the pointer is left out.
@@ -332,10 +381,15 @@ namespace OniMoono.Host.Launcher
             int pw, ph, ww, wh;
             Sdl.GetWindowSizeInPixels(window, &pw, &ph);
             Sdl.GetWindowSize(window, &ww, &wh);
-            float scale = ww > 0 ? (float)pw / ww : 1f;
-            g.Rescale(scale);
-            width = ww;
-            height = wh;
+            // The display's scale (Windows' 150 %, a Retina screen's 2): the logical units are
+            // the pixels over it. The pointer comes in window units (points on macOS and
+            // Wayland, pixels on Windows): over pointScale.
+            float density = ww > 0 ? (float)pw / ww : 1f, display = Sdl.GetWindowDisplayScale(window);
+            if (!(display > 0.5f && display < 8f)) display = density;
+            g.Rescale(display);
+            pointScale = density / display;
+            width = pw / display;
+            height = ph / display;
             var theme = Environment.GetEnvironmentVariable("ONI_LAUNCHER_THEME");
             bool dark = theme == "light" ? false : theme == "dark" || Sdl.GetSystemTheme() != Sdl.ThemeLight;
             if (g.T.Dark != dark) g.T = Theme.For(dark);
@@ -350,6 +404,7 @@ namespace OniMoono.Host.Launcher
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
                 ui.Keys.Clear();
             }
+            ui.Inert = dialog;
             Sidebar();
             var main = new Box(SidebarWidth, 0, width - SidebarWidth, height);
             g.PushClip(main);
@@ -359,6 +414,7 @@ namespace OniMoono.Host.Launcher
             else if (page.StartsWith("group:", StringComparison.Ordinal)) GroupPage(main, page[6..]);
             g.PopClip();
             Tooltip();
+            ui.Inert = false;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (mx, my, pressed, released, wheel);
@@ -435,9 +491,10 @@ namespace OniMoono.Host.Launcher
         {
             var b = new Box(12, y, SidebarWidth - 24, h);
             bool selected = page == id;
-            if (ui.Clicked("nav:" + id, b)) { page = id; ui.ResetScroll("page"); }
-            if (selected) g.Fill(b, g.T.Selected, 6);
-            else if (ui.Hot == "nav:" + id) g.Fill(b, g.T.Hover, 6);
+            if (ui.Clicked("nav:" + id, b, group: "nav")) { page = id; ui.ResetScroll("page"); }
+            var look = UiRules.LookFor(true, ui.Hot == "nav:" + id, ui.Held("nav:" + id));
+            if (selected || look == UiRules.Look.Pressed) g.Fill(b, g.T.Selected, 6);
+            else if (look == UiRules.Look.Hover) g.Fill(b, g.T.Hover, 6);
             var face = selected ? Face.SemiBold : Face.Medium;
             float lh = g.LineHeight(face, size);
             float rw = right != null ? g.Measure(right, Face.Regular, size).W : 0;
@@ -460,14 +517,17 @@ namespace OniMoono.Host.Launcher
             float x = main.X + 36, y = 32;
             Heading(g, x, y, "Oxygen Not Included", GameLine());
             y += 84;
-            if (!PlayUpdating(x, y) && (ui.Button("play", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || (!ui.Editing && ui.Key(Sdl.KeyReturn))))
+            // Enter plays, unless the keyboard's focus is on something else (Enter presses that).
+            if (!PlayUpdating(x, y) && (ui.Button("play", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || (!ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn))))
                 PressPlay();
             y += 48 + 28;
             foreach (var card in Cards())
             {
                 var b = new Box(x, y, Math.Min(560, main.W - 72), 64);
-                bool click = ui.Clicked("card:" + card.Page + card.Title, b);
-                g.Frame(b, t.Border, ui.Hot == "card:" + card.Page + card.Title ? t.Hover : t.Panel, 8);
+                var cid = "card:" + card.Page + card.Title;
+                bool click = ui.Clicked(cid, b, group: "cards", radius: 8);
+                var look = UiRules.LookFor(true, ui.Hot == cid, ui.Held(cid));
+                g.Frame(b, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 8);
                 g.Text(card.Title, b.X + 16, b.Y + 13, Face.SemiBold, 16, card.Warn ? t.Amber : t.Text);
                 g.Text(g.Fit(card.Detail, Face.Regular, 13, b.W - 60), b.X + 16, b.Y + 36, Face.Regular, 13, t.Muted);
                 g.Text("›", b.Right - 26, b.Y + 20, Face.Regular, 18, t.Muted);

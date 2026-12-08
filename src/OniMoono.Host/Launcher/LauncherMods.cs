@@ -143,11 +143,12 @@ namespace OniMoono.Host.Launcher
             {
                 if (id == "outdated" && !model.Workshop) continue;
                 var (tw, _) = g.Measure(label, Face.Medium, 13);
-                var chip = new Box(cx, y, tw + 24, 30);
-                if (ui.Clicked("filter:" + id, chip)) { modFilter = id; ui.ResetScroll("mods"); }
-                if (modFilter == id) g.Fill(chip, t.Selected, 15);
-                else g.Frame(chip, t.Border, ui.Hot == "filter:" + id ? t.Hover : t.Window, 15);
-                g.Text(label, chip.X + 12, chip.Y + 7, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
+                var chip = new Box(cx, y - 1, tw + 24, 32);
+                if (ui.Clicked("filter:" + id, chip, group: "filters", radius: 16)) { modFilter = id; ui.ResetScroll("mods"); }
+                var look = UiRules.LookFor(true, ui.Hot == "filter:" + id, ui.Held("filter:" + id));
+                if (modFilter == id) g.Frame(chip, t.Control, t.Selected, 16);
+                else g.Frame(chip, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Window }, 16);
+                g.Text(label, chip.X + 12, chip.Y + 8, Face.Medium, 13, warn && attention > 0 ? t.Amber : modFilter == id ? t.Text : t.Text2);
                 cx += chip.W + 8;
             }
             if (outdated > 0 && model.Workshop && ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all")) model.UpdateAll();
@@ -200,11 +201,22 @@ namespace OniMoono.Host.Launcher
             // The row selects the mod, but where its check box and Update button are (they take
             // the press themselves).
             bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || row.Outdated && new Box(b.Right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY);
-            bool click = !overControls && ui.Clicked("mod:" + row.Entry.Key, b, hand: false);
-            if (selected) g.Fill(b, t.Selected, 8);
-            else if (ui.Hot == "mod:" + row.Entry.Key || ui.Hot?.StartsWith("modon:" + row.Entry.Key) == true) g.Fill(b, t.Hover, 8);
+            // (Over its controls the row registers for the keyboard only: the press is theirs.)
+            var rid = "mod:" + row.Entry.Key;
+            bool click = false;
+            if (overControls) ui.Focusable(rid, b, "mods", radius: 8);
+            else click = ui.Clicked(rid, b, group: "mods", radius: 8);
+            // Space on the row (the keyboard's) turns the mod on or off; Enter selects it.
+            bool toggle = click && ui.ActivationKey == Sdl.KeySpace;
+            if (toggle) click = false;
+            var look = UiRules.LookFor(true, ui.Hot == rid || ui.Hot?.StartsWith("modon:" + row.Entry.Key) == true, ui.Held(rid));
+            if (selected || look == UiRules.Look.Pressed) g.Fill(b, t.Selected, 8);
+            else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 8);
             bool on = row.On;
-            if (ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on))
+            // The check box: the pointer's (the keyboard reaches it through its row's Space).
+            bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, focusable: false);
+            if (toggle) (on, changed) = (!on, true);
+            if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? "Couldn't change it: " + p : null;
             else if (click) selectedMod = row.Entry.Key;
             // The thumbnail: the preview, else the initials on a tint.

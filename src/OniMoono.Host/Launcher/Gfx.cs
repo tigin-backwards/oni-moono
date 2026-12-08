@@ -6,40 +6,6 @@ using System.Runtime.InteropServices;
 
 namespace OniMoono.Host.Launcher
 {
-    /// A color, 0..1 per channel.
-    internal readonly record struct Rgba(float R, float G, float B, float A = 1f)
-    {
-        public static Rgba Hex(uint rgb, float a = 1f) => new(((rgb >> 16) & 0xff) / 255f, ((rgb >> 8) & 0xff) / 255f, (rgb & 0xff) / 255f, a);
-        public Rgba With(float a) => this with { A = a };
-        /// This color over `under`, as one opaque color.
-        public Rgba Over(Rgba under) => new(R * A + under.R * (1 - A), G * A + under.G * (1 - A), B * A + under.B * (1 - A));
-    }
-
-    /// A rectangle in the window's logical units (DIPs).
-    internal readonly record struct Box(float X, float Y, float W, float H)
-    {
-        public float Right => X + W;
-        public float Bottom => Y + H;
-        public bool Contains(float x, float y) => x >= X && y >= Y && x < X + W && y < Y + H;
-        public Box Inset(float d) => new(X + d, Y + d, W - 2 * d, H - 2 * d);
-        public Box Inset(float h, float v) => new(X + h, Y + v, W - 2 * h, H - 2 * v);
-    }
-
-    /// The launcher's palette: the crash window's (the onimaxxing site's), dark or light
-    /// (crash_window.c, cw_palette_for). Every text color is at least 4.5:1 against the window,
-    /// the sidebar, the panels and a selected row (light's amber and green darker for it).
-    internal sealed record Theme(bool Dark, Rgba Window, Rgba Sidebar, Rgba Text, Rgba Text2, Rgba Muted, Rgba Panel, Rgba Border, Rgba Hover,
-        Rgba Selected, Rgba Ring, Rgba Primary, Rgba PrimaryText, Rgba Amber, Rgba Green, Rgba Field)
-    {
-        public static Theme For(bool dark) => dark
-            ? new(true, Rgba.Hex(0x191512), Rgba.Hex(0x100C0A), Rgba.Hex(0xE9E8E4), Rgba.Hex(0xC1BDB8), Rgba.Hex(0x948E89), Rgba.Hex(0x120F0C),
-                Rgba.Hex(0xFFFFFF, 0.10f).Over(Rgba.Hex(0x191512)), Rgba.Hex(0x221E1B), Rgba.Hex(0x272320), Rgba.Hex(0x68625E), Rgba.Hex(0xE9E8E4),
-                Rgba.Hex(0x100C0A), Rgba.Hex(0xD9A441), Rgba.Hex(0x8FBF8A), Rgba.Hex(0x120F0C))
-            : new(false, Rgba.Hex(0xFFFCF6), Rgba.Hex(0xF7F4ED), Rgba.Hex(0x15110D), Rgba.Hex(0x413C38), Rgba.Hex(0x68625E), Rgba.Hex(0xF7F4ED),
-                Rgba.Hex(0xDDD9CF), Rgba.Hex(0xF1EDE5), Rgba.Hex(0xEBE7DE), Rgba.Hex(0x948E89), Rgba.Hex(0x15110D),
-                Rgba.Hex(0xFAFAFA), Rgba.Hex(0x80570B), Rgba.Hex(0x33662F), Rgba.Hex(0xFFFFFF));
-    }
-
     internal enum Face { Regular, Medium, SemiBold, Mono }
 
     /// The launcher's drawing (LauncherWindow): SDL's renderer in the window's pixels, called in
@@ -53,7 +19,7 @@ namespace OniMoono.Host.Launcher
         readonly nint engine;
         public float Scale = 1f;
         public Theme T = Theme.For(true);
-        nint rounded;
+        nint rounded, ringTexture;
         const int RoundedRadius = 32;
         readonly Dictionary<(Face, int), nint> fonts = new();
         readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
@@ -71,6 +37,7 @@ namespace OniMoono.Host.Launcher
             engine = Sdl.TtfCreateRendererTextEngine(renderer);
             Sdl.SetRenderDrawBlendMode(renderer, Sdl.BlendModeBlend);
             rounded = MakeRounded();
+            ringTexture = MakeRounded(8);
             foreach (var (face, name) in new[] { (Face.Regular, "Gabarito-Regular.ttf"), (Face.Medium, "Gabarito-Medium.ttf"), (Face.SemiBold, "Gabarito-SemiBold.ttf"), (Face.Mono, "RedHatMono-Regular.ttf") })
                 faceData[face] = Embedded(name);
             foreach (var path in FallbackFonts())
@@ -115,7 +82,7 @@ namespace OniMoono.Host.Launcher
 
         /// A white square with rounded corners and smooth edges: the nine-slice every rounded
         /// rectangle is drawn from.
-        nint MakeRounded()
+        nint MakeRounded(float ring = 0)
         {
             int size = RoundedRadius * 2 + 2;
             var pixels = new byte[size * size * 4];
@@ -127,6 +94,8 @@ namespace OniMoono.Host.Launcher
                     float dx = Math.Max(0, Math.Max(r - cx, cx - (size - r))), dy = Math.Max(0, Math.Max(r - cy, cy - (size - r)));
                     float d = MathF.Sqrt(dx * dx + dy * dy);
                     float a = Math.Clamp(r - d + 0.5f, 0f, 1f);
+                    // A ring: less the inside, `ring` in from the edge.
+                    if (ring > 0) a = Math.Min(a, Math.Clamp(d - (r - ring) + 0.5f, 0f, 1f));
                     int i = (y * size + x) * 4;
                     pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
                     pixels[i + 3] = (byte)(a * 255);
@@ -194,6 +163,18 @@ namespace OniMoono.Host.Launcher
         {
             Fill(b, border, radius);
             Fill(new Box(b.X + width, b.Y + width, b.W - 2 * width, b.H - 2 * width), inside, Math.Max(0, radius - width));
+        }
+
+        /// The keyboard's focus ring: a 2-unit line 2 units outside `b` (the crash window's
+        /// cw_focus_ring), its corners following `radius`.
+        public void Ring(Box b, Rgba c, float radius)
+        {
+            // The ring texture's band is a quarter of its corner's radius: 2.5 units at 10.
+            var r = Px(b.Inset(-4));
+            float px = Math.Min(Math.Max(radius + 4, 8) * Scale, Math.Min(r.W, r.H) / 2);
+            Sdl.SetTextureColorModFloat(ringTexture, c.R, c.G, c.B);
+            Sdl.SetTextureAlphaModFloat(ringTexture, c.A);
+            Sdl.RenderTexture9Grid(Renderer, ringTexture, null, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, RoundedRadius + 1, px / RoundedRadius, &r);
         }
 
         public void Picture(nint texture, Box b)
@@ -355,6 +336,7 @@ namespace OniMoono.Host.Launcher
             fonts.Clear();
             if (engine != 0) Sdl.TtfDestroyRendererTextEngine(engine);
             if (rounded != 0) Sdl.DestroyTexture(rounded);
+            if (ringTexture != 0) Sdl.DestroyTexture(ringTexture);
         }
     }
 }

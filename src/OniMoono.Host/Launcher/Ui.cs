@@ -8,8 +8,27 @@ namespace OniMoono.Host.Launcher
     /// What the pointer and keyboard did since the last frame (LauncherWindow fills it from SDL's
     /// events), and the widgets that read it: an immediate-mode toolkit, each frame drawn whole.
     /// A widget is known by its id while it is pressed (Active) or typed into (Focus).
+    ///
+    /// The keyboard: each focusable widget registers in drawing order (with a group for the arrow
+    /// keys: the sidebar, a list, the level cards). Tab and Shift+Tab move KeyFocus through last
+    /// frame's order, the arrow keys within its group, Enter and Space press it. The focus ring
+    /// shows only while the keyboard is used (the crash window's keyboard_used): a press of the
+    /// pointer hides it.
     internal sealed class Ui
     {
+        public string? KeyFocus;
+        public bool KeyboardUsed;
+        /// Under a dialog: the page's widgets take no focus.
+        public bool Inert;
+        string? activate;
+        /// The key that pressed the widget this frame (Enter or Space; 0: the pointer).
+        public uint ActivationKey;
+        readonly List<(string Id, string Group, bool Field)> order = new(), lastOrder = new();
+        (Box B, Box? Clip, float Radius)? ring;
+        /// A widget the keyboard moved to: scrolled into view where it shows.
+        string? reveal;
+        string? scrolling;
+        readonly Dictionary<string, float> scrollBy = new();
         public readonly Gfx G;
         public Theme T => G.T;
         public float MouseX = -1, MouseY = -1;
@@ -37,10 +56,97 @@ namespace OniMoono.Host.Launcher
             Hot = null;
             Boxes.Clear();
             Animating = false;
+            ring = null;
+            scrolling = null;
+            if (Pressed) KeyboardUsed = false;
+            Navigate();
         }
+
+        /// Tab, Shift+Tab, the arrows, Enter and Space, taken before the widgets see the keys.
+        void Navigate()
+        {
+            for (int i = 0; i < Keys.Count; i++)
+            {
+                var (key, mod) = Keys[i];
+                bool shift = (mod & Sdl.ModShift) != 0, taken = false;
+                int at = KeyFocus == null ? -1 : lastOrder.FindIndex(o => o.Id == KeyFocus);
+                if (key == Sdl.KeyTab && lastOrder.Count > 0 && (mod & (Sdl.ModCtrl | Sdl.ModAlt | Sdl.ModGui)) == 0)
+                {
+                    int next = at < 0 ? (shift ? lastOrder.Count - 1 : 0) : (at + (shift ? -1 : 1) + lastOrder.Count) % lastOrder.Count;
+                    // A group is one stop: Tab goes to its first (or chosen) member, past the rest.
+                    if (at >= 0 && lastOrder[at].Group.Length > 0)
+                        while (next != at && lastOrder[next].Group == lastOrder[at].Group) next = (next + (shift ? -1 : 1) + lastOrder.Count) % lastOrder.Count;
+                    if (shift && lastOrder[next].Group.Length > 0)
+                        while (next > 0 && lastOrder[next - 1].Group == lastOrder[next].Group) next--;
+                    MoveTo(lastOrder[next]);
+                    taken = true;
+                }
+                else if (Focus == null && at >= 0 && lastOrder[at].Group.Length > 0 && key is Sdl.KeyUp or Sdl.KeyDown or Sdl.KeyLeft or Sdl.KeyRight)
+                {
+                    int step = key is Sdl.KeyUp or Sdl.KeyLeft ? -1 : 1, next = at + step;
+                    if (next >= 0 && next < lastOrder.Count && lastOrder[next].Group == lastOrder[at].Group) MoveTo(lastOrder[next]);
+                    taken = true;
+                }
+                else if (Focus == null && KeyFocus != null && at >= 0 && key is Sdl.KeyReturn or Sdl.KeyKpEnter or Sdl.KeySpace)
+                {
+                    activate = KeyFocus;
+                    ActivationKey = key == Sdl.KeyKpEnter ? Sdl.KeyReturn : key;
+                    KeyboardUsed = true;
+                    taken = true;
+                }
+                if (taken) Keys.RemoveAt(i--);
+            }
+        }
+
+        void MoveTo((string Id, string Group, bool Field) to)
+        {
+            KeyFocus = to.Id;
+            KeyboardUsed = true;
+            reveal = to.Id;
+            Focus = to.Field ? to.Id : null;
+            if (to.Field) CaretStart = Environment.TickCount64;
+        }
+
+        /// A widget the keyboard can reach, in drawing order; `group` joins it to its neighbors
+        /// for the arrow keys.
+        public void Focusable(string id, Box b, string group = "", bool field = false, float radius = 6)
+        {
+            if (Inert) return;
+            order.Add((id, group, field));
+            if (KeyFocus == id && KeyboardUsed) ring = (b, G.Clip, radius);
+            if (reveal == id && scrolling != null && G.Clip is { } clip)
+            {
+                if (b.Bottom > clip.Bottom) scrollBy[scrolling] = b.Bottom - clip.Bottom + 8;
+                else if (b.Y < clip.Y) scrollBy[scrolling] = b.Y - clip.Y - 8;
+                reveal = null;
+            }
+        }
+
+        /// The keyboard pressed this widget (Enter or Space while it had the focus).
+        bool Activated(string id)
+        {
+            if (activate != id) return false;
+            activate = null;
+            ActivationKey = 0;
+            return true;
+        }
+
+        public bool Focused(string id) => KeyFocus == id && KeyboardUsed;
 
         public void EndFrame()
         {
+            if (ring is { } r)
+            {
+                if (r.Clip is { } c) G.PushClip(c);
+                G.Ring(r.B, T.Text, r.Radius);
+                if (r.Clip != null) G.PopClip();
+            }
+            lastOrder.Clear();
+            lastOrder.AddRange(order);
+            order.Clear();
+            // The focus gone from the page (another page, a closed dialog): from the top again.
+            if (KeyFocus != null && !lastOrder.Exists(o => o.Id == KeyFocus)) KeyFocus = null;
+            activate = null;
             Pressed = Released = false;
             Wheel = 0;
             Keys.Clear();
@@ -59,18 +165,24 @@ namespace OniMoono.Host.Launcher
             return over;
         }
 
-        /// A click on `b`: pressed and released over it.
-        public bool Clicked(string id, Box b, bool hand = true)
+        /// A click on `b` (pressed and released over it), or Enter or Space with the keyboard's
+        /// focus on it. `group`: its arrow-key group (Focusable).
+        public bool Clicked(string id, Box b, bool hand = true, string group = "", float radius = 6, bool focusable = true)
         {
+            if (focusable) Focusable(id, b, group, radius: radius);
             bool over = Hover(id, b);
-            if (over && hand) Cursor = Sdl.SystemCursorPointer;
+            if (over) Cursor = UiRules.CursorFor(UiRules.Element.Clickable);
             if (over && Pressed)
             {
                 Active = id;
+                if (focusable) KeyFocus = id;
                 if (Focus != null && Focus != id) Focus = null;
             }
-            return Released && Active == id && over;
+            return (Released && Active == id && over) || Activated(id);
         }
+
+        /// Held down: pressed over it and not released yet (or activated by the keyboard).
+        public bool Held(string id) => Active == id && Down && Hot == id;
 
         public bool Key(uint key, ushort mod = 0)
         {
@@ -86,24 +198,29 @@ namespace OniMoono.Host.Launcher
         /// A button with its label centered; true when clicked.
         public bool Button(string id, Box b, string label, ButtonKind kind = ButtonKind.Secondary, bool enabled = true, float size = 14, Face face = Face.Medium)
         {
-            bool clicked = enabled && Clicked(id, b);
-            bool hot = enabled && Hot == id, held = hot && Active == id && Down;
+            bool clicked = enabled ? Clicked(id, b, radius: kind == ButtonKind.Primary ? 8 : 6) : Disabled(id, b);
+            var look = UiRules.LookFor(enabled, Hot == id, Held(id));
             Rgba bg, fg;
             switch (kind)
             {
+                case ButtonKind.Primary when look == UiRules.Look.Disabled:
+                    // Disabled: the outline's look, the text muted (4.5:1 still).
+                    fg = T.Muted;
+                    G.Frame(b, T.Border, T.Panel, 8);
+                    break;
                 case ButtonKind.Primary:
-                    bg = enabled ? T.Primary : T.Primary.With(0.35f).Over(T.Window);
+                    // As the crash window's: hover:opacity-90, pressed 80.
+                    bg = look switch { UiRules.Look.Hover => T.Primary.With(0.9f).Over(T.Window), UiRules.Look.Pressed => T.Primary.With(0.8f).Over(T.Window), _ => T.Primary };
                     fg = T.PrimaryText;
-                    if (hot) bg = bg.With(held ? 0.8f : 0.9f).Over(T.Window);
                     G.Fill(b, bg, 8);
                     break;
                 case ButtonKind.Quiet:
-                    fg = enabled ? T.Text2 : T.Muted;
-                    if (hot) G.Fill(b, held ? T.Selected : T.Hover, 6);
+                    fg = look == UiRules.Look.Disabled ? T.Muted : look == UiRules.Look.Normal ? T.Text2 : T.Text;
+                    if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(b, look == UiRules.Look.Pressed ? T.Selected : T.Hover, 6);
                     break;
                 default:
-                    fg = enabled ? T.Text : T.Muted;
-                    G.Frame(b, T.Border, hot ? (held ? T.Selected : T.Hover) : T.Window, 6);
+                    fg = look == UiRules.Look.Disabled ? T.Muted : T.Text;
+                    G.Frame(b, look == UiRules.Look.Disabled ? T.Border : T.Control, look switch { UiRules.Look.Hover => T.Hover, UiRules.Look.Pressed => T.Selected, UiRules.Look.Disabled => T.Panel, _ => T.Window }, 6);
                     break;
             }
             var (w, h) = G.Measure(label, face, size);
@@ -111,30 +228,42 @@ namespace OniMoono.Host.Launcher
             return clicked;
         }
 
-        /// Text that reads as a link (underlined when hovered); true when clicked.
+        /// A disabled widget: in the drawing order (a screen reader names it) but not the focus's,
+        /// and the plain pointer.
+        bool Disabled(string id, Box b)
+        {
+            Boxes[id] = b;
+            return false;
+        }
+
+        /// Text that reads as a link (underlined when hovered or pressed); true when clicked. Its
+        /// hit target is at least MinTarget high.
         public bool Link(string id, float x, float y, string text, float size = 13, Rgba? color = null, Face face = Face.Regular)
         {
             var (w, h) = G.Measure(text, face, size);
             var b = new Box(x, y, w, h);
-            bool clicked = Clicked(id, b);
+            bool clicked = Clicked(id, UiRules.Target(b), radius: 4);
+            var look = UiRules.LookFor(true, Hot == id, Held(id));
             var c = color ?? T.Text2;
-            if (Hot == id) c = T.Text;
+            if (look != UiRules.Look.Normal) c = T.Text;
             G.Text(text, x, y, face, size, c);
-            if (Hot == id) G.Fill(new Box(x, y + h - 2, w, 1), c);
+            if (look != UiRules.Look.Normal || Focused(id)) G.Fill(new Box(x, y + h - 2, w, look == UiRules.Look.Pressed ? 2 : 1), c);
             return clicked;
         }
 
         /// A check box (18 px) with its label right of it; true when it changed `on`.
-        public bool Check(string id, float x, float y, ref bool on, string label = "", bool enabled = true, float size = 14)
+        public bool Check(string id, float x, float y, ref bool on, string label = "", bool enabled = true, float size = 14, bool focusable = true)
         {
             var (lw, lh) = label.Length > 0 ? G.Measure(label, Face.Regular, size) : (0f, 18f);
             float h = Math.Max(18, lh);
             var b = new Box(x, y, 18 + (label.Length > 0 ? 8 + lw : 0), h);
-            bool clicked = enabled && Clicked(id, b);
+            bool clicked = enabled ? Clicked(id, UiRules.Target(b), radius: 4, focusable: focusable) : Disabled(id, b);
             if (clicked) on = !on;
+            var look = UiRules.LookFor(enabled, Hot == id, Held(id));
             var box = new Box(x, y + (h - 18) / 2, 18, 18);
-            if (on) G.Fill(box, enabled ? T.Primary : T.Muted, 4);
-            else G.Frame(box, Hot == id ? T.Ring : T.Border, T.Field, 4, 1.5f);
+            if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(box.Inset(-4), look == UiRules.Look.Pressed ? T.Selected : T.Hover, 6);
+            if (on) G.Fill(box, enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted, 4);
+            else G.Frame(box, look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2, look == UiRules.Look.Disabled ? T.Panel : T.Field, 4, 1.5f);
             if (on) CheckMark(box, T.PrimaryText);
             if (label.Length > 0) G.Text(label, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
             return clicked;
@@ -155,9 +284,12 @@ namespace OniMoono.Host.Launcher
         public bool Switch(string id, float x, float y, ref bool on, bool enabled = true)
         {
             var b = new Box(x, y, 36, 20);
-            bool clicked = enabled && Clicked(id, b);
+            bool clicked = enabled ? Clicked(id, UiRules.Target(b), radius: 12) : Disabled(id, b);
             if (clicked) on = !on;
-            var track = on ? (enabled ? T.Primary : T.Muted) : (Hot == id ? T.Ring : T.Border);
+            var look = UiRules.LookFor(enabled, Hot == id, Held(id));
+            if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(b.Inset(-4), look == UiRules.Look.Pressed ? T.Selected : T.Hover, 14);
+            var track = on ? (enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted)
+                : look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2;
             G.Fill(b, track, 10);
             float knob = on ? x + 18 : x + 2;
             G.Fill(new Box(knob, y + 2, 16, 16), on ? T.PrimaryText : T.Window, 8);
@@ -178,13 +310,14 @@ namespace OniMoono.Host.Launcher
             {
                 var seg = new Box(at, b.Y + 3, widths[i] * stretch, b.H - 6);
                 at += seg.W;
-                if (enabled && Clicked(id + "/" + i, seg) && i != index)
+                if ((enabled ? Clicked(id + "/" + i, seg, group: id, radius: 5) : Disabled(id + "/" + i, seg)) && i != index)
                 {
                     index = i;
                     changed = true;
                 }
+                var look = UiRules.LookFor(enabled, Hot == id + "/" + i, Held(id + "/" + i));
                 if (i == index) G.Fill(seg, T.Selected, 5);
-                else if (Hot == id + "/" + i) G.Fill(seg, T.Hover, 5);
+                else if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(seg, look == UiRules.Look.Pressed ? T.Selected : T.Hover, 5);
                 var (tw, th) = G.Measure(labels[i], Face.Medium, 13);
                 G.Text(G.Fit(labels[i], Face.Medium, 13, seg.W - 8), seg.X + Math.Max(4, (seg.W - tw) / 2), seg.Y + (seg.H - th) / 2, Face.Medium, 13,
                     i == index ? T.Text : enabled ? T.Text2 : T.Muted);
@@ -196,12 +329,14 @@ namespace OniMoono.Host.Launcher
         public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14)
         {
             submitted = false;
+            Focusable(id, b, field: true, radius: 7);
             bool over = Hover(id, b);
-            if (over) Cursor = Sdl.SystemCursorText;
+            if (over) Cursor = UiRules.CursorFor(UiRules.Element.Text);
             bool focused = Focus == id;
             if (over && Pressed)
             {
                 Active = id;
+                KeyFocus = id;
                 if (!focused) { Focus = id; focused = true; caret = anchor = text.Length; CaretStart = Environment.TickCount64; }
                 else caret = anchor = CaretAt(text, MouseX - (b.X + 10), size);
             }
@@ -253,7 +388,7 @@ namespace OniMoono.Host.Launcher
                 }
                 if (text != before || Keys.Count > 0) CaretStart = Environment.TickCount64;
             }
-            G.Frame(b, focused ? T.Ring : T.Border, T.Field, 7, focused ? 1.5f : 1f);
+            G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
             float tx = b.X + 10, lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
             G.PushClip(new Box(b.X + 6, b.Y, b.W - 12, b.H));
             if (text.Length == 0 && !focused) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
@@ -314,6 +449,9 @@ namespace OniMoono.Host.Launcher
             float max = Math.Max(0, content - view.H);
             scrolls.TryGetValue(id, out var y);
             if (Over(view) && Wheel != 0) y -= Wheel * 48;
+            // The keyboard's focus moved off the view last frame: brought into it.
+            if (scrollBy.Remove(id, out var by)) y += by;
+            scrolling = id;
             y = Math.Clamp(y, 0, max);
             scrolls[id] = y;
             if (max > 0)

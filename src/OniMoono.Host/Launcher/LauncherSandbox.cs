@@ -103,16 +103,16 @@ namespace OniMoono.Host.Launcher
                 var (level, name, line) = Levels[i];
                 var b = new Box(x + i * (cw + 10), y, cw, cardH);
                 bool chosen = m.SandboxLevel == level;
-                if (ui.Clicked("level:" + name, b) && !chosen)
+                if (ui.Clicked("level:" + name, b, group: "levels", radius: 8) && !chosen)
                 {
                     // A looser level after sandboxed runs changed mods: the list first.
                     var changes = m.LooserChanges(level);
                     if (changes.Length > 0) (lowerTo, lowerChanges) = (level, changes);
                     else if (m.SetSandboxLevel(level) is { } problem) Say("Couldn't save: " + problem);
                 }
-                bool hot = ui.Hot == "level:" + name;
+                var look = UiRules.LookFor(true, ui.Hot == "level:" + name, ui.Held("level:" + name));
                 if (chosen) g.Frame(b, t.Text, t.Selected, 8, 1.5f);
-                else g.Frame(b, t.Border, hot ? t.Hover : t.Panel, 8);
+                else g.Frame(b, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 8);
                 g.Text(name, b.X + 14, b.Y + 14, Face.SemiBold, 16, t.Text);
                 g.Text(line, b.X + 14, b.Y + 40, Face.Regular, 13, t.Muted, b.W - 28);
             }

@@ -30,7 +30,7 @@ namespace OniMoono.Host.Launcher
 
         public const uint KeyReturn = 0xd, KeyEscape = 0x1b, KeyBackspace = 0x8, KeyTab = 0x9, KeyDelete = 0x7f, KeyLeft = 0x40000050,
             KeyRight = 0x4000004f, KeyUp = 0x40000052, KeyDown = 0x40000051, KeyHome = 0x4000004a, KeyEnd = 0x4000004d, KeyPageUp = 0x4000004b,
-            KeyPageDown = 0x4000004e, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
+            KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
         public const ushort ModShift = 0x3, ModCtrl = 0xc0, ModAlt = 0x300, ModGui = 0xc00;
 
         [StructLayout(LayoutKind.Sequential)] public struct FRect { public float X, Y, W, H; public FRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; } }
@@ -49,6 +49,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, byte> ShowWindow;
         public static delegate* unmanaged<nint, byte> RaiseWindow;
         public static delegate* unmanaged<nint, int, int, byte> SetWindowMinimumSize;
+        public static delegate* unmanaged<nint, int, int, byte> SetWindowSize;
         public static delegate* unmanaged<nint, nint, byte> SetWindowIcon;
         public static delegate* unmanaged<nint, float> GetWindowDisplayScale;
         public static delegate* unmanaged<nint, int*, int*, byte> GetWindowSizeInPixels;
@@ -135,6 +136,7 @@ namespace OniMoono.Host.Launcher
                 ShowWindow = (delegate* unmanaged<nint, byte>)S("SDL_ShowWindow");
                 RaiseWindow = (delegate* unmanaged<nint, byte>)S("SDL_RaiseWindow");
                 SetWindowMinimumSize = (delegate* unmanaged<nint, int, int, byte>)S("SDL_SetWindowMinimumSize");
+                SetWindowSize = (delegate* unmanaged<nint, int, int, byte>)S("SDL_SetWindowSize");
                 SetWindowIcon = (delegate* unmanaged<nint, nint, byte>)S("SDL_SetWindowIcon");
                 GetWindowDisplayScale = (delegate* unmanaged<nint, float>)S("SDL_GetWindowDisplayScale");
                 GetWindowSizeInPixels = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowSizeInPixels");

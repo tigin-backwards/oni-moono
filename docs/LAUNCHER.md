@@ -109,6 +109,30 @@ download's size, not a zip, timed out), with Retry. Update before Play waits for
 still running and never longer: after a failure it shows which mods couldn't update for three
 seconds and starts the game with the installed versions. Local and dev mods are never touched.
 
+## Keyboard, pointer and contrast
+
+- **Keyboard.** Tab and Shift+Tab move through everything in reading order: the sidebar, then the
+  page's controls. A group is one Tab stop whose members the arrow keys move between: the
+  sidebar, the Play page's cards, the filter chips, the mod list, the level cards and a
+  setting's choices. Enter or Space presses the focused control; on a mod's row Enter selects
+  it and Space turns it on or off. Escape closes the What's new and lower-level dialogs and
+  clears a field. Enter on the Play page plays when nothing else has the focus. The focus ring
+  (the text color, 2 units outside the control, as the crash window draws it) shows only while
+  the keyboard is used: a press of the pointer hides it, as the crash window's
+  `keyboard_used`. A control the keyboard reaches in a scrolled list is scrolled into view.
+- **Pointer.** A hand over everything that clicks, a text beam over fields, the arrow
+  elsewhere. Every control has a hover look (the crash window's accent), a pressed look and a
+  disabled one; check boxes, switches, chips and links take presses in at least 32 units
+  around them.
+- **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
+  sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
+  outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
+- **Scaling.** The window follows the display's scale (Windows' 125 % or 150 %, a Retina
+  screen's 2): its logical size is its pixels over the scale, so text and controls keep their
+  size; the smallest window is 900 × 600 units.
+- **Screen readers.** Not yet: SDL exposes no accessibility tree (the crash window's approach,
+  native proxies for UI Automation, AT-SPI and macOS accessibility, is the plan).
+
 ## Copies without Steam
 
 An Epic copy (or any copy without `steam_api`) has no Steam client and no Workshop. The launcher
@@ -163,21 +187,29 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 
 - `scripts/check-launcher.sh` (a linux-player job): every page drawn, then a script of clicks
   whose writes it checks (a tweak's switch, the sandbox's level, a typed and an allowed website,
-  a mod's check box).
+  a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
+  reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
+  Escape closing it.
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
-  (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `type:`, `key:enter|escape`,
+  (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
+  `type:`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `tabto:` and `arrowto:` a
+  widget (Tab or Down until it has the focus), `focus:` (logs whether it has), `has:`,
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
-  the theme; `ONI_LAUNCHER_STEAM=off` leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
+  the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
+  leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks.
 - The unit tests: `LauncherTests` (the decision, the settings, the policy, the block log, the
-  mods list, the catalog).
+  mods list, the catalog), `ModUpdatesTests` (each update path against a made-up Steam, the
+  details' batches and backoff), `LauncherUiTests` (the pointer and look per state, the hit
+  targets, the palette's contrast).
 
 ## Not done yet
 
 - macOS: the window and the sandbox's launcher run on macOS too, untested there (no Mac here).
-- Accessibility: SDL has no screen reader support; the crash window's own isn't shared.
+- Screen readers: SDL has no accessibility tree; the crash window's native proxies aren't
+  shared with the launcher yet.
 - Translations: the launcher's own text is English; the tweak rows' are the catalog's English.

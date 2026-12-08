@@ -3,7 +3,8 @@
 # "Testing"), in a run home of its own: its pages drawn, dark and light (ONI_LAUNCHER_CAPTURE), and a script of clicks
 # (ONI_LAUNCHER_SCRIPT) whose writes are checked: a tweak's switch into settings.json, the
 # sandbox's level and an allowed website into the policy file, a mod's check box into mods.json;
-# and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out.
+# and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
+# the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape).
 #   scripts/check-launcher.sh [OUT]       (OUT: where the PNGs go; default out/check-launcher)
 # Linux: needs Xvfb and a built host (ONI_CONFIG, default debug); queues itself as a linux-player
 # job. macOS (the runner, .github/workflows/macos-launcher.yml): PLAYER and ONI_GAME_DIR name the
@@ -80,5 +81,23 @@ check "the filters without Steam: All" grep -q "has filter:all: yes" "$log"
 for widget in filter:outdated check-updates update-before-play workshop-page all-notes; do
     check "no $widget without Steam" grep -q "has $widget: no" "$log"
 done
+# The keyboard alone (docs/LAUNCHER.md, "Keyboard"): every page from the sidebar by the arrows and
+# Enter, a widget on each reached by Tab, Space on a mod's row and a switch, Enter on a level
+# card, What's new opened by Enter and closed by Escape.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;\
+tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
+tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
+tabto:nav:play;arrowto:nav:group:SIMULATION;key:enter;wait:3;tabto:switch:fast-jobs;key:space;wait:3;capture:$out/keyboard.png;quit"
+for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
+    check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
+done
+check "Tab starts at the sidebar" grep -q "focus nav:play: yes" "$log"
+check "the arrows move along the level cards" grep -q "focus level:Standard: yes" "$log"
+check "Enter opens What's new, Escape closes it" grep -q "has close-notes: no" "$log"
+check "Space turns a mod back on" python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 2 else 1)' "$gs/mods/mods.json"
+check "Enter chooses a level" grep -q '"level": "standard"' "$sb/policy.json"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Space flips a switch" bash -c '! grep -q "\"fast-jobs\": false" "$1"' _ "$settings"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail
