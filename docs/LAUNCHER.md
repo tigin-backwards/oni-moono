@@ -212,6 +212,11 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   Mono), dark or light as the system is, the system's CJK fonts after them. Loaded only when
   the launcher opens, so a start without it loads neither. A window that can't open (no
   display, no SDL) logs why and the game starts as without the launcher.
+- **Frames.** A frame is drawn when an event comes, four times a second when nothing happens,
+  and at the display's rate while something moves or Steam's overlay is open (the overlay
+  draws only in the window's presents; Steam's FPS counter reads the low idle rate otherwise).
+  Mod previews are read and decoded on worker threads, the rows' thumbnails scaled down there,
+  so a frame only uploads them.
 - **Why not the crash window's code.** The crash window is native C per system (Direct2D on
   Windows, our own rasterizer on Linux and macOS) and shows one dialog. The launcher's pages
   read and write what is all .NET already (the settings and its catalog, the policy file, the

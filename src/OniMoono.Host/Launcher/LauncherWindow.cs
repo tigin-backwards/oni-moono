@@ -171,11 +171,18 @@ namespace OniMoono.Host.Launcher
             if (script.Count > 0) capturing = true;
             string? releaseNext = null;
             int frames = 0;
+            long frameStart = 0;
             Sdl.Event e;
             while (outcome == null)
             {
                 LauncherTrace.On?.BeforeWait();
-                bool got = Sdl.WaitEventTimeout(&e, ui.Animating || frames < 2 ? 16 : 250) != 0;
+                // While something moves, or Steam's overlay is open (it draws only when the window
+                // presents), a frame is due 16 ms after the last one began, its present's wait for
+                // vsync included. (16 ms after the last one ended, frames came every 17 ms or so
+                // on Windows, and about one in seven missed its refresh.)
+                bool live = ui.Animating || frames < 2 || mods?.Steam?.OverlayActive == true;
+                int sinceFrame = (int)((System.Diagnostics.Stopwatch.GetTimestamp() - frameStart) * 1000 / System.Diagnostics.Stopwatch.Frequency);
+                bool got = Sdl.WaitEventTimeout(&e, live ? Math.Clamp(16 - sinceFrame, 0, 16) : 250) != 0;
                 LauncherTrace.On?.Woke(got);
                 while (got)
                 {
@@ -184,6 +191,7 @@ namespace OniMoono.Host.Launcher
                     got = Sdl.PollEvent(&e) != 0;
                 }
                 if (outcome != null) break;
+                frameStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (releaseNext != null) { ui.Released = true; ui.Down = false; releaseNext = null; }
                 else if (scriptWait > 0) scriptWait--;
                 else if (frames > 3 && script.Count > 0 && !Mods.Loading) RunStep(script.Dequeue(), ref releaseNext);

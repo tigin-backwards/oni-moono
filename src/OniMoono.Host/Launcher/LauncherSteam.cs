@@ -201,6 +201,10 @@ namespace OniMoono.Host.Launcher
         /// called each frame of the launcher's.
         public void Pump() => Drain();
 
+        /// Steam's overlay is open over the launcher's window (GameOverlayActivated_t, 331): it
+        /// draws in the window's presents, so the window presents at the display's rate meanwhile.
+        public bool OverlayActive { get; private set; }
+
         void Drain()
         {
             if (!Started) return;
@@ -212,6 +216,7 @@ namespace OniMoono.Host.Launcher
                 int id = *(int*)(msg + 4);
                 byte* param = (byte*)*(nint*)(msg + 8);
                 int size = *(int*)(msg + 16);
+                if (id == 331 && size >= 1) OverlayActive = param[0] != 0;
                 if (id == 3406 && size >= (Pack == 8 ? 24 : 16) && DownloadResult(new ReadOnlySpan<byte>(param, size)) is { } download)
                     downloadResults.Add(download);
                 if (id == 703 && fileCalls.Remove(*(ulong*)param, out var file))
