@@ -67,12 +67,22 @@ namespace OniMoono.Host.Launcher
 
         static string ColonyName(SaveInfo s) => s.Colony.Length > 0 ? s.Colony : Path.GetFileNameWithoutExtension(s.Path);
 
-        /// The colony card under the Play page's buttons: Continue's save.
+        void Continue(SaveInfo s)
+        {
+            playSave = s.Path;
+            m.C.Log($"launcher: Continue: {ColonyName(s)} ({Path.GetFileName(s.Path)})");
+            PressPlay();
+        }
+
+        /// The colony card under the Play page's buttons: Continue's save; a click on it continues,
+        /// as the Continue button does.
         float ContinueCard(float x, float y, float w, SaveInfo s)
         {
             var t = g.T;
             var card = new Box(x, y, w, 112);
-            g.Fill(card, t.Panel, 10);
+            bool click = ui.Clicked("continue-card", card, group: "cards", radius: 10);
+            var look = UiRules.LookFor(true, ui.Hot == "continue-card", ui.Held("continue-card"));
+            g.Frame(card, look == UiRules.Look.Normal ? t.Panel : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 10);
             var pic = new Box(card.X + 12, card.Y + 12, 157, 88);
             g.Fill(pic, t.Hover, 6);
             if (SavePicture(s) is { Texture: not 0 } p)
@@ -83,9 +93,10 @@ namespace OniMoono.Host.Launcher
             }
             float tx = pic.Right + 16, tw = card.Right - 16 - tx;
             g.Text("Continue", tx, card.Y + 16, Face.Medium, 12, t.Muted);
-            ui.SelectableText("sel:continue-colony", g.Fit(ColonyName(s), Face.SemiBold, 18, tw), tx, card.Y + 34, Face.SemiBold, 18, t.Text);
-            ui.SelectableText("sel:continue-line", g.Fit(SaveLine(s), Face.Regular, 13, tw), tx, card.Y + 62, Face.Regular, 13, t.Text2);
+            g.Text(g.Fit(ColonyName(s), Face.SemiBold, 18, tw), tx, card.Y + 34, Face.SemiBold, 18, t.Text);
+            g.Text(g.Fit(SaveLine(s), Face.Regular, 13, tw), tx, card.Y + 62, Face.Regular, 13, t.Text2);
             if (s.AutoSave) g.Text("Autosave", tx, card.Y + 82, Face.Regular, 12, t.Muted);
+            if (click) Continue(s);
             return card.Bottom;
         }
 

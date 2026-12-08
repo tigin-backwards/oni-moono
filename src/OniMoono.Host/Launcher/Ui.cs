@@ -625,14 +625,34 @@ namespace OniMoono.Host.Launcher
             }
             scrolling = id;
             y = Math.Clamp(y, 0, max);
-            scrolls[id] = y;
             if (max > 0)
             {
-                float barH = Math.Max(24, view.H * view.H / content), barY = view.Y + (view.H - barH) * (y / max);
-                G.Fill(new Box(view.Right - 6, barY, 4, barH), T.Ring.With(0.6f), 2);
+                // The scrollbar: its thumb dragged, or a press on its track moves the thumb's
+                // middle there and drags from it. The press is the bar's, not the rows' under it.
+                string bar = "scrollbar:" + id;
+                float barH = Math.Max(24, view.H * view.H / content), travel = view.H - barH;
+                var track = new Box(view.Right - 12, view.Y, 12, view.H);
+                float barY = view.Y + travel * (y / max);
+                bool over = Hover(bar, track);
+                if (over && Pressed)
+                {
+                    Active = bar;
+                    barGrab = MouseY >= barY && MouseY < barY + barH ? MouseY - barY : barH / 2;
+                    Pressed = false;
+                }
+                if (Active == bar && Down && travel > 0)
+                {
+                    y = Math.Clamp((MouseY - barGrab - view.Y) / travel * max, 0, max);
+                    barY = view.Y + travel * (y / max);
+                }
+                bool wide = over || Active == bar;
+                G.Fill(wide ? new Box(view.Right - 9, barY, 7, barH) : new Box(view.Right - 6, barY, 4, barH), T.Ring.With(wide ? 0.85f : 0.6f), wide ? 3.5f : 2);
             }
+            scrolls[id] = y;
             return y;
         }
+
+        float barGrab;
 
         public void ResetScroll(string id) => scrolls.Remove(id);
     }

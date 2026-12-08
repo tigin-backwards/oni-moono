@@ -571,21 +571,17 @@ namespace OniMoono.Host.Launcher
                 float bx = x;
                 if (resume != null)
                 {
-                    if (ui.Button("continue", new Box(bx, y, 150, 48), "Continue", Ui.ButtonKind.Primary, size: 18, face: Face.SemiBold) || enter)
-                    {
-                        playSave = resume.Path;
-                        m.C.Log($"launcher: Continue: {ColonyName(resume)} ({Path.GetFileName(resume.Path)})");
-                        PressPlay();
-                    }
+                    if (ui.Button("continue", new Box(bx, y, 150, 44), "Continue", Ui.ButtonKind.Primary, size: 16, face: Face.SemiBold) || enter)
+                        Continue(resume);
                     bx += 162;
                 }
                 if (Saves() is { Count: > 0 })
                 {
-                    if (ui.Button("load", new Box(bx, y + 6, 104, 36), "Load…", Ui.ButtonKind.Tonal)) loadPicker = true;
-                    bx += 116;
+                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = true;
+                    bx += 132;
                 }
-                if (ui.Button("play", new Box(bx, y + (resume != null ? 6 : 0), resume != null ? 104 : 150, resume != null ? 36 : 48), "Play",
-                        resume != null ? Ui.ButtonKind.Tonal : Ui.ButtonKind.Primary, size: resume != null ? 14 : 18, face: resume != null ? Face.Medium : Face.SemiBold)
+                if (ui.Button("play", new Box(bx, y, resume != null ? 120 : 150, 44), "Play",
+                        resume != null ? Ui.ButtonKind.Tonal : Ui.ButtonKind.Primary, size: 16, face: resume != null ? Face.Medium : Face.SemiBold)
                     || resume == null && enter)
                 {
                     playSave = null;
@@ -593,7 +589,7 @@ namespace OniMoono.Host.Launcher
                 }
                 if (resume != null && ui.Hot == "play") Tip("play", "The game's main menu");
             }
-            y += 48 + 20;
+            y += 44 + 20;
             if (resume != null) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;
             else y += 8;
             foreach (var card in Cards())
