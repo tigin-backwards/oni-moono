@@ -35,7 +35,7 @@ JSON
 printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local/MyLocalMod/mod.yaml"
 printf 'version: 0.3.1\n' > "$gs/mods/Local/MyLocalMod/mod_info.yaml"
 printf '{"kind":"network","target":"updates.example.net","mod":"Mod Updater","time":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sb/blocked.jsonl"
-# Each launcher run ends after 120 s (coreutils' timeout; perl's alarm on macOS, which lacks it):
+# Each launcher run ends after 120 s (coreutils' timeout; on macOS, which lacks it, a wait here):
 # a run that hangs is a FAIL and the checks go on. Its log is kept in logs/ (the launcher writes
 # launcher.log anew each start). ended STATUS: the run's status, a timeout reported.
 runs=0
@@ -47,9 +47,20 @@ ended() {
 }
 player="${PLAYER:-${ONI_PLAYER_DIR:-$root/out/bin/OniMoono.Host/${ONI_CONFIG:-debug}}/OniMoono}"
 if [ -n "$mac" ]; then
+    # (A run still going after 120 s: the screen and its threads' stacks (sample, its children's
+    # too) kept beside its log before it is stopped.)
     launch() {
         env ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
-            perl -e 'alarm shift; exec @ARGV or exit 127' 120 "$player" --game "$game" --run-home "$home" --launcher on >> "$out/stdout.txt" 2>&1 || ended $?
+            "$player" --game "$game" --run-home "$home" --launcher on >> "$out/stdout.txt" 2>&1 &
+        local pid=$! tenths=0
+        while kill -0 "$pid" 2> /dev/null && [ "$tenths" -lt 1200 ]; do sleep 0.1; tenths=$((tenths + 1)); done
+        if kill -0 "$pid" 2> /dev/null; then
+            mkdir -p "$out/logs"
+            screencapture -x "$out/logs/$runs-hung.png" 2> /dev/null || true
+            for p in "$pid" $(pgrep -P "$pid" || true); do sample "$p" 3 -file "$out/logs/$runs-hung-$p.txt" > /dev/null 2>&1 || true; done
+            kill -ALRM "$pid" 2> /dev/null || true
+        fi
+        wait "$pid" || ended $?
     }
 else
     disp=":$((240 + RANDOM % 40))"

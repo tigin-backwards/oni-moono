@@ -73,6 +73,7 @@ jobs:
           path: |
             ${{ runner.temp }}/launcher/**/*.png
             ${{ runner.temp }}/launcher/logs/*.log
+            ${{ runner.temp }}/launcher/logs/*.txt
             ${{ runner.temp }}/launcher/stdout.txt
             ${{ runner.temp }}/launcher-a11y/ax-*.json
             ${{ runner.temp }}/launcher-a11y/stdout.txt
