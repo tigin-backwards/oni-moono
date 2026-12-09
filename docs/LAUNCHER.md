@@ -291,7 +291,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   Mono), dark or light as the system is, the system's fonts for other scripts after them
   ("Translations"). Loaded only when
   the launcher opens, so a start without it loads neither. A window that can't open (no
-  display, no SDL) logs why and the game starts as without the launcher.
+  display, no SDL) logs why and the game starts as without the launcher. On macOS it registers
+  `ApplePersistenceIgnoreState` as the game's window does: after a run that crashed, AppKit
+  asks no "reopen its windows?" question, which held the window before its first frame.
 - **Frames.** A frame is drawn when an event comes, four times a second when nothing happens,
   and at the display's rate while something moves or Steam's overlay is open (the overlay
   draws only in the window's presents; Steam's FPS counter reads the low idle rate otherwise).

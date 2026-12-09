@@ -86,6 +86,10 @@ namespace OniMoono.Host.Launcher
                 model.C.Log($"launcher: SDL could not be loaded ({Sdl.LoadProblem}); the game starts without it");
                 return Outcome.Failed;
             }
+            // macOS: no "reopen its windows?" alert after a run that crashed, which held the
+            // window before its first frame until someone answered it (the game's own window
+            // skips it the same way, GlfwPlatform.MacBundleLaunch).
+            if (OperatingSystem.IsMacOS()) OniMoono.Desktop.GlfwPlatform.MacAppDefaults();
             Sdl.Hint("SDL_APP_NAME", "Moono");
             Sdl.Hint("SDL_APP_ID", "oni-moono");
             Sdl.Hint("SDL_VIDEO_ALLOW_SCREENSAVER", "1");

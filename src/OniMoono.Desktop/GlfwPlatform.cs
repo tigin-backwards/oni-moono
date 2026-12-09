@@ -188,6 +188,15 @@ namespace OniMoono.Desktop
         ///   in, where a relative --game or --log resolves.
         static void MacBundleLaunch()
         {
+            MacAppDefaults();
+            Glfw.SetInitHint((GlfwInitHint)GLFW_COCOA_CHDIR_RESOURCES, 0);
+        }
+
+        /// The first two of MacBundleLaunch's: AppKit's defaults for an app with no windows to
+        /// restore and no documents, before NSApplication launches (the launcher's SDL window
+        /// too, LauncherWindow.Run).
+        internal static void MacAppDefaults()
+        {
             using (Metal.ObjC.Pool())
             {
                 var defaults = Metal.ObjC.Send(Metal.ObjC.Class("NSUserDefaults"), Metal.ObjC.Sel("standardUserDefaults"));
@@ -196,7 +205,6 @@ namespace OniMoono.Desktop
                     Metal.ObjC.Call(registered, Metal.ObjC.Sel("setObject:forKey:"), Metal.ObjC.NSString(value), Metal.ObjC.NSString(key));
                 Metal.ObjC.Call(defaults, Metal.ObjC.Sel("registerDefaults:"), registered);
             }
-            Glfw.SetInitHint((GlfwInitHint)GLFW_COCOA_CHDIR_RESOURCES, 0);
         }
 
         public GlfwPlatform(WindowSettings settings)
