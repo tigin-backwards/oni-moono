@@ -44,7 +44,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "..", "ci", "workshop")
-MINIMUM_BUILD = 763796  # U60's release build; its hotfixes 764025, 764961 and 766087 (766087 is ci/game-refs.json's default_build) run the same Moono
+MINIMUM_BUILD = 763796  # U60's release build; its hotfixes 764025, 764961, 766087 and 766861 (766861 is ci/game-refs.json's default_build) run the same Moono
 PLATFORMS = {"windows-x64": ".zip", "linux-x64": ".zip", "osx-arm64": ".zip"}
 REQUIRED = ("windows-x64", "linux-x64")  # osx-arm64 is laid out when the assets have it
 TAG = re.compile(r"v([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2})")

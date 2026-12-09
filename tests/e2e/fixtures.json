@@ -239,29 +239,29 @@
       "asset": "u60-w9-geovent.sav"
     },
     "v1-current.sav": {
-      "description": "early-base with its header's build set to the build under test (766087)",
+      "description": "early-base with its header's build set to the build under test (766861)",
       "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
-      "build": "766087 (U60, header restamped)",
+      "build": "766861 (U60, header restamped)",
       "mods": "none",
       "used_by": [
         "u60-v1-build-check (extra_saves)"
       ],
-      "sha256": "b3592a4c9a3d567fe1f3689e51a5913ed7b651c96d0bbc16055de272269862ea",
+      "sha256": "ee3867f5760b62237ea1a510930c223b4aba160cf5dfd34ac4dad551a7316a8f",
       "size": 1360609,
-      "tag": "saves/b3592a4c9a3d567f",
+      "tag": "saves/ee3867f5760b6223",
       "asset": "v1-current.sav"
     },
     "v1-newer.sav": {
-      "description": "early-base with its header's build set to one past the build under test (766088)",
+      "description": "early-base with its header's build set to one past the build under test (766862)",
       "game": "Spaced Out, with the Frosty Planet, Bionic Booster, Prehistoric and Aquatic packs",
-      "build": "766088 (U60, header restamped)",
+      "build": "766862 (U60, header restamped)",
       "mods": "none",
       "used_by": [
         "u60-v1-build-check (extra_saves)"
       ],
-      "sha256": "3e433891f415cb63441f33cf58e9f16d445569461531233cbe82133bd455b770",
+      "sha256": "610cf1ab3767b1ac6bb373ae1cd22641a867a2cc511cbe327db72ffba00ff069",
       "size": 1360609,
-      "tag": "saves/3e433891f415cb63",
+      "tag": "saves/610cf1ab3767b1ac",
       "asset": "v1-newer.sav"
     },
     "vanilla-base.sav": {

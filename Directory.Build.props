@@ -14,10 +14,10 @@
     <!-- All engine and tool output lands in one tree so the host, facades and tests agree on paths. -->
     <ArtifactsPath>$(MSBuildThisFileDirectory)out</ArtifactsPath>
     <!-- Game install used by tools, tests and the host's default. Override with -p:OniGameDir=... -->
-    <!-- The u60 branch builds against U60 (766087): ONI_GAME_DIR when set (as the scripts and tests
-         use it), else the frozen Linux 766087 install. -->
+    <!-- The u60 branch builds against U60 (766861): ONI_GAME_DIR when set (as the scripts and tests
+         use it), else the frozen Linux 766861 install. -->
     <OniGameDir Condition="'$(OniGameDir)' == '' and '$(ONI_GAME_DIR)' != ''">$(ONI_GAME_DIR)</OniGameDir>
-    <OniGameDir Condition="'$(OniGameDir)' == ''">$(HOME)/projects/oni-linux-766087</OniGameDir>
+    <OniGameDir Condition="'$(OniGameDir)' == ''">$(HOME)/projects/oni-linux-766861</OniGameDir>
     <!-- The test hooks (docs/DEVELOPMENT.md, "Test hooks"): built beside the player, and the
          loader mod's test failures compiled in, unless -p:MoonoTestHooks=false or
          MOONO_TEST_HOOKS=0 in the environment (release builds: scripts/release.sh). -->

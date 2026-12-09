@@ -3,7 +3,7 @@
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -x "$HOME/.dotnet/dotnet" ] && export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="$HOME/.dotnet"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-game="${ONI_GAME_DIR:-$HOME/projects/oni-linux-766087}"
+game="${ONI_GAME_DIR:-$HOME/projects/oni-linux-766861}"
 managed="$game/OxygenNotIncluded_Data/Managed"
 # wsl_interop_failed FILE: FILE, a Windows program's standard error, holds WSL's own error for a
 # start its interop gave up on (`<3>WSL (PID - ) ERROR: UtilAcceptVsock:273: accept4 failed 110`:
