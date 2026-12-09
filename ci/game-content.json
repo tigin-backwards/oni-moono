@@ -1,19 +1,19 @@
 {
   "schema": 2,
   "comment": "The stripped game (tools/GameStrip) the CI game tests run on, by hash: a release asset of the private refs repository, one release per build and archive hash. scripts/fetch-game-content.py fetches it, and the fixture saves through tests/e2e/fixtures.json (docs/DEVELOPMENT.md, \"Game tests in CI\"). Private: never published.",
-  "default_build": "766087",
+  "default_build": "766861",
   "source": {
     "kind": "github-release",
     "host": "github.com",
     "repository": "tigin-backwards/oni-moono-refs"
   },
   "builds": {
-    "766087": {
+    "766861": {
       "game": "U60",
-      "tag": "game/766087-c651c7435248fd56",
-      "asset": "oni-766087.tar.zst",
-      "size": 115662879,
-      "sha256": "c651c7435248fd568054a5ddc5de0b6c5d7d0e19159dfe9d27320c1379a311b1"
+      "tag": "game/766861-a350990ef5bd276a",
+      "asset": "oni-766861.tar.zst",
+      "size": 115669989,
+      "sha256": "a350990ef5bd276aab27d25dd1b2e95cea9c7a6be00df1f56b67325bde1b9304"
     }
   },
   "macos": {
