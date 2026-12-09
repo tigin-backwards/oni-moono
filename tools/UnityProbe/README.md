@@ -306,8 +306,9 @@ With `PROBE_SCENARIO=execorder` only the execution order probe runs (`ExecOrder.
 and as components of one object, with each Awake, OnEnable, Start, FixedUpdate, Update and
 LateUpdate in the order it ran. It ends with an `ExecOrderProbeDone` canvas. Measured in U60: the
 player orders a runtime-loaded assembly's types by the attribute, inherited, in the update passes
-and in an object's activation, but not the Starts of separate objects. `DefaultExecutionOrderTests`
-encodes it.
+and in an object's activation, but not the Starts of separate objects. A clone of an active object
+(`Instantiate`, lines `EO clone made`) gets each behavior's Awake and OnEnable together, in the
+same order, as ours does. `DefaultExecutionOrderTests` encodes it.
 
 With `PROBE_SCENARIO=frametiming` only the frame timing probe runs (`FrameTimings.cs`, lines `FT
 …`, 5 s into the main menu): `FrameTimingManager`'s values and the latest timings over five

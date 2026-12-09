@@ -111,6 +111,20 @@ namespace SemanticsProbe
             yield return Frames("one", 3);
             Armed = false;
 
+            // An active object with the same components, made unarmed, then cloned: the clone's
+            // Awake and OnEnable as Instantiate activates it (LaunchInitializer instantiates the
+            // game's Global prefab so: Global, order -85, before KCrashReporter, order -700).
+            var tpl = new GameObject("eo-tpl");
+            DontDestroyOnLoad(tpl);
+            Add<EoPos>(tpl, "cpos"); Add<EoPlain>(tpl, "cplain"); Add<EoNeg>(tpl, "cneg"); Add<EoNegChild>(tpl, "cchild");
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            calls.Clear();
+            Armed = true;
+            DontDestroyOnLoad(Instantiate(tpl));
+            Flush("clone made");
+            Armed = false;
+
             var done = new GameObject("ExecOrderProbeDone", typeof(RectTransform));
             DontDestroyOnLoad(done);
             done.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

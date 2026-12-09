@@ -79,5 +79,22 @@ namespace OniMoono.Tests
             Frame();
             Assert.Equal(["neg:Start", "child:Start", "plain:Start", "pos:Start", "neg:Update", "child:Update", "plain:Update", "pos:Update"], Recorder.Log);
         }
+
+        /// A clone of an active object (as the game's LaunchInitializer instantiates its Global
+        /// prefab) awakes and enables its scripts in the same order, each Awake with its OnEnable
+        /// (UnityProbe execorder, "clone made").
+        [Fact]
+        public void AClonedObjectAwakesItsScriptsInTheAttributesOrder()
+        {
+            var template = new GameObject("template");
+            template.AddComponent<OrderLate>().label = "pos";
+            template.AddComponent<Recorder>().label = "plain";
+            template.AddComponent<OrderEarly>().label = "neg";
+            template.AddComponent<OrderEarlyChild>().label = "child";
+            Frame();
+            Recorder.Log.Clear();
+            UnityEngine.Object.Instantiate(template);
+            Assert.Equal(["neg:Awake", "neg:OnEnable", "child:Awake", "child:OnEnable", "plain:Awake", "plain:OnEnable", "pos:Awake", "pos:OnEnable"], Recorder.Log);
+        }
     }
 }
