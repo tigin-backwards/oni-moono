@@ -238,7 +238,10 @@ if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-s
         launcher=$!
         rc=0
         python3 -I "$root/scripts/launcher-atspi.py" "$gs" --dump "$out/atspi" > "$out/atspi.txt" 2>&1 || rc=$?
-        kill "$launcher" 2> /dev/null || true
+        # (A save's action ends the run: a moment to do so, then the launcher under run's
+        # subshell is stopped, timeout passing it on.)
+        for _ in $(seq 100); do kill -0 "$launcher" 2> /dev/null || break; sleep 0.1; done
+        pkill -TERM -P "$launcher" 2> /dev/null || true
         wait "$launcher" 2> /dev/null || true
         exit "$rc"
     ) && atspi=0 || atspi=1
