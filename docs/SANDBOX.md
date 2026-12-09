@@ -304,6 +304,52 @@ the sandbox, move it to an NTFS drive." The volume is the one the folder's handl
 junctions and mounted folders. Test runs (`ONI_HOST_NO_DIALOG=1`) write the question's text to
 standard error and answer No.
 
+**Files that don't take the folder's grant.** The grant on the game's folder (and Moono's player
+folder) reaches what they hold through Windows' inheritance, which misses two kinds of file:
+
+- one whose permissions are protected (inheritance turned off), as a copying tool, a restored
+  backup or a program setting its own can leave them;
+- one moved in from another folder of the same drive after the grant: a move keeps the
+  permissions the file had there. Steam stages an update's changed files in
+  `steamapps\downloading` before they replace the game's; moved in, a game update after the
+  first sandboxed start leaves them (`Assembly-CSharp.dll`, `Assembly-CSharp-firstpass.dll`)
+  without the grant, while the kept grant's check, which reads the folder's own access list,
+  still passes. (In the Windows check, a file moved in with PowerShell's `Move-Item` even
+  arrived with its inheritance off.)
+
+The game then couldn't read the file and ended with an `UnauthorizedAccessException` as its
+assembly loaded (crashes#30). So each start reads the access list of every file and folder in
+those two folders (junctions and links left out), after the grants and before the game starts,
+and checks that the container's SID, `ALL RESTRICTED APPLICATION PACKAGES` and the capabilities
+together may read and run it: the game's 1,836 files and folders in about 40 ms, Moono's 125 in
+about 10 ms (measured).
+What isn't readable is logged (`sandbox: FOLDER: N of M files and folders not readable in the
+sandbox: …`) and granted:
+
+- one that takes its folder's permissions: its permissions are set again as they are, and
+  Windows adds what its folder passes on, the grant among them (setting the folder's list again
+  doesn't: Windows passes nothing on when that list is unchanged, measured);
+- one with protected permissions (or in a folder every LPAC process reads, which has no grant
+  to pass on): a grant of its own (`grant file …`), read and run, a folder's passed on to what
+  it holds. These are kept like the folder grants and listed in the ledger, kept while the
+  folder is shared, and revoked with it.
+
+Then it checks again, and gives what is still not readable a grant of its own. A file still not
+readable then (Windows refused the change: its permissions don't let the player's account
+change them) is a setup failure, with the question in the
+player's language: "D:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed\0Harmony.dll
+can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows
+didn't let Moono change them. To use the sandbox, reset the permissions of
+D:\SteamLibrary\steamapps\common\OxygenNotIncluded and everything in it (in a Command Prompt run
+as administrator: icacls "…" /reset /t)." As for any setup failure, the game doesn't start
+outside the sandbox unless the player turns it off.
+
+The game checks too, in or out of the sandbox: before its assemblies load it opens each file of
+`ScriptingAssemblies.json` (and the few Moono always reads) to read, and one refused (access
+denied: its permissions, an antivirus) is a message naming it and an exit with 2, not a .NET
+exception. When the game ends before it took the launcher's lines (as it starts), the launcher
+appends them to Player.log at the end, so the grants and checks are in the log.
+
 **Documents in OneDrive.** OneDrive's Files On-Demand (and other providers on Windows' Cloud
 Files API) keep the files of a synced Documents folder as placeholders, some online-only. The
 sandbox works there, measured with a stand-in provider on the same API (`tools/CloudSyncRoot`, at
@@ -862,7 +908,8 @@ entry for the container's SID gives nothing to anyone else: only a process in th
 has that SID, and the launcher starts the only one. Each start checks every kept folder: the
 container's own entries on it must be exactly the one allow entry it made (same rights, same
 inheritance). One changed, removed or doubled is made again; one the plan no longer has (a folder
-taken out of the policy, another player folder after an update) is revoked.
+taken out of the policy, another player folder after an update) is revoked. The files in Moono's
+and the game's folder are checked after that ("Files that don't take the folder's grant" in [Choosing the level](#choosing-the-level)).
 
 **Revoke.** The start's own grants (the keys) are revoked when the
 game ends: the container's own allow and deny entries, nobody else's, no inherited one
@@ -1261,7 +1308,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   members, lobbies, apps, subscriptions' rate; the callbacks' filter; the ring and the controller
   snapshot), and `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
   ledger and which grants a start keeps or revokes, the kept grant's check, the folders on drives
-  without permissions, the policy, its
+  without permissions, files that don't take the folder's grant and their own grants, the policy, its
   levels and the migration from `enabled`, what each level fetches and opens, the question before
   a looser level, the broker with a stand-in network: an allowed host, a blocked host, a redirect
   to a blocked host, the block log; where each `Process.Start` goes, and the folder and Steam path
@@ -1280,7 +1327,11 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   doesn't open it), writes a save there, and the grants,
   their check at a second start and the revoke download nothing; the provider then unregisters
   the sync root); local saves (`local`, `local-drive`: "Local saves and Steam Cloud saves"
-  above); each case's own grants are revoked at its end, and `--sandbox-revoke` leaves no grant
+  above); files that don't take the folder's grant (`inherit`: the game copied into the job's
+  stage, a protected `Assembly-CSharp-firstpass.dll` granted on its own, an `Assembly-CSharp.dll`
+  moved in from a sibling folder after the first start found though the kept grant's check passed,
+  and one whose permissions the user may not change stopping the start with the question);
+  each case's own grants are revoked at its end, and `--sandbox-revoke` leaves no grant
   and no test profile; the escapes above (`escape`): the crash record pointed outside,
   the runtime's data library named by the loader list, a server instance of the launcher's
   pipe, links out of the mods folder, a program left in the mods folder (named at the end),

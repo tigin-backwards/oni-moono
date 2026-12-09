@@ -1285,6 +1285,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Oxygen Not Included đang thiếu tập tin mà Moono cần. Thư mục của game:\n{0}\n\nCòn thiếu: {1}\n\nĐể khôi phục, trong Thư viện Steam, chuột phải vào Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Sau đó mở lại Moono.\n\nHoặc mở Moono với --game và thư mục của một bản cài đặt đầy đủ."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
+msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
+msgstr "Moono không đọc được các tệp của Oxygen Not Included: quyền truy cập bị từ chối. Thư mục của trò chơi:\n{0}\n\nBị từ chối: {1}\n\nQuyền của chúng không cho Moono đọc, hoặc một phần mềm diệt virus đang chặn chúng. Hãy kiểm tra cả hai, rồi khởi động lại Moono."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono không thể khởi động đồ họa của trò chơi. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"
@@ -1304,6 +1308,10 @@ msgstr "Moono đang chạy trong hộp cát của nó. Hãy đóng nó trước 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} nằm trên ổ đĩa {1}, loại ổ không hỗ trợ quyền của Windows, nên không thể dùng hộp cát với nó. Để dùng hộp cát, hãy chuyển nó sang ổ đĩa NTFS."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
+msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
+msgstr "Không thể chia sẻ {0} với hộp cát: quyền của nó không theo quyền của thư mục chứa nó, và Windows không cho Moono thay đổi chúng. Để dùng hộp cát, hãy đặt lại quyền của {1} và mọi thứ bên trong (trong Command Prompt chạy với quyền quản trị viên: icacls \"{1}\" /reset /t)."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
 msgid "Play"

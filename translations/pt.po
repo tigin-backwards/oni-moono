@@ -1286,6 +1286,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Faltam no Oxygen Not Included arquivos de que o Moono precisa. A pasta do jogo:\n{0}\n\nFaltando: {1}\n\nPara restaurá-los, na sua Biblioteca do Steam clique com o botão direito em Oxygen Not Included → Propriedades → Arquivos instalados → Verificar integridade dos arquivos do jogo. Depois inicie o Moono de novo.\n\nOu inicie o Moono com --game e a pasta de uma instalação completa."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
+msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
+msgstr "O Moono não conseguiu ler arquivos do Oxygen Not Included: o acesso foi negado. A pasta do jogo:\n{0}\n\nNegados: {1}\n\nAs permissões deles não deixam o Moono lê-los, ou um antivírus os bloqueia. Verifique as duas coisas e inicie o Moono novamente."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "O Moono não conseguiu iniciar os gráficos do jogo. Todos os renderizadores falharam:\n{0}\n\nVerifique se o driver de vídeo está instalado e funcionando. Depois de atualizar o driver, reinicie o computador.\n\nO log tem mais detalhes:\n{1}"
@@ -1305,6 +1309,10 @@ msgstr "O Moono já está rodando na sandbox. Feche-o antes de iniciá-lo de nov
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} está em uma unidade {1}, que não suporta permissões do Windows, então a sandbox não pode ser usada com ela. Para usar a sandbox, mova a pasta para uma unidade NTFS."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
+msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
+msgstr "{0} não pode ser compartilhado com a sandbox: as permissões dele não seguem as da pasta, e o Windows não deixou o Moono alterá-las. Para usar a sandbox, redefina as permissões de {1} e de tudo o que há nela (em um Prompt de Comando executado como administrador: icacls \"{1}\" /reset /t)."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
 msgid "Play"

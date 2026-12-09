@@ -10,9 +10,10 @@ using System.Text.Json.Nodes;
 namespace OniMoono.Host.Sandbox
 {
     /// What a grant goes on: a folder (and what it holds, by inheritance), a registry key under
-    /// HKEY_CURRENT_USER (that key only), a process (by id) or a named kernel object of the
-    /// session (a section or an event).
-    internal enum GrantKind { Folder, Key, Process, Section, Event }
+    /// HKEY_CURRENT_USER (that key only), a process (by id), a named kernel object of the
+    /// session (a section or an event), or a file or folder in a shared folder that doesn't take
+    /// that folder's grant (SharedFiles: its own entry; a folder's passed on to what it holds).
+    internal enum GrantKind { Folder, Key, Process, Section, Event, File }
 
     /// One allow entry for the container's SID: on what, with which rights, inherited by what
     /// the folder holds or not, and why (for the log). `Optional`: a preference's or
@@ -21,7 +22,7 @@ namespace OniMoono.Host.Sandbox
     {
         /// Kept between starts (folders: their grant and revoke pass through every file in them,
         /// seconds for a large game folder); the rest is granted and revoked each start.
-        public bool Kept => Kind == GrantKind.Folder;
+        public bool Kept => Kind is GrantKind.Folder or GrantKind.File;
 
         /// The same entry on the same object (what a kept grant is checked against).
         public bool SameAs(Grant other) => Kind == other.Kind && Access == other.Access && Inherit == other.Inherit
@@ -161,6 +162,7 @@ namespace OniMoono.Host.Sandbox
         {
             (GrantKind.Folder, ReadExecute) => "read and run",
             (GrantKind.Folder, Modify) => "modify",
+            (GrantKind.File, ReadExecute) => "read and run",
             (GrantKind.Key, ReadControl) => "read its permissions",
             (GrantKind.Key, KeyRead) => "read",
             (GrantKind.Key, KeyAll) => "full",
@@ -236,15 +238,26 @@ namespace OniMoono.Host.Sandbox
         /// What a start revokes before its own grants, each with the SID it was made for: every
         /// run grant an earlier launcher left, and each kept grant this start's plan doesn't
         /// have the same (another profile's SID: all of them).
-        public static List<(Grant Grant, string Sid)> Stale(GrantLedger? old, string sid, IReadOnlyList<Grant> plan)
+        /// `readable`: the folders every LPAC process reads (SandboxPlan.AlreadyReadable).
+        public static List<(Grant Grant, string Sid)> Stale(GrantLedger? old, string sid, IReadOnlyList<Grant> plan, IReadOnlyList<string>? readable = null)
         {
             var stale = new List<(Grant, string)>();
             if (old == null) return stale;
             stale.AddRange(old.Run.Select(g => (g, old.Sid)));
             foreach (var g in old.Kept)
-                if (old.Sid != sid || !plan.Any(p => p.Kept && p.SameAs(g))) stale.Add((g, old.Sid));
+                if (old.Sid != sid || !(plan.Any(p => p.Kept && p.SameAs(g)) || Carried(g, plan, readable))) stale.Add((g, old.Sid));
             return stale;
         }
+
+        /// The file grants of an earlier start (SharedFiles) this start keeps, as Stale does: each
+        /// in a folder this start shares to read (or every LPAC process reads), for the same SID.
+        public static List<Grant> Carry(GrantLedger? old, string sid, IReadOnlyList<Grant> plan, IReadOnlyList<string>? readable = null) =>
+            old == null || old.Sid != sid ? [] : old.Kept.Where(g => Carried(g, plan, readable)).ToList();
+
+        static bool Carried(Grant g, IReadOnlyList<Grant> plan, IReadOnlyList<string>? readable) =>
+            g.Kind == GrantKind.File && g.Access == SandboxPlan.ReadExecute
+            && (plan.Any(p => p.Kind == GrantKind.Folder && p.Access == SandboxPlan.ReadExecute && SharedFiles.Inside(g.Target, p.Target))
+                || (readable ?? []).Any(r => SharedFiles.Inside(g.Target, r)));
     }
 
     /// Which program files a folder holds (the policy's folders shared for writing): the first
@@ -273,5 +286,63 @@ namespace OniMoono.Host.Sandbox
                 return null;
             }
         }
+    }
+}
+
+namespace OniMoono.Host.Sandbox
+{
+    /// One file or folder below a folder shared to read, as the launcher's check reads it: its
+    /// access list (null: it couldn't be read) and whether that list is protected (takes nothing
+    /// from its folder: inheritance turned off).
+    internal sealed record SharedEntry(string Path, bool IsFolder, bool Protected, Acl? Acl);
+
+    /// The files the game reads in the folders shared to read (Moono's player folder, the game's),
+    /// checked at each start before the game starts (docs/SANDBOX.md, "Files that don't take the
+    /// folder's grant"). The folder's grant reaches what it holds through Windows' inheritance,
+    /// and it misses two kinds of entry: one with a protected access list (inheritance turned
+    /// off: a copying tool, a restored backup, a program that set its own), and one moved in
+    /// from another folder of the drive after the grant (a move keeps the access list it had
+    /// there, as an update's files Steam staged in steamapps\downloading would). A kept grant's
+    /// check reads the folder's list alone, so it saw neither. Plain .NET: the tests run it.
+    internal static class SharedFiles
+    {
+        /// Whether `path` is `folder` or below it (Windows' paths: case ignored).
+        public static bool Inside(string path, string folder)
+        {
+            var f = folder.TrimEnd('\\', '/');
+            return path.Length > f.Length && path.StartsWith(f, StringComparison.OrdinalIgnoreCase) && path[f.Length] is '\\' or '/';
+        }
+
+        /// The entries an AppContainer process with `sids` (its container's SID, ALL RESTRICTED
+        /// APPLICATION PACKAGES and its capabilities) may not read and run.
+        public static List<SharedEntry> Unreadable(IEnumerable<SharedEntry> entries, IReadOnlyList<byte[]> sids) =>
+            entries.Where(e => e.Acl == null || !e.Acl.AllowsAny(sids, SandboxPlan.ReadExecute)).ToList();
+
+        /// What makes `unreadable` readable. `Inherit`: each that takes its folder's permissions
+        /// (moved in), when the folder is granted (`granted`; not one every LPAC process reads
+        /// already, which has no grant to pass on): its permissions set again, as they are, so
+        /// Windows adds what its folder passes on (setting the folder's own list again doesn't:
+        /// Windows passes nothing on when the list is unchanged, measured); a folder's passes it
+        /// on to what it holds. `Own`: a grant of its own for each other (a protected one; any,
+        /// in a folder not granted), a folder's passed on to what it holds. An entry below a
+        /// folder that is fixed either way takes that folder's.
+        public static (List<string> Inherit, List<Grant> Own) Fixes(bool granted, IReadOnlyList<SharedEntry> unreadable)
+        {
+            var inherit = new List<string>();
+            var own = new List<Grant>();
+            foreach (var e in unreadable)
+            {
+                if (!e.Protected && unreadable.Any(o => o.IsFolder && o.Acl != null && Inside(e.Path, o.Path))) continue;
+                if (granted && !e.Protected && e.Acl != null) inherit.Add(e.Path);
+                else own.Add(new Grant(GrantKind.File, e.Path, SandboxPlan.ReadExecute, e.IsFolder,
+                    e.Protected ? "its permissions don't take its folder's (inheritance off)" : "its folder's permissions don't reach the sandbox"));
+            }
+            return (inherit, own);
+        }
+
+        /// For the log: the first few entries, each with why.
+        public static string Describe(IReadOnlyList<SharedEntry> unreadable, int most = 5) =>
+            string.Join(", ", unreadable.Take(most).Select(e => e.Path + (e.Acl == null ? " (its permissions can't be read)" : e.Protected ? " (inheritance off)" : " (doesn't take the folder's grant)")))
+            + (unreadable.Count > most ? $", and {unreadable.Count - most} more" : "");
     }
 }

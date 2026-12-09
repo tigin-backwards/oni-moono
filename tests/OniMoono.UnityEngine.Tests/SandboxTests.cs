@@ -245,6 +245,108 @@ namespace OniMoono.Tests
             Assert.Empty(GrantLedger.Stale(null, Container, plan));
         }
 
+        /// An AppContainer's process reads with its SIDs together (its container's, ALL
+        /// RESTRICTED APPLICATION PACKAGES, a capability's): an entry each adds up; an
+        /// inherit-only entry, or the user's, gives it nothing.
+        [Fact]
+        public void AnAppContainerReadsWithItsSidsTogether()
+        {
+            byte[][] readers = [Sid(Container), Sid(Sids.AllRestrictedPackages)];
+            var acl = Sample();
+            Assert.False(acl.AllowsAny(readers, SandboxPlan.ReadExecute));
+            acl.Entries.Add(Acl.Entry.Allow(Sid(Sids.AllRestrictedPackages), 0x80000000 /* GENERIC_READ */, Acl.Inherited));
+            Assert.False(acl.AllowsAny(readers, SandboxPlan.ReadExecute));
+            acl.Entries.Add(Acl.Entry.Allow(Sid(Container), 0x20 /* FILE_EXECUTE */, Acl.InheritOnly | Acl.ObjectInherit));
+            Assert.False(acl.AllowsAny(readers, SandboxPlan.ReadExecute));
+            acl.Entries.Add(Acl.Entry.Allow(Sid(Container), 0x20, Acl.Inherited));
+            Assert.True(acl.AllowsAny(readers, SandboxPlan.ReadExecute));
+            Assert.False(acl.AllowsAny([Sid(User)], 0x1F01FF | 0x1000000));
+        }
+
+        const string Game = @"D:\SteamLibrary\steamapps\common\OxygenNotIncluded";
+
+        /// An entry of the game's folder as the launcher's check reads it: the user's entries,
+        /// and the container's when `granted` (inherited from the folder's grant, or its own).
+        static SharedEntry Entry(string rel, bool granted, bool isProtected = false, bool folder = false)
+        {
+            var acl = new Acl();
+            byte inherited = isProtected ? (byte)0 : Acl.Inherited;
+            acl.Entries.Add(Acl.Entry.Allow(Sid(User), 0x1F01FF, inherited));
+            if (granted) acl.Entries.Add(Acl.Entry.Allow(Sid(Container), SandboxPlan.ReadExecute, (byte)(inherited | (folder ? Acl.ObjectInherit | Acl.ContainerInherit : 0))));
+            return new SharedEntry(Game + "\\" + rel, folder, isProtected, acl);
+        }
+
+        /// crashes#30: a file of the game's folder that doesn't take the folder's grant. One moved
+        /// in after the grant (an update's, staged in steamapps\downloading) has its permissions
+        /// set again, to take its folder's; one with inheritance off (protected), or whose list can't be read,
+        /// gets its own, a folder's passed on to what it holds, and what is below a protected
+        /// folder that gets one takes that. A folder every LPAC process reads has no grant to pass
+        /// on: each gets its own.
+        [Fact]
+        public void FilesThatDontTakeTheFoldersGrantAreFoundAndGranted()
+        {
+            byte[][] readers = [Sid(Container), Sid(Sids.AllRestrictedPackages)];
+            var entries = new List<SharedEntry>
+            {
+                Entry(@"OxygenNotIncluded_Data", true, folder: true),
+                Entry(@"OxygenNotIncluded_Data\Managed\Assembly-CSharp.dll", true),
+                Entry(@"OxygenNotIncluded_Data\Managed\Assembly-CSharp-firstpass.dll", false, isProtected: true),
+                Entry(@"OxygenNotIncluded_Data\Managed\0Harmony.dll", false),
+                Entry(@"OxygenNotIncluded_Data\Plugins", false, isProtected: true, folder: true),
+                Entry(@"OxygenNotIncluded_Data\Plugins\x86_64\SimDLL.dll", false),
+                Entry(@"OxygenNotIncluded_Data\Plugins\x86_64\fmod.dll", false, isProtected: true),
+                new SharedEntry(Game + @"\OxygenNotIncluded_Data\globalgamemanagers", false, false, null),
+            };
+            var unreadable = SharedFiles.Unreadable(entries, readers);
+            Assert.Equal(6, unreadable.Count);
+            var (inherit, own) = SharedFiles.Fixes(granted: true, unreadable);
+            Assert.Equal([Game + @"\OxygenNotIncluded_Data\Managed\0Harmony.dll"], inherit);
+            Assert.Equal(
+            [
+                (Game + @"\OxygenNotIncluded_Data\Managed\Assembly-CSharp-firstpass.dll", false),
+                (Game + @"\OxygenNotIncluded_Data\Plugins", true),
+                (Game + @"\OxygenNotIncluded_Data\Plugins\x86_64\fmod.dll", false),
+                (Game + @"\OxygenNotIncluded_Data\globalgamemanagers", false),
+            ], own.Select(g => (g.Target, g.Inherit)));
+            Assert.All(own, g => Assert.Equal((GrantKind.File, SandboxPlan.ReadExecute, true), (g.Kind, g.Access, g.Kept)));
+            // Only one moved in: its permissions again, nothing of its own; a folder moved in
+            // takes what is in it along.
+            var moved = SharedFiles.Fixes(true, SharedFiles.Unreadable([entries[1], entries[3]], readers));
+            Assert.Equal([entries[3].Path], moved.Inherit);
+            Assert.Empty(moved.Own);
+            var movedFolder = SharedFiles.Fixes(true, [Entry(@"Mods", false, folder: true), Entry(@"Mods\a.dll", false)]);
+            Assert.Equal([Game + @"\Mods"], movedFolder.Inherit);
+            Assert.Empty(movedFolder.Own);
+            // A folder with no grant of its own (every LPAC process reads it): each gets one.
+            var notGranted = SharedFiles.Fixes(false, SharedFiles.Unreadable([entries[3], entries[4], entries[5]], readers));
+            Assert.Empty(notGranted.Inherit);
+            Assert.Equal([entries[3].Path, entries[4].Path], notGranted.Own.Select(g => g.Target));
+            Assert.Empty(SharedFiles.Unreadable([entries[0], entries[1]], readers));
+            Assert.Contains("Assembly-CSharp-firstpass.dll (inheritance off)", SharedFiles.Describe(unreadable));
+            Assert.EndsWith(", and 1 more", SharedFiles.Describe(unreadable));
+        }
+
+        /// A file grant of an earlier start stays in the ledger while it is in a folder the start
+        /// shares to read (or one every LPAC process reads), for the same container; a file
+        /// elsewhere, or another container's, is revoked. Ledgers keep the kind.
+        [Fact]
+        public void FileGrantsAreKeptWhileTheirFolderIsShared()
+        {
+            var plan = SandboxPlan.Make(Inputs(readable: _ => false));
+            var file = new Grant(GrantKind.File, @"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed\a.dll", SandboxPlan.ReadExecute, false, "");
+            var outside = file with { Target = @"C:\Elsewhere\a.dll" };
+            var earlier = new GrantLedger(Container, [file, outside], []);
+            Assert.Equal([outside], GrantLedger.Stale(earlier, Container, plan.Grants).Select(s => s.Grant));
+            Assert.Equal([file], GrantLedger.Carry(earlier, Container, plan.Grants));
+            Assert.Empty(GrantLedger.Carry(earlier, "S-1-15-2-1-2-3-4-5-6-7", plan.Grants));
+            var readablePlan = SandboxPlan.Make(Inputs());
+            Assert.Contains(GrantLedger.Stale(earlier, Container, readablePlan.Grants), s => s.Grant == file);
+            Assert.Equal([outside], GrantLedger.Stale(earlier, Container, readablePlan.Grants, readablePlan.AlreadyReadable).Select(s => s.Grant));
+            Assert.Equal(GrantKind.File, GrantLedger.Parse(earlier.ToJson())!.Kept[0].Kind);
+            Assert.True(SharedFiles.Inside(@"c:\program files (x86)\steam\steamapps\common\oxygennotincluded\x", @"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded"));
+            Assert.False(SharedFiles.Inside(@"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncludedX\x", @"C:\Program Files (x86)\Steam\steamapps\common\OxygenNotIncluded"));
+        }
+
         /// A kept grant counts only exactly as it was made.
         [Fact]
         public void HoldsChecksTheContainersEntryExactly()

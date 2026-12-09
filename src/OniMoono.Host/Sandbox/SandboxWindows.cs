@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -116,6 +117,7 @@ namespace OniMoono.Host.Sandbox
             switch (kind)
             {
                 case GrantKind.Folder:
+                case GrantKind.File:
                 {
                     int rc = GetNamedSecurityInfoW(target, SeFileObject, DaclInfo, IntPtr.Zero, IntPtr.Zero, out var dacl, IntPtr.Zero, out var sd);
                     if (rc is 2 or 3) throw new FileNotFoundException($"{target} does not exist");
@@ -210,6 +212,57 @@ namespace OniMoono.Host.Sandbox
 
         /// How many entries of its own `sid` has on what the grant names (the revoke's check).
         public static int Count(GrantKind kind, string target, byte[] sid) => Edit(kind, target, acl => acl.CountFor(sid), write: false);
+
+        /// Each file and folder below `folder` with its access list (SharedFiles), read on a few
+        /// threads. Junctions and links are left out, and not followed: the folder's grant doesn't
+        /// pass through them either.
+        public static List<SharedEntry> Entries(string folder)
+        {
+            var paths = new List<(string Path, bool IsFolder)>();
+            var pending = new Stack<DirectoryInfo>();
+            pending.Push(new DirectoryInfo(folder));
+            var options = new EnumerationOptions { RecurseSubdirectories = false, IgnoreInaccessible = false, AttributesToSkip = 0 };
+            while (pending.Count > 0)
+            {
+                var dir = pending.Pop();
+                IEnumerable<FileSystemInfo> items;
+                try { items = dir.EnumerateFileSystemInfos("*", options).ToList(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A folder that can't be listed: its own entry is the one checked (null list).
+                    continue;
+                }
+                foreach (var item in items)
+                {
+                    if ((item.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    bool isFolder = (item.Attributes & FileAttributes.Directory) != 0;
+                    paths.Add((item.FullName, isFolder));
+                    if (isFolder) pending.Push((DirectoryInfo)item);
+                }
+            }
+            var entries = new SharedEntry?[paths.Count];
+            System.Threading.Tasks.Parallel.For(0, paths.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+            {
+                var (path, isFolder) = paths[i];
+                Acl? acl = null;
+                bool isProtected = false;
+                if (GetNamedSecurityInfoW(path, SeFileObject, DaclInfo, IntPtr.Zero, IntPtr.Zero, out var dacl, IntPtr.Zero, out var sd) == 0)
+                {
+                    try
+                    {
+                        // No access list: everyone may do anything, the sandbox too.
+                        if (dacl == IntPtr.Zero) return;
+                        acl = ReadAcl(dacl);
+                        GetSecurityDescriptorControl(sd, out ushort control, out _);
+                        isProtected = (control & 0x1000) != 0;
+                    }
+                    catch (FormatException) { }
+                    finally { LocalFree(sd); }
+                }
+                entries[i] = new SharedEntry(path, isFolder, isProtected, acl);
+            });
+            return entries.OfType<SharedEntry>().ToList();
+        }
 
         /// Every LPAC process may read and run what is in this folder (Program Files, Windows).
         public static bool ReadableByEveryLpac(string folder)

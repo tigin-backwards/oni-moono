@@ -25,7 +25,7 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
-            SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE";
+            SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -83,6 +83,11 @@ namespace OniMoono.Host.Launch
                 "To restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\n" +
                 "Or start Moono with --game and the folder of a complete install.",
                 "Message box before the game starts when the game's install lacks files (Steam left it incomplete, or an antivirus removed them); {0}: the game's folder, {1}: the missing files. The steps name Steam's menus and buttons as Steam shows them in the language; --game is a launch option, not translated"),
+            (GameFilesUnreadable,
+                "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\n" +
+                "Denied: {1}\n\n" +
+                "Their permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again.",
+                "Message box before the game starts when files of the game exist but can't be read (their permissions, an antivirus); {0}: the game's folder, {1}: the files"),
             (NoGraphics,
                 "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\n" +
                 "Check that your graphics driver is installed and working. After a driver update, restart the computer.\n\n" +
@@ -91,10 +96,14 @@ namespace OniMoono.Host.Launch
             (SandboxFailed,
                 "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
                 "Turn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)",
-                "Question with Yes and No when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS"),
+                "Question with Yes and No when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS or SANDBOX_UNREADABLE"),
             (SandboxNoPermissions,
                 "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive.",
                 "What failed, in SANDBOX_FAILED's question, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)"),
+            (SandboxUnreadable,
+                "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. " +
+                "To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t).",
+                "What failed, in SANDBOX_FAILED's question, when a file in the game's folder (or Moono's) doesn't take the folder's permissions (inheritance turned off) and Moono may not change its own; {0}: the file, {1}: the folder. icacls … /reset /t is a command, not translated"),
             (SandboxLinkOutside,
                 "The game couldn't open:\n{0}\n\n" +
                 "It is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed.",

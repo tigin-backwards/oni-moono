@@ -62,6 +62,56 @@ namespace OniMoono.Host.Launch
             return missing;
         }
 
+        /// The files of Missing's list that exist but can't be opened to read (access denied: their
+        /// permissions, an antivirus; in the sandbox, a file its launcher's check didn't make
+        /// readable), by path relative to `gameDir`. Each is opened once, which the game's start
+        /// does anyway: a few milliseconds.
+        public static List<string> Unreadable(string gameDir)
+        {
+            var layout = GameLayout.Find(gameDir);
+            var denied = new List<string>();
+            if (layout == null) return denied;
+            var paths = new List<string>(required);
+            try
+            {
+                using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(layout.DataDir, "ScriptingAssemblies.json")));
+                foreach (var entry in json.RootElement.GetProperty("names"u8).EnumerateArray())
+                    if (entry.GetString() is { Length: > 0 } name)
+                        paths.Add(Path.Combine("Managed", Path.GetFileName(name)));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Named with the others below.
+            }
+            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or KeyNotFoundException)
+            {
+                // Missing's to tell.
+            }
+            foreach (var path in paths.Distinct(StringComparer.Ordinal))
+            {
+                var full = Path.Combine(layout.DataDir, path);
+                try
+                {
+                    using var handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    denied.Add(Path.GetRelativePath(gameDir, full));
+                }
+                catch (IOException)
+                {
+                    // Missing, or in use: not this check's.
+                }
+            }
+            return denied;
+        }
+
+        /// The message for the player when files can't be read (StartText.GameFilesUnreadable);
+        /// else null. `denied`: Unreadable's list.
+        public static string? UnreadableMessage(string gameDir, IReadOnlyList<string> denied) =>
+            denied.Count == 0 ? null
+                : StartText.Text(StartText.GameFilesUnreadable, gameDir, string.Join(", ", denied.Take(Named)) + (denied.Count > Named ? ", …" : ""));
+
         /// The message for the player, in their language (StartText.GameFilesMissing), when files
         /// are missing; else null. `missing`: Missing's list.
         public static string? Message(string gameDir, IReadOnlyList<string> missing) =>

@@ -158,6 +158,23 @@ namespace OniMoono.Host.Sandbox
             return (granted & mask) == mask;
         }
 
+        /// Whether entries that apply to the object itself allow `sids` together all of `mask`
+        /// (an AppContainer's process: its container's SID, its capabilities and ALL RESTRICTED
+        /// APPLICATION PACKAGES, whose rights Windows adds up).
+        public bool AllowsAny(IEnumerable<byte[]> sids, uint mask)
+        {
+            uint granted = 0;
+            foreach (var e in Entries)
+                if (e.Type == AccessAllowed && (e.Flags & InheritOnly) == 0)
+                    foreach (var sid in sids)
+                        if (e.IsFor(sid))
+                        {
+                            granted |= FileRights(e.Mask);
+                            break;
+                        }
+            return (granted & mask) == mask;
+        }
+
         /// GENERIC_READ, _WRITE, _EXECUTE and _ALL as a file's rights.
         public static uint FileRights(uint mask)
         {

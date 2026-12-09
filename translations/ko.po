@@ -1286,6 +1286,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Oxygen Not Included에 Moono가 필요한 파일이 없습니다. 게임 폴더:\n{0}\n\n없는 파일: {1}\n\n복구하려면 Steam 라이브러리에서 Oxygen Not Included를 오른쪽 클릭 → 속성 → 설치된 파일 → 게임 파일 무결성 확인을 고르세요. 그런 다음 Moono를 다시 시작하세요.\n\n또는 온전한 설치의 폴더를 --game으로 지정해 Moono를 시작하세요."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
+msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
+msgstr "Moono가 Oxygen Not Included의 파일을 읽지 못했습니다: 액세스가 거부되었습니다. 게임 폴더:\n{0}\n\n거부됨: {1}\n\n파일 권한이 Moono의 읽기를 허용하지 않거나 백신 프로그램이 차단하고 있습니다. 둘 다 확인한 다음 Moono를 다시 시작하세요."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono가 게임 그래픽을 시작하지 못했습니다. 모든 렌더러가 실패했습니다:\n{0}\n\n그래픽 드라이버가 설치되어 있고 정상적으로 작동하는지 확인하세요. 드라이버를 업데이트한 뒤에는 컴퓨터를 다시 시작하세요.\n\n자세한 내용은 로그에 있습니다:\n{1}"
@@ -1305,6 +1309,10 @@ msgstr "Moono가 이미 샌드박스에서 실행 중입니다. 다시 시작하
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0}은(는) {1} 드라이브에 있으며, 이 드라이브는 Windows 권한을 지원하지 않아 샌드박스에서 사용할 수 없습니다. 샌드박스를 사용하려면 NTFS 드라이브로 옮기세요."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
+msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
+msgstr "{0}은(는) 샌드박스와 공유할 수 없습니다: 권한이 폴더의 권한을 따르지 않으며, Windows가 Moono의 권한 변경을 허용하지 않았습니다. 샌드박스를 사용하려면 {1} 및 그 안의 모든 항목의 권한을 재설정하세요 (관리자 권한으로 실행한 명령 프롬프트에서: icacls \"{1}\" /reset /t)."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
 msgid "Play"

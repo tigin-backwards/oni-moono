@@ -319,9 +319,11 @@ namespace OniMoono.Host.Sandbox
                     (StartText.SandboxNoPermissions, [bare.Folder, bare.FileSystem]));
             // What an earlier start left that this one doesn't keep: a run's grants (its launcher
             // died before its revoke), kept folders the plan no longer has.
-            foreach (var (g, oldSid) in GrantLedger.Stale(earlier, sid, plan.Grants))
+            foreach (var (g, oldSid) in GrantLedger.Stale(earlier, sid, plan.Grants, plan.AlreadyReadable))
                 lines.Add("sandbox: revoked an earlier start's " + Revoke(g, Sids.Parse(oldSid)));
             var kept = plan.Grants.Where(g => g.Kept).ToList();
+            // An earlier start's grants on files that don't take their folder's (SharedFiles).
+            kept.AddRange(GrantLedger.Carry(earlier, sid, plan.Grants, plan.AlreadyReadable));
             new GrantLedger(sid, kept, plan.Grants.Where(g => !g.Kept).ToList()).Write(ledgerPath);
             var made = new List<Grant>();
             int keptAlready = 0, granted = 0;
@@ -366,6 +368,13 @@ namespace OniMoono.Host.Sandbox
                 foreach (var r in plan.AlreadyReadable) lines.Add($"sandbox: no grant needed: {r} (every LPAC process may read it)");
                 foreach (var r in plan.Refused) lines.Add("sandbox: refused: " + r);
                 lines.Add($"sandbox: {granted} grants made in {timer.ElapsedMilliseconds} ms, {keptAlready} kept from an earlier start");
+                // Each file the game reads in Moono's folder and the game's takes the folder's
+                // grant: one that doesn't is granted (SharedFiles), else the start stops here.
+                var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
+                var readers = new List<byte[]> { sidBytes, Sids.Parse(Sids.AllRestrictedPackages) };
+                readers.AddRange(caps);
+                foreach (var folder in new[] { playerDir, gameDir })
+                    CheckShared(folder, plan, sidBytes, readers, kept, () => new GrantLedger(sid, kept, plan.Grants.Where(g => !g.Kept).ToList()).Write(ledgerPath), lines);
                 // The mods folder as this start finds it (ModsManifest), and Moono's loader mod's copy.
                 var modsFolder = Path.Combine(gameDocuments, "mods");
                 var manifestPath = ModsManifest.PathIn(localAppData);
@@ -386,7 +395,6 @@ namespace OniMoono.Host.Sandbox
                 hidden.Append('\0');
                 var trust = (Path.GetFullPath(c.LogPath), gameDocuments, hidden.ToString());
                 if (autoHdr != null) lines.Add(autoHdr + " (by the launcher)");
-                var caps = capabilities.Select(SandboxWindows.CapabilitySid).ToList();
                 var service = new BrokerService(BrokerService.NetworkHandler(), () => policy.FetchEntries(level), () => policy.OpenEntries(level), blockLog,
                     line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
                 service.Updater = OniMoono.Host.Install.UpdaterService.ForThisProcess(line => { lock (launcherLog) launcherLog.Add(line); });
@@ -466,6 +474,10 @@ namespace OniMoono.Host.Sandbox
                 if (steam != null) lock (steam.Core.Checks.Subscribed) subscribed = steam.Core.Checks.Subscribed.ToArray();
                 steam?.Dispose();
                 var end = new List<string>(TakeLines(launcherLog));
+                // A game that ended before it took the launcher's lines (an exception as it
+                // started) has them here.
+                if (started && server is { Greeted: false })
+                    end.InsertRange(0, lines.Prepend("sandbox: the game ended before it took the launcher's lines; they follow"));
                 if (subscribed.Length > 0)
                 {
                     try
@@ -535,6 +547,79 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return false;
+            }
+        }
+
+        /// The files and folders below `folder` (Moono's, the game's; one granted to read, or one
+        /// every LPAC process reads) the sandbox may not read and run are found, logged and
+        /// granted: their permissions set again for those that take their folder's (moved in after
+        /// its grant), so Windows adds the grant; a grant of their own for the rest (inheritance
+        /// off, or what that didn't fix), each kept and in the
+        /// ledger (`writeLedger`) before it is made. One still not readable, or whose grant
+        /// Windows refused, is a setup failure: the player's question names it.
+        static void CheckShared(string folder, SandboxPlan plan, byte[] sid, IReadOnlyList<byte[]> readers, List<Grant> kept, Action writeLedger, List<string> lines)
+        {
+            var grant = plan.Grants.FirstOrDefault(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.ReadExecute && string.Equals(g.Target, folder, StringComparison.OrdinalIgnoreCase));
+            if (grant == null && !plan.AlreadyReadable.Contains(folder, StringComparer.OrdinalIgnoreCase)) return;
+            var timer = Stopwatch.StartNew();
+            var entries = SandboxWindows.Entries(folder);
+            var unreadable = SharedFiles.Unreadable(entries, readers);
+            if (unreadable.Count == 0)
+            {
+                lines.Add($"sandbox: {folder}: {entries.Count} files and folders checked in {timer.ElapsedMilliseconds} ms, each readable in the sandbox");
+                return;
+            }
+            lines.Add($"sandbox: {folder}: {unreadable.Count} of {entries.Count} files and folders not readable in the sandbox (checked in {timer.ElapsedMilliseconds} ms): {SharedFiles.Describe(unreadable)}");
+            string? refused = null;
+            var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int pass = 0; pass < 2 && unreadable.Count > 0; pass++)
+            {
+                // The second pass: what setting its permissions again didn't fix (Windows refused
+                // to change that file's list) gets a grant of its own.
+                var (inherit, own) = SharedFiles.Fixes(grant != null && pass == 0, unreadable);
+                own.RemoveAll(g => !tried.Add(g.Target));
+                foreach (var g in own)
+                    if (!kept.Any(k => k.SameAs(g))) kept.Add(g);
+                writeLedger();
+                foreach (var path in inherit)
+                {
+                    try
+                    {
+                        // Its own entries set again: Windows adds its folder's (the grant among them).
+                        SandboxWindows.Edit(GrantKind.File, path, _ => 0);
+                        lines.Add($"sandbox: {path}: its permissions set again, to take its folder's grant");
+                    }
+                    catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException or FormatException)
+                    {
+                        lines.Add($"sandbox: {path}: its permissions set again: FAILED: {e.Message}");
+                    }
+                }
+                foreach (var g in own)
+                {
+                    try
+                    {
+                        SandboxWindows.Edit(GrantKind.File, g.Target, acl => { acl.Grant(sid, g.Access, g.Inherit ? (byte)(Acl.ObjectInherit | Acl.ContainerInherit) : (byte)0); return 0; });
+                        lines.Add($"sandbox: grant {g.Describe()} (kept from now on)");
+                    }
+                    catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException or FormatException)
+                    {
+                        lines.Add($"sandbox: grant {g.Describe()}: FAILED: {e.Message}");
+                        refused ??= $"{g.Target} ({e.Message})";
+                        // Not made: out of the ledger again.
+                        kept.Remove(g);
+                        writeLedger();
+                    }
+                }
+                unreadable = SharedFiles.Unreadable(SandboxWindows.Entries(folder), readers);
+            }
+            lines.Add(unreadable.Count == 0
+                ? $"sandbox: {folder}: each file and folder readable in the sandbox now ({timer.ElapsedMilliseconds} ms)"
+                : $"sandbox: {folder}: still not readable in the sandbox: {SharedFiles.Describe(unreadable)}");
+            if (unreadable.Count > 0)
+            {
+                var first = unreadable[0].Path;
+                throw new SetupFailed($"{first} can't be read in the sandbox: its permissions don't take those of {folder}, and Windows didn't let Moono change them{(refused != null ? $": {refused}" : "")}",
+                    (StartText.SandboxUnreadable, [first, folder]));
             }
         }
 
@@ -674,6 +759,8 @@ namespace OniMoono.Host.Sandbox
         Thread? accepting;
 
         public volatile bool RestartAsked;
+        /// The game took the launcher's lines (`hello`, once its log is open).
+        public volatile bool Greeted;
         /// PROTOTYPE: the launcher presents the game's pictures (SandboxPresent); else null.
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         public SandboxPresentServer? Present;
@@ -802,6 +889,7 @@ namespace OniMoono.Host.Sandbox
             switch (request["op"]?.GetValue<string>())
             {
                 case "hello":
+                    Greeted = true;
                     lock (hello) return (new JsonObject { ["ok"] = true, ["log"] = new JsonArray(hello.Select(l => (JsonNode?)JsonValue.Create(l)).ToArray()) }, []);
                 case "http":
                     return service.Http(request, body).GetAwaiter().GetResult();

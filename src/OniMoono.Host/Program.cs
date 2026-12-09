@@ -283,6 +283,15 @@ namespace OniMoono.Host
                 EngineLog.Engine($"Moono's UI packages are missing from {Path.Combine(AppContext.BaseDirectory, "packages")}: {string.Join(", ", missingPackages.Select(p => p + ".dll"))}. Reinstall Moono (or rebuild the host).");
                 return 2;
             }
+            // The game's files Moono reads, each opened to read: one refused (its permissions, an
+            // antivirus; in the sandbox, one its launcher's check didn't make readable) is told to
+            // the player, not a .NET exception as its assembly loads.
+            if (Launch.GameFiles.Unreadable(options.GameDir) is { Count: > 0 } denied)
+            {
+                EngineLog.Engine($"game files: access denied to {string.Join(", ", denied)} in {options.GameDir}{(Sandbox.SandboxChild.Current != null ? " (in the sandbox)" : "")}");
+                Launch.StandaloneLaunch.Tell(Launch.GameFiles.UnreadableMessage(options.GameDir, denied)!, error: true, test: false);
+                return 2;
+            }
             // The tweak check tool: the files' checks for any game update, the installs only with
             // the build this host is for.
             bool tweakCheckFailed = false;

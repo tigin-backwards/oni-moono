@@ -55,13 +55,23 @@
 #   local-drive  local, the run home (its Documents) on another drive (ONI_LOCAL_DRIVE, E:)
 #   autolink  local, with the colony's auto_save a junction to a folder outside the run home:
 #            followed, the colony resumed and autosaved there
+#   inherit  (crashes#30) the game's folder copied into the job's stage (from ONI_WIN_GAME_DIR;
+#            a frozen build's renamed copy works), where the sandbox has to grant it: a start
+#            with Assembly-CSharp-firstpass.dll's inheritance off (a protected access list) gives
+#            it a grant of its own and the game runs; a second start, after Assembly-CSharp.dll
+#            was replaced by a file moved in from a sibling folder (as an update's file staged in
+#            steamapps\downloading would be), finds it though the kept grant's check passes and
+#            makes it readable, and the game runs;
+#            a third, with 0Harmony.dll's list protected and closed to the user's changes, stops
+#            before the game with the question naming it (answered No); the revoke leaves no
+#            entry of the container's on any file of the copy
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|cloud|local|local-drive|autolink|all|baseline|survey]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|cloud|local|local-drive|autolink|inherit|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -177,7 +187,7 @@ clean() {
     local name=$1 sid
     # A case that failed before the container was made has no SID: told, and the rest still runs
     # (--sandbox-revoke included), as does every later case.
-    sid=$(grep -aoE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 | sed 's/.*, //' || true)
+    sid=$(grep -aoE '"sid": *"S-1-15-2-[0-9-]+"' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null | grep -oE 'S-1-15-2-[0-9-]+' || true)
     [ -n "$sid" ] || fail "$name: no container SID in the log"
     refuse "$name: every run grant revoked" "$log" 'revoked .*(FAILED|\([1-9][0-9]* left\))'
     expect "$name: the revoke's summary" "$log" 'grants revoked in [0-9]+ ms, [0-9]+ folder grants kept for the next start; the game exited'
@@ -688,6 +698,74 @@ if [ "$which" = autolink ] || [ "$which" = all ]; then
     clean "$c"
     winps "[IO.Directory]::Delete('$(wslpath -w "$gamedir/save_files/colony")\\auto_save')" > /dev/null 2>&1 || true
     rm -rf "$(wslpath "$elsewhere_win")"
+fi
+
+# crashes#30: files of the game's folder that don't take the folder's grant. A copy outside
+# Program Files (which every LPAC process reads, so no grant is made there), in the stage.
+if [ "$which" = inherit ] || [ "$which" = all ]; then
+    copy_win="$stage_win\\game"; copy="$stage/game"
+    managed_win="$copy_win\\OxygenNotIncluded_Data\\Managed"
+    # Files, no links and no access lists (each takes the stage's): robocopy without /COPY:S.
+    # A frozen build's renamed copy (NAME.exe, NAME_Data, original-windows.sh's product name in
+    # globalgamemanagers) is copied back to the game's names.
+    rm -rf "$copy"
+    copied=$(winps "
+\$src = '$game'
+\$data = Get-ChildItem -LiteralPath \$src -Directory -Filter '*_Data' | Select-Object -First 1
+robocopy \$data.FullName '$copy_win\\OxygenNotIncluded_Data' /E /COPY:DT /DCOPY:T /MT:8 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+if (\$LASTEXITCODE -ge 8) { 'robocopy failed: ' + \$LASTEXITCODE; exit 1 }
+Copy-Item -LiteralPath (Join-Path \$src ((\$data.Name -replace '_Data\$', '') + '.exe')) '$copy_win\\OxygenNotIncluded.exe'
+'copied'") || true
+    python3 -I - "$copy/OxygenNotIncluded_Data/globalgamemanagers" <<'PY'
+import sys
+path = sys.argv[1]
+with open(path, 'r+b') as f:
+    data = f.read()
+    head = b'\x04\x00\x00\x00Klei\x13\x00\x00\x00'
+    at = data.find(head)
+    if at >= 0 and data[at + len(head):at + len(head) + 11] == b'Moono Orig ':
+        f.seek(at + len(head))
+        f.write(b'Oxygen Not Included')
+PY
+    [ "$copied" = copied ] && [ -f "$copy/OxygenNotIncluded_Data/Managed/Assembly-CSharp.dll" ] && pass "inherit: the game copied into the stage" || fail "inherit: the game not copied: $copied"
+    real_game_dir=$game; game=$copy_win
+    # 1: Assembly-CSharp-firstpass.dll with its inheritance off (its inherited entries copied in).
+    winps "icacls '$managed_win\\Assembly-CSharp-firstpass.dll' /inheritance:d /Q" > /dev/null || fail "inherit: firstpass's inheritance not turned off"
+    play inherit 300 --frames 300
+    expect "inherit: the protected file found" "$log" 'sandbox: .*game: 1 of [0-9]+ files and folders not readable in the sandbox .*Assembly-CSharp-firstpass\.dll \(inheritance off\)'
+    expect "inherit: the protected file granted" "$log" 'sandbox: grant file .*Assembly-CSharp-firstpass\.dll: read and run, its permissions don.t take its folder.s .*\(kept from now on\)'
+    expect "inherit: the folder readable after" "$log" 'sandbox: .*game: each file and folder readable in the sandbox now'
+    expect "inherit: ran its frames" "$log" 'Exiting after 300 frames'
+    refuse "inherit: no access denied in the game" "$log" 'UnauthorizedAccessException|game files: access denied'
+    grep -q 'Assembly-CSharp-firstpass' "$home/AppData/Local/oni-moono/sandbox/grants.json" 2>/dev/null && pass "inherit: the file's grant in the ledger" || fail "inherit: the file's grant not in the ledger"
+    # 2: Assembly-CSharp.dll replaced by one moved in from a sibling folder of the same drive,
+    # which keeps the access list it had there (no entry of the container's).
+    winps "New-Item -ItemType Directory -Force '$stage_win\\downloading' | Out-Null; Copy-Item -LiteralPath '$managed_win\\Assembly-CSharp.dll' '$stage_win\\downloading\\Assembly-CSharp.dll'; Move-Item -Force -LiteralPath '$stage_win\\downloading\\Assembly-CSharp.dll' '$managed_win\\Assembly-CSharp.dll'" > /dev/null \
+        || fail "inherit: Assembly-CSharp.dll not moved in"
+    again inherit-moved 300 --sandbox standard --frames 300
+    expect "inherit: the moved-in file's start kept the folder's grant" "$log" 'sandbox: kept folder .*game: read and run'
+    expect "inherit: the moved-in file found" "$log" 'sandbox: .*game: 1 of [0-9]+ files and folders not readable in the sandbox .*Assembly-CSharp\.dll \('
+    # Moved in by PowerShell's Move-Item it arrived protected (measured), so it gets a grant of
+    # its own; one that takes its folder's has its permissions set again instead.
+    expect "inherit: the moved-in file made readable" "$log" 'sandbox: (grant file .*Assembly-CSharp\.dll: read and run|.*Assembly-CSharp\.dll: its permissions set again)'
+    expect "inherit: the moved-in start's folder readable after" "$log" 'sandbox: .*game: each file and folder readable in the sandbox now'
+    refuse "inherit: the firstpass grant kept, not made again" "$log" 'sandbox: grant file .*Assembly-CSharp-firstpass'
+    expect "inherit: the moved-in start ran its frames" "$log" 'Exiting after 300 frames'
+    # 3: 0Harmony.dll protected, and closed to the user's changes (OWNER RIGHTS: read).
+    me=$(winps "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value")
+    winps "icacls '$managed_win\\0Harmony.dll' /inheritance:r /grant:r '*S-1-3-4:(R)' '*${me}:(RX)' '*S-1-5-18:(F)' /Q" > /dev/null || fail "inherit: 0Harmony.dll's list not set"
+    again inherit-refused 120 --sandbox standard --frames 300
+    expect "inherit: the refused file named" "$log" 'sandbox: could not be set up: .*0Harmony\.dll can.t be read in the sandbox'
+    expect "inherit: the question tells how to reset it" "$home.inherit-refused.out" 'answered No: .*0Harmony\.dll can.t be shared with the sandbox: .*icacls ".*game" /reset /t'
+    [ "$status" = 2 ] && pass "inherit: no game without the sandbox (exit 2)" || fail "inherit: exit $status"
+    refuse "inherit: the game didn't start" "$home.inherit-refused.out" 'the crash watcher runs outside the sandbox'
+    sid=$(grep -aoE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 | sed 's/.*, //' || true)
+    clean inherit
+    left="no SID"
+    [ -z "$sid" ] || left=$(winps "\$n = 0; foreach (\$f in Get-ChildItem -LiteralPath '$copy_win' -Recurse -Force -ErrorAction SilentlyContinue) { if ((Get-Acl -LiteralPath \$f.FullName).Sddl -match '$sid') { \$n++ } }; 'left ' + \$n")
+    [ -n "$sid" ] && [ "$left" = "left 0" ] && pass "inherit: no entry of the container's on the copy's files" || fail "inherit: $left on the copy's files"
+    game=$real_game_dir
+    rm -rf "$copy" "$stage/downloading"
 fi
 
 # The same run outside the sandbox, for comparison (not in all).

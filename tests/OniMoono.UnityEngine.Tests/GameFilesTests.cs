@@ -73,6 +73,31 @@ namespace OniMoono.Tests
             Assert.Equal([Managed("Assembly-CSharp-firstpass.dll"), Managed("Ionic.Zip.dll")], GameFiles.Missing(game, mac: false));
         }
 
+        /// crashes#30: an assembly that exists but can't be opened to read (its permissions) is
+        /// named, with the message, rather than a .NET exception as it loads. (Unix permissions
+        /// here; the same exception on Windows.)
+        [Fact]
+        public void AssembliesThatCantBeReadAreNamed()
+        {
+            Complete(Data);
+            Assert.Empty(GameFiles.Unreadable(game));
+            if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+            var firstpass = Path.Combine(Data, "Managed", "Assembly-CSharp-firstpass.dll");
+            File.SetUnixFileMode(firstpass, UnixFileMode.None);
+            try
+            {
+                Assert.Equal([Managed("Assembly-CSharp-firstpass.dll")], GameFiles.Unreadable(game));
+                Assert.Empty(GameFiles.Missing(game, mac: false));
+                var message = GameFiles.UnreadableMessage(game, GameFiles.Unreadable(game))!;
+                Assert.Contains(game, message);
+                Assert.Contains(Managed("Assembly-CSharp-firstpass.dll"), message);
+            }
+            finally
+            {
+                File.SetUnixFileMode(firstpass, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+
         [Fact]
         public void NoListingOrAnUnreadableOneIsMissing()
         {

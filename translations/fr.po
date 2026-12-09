@@ -1286,6 +1286,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "Il manque à Oxygen Not Included des fichiers dont Moono a besoin. Le dossier du jeu :\n{0}\n\nManquants : {1}\n\nPour les restaurer, dans votre bibliothèque Steam, faites un clic droit sur Oxygen Not Included → Propriétés → Fichiers installés → Vérifier l'intégrité des fichiers du jeu. Puis relancez Moono.\n\nOu lancez Moono avec --game et le dossier d'une installation complète."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
+msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
+msgstr "Moono n'a pas pu lire des fichiers d'Oxygen Not Included : l'accès a été refusé. Le dossier du jeu :\n{0}\n\nRefusés : {1}\n\nLeurs autorisations ne permettent pas à Moono de les lire, ou un antivirus les bloque. Vérifiez les deux, puis relancez Moono."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono n'a pas pu démarrer les graphismes du jeu. Chaque moteur de rendu a échoué :\n{0}\n\nVérifie que ton pilote graphique est installé et fonctionne. Après une mise à jour du pilote, redémarre l'ordinateur.\n\nLe journal en dit plus :\n{1}"
@@ -1305,6 +1309,10 @@ msgstr "Moono tourne déjà dans son bac à sable. Fermez-le avant de le relance
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} se trouve sur un lecteur {1}, qui ne prend pas en charge les autorisations Windows : le bac à sable ne peut donc pas l'utiliser. Pour utiliser le bac à sable, déplacez ce dossier sur un lecteur NTFS."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
+msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
+msgstr "{0} ne peut pas être partagé avec le bac à sable : ses autorisations ne suivent pas celles de son dossier, et Windows n'a pas laissé Moono les modifier. Pour utiliser le bac à sable, réinitialisez les autorisations de {1} et de tout son contenu (dans une invite de commandes exécutée en tant qu'administrateur : icacls \"{1}\" /reset /t)."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
 msgid "Play"

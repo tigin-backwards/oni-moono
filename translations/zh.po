@@ -1286,6 +1286,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_MISSING"
 msgid "Oxygen Not Included is missing files Moono needs. The game's folder:\n{0}\n\nMissing: {1}\n\nTo restore them, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Then start Moono again.\n\nOr start Moono with --game and the folder of a complete install."
 msgstr "《缺氧》缺少 Moono 需要的文件。游戏文件夹：\n{0}\n\n缺少：{1}\n\n要恢复这些文件，请在 Steam 库中右键点击《缺氧》→ 属性 → 已安装文件 → 验证游戏文件的完整性。然后重新启动 Moono。\n\n或者用 --game 指定一个完整安装的文件夹来启动 Moono。"
 
+msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
+msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
+msgstr "Moono 无法读取 Oxygen Not Included 的文件：访问被拒绝。游戏文件夹：\n{0}\n\n被拒绝：{1}\n\n这些文件的权限不允许 Moono 读取，或者杀毒软件阻止了它们。请检查这两项，然后重新启动 Moono。"
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono 无法启动游戏的图形。每个渲染器都失败了：\n{0}\n\n请检查显卡驱动是否已安装并正常工作。更新驱动后，请重新启动电脑。\n\n日志中有更多信息：\n{1}"
@@ -1305,6 +1309,10 @@ msgstr "Moono 已经在沙盒中运行。请先关闭它，再重新启动。"
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} 位于 {1} 驱动器上，该驱动器不支持 Windows 权限，因此无法与沙盒一起使用。要使用沙盒，请将其移到 NTFS 驱动器。"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
+msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
+msgstr "{0} 无法与沙盒共享：它的权限没有继承其文件夹的权限，而且 Windows 不允许 Moono 更改它们。要使用沙盒，请重置 {1} 及其中所有内容的权限（在以管理员身份运行的命令提示符中：icacls \"{1}\" /reset /t）。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
 msgid "Play"
