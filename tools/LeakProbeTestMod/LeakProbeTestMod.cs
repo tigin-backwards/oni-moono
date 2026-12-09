@@ -56,7 +56,7 @@ namespace LeakProbeTestMod
 
         /// Live objects of one Unity type (a full name: `UnityEngine.Material`) since the first
         /// call for that type, which marks the count (and returns 0): how many a window added, in
-        /// either player (fix-dig-marker-memory.yaml).
+        /// either player (dig-marker-materials.yaml).
         public static int Growth(string typeName)
         {
             Type type = null;

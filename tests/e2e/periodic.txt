@@ -19,7 +19,7 @@ post-load-gc ours                   # ours only: no long GC pause after loading 
 timelapse-background-writes ours    # ours only, ~8 min: 8192x12288 snapshot hitch, the Load screen right after a save, preview bytes
 post-load-gc-off ours               # ours only: its control, the pause with the tweak off
 fix-old-colony-memory               # the bug-fix tweak: a load lets go of the colony before it (#146)
-fix-dig-marker-memory               # the bug-fix tweak: dig orders under sand stop copying their marker material
+dig-marker-materials                # dig orders under sand keep one marker material (766861 fixes the copies)
 partitioner-slot-quarantine-off ours # ours only: its control, the handle aliased with the tweak off (#134)
 quit-to-desktop                     # Quit to Desktop with Save and Quit: the player ends by itself, the save on disk
 compact-report-history              # the late-game colony's report history reads and saves as the original's (fixture U57)

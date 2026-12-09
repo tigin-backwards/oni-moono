@@ -19,7 +19,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Pipe network rebuilds](fast-pipe-rebuilds.md) (`fast-pipe-rebuilds`)
 - [Table rows as they are built](fast-table-rows.md) (`fast-table-rows`)
 - [Fetch checks by pile](fetch-by-cell.md) (`fetch-by-cell`)
-- [The dig marker memory fix](fix-dig-marker-memory.md) (`fix-dig-marker-memory`)
+- [The dig marker memory fix (retired)](fix-dig-marker-memory.md) (`fix-dig-marker-memory`)
 - [The Load screen click fix](fix-load-screen-clicks.md) (`fix-load-screen-clicks`)
 - [The old colony memory fix](fix-old-colony-memory.md) (`fix-old-colony-memory`)
 - [The released sounds fix (retired)](fix-released-sounds.md) (`fix-released-sounds`)

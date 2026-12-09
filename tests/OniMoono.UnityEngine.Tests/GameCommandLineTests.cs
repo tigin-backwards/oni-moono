@@ -51,11 +51,14 @@ namespace OniMoono.Tests
             // objects itself, and fix-released-sounds with 764961, whose ambience layers and
             // StopAllSounds clear released handles themselves (fmod-stale-handles, which gave way
             // to it, with it), and fmod-quarantine, which guarded against those handles' writes
-            // in freed memory: a launch option naming one still starts the player, without it.
+            // in freed memory, and fix-dig-marker-memory with 766861, whose dig markers destroy
+            // the material copy they replace: a launch option naming one still starts the
+            // player, without it.
             var o = Options.Parse(["--game-tweak", "fix-endless-sounds", "--game-tweak", "-fix-endless-sounds",
                 "--game-tweak", "fix-disease-overlay-crash", "--game-tweak", "fix-released-sounds",
                 "--game-tweak", "-fix-released-sounds", "--game-tweak", "-fmod-stale-handles",
-                "--game-tweak", "fmod-quarantine", "--game-tweak", "-fmod-quarantine", "--", Exe])!;
+                "--game-tweak", "fmod-quarantine", "--game-tweak", "-fmod-quarantine",
+                "--game-tweak", "fix-dig-marker-memory", "--game-tweak", "-fix-dig-marker-memory", "--", Exe])!;
             Assert.NotNull(o);
             Assert.Empty(o.GameTweaks);
             Assert.Null(Options.Parse(["--game-tweak", "no-such-tweak", "--", Exe]));

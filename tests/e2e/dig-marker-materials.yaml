@@ -1,0 +1,18 @@
+# Dig orders under sand keep one marker material each (docs/tweaks/fix-dig-marker-memory.md, the
+# retired tweak). Before U60 766861 each recheck of an order under falling material, every 2 game
+# seconds, copied the marker's material and kept the old copy: the original on 766087 added 576
+# materials in the 60 seconds below. 766861's Diggable.SetDisplayMaterial sets the shared
+# material only when the hardness changes and destroys the copy it replaces, so both players now
+# add none while the orders wait. Eight orders under sand (y 224) and six under stable rock
+# (y 221), walled in so no Duplicant reaches them, are drawn as in the original.
+from: early-base
+test_mods: [LeakProbeTestMod]
+allowed_signatures: ['.*']
+steps:
+  - dig: [139, 224, 146, 224]
+  - dig: [139, 221, 144, 221]
+  - run: {seconds: 10}
+  - expect_state: {'type:LeakProbeTestMod.Census::Growth("UnityEngine.Material")': 0}
+  - run: {seconds: 60}
+  - expect_state: {'type:LeakProbeTestMod.Census::Growth("UnityEngine.Material")': "<= 8"}
+  - world_shot: {name: dig-orders, ortho: 8, at: [142, 223], threshold: 0.05, specks: 5}

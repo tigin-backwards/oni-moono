@@ -1110,14 +1110,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "セーブデータをロードしても、前のコロニーがメモリに残らなくなります。"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.TITLE"
-msgid "Stop dig orders using up memory"
-msgstr "掘削指示がメモリを圧迫しないように"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.EFFECT"
-msgid "Dig orders under sand or other falling material no longer use more memory the longer they wait."
-msgstr "砂などの落下する素材の下にある掘削指示が、待つほどメモリを消費しなくなります。"
-
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Moonoでプレイしますか？"

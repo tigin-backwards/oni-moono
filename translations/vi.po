@@ -1109,14 +1109,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "Khi load file save khác, colony chơi trước đó sẽ không còn bị giữ lại trong RAM."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.TITLE"
-msgid "Stop dig orders using up memory"
-msgstr "Lệnh đào không còn làm đầy RAM"
-
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DIG_MARKER_MEMORY.EFFECT"
-msgid "Dig orders under sand or other falling material no longer use more memory the longer they wait."
-msgstr "Lệnh đào nằm dưới cát hoặc vật liệu rơi khác không còn tốn thêm RAM theo thời gian chờ."
-
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Chơi cùng Moono?"
