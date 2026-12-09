@@ -1,4 +1,4 @@
-# Moono's strings in Japanese: the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts.
+# Moono's strings in Japanese: the Moono Tweaks screen, the Workshop loader mod, the messages before the game starts and the Moono launcher.
 # Game terms as the most-subscribed Japanese translation mod has them (Steam Workshop item 928606476).
 # msgctxt: the string's key; msgid: the English it was translated from (translations/moono.pot).
 msgid ""
@@ -1305,3 +1305,843 @@ msgstr "Moono はすでにサンドボックスで実行中です。もう一度
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} は {1} ドライブにあります。このドライブは Windows のアクセス許可に対応していないため、サンドボックスでは使えません。サンドボックスを使うには、NTFS ドライブに移動してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
+msgid "Play"
+msgstr "プレイ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS"
+msgid "Mods"
+msgstr "Mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX"
+msgid "Sandbox"
+msgstr "サンドボックス"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TWEAKS"
+msgid "Tweaks"
+msgstr "調整"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GRAPHICS_AND_OVERLAYS"
+msgid "Graphics and overlays"
+msgstr "グラフィックとレイヤー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_ON"
+msgid "{0} of {1} on"
+msgstr "{0}/{1} オン"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
+msgid "Game build {0}"
+msgstr "ゲームビルド {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
+msgid "Couldn't save: {0}"
+msgstr "保存できませんでした：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LIST_SEPARATOR"
+msgid ", "
+msgstr "、"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AND_MORE"
+msgid "{0} and {1} more"
+msgstr "{0} ほか {1} 件"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
+msgid "Close"
+msgstr "閉じる"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANCEL"
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RETRY"
+msgid "Retry"
+msgstr "再試行"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING"
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATE_FORMAT"
+msgid "MMMM d, yyyy"
+msgstr "yyyy年M月d日"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TODAY"
+msgid "today"
+msgstr "今日"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.YESTERDAY"
+msgid "yesterday"
+msgstr "昨日"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DAYS_AGO"
+msgid "{0} days ago"
+msgstr "{0} 日前"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOURS_AGO"
+msgid "{0} hours ago"
+msgstr "{0} 時間前"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AN_HOUR_AGO"
+msgid "an hour ago"
+msgstr "1 時間前"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MINUTES_AGO"
+msgid "{0} minutes ago"
+msgstr "{0} 分前"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.JUST_NOW"
+msgid "just now"
+msgstr "たった今"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MAIN_MENU_TIP"
+msgid "The game's main menu"
+msgstr "ゲームのメインメニュー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CONTINUE"
+msgid "Continue"
+msgstr "続きから"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_BUTTON"
+msgid "Load…"
+msgstr "ロード…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WHATS_NEW"
+msgid "What's new"
+msgstr "新機能"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_OUT"
+msgid "Moono {0} is out"
+msgstr "Moono {0} が公開されました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
+msgid "{0} is up to date"
+msgstr "{0} は最新です"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_ONE"
+msgid "1 mod broken on this game version"
+msgstr "このゲームバージョンで動かない Mod が 1 個あります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_MANY"
+msgid "{0} mods broken on this game version"
+msgstr "このゲームバージョンで動かない Mod が {0} 個あります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_ONE"
+msgid "1 mod couldn't update"
+msgstr "1 個の Mod をアップデートできませんでした"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_MANY"
+msgid "{0} mods couldn't update"
+msgstr "{0} 個の Mod をアップデートできませんでした"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_ONE"
+msgid "1 mod update"
+msgstr "Mod のアップデートが 1 件あります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_MANY"
+msgid "{0} mod updates"
+msgstr "Mod のアップデートが {0} 件あります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_ONE"
+msgid "1 website refused"
+msgstr "1 件のウェブサイトを拒否しました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_MANY"
+msgid "{0} websites refused"
+msgstr "{0} 件のウェブサイトを拒否しました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_FOR_UPDATES"
+msgid "Checking for updates…"
+msgstr "アップデートを確認中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY_WITHOUT_UPDATING"
+msgid "Play without updating"
+msgstr "アップデートせずにプレイ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MODS"
+msgid "Updating mods · {0} of {1}"
+msgstr "Mod をアップデート中 · {0} / {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_MB"
+msgid "{0} · {1} of {2} MB"
+msgstr "{0} · {1} / {2} MB"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_QUEUED"
+msgid "{0} · queued"
+msgstr "{0} · 待機中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED"
+msgid "Couldn't check for updates"
+msgstr "アップデートを確認できませんでした"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED_WHY"
+msgid "Couldn't check for updates ({0})"
+msgstr "アップデートを確認できませんでした（{0}）"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_ONE"
+msgid "Couldn't update {0} ({1})"
+msgstr "{0} をアップデートできませんでした（{1}）"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_MANY"
+msgid "Couldn't update {0} mods: {1}"
+msgstr "{0} 個の Mod をアップデートできませんでした：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_OFFLINE"
+msgid "Steam is offline"
+msgstr "Steam がオフラインです"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_RUNNING"
+msgid "the game is running"
+msgstr "ゲームが起動中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFFLINE"
+msgid "offline"
+msgstr "オフライン"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ON_WORKSHOP"
+msgid "not on the Workshop"
+msgstr "ワークショップにありません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_NO_ANSWER"
+msgid "the Workshop didn't answer"
+msgstr "ワークショップから応答がありません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_ERROR"
+msgid "Steam error {0}"
+msgstr "Steam エラー {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_SECTION"
+msgid "Reset section"
+msgstr "このセクションを戻す"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_ALL_OFF"
+msgid "Turn all off"
+msgstr "すべてオフ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGED"
+msgid "Changed"
+msgstr "変更済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AVAILABLE"
+msgid "Not available on this game version"
+msgstr "このゲームバージョンでは使えません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_NEEDS_IT"
+msgid "The sandbox needs it"
+msgstr "サンドボックスに必要です"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LAUNCH_OPTION"
+msgid "Launch option"
+msgstr "起動オプション"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES"
+msgid "Check for updates"
+msgstr "アップデートを確認"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING"
+msgid "Checking…"
+msgstr "確認中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP"
+msgid "Ask the Steam Workshop for new versions of your mods"
+msgstr "Steam ワークショップに Mod の新しいバージョンを問い合わせます"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_SAID"
+msgid "Checking for updates"
+msgstr "アップデートを確認しています"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKED_RECENTLY"
+msgid "Checked a moment ago"
+msgstr "少し前に確認しました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_BEFORE_PLAY"
+msgid "Update before Play"
+msgstr "プレイ前にアップデート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_MODS"
+msgid "Search {0} mods"
+msgstr "{0} 個の Mod を検索"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ALL"
+msgid "All"
+msgstr "すべて"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ON"
+msgid "On"
+msgstr "オン"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_OUTDATED"
+msgid "Out of date"
+msgstr "古いもの"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ATTENTION"
+msgid "Needs a look"
+msgstr "要確認"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_ALL"
+msgid "Update all"
+msgstr "すべてアップデート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_ON"
+msgid "On"
+msgstr "オン"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
+msgid "Mod"
+msgstr "Mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
+msgid "Status"
+msgstr "状態"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
+msgid "Sort: {0}"
+msgstr "並べ替え：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_AZ"
+msgid "Name A–Z"
+msgstr "名前 A–Z"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_ZA"
+msgid "Name Z–A"
+msgstr "名前 Z–A"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ADDED"
+msgid "Date added"
+msgstr "追加日"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_UPDATED"
+msgid "Recently updated"
+msgstr "最近のアップデート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ENABLED"
+msgid "Enabled first"
+msgstr "オンを先に"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_READING"
+msgid "Reading the mods list…"
+msgstr "Mod リストを読み込み中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_UNREADABLE"
+msgid "The game's mods list can't be read: {0}"
+msgstr "ゲームの Mod リストを読み込めません：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NONE"
+msgid "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder."
+msgstr "Mod がインストールされていません。Steam ワークショップで Mod をサブスクライブするか、ゲームの mods フォルダーに置いてください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NO_MATCH"
+msgid "No mods match."
+msgstr "一致する Mod はありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_CHANGE"
+msgid "Couldn't change it: {0}"
+msgstr "変更できませんでした：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_IS_RUNNING"
+msgid "The game is running. Close it to turn mods on or off here."
+msgstr "ゲームが起動中です。ここで Mod をオン・オフするにはゲームを閉じてください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_GONE"
+msgid "The mod is no longer in the game's mods list."
+msgstr "この Mod はゲームの Mod リストにもうありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE"
+msgid "Update"
+msgstr "アップデート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING"
+msgid "Updating"
+msgstr "更新中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_WORKSHOP"
+msgid "Workshop"
+msgstr "ワークショップ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_DEV"
+msgid "Dev folder"
+msgstr "Dev フォルダー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_LOCAL"
+msgid "Local folder"
+msgstr "ローカルフォルダー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BY"
+msgid "by {0}"
+msgstr "作者：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FLAGGED"
+msgid "Flagged by onimaxxing"
+msgstr "onimaxxing が警告"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_BROKEN"
+msgid "Broken on this game version"
+msgstr "このゲームバージョンで動きません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
+msgid "Removed from the Workshop"
+msgstr "ワークショップから削除されました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
+msgid "Queued"
+msgstr "待機中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING"
+msgid "Downloading"
+msgstr "ダウンロード中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
+msgid "Downloading {0}%"
+msgstr "ダウンロード中 {0}%"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
+msgid "Installing"
+msgstr "インストール中"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_WAITING_FOR_GAME"
+msgid "Installs when the game closes"
+msgstr "ゲーム終了後にインストール"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED"
+msgid "Updated"
+msgstr "アップデート済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_FAILED"
+msgid "Couldn't update: {0}"
+msgstr "アップデートできませんでした：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
+msgid "Update available"
+msgstr "アップデートあり"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
+msgid "Local"
+msgstr "ローカル"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED_WHEN"
+msgid "Updated {0}"
+msgstr "{0} に更新"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
+msgid "Open folder"
+msgstr "フォルダーを開く"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
+msgid "Workshop page"
+msgstr "ワークショップページ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_DESCRIPTION"
+msgid "Loading the description…"
+msgstr "説明を読み込み中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_NOTES"
+msgid "Release notes"
+msgstr "リリースノート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE"
+msgid "Available: {0}"
+msgstr "公開中：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE_HAVE"
+msgid "Available: {0} (you have {1})"
+msgstr "公開中：{0}（現在 {1}）"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_FAILED"
+msgid "Couldn't load the release notes."
+msgstr "リリースノートを読み込めませんでした。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_NOTES"
+msgid "All release notes"
+msgstr "すべてのリリースノート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_LOCAL"
+msgid "Local mods have no release notes."
+msgstr "ローカル Mod にはリリースノートがありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_NONE"
+msgid "No change notes on the Workshop."
+msgstr "ワークショップに変更履歴がありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_EMPTY"
+msgid "No notes for this update."
+msgstr "このアップデートには説明がありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
+msgid "Security analysis"
+msgstr "セキュリティ分析"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
+msgid "The same files as {0} on the Workshop."
+msgstr "ワークショップの {0} と同じファイルです。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
+msgid "Full analysis on onimaxxing.com"
+msgstr "onimaxxing.com で詳しい分析を見る"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
+msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
+msgstr "ワークショップの {0} と同じ ID です。その Mod に対する onimaxxing のレビューとファイルを比較します（onimaxxing.com に問い合わせます）。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
+msgid "Compare files"
+msgstr "ファイルを比較"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
+msgid "Comparing…"
+msgstr "比較中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
+msgid "Not reviewed: {0}."
+msgstr "未レビュー：{0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
+msgid "{0} on onimaxxing.com"
+msgstr "onimaxxing.com の {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
+msgid "onimaxxing has no upload of it to compare with"
+msgstr "onimaxxing に比較できるアップロードがありません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
+msgid "its files differ from the Workshop upload onimaxxing reviewed"
+msgstr "onimaxxing がレビューしたワークショップのアップロードとファイルが異なります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
+msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
+msgstr "onimaxxing はこれらのファイルのアップロードをまだレビューしていません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
+msgid "onimaxxing couldn't be reached"
+msgstr "onimaxxing に接続できませんでした"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
+msgid "onimaxxing.com couldn't be reached."
+msgstr "onimaxxing.com に接続できませんでした。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
+msgid "onimaxxing has no review of a Workshop mod with its ID."
+msgstr "onimaxxing にはこの ID のワークショップ Mod のレビューがありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
+msgid "onimaxxing.com hasn't analyzed this mod."
+msgstr "onimaxxing.com はこの Mod をまだ分析していません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_REVIEWED"
+msgid "Not reviewed"
+msgstr "未レビュー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_YET"
+msgid "Not reviewed yet"
+msgstr "レビュー待ち"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_UNAVAILABLE"
+msgid "Not available"
+msgstr "利用できません"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_MALWARE"
+msgid "Malware"
+msgstr "マルウェア"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_FINE"
+msgid "No concerns"
+msgstr "問題なし"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REACH"
+msgid "Reach"
+msgstr "影響範囲"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_FOUND"
+msgid "Found"
+msgstr "検出"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN"
+msgid "Login data"
+msgstr "ログイン情報"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN_VALUE"
+msgid "Reads it"
+msgstr "読み取る"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK"
+msgid "Chat webhook"
+msgstr "チャット Webhook"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK_VALUE"
+msgid "Posts to one"
+msgstr "投稿する"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE"
+msgid "Code"
+msgstr "コード"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE_VALUE"
+msgid "Obfuscated"
+msgstr "難読化"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE"
+msgid "This update"
+msgstr "このアップデート"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE_VALUE"
+msgid "Broken by it"
+msgstr "これで動かない"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD"
+msgid "This build"
+msgstr "このビルド"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD_VALUE"
+msgid "Doesn't load"
+msgstr "読み込めない"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REVIEWED"
+msgid "Reviewed"
+msgstr "レビュー済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NO_CODE"
+msgid "No code"
+msgstr "コードなし"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_HARMONY"
+msgid "Harmony patches"
+msgstr "Harmony パッチ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MONOMOD"
+msgid "MonoMod hooks"
+msgstr "MonoMod フック"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_CALLS"
+msgid "Native calls"
+msgstr "ネイティブ呼び出し"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_BINARIES"
+msgid "Native binaries"
+msgstr "ネイティブバイナリ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MAY_MODIFY"
+msgid "May modify game files"
+msgstr "ゲームファイルを変更する可能性"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MODIFIES"
+msgid "Modifies game files"
+msgstr "ゲームファイルを変更"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
+msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
+msgstr "Mod はゲームの外でプログラムを起動したり、ファイルを読んだりできません。Mod が接続できるウェブサイトを選んでください。変更はプレイを押したときに反映されます。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
+msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
+msgstr "サンドボックスのポリシーファイルを読み込めないため、サンドボックスはオフです：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
+msgid "{0} can't be read: {1}"
+msgstr "{0} を読み込めません：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_OFF_LINE"
+msgid "No sandbox"
+msgstr "サンドボックスなし"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_RELAXED_LINE"
+msgid "Any website"
+msgstr "すべてのウェブサイト"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_OFF_QUESTION"
+msgid "Turn the sandbox off?"
+msgstr "サンドボックスをオフにしますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_QUESTION"
+msgid "Change the sandbox to {0}?"
+msgstr "サンドボックスを「{0}」にしますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_IT_OFF"
+msgid "Turn it off"
+msgstr "オフにする"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_TO"
+msgid "Change to {0}"
+msgstr "「{0}」にする"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REFUSED_RECENTLY"
+msgid "Refused recently"
+msgstr "最近の拒否"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_DISABLED"
+msgid "Sandbox disabled"
+msgstr "サンドボックスはオフです"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_LAST_WEEK"
+msgid "Nothing in the last week."
+msgstr "この 1 週間はありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OPENING"
+msgid "Opening {0}"
+msgstr "{0} を開こうとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_PROGRAM"
+msgid "Tried to start a program"
+msgstr "プログラムを起動しようとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FILE"
+msgid "Tried to use a file outside the game's folders"
+msgstr "ゲームのフォルダー外のファイルを使おうとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FOLDER"
+msgid "Tried to open a folder outside the game's"
+msgstr "ゲームの外のフォルダーを開こうとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_REGISTRY"
+msgid "Tried to use the registry"
+msgstr "レジストリを使おうとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SERVICE"
+msgid "Tried to use a Windows service"
+msgstr "Windows のサービスを使おうとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_STEAM"
+msgid "A Steam call the sandbox refuses"
+msgstr "サンドボックスが拒否する Steam の呼び出し"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SOCKET"
+msgid "Tried to reach the network directly"
+msgstr "ネットワークに直接接続しようとしました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OTHER"
+msgid "Refused: {0}"
+msgstr "拒否：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TIMES"
+msgid "{0} times"
+msgstr "{0} 回"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED"
+msgid "Allowed"
+msgstr "許可済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOW"
+msgid "Allow"
+msgstr "許可"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_URLS"
+msgid "Allowed URLs"
+msgstr "許可した URL"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD"
+msgid "Add"
+msgstr "追加"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SITE_PLACEHOLDER"
+msgid "example.com or https://example.com/files/"
+msgstr "example.com または https://example.com/files/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
+msgid "None yet."
+msgstr "まだありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
+msgid "Remove"
+msgstr "削除"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_WEBSITE"
+msgid "Type a website, such as example.com."
+msgstr "example.com のようにウェブサイトを入力してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
+msgid "Not a website: {0}."
+msgstr "ウェブサイトではありません：{0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
+msgid "Unknown"
+msgstr "不明"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
+msgid "All releases on GitHub"
+msgstr "GitHub のすべてのリリース"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_NOTES"
+msgid "Loading the release notes…"
+msgstr "リリースノートを読み込み中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_UNAVAILABLE"
+msgid "The release notes couldn't be loaded."
+msgstr "リリースノートを読み込めませんでした。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
+msgid "Other versions…"
+msgstr "他のバージョン…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
+msgid "installed"
+msgstr "インストール済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CYCLE"
+msgid "Cycle {0}"
+msgstr "サイクル {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SPACED_OUT"
+msgid "Spaced Out"
+msgstr "Spaced Out"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BASE_GAME"
+msgid "Base game"
+msgstr "本編"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AUTOSAVE"
+msgid "Autosave"
+msgstr "オートセーブ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
+msgid "Load a colony"
+msgstr "コロニーをロード"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES_SHOWN"
+msgid "{0} of {1} colonies"
+msgstr "{1} 個中 {0} 個のコロニー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONY_ONE"
+msgid "1 colony"
+msgstr "1 コロニー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES"
+msgid "{0} colonies"
+msgstr "{0} コロニー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_ONE"
+msgid "1 save"
+msgstr "1 セーブ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVES"
+msgid "{0} saves"
+msgstr "{0} セーブ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_COLONIES"
+msgid "Search colonies"
+msgstr "コロニーを検索"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READING_SAVES"
+msgid "Reading the saves…"
+msgstr "セーブを読み込み中…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SAVES"
+msgid "No saves yet."
+msgstr "セーブはまだありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD"
+msgid "Load"
+msgstr "ロード"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_OLDER"
+msgid "saved by a much older game"
+msgstr "かなり古いゲームで保存されています"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEWER"
+msgid "saved by a newer game"
+msgstr "新しいゲームで保存されています"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEEDS_DLC"
+msgid "needs DLC that isn't on"
+msgstr "オフの DLC が必要です"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
+msgid "a base-game colony (Spaced Out is on)"
+msgstr "本編のコロニーです（Spaced Out がオン）"

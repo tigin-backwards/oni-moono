@@ -250,7 +250,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - **The window.** SDL 3 and SDL3_ttf (BRUTAL's builds, as the crash window uses them on Linux
   and macOS; beside the player on Windows too), drawn with SDL's renderer by a small toolkit of
   ours (`src/OniMoono.Host/Launcher`): the crash window's palette and fonts (Gabarito, Red Hat
-  Mono), dark or light as the system is, the system's CJK fonts after them. Loaded only when
+  Mono), dark or light as the system is, the system's fonts for other scripts after them
+  ("Translations"). Loaded only when
   the launcher opens, so a start without it loads neither. A window that can't open (no
   display, no SDL) logs why and the game starts as without the launcher.
 - **Frames.** A frame is drawn when an event comes, four times a second when nothing happens,
@@ -265,6 +266,33 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   pictures on three systems. One managed toolkit over SDL draws them the same everywhere.
 - **The game's UI isn't involved.** Mods that patch the game's UI don't reach the launcher.
 
+## Translations
+
+- **Which language.** The one the game would use, read before it starts as its
+  `Localization.Initialize` reads it: `SelectedLanguageType` in `kplayerprefs.yaml` (a language
+  the game ships, such as `ru_klei`; a translation mod, whose `strings.po` header names the
+  language; or none). Without a choice the game shows English, and so does the launcher: the game
+  never goes by the system's language. A language Moono has no translation for stays English.
+  The launcher's log names the choice (`launcher: language ru (...)`).
+- **The text.** The launcher's own strings (`STRINGS.MOONO.LAUNCHER.…`, LauncherText) are in
+  `translations/moono.pot` with the Moono Tweaks screen's, and each `translations/CODE.po` holds
+  their translations, the same files the in-game screen and the messages before the game read.
+  The Tweaks pages show the catalog's translated rows, sections and choices, as the in-game
+  screen does. A string a translation lacks, or whose placeholders differ, shows in English.
+  Dates follow the language's `DATE_FORMAT` (a .NET date format; numbers, not English month
+  names). A few rare technical reasons (Steam's error details, a download's size check) and
+  onimaxxing's own texts stay English.
+- **Fonts.** Gabarito has Latin only. Cyrillic, Vietnamese's letters and CJK come from the
+  system's fonts after it, as for mod names in other scripts: Segoe UI, Microsoft YaHei, Yu
+  Gothic and Malgun Gothic on Windows; DejaVu Sans and Noto Sans CJK (or WenQuanYi) on Linux;
+  Arial Unicode, PingFang, Hiragino and Apple SD Gothic Neo on macOS. The language's own CJK
+  font comes first, so shared Han characters take its shapes. The game's own CJK fonts are
+  TextMeshPro atlases SDL_ttf can't read, so no font is shipped for them. A Linux system without
+  a CJK font shows boxes for Chinese, Japanese and Korean.
+- **Fitting.** Buttons grow to their label; a label that still doesn't fit is cut with an
+  ellipsis and logged (`launcher: text: ID's label doesn't fit`), as is a string missing from the
+  language's .po (`launcher: text: no CODE translation of KEY`).
+
 ## Testing
 
 - `scripts/check-launcher.sh` (a linux-player job): every page drawn, then a script of clicks
@@ -272,7 +300,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
-  pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game).
+  pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
+  then the pages and the Load picker in German, Japanese and Russian, chosen in
+  `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
@@ -300,4 +330,3 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - macOS: the window and the sandbox's launcher run on macOS too, untested there (no Mac here).
 - Screen readers: SDL has no accessibility tree; the crash window's native proxies aren't
   shared with the launcher yet.
-- Translations: the launcher's own text is English; the tweak rows' are the catalog's English.

@@ -176,7 +176,7 @@ namespace OniMoono.Host.Launcher
             http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
             var index = JsonNode.Parse(await http.GetStringAsync($"{Data}/{build}/mod/{id}/index.json"));
             var file = index?["current"]?.ToString();
-            if (string.IsNullOrEmpty(file) || !file.All(char.IsAsciiDigit)) return (false, "onimaxxing has no upload of it to compare with");
+            if (string.IsNullOrEmpty(file) || !file.All(char.IsAsciiDigit)) return (false, LauncherText.T("COMPARE_NO_UPLOAD"));
             var reviewed = index?["versions"] is JsonArray versions && versions.Any(v => v?["file"]?.ToString() == file && v?["reviewed"]?.GetValue<bool>() == true);
             var facts = JsonNode.Parse(await http.GetStringAsync($"{Data}/{build}/mod/{id}/{file}.json"));
             var theirs = (facts?["managed"] as JsonArray ?? []).Select(m => m?["sha256"]?.ToString()?.ToLowerInvariant()).OfType<string>().ToHashSet();
@@ -187,8 +187,8 @@ namespace OniMoono.Host.Launcher
                 using var stream = File.OpenRead(dll);
                 ours.Add(Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream)).ToLowerInvariant());
             }
-            if (!ours.SetEquals(theirs)) return (false, "its files differ from the Workshop upload onimaxxing reviewed");
-            return reviewed ? (true, "") : (false, "onimaxxing hasn't reviewed the Workshop upload with these files yet");
+            if (!ours.SetEquals(theirs)) return (false, LauncherText.T("COMPARE_DIFFERENT"));
+            return reviewed ? (true, "") : (false, LauncherText.T("COMPARE_NOT_YET"));
         }
     }
 }

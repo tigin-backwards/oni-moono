@@ -186,7 +186,13 @@ itself:
 The file is then found as above. Player.log's `start messages:` line says which language was
 chosen and why.
 
+And they translate the Moono launcher (`STRINGS.MOONO.LAUNCHER.*`,
+`src/OniMoono.Host/Launcher/LauncherText.cs`; docs/LAUNCHER.md, "Translations"), whose Tweaks
+pages show the catalog's strings too. The launcher takes the game's choice in
+`kplayerprefs.yaml` as above but, as the game, shows English without one (not the system's
+language).
+
 When the English changes in `src/OniMoono.Host/GameTweaks/GameTweakNames.cs`, `TweakStrings.cs`,
-`LoaderStrings.cs` or `StartText.cs`,
+`LoaderStrings.cs`, `StartText.cs` or `LauncherText.cs`,
 run the unit tests with `ONI_UPDATE_DOCS=1` to regenerate `moono.pot`; the tests then list each
 translation's stale strings.

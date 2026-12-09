@@ -80,17 +80,17 @@ namespace OniMoono.Host.Launcher
         public (int Value, int Default, bool Locked, string Why) State(TweakInfo row)
         {
             var (value, locked, byDefault) = TweakRowState.Of(row, Effective, Settings);
-            if (row.IsTweak && Unavailable.Contains(row.Id)) return (0, byDefault, true, "Not available on this game version");
+            if (row.IsTweak && Unavailable.Contains(row.Id)) return (0, byDefault, true, LauncherText.T("NOT_AVAILABLE"));
             if (row.Id == GameTweakNames.LauncherRow)
             {
                 // The launcher's own row: the sandbox needs it, the command line may have set it.
-                if (SandboxLevel != Sandbox.SandboxLevel.Off) return (1, byDefault, true, "The sandbox needs it");
-                if (Effective.LauncherSource == OptionSource.CommandLine) return (value, byDefault, true, "Launch option");
+                if (SandboxLevel != Sandbox.SandboxLevel.Off) return (1, byDefault, true, LauncherText.T("SANDBOX_NEEDS_IT"));
+                if (Effective.LauncherSource == OptionSource.CommandLine) return (value, byDefault, true, LauncherText.T("LAUNCH_OPTION"));
                 // On in this window whatever the file says (it shows because --launcher on or the
                 // file asked): the file's value, so turning it off here is kept.
                 return (Settings.Launcher == true ? 1 : 0, byDefault, false, "");
             }
-            return (value, byDefault, locked, locked ? "Launch option" : "");
+            return (value, byDefault, locked, locked ? LauncherText.T("LAUNCH_OPTION") : "");
         }
 
         public bool Changed(TweakInfo row) => State(row) is var s && !s.Locked && s.Value != s.Default;

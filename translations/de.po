@@ -1,4 +1,4 @@
-# Moono's strings in German: the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts.
+# Moono's strings in German: the Moono Tweaks screen, the Workshop loader mod, the messages before the game starts and the Moono launcher.
 # Game terms as the most-subscribed German translation mod has them (Steam Workshop item 929139073).
 # msgctxt: the string's key; msgid: the English it was translated from (translations/moono.pot).
 msgid ""
@@ -1305,3 +1305,843 @@ msgstr "Moono läuft bereits in seiner Sandbox. Schließe es, bevor du es erneut
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} liegt auf einem {1}-Laufwerk, das keine Windows-Berechtigungen unterstützt, daher kann die Sandbox damit nicht verwendet werden. Um die Sandbox zu nutzen, verschiebe den Ordner auf ein NTFS-Laufwerk."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
+msgid "Play"
+msgstr "Spielen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS"
+msgid "Mods"
+msgstr "Mods"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX"
+msgid "Sandbox"
+msgstr "Sandbox"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TWEAKS"
+msgid "Tweaks"
+msgstr "Optimierungen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GRAPHICS_AND_OVERLAYS"
+msgid "Graphics and overlays"
+msgstr "Grafik & Overlays"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_ON"
+msgid "{0} of {1} on"
+msgstr "{0} von {1} an"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
+msgid "Game build {0}"
+msgstr "Spiel-Build {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
+msgid "Couldn't save: {0}"
+msgstr "Speichern fehlgeschlagen: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LIST_SEPARATOR"
+msgid ", "
+msgstr ", "
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AND_MORE"
+msgid "{0} and {1} more"
+msgstr "{0} und {1} weitere"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
+msgid "Close"
+msgstr "Schließen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANCEL"
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RETRY"
+msgid "Retry"
+msgstr "Erneut versuchen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING"
+msgid "Loading…"
+msgstr "Wird geladen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATE_FORMAT"
+msgid "MMMM d, yyyy"
+msgstr "d.M.yyyy"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TODAY"
+msgid "today"
+msgstr "heute"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.YESTERDAY"
+msgid "yesterday"
+msgstr "gestern"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DAYS_AGO"
+msgid "{0} days ago"
+msgstr "vor {0} Tagen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOURS_AGO"
+msgid "{0} hours ago"
+msgstr "vor {0} Stunden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AN_HOUR_AGO"
+msgid "an hour ago"
+msgstr "vor einer Stunde"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MINUTES_AGO"
+msgid "{0} minutes ago"
+msgstr "vor {0} Minuten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.JUST_NOW"
+msgid "just now"
+msgstr "gerade eben"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MAIN_MENU_TIP"
+msgid "The game's main menu"
+msgstr "Das Hauptmenü des Spiels"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CONTINUE"
+msgid "Continue"
+msgstr "Fortsetzen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_BUTTON"
+msgid "Load…"
+msgstr "Laden…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WHATS_NEW"
+msgid "What's new"
+msgstr "Neuigkeiten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_OUT"
+msgid "Moono {0} is out"
+msgstr "Moono {0} ist erschienen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
+msgid "{0} is up to date"
+msgstr "{0} ist aktuell"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_ONE"
+msgid "1 mod broken on this game version"
+msgstr "1 Mod ist auf dieser Spielversion defekt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_MANY"
+msgid "{0} mods broken on this game version"
+msgstr "{0} Mods sind auf dieser Spielversion defekt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_ONE"
+msgid "1 mod couldn't update"
+msgstr "1 Mod konnte nicht aktualisiert werden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_MANY"
+msgid "{0} mods couldn't update"
+msgstr "{0} Mods konnten nicht aktualisiert werden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_ONE"
+msgid "1 mod update"
+msgstr "1 Mod-Update"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_MANY"
+msgid "{0} mod updates"
+msgstr "{0} Mod-Updates"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_ONE"
+msgid "1 website refused"
+msgstr "1 Website blockiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_MANY"
+msgid "{0} websites refused"
+msgstr "{0} Websites blockiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_FOR_UPDATES"
+msgid "Checking for updates…"
+msgstr "Suche nach Updates…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY_WITHOUT_UPDATING"
+msgid "Play without updating"
+msgstr "Ohne Update spielen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MODS"
+msgid "Updating mods · {0} of {1}"
+msgstr "Mods werden aktualisiert · {0} von {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_MB"
+msgid "{0} · {1} of {2} MB"
+msgstr "{0} · {1} von {2} MB"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_QUEUED"
+msgid "{0} · queued"
+msgstr "{0} · in der Warteschlange"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED"
+msgid "Couldn't check for updates"
+msgstr "Suche nach Updates fehlgeschlagen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED_WHY"
+msgid "Couldn't check for updates ({0})"
+msgstr "Suche nach Updates fehlgeschlagen ({0})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_ONE"
+msgid "Couldn't update {0} ({1})"
+msgstr "{0} konnte nicht aktualisiert werden ({1})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_MANY"
+msgid "Couldn't update {0} mods: {1}"
+msgstr "{0} Mods konnten nicht aktualisiert werden: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_OFFLINE"
+msgid "Steam is offline"
+msgstr "Steam ist offline"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_RUNNING"
+msgid "the game is running"
+msgstr "das Spiel läuft"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFFLINE"
+msgid "offline"
+msgstr "offline"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ON_WORKSHOP"
+msgid "not on the Workshop"
+msgstr "nicht im Workshop"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_NO_ANSWER"
+msgid "the Workshop didn't answer"
+msgstr "der Workshop hat nicht geantwortet"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_ERROR"
+msgid "Steam error {0}"
+msgstr "Steam-Fehler {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_SECTION"
+msgid "Reset section"
+msgstr "Abschnitt zurücksetzen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_ALL_OFF"
+msgid "Turn all off"
+msgstr "Alle aus"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGED"
+msgid "Changed"
+msgstr "Geändert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AVAILABLE"
+msgid "Not available on this game version"
+msgstr "Auf dieser Spielversion nicht verfügbar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_NEEDS_IT"
+msgid "The sandbox needs it"
+msgstr "Die Sandbox braucht ihn"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LAUNCH_OPTION"
+msgid "Launch option"
+msgstr "Startoption"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES"
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING"
+msgid "Checking…"
+msgstr "Suche…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP"
+msgid "Ask the Steam Workshop for new versions of your mods"
+msgstr "Den Steam Workshop nach neuen Versionen deiner Mods fragen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_SAID"
+msgid "Checking for updates"
+msgstr "Suche nach Updates"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKED_RECENTLY"
+msgid "Checked a moment ago"
+msgstr "Gerade erst gesucht"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_BEFORE_PLAY"
+msgid "Update before Play"
+msgstr "Vor dem Spielen aktualisieren"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_MODS"
+msgid "Search {0} mods"
+msgstr "{0} Mods durchsuchen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ALL"
+msgid "All"
+msgstr "Alle"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ON"
+msgid "On"
+msgstr "An"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_OUTDATED"
+msgid "Out of date"
+msgstr "Veraltet"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ATTENTION"
+msgid "Needs a look"
+msgstr "Prüfen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_ALL"
+msgid "Update all"
+msgstr "Alle aktualisieren"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_ON"
+msgid "On"
+msgstr "An"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
+msgid "Mod"
+msgstr "Mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
+msgid "Status"
+msgstr "Status"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
+msgid "Sort: {0}"
+msgstr "Sortierung: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_AZ"
+msgid "Name A–Z"
+msgstr "Name A–Z"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_ZA"
+msgid "Name Z–A"
+msgstr "Name Z–A"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ADDED"
+msgid "Date added"
+msgstr "Hinzugefügt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_UPDATED"
+msgid "Recently updated"
+msgstr "Zuletzt aktualisiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ENABLED"
+msgid "Enabled first"
+msgstr "Aktive zuerst"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_READING"
+msgid "Reading the mods list…"
+msgstr "Mod-Liste wird gelesen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_UNREADABLE"
+msgid "The game's mods list can't be read: {0}"
+msgstr "Die Mod-Liste des Spiels kann nicht gelesen werden: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NONE"
+msgid "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder."
+msgstr "Keine Mods installiert. Abonniere Mods im Steam Workshop oder lege sie in den Mod-Ordner des Spiels."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NO_MATCH"
+msgid "No mods match."
+msgstr "Keine passenden Mods."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_CHANGE"
+msgid "Couldn't change it: {0}"
+msgstr "Konnte nicht geändert werden: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_IS_RUNNING"
+msgid "The game is running. Close it to turn mods on or off here."
+msgstr "Das Spiel läuft. Schließe es, um Mods hier ein- oder auszuschalten."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_GONE"
+msgid "The mod is no longer in the game's mods list."
+msgstr "Die Mod ist nicht mehr in der Mod-Liste des Spiels."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE"
+msgid "Update"
+msgstr "Update"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING"
+msgid "Updating"
+msgstr "Lädt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_WORKSHOP"
+msgid "Workshop"
+msgstr "Workshop"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_DEV"
+msgid "Dev folder"
+msgstr "Dev-Ordner"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_LOCAL"
+msgid "Local folder"
+msgstr "Lokaler Ordner"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BY"
+msgid "by {0}"
+msgstr "von {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FLAGGED"
+msgid "Flagged by onimaxxing"
+msgstr "Von onimaxxing markiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_BROKEN"
+msgid "Broken on this game version"
+msgstr "Auf dieser Spielversion defekt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
+msgid "Removed from the Workshop"
+msgstr "Aus dem Workshop entfernt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
+msgid "Queued"
+msgstr "In der Warteschlange"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING"
+msgid "Downloading"
+msgstr "Wird heruntergeladen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
+msgid "Downloading {0}%"
+msgstr "Wird heruntergeladen: {0} %"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
+msgid "Installing"
+msgstr "Wird installiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_WAITING_FOR_GAME"
+msgid "Installs when the game closes"
+msgstr "Wird nach dem Schließen des Spiels installiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED"
+msgid "Updated"
+msgstr "Aktualisiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_FAILED"
+msgid "Couldn't update: {0}"
+msgstr "Update fehlgeschlagen: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
+msgid "Local"
+msgstr "Lokal"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED_WHEN"
+msgid "Updated {0}"
+msgstr "Aktualisiert: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
+msgid "Workshop page"
+msgstr "Workshop-Seite"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_DESCRIPTION"
+msgid "Loading the description…"
+msgstr "Beschreibung wird geladen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_NOTES"
+msgid "Release notes"
+msgstr "Versionshinweise"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE"
+msgid "Available: {0}"
+msgstr "Verfügbar: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE_HAVE"
+msgid "Available: {0} (you have {1})"
+msgstr "Verfügbar: {0} (installiert: {1})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_FAILED"
+msgid "Couldn't load the release notes."
+msgstr "Die Versionshinweise konnten nicht geladen werden."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_NOTES"
+msgid "All release notes"
+msgstr "Alle Versionshinweise"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_LOCAL"
+msgid "Local mods have no release notes."
+msgstr "Lokale Mods haben keine Versionshinweise."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_NONE"
+msgid "No change notes on the Workshop."
+msgstr "Keine Änderungshinweise im Workshop."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_EMPTY"
+msgid "No notes for this update."
+msgstr "Keine Hinweise zu diesem Update."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
+msgid "Security analysis"
+msgstr "Sicherheitsanalyse"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
+msgid "The same files as {0} on the Workshop."
+msgstr "Dieselben Dateien wie {0} im Workshop."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
+msgid "Full analysis on onimaxxing.com"
+msgstr "Vollständige Analyse auf onimaxxing.com"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
+msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
+msgstr "Dieselbe ID wie {0} im Workshop. Vergleiche ihre Dateien mit der Prüfung dieser Mod durch onimaxxing (dazu wird onimaxxing.com gefragt)."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
+msgid "Compare files"
+msgstr "Dateien vergleichen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
+msgid "Comparing…"
+msgstr "Wird verglichen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
+msgid "Not reviewed: {0}."
+msgstr "Nicht geprüft: {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
+msgid "{0} on onimaxxing.com"
+msgstr "{0} auf onimaxxing.com"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
+msgid "onimaxxing has no upload of it to compare with"
+msgstr "onimaxxing hat keinen Upload davon zum Vergleichen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
+msgid "its files differ from the Workshop upload onimaxxing reviewed"
+msgstr "ihre Dateien unterscheiden sich vom Workshop-Upload, den onimaxxing geprüft hat"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
+msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
+msgstr "onimaxxing hat den Workshop-Upload mit diesen Dateien noch nicht geprüft"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
+msgid "onimaxxing couldn't be reached"
+msgstr "onimaxxing war nicht erreichbar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
+msgid "onimaxxing.com couldn't be reached."
+msgstr "onimaxxing.com war nicht erreichbar."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
+msgid "onimaxxing has no review of a Workshop mod with its ID."
+msgstr "onimaxxing hat keine Prüfung einer Workshop-Mod mit dieser ID."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
+msgid "onimaxxing.com hasn't analyzed this mod."
+msgstr "onimaxxing.com hat diese Mod noch nicht analysiert."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_REVIEWED"
+msgid "Not reviewed"
+msgstr "Nicht geprüft"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_YET"
+msgid "Not reviewed yet"
+msgstr "Noch nicht geprüft"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_UNAVAILABLE"
+msgid "Not available"
+msgstr "Nicht verfügbar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_MALWARE"
+msgid "Malware"
+msgstr "Schadsoftware"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_FINE"
+msgid "No concerns"
+msgstr "Keine Bedenken"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REACH"
+msgid "Reach"
+msgstr "Reichweite"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_FOUND"
+msgid "Found"
+msgstr "Gefunden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN"
+msgid "Login data"
+msgstr "Anmeldedaten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN_VALUE"
+msgid "Reads it"
+msgstr "Liest sie"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK"
+msgid "Chat webhook"
+msgstr "Chat-Webhook"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK_VALUE"
+msgid "Posts to one"
+msgstr "Sendet an einen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE"
+msgid "Code"
+msgstr "Code"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE_VALUE"
+msgid "Obfuscated"
+msgstr "Verschleiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE"
+msgid "This update"
+msgstr "Dieses Update"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE_VALUE"
+msgid "Broken by it"
+msgstr "Dadurch defekt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD"
+msgid "This build"
+msgstr "Dieser Build"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD_VALUE"
+msgid "Doesn't load"
+msgstr "Lädt nicht"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REVIEWED"
+msgid "Reviewed"
+msgstr "Geprüft"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NO_CODE"
+msgid "No code"
+msgstr "Kein Code"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_HARMONY"
+msgid "Harmony patches"
+msgstr "Harmony-Patches"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MONOMOD"
+msgid "MonoMod hooks"
+msgstr "MonoMod-Hooks"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_CALLS"
+msgid "Native calls"
+msgstr "Native Aufrufe"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_BINARIES"
+msgid "Native binaries"
+msgstr "Native Programme"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MAY_MODIFY"
+msgid "May modify game files"
+msgstr "Ändert eventuell Spieldateien"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MODIFIES"
+msgid "Modifies game files"
+msgstr "Ändert Spieldateien"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
+msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
+msgstr "Mods können keine Programme starten und deine Dateien außerhalb des Spiels nicht lesen. Wähle, welche Websites sie erreichen dürfen. Änderungen gelten, sobald du auf Spielen drückst."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
+msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
+msgstr "Die Richtliniendatei der Sandbox kann nicht gelesen werden, daher ist die Sandbox aus: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
+msgid "{0} can't be read: {1}"
+msgstr "{0} kann nicht gelesen werden: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_OFF_LINE"
+msgid "No sandbox"
+msgstr "Keine Sandbox"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_RELAXED_LINE"
+msgid "Any website"
+msgstr "Jede Website"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_OFF_QUESTION"
+msgid "Turn the sandbox off?"
+msgstr "Sandbox ausschalten?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_QUESTION"
+msgid "Change the sandbox to {0}?"
+msgstr "Sandbox auf {0} stellen?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_IT_OFF"
+msgid "Turn it off"
+msgstr "Ausschalten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_TO"
+msgid "Change to {0}"
+msgstr "Auf {0} stellen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REFUSED_RECENTLY"
+msgid "Refused recently"
+msgstr "Kürzlich blockiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_DISABLED"
+msgid "Sandbox disabled"
+msgstr "Sandbox ausgeschaltet"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_LAST_WEEK"
+msgid "Nothing in the last week."
+msgstr "Nichts in der letzten Woche."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OPENING"
+msgid "Opening {0}"
+msgstr "Öffnen von {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_PROGRAM"
+msgid "Tried to start a program"
+msgstr "Wollte ein Programm starten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FILE"
+msgid "Tried to use a file outside the game's folders"
+msgstr "Wollte eine Datei außerhalb der Spielordner nutzen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FOLDER"
+msgid "Tried to open a folder outside the game's"
+msgstr "Wollte einen Ordner außerhalb des Spiels öffnen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_REGISTRY"
+msgid "Tried to use the registry"
+msgstr "Wollte die Registry nutzen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SERVICE"
+msgid "Tried to use a Windows service"
+msgstr "Wollte einen Windows-Dienst nutzen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_STEAM"
+msgid "A Steam call the sandbox refuses"
+msgstr "Ein Steam-Aufruf, den die Sandbox blockiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SOCKET"
+msgid "Tried to reach the network directly"
+msgstr "Wollte das Netzwerk direkt erreichen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OTHER"
+msgid "Refused: {0}"
+msgstr "Blockiert: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TIMES"
+msgid "{0} times"
+msgstr "{0}-mal"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED"
+msgid "Allowed"
+msgstr "Erlaubt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOW"
+msgid "Allow"
+msgstr "Erlauben"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_URLS"
+msgid "Allowed URLs"
+msgstr "Erlaubte URLs"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD"
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SITE_PLACEHOLDER"
+msgid "example.com or https://example.com/files/"
+msgstr "example.com oder https://example.com/files/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
+msgid "None yet."
+msgstr "Noch keine."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
+msgid "Remove"
+msgstr "Entfernen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_WEBSITE"
+msgid "Type a website, such as example.com."
+msgstr "Gib eine Website ein, etwa example.com."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
+msgid "Not a website: {0}."
+msgstr "Keine Website: {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
+msgid "Unknown"
+msgstr "Unbekannt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
+msgid "All releases on GitHub"
+msgstr "Alle Releases auf GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_NOTES"
+msgid "Loading the release notes…"
+msgstr "Versionshinweise werden geladen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_UNAVAILABLE"
+msgid "The release notes couldn't be loaded."
+msgstr "Die Versionshinweise konnten nicht geladen werden."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
+msgid "Other versions…"
+msgstr "Andere Versionen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
+msgid "installed"
+msgstr "installiert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CYCLE"
+msgid "Cycle {0}"
+msgstr "Zyklus {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SPACED_OUT"
+msgid "Spaced Out"
+msgstr "Spaced Out"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BASE_GAME"
+msgid "Base game"
+msgstr "Hauptspiel"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AUTOSAVE"
+msgid "Autosave"
+msgstr "Autospeicherung"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
+msgid "Load a colony"
+msgstr "Kolonie laden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES_SHOWN"
+msgid "{0} of {1} colonies"
+msgstr "{0} von {1} Kolonien"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONY_ONE"
+msgid "1 colony"
+msgstr "1 Kolonie"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES"
+msgid "{0} colonies"
+msgstr "{0} Kolonien"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_ONE"
+msgid "1 save"
+msgstr "1 Spielstand"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVES"
+msgid "{0} saves"
+msgstr "{0} Spielstände"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_COLONIES"
+msgid "Search colonies"
+msgstr "Kolonien durchsuchen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READING_SAVES"
+msgid "Reading the saves…"
+msgstr "Spielstände werden gelesen…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SAVES"
+msgid "No saves yet."
+msgstr "Noch keine Spielstände."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD"
+msgid "Load"
+msgstr "Laden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_OLDER"
+msgid "saved by a much older game"
+msgstr "von einer viel älteren Spielversion gespeichert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEWER"
+msgid "saved by a newer game"
+msgstr "von einer neueren Spielversion gespeichert"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEEDS_DLC"
+msgid "needs DLC that isn't on"
+msgstr "braucht einen DLC, der nicht aktiv ist"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
+msgid "a base-game colony (Spaced Out is on)"
+msgstr "eine Kolonie des Hauptspiels (Spaced Out ist aktiv)"

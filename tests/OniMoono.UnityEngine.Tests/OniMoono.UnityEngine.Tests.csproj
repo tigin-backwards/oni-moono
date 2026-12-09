@@ -135,6 +135,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/ReleaseNotesStore.cs" Link="Host/Launcher/ReleaseNotesStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SaveFiles.cs" Link="Host/Launcher/SaveFiles.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/UiRules.cs" Link="Host/Launcher/UiRules.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/LauncherText.cs" Link="Host/Launcher/LauncherText.cs" />
     <Compile Include="../../src/OniMoono.Host/SettingsEdit.cs" Link="Host/SettingsEdit.cs" />
     <Compile Include="../../src/OniMoono.Host/RestartOnce.cs" Link="Host/RestartOnce.cs" />
     <Compile Include="../../src/OniMoono.Host/ScriptedInput.cs" Link="Host/ScriptedInput.cs" />

@@ -143,10 +143,10 @@ namespace OniMoono.Host.Launcher
         /// Why the game wouldn't load it now (null: it would): Resume's checks.
         public static string? CantLoad(SaveInfo s, HashSet<string> active, uint gameBuild)
         {
-            if (s.Major < 7) return "saved by a much older game";
-            if (gameBuild > 0 && s.Build > gameBuild) return "saved by a newer game";
+            if (s.Major < 7) return LauncherText.T("SAVE_OLDER");
+            if (gameBuild > 0 && s.Build > gameBuild) return LauncherText.T("SAVE_NEWER");
             if (!Fits(s, active))
-                return s.DlcIds.Any(id => id.Length > 0 && !active.Contains(id)) ? "needs DLC that isn't on" : "a base-game colony (Spaced Out is on)";
+                return s.DlcIds.Any(id => id.Length > 0 && !active.Contains(id)) ? LauncherText.T("SAVE_NEEDS_DLC") : LauncherText.T("SAVE_BASE_GAME");
             return null;
         }
 

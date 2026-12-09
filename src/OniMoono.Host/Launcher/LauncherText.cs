@@ -1,0 +1,311 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace OniMoono.Host.Launcher
+{
+    /// The Moono launcher's text in the player's language (docs/LAUNCHER.md, "Translations"):
+    /// its own strings (STRINGS.MOONO.LAUNCHER.…, listed in translations/moono.pot through
+    /// TweakStrings.All) and the Tweaks rows' (the catalog's STRINGS.MOONO.TWEAKS.… strings, as the
+    /// in-game screen shows them), read from translations/CODE.po for the language the game would
+    /// use (Program.RunLauncher: PlayerLanguage's choice from kplayerprefs.yaml, English when the
+    /// game made none). A string the .po lacks, leaves empty or whose placeholders differ stays
+    /// English. Plain .NET: the tests compile it in.
+    internal static class LauncherText
+    {
+        public const string Prefix = "STRINGS.MOONO.LAUNCHER.";
+
+        /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
+        /// what the launcher puts there.
+        public static readonly (string Name, string English, string Note)[] All =
+        [
+            // The sidebar and the pages' headings.
+            ("PLAY", "Play", "The sidebar's first page and the Play page's main button: starts the game at its main menu"),
+            ("MODS", "Mods", "The sidebar's page and its heading"),
+            ("SANDBOX", "Sandbox", "The sidebar's page and its heading: Moono's sandbox, which keeps mods from the player's files (not the game's Sandbox mode)"),
+            ("TWEAKS", "Tweaks", "The sidebar's small label above the tweaks' sections"),
+            ("GRAPHICS_AND_OVERLAYS", "Graphics and overlays", "The sidebar's name for the Graphics & overlays section of the tweaks (its catalog name, GROUPS.GRAPHICS, in a language other than English)"),
+            ("MODS_ON", "{0} of {1} on", "Right of Mods in the sidebar; {0}: the mods turned on, {1}: all mods (keep it short)"),
+            ("GAME_BUILD", "Game build {0}", "The sidebar's bottom line; {0}: the game's build number"),
+            ("COULDNT_SAVE", "Couldn't save: {0}", "A short message at the window's bottom; {0}: the error, in English"),
+            ("LIST_SEPARATOR", ", ", "Between the names in a list (mods, websites)"),
+            ("AND_MORE", "{0} and {1} more", "A cut list; {0}: the first names, LIST_SEPARATOR between them, {1}: how many more"),
+            ("CLOSE", "Close", "A dialog's button (What's new, Load a colony)"),
+            ("CANCEL", "Cancel", "A dialog's button"),
+            ("RETRY", "Retry", "A button or link that tries again"),
+            ("LOADING", "Loading…", "While something loads (a mod's picture, its release notes, the security analysis)"),
+            ("DATE_FORMAT", "MMMM d, yyyy", "How a date is written, as a .NET date format (d: day, M: month, yyyy: year; MMMM is the month's English name, so a language other than English writes the month as a number, such as d.M.yyyy)"),
+            ("TODAY", "today", "When something happened (a mod's update, a release, a save)"),
+            ("YESTERDAY", "yesterday", "When something happened"),
+            ("DAYS_AGO", "{0} days ago", "When something happened; {0}: 2 to 30"),
+            ("HOURS_AGO", "{0} hours ago", "When a save was written; {0}: 2 to 23"),
+            ("AN_HOUR_AGO", "an hour ago", "When a save was written"),
+            ("MINUTES_AGO", "{0} minutes ago", "When a save was written; {0}: 2 to 59"),
+            ("JUST_NOW", "just now", "When a save was written"),
+
+            // The Play page.
+            ("MAIN_MENU_TIP", "The game's main menu", "Play's tooltip when there is a colony to continue"),
+            ("CONTINUE", "Continue", "The Play page's button and the small label on its colony card: loads the last save"),
+            ("LOAD_BUTTON", "Load…", "The Play page's button: opens the colony picker"),
+            ("WHATS_NEW", "What's new", "The Play page's link at its bottom and the title of the release notes it opens"),
+            ("VERSION_OUT", "Moono {0} is out", "The Play page's bottom line when an update is out; {0}: the version"),
+            ("VERSION_CURRENT", "{0} is up to date", "The Play page's bottom line; {0}: Moono and its version"),
+            ("CARD_BROKEN_ONE", "1 mod broken on this game version", "A card on the Play page; under it the mod's name"),
+            ("CARD_BROKEN_MANY", "{0} mods broken on this game version", "A card on the Play page; {0}: how many (2 or more)"),
+            ("CARD_FAILED_ONE", "1 mod couldn't update", "A card on the Play page"),
+            ("CARD_FAILED_MANY", "{0} mods couldn't update", "A card on the Play page; {0}: how many (2 or more)"),
+            ("CARD_UPDATES_ONE", "1 mod update", "A card on the Play page: a mod has an update"),
+            ("CARD_UPDATES_MANY", "{0} mod updates", "A card on the Play page; {0}: how many (2 or more)"),
+            ("CARD_SITES_ONE", "1 website refused", "A card on the Play page: the sandbox refused a mod a website; under it the mod"),
+            ("CARD_SITES_MANY", "{0} websites refused", "A card on the Play page; {0}: how many (2 or more)"),
+            ("CHECKING_FOR_UPDATES", "Checking for updates…", "Beside the Play button while Play waits for the Workshop (Update before Play)"),
+            ("PLAY_WITHOUT_UPDATING", "Play without updating", "A link beside the Play button while mods update"),
+            ("UPDATING_MODS", "Updating mods · {0} of {1}", "Beside the Play button while mods update; {0}: the mod updating, {1}: how many update"),
+            ("UPDATING_MOD_MB", "{0} · {1} of {2} MB", "Under it; {0}: the mod, {1}: megabytes done, {2}: megabytes in all"),
+            ("UPDATING_MOD_QUEUED", "{0} · queued", "Under it, before the mod's download starts; {0}: the mod"),
+            ("CHECK_FAILED", "Couldn't check for updates", "Beside the Play button, and on the Mods page, when the Workshop couldn't be asked"),
+            ("CHECK_FAILED_WHY", "Couldn't check for updates ({0})", "Beside the Play button; {0}: why (STEAM_OFFLINE, or an error in English)"),
+            ("UPDATE_FAILED_ONE", "Couldn't update {0} ({1})", "Beside the Play button; {0}: the mod, {1}: why"),
+            ("UPDATE_FAILED_MANY", "Couldn't update {0} mods: {1}", "Beside the Play button; {0}: how many, {1}: the mods with why, LIST_SEPARATOR between them"),
+            ("STEAM_OFFLINE", "Steam is offline", "Why the updates couldn't be checked"),
+            ("GAME_RUNNING", "the game is running", "Why a mod couldn't update (in the middle of a sentence)"),
+            ("OFFLINE", "offline", "Why a mod couldn't update (in the middle of a sentence)"),
+            ("NOT_ON_WORKSHOP", "not on the Workshop", "Why a mod couldn't update: removed or private (in the middle of a sentence)"),
+            ("WORKSHOP_NO_ANSWER", "the Workshop didn't answer", "Why a mod couldn't update (in the middle of a sentence)"),
+            ("STEAM_ERROR", "Steam error {0}", "Why a mod couldn't update; {0}: Steam's error number"),
+
+            // Tweaks pages.
+            ("RESET_SECTION", "Reset section", "A tweaks page's button while a row is off its default: sets the page's rows back to their defaults"),
+            ("TURN_ALL_OFF", "Turn all off", "A tweaks page's button: turns every tweak of the page off"),
+            ("CHANGED", "Changed", "A small tag right of a row's title while the row is off its default"),
+            ("NOT_AVAILABLE", "Not available on this game version", "Beside a row's switch that this game version can't run"),
+            ("SANDBOX_NEEDS_IT", "The sandbox needs it", "Beside the Use the Moono launcher row's switch while the sandbox is on"),
+            ("LAUNCH_OPTION", "Launch option", "Beside a row's switch that the game's launch options set"),
+
+            // The Mods page.
+            ("CHECK_UPDATES", "Check for updates", "The Mods page's button: asks the Workshop for new versions"),
+            ("CHECKING", "Checking…", "That button while it asks"),
+            ("CHECK_UPDATES_TIP", "Ask the Steam Workshop for new versions of your mods", "That button's tooltip"),
+            ("CHECKING_SAID", "Checking for updates", "A short message after that button was pressed"),
+            ("CHECKED_RECENTLY", "Checked a moment ago", "A short message when that button was pressed again too soon"),
+            ("UPDATE_BEFORE_PLAY", "Update before Play", "The label of a switch on the Mods page: Play installs the mods' updates first"),
+            ("SEARCH_MODS", "Search {0} mods", "The search field's placeholder; {0}: how many mods"),
+            ("FILTER_ALL", "All", "A filter tab above the mods"),
+            ("FILTER_ON", "On", "A filter tab: the mods turned on"),
+            ("FILTER_OUTDATED", "Out of date", "A filter tab: the mods with an update"),
+            ("FILTER_ATTENTION", "Needs a look", "A filter tab: the broken mods; also a mod's security verdict when onimaxxing flagged it"),
+            ("UPDATE_ALL", "Update all", "The Mods page's button: updates every mod with an update"),
+            ("COLUMN_ON", "On", "The mods table's first column header, above the check boxes (short)"),
+            ("COLUMN_MOD", "Mod", "The mods table's column header; a click sorts by name"),
+            ("COLUMN_STATUS", "Status", "The mods table's column header"),
+            ("SORT", "Sort: {0}", "The mods table's sort control; {0}: the order (SORT_…)"),
+            ("SORT_NAME_AZ", "Name A–Z", "A sort order"),
+            ("SORT_NAME_ZA", "Name Z–A", "A sort order"),
+            ("SORT_ADDED", "Date added", "A sort order"),
+            ("SORT_UPDATED", "Recently updated", "A sort order"),
+            ("SORT_ENABLED", "Enabled first", "A sort order: the mods turned on first"),
+            ("MODS_READING", "Reading the mods list…", "In the list while it is read"),
+            ("MODS_UNREADABLE", "The game's mods list can't be read: {0}", "In the list; {0}: the error, in English"),
+            ("MODS_NONE", "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder.", "In the list when there are no mods"),
+            ("MODS_NO_MATCH", "No mods match.", "In the list when the search or filter matches none"),
+            ("COULDNT_CHANGE", "Couldn't change it: {0}", "A short message when a mod couldn't be turned on or off; {0}: why"),
+            ("GAME_IS_RUNNING", "The game is running. Close it to turn mods on or off here.", "Why a mod couldn't be turned on or off"),
+            ("MOD_GONE", "The mod is no longer in the game's mods list.", "Why a mod couldn't be turned on or off"),
+            ("UPDATE", "Update", "A mod row's button"),
+            ("UPDATING", "Updating", "That button while the mod updates"),
+            ("FROM_WORKSHOP", "Workshop", "Where a mod comes from, in its row's second line (the Steam Workshop)"),
+            ("FROM_DEV", "Dev folder", "Where a mod comes from: the game's mods/Dev folder"),
+            ("FROM_LOCAL", "Local folder", "Where a mod comes from: the game's mods/Local folder"),
+            ("BY", "by {0}", "A mod's author; {0}: their name (a link in the side panel)"),
+            ("STATUS_FLAGGED", "Flagged by onimaxxing", "A mod's status: onimaxxing.com's security review flagged it"),
+            ("STATUS_BROKEN", "Broken on this game version", "A mod's status"),
+            ("STATUS_GONE", "Removed from the Workshop", "A mod's status"),
+            ("STATUS_QUEUED", "Queued", "A mod's status: its update waits for another"),
+            ("STATUS_DOWNLOADING", "Downloading", "A mod's status"),
+            ("STATUS_DOWNLOADING_PERCENT", "Downloading {0}%", "A mod's status; {0}: how much is done"),
+            ("STATUS_INSTALLING", "Installing", "A mod's status"),
+            ("STATUS_WAITING_FOR_GAME", "Installs when the game closes", "A mod's status"),
+            ("STATUS_UPDATED", "Updated", "A mod's status: its update was installed now"),
+            ("STATUS_UPDATE_FAILED", "Couldn't update: {0}", "A mod's status; {0}: why"),
+            ("STATUS_UPDATE_AVAILABLE", "Update available", "A mod's status"),
+            ("STATUS_LOCAL", "Local", "A mod's status: from the game's mods folder, not the Workshop"),
+            ("STATUS_UPDATED_WHEN", "Updated {0}", "A mod's status: when the Workshop last updated it; {0}: TODAY, YESTERDAY, DAYS_AGO or a date"),
+            ("OPEN_FOLDER", "Open folder", "The mod panel's button: opens the mod's folder"),
+            ("WORKSHOP_PAGE", "Workshop page", "The mod panel's button: opens its Steam Workshop page"),
+            ("LOADING_DESCRIPTION", "Loading the description…", "The mod panel while the description loads"),
+            ("RELEASE_NOTES", "Release notes", "The mod panel's heading above the newest change notes"),
+            ("AVAILABLE", "Available: {0}", "Right of that heading; {0}: the new version"),
+            ("AVAILABLE_HAVE", "Available: {0} (you have {1})", "Right of that heading; {0}: the new version, {1}: the installed one"),
+            ("NOTES_FAILED", "Couldn't load the release notes.", "Under that heading, before Retry"),
+            ("ALL_NOTES", "All release notes", "A link: the mod's change notes on the Workshop"),
+            ("NOTES_LOCAL", "Local mods have no release notes.", "Under that heading"),
+            ("NOTES_NONE", "No change notes on the Workshop.", "Under that heading"),
+            ("NOTES_EMPTY", "No notes for this update.", "Under that heading"),
+            ("SECURITY", "Security analysis", "The mod panel's heading above onimaxxing.com's review"),
+            ("SAME_FILES", "The same files as {0} on the Workshop.", "Under it, for a local mod; {0}: the Workshop mod"),
+            ("FULL_ANALYSIS", "Full analysis on onimaxxing.com", "A link to the review"),
+            ("SAME_ID", "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it).", "Under it, for a local mod; {0}: the Workshop mod"),
+            ("COMPARE", "Compare files", "The button under SAME_ID"),
+            ("COMPARING", "Comparing…", "While it compares"),
+            ("NOT_REVIEWED_WHY", "Not reviewed: {0}.", "After comparing; {0}: why (COMPARE_…)"),
+            ("ON_ONIMAXXING", "{0} on onimaxxing.com", "A link; {0}: the mod"),
+            ("COMPARE_NO_UPLOAD", "onimaxxing has no upload of it to compare with", "Why a local mod is not reviewed"),
+            ("COMPARE_DIFFERENT", "its files differ from the Workshop upload onimaxxing reviewed", "Why a local mod is not reviewed"),
+            ("COMPARE_NOT_YET", "onimaxxing hasn't reviewed the Workshop upload with these files yet", "Why a local mod is not reviewed"),
+            ("COMPARE_UNREACHABLE", "onimaxxing couldn't be reached", "Why a local mod is not reviewed"),
+            ("ONIMAXXING_UNREACHABLE", "onimaxxing.com couldn't be reached.", "Under Security analysis"),
+            ("NO_REVIEW_LOCAL", "onimaxxing has no review of a Workshop mod with its ID.", "Under Security analysis, for a local mod"),
+            ("NOT_ANALYZED", "onimaxxing.com hasn't analyzed this mod.", "Under Security analysis"),
+            ("VERDICT_NOT_REVIEWED", "Not reviewed", "The security verdict, right of the heading"),
+            ("VERDICT_NOT_YET", "Not reviewed yet", "The security verdict"),
+            ("VERDICT_UNAVAILABLE", "Not available", "The security verdict: onimaxxing.com couldn't be asked"),
+            ("VERDICT_MALWARE", "Malware", "The security verdict, and a finding's name"),
+            ("VERDICT_FINE", "No concerns", "The security verdict"),
+            ("FINDING_REACH", "Reach", "A finding's name: how far the mod's code reaches (one of REACH_…)"),
+            ("FINDING_FOUND", "Found", "The Malware finding's value"),
+            ("FINDING_LOGIN", "Login data", "A finding's name"),
+            ("FINDING_LOGIN_VALUE", "Reads it", "The Login data finding's value"),
+            ("FINDING_WEBHOOK", "Chat webhook", "A finding's name"),
+            ("FINDING_WEBHOOK_VALUE", "Posts to one", "The Chat webhook finding's value"),
+            ("FINDING_CODE", "Code", "A finding's name"),
+            ("FINDING_CODE_VALUE", "Obfuscated", "The Code finding's value"),
+            ("FINDING_UPDATE", "This update", "A finding's name"),
+            ("FINDING_UPDATE_VALUE", "Broken by it", "The This update finding's value: the game's update broke the mod"),
+            ("FINDING_BUILD", "This build", "A finding's name"),
+            ("FINDING_BUILD_VALUE", "Doesn't load", "The This build finding's value"),
+            ("FINDING_REVIEWED", "Reviewed", "A finding's name; its value: the version onimaxxing reviewed"),
+            ("REACH_NO_CODE", "No code", "How far a mod reaches: data files only"),
+            ("REACH_HARMONY", "Harmony patches", "How far a mod reaches (Harmony is a library's name)"),
+            ("REACH_MONOMOD", "MonoMod hooks", "How far a mod reaches (MonoMod is a library's name)"),
+            ("REACH_NATIVE_CALLS", "Native calls", "How far a mod reaches: it calls C or C++ libraries"),
+            ("REACH_NATIVE_BINARIES", "Native binaries", "How far a mod reaches: it ships native programs"),
+            ("REACH_MAY_MODIFY", "May modify game files", "How far a mod reaches"),
+            ("REACH_MODIFIES", "Modifies game files", "How far a mod reaches"),
+
+            // The Sandbox page.
+            ("SANDBOX_INTRO", "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play.", "Under the Sandbox page's heading"),
+            ("POLICY_PROBLEM", "The sandbox's policy file can't be read, so the sandbox is off: {0}", "The Sandbox page; {0}: the error, in English"),
+            ("POLICY_UNREADABLE", "{0} can't be read: {1}", "A short message; {0}: the policy file, {1}: the error, in English"),
+            ("LEVEL_OFF_LINE", "No sandbox", "Under the Off level's name"),
+            ("LEVEL_RELAXED_LINE", "Any website", "Under the Relaxed level's name"),
+            ("TURN_OFF_QUESTION", "Turn the sandbox off?", "The dialog's title before a looser level"),
+            ("CHANGE_QUESTION", "Change the sandbox to {0}?", "The dialog's title; {0}: the level's name"),
+            ("TURN_IT_OFF", "Turn it off", "That dialog's button"),
+            ("CHANGE_TO", "Change to {0}", "That dialog's button; {0}: the level's name"),
+            ("REFUSED_RECENTLY", "Refused recently", "A heading: what the sandbox refused mods"),
+            ("SANDBOX_DISABLED", "Sandbox disabled", "Under it while the sandbox is off"),
+            ("NOTHING_LAST_WEEK", "Nothing in the last week.", "Under it when nothing was refused"),
+            ("TRIED_OPENING", "Opening {0}", "What a mod tried: opening a website in the browser; {0}: the website"),
+            ("TRIED_PROGRAM", "Tried to start a program", "What a mod tried"),
+            ("TRIED_FILE", "Tried to use a file outside the game's folders", "What a mod tried"),
+            ("TRIED_FOLDER", "Tried to open a folder outside the game's", "What a mod tried"),
+            ("TRIED_REGISTRY", "Tried to use the registry", "What a mod tried (the Windows registry)"),
+            ("TRIED_SERVICE", "Tried to use a Windows service", "What a mod tried"),
+            ("TRIED_STEAM", "A Steam call the sandbox refuses", "What a mod tried"),
+            ("TRIED_SOCKET", "Tried to reach the network directly", "What a mod tried"),
+            ("TRIED_OTHER", "Refused: {0}", "What a mod tried; {0}: what it was, in English"),
+            ("TIMES", "{0} times", "After what a mod tried, when it tried more than once; {0}: how many"),
+            ("ALLOWED", "Allowed", "Right of a refused website the player allowed since"),
+            ("ALLOW", "Allow", "A refused website's button: allows it"),
+            ("ALLOWED_URLS", "Allowed URLs", "A heading: the websites the player allowed"),
+            ("ADD", "Add", "The button beside the field for a website"),
+            ("SITE_PLACEHOLDER", "example.com or https://example.com/files/", "The field's placeholder (keep the two examples)"),
+            ("NONE_YET", "None yet.", "Under Allowed URLs when there are none"),
+            ("REMOVE", "Remove", "An allowed website's button"),
+            ("TYPE_A_WEBSITE", "Type a website, such as example.com.", "Under the field when Add was pressed with nothing typed"),
+            ("NOT_A_WEBSITE", "Not a website: {0}.", "Under the field; {0}: why, in English"),
+            ("UNKNOWN_MOD", "Unknown", "In place of a mod's name when the sandbox couldn't tell which mod it was"),
+
+            // What's new.
+            ("ALL_RELEASES", "All releases on GitHub", "What's new's link: the releases page"),
+            ("LOADING_NOTES", "Loading the release notes…", "What's new while the notes load"),
+            ("NOTES_UNAVAILABLE", "The release notes couldn't be loaded.", "What's new when the notes couldn't be loaded"),
+            ("OTHER_VERSIONS", "Other versions…", "What's new's button on a GitHub install: the versions page"),
+            ("INSTALLED", "installed", "Beside a release's date: the version installed"),
+
+            // Continue and Load.
+            ("CYCLE", "Cycle {0}", "A save's cycle (the game's word for its days); {0}: the number"),
+            ("SPACED_OUT", "Spaced Out", "The DLC a save is for (the DLC's name, Spaced Out!)"),
+            ("BASE_GAME", "Base game", "A save without the Spaced Out DLC"),
+            ("AUTOSAVE", "Autosave", "A save the game made itself"),
+            ("LOAD_TITLE", "Load a colony", "The colony picker's title"),
+            ("COLONIES_SHOWN", "{0} of {1} colonies", "The picker's count while a search is typed; {0}: the colonies found, {1}: all"),
+            ("COLONY_ONE", "1 colony", "The picker's count"),
+            ("COLONIES", "{0} colonies", "The picker's count; {0}: how many (2 or more)"),
+            ("SAVE_ONE", "1 save", "The picker's count and a colony's"),
+            ("SAVES", "{0} saves", "The picker's count and a colony's; {0}: how many (2 or more)"),
+            ("SEARCH_COLONIES", "Search colonies", "The picker's search field's placeholder"),
+            ("READING_SAVES", "Reading the saves…", "The picker while the saves are read"),
+            ("NO_SAVES", "No saves yet.", "The picker when there are none"),
+            ("LOAD", "Load", "A save's button in the picker: loads it"),
+            ("SAVE_OLDER", "saved by a much older game", "Why the game wouldn't load a save"),
+            ("SAVE_NEWER", "saved by a newer game", "Why the game wouldn't load a save"),
+            ("SAVE_NEEDS_DLC", "needs DLC that isn't on", "Why the game wouldn't load a save"),
+            ("SAVE_BASE_GAME", "a base-game colony (Spaced Out is on)", "Why the game wouldn't load a save"),
+        ];
+
+        static readonly Dictionary<string, string> english = All.ToDictionary(s => s.Name, s => s.English, StringComparer.Ordinal);
+
+        /// key → text of the chosen language (Use); none: English.
+        static IReadOnlyDictionary<string, string>? translated;
+
+        /// The chosen language's code ("ja"; "" for English), for the fonts (Gfx).
+        public static string Code { get; private set; } = "";
+
+        /// The names T found no translation for, once each (the launcher's log, the tests).
+        public static readonly HashSet<string> Missing = new(StringComparer.Ordinal);
+
+        /// The language for every later T: its code and a .po's strings (PlayerLanguage.Choice).
+        public static void Use(string code, IReadOnlyDictionary<string, string>? strings)
+        {
+            Code = strings == null ? "" : code;
+            translated = strings;
+            Missing.Clear();
+        }
+
+        /// The string `name` in the chosen language, `args` in its placeholders.
+        public static string T(string name, params object[] args)
+        {
+            if (!english.TryGetValue(name, out var en)) throw new ArgumentException($"no launcher string {name}", nameof(name));
+            var text = Pick(Prefix + name, en);
+            return args.Length == 0 ? text : string.Format(CultureInfo.InvariantCulture, text, args);
+        }
+
+        /// A catalog string (TweakStrings' keys) in the chosen language, else `english`.
+        public static string Tweak(string key, string english) => Pick(key, english);
+
+        static string Pick(string key, string en)
+        {
+            if (translated == null) return en;
+            if (translated.TryGetValue(key, out var t) && !string.IsNullOrEmpty(t) && GameTweaks.TweakStrings.SameMarkup(en, t)) return t;
+            lock (Missing) Missing.Add(key);
+            return en;
+        }
+
+        /// A list as the language writes it: the first `shown` names, then "and N more".
+        public static string List(IEnumerable<string> names, int count, int shown = 3)
+        {
+            var first = string.Join(T("LIST_SEPARATOR"), names.Take(shown));
+            return count > shown ? T("AND_MORE", first, count - shown) : first;
+        }
+
+        /// A date as the language writes it (DATE_FORMAT).
+        public static string Date(DateTime when)
+        {
+            try { return when.ToString(T("DATE_FORMAT"), CultureInfo.InvariantCulture); }
+            catch (FormatException) { return when.ToString(english["DATE_FORMAT"], CultureInfo.InvariantCulture); }
+        }
+
+        /// When something happened, by the day: today, yesterday, N days ago (up to 30), then the date.
+        public static string DaysAgo(DateTime utc)
+        {
+            var days = (DateTime.UtcNow - utc).TotalDays;
+            return days < 1 ? T("TODAY") : days < 2 ? T("YESTERDAY") : days <= 30 ? T("DAYS_AGO", (int)days) : Date(utc.ToLocalTime());
+        }
+
+        /// The first letter in capitals ("aus": "Aus"), as the launcher writes the catalog's choices.
+        public static string Capital(string s) => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.InvariantCulture) + s[1..];
+    }
+}

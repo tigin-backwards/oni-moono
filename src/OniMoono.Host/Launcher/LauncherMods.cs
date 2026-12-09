@@ -21,22 +21,22 @@ namespace OniMoono.Host.Launcher
         ModsModel Mods => mods ??= new ModsModel(m, m.C.GameSettings);
 
         /// "18 of 23 on".
-        string? ModsSummary() => Mods.Rows.Count == 0 ? null : $"{Mods.Rows.Count(r => r.On)} of {Mods.Rows.Count} on";
+        string? ModsSummary() => Mods.Rows.Count == 0 ? null : L("MODS_ON", Mods.Rows.Count(r => r.On), Mods.Rows.Count);
 
         IEnumerable<Card> ModCards()
         {
             var broken = Mods.Rows.Where(r => r.On && r.Broken).ToList();
             if (broken.Count > 0)
-                yield return new Card(broken.Count == 1 ? "1 mod broken on this game version" : $"{broken.Count} mods broken on this game version", Names(broken), "mods:attention", true);
+                yield return new Card(broken.Count == 1 ? L("CARD_BROKEN_ONE") : L("CARD_BROKEN_MANY", broken.Count), Names(broken), "mods:attention", true);
             var failed = Mods.Rows.Where(r => r.Outdated && Mods.UpdateOf(r) is { Phase: UpdatePhase.Failed or UpdatePhase.WaitingForGame }).ToList();
             if (failed.Count > 0)
-                yield return new Card(failed.Count == 1 ? "1 mod couldn't update" : $"{failed.Count} mods couldn't update", Names(failed), "mods:outdated", true);
+                yield return new Card(failed.Count == 1 ? L("CARD_FAILED_ONE") : L("CARD_FAILED_MANY", failed.Count), Names(failed), "mods:outdated", true);
             var outdated = Mods.Rows.Where(r => r.Outdated && !failed.Contains(r)).ToList();
             if (outdated.Count > 0)
-                yield return new Card(outdated.Count == 1 ? "1 mod update" : $"{outdated.Count} mod updates", Names(outdated), "mods:outdated", false);
+                yield return new Card(outdated.Count == 1 ? L("CARD_UPDATES_ONE") : L("CARD_UPDATES_MANY", outdated.Count), Names(outdated), "mods:outdated", false);
         }
 
-        static string Names(List<ModRow> rows) => string.Join(", ", rows.Take(3).Select(r => r.Title)) + (rows.Count > 3 ? $" and {rows.Count - 3} more" : "");
+        static string Names(List<ModRow> rows) => LauncherText.List(rows.Select(r => r.Title), rows.Count);
 
         bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? false;
 
@@ -73,9 +73,9 @@ namespace OniMoono.Host.Launcher
                 switch (ModUpdates.OnPlay(true, !mods.Ready || mods.Checking is { Ended: false }, mods.CheckFailed, outdated.Count))
                 {
                     case ModUpdates.PlayStep.WaitForCheck:
-                        ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
-                        ui.SelectableText("sel:play-checking", "Checking for updates…", px, y, Face.SemiBold, 14, t.Text);
-                        if (ui.Link("play-anyway", px, y + 26, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
+                        PlayWaiting(x, y);
+                        ui.SelectableText("sel:play-checking", L("CHECKING_FOR_UPDATES"), px, y, Face.SemiBold, 14, t.Text);
+                        if (ui.Link("play-anyway", px, y + 26, L("PLAY_WITHOUT_UPDATING"), 13, t.Text2)) outcome = Outcome.Play;
                         ui.Animating = true;
                         return true;
                     case ModUpdates.PlayStep.CheckFailed:
@@ -106,13 +106,14 @@ namespace OniMoono.Host.Launcher
                     outcome = Outcome.Play;
                     return false;
                 }
-                ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
-                var line = ModUpdates.FailureLine(checkFailedOnPlay, mods.Steam is { Started: true, LoggedOn: false } ? "Steam is offline" : mods.Checking?.Why,
-                    failed.Select(u => (u.Title, u.Failure ?? "the game is running")).ToList());
+                PlayWaiting(x, y);
+                var line = ModUpdates.FailureLine(checkFailedOnPlay, mods.Steam is { Started: true, LoggedOn: false } ? L("STEAM_OFFLINE") : mods.Checking?.Why,
+                    failed.Select(u => (u.Title, u.Failure ?? L("GAME_RUNNING"))).ToList());
                 ui.SelectableText("sel:failure", g.Fit(line, Face.SemiBold, 14, 520), px, y, Face.SemiBold, 14, t.Amber);
                 // Enter retries (the keyboard's focus is on Retry), never plays without updating.
                 if (!failureShown) { failureShown = true; ui.KeyFocus = "play-retry"; }
-                if (ui.Button("play-retry", new Box(px, y + 24, 80, 30), "Retry", size: 13))
+                float rw = ui.Width(L("RETRY"), 80, 13);
+                if (ui.Button("play-retry", new Box(px, y + 24, rw, 30), L("RETRY"), size: 13))
                 {
                     failureShown = false;
                     if (checkFailedOnPlay)
@@ -124,23 +125,30 @@ namespace OniMoono.Host.Launcher
                     }
                     else foreach (var r in mods.Rows.Where(r => mods.UpdateOf(r) is { Phase: UpdatePhase.Failed or UpdatePhase.WaitingForGame })) mods.Update(r);
                 }
-                if (ui.Link("play-anyway", px + 96, y + 31, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
+                if (ui.Link("play-anyway", px + rw + 16, y + 31, L("PLAY_WITHOUT_UPDATING"), 13, t.Text2)) outcome = Outcome.Play;
                 return true;
             }
-            ui.Button("play-waiting", new Box(x, y, 150, 48), "Play", Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+            PlayWaiting(x, y);
             var (done, all, current) = mods.UpdateProgress();
             ulong bytes = current?.Bytes ?? 0, total = current?.Total ?? 0;
-            ui.SelectableText("sel:play-updating", $"Updating mods · {Math.Min(done + 1, all)} of {all}", px, y, Face.SemiBold, 14, t.Text);
+            ui.SelectableText("sel:play-updating", L("UPDATING_MODS", Math.Min(done + 1, all), all), px, y, Face.SemiBold, 14, t.Text);
             if (current != null)
-                ui.SelectableText("sel:play-updating-mod", total > 0 ? $"{current.Title} · {bytes / 1e6:0.0} of {total / 1e6:0.0} MB" : $"{current.Title} · queued", px, y + 20, Face.Regular, 13, t.Muted);
+                ui.SelectableText("sel:play-updating-mod", total > 0 ? L("UPDATING_MOD_MB", current.Title, (bytes / 1e6).ToString("0.0", CultureInfo.InvariantCulture), (total / 1e6).ToString("0.0", CultureInfo.InvariantCulture)) : L("UPDATING_MOD_QUEUED", current.Title), px, y + 20, Face.Regular, 13, t.Muted);
             var bar = new Box(px, y + 42, 300, 4);
             g.Fill(bar, t.Border, 2);
             float share = all == 0 ? 0 : (done + (total > 0 ? (float)bytes / total : 0)) / all;
             g.Fill(bar with { W = bar.W * Math.Clamp(share, 0, 1) }, t.Text, 2);
-            if (ui.Link("play-anyway", px + 316, y + 34, "Play without updating", 13, t.Text2)) outcome = Outcome.Play;
+            if (ui.Link("play-anyway", px + 316, y + 34, L("PLAY_WITHOUT_UPDATING"), 13, t.Text2)) outcome = Outcome.Play;
             ui.Animating = true;
             return true;
         }
+
+        /// Play, off, while updates or their check run (as wide as the Play page's Play, so the
+        /// text beside it stays clear of it: PlayUpdating's `px`).
+        void PlayWaiting(float x, float y) =>
+            ui.Button("play-waiting", new Box(x, y, PlayWidth, 48), L("PLAY"), Ui.ButtonKind.Primary, enabled: false, size: 18, face: Face.SemiBold);
+
+        float PlayWidth => Math.Min(160, ui.Width(L("PLAY"), 150, 18, Face.SemiBold));
 
         void ModsPage(Box main)
         {
@@ -151,16 +159,16 @@ namespace OniMoono.Host.Launcher
             float panelW = Math.Min(360, main.W * 0.36f);
             // The list's column, with the page's left margin (32) between it and the panel too.
             float x = main.X + 32, y = 28, w = main.W - panelW - 24 - 32 - 32;
-            Heading("sel:mods-heading", x, y, "Mods");
+            Heading("sel:mods-heading", x, y, L("MODS"));
             // Check for updates and Update before Play, right of the heading: the Workshop's, so
             // only with Steam (not on Epic's copy, or with Steam closed). Quiet, not outlined:
             // outlines are for focus and the page's primary action (Update all).
             if (model.Workshop)
             {
-                const string checkLabel = "Check for updates", beforeLabel = "Update before Play";
+                string checkLabel = L("CHECK_UPDATES"), beforeLabel = L("UPDATE_BEFORE_PLAY");
                 var (cw, _) = g.Measure(checkLabel, Face.Medium, 13);
                 var (bw, _) = g.Measure(beforeLabel, Face.Regular, 13);
-                var (hw, _) = g.Measure("Mods", Face.SemiBold, 28);
+                var (hw, _) = g.Measure(L("MODS"), Face.SemiBold, 28);
                 float actionsW = (cw + 40) + 20 + (bw + 10 + 36);
                 // Beside the heading, or under it in a narrow window.
                 bool below = hw + 24 + actionsW > w;
@@ -168,12 +176,12 @@ namespace OniMoono.Host.Launcher
                 var check = new Box(x + w - cw - 40, y + 2, cw + 40, 34);
                 bool checking = model.Checking is { Ended: false };
                 if (ui.Button("check-updates", check, "", Ui.ButtonKind.Quiet, enabled: !checking))
-                    Say(model.Check() ? "Checking for updates" : "Checked a moment ago");
+                    Say(model.Check() ? L("CHECKING_SAID") : L("CHECKED_RECENTLY"));
                 var iconColor = checking ? t.Muted : ui.Hot == "check-updates" ? t.Text : t.Text2;
                 ui.RefreshIcon(check.X + 18, check.Y + check.H / 2, iconColor);
-                var label = checking ? "Checking…" : checkLabel;
+                var label = checking ? L("CHECKING") : checkLabel;
                 g.Text(label, check.X + 32, check.Y + (check.H - g.LineHeight(Face.Medium, 13)) / 2, Face.Medium, 13, iconColor);
-                if (ui.Hot == "check-updates") Tip("check-updates", "Ask the Steam Workshop for new versions of your mods");
+                if (ui.Hot == "check-updates") Tip("check-updates", L("CHECK_UPDATES_TIP"));
                 // Update before Play: a switch, as on the Tweaks pages.
                 float sx = check.X - 20 - 36;
                 ui.SelectableText("sel:mods-before-label", beforeLabel, sx - 10 - bw, check.Y + (check.H - g.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, t.Text2);
@@ -181,28 +189,28 @@ namespace OniMoono.Host.Launcher
                 if (ui.Switch("update-before-play", sx, check.Y + 7, ref before))
                 {
                     var next = SettingsEditBefore(before);
-                    if (next != null) Say("Couldn't save: " + next);
+                    if (next != null) Say(L("COULDNT_SAVE", next));
                 }
                 if (model.CheckFailed)
                 {
-                    const string why = "Couldn't check for updates";
+                    string why = L("CHECK_FAILED");
                     var (fw, _) = g.Measure(why, Face.Regular, 13);
                     float fx = below ? x : x + hw + 24;
                     if (below) y += 40;
                     ui.SelectableText("sel:mods-check-failed", why, fx, y + 12, Face.Regular, 13, t.Amber);
-                    if (ui.Link("check-retry", fx + fw + 10, y + 12, "Retry", 13, t.Text)) model.Check(force: true);
+                    if (ui.Link("check-retry", fx + fw + 10, y + 12, L("RETRY"), 13, t.Text)) model.Check(force: true);
                 }
             }
             y += 50;
             // A filled search field with its magnifier (no outline at rest).
             var search = new Box(x, y, w, 38);
-            ui.Field("mod-search", search, ref modSearch, $"Search {model.Rows.Count} mods", out _, search: true);
+            ui.Field("mod-search", search, ref modSearch, L("SEARCH_MODS", model.Rows.Count), out _, search: true);
             y += 50;
             // The filters as quiet tabs (the chosen one underlined), counts only when there are
             // some, as badges; Update all, the page's primary action, at the right.
             int outdated = model.Rows.Count(r => r.Outdated), attention = model.Rows.Count(r => r.Broken);
             float cx = x - 8;
-            foreach (var (id, label, count) in new[] { ("all", "All", 0), ("on", "On", 0), ("outdated", "Out of date", outdated), ("attention", "Needs a look", attention) })
+            foreach (var (id, label, count) in new[] { ("all", L("FILTER_ALL"), 0), ("on", L("FILTER_ON"), 0), ("outdated", L("FILTER_OUTDATED"), outdated), ("attention", L("FILTER_ATTENTION"), attention) })
             {
                 if (id == "outdated" && !model.Workshop) continue;
                 var (tw, th) = g.Measure(label, Face.Medium, 13);
@@ -228,15 +236,16 @@ namespace OniMoono.Host.Launcher
             if (outdated > 0 && model.Workshop)
             {
                 // Right of the tabs, or under them when they reach it.
-                if (cx > x + w - 110 - 8) y += 42;
-                if (ui.Button("update-all", new Box(x + w - 110, y - 2, 110, 34), "Update all", Ui.ButtonKind.Primary)) model.UpdateAll();
+                float uw = ui.Width(L("UPDATE_ALL"), 110);
+                if (cx > x + w - uw - 8) y += 42;
+                if (ui.Button("update-all", new Box(x + w - uw, y - 2, uw, 34), L("UPDATE_ALL"), Ui.ButtonKind.Primary)) model.UpdateAll();
             }
             y += 44;
             // The table: On, Mod, Status.
-            ui.SelectableText("sel:mods-head-on", "On", x + 4, y, Face.Medium, 12, t.Muted);
+            ui.SelectableText("sel:mods-head-on", g.Fit(L("COLUMN_ON"), Face.Medium, 12, 36), x + 4, y, Face.Medium, 12, t.Muted);
             // The Mod column's header flips the name order (A–Z, Z–A), its arrow showing which.
             bool byName = model.Sort is ModsModel.ModSort.NameAscending or ModsModel.ModSort.NameDescending;
-            string modHead = "Mod" + (byName ? (model.Sort == ModsModel.ModSort.NameAscending ? " ↑" : " ↓") : "");
+            string modHead = L("COLUMN_MOD") + (byName ? (model.Sort == ModsModel.ModSort.NameAscending ? " ↑" : " ↓") : "");
             var (mhw, mhh) = g.Measure(modHead, Face.Medium, 12);
             var modHeader = new Box(x + 40, y - 6, mhw + 8, mhh + 12);
             if (ui.Clicked("sort-name", modHeader, radius: 4))
@@ -245,10 +254,10 @@ namespace OniMoono.Host.Launcher
             float statusX = x + w - Math.Min(230, w * 0.42f);
             // The sort control at the row's right; Status left of it when there is room.
             // (Its caret drawn, not a glyph: Windows' fallback fonts have no ▾.)
-            string sortLabel = "Sort: " + SortName(model.Sort);
+            string sortLabel = L("SORT", SortName(model.Sort));
             var (slw, slh) = g.Measure(sortLabel, Face.Medium, 12);
             var sortBox = new Box(x + w - slw - 30, y - 6, slw + 30, slh + 12);
-            if (statusX + 60 < sortBox.X) ui.SelectableText("sel:mods-head-status", "Status", statusX, y, Face.Medium, 12, t.Muted);
+            if (statusX + 60 < sortBox.X) ui.SelectableText("sel:mods-head-status", L("COLUMN_STATUS"), statusX, y, Face.Medium, 12, t.Muted);
             if (ui.Clicked("sort", sortBox, radius: 6)) sortOpen = !sortOpen;
             var sortLook = UiRules.LookFor(true, ui.Hot == "sort", ui.Held("sort"));
             if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
@@ -279,8 +288,8 @@ namespace OniMoono.Host.Launcher
                 ry += rowH;
             }
             if (shown.Count == 0)
-                ui.SelectableText("sel:mods-empty", !model.ListReady ? "Reading the mods list…" : model.Problem != null ? "The game's mods list can't be read: " + model.Problem
-                    : model.Rows.Count == 0 ? "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder." : "No mods match.",
+                ui.SelectableText("sel:mods-empty", !model.ListReady ? L("MODS_READING") : model.Problem != null ? L("MODS_UNREADABLE", model.Problem)
+                    : model.Rows.Count == 0 ? L("MODS_NONE") : L("MODS_NO_MATCH"),
                     x, y + 12, Face.Regular, 14, t.Muted, w);
             g.PopClip();
             if (modsProblem != null) Say(modsProblem);
@@ -318,17 +327,19 @@ namespace OniMoono.Host.Launcher
 
         static string SortName(ModsModel.ModSort sort) => sort switch
         {
-            ModsModel.ModSort.NameDescending => "Name Z–A",
-            ModsModel.ModSort.Added => "Date added",
-            ModsModel.ModSort.Updated => "Recently updated",
-            ModsModel.ModSort.Enabled => "Enabled first",
-            _ => "Name A–Z",
+            ModsModel.ModSort.NameDescending => L("SORT_NAME_ZA"),
+            ModsModel.ModSort.Added => L("SORT_ADDED"),
+            ModsModel.ModSort.Updated => L("SORT_UPDATED"),
+            ModsModel.ModSort.Enabled => L("SORT_ENABLED"),
+            _ => L("SORT_NAME_AZ"),
         };
 
         /// The sort's menu under its control: the five orders, the arrows and Enter (a group),
         /// Escape or a press elsewhere closes it.
         static readonly ModsModel.ModSort[] sorts = [ModsModel.ModSort.NameAscending, ModsModel.ModSort.NameDescending, ModsModel.ModSort.Added, ModsModel.ModSort.Updated, ModsModel.ModSort.Enabled];
-        const float SortMenuW = 190, SortItemH = 32;
+        const float SortItemH = 32;
+        /// As wide as its longest order (with its tick's room), at least 190.
+        float SortMenuW => Math.Max(190, sorts.Max(s => g.Measure(SortName(s), Face.SemiBold, 13).W) + 44);
         Box SortMenuBox() => new(sortMenuAt.Right - SortMenuW, sortMenuAt.Bottom + 4, SortMenuW, sorts.Length * SortItemH + 8);
 
         void SortMenu(ModsModel model)
@@ -382,7 +393,7 @@ namespace OniMoono.Host.Launcher
             bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, focusable: false);
             if (toggle) (on, changed) = (!on, true);
             if (changed)
-                modsProblem = Mods.SetOn(row, on) is { } p ? "Couldn't change it: " + p : null;
+                modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
             else if (click) selectedMod = row.Entry.Key;
             // The thumbnail: the preview, else the initials on a tint.
             var thumb = new Box(b.X + 40, b.Y + 10, 36, 36);
@@ -408,7 +419,7 @@ namespace OniMoono.Host.Launcher
             g.Text(g.Fit(meta, Face.Regular, 12, nameW), b.X + 88, b.Y + 30, Face.Regular, 12, t.Muted);
             if (row.Author is { } author && metaW < nameW)
             {
-                var by = g.Fit(" · by " + author.Name, Face.Regular, 12, nameW - metaW);
+                var by = g.Fit(" · " + L("BY", author.Name), Face.Regular, 12, nameW - metaW);
                 if (by.Length > 7) g.Text(by, b.X + 88 + metaW, b.Y + 30, Face.Regular, 12, t.Muted);
             }
             var (status, color) = Status(row);
@@ -418,7 +429,7 @@ namespace OniMoono.Host.Launcher
             {
                 var u = Mods.UpdateOf(row);
                 bool busy = u is { Active: true }, retry = u is { Phase: UpdatePhase.Failed };
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), busy ? "Updating" : retry ? "Retry" : "Update", Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
+                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE"), Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
             }
         }
 
@@ -432,7 +443,7 @@ namespace OniMoono.Host.Launcher
         {
             var parts = new List<string>();
             if (row.Version != null) parts.Add(row.Version);
-            parts.Add(row.Entry.Platform switch { ModsFile.Steam => "Workshop", ModsFile.Dev => "Dev folder", _ => "Local folder" });
+            parts.Add(row.Entry.Platform switch { ModsFile.Steam => L("FROM_WORKSHOP"), ModsFile.Dev => L("FROM_DEV"), _ => L("FROM_LOCAL") });
             return string.Join(" · ", parts);
         }
 
@@ -442,30 +453,24 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             // Problems first: flagged, broken, removed, an update running or failed, one waiting.
-            if (row.Review is { Flagged: true }) return ("Flagged by onimaxxing", t.Amber);
-            if (row.Broken) return ("Broken on this game version", t.Amber);
-            if (row.Gone) return ("Removed from the Workshop", t.Amber);
+            if (row.Review is { Flagged: true }) return (L("STATUS_FLAGGED"), t.Amber);
+            if (row.Broken) return (L("STATUS_BROKEN"), t.Amber);
+            if (row.Gone) return (L("STATUS_GONE"), t.Amber);
             switch (Mods.UpdateOf(row))
             {
-                case { Phase: UpdatePhase.Queued }: return ("Queued", t.Text);
-                case { Phase: UpdatePhase.Downloading } u: return (u.Total > 0 ? $"Downloading {Math.Min(100, 100 * u.Bytes / u.Total)}%" : "Downloading", t.Text);
-                case { Phase: UpdatePhase.Installing }: return ("Installing", t.Text);
-                case { Phase: UpdatePhase.WaitingForGame }: return ("Installs when the game closes", t.Amber);
-                case { Phase: UpdatePhase.Updated }: return ("Updated", t.Muted);
-                case { Phase: UpdatePhase.Failed } u: return ("Couldn't update: " + u.Failure, t.Amber);
+                case { Phase: UpdatePhase.Queued }: return (L("STATUS_QUEUED"), t.Text);
+                case { Phase: UpdatePhase.Downloading } u: return (u.Total > 0 ? L("STATUS_DOWNLOADING_PERCENT", Math.Min(100, 100 * u.Bytes / u.Total)) : L("STATUS_DOWNLOADING"), t.Text);
+                case { Phase: UpdatePhase.Installing }: return (L("STATUS_INSTALLING"), t.Text);
+                case { Phase: UpdatePhase.WaitingForGame }: return (L("STATUS_WAITING_FOR_GAME"), t.Amber);
+                case { Phase: UpdatePhase.Updated }: return (L("STATUS_UPDATED"), t.Muted);
+                case { Phase: UpdatePhase.Failed } u: return (L("STATUS_UPDATE_FAILED", u.Failure ?? ""), t.Amber);
             }
-            if (row.Outdated) return ("Update available", t.Text);
+            if (row.Outdated) return (L("STATUS_UPDATE_AVAILABLE"), t.Text);
             // (On a copy without the Workshop every mod is local: no need to say so.)
-            if (row.Local) return (Mods.Store == GameStore.Steam ? "Local" : "", t.Muted);
-            // Healthy: when the Workshop last updated it (empty while the details load).
-            return (row.Details is { Updated: > 0 } d ? "Updated " + UpdatedAgo(DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime) : "", t.Muted);
-        }
-
-        /// "today", "yesterday", "3 days ago" up to 30 days, then "Mar 3, 2025".
-        static string UpdatedAgo(DateTime utc)
-        {
-            var days = (DateTime.UtcNow - utc).TotalDays;
-            return days < 1 ? "today" : days < 2 ? "yesterday" : days <= 30 ? $"{(int)days} days ago" : utc.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+            if (row.Local) return (Mods.Store == GameStore.Steam ? L("STATUS_LOCAL") : "", t.Muted);
+            // Healthy: when the Workshop last updated it (empty while the details load): "today",
+            // "yesterday", "3 days ago" up to 30 days, then the date.
+            return (row.Details is { Updated: > 0 } d ? L("STATUS_UPDATED_WHEN", LauncherText.DaysAgo(DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime)) : "", t.Muted);
         }
 
         /// A mod's preview as a texture once it is decoded (ModsModel.Picture): its thumbnail for
@@ -510,8 +515,8 @@ namespace OniMoono.Host.Launcher
             else if (Mods.PictureLoading(row))
             {
                 // This mod's preview on its way (never the last mod's).
-                var (lw, lh) = g.Measure("Loading…", Face.Regular, 13);
-                ui.SelectableText("sel:mods-picture-loading", "Loading…", picBox.X + (picBox.W - lw) / 2, picBox.Y + (picBox.H - lh) / 2, Face.Regular, 13, t.Muted);
+                var (lw, lh) = g.Measure(L("LOADING"), Face.Regular, 13);
+                ui.SelectableText("sel:mods-picture-loading", L("LOADING"), picBox.X + (picBox.W - lw) / 2, picBox.Y + (picBox.H - lh) / 2, Face.Regular, 13, t.Muted);
                 ui.Animating = true;
             }
             y += picBox.H + 14;
@@ -520,19 +525,23 @@ namespace OniMoono.Host.Launcher
             // The author, a link to their Workshop page.
             if (row.Author is { } author)
             {
-                var (byW, byH) = g.Measure("by ", Face.Regular, 13);
-                g.Text("by ", x, y, Face.Regular, 13, t.Muted);
-                if (ui.Link("author", x + byW, y, g.Fit(author.Name, Face.Regular, 13, w - byW), 13)) Sdl.Open(author.Page);
+                // "by NAME" (BY's words around the name: the name is the link).
+                var by = L("BY", "\u0001").Split('\u0001');
+                var (byW, byH) = g.Measure(by[0], Face.Regular, 13);
+                g.Text(by[0], x, y, Face.Regular, 13, t.Muted);
+                var name = g.Fit(author.Name, Face.Regular, 13, w - byW - (by.Length > 1 ? g.Measure(by[1], Face.Regular, 13).W : 0));
+                if (ui.Link("author", x + byW, y, name, 13)) Sdl.Open(author.Page);
+                if (by.Length > 1 && by[1].Length > 0) g.Text(by[1], x + byW + g.Measure(name, Face.Regular, 13).W, y, Face.Regular, 13, t.Muted);
                 y += byH + 2;
             }
             y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
-            float bx = x;
-            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, 112, 32), "Open folder", Ui.ButtonKind.Tonal, size: 13))
+            float bx = x, fw = ui.Width(L("OPEN_FOLDER"), 112, 13), ww = Math.Min(w, ui.Width(L("WORKSHOP_PAGE"), 128, 13));
+            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, fw, 32), L("OPEN_FOLDER"), Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
-            if (row.Folder != null) bx += 120;
+            if (row.Folder != null) bx += fw + 8;
             // (Under Open folder in a narrow panel.)
-            if (bx + 128 > x + w && bx > x) { bx = x; y += 40; }
-            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, 128, 32), "Workshop page", Ui.ButtonKind.Tonal, size: 13))
+            if (bx + ww > x + w && bx > x) { bx = x; y += 40; }
+            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, ww, 32), L("WORKSHOP_PAGE"), Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
             var description = Description(row);
@@ -540,7 +549,7 @@ namespace OniMoono.Host.Launcher
             // shows the moment it comes; the last mod's never does).
             if (description.Length == 0 && Mods.DescriptionLoading(row))
             {
-                y += ui.SelectableText("sel:mods-description-loading", "Loading the description…", x, y, Face.Regular, 13, t.Muted, w).H + 18;
+                y += ui.SelectableText("sel:mods-description-loading", L("LOADING_DESCRIPTION"), x, y, Face.Regular, 13, t.Muted, w).H + 18;
                 ui.Animating = true;
             }
             if (description.Length > 0)
@@ -561,12 +570,12 @@ namespace OniMoono.Host.Launcher
         float ReleaseNotes(ModRow row, float x, float y, float w)
         {
             var t = g.T;
-            ui.SelectableText("sel:mods-notes-heading", "Release notes", x, y, Face.SemiBold, 15, t.Text);
+            ui.SelectableText("sel:mods-notes-heading", L("RELEASE_NOTES"), x, y, Face.SemiBold, 15, t.Text);
             var (state, notes, why) = Mods.Notes(row);
             if (state == NotesState.Loading) ui.Animating = true;
             string when = row.Local ? "" : row.Outdated && row.Review?.Version is { } avail && avail != row.Version
-                ? $"Available: {avail}" + (row.Version != null ? $" (you have {row.Version})" : "")
-                : notes is { Count: > 0 } ? Ago(notes[0].When) : "";
+                ? (row.Version != null ? L("AVAILABLE_HAVE", avail, row.Version) : L("AVAILABLE", avail))
+                : notes is { Count: > 0 } ? LauncherText.DaysAgo(notes[0].When) : "";
             if (when.Length > 0)
             {
                 var (ww, _) = g.Measure(when, Face.Regular, 12);
@@ -576,19 +585,19 @@ namespace OniMoono.Host.Launcher
             if (state == NotesState.Failed)
             {
                 // Not "no notes": the page couldn't be read (rate-limited, offline). Retry asks again.
-                const string failed = "Couldn't load the release notes.";
+                string failed = L("NOTES_FAILED");
                 var (fw, fh) = g.Measure(failed, Face.Regular, 13);
                 ui.SelectableText("sel:mods-notes-failed", failed, x, y, Face.Regular, 13, t.Text2);
-                if (ui.Link("notes-retry", x + fw + 8, y, "Retry", 13, t.Text)) Mods.RetryNotes(row);
+                if (ui.Link("notes-retry", x + fw + 8, y, L("RETRY"), 13, t.Text)) Mods.RetryNotes(row);
                 if (ui.Hot == "notes-retry" && why != null) Tip("notes-retry", why);
                 y += fh + 6;
-                if (ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+                if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
                 return y + 34;
             }
-            string body = row.Local ? "Local mods have no release notes." : notes == null ? "Loading…" : notes.Count == 0 ? "No change notes on the Workshop."
-                : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : "No notes for this update.";
+            string body = row.Local ? L("NOTES_LOCAL") : notes == null ? L("LOADING") : notes.Count == 0 ? L("NOTES_NONE")
+                : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : L("NOTES_EMPTY");
             y += ui.SelectableText("sel:notes", body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
-            if (ui.Link("all-notes", x, y, "All release notes", 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+            if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
             return y + 34;
         }
 
@@ -598,25 +607,25 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             if (row.Local && row.Review == null && Mods.Comparison(row) is { IsCompletedSuccessfully: true } done && done.Result.Same) row.Review = row.Candidate;
-            ui.SelectableText("sel:mods-analysis-heading", "Security analysis", x, y, Face.SemiBold, 15, t.Text);
+            ui.SelectableText("sel:mods-analysis-heading", L("SECURITY"), x, y, Face.SemiBold, 15, t.Text);
             var (verdict, color) = Verdict(row);
             var (vw, _) = g.Measure(verdict, Face.Medium, 12);
             ui.SelectableText("sel:mods-analysis-verdict", verdict, x + w - vw, y + 2, Face.Medium, 12, color);
             y += 28;
             if (row.Review is { } review)
             {
-                foreach (var (k, v) in Findings(review))
+                foreach (var (id, k, v) in Findings(review))
                 {
-                    ui.SelectableText("sel:mods-analysis-key:" + k, k, x, y, Face.Regular, 13, t.Muted);
-                    y += Math.Max(ui.SelectableText("sel:analysis:" + k, v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, 18) + 6;
+                    var kh = ui.SelectableText("sel:mods-analysis-key:" + id, k, x, y, Face.Regular, 13, t.Muted, 112).H;
+                    y += Math.Max(Math.Max(ui.SelectableText("sel:analysis:" + id, v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, kh), 18) + 6;
                 }
                 y += 4;
             }
             if (row.Review != null)
             {
                 var id = row.Local ? row.Review.Id : row.Entry.Id;
-                if (row.Local) y += ui.SelectableText("sel:mods-analysis-same", $"The same files as {row.Review.Title} on the Workshop.", x, y, Face.Regular, 13, t.Text2, w).H + 8;
-                if (ui.Link("analysis", x, y, "Full analysis on onimaxxing.com", 13)) Sdl.Open(Onimaxxing.Page(id));
+                if (row.Local) y += ui.SelectableText("sel:mods-analysis-same", L("SAME_FILES", row.Review.Title), x, y, Face.Regular, 13, t.Text2, w).H + 8;
+                if (ui.Link("analysis", x, y, L("FULL_ANALYSIS"), 13)) Sdl.Open(Onimaxxing.Page(id));
                 return y + 30;
             }
             if (row.Local && Mods.Reviews != false && row.Candidate is { } c)
@@ -624,18 +633,17 @@ namespace OniMoono.Host.Launcher
                 var comparison = Mods.Comparison(row);
                 if (comparison == null)
                 {
-                    y += ui.SelectableText("sel:mods-analysis-candidate", $"Same ID as {c.Title} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it).",
+                    y += ui.SelectableText("sel:mods-analysis-candidate", L("SAME_ID", c.Title),
                         x, y, Face.Regular, 13, t.Text2, w).H + 10;
-                    if (ui.Button("compare", new Box(x, y, 150, 32), "Compare files", Ui.ButtonKind.Tonal, size: 13)) Mods.Compare(row);
+                    if (ui.Button("compare", new Box(x, y, ui.Width(L("COMPARE"), 150, 13), 32), L("COMPARE"), Ui.ButtonKind.Tonal, size: 13)) Mods.Compare(row);
                     return y + 44;
                 }
-                if (!comparison.IsCompleted) { ui.Animating = true; ui.SelectableText("sel:mods-analysis-comparing", "Comparing…", x, y, Face.Regular, 13, t.Muted); return y + 30; }
-                y += ui.SelectableText("sel:mods-analysis-not-reviewed", "Not reviewed: " + comparison.Result.Why + ".", x, y, Face.Regular, 13, t.Muted, w).H + 8;
-                if (ui.Link("analysis", x, y, $"{c.Title} on onimaxxing.com", 13)) Sdl.Open(Onimaxxing.Page(c.Id));
+                if (!comparison.IsCompleted) { ui.Animating = true; ui.SelectableText("sel:mods-analysis-comparing", L("COMPARING"), x, y, Face.Regular, 13, t.Muted); return y + 30; }
+                y += ui.SelectableText("sel:mods-analysis-not-reviewed", L("NOT_REVIEWED_WHY", comparison.Result.Why), x, y, Face.Regular, 13, t.Muted, w).H + 8;
+                if (ui.Link("analysis", x, y, L("ON_ONIMAXXING", c.Title), 13)) Sdl.Open(Onimaxxing.Page(c.Id));
                 return y + 30;
             }
-            string line = Mods.Reviews == false ? "onimaxxing.com couldn't be reached." : row.Local ? "onimaxxing has no review of a Workshop mod with its ID."
-                : "onimaxxing.com hasn't analyzed this mod.";
+            string line = Mods.Reviews == false ? L("ONIMAXXING_UNREACHABLE") : row.Local ? L("NO_REVIEW_LOCAL") : L("NOT_ANALYZED");
             ui.SelectableText("sel:mods-analysis-none", line, x, y, Face.Regular, 13, t.Muted, w);
             return y + 30;
         }
@@ -655,34 +663,40 @@ namespace OniMoono.Host.Launcher
             return text.Trim();
         }
 
-        static string Ago(DateTime when)
-        {
-            var days = (DateTime.UtcNow - when).TotalDays;
-            return days < 1 ? "today" : days < 2 ? "yesterday" : days < 30 ? $"{(int)days} days ago" : when.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
-        }
-
         (string, Rgba) Verdict(ModRow row)
         {
             var t = g.T;
-            if (row.Review is not { } r) return (Mods.Loading ? "Loading…" : row.Local ? "Not reviewed" : Mods.Reviews == true ? "Not reviewed yet" : "Not available", t.Muted);
-            if (r.Malware) return ("Malware", t.Amber);
-            if (r.Flagged) return ("Needs a look", t.Amber);
-            if (!r.Reviewed) return ("Not reviewed yet", t.Muted);
-            return ("No concerns", t.Green);
+            if (row.Review is not { } r) return (Mods.Loading ? L("LOADING") : row.Local ? L("VERDICT_NOT_REVIEWED") : Mods.Reviews == true ? L("VERDICT_NOT_YET") : L("VERDICT_UNAVAILABLE"), t.Muted);
+            if (r.Malware) return (L("VERDICT_MALWARE"), t.Amber);
+            if (r.Flagged) return (L("FILTER_ATTENTION"), t.Amber);
+            if (!r.Reviewed) return (L("VERDICT_NOT_YET"), t.Muted);
+            return (L("VERDICT_FINE"), t.Green);
         }
 
-        /// The review's findings: how far the mod reaches, and each flag raised.
-        static IEnumerable<(string, string)> Findings(ModReview r)
+        /// The review's findings: how far the mod reaches, and each flag raised (an id for the
+        /// text's widget, the name, the value).
+        static IEnumerable<(string, string, string)> Findings(ModReview r)
         {
-            yield return ("Reach", ModReview.LevelText(r.Level, r.Possible).Label);
-            if (r.Malware) yield return ("Malware", "Found");
-            if (r.Credentials) yield return ("Login data", "Reads it");
-            if (r.ChatWebhook) yield return ("Chat webhook", "Posts to one");
-            if (r.Obfuscated) yield return ("Code", "Obfuscated");
-            if (r.Broken) yield return ("This update", "Broken by it");
-            else if (r.NotLoading) yield return ("This build", "Doesn't load");
-            if (r.Version != null) yield return ("Reviewed", r.Version);
+            yield return ("reach", L("FINDING_REACH"), Reach(r.Level, r.Possible));
+            if (r.Malware) yield return ("malware", L("VERDICT_MALWARE"), L("FINDING_FOUND"));
+            if (r.Credentials) yield return ("login", L("FINDING_LOGIN"), L("FINDING_LOGIN_VALUE"));
+            if (r.ChatWebhook) yield return ("webhook", L("FINDING_WEBHOOK"), L("FINDING_WEBHOOK_VALUE"));
+            if (r.Obfuscated) yield return ("code", L("FINDING_CODE"), L("FINDING_CODE_VALUE"));
+            if (r.Broken) yield return ("update", L("FINDING_UPDATE"), L("FINDING_UPDATE_VALUE"));
+            else if (r.NotLoading) yield return ("build", L("FINDING_BUILD"), L("FINDING_BUILD_VALUE"));
+            if (r.Version != null) yield return ("reviewed", L("FINDING_REVIEWED"), r.Version);
         }
+
+        /// The review's level as onimaxxing.com words it (ModReview.LevelText), translated.
+        static string Reach(int level, bool possible) => L(level switch
+        {
+            0 => "REACH_NO_CODE",
+            1 => "REACH_HARMONY",
+            2 => "REACH_MONOMOD",
+            3 => "REACH_NATIVE_CALLS",
+            4 => "REACH_NATIVE_BINARIES",
+            _ => possible ? "REACH_MAY_MODIFY" : "REACH_MODIFIES",
+        });
 
         void DisposeMods()
         {

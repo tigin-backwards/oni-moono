@@ -37,6 +37,9 @@ namespace OniMoono.Host.Launcher
         string? status;
         long statusUntil;
 
+        /// The launcher's string `name` in the player's language (LauncherText).
+        static string L(string name, params object[] args) => LauncherText.T(name, args);
+
         LauncherWindow(LauncherModel model, nint window, nint renderer)
         {
             m = model;
@@ -475,12 +478,26 @@ namespace OniMoono.Host.Launcher
                 if (textInput) Sdl.StartTextInput(window); else Sdl.StopTextInput(window);
             }
             SetCursor(ui.Cursor);
+            LogTextProblems();
             ui.EndFrame();
             g.EndFrame();
             if (!present) return;
             LauncherTrace.On?.Built();
             Sdl.RenderPresent(renderer);
             LauncherTrace.On?.Presented(page, g, m.C.Log);
+        }
+
+        readonly HashSet<string> loggedText = new(StringComparer.Ordinal);
+
+        /// A button whose label was cut, and a string the language's .po lacks: a log line each,
+        /// once (scripts/check-launcher.sh looks for them in other languages).
+        void LogTextProblems()
+        {
+            foreach (var id in ui.Overflows)
+                if (loggedText.Add("overflow:" + id)) m.C.Log($"launcher: text: {id}'s label doesn't fit");
+            lock (LauncherText.Missing)
+                foreach (var key in LauncherText.Missing)
+                    if (loggedText.Add("missing:" + key)) m.C.Log($"launcher: text: no {LauncherText.Code} translation of {key}");
         }
 
         void SetCursor(int shape)
@@ -516,13 +533,13 @@ namespace OniMoono.Host.Launcher
             var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
             ui.SelectableText("sel:sidebar-name", "Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
             float y = 76;
-            y = Item(y, "play", "Play", null, 15, 36);
-            y = Item(y, "mods", "Mods", ModsSummary(), 15, 36);
-            y = Item(y, "sandbox", "Sandbox", SandboxLevels.Name(m.SandboxLevel) is var lvl ? char.ToUpperInvariant(lvl[0]) + lvl[1..] : null, 15, 36);
+            y = Item(y, "play", L("PLAY"), null, 15, 36);
+            y = Item(y, "mods", L("MODS"), ModsSummary(), 15, 36);
+            y = Item(y, "sandbox", L("SANDBOX"), LevelName(m.SandboxLevel), 15, 36);
             foreach (var group in m.Groups.Where(GameTweakNames.IsOptions))
                 y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36);
             y += 10;
-            ui.SelectableText("sel:sidebar-tweaks", "Tweaks", 22, y, Face.SemiBold, 12, t.Muted);
+            ui.SelectableText("sel:sidebar-tweaks", L("TWEAKS"), 22, y, Face.SemiBold, 12, t.Muted);
             y += 22;
             foreach (var group in m.Groups.Where(gr => !GameTweakNames.IsOptions(gr)))
                 y = Item(y, "group:" + group.Key, GroupTitle(group), null, 14, 30);
@@ -531,10 +548,12 @@ namespace OniMoono.Host.Launcher
             var version = m.Tag != null ? (UpdateCheck.Version(m.Tag) ?? m.Tag) : m.VersionLabel.Replace("Moono ", "");
             if (ui.Link("version", 22, by, version, 12, t.Muted, Face.Mono))
                 Sdl.Open(m.Tag != null ? $"https://github.com/tigin-backwards/oni-moono/releases/tag/{m.Tag}" : "https://github.com/tigin-backwards/oni-moono/releases");
-            if (m.GameBuild is { } build) ui.SelectableText("sel:sidebar-build", $"Game build {build}", 22, by + 20, Face.Regular, 12, t.Muted);
+            if (m.GameBuild is { } build) ui.SelectableText("sel:sidebar-build", L("GAME_BUILD", build), 22, by + 20, Face.Regular, 12, t.Muted);
         }
 
-        static string GroupTitle(TweakGroup group) => group == GameTweakNames.Graphics ? "Graphics and overlays" : group.Title;
+        /// A section's name: the catalog's, translated (the launcher's own English for Graphics).
+        static string GroupTitle(TweakGroup group) => group == GameTweakNames.Graphics && LauncherText.Code.Length == 0 ? L("GRAPHICS_AND_OVERLAYS")
+            : LauncherText.Tweak(TweakStrings.GroupKey(group), group.Title);
 
         float Item(float y, string id, string label, string? right, float size, float h)
         {
@@ -546,9 +565,14 @@ namespace OniMoono.Host.Launcher
             else if (look == UiRules.Look.Hover) g.Fill(b, g.T.Hover, 6);
             var face = selected ? Face.SemiBold : Face.Medium;
             float lh = g.LineHeight(face, size);
-            float rw = right != null ? g.Measure(right, Face.Regular, size).W : 0;
+            // The text at the right: two sizes smaller when the two don't fit side by side (a
+            // longer translation), then cut where it would reach the label, which stays whole.
+            float labelW = g.Measure(label, face, size).W, rsize = size;
+            if (right != null && g.Measure(right, Face.Regular, size).W + labelW + 28 > b.W) rsize = size - 2;
+            float rw = right != null ? Math.Min(g.Measure(right, Face.Regular, rsize).W, Math.Max(48, b.W - 28 - labelW)) : 0;
+            if (right != null) right = g.Fit(right, Face.Regular, rsize, rw);
             g.Text(g.Fit(label, face, size, b.W - 20 - (rw > 0 ? rw + 8 : 0)), b.X + 10, y + (h - lh) / 2, face, size, selected ? g.T.Text : g.T.Text2);
-            if (right != null) g.Text(right, b.Right - 10 - rw, y + (h - g.LineHeight(Face.Regular, size)) / 2, Face.Regular, size, g.T.Muted);
+            if (right != null) g.Text(right, b.Right - 10 - rw, y + (h - g.LineHeight(Face.Regular, rsize)) / 2, Face.Regular, rsize, g.T.Muted);
             return y + h + 2;
         }
 
@@ -571,20 +595,22 @@ namespace OniMoono.Host.Launcher
             {
                 bool enter = !ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn);
                 float bx = x;
-                if (ui.Button("play", new Box(bx, y, 150, 44), "Play", Ui.ButtonKind.Primary, size: 16, face: Face.SemiBold) || enter)
+                float pw = ui.Width(L("PLAY"), 150, 16, Face.SemiBold);
+                if (ui.Button("play", new Box(bx, y, pw, 44), L("PLAY"), Ui.ButtonKind.Primary, size: 16, face: Face.SemiBold) || enter)
                 {
                     playSave = null;
                     PressPlay();
                 }
-                if (resume != null && ui.Hot == "play") Tip("play", "The game's main menu");
-                bx += 162;
+                if (resume != null && ui.Hot == "play") Tip("play", L("MAIN_MENU_TIP"));
+                bx += pw + 12;
                 if (resume != null)
                 {
-                    if (ui.Button("continue", new Box(bx, y, 132, 44), "Continue", Ui.ButtonKind.Tonal, size: 16)) Continue(resume);
-                    bx += 144;
+                    float cw = ui.Width(L("CONTINUE"), 132, 16);
+                    if (ui.Button("continue", new Box(bx, y, cw, 44), L("CONTINUE"), Ui.ButtonKind.Tonal, size: 16)) Continue(resume);
+                    bx += cw + 12;
                 }
                 if (Saves() is { Count: > 0 })
-                    if (ui.Button("load", new Box(bx, y, 120, 44), "Load…", Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
+                    if (ui.Button("load", new Box(bx, y, ui.Width(L("LOAD_BUTTON"), 120, 16), 44), L("LOAD_BUTTON"), Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
             }
             y += 44 + 20;
             if (resume != null) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;
@@ -596,7 +622,7 @@ namespace OniMoono.Host.Launcher
                 bool click = ui.Clicked(cid, b, group: "cards", radius: 8);
                 var look = UiRules.LookFor(true, ui.Hot == cid, ui.Held(cid));
                 g.Frame(b, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 8);
-                g.Text(card.Title, b.X + 16, b.Y + 13, Face.SemiBold, 16, card.Warn ? t.Amber : t.Text);
+                g.Text(g.Fit(card.Title, Face.SemiBold, 16, b.W - 60), b.X + 16, b.Y + 13, Face.SemiBold, 16, card.Warn ? t.Amber : t.Text);
                 g.Text(g.Fit(card.Detail, Face.Regular, 13, b.W - 60), b.X + 16, b.Y + 36, Face.Regular, 13, t.Muted);
                 g.Text("›", b.Right - 26, b.Y + 20, Face.Regular, 18, t.Muted);
                 if (click)
@@ -610,7 +636,7 @@ namespace OniMoono.Host.Launcher
             float ly = height - 44;
             var line = VersionLine();
             var (lw, _) = ui.SelectableText("sel:play-version", line + " · ", x, ly, Face.Regular, 13, t.Muted);
-            if (ui.Link("whats-new", x + lw, ly, "What's new", 13, t.Text2))
+            if (ui.Link("whats-new", x + lw, ly, L("WHATS_NEW"), 13, t.Text2))
             {
                 whatsNew = true;
                 notes ??= LoadNotes();
@@ -619,8 +645,8 @@ namespace OniMoono.Host.Launcher
 
         string VersionLine()
         {
-            if (UpdateCheck.Done && UpdateCheck.Result is { } found) return $"Moono {UpdateCheck.Version(found.Tag) ?? found.Tag} is out";
-            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return $"{m.VersionLabel} is up to date";
+            if (UpdateCheck.Done && UpdateCheck.Result is { } found) return L("VERSION_OUT", UpdateCheck.Version(found.Tag) ?? found.Tag);
+            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return L("VERSION_CURRENT", m.VersionLabel);
             return m.VersionLabel;
         }
 
@@ -643,16 +669,18 @@ namespace OniMoono.Host.Launcher
             // Reset section while a row is off its default; Turn all off in a tweaks' section
             // with a row on.
             bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => r.Choices == null && m.State(r) is { Locked: false, Value: 1 });
-            string? action = changed ? "Reset section" : !GameTweakNames.IsOptions(group) && anyOn ? "Turn all off" : null;
-            if (action != null && ui.Button("section-action", new Box(x + w - 130, y + 2, 130, 34), action))
+            string? action = changed ? L("RESET_SECTION") : !GameTweakNames.IsOptions(group) && anyOn ? L("TURN_ALL_OFF") : null;
+            float aw = action != null ? ui.Width(action, 130) : 0;
+            if (action != null && ui.Button("section-action", new Box(x + w - aw, y + 2, aw, 34), action))
             {
                 var changes = rows.Where(r => !m.State(r).Locked).Select(r => (r, changed ? m.State(r).Default : r.Choices == null ? 0 : m.State(r).Value)).ToList();
-                if (m.Set(changes) is { } problem) Say("Couldn't save: " + problem);
+                if (m.Set(changes) is { } problem) Say(L("COULDNT_SAVE", problem));
             }
             y += 48;
             if (group.ChangesGameplay)
             {
-                var note = group == GameTweakNames.BugFixes ? "These fix bugs in the game, so they change what the original does." : "These trade a little exactness for speed. Most are off by default.";
+                var note = group == GameTweakNames.BugFixes ? TweakUi("BUG_FIXES_NOTE", "These fix bugs in the game, so they change what the original does.")
+                    : TweakUi("CHANGES_GAMEPLAY_NOTE", "These trade a little exactness for speed. Most are off by default.");
                 y += ui.SelectableText("sel:tweaks-note", note, x, y, Face.Regular, 14, t.Muted, w).H + 12;
             }
             else y += 4;
@@ -684,9 +712,22 @@ namespace OniMoono.Host.Launcher
 
         float RowHeight(TweakInfo row, float textWidth)
         {
-            float h = 14 + g.LineHeight(Face.Medium, 15) + 2 + g.Measure(row.Effect, Face.Regular, 13, textWidth).H + 14;
-            if (GameTweakNames.GainText(row) is { } gain) h += g.Measure(gain.Text, Face.Regular, 12, textWidth).H + 2;
+            float h = 14 + g.Measure(TitleOf(row), Face.Medium, 15, textWidth).H + 2 + g.Measure(EffectOf(row), Face.Regular, 13, textWidth).H + 14;
+            if (GainOf(row) is { } gain) h += g.Measure(gain, Face.Regular, 12, textWidth).H + 2;
             return Math.Max(h, 64);
+        }
+
+        /// A screen label of the in-game Moono Tweaks screen (TweakStrings.Ui) the launcher shares.
+        static string TweakUi(string name, string english) => LauncherText.Tweak(TweakStrings.Prefix + "UI." + name, english);
+        static string EffectOf(TweakInfo row) => LauncherText.Tweak(TweakStrings.RowKey(row, "EFFECT"), row.Effect);
+        static string DetailOf(TweakInfo row) => row.Detail.Length == 0 ? "" : LauncherText.Tweak(TweakStrings.RowKey(row, "DETAIL"), row.Detail);
+        static string? GainOf(TweakInfo row) => GameTweakNames.GainText(row) is { } gain ? LauncherText.Tweak(TweakStrings.GainKey(gain.Gain), gain.Text) : null;
+        /// A sandbox level's name as the launcher writes it: its Moono Tweaks choice, translated.
+        static string LevelName(SandboxLevel level)
+        {
+            var row = GameTweakNames.Rows.First(r => r.Id == GameTweakNames.SandboxRow);
+            var name = SandboxLevels.Name(level);
+            return LauncherText.Capital(LauncherText.Tweak(TweakStrings.ChoiceKey(row, name), TweakStrings.ChoiceEnglish(row, name)));
         }
 
         void Row(Box b, TweakInfo row)
@@ -697,18 +738,22 @@ namespace OniMoono.Host.Launcher
             g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
             float y = b.Y + 14;
             var title = TitleOf(row);
-            var (tw, th) = ui.SelectableText("sel:tweak-title:" + row.Id, title, b.X, y, Face.Medium, 15, locked ? t.Muted : t.Text);
+            var (tw, th) = ui.SelectableText("sel:tweak-title:" + row.Id, title, b.X, y, Face.Medium, 15, locked ? t.Muted : t.Text, textWidth);
             if (!locked && value != byDefault)
             {
                 // The "Changed" tag right of the title.
-                var (cw, ch) = g.Measure("Changed", Face.Medium, 11);
-                var chip = new Box(b.X + tw + 8, y + (th - ch - 4) / 2, cw + 12, ch + 4);
+                // (Under a title that wraps, on its last line's right if there is room.)
+                var changedLabel = L("CHANGED");
+                var (cw, ch) = g.Measure(changedLabel, Face.Medium, 11);
+                float lineH = g.LineHeight(Face.Medium, 15), chipX = b.X + tw + 8, chipY = y + (th - lineH) + (lineH - ch - 4) / 2;
+                if (th > lineH * 1.5f) chipX = b.X + Math.Min(tw, textWidth) + 8;
+                var chip = new Box(chipX, chipY, cw + 12, ch + 4);
                 g.Fill(chip, t.Selected, 4);
-                ui.SelectableText("sel:tweak-changed:" + row.Id, "Changed", chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
+                ui.SelectableText("sel:tweak-changed:" + row.Id, changedLabel, chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
             }
             y += th + 2;
-            y += ui.SelectableText("sel:effect:" + row.Id, row.Effect, b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
-            if (GameTweakNames.GainText(row) is { } gain) ui.SelectableText("sel:tweak-gain:" + row.Id, gain.Text, b.X, y, Face.Regular, 12, t.Green, textWidth);
+            y += ui.SelectableText("sel:effect:" + row.Id, EffectOf(row), b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
+            if (GainOf(row) is { } gain) ui.SelectableText("sel:tweak-gain:" + row.Id, gain, b.X, y, Face.Regular, 12, t.Green, textWidth);
             if (locked && why.Length > 0)
             {
                 // Beside the control, on its line.
@@ -727,22 +772,26 @@ namespace OniMoono.Host.Launcher
                 int index = value;
                 float sw = ControlWidth(row);
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
-                    Say("Couldn't save: " + problem);
+                    Say(L("COULDNT_SAVE", problem));
             }
             else
             {
                 bool on = value != 0;
                 if (ui.Switch("switch:" + row.Id, b.Right - 36, cy + 4, ref on, !locked) && m.Set(row, on ? 1 : 0) is { } problem)
-                    Say("Couldn't save: " + problem);
+                    Say(L("COULDNT_SAVE", problem));
             }
             if (hover && ui.Hot == "row:" + row.Id)
             {
-                var tip = string.Join("\n\n", new[] { row.Detail, row.LaunchOption.Length > 0 ? "Launch option: " + row.LaunchOption : "" }.Where(s => s.Length > 0));
+                var tip = string.Join("\n\n", new[] { DetailOf(row), row.LaunchOption.Length > 0 ? TweakUi("LAUNCH_OPTION_LINE", "Launch option: {0}").Replace("{0}", row.LaunchOption, StringComparison.Ordinal) : "" }.Where(s => s.Length > 0));
                 Tip("row:" + row.Id, tip);
             }
         }
 
-        static string TitleOf(TweakInfo row) => row.Id == GameTweakNames.SandboxRow ? row.Title.Replace("{0}", Sandbox.SandboxEngine.Name, StringComparison.Ordinal) : row.Title;
+        static string TitleOf(TweakInfo row)
+        {
+            var title = LauncherText.Tweak(TweakStrings.RowKey(row, "TITLE"), row.Title);
+            return row.Id == GameTweakNames.SandboxRow ? title.Replace("{0}", Sandbox.SandboxEngine.Name, StringComparison.Ordinal) : title;
+        }
         /// A choice as the launcher writes it: the renderers by their names.
         static string ChoiceLabel(TweakInfo row, string choice) => choice switch
         {
@@ -750,10 +799,8 @@ namespace OniMoono.Host.Launcher
             "d3d11" => "Direct3D 11",
             "vulkan" => "Vulkan",
             "metal" => "Metal",
-            _ => Capital(TweakStrings.ChoiceEnglish(row, choice)),
+            _ => LauncherText.Capital(LauncherText.Tweak(TweakStrings.ChoiceKey(row, choice), TweakStrings.ChoiceEnglish(row, choice))),
         };
-
-        static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
         void Tip(string id, string text)
         {

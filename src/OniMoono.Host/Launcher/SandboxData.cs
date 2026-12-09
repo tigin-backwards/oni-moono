@@ -23,11 +23,11 @@ namespace OniMoono.Host.Launcher
         {
             var entry = typed.Trim();
             problem = null;
-            if (entry.Length == 0) { problem = "Type a website, such as example.com."; return null; }
+            if (entry.Length == 0) { problem = LauncherText.T("TYPE_A_WEBSITE"); return null; }
             if (Uri.TryCreate(entry, UriKind.Absolute, out var url) && url.Scheme is "http" or "https" && (url.AbsolutePath is "/" or "") && url.Query.Length == 0)
                 entry = url.Host;
             entry = entry.TrimEnd('/') is var bare && !bare.Contains("://", StringComparison.Ordinal) ? bare.ToLowerInvariant() : entry;
-            if (Allowlist.EntryProblem(entry) is { } why) { problem = $"Not a website: {why}."; return null; }
+            if (Allowlist.EntryProblem(entry) is { } why) { problem = LauncherText.T("NOT_A_WEBSITE", why); return null; }
             return entry;
         }
 
@@ -59,7 +59,7 @@ namespace OniMoono.Host.Launcher
                     // A count names no mod: it is the mod the kind and target were last told with.
                     var who = Text(r["mod"]) is { Length: > 0 } mod ? mod : Text(r["who"]) is { Length: > 0 } w ? w : null;
                     if (who != null) whoOf[(kind, target)] = who;
-                    else who = whoOf.GetValueOrDefault((kind, target)) ?? "Unknown";
+                    else who = whoOf.GetValueOrDefault((kind, target)) ?? LauncherText.T("UNKNOWN_MOD");
                     var key = (who, kind, target);
                     var (c, last) = sums.GetValueOrDefault(key);
                     sums[key] = (c + count, time > last ? time : last);

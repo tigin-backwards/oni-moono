@@ -117,15 +117,15 @@ namespace OniMoono.Host.Launcher
         static string LastPlayed(DateTime utc)
         {
             var ago = DateTime.UtcNow - utc;
-            if (ago.TotalMinutes < 2) return "just now";
-            if (ago.TotalHours < 1) return $"{(int)ago.TotalMinutes} minutes ago";
-            if (ago.TotalDays < 1) return ago.TotalHours < 2 ? "an hour ago" : $"{(int)ago.TotalHours} hours ago";
-            if (ago.TotalDays < 2) return "yesterday";
-            if (ago.TotalDays < 30) return $"{(int)ago.TotalDays} days ago";
-            return utc.ToLocalTime().ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+            if (ago.TotalMinutes < 2) return L("JUST_NOW");
+            if (ago.TotalHours < 1) return L("MINUTES_AGO", (int)ago.TotalMinutes);
+            if (ago.TotalDays < 1) return ago.TotalHours < 2 ? L("AN_HOUR_AGO") : L("HOURS_AGO", (int)ago.TotalHours);
+            if (ago.TotalDays < 2) return L("YESTERDAY");
+            if (ago.TotalDays < 30) return L("DAYS_AGO", (int)ago.TotalDays);
+            return LauncherText.Date(utc.ToLocalTime());
         }
 
-        static string SaveLine(SaveInfo s) => $"Cycle {s.Cycle} · {LastPlayed(s.Written)} · {(s.SpacedOut ? "Spaced Out" : "Base game")}";
+        static string SaveLine(SaveInfo s) => $"{L("CYCLE", s.Cycle)} · {LastPlayed(s.Written)} · {(s.SpacedOut ? L("SPACED_OUT") : L("BASE_GAME"))}";
 
         static string ColonyName(SaveInfo s) => s.Colony.Length > 0 ? s.Colony : Path.GetFileNameWithoutExtension(s.Path);
 
@@ -154,10 +154,10 @@ namespace OniMoono.Host.Launcher
                 g.PopClip();
             }
             float tx = pic.Right + 16, tw = card.Right - 16 - tx;
-            g.Text("Continue", tx, card.Y + 16, Face.Medium, 12, t.Muted);
+            g.Text(g.Fit(L("CONTINUE"), Face.Medium, 12, tw), tx, card.Y + 16, Face.Medium, 12, t.Muted);
             g.Text(g.Fit(ColonyName(s), Face.SemiBold, 18, tw), tx, card.Y + 34, Face.SemiBold, 18, t.Text);
             g.Text(g.Fit(SaveLine(s), Face.Regular, 13, tw), tx, card.Y + 62, Face.Regular, 13, t.Text2);
-            if (s.AutoSave) g.Text("Autosave", tx, card.Y + 82, Face.Regular, 12, t.Muted);
+            if (s.AutoSave) g.Text(L("AUTOSAVE"), tx, card.Y + 82, Face.Regular, 12, t.Muted);
             if (click) Continue(s);
             ForgetSavePictures();
             return card.Bottom;
@@ -179,7 +179,7 @@ namespace OniMoono.Host.Launcher
             if (d.X < 40) d = d with { X = 40 };
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, y = d.Y + 22, w = d.W - 48;
-            ui.SelectableText("sel:load-heading", "Load a colony", x, y, Face.SemiBold, 20, t.Text);
+            ui.SelectableText("sel:load-heading", L("LOAD_TITLE"), x, y, Face.SemiBold, 20, t.Text);
             Saves();
             // "214 colonies · 5,012 saves", or "12 of 214 colonies" while a search is typed (the
             // count as last drawn: the list filters below).
@@ -187,8 +187,8 @@ namespace OniMoono.Host.Launcher
             {
                 static string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
                 var count = loadSearch.Trim().Length > 0 && loadShownOf == counted && loadShownFor == loadSearch.Trim()
-                    ? $"{N(loadShown.Count)} of {N(counted.Colonies.Count)} colonies"
-                    : $"{N(counted.Colonies.Count)} {(counted.Colonies.Count == 1 ? "colony" : "colonies")} · {N(counted.Source.Count)} {(counted.Source.Count == 1 ? "save" : "saves")}";
+                    ? L("COLONIES_SHOWN", N(loadShown.Count), N(counted.Colonies.Count))
+                    : $"{(counted.Colonies.Count == 1 ? L("COLONY_ONE") : L("COLONIES", N(counted.Colonies.Count)))} · {(counted.Source.Count == 1 ? L("SAVE_ONE") : L("SAVES", N(counted.Source.Count)))}";
                 var (cw, _) = g.Measure(count, Face.Regular, 13);
                 ui.SelectableText("sel:load-count", count, x + w - cw, y + 6, Face.Regular, 13, t.Muted);
             }
@@ -196,16 +196,17 @@ namespace OniMoono.Host.Launcher
             if (loadOpening) { ui.FocusField("load-search"); loadOpening = false; }
             // Escape: the search's text first (as the Mods page's search clears it), then the dialog.
             bool clearsSearch = ui.Focus == "load-search" && loadSearch.Length > 0;
-            ui.Field("load-search", new Box(x, y, w, 38), ref loadSearch, "Search colonies", out _, search: true);
+            ui.Field("load-search", new Box(x, y, w, 38), ref loadSearch, L("SEARCH_COLONIES"), out _, search: true);
             // Down from the search: to the first colony.
             if (ui.Focus == "load-search" && ui.Key(Sdl.KeyDown) && loadShown.Count > 0 && loadShownOf == loadList) ui.FocusTo(loadShown[0].Id);
             y += 50;
             var footer = d.Bottom - 64;
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
-            if (loadList == null) ui.SelectableText("sel:load-reading", "Reading the saves…", x, y, Face.Regular, 14, t.Muted);
-            else if (loadList.Colonies.Count == 0) ui.SelectableText("sel:load-empty", "No saves yet.", x, y, Face.Regular, 14, t.Muted);
+            if (loadList == null) ui.SelectableText("sel:load-reading", L("READING_SAVES"), x, y, Face.Regular, 14, t.Muted);
+            else if (loadList.Colonies.Count == 0) ui.SelectableText("sel:load-empty", L("NO_SAVES"), x, y, Face.Regular, 14, t.Muted);
             else ColonyList(loadList, view, x, w);
-            if (ui.Button("load-close", new Box(d.Right - 24 - 90, footer + 14, 90, 36), "Close", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) && !clearsSearch)
+            float closeW = ui.Width(L("CLOSE"), 90);
+            if (ui.Button("load-close", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) && !clearsSearch)
             {
                 loadPicker = false;
                 loadSearch = "";
@@ -393,7 +394,7 @@ namespace OniMoono.Host.Launcher
                 g.PopClip();
             }
             // "25 saves" at the right.
-            var saves = c.Saves.Count == 1 ? "1 save" : c.Saves.Count.ToString("N0", CultureInfo.InvariantCulture) + " saves";
+            var saves = c.Saves.Count == 1 ? L("SAVE_ONE") : L("SAVES", c.Saves.Count.ToString("N0", CultureInfo.InvariantCulture));
             var (sw, sh) = g.Measure(saves, Face.Regular, 13);
             g.Text(saves, b.Right - 12 - sw, b.Y + (b.H - sh) / 2, Face.Regular, 13, t.Text2);
             float tx = pic.Right + 14, tw = b.Right - 12 - sw - 16 - tx;
@@ -422,14 +423,14 @@ namespace OniMoono.Host.Launcher
             float textW = b.W - 16, ty = b.Y + (b.H - g.LineHeight(Face.Regular, 13)) / 2;
             if (why == null && interactive)
             {
-                var (lw, lh) = g.Measure("Load", Face.Medium, 13);
+                var (lw, lh) = g.Measure(L("LOAD"), Face.Medium, 13);
                 var chip = new Box(b.Right - lw - 28, b.Y + (b.H - 24) / 2, lw + 20, 24);
                 bool lit = look != UiRules.Look.Normal || ui.Focused(id);
                 g.Fill(chip, lit ? t.Selected : t.Hover, 6);
-                g.Text("Load", chip.X + 10, chip.Y + (chip.H - lh) / 2, Face.Medium, 13, lit ? t.Text : t.Text2);
+                g.Text(L("LOAD"), chip.X + 10, chip.Y + (chip.H - lh) / 2, Face.Medium, 13, lit ? t.Text : t.Text2);
                 textW = chip.X - b.X - 16;
             }
-            var label = $"{(s.AutoSave ? "Autosave" : Path.GetFileNameWithoutExtension(s.Path))} · Cycle {s.Cycle} · {LastPlayed(s.Written)}";
+            var label = $"{(s.AutoSave ? L("AUTOSAVE") : Path.GetFileNameWithoutExtension(s.Path))} · {L("CYCLE", s.Cycle)} · {LastPlayed(s.Written)}";
             if (why == null) g.Text(g.Fit(label, Face.Regular, 13, textW), b.X + 8, ty, Face.Regular, 13, interactive ? t.Text2 : t.Muted);
             else
             {

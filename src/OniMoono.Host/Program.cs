@@ -39,6 +39,12 @@ namespace OniMoono.Host
                     Launch.LaunchStep.Log.Add(line);
                 }
             }
+            // The launcher's language: the one the game would use, from its own choice in
+            // kplayerprefs.yaml (as Localization.Initialize reads it), English when it made none
+            // (the game never goes by the system's language).
+            var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.InvariantCulture, Path.Combine(AppContext.BaseDirectory, "translations"));
+            Launcher.LauncherText.Use(language.Code, language.Strings);
+            Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             try
             {
                 var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings, Log));

@@ -1,4 +1,4 @@
-# Moono's strings in Korean: the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts.
+# Moono's strings in Korean: the Moono Tweaks screen, the Workshop loader mod, the messages before the game starts and the Moono launcher.
 # Game terms as the game's own Korean (strings_preinstalled_ko_klei.po).
 # msgctxt: the string's key; msgid: the English it was translated from (translations/moono.pot).
 msgid ""
@@ -1305,3 +1305,843 @@ msgstr "Moono가 이미 샌드박스에서 실행 중입니다. 다시 시작하
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0}은(는) {1} 드라이브에 있으며, 이 드라이브는 Windows 권한을 지원하지 않아 샌드박스에서 사용할 수 없습니다. 샌드박스를 사용하려면 NTFS 드라이브로 옮기세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY"
+msgid "Play"
+msgstr "플레이"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS"
+msgid "Mods"
+msgstr "모드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX"
+msgid "Sandbox"
+msgstr "샌드박스"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TWEAKS"
+msgid "Tweaks"
+msgstr "조정"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GRAPHICS_AND_OVERLAYS"
+msgid "Graphics and overlays"
+msgstr "그래픽 및 오버레이"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_ON"
+msgid "{0} of {1} on"
+msgstr "{0}/{1} 켜짐"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
+msgid "Game build {0}"
+msgstr "게임 빌드 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
+msgid "Couldn't save: {0}"
+msgstr "저장할 수 없습니다: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LIST_SEPARATOR"
+msgid ", "
+msgstr ", "
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AND_MORE"
+msgid "{0} and {1} more"
+msgstr "{0} 외 {1}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
+msgid "Close"
+msgstr "닫기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANCEL"
+msgid "Cancel"
+msgstr "취소"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RETRY"
+msgid "Retry"
+msgstr "다시 시도"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING"
+msgid "Loading…"
+msgstr "불러오는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATE_FORMAT"
+msgid "MMMM d, yyyy"
+msgstr "yyyy. M. d."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TODAY"
+msgid "today"
+msgstr "오늘"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.YESTERDAY"
+msgid "yesterday"
+msgstr "어제"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DAYS_AGO"
+msgid "{0} days ago"
+msgstr "{0}일 전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOURS_AGO"
+msgid "{0} hours ago"
+msgstr "{0}시간 전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AN_HOUR_AGO"
+msgid "an hour ago"
+msgstr "1시간 전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MINUTES_AGO"
+msgid "{0} minutes ago"
+msgstr "{0}분 전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.JUST_NOW"
+msgid "just now"
+msgstr "방금"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MAIN_MENU_TIP"
+msgid "The game's main menu"
+msgstr "게임의 메인 메뉴"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CONTINUE"
+msgid "Continue"
+msgstr "이어하기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_BUTTON"
+msgid "Load…"
+msgstr "불러오기…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WHATS_NEW"
+msgid "What's new"
+msgstr "새로운 내용"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_OUT"
+msgid "Moono {0} is out"
+msgstr "Moono {0} 출시"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
+msgid "{0} is up to date"
+msgstr "{0}은(는) 최신 버전입니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_ONE"
+msgid "1 mod broken on this game version"
+msgstr "이 게임 버전에서 작동하지 않는 모드 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_MANY"
+msgid "{0} mods broken on this game version"
+msgstr "이 게임 버전에서 작동하지 않는 모드 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_ONE"
+msgid "1 mod couldn't update"
+msgstr "업데이트하지 못한 모드 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_FAILED_MANY"
+msgid "{0} mods couldn't update"
+msgstr "업데이트하지 못한 모드 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_ONE"
+msgid "1 mod update"
+msgstr "모드 업데이트 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_UPDATES_MANY"
+msgid "{0} mod updates"
+msgstr "모드 업데이트 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_ONE"
+msgid "1 website refused"
+msgstr "차단된 웹사이트 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CARD_SITES_MANY"
+msgid "{0} websites refused"
+msgstr "차단된 웹사이트 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_FOR_UPDATES"
+msgid "Checking for updates…"
+msgstr "업데이트 확인 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PLAY_WITHOUT_UPDATING"
+msgid "Play without updating"
+msgstr "업데이트 없이 플레이"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MODS"
+msgid "Updating mods · {0} of {1}"
+msgstr "모드 업데이트 중 · {0}/{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_MB"
+msgid "{0} · {1} of {2} MB"
+msgstr "{0} · {1}/{2} MB"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING_MOD_QUEUED"
+msgid "{0} · queued"
+msgstr "{0} · 대기 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED"
+msgid "Couldn't check for updates"
+msgstr "업데이트를 확인할 수 없습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_FAILED_WHY"
+msgid "Couldn't check for updates ({0})"
+msgstr "업데이트를 확인할 수 없습니다 ({0})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_ONE"
+msgid "Couldn't update {0} ({1})"
+msgstr "{0}을(를) 업데이트할 수 없습니다 ({1})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_FAILED_MANY"
+msgid "Couldn't update {0} mods: {1}"
+msgstr "모드 {0}개를 업데이트할 수 없습니다: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_OFFLINE"
+msgid "Steam is offline"
+msgstr "Steam이 오프라인입니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_RUNNING"
+msgid "the game is running"
+msgstr "게임 실행 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFFLINE"
+msgid "offline"
+msgstr "오프라인"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ON_WORKSHOP"
+msgid "not on the Workshop"
+msgstr "창작마당에 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_NO_ANSWER"
+msgid "the Workshop didn't answer"
+msgstr "창작마당 응답 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STEAM_ERROR"
+msgid "Steam error {0}"
+msgstr "Steam 오류 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_SECTION"
+msgid "Reset section"
+msgstr "이 섹션 초기화"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_ALL_OFF"
+msgid "Turn all off"
+msgstr "모두 끄기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGED"
+msgid "Changed"
+msgstr "변경됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AVAILABLE"
+msgid "Not available on this game version"
+msgstr "이 게임 버전에서는 사용할 수 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_NEEDS_IT"
+msgid "The sandbox needs it"
+msgstr "샌드박스에 필요함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LAUNCH_OPTION"
+msgid "Launch option"
+msgstr "시작 옵션"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES"
+msgid "Check for updates"
+msgstr "업데이트 확인"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING"
+msgid "Checking…"
+msgstr "확인 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP"
+msgid "Ask the Steam Workshop for new versions of your mods"
+msgstr "Steam 창작마당에 모드의 새 버전을 물어봅니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKING_SAID"
+msgid "Checking for updates"
+msgstr "업데이트를 확인하는 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECKED_RECENTLY"
+msgid "Checked a moment ago"
+msgstr "방금 확인했습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_BEFORE_PLAY"
+msgid "Update before Play"
+msgstr "플레이 전에 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_MODS"
+msgid "Search {0} mods"
+msgstr "모드 {0}개 검색"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ALL"
+msgid "All"
+msgstr "전체"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ON"
+msgid "On"
+msgstr "켜짐"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_OUTDATED"
+msgid "Out of date"
+msgstr "오래됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ATTENTION"
+msgid "Needs a look"
+msgstr "확인 필요"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_ALL"
+msgid "Update all"
+msgstr "모두 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_ON"
+msgid "On"
+msgstr "켜기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
+msgid "Mod"
+msgstr "모드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
+msgid "Status"
+msgstr "상태"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
+msgid "Sort: {0}"
+msgstr "정렬: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_AZ"
+msgid "Name A–Z"
+msgstr "이름 A–Z"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_NAME_ZA"
+msgid "Name Z–A"
+msgstr "이름 Z–A"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ADDED"
+msgid "Date added"
+msgstr "추가한 날짜"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_UPDATED"
+msgid "Recently updated"
+msgstr "최근 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SORT_ENABLED"
+msgid "Enabled first"
+msgstr "켜진 모드 먼저"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_READING"
+msgid "Reading the mods list…"
+msgstr "모드 목록을 읽는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_UNREADABLE"
+msgid "The game's mods list can't be read: {0}"
+msgstr "게임의 모드 목록을 읽을 수 없습니다: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NONE"
+msgid "No mods installed. Subscribe to mods on the Steam Workshop, or put them in the game's mods folder."
+msgstr "설치된 모드가 없습니다. Steam 창작마당에서 모드를 구독하거나 게임의 mods 폴더에 넣으세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_NO_MATCH"
+msgid "No mods match."
+msgstr "일치하는 모드가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_CHANGE"
+msgid "Couldn't change it: {0}"
+msgstr "바꿀 수 없습니다: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GAME_IS_RUNNING"
+msgid "The game is running. Close it to turn mods on or off here."
+msgstr "게임이 실행 중입니다. 여기서 모드를 켜거나 끄려면 게임을 닫으세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_GONE"
+msgid "The mod is no longer in the game's mods list."
+msgstr "이 모드는 더 이상 게임의 모드 목록에 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE"
+msgid "Update"
+msgstr "업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATING"
+msgid "Updating"
+msgstr "업데이트 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_WORKSHOP"
+msgid "Workshop"
+msgstr "창작마당"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_DEV"
+msgid "Dev folder"
+msgstr "Dev 폴더"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_LOCAL"
+msgid "Local folder"
+msgstr "로컬 폴더"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BY"
+msgid "by {0}"
+msgstr "제작자: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FLAGGED"
+msgid "Flagged by onimaxxing"
+msgstr "onimaxxing이 경고함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_BROKEN"
+msgid "Broken on this game version"
+msgstr "이 게임 버전에서 작동하지 않음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
+msgid "Removed from the Workshop"
+msgstr "창작마당에서 삭제됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
+msgid "Queued"
+msgstr "대기 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING"
+msgid "Downloading"
+msgstr "다운로드 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
+msgid "Downloading {0}%"
+msgstr "다운로드 중 {0}%"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
+msgid "Installing"
+msgstr "설치 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_WAITING_FOR_GAME"
+msgid "Installs when the game closes"
+msgstr "게임을 닫으면 설치됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED"
+msgid "Updated"
+msgstr "업데이트됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_FAILED"
+msgid "Couldn't update: {0}"
+msgstr "업데이트할 수 없음: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
+msgid "Update available"
+msgstr "업데이트 있음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
+msgid "Local"
+msgstr "로컬"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED_WHEN"
+msgid "Updated {0}"
+msgstr "{0} 업데이트됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
+msgid "Open folder"
+msgstr "폴더 열기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
+msgid "Workshop page"
+msgstr "창작마당 페이지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_DESCRIPTION"
+msgid "Loading the description…"
+msgstr "설명을 불러오는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_NOTES"
+msgid "Release notes"
+msgstr "릴리스 노트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE"
+msgid "Available: {0}"
+msgstr "새 버전: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AVAILABLE_HAVE"
+msgid "Available: {0} (you have {1})"
+msgstr "새 버전: {0} (현재 {1})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_FAILED"
+msgid "Couldn't load the release notes."
+msgstr "릴리스 노트를 불러올 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_NOTES"
+msgid "All release notes"
+msgstr "모든 릴리스 노트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_LOCAL"
+msgid "Local mods have no release notes."
+msgstr "로컬 모드에는 릴리스 노트가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_NONE"
+msgid "No change notes on the Workshop."
+msgstr "창작마당에 변경 사항이 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_EMPTY"
+msgid "No notes for this update."
+msgstr "이 업데이트에 대한 설명이 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
+msgid "Security analysis"
+msgstr "보안 분석"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
+msgid "The same files as {0} on the Workshop."
+msgstr "창작마당의 {0}와(과) 같은 파일입니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
+msgid "Full analysis on onimaxxing.com"
+msgstr "onimaxxing.com에서 전체 분석 보기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
+msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
+msgstr "창작마당의 {0}와(과) ID가 같습니다. 이 모드의 파일을 onimaxxing의 해당 모드 검토와 비교합니다(onimaxxing.com에 물어봅니다)."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
+msgid "Compare files"
+msgstr "파일 비교"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
+msgid "Comparing…"
+msgstr "비교 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
+msgid "Not reviewed: {0}."
+msgstr "검토되지 않음: {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
+msgid "{0} on onimaxxing.com"
+msgstr "onimaxxing.com의 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
+msgid "onimaxxing has no upload of it to compare with"
+msgstr "onimaxxing에 비교할 업로드가 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
+msgid "its files differ from the Workshop upload onimaxxing reviewed"
+msgstr "onimaxxing이 검토한 창작마당 업로드와 파일이 다름"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
+msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
+msgstr "onimaxxing이 이 파일의 창작마당 업로드를 아직 검토하지 않음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
+msgid "onimaxxing couldn't be reached"
+msgstr "onimaxxing에 연결할 수 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
+msgid "onimaxxing.com couldn't be reached."
+msgstr "onimaxxing.com에 연결할 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
+msgid "onimaxxing has no review of a Workshop mod with its ID."
+msgstr "onimaxxing에 이 ID의 창작마당 모드 검토가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
+msgid "onimaxxing.com hasn't analyzed this mod."
+msgstr "onimaxxing.com이 아직 이 모드를 분석하지 않았습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_REVIEWED"
+msgid "Not reviewed"
+msgstr "검토되지 않음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_NOT_YET"
+msgid "Not reviewed yet"
+msgstr "아직 검토되지 않음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_UNAVAILABLE"
+msgid "Not available"
+msgstr "사용할 수 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_MALWARE"
+msgid "Malware"
+msgstr "악성 코드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERDICT_FINE"
+msgid "No concerns"
+msgstr "문제 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REACH"
+msgid "Reach"
+msgstr "범위"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_FOUND"
+msgid "Found"
+msgstr "발견됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN"
+msgid "Login data"
+msgstr "로그인 정보"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_LOGIN_VALUE"
+msgid "Reads it"
+msgstr "읽음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK"
+msgid "Chat webhook"
+msgstr "채팅 웹후크"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_WEBHOOK_VALUE"
+msgid "Posts to one"
+msgstr "게시함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE"
+msgid "Code"
+msgstr "코드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_CODE_VALUE"
+msgid "Obfuscated"
+msgstr "난독화됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE"
+msgid "This update"
+msgstr "이 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_UPDATE_VALUE"
+msgid "Broken by it"
+msgstr "이것 때문에 고장남"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD"
+msgid "This build"
+msgstr "이 빌드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_BUILD_VALUE"
+msgid "Doesn't load"
+msgstr "불러오지 못함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_REVIEWED"
+msgid "Reviewed"
+msgstr "검토한 버전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NO_CODE"
+msgid "No code"
+msgstr "코드 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_HARMONY"
+msgid "Harmony patches"
+msgstr "Harmony 패치"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MONOMOD"
+msgid "MonoMod hooks"
+msgstr "MonoMod 후크"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_CALLS"
+msgid "Native calls"
+msgstr "네이티브 호출"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_NATIVE_BINARIES"
+msgid "Native binaries"
+msgstr "네이티브 바이너리"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MAY_MODIFY"
+msgid "May modify game files"
+msgstr "게임 파일을 바꿀 수 있음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MODIFIES"
+msgid "Modifies game files"
+msgstr "게임 파일을 바꿈"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
+msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
+msgstr "모드는 게임 밖에서 프로그램을 시작하거나 파일을 읽을 수 없습니다. 모드가 접속할 수 있는 웹사이트를 고르세요. 변경 사항은 플레이를 누르면 적용됩니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
+msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
+msgstr "샌드박스 정책 파일을 읽을 수 없어 샌드박스가 꺼져 있습니다: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
+msgid "{0} can't be read: {1}"
+msgstr "{0}을(를) 읽을 수 없습니다: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_OFF_LINE"
+msgid "No sandbox"
+msgstr "샌드박스 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEVEL_RELAXED_LINE"
+msgid "Any website"
+msgstr "모든 웹사이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_OFF_QUESTION"
+msgid "Turn the sandbox off?"
+msgstr "샌드박스를 끌까요?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_QUESTION"
+msgid "Change the sandbox to {0}?"
+msgstr "샌드박스를 {0}(으)로 바꿀까요?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TURN_IT_OFF"
+msgid "Turn it off"
+msgstr "끄기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHANGE_TO"
+msgid "Change to {0}"
+msgstr "{0}(으)로 바꾸기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REFUSED_RECENTLY"
+msgid "Refused recently"
+msgstr "최근 차단"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_DISABLED"
+msgid "Sandbox disabled"
+msgstr "샌드박스 꺼짐"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_LAST_WEEK"
+msgid "Nothing in the last week."
+msgstr "지난 1주일 동안 없음."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OPENING"
+msgid "Opening {0}"
+msgstr "{0} 열기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_PROGRAM"
+msgid "Tried to start a program"
+msgstr "프로그램을 시작하려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FILE"
+msgid "Tried to use a file outside the game's folders"
+msgstr "게임 폴더 밖의 파일을 쓰려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_FOLDER"
+msgid "Tried to open a folder outside the game's"
+msgstr "게임 밖의 폴더를 열려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_REGISTRY"
+msgid "Tried to use the registry"
+msgstr "레지스트리를 쓰려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SERVICE"
+msgid "Tried to use a Windows service"
+msgstr "Windows 서비스를 쓰려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_STEAM"
+msgid "A Steam call the sandbox refuses"
+msgstr "샌드박스가 거부하는 Steam 호출"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_SOCKET"
+msgid "Tried to reach the network directly"
+msgstr "네트워크에 직접 접속하려 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRIED_OTHER"
+msgid "Refused: {0}"
+msgstr "차단됨: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TIMES"
+msgid "{0} times"
+msgstr "{0}회"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED"
+msgid "Allowed"
+msgstr "허용됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOW"
+msgid "Allow"
+msgstr "허용"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_URLS"
+msgid "Allowed URLs"
+msgstr "허용한 URL"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD"
+msgid "Add"
+msgstr "추가"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SITE_PLACEHOLDER"
+msgid "example.com or https://example.com/files/"
+msgstr "example.com 또는 https://example.com/files/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
+msgid "None yet."
+msgstr "아직 없음."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
+msgid "Remove"
+msgstr "삭제"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_WEBSITE"
+msgid "Type a website, such as example.com."
+msgstr "example.com 같은 웹사이트를 입력하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
+msgid "Not a website: {0}."
+msgstr "웹사이트가 아닙니다: {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
+msgid "Unknown"
+msgstr "알 수 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
+msgid "All releases on GitHub"
+msgstr "GitHub의 모든 릴리스"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOADING_NOTES"
+msgid "Loading the release notes…"
+msgstr "릴리스 노트를 불러오는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_UNAVAILABLE"
+msgid "The release notes couldn't be loaded."
+msgstr "릴리스 노트를 불러올 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
+msgid "Other versions…"
+msgstr "다른 버전…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
+msgid "installed"
+msgstr "설치됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CYCLE"
+msgid "Cycle {0}"
+msgstr "주기 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SPACED_OUT"
+msgid "Spaced Out"
+msgstr "Spaced Out"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BASE_GAME"
+msgid "Base game"
+msgstr "기본 게임"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.AUTOSAVE"
+msgid "Autosave"
+msgstr "자동 저장"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
+msgid "Load a colony"
+msgstr "콜로니 불러오기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES_SHOWN"
+msgid "{0} of {1} colonies"
+msgstr "콜로니 {1}개 중 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONY_ONE"
+msgid "1 colony"
+msgstr "콜로니 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES"
+msgid "{0} colonies"
+msgstr "콜로니 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_ONE"
+msgid "1 save"
+msgstr "저장 1개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVES"
+msgid "{0} saves"
+msgstr "저장 {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_COLONIES"
+msgid "Search colonies"
+msgstr "콜로니 검색"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READING_SAVES"
+msgid "Reading the saves…"
+msgstr "저장 파일을 읽는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SAVES"
+msgid "No saves yet."
+msgstr "아직 저장 파일이 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LOAD"
+msgid "Load"
+msgstr "불러오기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_OLDER"
+msgid "saved by a much older game"
+msgstr "훨씬 오래된 게임으로 저장됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEWER"
+msgid "saved by a newer game"
+msgstr "더 새로운 게임으로 저장됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_NEEDS_DLC"
+msgid "needs DLC that isn't on"
+msgstr "꺼진 DLC가 필요함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
+msgid "a base-game colony (Spaced Out is on)"
+msgstr "기본 게임 콜로니(Spaced Out 켜짐)"

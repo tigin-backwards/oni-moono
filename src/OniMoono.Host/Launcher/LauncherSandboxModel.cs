@@ -37,7 +37,7 @@ namespace OniMoono.Host.Launcher
         /// not be saved, or null.
         public string? SetSandboxLevel(SandboxLevel level)
         {
-            if (PolicyProblem != null) return $"{PolicyPath} can't be read: {PolicyProblem}";
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
             var p = Policy;
             if (p.Level == level) return null;
             var before = p.Level;
@@ -111,7 +111,7 @@ namespace OniMoono.Host.Launcher
         /// Adds a website the game may reach (and, `open`, open in the browser).
         public string? Allow(string typed, bool open = false)
         {
-            if (PolicyProblem != null) return $"{PolicyPath} can't be read: {PolicyProblem}";
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
             if (SandboxData.Entry(typed, out var problem) is not { } entry) return problem;
             var list = open ? Policy.OpenHosts : Policy.Hosts;
             if (list.Contains(entry, StringComparer.OrdinalIgnoreCase)) return null;
@@ -123,7 +123,7 @@ namespace OniMoono.Host.Launcher
 
         public string? Remove(string entry)
         {
-            if (PolicyProblem != null) return $"{PolicyPath} can't be read: {PolicyProblem}";
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
             int removed = Policy.Hosts.RemoveAll(h => h == entry) + Policy.OpenHosts.RemoveAll(h => h == entry);
             if (removed == 0) return null;
             if (WritePolicy() is { } failed) return failed;

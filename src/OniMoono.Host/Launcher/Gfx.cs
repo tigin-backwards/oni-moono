@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace OniMoono.Host.Launcher
@@ -61,21 +62,31 @@ namespace OniMoono.Host.Launcher
             return (mem, bytes.Length);
         }
 
-        /// The system's fonts for the scripts Gabarito lacks (mod names in Chinese, Japanese,
-        /// Korean, Cyrillic is in Gabarito's fallbacks too), the first found of each.
+        /// The system's fonts for the scripts Gabarito lacks (Cyrillic, Vietnamese's letters, and
+        /// Chinese, Japanese and Korean for the translations and mod names), the first found of
+        /// each group: the system's own UI fonts, as the game ships no font files SDL_ttf could
+        /// read (its CJK fonts are TextMeshPro atlases). The launcher's language's CJK font comes
+        /// first (LauncherText.Code), so its shared Han characters take that language's shapes
+        /// (Japanese kanji from a Japanese font, not a Chinese one).
         static IEnumerable<string> FallbackFonts()
         {
+            var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            string[] Win(params string[] names) => names.Select(n => Path.Combine(fonts, n)).ToArray();
+            // (latin and cyrillic, zh, ja, ko)
             string[][] candidates = OperatingSystem.IsWindows()
-                ? [[Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")],
-                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "simsun.ttc")],
-                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "YuGothM.ttc"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msgothic.ttc")],
-                   [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf")]]
+                ? [Win("segoeui.ttf"), Win("msyh.ttc", "simsun.ttc"), Win("YuGothM.ttc", "msgothic.ttc"), Win("malgun.ttf")]
                 : OperatingSystem.IsMacOS()
-                ? [["/System/Library/Fonts/Supplemental/Arial Unicode.ttf"], ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"], ["/System/Library/Fonts/AppleSDGothicNeo.ttc"]]
-                : [["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"],
+                ? [["/System/Library/Fonts/Supplemental/Arial Unicode.ttf"], ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"],
+                   ["/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"], ["/System/Library/Fonts/AppleSDGothicNeo.ttc"]]
+                : [["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"],
+                   // (Noto Sans CJK's first face is its Japanese one; it covers the three.)
                    ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-                    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc"]];
-            foreach (var group in candidates)
+                    "/usr/share/fonts/google-noto-sans-cjk-vf-fonts/NotoSansCJK-VF.ttc", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc"]];
+            int first = candidates.Length < 4 ? -1 : LauncherText.Code switch { "zh" => 1, "ja" => 2, "ko" => 3, _ => -1 };
+            var order = Enumerable.Range(0, candidates.Length).ToList();
+            if (first > 0) { order.Remove(first); order.Insert(1, first); }
+            foreach (var group in order.Select(i => candidates[i]))
                 foreach (var path in group)
                     if (File.Exists(path)) { yield return path; break; }
         }

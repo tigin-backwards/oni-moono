@@ -4,7 +4,8 @@
 # (ONI_LAUNCHER_SCRIPT) whose writes are checked: a tweak's switch into settings.json, the
 # sandbox's level and an allowed website into the policy file, a mod's check box into mods.json;
 # and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
-# the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); and the Load picker.
+# the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); the Load picker; and the
+# pages in German, Japanese and Russian (every string translated, no button label cut).
 #   scripts/check-launcher.sh [OUT]       (OUT: where the PNGs go; default out/check-launcher)
 # Linux: needs Xvfb and a built host (ONI_CONFIG, default debug); queues itself as a linux-player
 # job. macOS (the runner, .github/workflows/macos-launcher.yml): PLAYER and ONI_GAME_DIR name the
@@ -172,5 +173,32 @@ check "Left closes it" grep -q "has \*Alpha Base Cycle 4.sav: no" "$log"
 check "the arrows reach a save" grep -qE "arrowto .*Alpha Base Cycle 4.sav: reached" "$log"
 check "Left on a save goes to its colony, Right to its first save" grep -qE "focus .*/Alpha Base/Alpha Base.sav: yes" "$log"
 check "Enter on a save loads it" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 4.sav" "$log"
+# Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as
+# the game writes it (Russian, which the game ships; German and Japanese from translation mods,
+# whose strings.po names the language). Each page drawn, the Load picker open: every string has
+# its translation, and no button's label is cut.
+mkdir -p "$gs/mods/Local/lang-de" "$gs/mods/Local/lang-ja"
+printf 'msgid ""\nmsgstr ""\n"Language: de\\n"\n' > "$gs/mods/Local/lang-de/strings.po"
+printf 'msgid ""\nmsgstr ""\n"Language: ja\\n"\n' > "$gs/mods/Local/lang-ja/strings.po"
+for lang in de ja ru; do
+    case $lang in
+        ru) prefs='  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ru_klei' ;;
+        *) prefs="  SelectedLanguageType: UGC\n  InstalledLanguage: lang-$lang" ;;
+    esac
+    printf 'strings:\n%b\nints:\n  ResolutionWidth: 1920\nfloats: {}\n' "$prefs" > "$gs/kplayerprefs.yaml"
+    mkdir -p "$out/lang-$lang"
+    : > "$log"
+    run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_THEME=dark ONI_LAUNCHER_SCRIPT="page:play;wait:20;capture:$out/lang-$lang/play.png;page:mods;wait:20;click:mod:0:MyLocalMod;wait:10;capture:$out/lang-$lang/mods.png;\
+page:sandbox;wait:5;capture:$out/lang-$lang/sandbox.png;page:group:SIMULATION;wait:5;capture:$out/lang-$lang/tweaks.png;page:group:GRAPHICS;wait:5;page:group:OPTIONS_GRAPHICS;wait:5;\
+page:play;wait:5;click:load;wait:10;click:*Alpha Base;wait:20;capture:$out/lang-$lang/load.png;key:escape;wait:3;key:escape;wait:3;click:whats-new;wait:10;capture:$out/lang-$lang/whats-new.png;quit"
+    check "$lang: the launcher's language is the game's" grep -q "launcher: language $lang " "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "$lang: every page drawn" bash -c '[ "$(find "$1" -name "*.png" | wc -l)" -ge 6 ]' _ "$out/lang-$lang"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "$lang: every string translated" bash -c '! grep "launcher: text: no " "$1"' _ "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "$lang: every button's label fits" bash -c '! grep "label doesn.t fit" "$1"' _ "$log"
+done
+rm -f "$gs/kplayerprefs.yaml"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

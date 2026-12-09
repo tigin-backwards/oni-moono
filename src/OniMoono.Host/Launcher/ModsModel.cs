@@ -499,7 +499,7 @@ namespace OniMoono.Host.Launcher
                 try { return await Onimaxxing.CompareLocal(c.Id, Onimaxxing.LoadedBuild, folder); }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
-                    return (false, "onimaxxing couldn't be reached");
+                    return (false, LauncherText.T("COMPARE_UNREACHABLE"));
                 }
             });
         }
@@ -598,12 +598,12 @@ namespace OniMoono.Host.Launcher
         public string? SetOn(ModRow row, bool on)
         {
             if (File == null) return Problem;
-            if (GameRunning()) return "The game is running. Close it to turn mods on or off here.";
+            if (GameRunning()) return LauncherText.T("GAME_IS_RUNNING");
             // Read again: what the game last wrote, with this one change.
             var fresh = ModsFile.Read(File.Path, out var problem);
             if (fresh == null) return problem;
             var entry = fresh.Entries.FirstOrDefault(e => e.Key == row.Entry.Key);
-            if (entry == null) return "The mod is no longer in the game's mods list.";
+            if (entry == null) return LauncherText.T("MOD_GONE");
             ModsFile.Set(entry, Dlc, on);
             try
             {

@@ -63,8 +63,8 @@ namespace OniMoono.Host.Launcher
             if (d.X < 40) d = d with { X = 40 };
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, y = d.Y + 22;
-            ui.SelectableText("sel:whatsnew-heading", "What's new", x, y, Face.SemiBold, 20, t.Text);
-            var all = "All releases on GitHub";
+            ui.SelectableText("sel:whatsnew-heading", L("WHATS_NEW"), x, y, Face.SemiBold, 20, t.Text);
+            var all = L("ALL_RELEASES");
             var (aw, _) = g.Measure(all, Face.Regular, 13);
             if (ui.Link("all-releases", d.Right - 24 - aw, y + 5, all, 13)) Sdl.Open("https://github.com/tigin-backwards/oni-moono/releases");
             y += 44;
@@ -72,8 +72,8 @@ namespace OniMoono.Host.Launcher
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
             float wrap = d.W - 48 - 18;
             List<MoonoRelease>? releases = notes is { IsCompleted: true } ? notes.Result : null;
-            if (releases == null) { ui.SelectableText("sel:whatsnew-loading", "Loading the release notes…", x, y, Face.Regular, 14, t.Muted); ui.Animating = true; }
-            else if (releases.Count == 0) ui.SelectableText("sel:whatsnew-failed", "The release notes couldn't be loaded.", x, y, Face.Regular, 14, t.Muted);
+            if (releases == null) { ui.SelectableText("sel:whatsnew-loading", L("LOADING_NOTES"), x, y, Face.Regular, 14, t.Muted); ui.Animating = true; }
+            else if (releases.Count == 0) ui.SelectableText("sel:whatsnew-failed", L("NOTES_UNAVAILABLE"), x, y, Face.Regular, 14, t.Muted);
             else
             {
                 var shown = releases.Where(r => !r.Prerelease || GameVersionCheck.ThisIsBeta).Take(30).ToList();
@@ -91,9 +91,10 @@ namespace OniMoono.Host.Launcher
                 g.PopClip();
             }
             g.Fill(new Box(d.X + 1, footer, d.W - 2, 1), t.Border);
-            if (Install.VersionedStart.GitHub != null && ui.Button("other-versions", new Box(x, footer + 14, 150, 36), "Other versions…"))
+            if (Install.VersionedStart.GitHub != null && ui.Button("other-versions", new Box(x, footer + 14, ui.Width(L("OTHER_VERSIONS"), 150), 36), L("OTHER_VERSIONS")))
                 OtherVersions();
-            if (ui.Button("close-notes", new Box(d.Right - 24 - 90, footer + 14, 90, 36), "Close", Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) whatsNew = false;
+            float closeW = ui.Width(L("CLOSE"), 90);
+            if (ui.Button("close-notes", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) whatsNew = false;
         }
 
         /// Other versions… on a GitHub install: the versions page on GitHub for now.
@@ -105,9 +106,9 @@ namespace OniMoono.Host.Launcher
             if (DateTime.TryParse(r.Published, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at))
             {
                 var days = (DateTime.UtcNow.Date - at.Date).Days;
-                parts.Add(days <= 0 ? "Today" : days == 1 ? "Yesterday" : at.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture));
+                parts.Add(days <= 0 ? LauncherText.Capital(L("TODAY")) : days == 1 ? LauncherText.Capital(L("YESTERDAY")) : LauncherText.Date(at));
             }
-            if (m.Tag != null && r.Tag == m.Tag) parts.Add("installed");
+            if (m.Tag != null && r.Tag == m.Tag) parts.Add(L("INSTALLED"));
             return string.Join(" · ", parts);
         }
 

@@ -197,9 +197,9 @@ namespace OniMoono.Host.Launcher
         /// 3 mods: A (…), B (…) and 1 more".
         internal static string FailureLine(bool checkFailed, string? checkWhy, IReadOnlyList<(string Title, string Why)> failed)
         {
-            if (checkFailed || failed.Count == 0) return checkWhy is { Length: > 0 } why ? $"Couldn't check for updates ({why})" : "Couldn't check for updates";
-            if (failed.Count == 1) return $"Couldn't update {failed[0].Title} ({failed[0].Why})";
-            return $"Couldn't update {failed.Count} mods: " + string.Join(", ", failed.Take(2).Select(f => $"{f.Title} ({f.Why})")) + (failed.Count > 2 ? $" and {failed.Count - 2} more" : "");
+            if (checkFailed || failed.Count == 0) return checkWhy is { Length: > 0 } why ? LauncherText.T("CHECK_FAILED_WHY", why) : LauncherText.T("CHECK_FAILED");
+            if (failed.Count == 1) return LauncherText.T("UPDATE_FAILED_ONE", failed[0].Title, failed[0].Why);
+            return LauncherText.T("UPDATE_FAILED_MANY", failed.Count, LauncherText.List(failed.Select(f => $"{f.Title} ({f.Why})"), failed.Count, shown: 2));
         }
 
         internal static PlayStep OnPlay(bool updateBeforePlay, bool checking, bool checkFailed, int outdated) =>
@@ -251,9 +251,9 @@ namespace OniMoono.Host.Launcher
             u.StartedAt = u.ProgressAt = now;
             ulong id = u.Id;
             string title = u.Title;
-            if (check.Failed || !check.Found.TryGetValue(id, out var details)) { Fail(u, check.Failed ? "the Workshop didn't answer" : "not on the Workshop"); return; }
+            if (check.Failed || !check.Found.TryGetValue(id, out var details)) { Fail(u, check.Failed ? LauncherText.T("WORKSHOP_NO_ANSWER") : LauncherText.T("NOT_ON_WORKSHOP")); return; }
             log($"launcher: {title} ({id}): the Workshop's upload of {details.Updated}, {details.FileSize} bytes (EResult {details.Result})");
-            if (!details.OnWorkshop) { Fail(u, details.Result is 9 or 15 ? "not on the Workshop" : $"Steam error {details.Result}"); return; }
+            if (!details.OnWorkshop) { Fail(u, details.Result is 9 or 15 ? LauncherText.T("NOT_ON_WORKSHOP") : LauncherText.T("STEAM_ERROR", details.Result)); return; }
             (u.Updated, u.File, u.FileSize, u.Total) = (details.Updated, details.File, details.FileSize, (ulong)Math.Max(0, details.FileSize));
             var item = steam.Item(id);
             if (item.Busy) { u.Tries = 1; log($"launcher: {title} ({id}): Steam is downloading it already"); }
@@ -276,9 +276,9 @@ namespace OniMoono.Host.Launcher
         /// The words for a failing EResult.
         public static string Describe(int result) => result switch
         {
-            3 or 20 => "offline", // No Connection, Service Unavailable
-            9 or 15 => "not on the Workshop", // File Not Found, Access Denied (private)
-            _ => $"Steam error {result}",
+            3 or 20 => LauncherText.T("OFFLINE"), // No Connection, Service Unavailable
+            9 or 15 => LauncherText.T("NOT_ON_WORKSHOP"), // File Not Found, Access Denied (private)
+            _ => LauncherText.T("STEAM_ERROR", result),
         };
 
         /// Steam's install is the upload: its time, and a single file's size.

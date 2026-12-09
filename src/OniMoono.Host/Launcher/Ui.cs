@@ -163,6 +163,13 @@ namespace OniMoono.Host.Launcher
 
         public Ui(Gfx g) => G = g;
 
+        /// The widgets whose label didn't fit them (cut with an ellipsis), by id: the launcher logs
+        /// each once (the translations' check, scripts/check-launcher.sh).
+        public readonly HashSet<string> Overflows = new(StringComparer.Ordinal);
+
+        /// A button's width for `label`: at least `min`, else the label and its padding.
+        public float Width(string label, float min, float size = 14, Face face = Face.Medium) => Math.Max(min, MathF.Ceiling(G.Measure(label, face, size).W) + 32);
+
         public void BeginFrame()
         {
             Cursor = Sdl.SystemCursorDefault;
@@ -377,6 +384,12 @@ namespace OniMoono.Host.Launcher
                     break;
             }
             var (w, h) = G.Measure(label, face, size);
+            if (w > b.W - 12)
+            {
+                Overflows.Add(id);
+                label = G.Fit(label, face, size, b.W - 12);
+                w = G.Measure(label, face, size).W;
+            }
             G.Text(label, b.X + (b.W - w) / 2, b.Y + (b.H - h) / 2, face, size, fg);
             return clicked;
         }
@@ -576,6 +589,7 @@ namespace OniMoono.Host.Launcher
             }
             else G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
             G.PushClip(new Box(tx - 4, b.Y, b.Right - 6 - (tx - 4), b.H));
+            placeholder = G.Fit(placeholder, Face.Regular, size, b.Right - 10 - tx);
             if (text.Length == 0 && !focused) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
             else
             {

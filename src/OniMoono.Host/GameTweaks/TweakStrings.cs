@@ -127,8 +127,8 @@ namespace OniMoono.Host.GameTweaks
 
         /// Every string, in the screen's order: its labels, then each group, its rows (title,
         /// one-liner, details, choices) and the gains as their tooltips show them; then the
-        /// Workshop loader mod's (MoonoLoader.LoaderStrings) and the messages before the game loads
-        /// (Launch.StartText).
+        /// Workshop loader mod's (MoonoLoader.LoaderStrings), the messages before the game loads
+        /// (Launch.StartText) and the Moono launcher's (Launcher.LauncherText).
         public static readonly TweakString[] All = Collect();
 
         static TweakString[] Collect()
@@ -157,6 +157,9 @@ namespace OniMoono.Host.GameTweaks
             // The player's messages before the game loads (Launch.StartText).
             foreach (var (name, english, note) in Launch.StartText.All)
                 all.Add(new(Launch.StartText.Prefix + name, english, note));
+            // The Moono launcher's (Launcher.LauncherText).
+            foreach (var (name, english, note) in Launcher.LauncherText.All)
+                all.Add(new(Launcher.LauncherText.Prefix + name, english, note));
             return all.ToArray();
         }
 
@@ -195,7 +198,7 @@ namespace OniMoono.Host.GameTweaks
         public static string Pot()
         {
             var pot = new StringBuilder();
-            pot.Append("# Moono's strings (the Moono Tweaks screen, the Workshop loader mod and the messages before the game starts): the template for a translation.\n");
+            pot.Append("# Moono's strings (the Moono Tweaks screen, the Workshop loader mod, the messages before the game starts and the Moono launcher): the template for a translation.\n");
             pot.Append("# Generated from src/OniMoono.Host/GameTweaks/TweakStrings.cs; ONI_UPDATE_DOCS=1 with the unit tests rewrites it.\n");
             pot.Append("# Copy it to CODE.po (the game's language code: zh, ko, ru, ...) and fill in each msgstr (docs/tweaks/README.md).\n");
             pot.Append("msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n");

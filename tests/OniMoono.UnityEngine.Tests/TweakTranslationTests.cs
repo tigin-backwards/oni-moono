@@ -31,7 +31,7 @@ namespace OniMoono.Tests
             Assert.Equal(keys.Length, keys.Distinct(StringComparer.Ordinal).Count());
             foreach (var s in TweakStrings.All)
             {
-                Assert.Matches(@"^STRINGS\.MOONO\.(TWEAKS|LOADER|START)\.[A-Z0-9_]+(\.[A-Z0-9_]+)*$", s.Key);
+                Assert.Matches(@"^STRINGS\.MOONO\.(TWEAKS|LOADER|START|LAUNCHER)\.[A-Z0-9_]+(\.[A-Z0-9_]+)*$", s.Key);
                 Assert.False(string.IsNullOrWhiteSpace(s.English), $"{s.Key} has no English");
                 // The game's .po reader keeps a backslash as written: the text has none.
                 Assert.DoesNotContain('\\', s.English);
@@ -67,6 +67,53 @@ namespace OniMoono.Tests
             var names = TweakStrings.Ui.Select(u => u.Name).ToHashSet(StringComparer.Ordinal);
             Assert.Empty(asked.Except(names));
             Assert.Empty(names.Except(asked));
+        }
+
+        /// The strings the launcher asks for (`L("NAME")`, `LauncherText.T("NAME")` and Reach's
+        /// `"REACH_…"` in src/OniMoono.Host/Launcher) are LauncherText's, and it has no others.
+        [Fact]
+        public void LauncherStringsAreTheCatalogs()
+        {
+            var dir = Path.Combine(Translations(), "..", "src", "OniMoono.Host", "Launcher");
+            var source = string.Join("\n", Directory.GetFiles(dir, "*.cs").Select(File.ReadAllText));
+            var asked = Regex.Matches(source, @"(?:\bL|\bLauncherText\.T|\bT)\(""([A-Z_]+)""|""(REACH_[A-Z_]+)""")
+                .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToHashSet(StringComparer.Ordinal);
+            var names = OniMoono.Host.Launcher.LauncherText.All.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(names.Count, OniMoono.Host.Launcher.LauncherText.All.Length);
+            Assert.Empty(asked.Except(names));
+            Assert.Empty(names.Except(asked));
+        }
+
+        /// A launcher string in the chosen language, English where the .po lacks it or loses a
+        /// placeholder (each such key listed in Missing); the dates in the language's format.
+        [Fact]
+        public void LauncherTextFallsBackToEnglish()
+        {
+            var p = OniMoono.Host.Launcher.LauncherText.Prefix;
+            try
+            {
+                OniMoono.Host.Launcher.LauncherText.Use("de", new Dictionary<string, string>
+                {
+                    [p + "PLAY"] = "Spielen",
+                    [p + "MODS_ON"] = "{0} an", // {1} lost: English
+                    [p + "DATE_FORMAT"] = "d.M.yyyy",
+                });
+                Assert.Equal("de", OniMoono.Host.Launcher.LauncherText.Code);
+                Assert.Equal("Spielen", OniMoono.Host.Launcher.LauncherText.T("PLAY"));
+                Assert.Equal("3 of 5 on", OniMoono.Host.Launcher.LauncherText.T("MODS_ON", 3, 5));
+                Assert.Equal("Cycle 12", OniMoono.Host.Launcher.LauncherText.T("CYCLE", 12));
+                Assert.Equal("4.3.2025", OniMoono.Host.Launcher.LauncherText.Date(new DateTime(2025, 3, 4)));
+                Assert.Contains(p + "MODS_ON", OniMoono.Host.Launcher.LauncherText.Missing);
+                Assert.Contains(p + "CYCLE", OniMoono.Host.Launcher.LauncherText.Missing);
+                Assert.Equal("A, B, C and 2 more", OniMoono.Host.Launcher.LauncherText.List(["A", "B", "C", "D", "E"], 5));
+                Assert.Throws<ArgumentException>(() => OniMoono.Host.Launcher.LauncherText.T("NO_SUCH_STRING"));
+            }
+            finally
+            {
+                OniMoono.Host.Launcher.LauncherText.Use("", null);
+            }
+            Assert.Equal("March 4, 2025", OniMoono.Host.Launcher.LauncherText.Date(new DateTime(2025, 3, 4)));
+            Assert.Empty(OniMoono.Host.Launcher.LauncherText.Missing);
         }
 
         /// translations/moono.pot is TweakStrings.Pot(); `ONI_UPDATE_DOCS=1` rewrites it instead
