@@ -312,7 +312,7 @@ Guard: none (#1).
 
 | Method | Kind | Guarded | Step aside? | Why | Patched by |
 |---|---|---|---|---|---|
-| `SaveLoader.Save` | R (transpiler 400: its `GC.Collect()` becomes a nop) | no | yes, if `GC.Collect` is patched | (#13) | BetterSave (transpiler and prefix/postfix on `Save`, compatible), Unlimited Autosaves, Antigravity |
+| `SaveLoader.Save` | R (transpiler `Priority.Last`, after mods' transpilers: its `GC.Collect()` becomes a nop) | no | yes, if `GC.Collect` is patched | (#13) | BetterSave (transpiler and prefix/postfix on `Save`, compatible), Unlimited Autosaves, Antigravity, RemoteWarpConduit (3845187392: a transpiler that hooks the one `GC.Collect()`, so the tweak's runs last) |
 | `GC.Collect()` | F (not called by `Save`) | no | yes | – | BetterSave (prefix) |
 
 ### fast-particle-collision (Simulation, on; both; host-side)
