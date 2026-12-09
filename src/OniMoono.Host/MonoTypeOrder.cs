@@ -8,6 +8,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using OniMoono.Tweaks;
 
 namespace OniMoono.Host
 {
@@ -20,8 +21,8 @@ namespace OniMoono.Host
     /// order: Colony Cuisine (3799038247) on U60 patched its nested FoodPresentationV2+
     /// FoodDescriptorPatch before FoodSelectionV2 here, and refused to start on another of its
     /// patches than in the original. The order of each rewritten file's types is recorded as it
-    /// loads, and a postfix on CoreLib's RuntimeModule.GetTypes() and GetDefinedTypes() (which
-    /// Assembly.GetTypes and DefinedTypes call) puts such an assembly's types back in it; types
+    /// loads, and a postfix on CoreLib's RuntimeModule.GetTypes() and GetDefinedTypes() and on
+    /// Assembly.GetTypes and DefinedTypes, which call them, puts such an assembly's types back in it; types
     /// the rewrite added come last. A ReflectionTypeLoadException's Types are put back in order
     /// too, its nulls last. An assembly loaded as its file is left as it is.
     internal static class MonoTypeOrder
@@ -37,17 +38,30 @@ namespace OniMoono.Host
             public readonly Dictionary<Type, int> ByType = new();
         }
 
+        [NameLookupReviewed("CoreLib's RuntimeModule and RuntimeAssembly members, not the game's; checked by --check-types")]
         public static void Install()
         {
             if (harmony != null) return;
             harmony = new Harmony("OniMoono.Host.MonoTypeOrder");
             var runtimeModule = typeof(object).Module.GetType();
+            var runtimeAssembly = typeof(object).Assembly.GetType();
             var getTypes = runtimeModule.GetMethod(nameof(Module.GetTypes), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly, Type.EmptyTypes)
                 ?? throw new MissingMethodException(runtimeModule.FullName, nameof(Module.GetTypes));
             var getDefinedTypes = runtimeModule.GetMethod("GetDefinedTypes", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, Type.EmptyTypes)
                 ?? throw new MissingMethodException(runtimeModule.FullName, "GetDefinedTypes");
             harmony.Patch(getTypes, postfix: new HarmonyMethod(typeof(MonoTypeOrder), nameof(Listed)), finalizer: new HarmonyMethod(typeof(MonoTypeOrder), nameof(Failed)));
             harmony.Patch(getDefinedTypes, postfix: new HarmonyMethod(typeof(MonoTypeOrder), nameof(Listed)), finalizer: new HarmonyMethod(typeof(MonoTypeOrder), nameof(Failed)));
+            // And their callers, which the JIT may have compiled with RuntimeModule's methods
+            // inlined before these patches (Assembly.GetTypes' virtual call of Module.GetTypes,
+            // devirtualized at its tier-up): whether it had depends on how often start-up called
+            // it, and the Release host's check-types then sometimes listed Cecil's order. A patch
+            // of each detours whatever code it has.
+            var assemblyGetTypes = typeof(Assembly).GetMethod(nameof(Assembly.GetTypes), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly, Type.EmptyTypes)
+                ?? throw new MissingMethodException(nameof(Assembly), nameof(Assembly.GetTypes));
+            var definedTypes = runtimeAssembly.GetProperty(nameof(Assembly.DefinedTypes), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)?.GetMethod
+                ?? throw new MissingMethodException(runtimeAssembly.FullName, nameof(Assembly.DefinedTypes));
+            harmony.Patch(assemblyGetTypes, postfix: new HarmonyMethod(typeof(MonoTypeOrder), nameof(AssemblyListed)), finalizer: new HarmonyMethod(typeof(MonoTypeOrder), nameof(AssemblyFailed)));
+            harmony.Patch(definedTypes, postfix: new HarmonyMethod(typeof(MonoTypeOrder), nameof(AssemblyListed)));
         }
 
         /// `assembly`, loaded from `rewritten`, a rewrite of `file`: its types are listed in the
@@ -105,6 +119,17 @@ namespace OniMoono.Host
         static void Listed(Module __instance, Type[] __result)
         {
             if (__result != null && __result.Length > 1 && orders.TryGetValue(__instance.Assembly, out var order)) Sort(__result, order);
+        }
+
+        static void AssemblyListed(Assembly __instance, object __result)
+        {
+            if (__result is Type?[] { Length: > 1 } types && orders.TryGetValue(__instance, out var order)) Sort(types, order);
+        }
+
+        static Exception? AssemblyFailed(Assembly __instance, Exception? __exception)
+        {
+            if (__exception is ReflectionTypeLoadException { Types: { Length: > 1 } types } && orders.TryGetValue(__instance, out var order)) Sort(types, order);
+            return __exception;
         }
 
         static Exception? Failed(Module __instance, Exception? __exception)

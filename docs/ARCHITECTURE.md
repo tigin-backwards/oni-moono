@@ -2062,8 +2062,9 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   named another cause). **Resolved in** `MonoTypeOrder`: `ModAccess.LoadFrom` and
   `AssemblyPolicy.Resolve` record a rewritten image's type names in its file's TypeDef order
   (read with System.Reflection.Metadata, only when the rewrite moved them), and a postfix of
-  CoreLib's `RuntimeModule.GetTypes()` and `GetDefinedTypes()` (what `Assembly.GetTypes` and
-  `DefinedTypes` call) sorts such an assembly's types back into it; types the rewrite added come
+  CoreLib's `RuntimeModule.GetTypes()` and `GetDefinedTypes()` and on `Assembly.GetTypes` and
+  `RuntimeAssembly.DefinedTypes`, which call them (their code may hold RuntimeModule's inlined,
+  compiled at a tier-up before the patches), sorts such an assembly's types back into it; types the rewrite added come
   last, and a `ReflectionTypeLoadException`'s `Types` are sorted the same way (a finalizer), its
   nulls last. `--check-types` loads a mod whose nested type Cecil moves and checks all three
   lists.

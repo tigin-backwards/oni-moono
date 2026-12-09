@@ -465,6 +465,9 @@ namespace OniMoono.Host
         /// GetTypes() scans require.
         static int CheckTypes(List<Assembly> assemblies)
         {
+            // Before the listing below, as the player installs it at start-up: its patches then
+            // precede the JIT's tier-up of Assembly.GetTypes, which may inline what they patch.
+            MonoTypeOrder.Install();
             int failures = 0;
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
