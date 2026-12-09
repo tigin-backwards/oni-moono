@@ -1,0 +1,59 @@
+{
+ "spec": "mods/3834578389-colony-cuisine-guest-recipes.yaml",
+ "mods": [
+  "3799038247",
+  "3834578389"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "with Colony Cuisine 0.4.4-beta.18 (its sweep had beta.8, which refuses U60 in both players); patch classes apply in Mono's order",
+ "updated": "2026-12-09",
+ "commit": "e8ec5e8a1",
+ "mod_dlls": {
+  "3799038247": {
+   "ColonyCuisineV2.dll": "c14fb9f4353b5f0a1f3a7bde47a898f2740e01b865b2c234b6660fa249fe5136"
+  },
+  "3834578389": {
+   "ColonyCuisineFoodCompat.dll": "8be2782afe2a13cdb4ba4ce3accb86d13e8ceb205a815e23271a4c980bfc66a1"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-125556-96058233",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T12:55:56",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T12:59:37",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T13:00:19",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

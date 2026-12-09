@@ -1,0 +1,55 @@
+{
+ "spec": "mods/3845187392-remote-warp-conduit.yaml",
+ "mods": [
+  "3845187392"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "no-save-gc's transpiler runs after the mod's save hook",
+ "updated": "2026-12-09",
+ "commit": "e8ec5e8a1",
+ "mod_dlls": {
+  "3845187392": {
+   "RemoteWarpConduit.dll": "89b05eea0e8ac6aa1e53d9b697b6710b69a6874d422723f78909e9afa3b515f5"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-125556-96058233",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T12:57:11",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T13:01:01",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T13:01:36",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+# Colony Cuisine: Guest Recipes / 殖民地食光·外来菜谱 (3834578389), class S.
+#
+# What it does: an add-on of Colony Cuisine (3799038247, required): foods other mods register
+# get Colony Cuisine's flavors and post-meal bonuses, by profile rules or by the mappings in its
+# food-mappings.json. As the game's assets load (a postfix of Assets.OnPrefabInit) it scans the
+# food prefabs, adapts those it can and publishes them to Colony Cuisine's catalog, and logs how
+# many; food tooltips (Edible.CollectDescriptors) gain the adapted dish's details.
+# How a player reaches it: eating; food tooltips; Colony Cuisine's food overview.
+# What changes: nothing without other food mods (no foods to adapt).
+#
+# The colony loads with both mods enabled (Colony Cuisine's routing loaded, the add-on's scan
+# ran) and plays on with its three Duplicants.
+from: early-base
+mods: [3799038247, 3834578389]
+require_log:
+  - '\[ColonyCuisineV2\] Native food, intake, personal taste and seven-reaction routing loaded'
+  - '\[CC Food Compat\] Adapted \d+ foods from \d+ eligible registered items'
+steps:
+  - expect_state:
+      "type:ColonyCuisineV2.Runtime.CuisineRuntime::Enabled": true
+  - run: {seconds: 30}
+  - expect: {duplicants: 3}

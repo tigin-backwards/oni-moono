@@ -1,0 +1,21 @@
+# RemoteWarpConduit / 远程供给传送器 (3845187392), class S,O.
+#
+# What it does: Warp Conduit senders and receivers send ordinary elements between colonies,
+# through a relay server; a side screen picks the remote target. Received cargo stays queued
+# until a save holds it: a transpiler of SaveLoader.Save calls its confirmation just before the
+# game's one GC.Collect() there, and logs an error when it finds no such call.
+# How a player reaches it: building a Warp Conduit Sender or Receiver and its side screen.
+# What changes: the warp conduits' cargo goes to the relay.
+#
+# Our no-save-gc tweak takes that GC.Collect() out of SaveLoader.Save; its transpiler ran
+# before the mod's, which then found no call, logged its error and opened the error dialog as
+# the game loaded (the player quit with it). The tweak's transpiler now runs last. The colony
+# loads with the mod's hook in, plays, and saves (the hook's call runs) with no error.
+from: early-base
+mods: [3845187392]
+require_log: ['\[RemoteWarpConduit\] Loaded\.']
+steps:
+  - run: {seconds: 20}
+  - save: warp
+  - run: {seconds: 10}
+  - expect: {duplicants: 3}

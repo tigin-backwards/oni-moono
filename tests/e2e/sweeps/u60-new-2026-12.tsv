@@ -65,7 +65,7 @@ id	rank	original	ours	note
 3844849154	2504	-	-	not downloadable with SteamCMD
 3843986345	2515	ok	ok	
 3849755971	2517	ok	ok	
-3834578389	2524	ok	colony	[ColonyCuisineVN] Initialization refused; own patches removed. HarmonyLib.HarmonyException: Patching exception in method null ---> System.ArgumentException: Undefined target method for patch method static System.Void ColonyCuisineVN.Runtime.FoodDescriptorPatch::Postfix(Edible __instance, System.Collections.Generic.List`N& __result) @ HarmonyLib.PatchClassProcessor.PatchWithAttributes
+3834578389	2524	ok	ok	passes its spec in both players with Colony Cuisine 0.4.4-beta.18. Its sweep batch had beta.8, which refuses to start on U60 in both players; ours named another patch than the original because the host's rewrite of the mod reordered its types, and with them Harmony's PatchAll (commit 9ef281bdb restores the file's order)
 3843287571	2546	ok	ok	
 3849319127	2548	ok	ok	
 3846732602	2557	ok	ok	
@@ -305,10 +305,10 @@ id	rank	original	ours	note
 3848643851	3322	ok	ok	
 3841110739	3323	ok	ok	
 3801215824	3327	-	-	not downloadable with SteamCMD
-3845187392	3328	ok	menu	step start: the player exited (1) before OniMcp started (the player exited with code 1); [RemoteWarpConduit] Save confirmation hook not installed; received cargo remains queued until a saved game is reloaded
+3845187392	3328	ok	ok	passes its spec in both players on the player of commit 6119e283d, which runs no-save-gc's transpiler after the mod's (its sweep batch logged the mod's "Save confirmation hook not installed" error in ours, whose dialog then ended the player as the scene changed)
 3853020170	3332	ok	ok	
 3852868861	3333	-	-	a translation: installed disabled, as a subscription leaves it; not swept
-3851065026	3334	ok	colony	System.NullReferenceException: Object reference not set to an instance of an object @ OniMulti.Ownership.OwnershipRules.ChoreConstructorPatch.Postfix
+3851065026	3334	ok	ok	passes its spec in both players on the player of commit 27b5221b9: Chore's patched type initializer stays unrun, as on Mono (its sweep batch logged the mod's NullReferenceException @ OniMulti.Ownership.OwnershipRules.ChoreConstructorPatch.Postfix in ours; the mod's postfix of Chore's .cctor is its own mistake, which Mono's JIT hides)
 3849942936	3335	ok	ok	
 3846662671	3336	ok	ok	
 3845101481	3337	ok	ok	

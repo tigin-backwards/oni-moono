@@ -1,0 +1,18 @@
+# OniMulti - Multiplayer (3851065026), classes S, M, P.
+#
+# What it does: one colony played together; a host shares it via Steam or direct IP and others
+# join mid-game. Its ownership rules give chores an owner: a postfix of every constructor of
+# Chore (AccessTools.GetDeclaredConstructors, its type initializer included).
+# How a player reaches it: the Multiplayer button at the top right of the colony's screen.
+# What changes: nothing until a session runs (a session needs two real Steam accounts).
+#
+# Its postfix calls a method of `__instance`, null in Chore's type initializer, and logs the
+# NullReferenceException. On Mono the initializer runs as Harmony's JIT compiles its replacement
+# (Chore has field initializers only), so the patched one never runs: the mod's mistake goes
+# unseen there, and since D73 here too. The colony loads with the mod and plays on with its
+# three Duplicants, its chores made through the patched constructors.
+from: early-base
+mods: [3851065026]
+steps:
+  - run: {seconds: 30}
+  - expect: {duplicants: 3}

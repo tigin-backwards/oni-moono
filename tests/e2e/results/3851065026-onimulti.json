@@ -1,0 +1,55 @@
+{
+ "spec": "mods/3851065026-onimulti.yaml",
+ "mods": [
+  "3851065026"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "Chore's patched type initializer stays unrun, as on Mono",
+ "updated": "2026-12-09",
+ "commit": "e8ec5e8a1",
+ "mod_dlls": {
+  "3851065026": {
+   "OniMulti.dll": "3484054a03b5d23a44c4981e08bcca76b9cc835e2b0c9b18631a6a5f1460845b"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-125556-96058233",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T12:58:26",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T13:02:14",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-125937-a8860a91",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T13:02:50",
+    "lane": 2,
+    "reference_run": "20261209-125556-96058233",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}
