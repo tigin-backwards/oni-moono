@@ -734,15 +734,14 @@ namespace OniMoono.Host.Launcher
             var rows = m.RowsOf(group).ToArray();
             float x = main.X + 36, y = 32, w = Math.Min(760, main.W - 72);
             Heading("sel:tweaks-heading", x, y, GroupTitle(group));
-            // Reset section while a row is off its default; Turn all off with a tweak on. Turn all
-            // off leaves the options in a tweaks' section (General's) as they are.
-            static bool Toggle(TweakInfo r) => r.IsTweak && r.Choices == null;
-            bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => Toggle(r) && m.State(r) is { Locked: false, Value: 1 });
-            string? action = changed ? L("RESET_SECTION") : anyOn ? L("TURN_ALL_OFF") : null;
+            // Reset section while a row is off its default; Turn all off in a tweaks' section
+            // with a row on.
+            bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => r.Choices == null && m.State(r) is { Locked: false, Value: 1 });
+            string? action = changed ? L("RESET_SECTION") : !GameTweakNames.IsOptions(group) && anyOn ? L("TURN_ALL_OFF") : null;
             float aw = action != null ? ui.Width(action, 130) : 0;
             if (action != null && ui.Button("section-action", new Box(x + w - aw, y + 2, aw, 34), action))
             {
-                var changes = rows.Where(r => !m.State(r).Locked && (changed || Toggle(r))).Select(r => (r, changed ? m.State(r).Default : 0)).ToList();
+                var changes = rows.Where(r => !m.State(r).Locked).Select(r => (r, changed ? m.State(r).Default : r.Choices == null ? 0 : m.State(r).Value)).ToList();
                 if (m.Set(changes) is { } problem) Say(L("COULDNT_SAVE", problem));
             }
             y += 48;

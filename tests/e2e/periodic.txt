@@ -143,7 +143,6 @@ mods/2856555858-duplicant-stat-selector-ui-stress
 mods/1818138009-plib-options-stress
 
 # Ours only
-moono-tweaks-general ours           # ours only: General's two options, Turn all off leaves them
 # u60-w2-restart-apply ours         # 176 (failed): a Moono Tweaks restart (W2)
 
 # Own set-ups (the last release QA's special.sh):

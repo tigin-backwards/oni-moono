@@ -114,20 +114,6 @@ check "the filters without Steam: All" grep -q "has filter:all: yes" "$log"
 for widget in filter:outdated check-updates update-before-play workshop-page all-notes; do
     check "no $widget without Steam" grep -q "has $widget: no" "$log"
 done
-# (A settings.json without an entry KEY: the row left at its default.)
-# shellcheck disable=SC2329  # (called through check)
-no_entry() { ! grep -q "\"$1\":" "$2"; }
-# General ends with two options (steady display, garbage collection): Turn all off turns its
-# tweaks off and leaves those as they are.
-# General's page reached and its two options focused by the keyboard, as any row's.
-run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;tabto:nav:play;arrowto:nav:group:GENERAL;key:enter;wait:3;has:choice:gc;has:switch:stall-repeats;\
-tabto:switch:stall-repeats;tabto:choice:gc/0;click:section-action;wait:3;capture:$out/general.png;quit"
-for target in nav:group:GENERAL switch:stall-repeats choice:gc/0; do
-    check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
-done
-check "Turn all off turns General's tweaks off" grep -q '"fast-load-screen": false' "$settings"
-check "Turn all off leaves the steady display as it was" no_entry stallRepeats "$settings"
-check "Turn all off leaves garbage collection as it was" no_entry gc "$settings"
 # The keyboard alone (docs/LAUNCHER.md, "Keyboard"): every page from the sidebar by the arrows and
 # Enter, a widget on each reached by Tab, Space on a mod's row and a switch, Enter on a level
 # card, What's new opened by Enter and closed by Escape.
