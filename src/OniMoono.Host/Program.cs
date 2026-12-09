@@ -909,6 +909,27 @@ namespace OniMoono.Host
                 int result = target.GetMethod("Value")!.CreateDelegate<Func<int, int>>()(1);
                 return result == 42 ? "the closure's call is patched in, as on Mono" : throw new InvalidOperationException($"Value(1) returned {result}");
             });
+            Check("A mod's postfix of type initializers, of a class with field initializers only and of one with a static constructor (MonoTypeInitializerPatches)", () =>
+            {
+                PatchFrames.Install();
+                var harmony = new HarmonyLib.Harmony("OniMoono.Host.Check");
+                var postfix = new HarmonyLib.HarmonyMethod(typeof(Program), nameof(CountInitializerPostfix));
+                if (initializers != 0) throw new InvalidOperationException("a class was initialized before its patch");
+                // As OniMulti postfixes Chore's: the class's own initializer runs as the patch is
+                // made, the patched one never.
+                harmony.Patch(typeof(InitializedByFields).TypeInitializer, postfix: postfix);
+                var byFields = (initializers, initializerPostfixes);
+                int value = FieldsValue();
+                if (byFields != (1, 0) || value != 1 || initializerPostfixes != 0)
+                    throw new InvalidOperationException($"field initializers: {byFields.initializers} run(s) as patched and {byFields.initializerPostfixes} postfix(es), then value {value} and {initializerPostfixes} postfix(es)");
+                // A static constructor runs patched at the class's first use, as on Mono.
+                harmony.Patch(typeof(InitializedByConstructor).TypeInitializer, postfix: postfix);
+                if (initializers != 1) throw new InvalidOperationException("the static constructor ran as it was patched");
+                value = ConstructorValue();
+                return value == 2 && initializerPostfixes == 1
+                    ? "field initializers run as the patch is made and the patched initializer never; a static constructor runs patched at first use, as on Mono"
+                    : throw new InvalidOperationException($"static constructor: value {value}, {initializerPostfixes} postfix(es)");
+            });
             Check("A prefix of a static method injecting an instance field (MonoInstanceFieldInjection)", () =>
             {
                 MonoInstanceFieldInjection.Install();
@@ -3477,6 +3498,29 @@ namespace OniMoono.Host
 
         static int orderPatched;
         static void CountOrder() => orderPatched++;
+
+        /// CheckRuntimeServices' MonoTypeInitializerPatches check: a class with static field
+        /// initializers and no static constructor (beforefieldinit), as the game's Chore, and one
+        /// with a static constructor.
+        static class InitializedByFields
+        {
+            public static int Value = Initialized();
+        }
+
+        static class InitializedByConstructor
+        {
+            public static int Value;
+            static InitializedByConstructor() => Value = Initialized();
+        }
+
+        static int initializers, initializerPostfixes;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int Initialized() => ++initializers;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int FieldsValue() => InitializedByFields.Value;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int ConstructorValue() => InitializedByConstructor.Value;
+        static void CountInitializerPostfix(object __instance) => initializerPostfixes += __instance == null ? 1 : 100;
 
         static int filterPrefixed, filterPostfixed;
         static void CountFilterPrefix() => filterPrefixed++;

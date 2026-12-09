@@ -2067,6 +2067,22 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   last, and a `ReflectionTypeLoadException`'s `Types` are sorted the same way (a finalizer), its
   nulls last. `--check-types` loads a mod whose nested type Cecil moves and checks all three
   lists.
+- **D73 A patch of a beforefieldinit class's type initializer.** Mono's JIT, compiling a method
+  that reads or writes a static field of a beforefieldinit class (a C# class with static field
+  initializers and no static constructor) not yet initialized, runs the class's initializer
+  then (mini/method-to-ir.c, `mini_field_access_needs_cctor_run` with `cfg->run_cctors`). When
+  a mod patches such an initializer, Harmony compiles the replacement from its code, which stores
+  the class's fields: the original initializer runs, and the patched one never does. On CoreCLR
+  the class is initialized at its first use, through the patched initializer. OniMulti
+  (3851065026) postfixes every declared constructor of the game's `Chore`
+  (`AccessTools.GetDeclaredConstructors` with no `searchForStatic`, so `.cctor` too), and its
+  postfix calls a method of `__instance`, null there: it logged a NullReferenceException in
+  ours and nothing in the original. **Resolved in** `MonoTypeInitializerPatches`, from
+  `PatchFrames`' prefix of `PatchFunctions.UpdateWrapper`: before Harmony builds the replacement
+  of the type initializer of a non-generic beforefieldinit class whose code touches its own
+  static fields, `RuntimeHelpers.RunClassConstructor` runs it. A class with a static constructor
+  (not beforefieldinit) is left to run patched at first use, as on Mono. `--check-types` checks
+  both kinds.
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.

@@ -55,6 +55,7 @@ namespace OniMoono.Host
 
         static void Prefix(MethodBase original, PatchInfo patchInfo)
         {
+            MonoTypeInitializerPatches.Before(original); // D73
             var mods = new HashSet<(Module, int)>();
             foreach (var patches in new[] { patchInfo.prefixes, patchInfo.postfixes, patchInfo.finalizers, patchInfo.innerprefixes, patchInfo.innerpostfixes })
                 foreach (var patch in patches)
