@@ -1,0 +1,19 @@
+# EarthCrops [Beta] (3850711621), classes B, P, W.
+#
+# What it does: adds 39 crops and wild plants, 14 branching trees, 43 recipes of Ukrainian
+# cooking and optional Earth Grove starting worlds. A prefix on KGlobalAnimParser.ParseBuildData
+# gives its plants' anim textures bilinear filtering, clamping and Texture2D.ignoreMipmapLimit, so
+# the Low Res Textures option does not blur them.
+# How a player reaches it: seeds from the Printing Pod's offers, the cooking stations' recipes.
+# What changes: more plants and food.
+#
+# The colony loads with the mod's anims parsed; the bean plant's textures ignore the mipmap
+# limit and filter bilinearly, as in the original.
+from: early-base
+mods: [3850711621]
+steps:
+  - run: {seconds: 3}
+  - expect_state:
+      "count:Assets.GetAnim(\"earthcrops_bean_plant_kanim\").textureList[*] if .ignoreMipmapLimit == true": [">= 1", "== original"]
+      "count:Assets.GetAnim(\"earthcrops_bean_plant_kanim\").textureList[*] if .ignoreMipmapLimit == false": 0
+      "count:Assets.GetAnim(\"earthcrops_bean_plant_kanim\").textureList[*] if .filterMode == Bilinear": [">= 1", "== original"]

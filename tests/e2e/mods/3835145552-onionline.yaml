@@ -1,0 +1,17 @@
+# OniOnline (3835145552), classes P, U.
+#
+# What it does: a multiplayer framework over Steam lobbies, with lobby chat, mod alignment and
+# synchronized mod state; other mods register their own rules. Its voice chat plays each peer
+# through a Unity AudioSource and sets every source's volume from its voice volume option each
+# frame (OnlineVoice.Update).
+# How a player reaches it: its menu and lobby screens; voice chat in a lobby.
+# What changes: players share a lobby.
+#
+# The colony loads and plays a few seconds outside any lobby: OnlineVoice updates every frame
+# with no source to play.
+from: early-base
+mods: [3835145552]
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "count:all:OniOnline.Runtime.OnlineVoice::[*] if .enabled == true": [">= 1", "== original"]

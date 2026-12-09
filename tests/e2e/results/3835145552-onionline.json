@@ -1,0 +1,64 @@
+{
+ "spec": "mods/3835145552-onionline.yaml",
+ "mods": [
+  "3835145552"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "AudioSource.volume added",
+ "updated": "2026-12-09",
+ "commit": "28d3435c9",
+ "mod_dlls": {
+  "3835145552": {
+   "OniOnline.Framework.dll": "c9fd0fc34377565c81dd47d6a873e1cd01dcc78e78cc36d27add52b8a42c3686",
+   "OniOnline.dll": "1dcc76431286a6100d5ec1e0f0055086435a8769b278246e8230e657f1d28aa0"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:51:18",
+    "lane": 2,
+    "signatures": 0
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:51:55",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:52:33",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:53:02",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

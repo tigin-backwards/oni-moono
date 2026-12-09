@@ -21,6 +21,13 @@
 //   video   VideoPlayer source, url, renderMode, timeUpdateMode, sendFrameReadyEvents, width,
 //           height, errorReceived and frameReady.
 //   gui     GUILayout.SelectionGrid and PasswordField: their rects and results.
+//   sync    Physics.SyncTransforms: raycasts at a collider moved, scaled and reparented, before
+//           and after it; autoSyncTransforms; from a worker thread.
+//   mipmap  Texture2D.ignoreMipmapLimit: its defaults, what a texture of three colored levels
+//           draws under globalTextureMipmapLimit 0 to 5 as it is toggled, after LoadImage,
+//           Reinitialize and Instantiate, on non-readable and loaded textures.
+//   volume  AudioSource.volume: its default, what values read back, on disabled, inactive,
+//           instantiated and destroyed sources, from a worker thread.
 #pragma warning disable CS0618 // the obsolete members are what mods call
 using System;
 using System.Collections;
@@ -106,7 +113,7 @@ namespace SemanticsProbe
             {
                 ("rt", ActiveParts), ("shader", ShaderParts), ("rtctor", CtorParts), ("web", WebParts), ("webspin", WebSpinParts), ("curve", CurveParts),
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
-                ("gui", GuiParts),
+                ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("volume", VolumeParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -1400,6 +1407,239 @@ namespace SemanticsProbe
                 yield return null;
             }
             Destroy(go);
+        }
+
+        // ---- sync: Physics.SyncTransforms (MultiCore Optimizer) ----
+
+        static string Hit(Vector3 origin)
+        {
+            bool hit = Physics.Raycast(new Ray(origin, Vector3.forward), out var h, 1000f, 1 << 30);
+            return hit ? "hit " + h.collider.name + " at " + F(h.distance) : "miss";
+        }
+
+        IEnumerator SyncParts()
+        {
+            L("autoSyncTransforms=" + Try(() => Physics.autoSyncTransforms) + " simulationMode=" + Try(() => Physics.simulationMode));
+            // A box on layer 30 (unused by the game), far from the game's colliders.
+            var go = new GameObject("SyncBox");
+            go.layer = 30;
+            go.transform.position = new Vector3(5000, 5000, 10);
+            go.AddComponent<BoxCollider>();
+            L("added, same frame: at old " + Hit(new Vector3(5000, 5000, 0)) + ", at new " + Hit(new Vector3(5010, 5000, 0)));
+            go.transform.position = new Vector3(5010, 5000, 10);
+            L("moved, no sync: at old " + Hit(new Vector3(5000, 5000, 0)) + ", at new " + Hit(new Vector3(5010, 5000, 0)));
+            L("SyncTransforms " + Try(() => { Physics.SyncTransforms(); return "ok"; }));
+            L("after sync: at old " + Hit(new Vector3(5000, 5000, 0)) + ", at new " + Hit(new Vector3(5010, 5000, 0)));
+            go.transform.localScale = new Vector3(1, 1, 4);
+            L("scaled, no sync: " + Hit(new Vector3(5010, 5000, 0)));
+            go.transform.parent = new GameObject("SyncParent").transform;
+            go.transform.parent.position = new Vector3(0, 100, 0);
+            L("parent moved, no sync: at old " + Hit(new Vector3(5010, 5000, 0)) + ", at new " + Hit(new Vector3(5010, 5100, 0)));
+            L("SyncTransforms twice " + Try(() => { Physics.SyncTransforms(); Physics.SyncTransforms(); return "ok"; }));
+            yield return null;
+            go.SetActive(false);
+            L("inactive: " + Hit(new Vector3(5010, 5100, 0)) + " sync " + Try(() => { Physics.SyncTransforms(); return "ok"; }));
+            go.SetActive(true);
+            string threaded = null;
+            var thread = new Thread(() => threaded = Try(() => { Physics.SyncTransforms(); return "ok"; }));
+            thread.Start();
+            thread.Join();
+            L("from a worker thread: " + threaded);
+            Destroy(go.transform.parent.gameObject);
+            yield return null;
+            L("destroyed: " + Hit(new Vector3(5010, 5100, 0)) + " sync " + Try(() => { Physics.SyncTransforms(); return "ok"; }));
+        }
+
+        // ---- mipmap: Texture2D.ignoreMipmapLimit (EarthCrops) ----
+
+        static Color Sampled(Texture2D t)
+        {
+            var rt = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(t, rt);
+            var previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var read = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, 4, 4), 0, 0);
+            read.Apply();
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+            var c = read.GetPixel(1, 1);
+            Destroy(read);
+            return c;
+        }
+
+        static string Name(Color c)
+            => c.r > 0.5f && c.g > 0.5f && c.b > 0.5f ? "white" : c.r > 0.5f ? "red" : c.g > 0.5f ? "green" : c.b > 0.5f ? "blue" : "other " + V((Vector4)c);
+
+        /// 4 × 4 with three levels: red, green, blue.
+        static Texture2D Levels()
+        {
+            var t = new Texture2D(4, 4, TextureFormat.RGBA32, true) { filterMode = FilterMode.Point };
+            var colors = new[] { Color.red, Color.green, Color.blue };
+            for (int mip = 0; mip < t.mipmapCount; mip++)
+            {
+                int n = Math.Max(1, 4 >> mip);
+                t.SetPixels(Enumerable.Repeat(colors[mip], n * n).ToArray(), mip);
+            }
+            t.Apply(false);
+            return t;
+        }
+
+        /// A hash of what `t` draws blitted at its own size.
+        static string Hash(Texture2D t)
+        {
+            var rt = RenderTexture.GetTemporary(t.width, t.height, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(t, rt);
+            var previous = RenderTexture.active;
+            RenderTexture.active = rt;
+            var read = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0);
+            read.Apply();
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(rt);
+            uint h = 2166136261;
+            foreach (var c in read.GetPixels32()) h = (h ^ (uint)(c.r | c.g << 8 | c.b << 16 | c.a << 24)) * 16777619;
+            Destroy(read);
+            return h.ToString("x8");
+        }
+
+        static string Show(Texture2D t) => "ignore=" + Try(() => t.ignoreMipmapLimit) + " active=" + Try(() => t.activeMipmapLimit) + " readable=" + t.isReadable + " size=" + t.width + "x" + t.height + " mips=" + t.mipmapCount + " draws " + Name(Sampled(t));
+
+        IEnumerator MipmapParts()
+        {
+            int limit = QualitySettings.globalTextureMipmapLimit;
+            L("globalTextureMipmapLimit=" + limit);
+            L("new Texture2D(4, 4): ignore=" + Try(() => new Texture2D(4, 4).ignoreMipmapLimit));
+            L("new Texture2D(4, 4, RGBA32, false): ignore=" + Try(() => new Texture2D(4, 4, TextureFormat.RGBA32, false).ignoreMipmapLimit));
+            L("new Texture2D(4, 4, RGBA32, true, true): ignore=" + Try(() => new Texture2D(4, 4, TextureFormat.RGBA32, true, true).ignoreMipmapLimit));
+            var t = Levels();
+            L("levels, limit 0: " + Show(t));
+            QualitySettings.globalTextureMipmapLimit = 1;
+            yield return null;
+            L("levels, limit 1: " + Show(t));
+            L("set false " + Try(() => { t.ignoreMipmapLimit = false; return "ok"; }) + ": " + Show(t));
+            L("set false again " + Try(() => { t.ignoreMipmapLimit = false; return "ok"; }) + ": " + Show(t));
+            L("filter after set: " + t.filterMode + " wrap " + t.wrapMode + " aniso " + t.anisoLevel);
+            L("set true " + Try(() => { t.ignoreMipmapLimit = true; return "ok"; }) + ": " + Show(t));
+            t.ignoreMipmapLimit = false;
+            QualitySettings.globalTextureMipmapLimit = 0;
+            yield return null;
+            L("false, limit 0: " + Show(t));
+            QualitySettings.globalTextureMipmapLimit = 1;
+            yield return null;
+            L("false, limit back to 1: " + Show(t));
+            QualitySettings.globalTextureMipmapLimit = 2;
+            yield return null;
+            L("false, limit 2: " + Show(t));
+            QualitySettings.globalTextureMipmapLimit = 5;
+            yield return null;
+            L("false, limit 5: " + Show(t));
+            QualitySettings.globalTextureMipmapLimit = 1;
+            yield return null;
+            // Pixels set but not applied, then the flag toggled.
+            t.SetPixels(Enumerable.Repeat(Color.white, 16).ToArray(), 0);
+            t.SetPixels(Enumerable.Repeat(Color.white, 4).ToArray(), 1);
+            L("unapplied white, toggled to true " + Try(() => { t.ignoreMipmapLimit = true; return "ok"; }) + ": " + Show(t));
+            t.Apply(false);
+            L("applied: " + Show(t));
+            t.ignoreMipmapLimit = false;
+            Texture2D copy = null;
+            string cloned = Try(() => copy = Instantiate(t));
+            L("Instantiate of a false one: " + (copy != null ? Show(copy) : cloned));
+            if (copy != null) Destroy(copy);
+            var png = Levels().EncodeToPNG();
+            L("LoadImage into a false one: " + Try(() => t.LoadImage(png)) + " " + Show(t));
+            t.ignoreMipmapLimit = false;
+            L("Reinitialize(8, 8) of a false one: " + Try(() => t.Reinitialize(8, 8)) + " ignore=" + Try(() => t.ignoreMipmapLimit) + " mips=" + t.mipmapCount);
+            var flat = new Texture2D(4, 4, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            flat.SetPixels(Enumerable.Repeat(Color.red, 16).ToArray());
+            flat.Apply();
+            L("no mips, set false " + Try(() => { flat.ignoreMipmapLimit = false; return "ok"; }) + ": " + Show(flat));
+            var frozen = Levels();
+            frozen.ignoreMipmapLimit = false;
+            frozen.Apply(false, true);
+            L("made non-readable: " + Show(frozen));
+            L("non-readable set true: " + Try(() => { frozen.ignoreMipmapLimit = true; return "ok"; }) + " ignore=" + Try(() => frozen.ignoreMipmapLimit));
+            L("non-readable set false (unchanged): " + Try(() => { frozen.ignoreMipmapLimit = false; return "ok"; }));
+            string threaded = null;
+            var other = Levels();
+            var thread = new Thread(() => threaded = Try(() => other.ignoreMipmapLimit) + " / " + Try(() => { other.ignoreMipmapLimit = false; return "ok"; }));
+            thread.Start();
+            thread.Join();
+            L("from a worker thread: get / set " + threaded);
+            Destroy(frozen);
+            L("destroyed: " + Try(() => frozen.ignoreMipmapLimit) + " / " + Try(() => { frozen.ignoreMipmapLimit = true; return "ok"; }));
+            // The game's loaded textures (asset files): how many ignore the limit, and a setter on
+            // a non-readable one.
+            int ignore = 0, follow = 0, readable = 0;
+            Texture2D firstLocked = null;
+            foreach (var x in Resources.FindObjectsOfTypeAll<Texture2D>())
+            {
+                if (x.ignoreMipmapLimit) ignore++; else follow++;
+                if (x.isReadable) readable++;
+                else if (firstLocked == null && !x.ignoreMipmapLimit && x.mipmapCount > 1) firstLocked = x;
+            }
+            L("loaded textures: ignore " + ignore + " follow " + follow + " readable " + readable);
+            if (firstLocked != null) L("loaded non-readable set true: " + Try(() => { firstLocked.ignoreMipmapLimit = true; return "ok"; }) + " active=" + Try(() => firstLocked.activeMipmapLimit));
+            // A loaded readable texture with mips that follows the limit: what it draws (a hash of
+            // a full-size blit) and its active limit as the limit and the flag change.
+            Texture2D loaded = null;
+            foreach (var x in Resources.FindObjectsOfTypeAll<Texture2D>())
+                if (x.isReadable && !x.ignoreMipmapLimit && x.mipmapCount > 1 && x.width >= 8 && x.height >= 8 && (loaded == null || string.CompareOrdinal(x.name, loaded.name) < 0)) loaded = x;
+            if (loaded != null)
+            {
+                L("loaded readable: " + loaded.width + "x" + loaded.height + " mips=" + loaded.mipmapCount + " format " + loaded.format);
+                foreach (var (lim, ign) in new[] { (0, false), (1, false), (1, true), (1, false), (0, true), (2, true), (0, false) })
+                {
+                    QualitySettings.globalTextureMipmapLimit = lim;
+                    string set = Try(() => { loaded.ignoreMipmapLimit = ign; return "ok"; });
+                    yield return null;
+                    L("loaded readable, limit " + lim + ", set " + ign + " " + set + ": ignore=" + loaded.ignoreMipmapLimit + " active=" + Try(() => loaded.activeMipmapLimit) + " draws " + Hash(loaded));
+                }
+            }
+            // A script texture with three levels: its active limit under limit 1.
+            QualitySettings.globalTextureMipmapLimit = 1;
+            var s3 = Levels();
+            s3.ignoreMipmapLimit = false;
+            yield return null;
+            L("script false, limit 1: " + Show(s3));
+            QualitySettings.globalTextureMipmapLimit = limit;
+            yield return null;
+        }
+
+        // ---- volume: AudioSource.volume (OniOnline) ----
+
+        IEnumerator VolumeParts()
+        {
+            var go = new GameObject("VolumeProbe");
+            var s = go.AddComponent<AudioSource>();
+            L("default " + Try(() => s.volume));
+            foreach (var v in new[] { 0.5f, 0.25f, 1f, 2f, 1.0000001f, -1f, -0f, 0f, float.NaN, float.PositiveInfinity, float.NegativeInfinity, 1e-30f, 0.3f })
+            {
+                float value = v;
+                L("set " + F(value) + " reads " + Try(() => { s.volume = value; return s.volume; }));
+            }
+            s.volume = 0.4f;
+            s.enabled = false;
+            L("disabled " + Try(() => s.volume) + " set 0.6 " + Try(() => { s.volume = 0.6f; return s.volume; }));
+            s.enabled = true;
+            go.SetActive(false);
+            L("inactive " + Try(() => s.volume) + " set 0.7 " + Try(() => { s.volume = 0.7f; return s.volume; }));
+            go.SetActive(true);
+            var copy = Instantiate(go).GetComponent<AudioSource>();
+            L("Instantiate " + Try(() => copy.volume));
+            var second = go.AddComponent<AudioSource>();
+            L("second source " + Try(() => second.volume));
+            string threaded = null;
+            var thread = new Thread(() => threaded = Try(() => s.volume) + " / " + Try(() => { s.volume = 0.1f; return s.volume; }));
+            thread.Start();
+            thread.Join();
+            L("from a worker thread: get / set " + threaded);
+            L("AudioListener.volume " + Try(() => AudioListener.volume));
+            Destroy(go);
+            Destroy(copy.gameObject);
+            yield return null;
+            L("destroyed " + Try(() => s.volume) + " / " + Try(() => { s.volume = 0.5f; return "ok"; }));
         }
     }
 }

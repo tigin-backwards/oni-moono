@@ -10,7 +10,7 @@ id	rank	original	ours	note
 3840924846	1450	ok	ok	
 3842316155	1489	ok	ok	
 3845777362	1500	ok	ok	
-3836529420	1537	ok	colony	the crash screen opens while the save loads; MissingMethodException: Method not found: void UnityEngine.Physics.SyncTransforms() @ MultiCoreOptimizer.PhysicsQueryOnly.GetCursorPos_Sync.Prefix; System.MissingMethodException: Method not found: void UnityEngine.Physics.SyncTransforms() @ MultiCoreOptimizer.PhysicsQueryOnly.GetCursor
+3836529420	1537	ok	ok	passes its spec in both players on the player of commit 2f87ef8e6, which adds Physics.SyncTransforms (its sweep batch opened the crash screen in ours while the save loaded: MissingMethodException for it @ MultiCoreOptimizer.PhysicsQueryOnly.GetCursorPos_Sync.Prefix)
 3843629859	1569	ok	ok	
 3844717198	1584	colony	-	the player exits (-11) while loading (the player was killed by SIGSEGV); System.InvalidOperationException: KleiStringBuilder required N characters which exceeds the maximum capacity of N @ KleiStringBuilder.Grow; ~~~!System.InvalidOperationException: KleiStringBuilder required N characters which exceeds the maximum capacity of N @ KleiStringBuilder.Grow
 3845182280	1609	ok	ok	
@@ -131,7 +131,7 @@ id	rank	original	ours	note
 3844881820	2929	ok	ok	
 3841798705	2940	ok	ok	
 3848587206	2949	ok	ok	
-3850711621	2955	ok	menu	the player exits (1) while loading (the player exited with code 1); AnimatedPod First anim file needs to be the build file but printing_pod_kanim doesn"t have an associated build; Batcher isnt finished setting up, controller [AnimatedPod] is registering too early @ UIDupeRandomizer.GetNewBody; Batcher isnt finished setting up, controller [anim_dupeN] is registering too early (and 20 more)
+3850711621	2955	ok	ok	passes its spec in both players on the player of commit 9c0a46a1e, which adds Texture2D.ignoreMipmapLimit (its sweep batch exited in ours at the main menu: MissingMethodException for it @ Assets.OnPrefabInit)
 3848834617	2956	ok	ok	
 3847075003	2957	ok	ok	
 3844590217	2958	ok	ok	
@@ -253,7 +253,7 @@ id	rank	original	ours	note
 3843445766	3230	ok	ok	
 3851614451	3237	ok	ok	
 3850599021	3238	ok	ok	
-3835145552	3239	ok	colony	the player exits (1) while loading (the player exited with code 1); MissingMethodException: Method not found: "Void UnityEngine.AudioSource.set_volume(Single)" @ OniOnline.Runtime.OnlineVoice.Update
+3835145552	3239	ok	ok	passes its spec in both players on the player of commit 860b8371e, which adds AudioSource.volume (its sweep batch exited in ours in the colony: MissingMethodException for it @ OniOnline.Runtime.OnlineVoice.Update)
 3851609976	3240	ok	ok	
 3850275070	3241	ok	ok	
 3849593241	3242	ok	ok	

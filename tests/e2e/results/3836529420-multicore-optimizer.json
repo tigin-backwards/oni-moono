@@ -1,0 +1,63 @@
+{
+ "spec": "mods/3836529420-multicore-optimizer.yaml",
+ "mods": [
+  "3836529420"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "Physics.SyncTransforms added",
+ "updated": "2026-12-09",
+ "commit": "28d3435c9",
+ "mod_dlls": {
+  "3836529420": {
+   "MultiCoreOptimizer.dll": "187c2089d77a65f1c297c1d2c3108b9ab76eb1da755c9b025f16e6e1e51a4c19"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:46:36",
+    "lane": 2,
+    "signatures": 0
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:47:16",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:47:57",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:48:24",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

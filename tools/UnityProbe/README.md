@@ -112,7 +112,9 @@ download handlers against a loopback server that logs the raw requests, a reques
 operation while the main thread blocks on its `isDone` (`webspin`), AnimationCurve's
 RemoveKey and SmoothTangents, Graphics.CopyTexture, a few small members (GarbageCollector,
 Camera.cullingMatrix, SpriteRenderer.drawMode, NativeArray), particle bursts and velocity over
-lifetime, collider bounds, VideoPlayer URL sources and IMGUI's SelectionGrid and PasswordField.
+lifetime, collider bounds, VideoPlayer URL sources, IMGUI's SelectionGrid and PasswordField,
+`Physics.SyncTransforms` (`sync`), `Texture2D.ignoreMipmapLimit` (`mipmap`) and `AudioSource.volume`
+(`volume`).
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and
 compare with `ag-check.py ORIGINAL.log OURS.log [PART…]`, which masks what differs between runs

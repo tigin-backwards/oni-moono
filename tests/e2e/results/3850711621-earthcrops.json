@@ -1,0 +1,63 @@
+{
+ "spec": "mods/3850711621-earthcrops.yaml",
+ "mods": [
+  "3850711621"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "Texture2D.ignoreMipmapLimit added",
+ "updated": "2026-12-09",
+ "commit": "28d3435c9",
+ "mod_dlls": {
+  "3850711621": {
+   "EarthCrops.dll": "142b3c01e570454fb684fb9a0cd07ab021bfb5e4fd5b298ce2831cdc4175ce93"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:48:50",
+    "lane": 2,
+    "signatures": 0
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:49:33",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T10:50:12",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-104636-e4f966f1",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T10:50:46",
+    "lane": 2,
+    "reference_run": "20261209-104636-e4f966f1",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

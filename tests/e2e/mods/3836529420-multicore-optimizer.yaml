@@ -1,0 +1,22 @@
+# MultiCore Optimizer (3836529420), classes P, S.
+#
+# What it does: tunes the game for late-game colonies: garbage-collection settings, pathfinding
+# over more cores, cheaper overlays, saves compressed off the main thread. With
+# UnityPhysicsQueryOnly (on by default) it turns Unity's automatic physics simulation off and
+# calls Physics.SyncTransforms once a frame before the game's cursor raycast
+# (PlayerController.GetCursorPos).
+# How a player reaches it: enabled, it works by itself; options in config.json or its options
+# dialog.
+# What changes: steadier frame times in large colonies.
+#
+# The colony loads (the cursor raycast runs as PlayerController spawns), plays a few seconds,
+# and a click selects the outhouse through the cursor's position.
+from: early-base
+mods: [3836529420]
+steps:
+  - expect_state:
+      "type:MultiCoreOptimizer.Settings::Current.UnityPhysicsQueryOnly": true
+  - run: {seconds: 5}
+  - driver: {camera.set: {cell: [113, 207], ortho: 8}}
+  - click_world: {cell: [116, 207], select: Outhouse}
+  - ui_wait: {path: "**/DetailsScreen", cond: stable}

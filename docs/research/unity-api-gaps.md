@@ -124,10 +124,27 @@ Performance Capture and God Tools.
 | `ParticleSystemRenderer` mesh particles (`renderMode` Mesh, `mesh`) | 4 | The Capsules 2.0, Portal Network, Spring Festival Pack, Portal Network+ | fixed (2026-11-27): the mesh scaled, pivoted and turned per particle, View, Local and World alignment |
 | `ParticleSystem.textureSheetAnimation` (set by script), `ShapeModule.shapeType`/`radius`/`angle`, `MainModule.duration` (set) and `startSize`, `ParticleSystemRenderer.lengthScale` | 1 | Blow Dryer Fixed | fixed (2026-11-28): Unity's defaults and setter clamps (UnityProbe `particlesheet`); script frames are fractions of the sheet, kept at 0.9999 at most; Sprite mode, single-row animation, speed-driven time and unsimulated shape types read back as set and are logged (the sheet off, or emitted from the origin) |
 | Single-sided edge shape, velocity over lifetime, noise, plane collision, rotation by speed, single-row texture sheets, 3D rotation on billboards (set in a bundle) | 1 | Decor Pack S - Winters Delight (#336, issue #164) | fixed (2026-12-02): as the original's (UnityProbe `particlesnow`); noise is a field of Unity's strength and scale, not Unity's own; orbital and radial velocity, world collision and noise's size amount are not simulated |
+| `Physics.SyncTransforms` | 1 | MultiCore Optimizer (U60 #1537) | fixed (2026-12-09): nothing to apply, as in the original; this game's PhysicsManager has autoSyncTransforms on, so the original's raycasts already see a collider moved, scaled or reparented the same frame (UnityProbe `sync`), and ours read Transforms at query time; callable from any thread |
+| `Physics.simulationMode`, `SimulationMode`, `Physics2D.simulationMode`, `SimulationMode2D` | 1 | MultiCore Optimizer (U60 #1537) | open: the mod catches the TypeLoadException and logs a warning ("Unity physics settings unavailable"); ours simulates no 3D physics at all |
+| `Texture2D.ignoreMipmapLimit` | 1 | EarthCrops [Beta] (U60 #2955) | fixed (2026-12-09): the texture's flag, measured (UnityProbe `mipmap`): true for a script's texture, the file's for a loaded one, kept by LoadImage, Reinitialize and Apply(makeNoLongerReadable), false once destroyed; setting it throws UnityException on a texture that is not readable, even to its current value; set false, a script's texture still draws its first level (activeMipmapLimit 0) |
+| `AudioSource.volume` | 1 | OniOnline (U60 #3239) | fixed (2026-12-09): 1 by default, clamped to [0, 1] when set, NaN kept, copied by Instantiate, from any thread (UnityProbe `volume`); the game turns Unity's audio off (AudioManager m_DisableAudio), so no AudioSource sounds in the original either; Play and the rest stay open |
 | `ParticleSystem.SetCustomParticleData` | 0 | none | open: custom data comes from the module only |
 | Mesh particles aligned to Facing or Velocity | 1 | The Capsules 2.0 (Velocity) | open: drawn world-aligned |
 | Mesh particles flipped on y or z | 0 | none | open: not drawn (logged) |
 | Billboard normals with a pivot z | 1 | The Capsules 2.0 | open: not measured in the original |
+
+The three members of 2026-12-09 were found by the U60 new-mods sweep, not by
+`scripts/apisurface.sh`: they are not in the 2026-11-05 scan's list, and OniOnline's code sits in
+an `implementation/` folder its loader DLL loads at run time, which the scan (the folders
+`KMod.DLLLoader` loads) does not read. ApiCheck stays a gate over the game's own assemblies; the
+mods' references are this page's survey, run again when the corpus grows.
+
+Seen while measuring them and left open: in the original, setting
+`QualitySettings.globalTextureMipmapLimit` from a script at the main menu left
+`activeMipmapLimit` 0 on loaded textures that follow the limit, and a loaded readable 8 × 8
+texture with four levels drew the same at limits 0, 1 and 2. `TextureQuality` drops levels of
+loaded textures at limit 1 (the game's Low Res Textures quality level); whether a script's
+setter alone does so in Unity is not settled.
 
 Smaller differences the probe showed and that were left:
 
