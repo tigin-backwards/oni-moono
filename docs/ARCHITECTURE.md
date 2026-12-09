@@ -3167,7 +3167,7 @@ Tests use `ONI_MOONO_AUTO_HDR_ROOT`, a scratch HKCU key in place of `Software\Mi
 refreshes when a picture is presented. So while the main thread stalls (an autosave, a load
 hitch) its refresh rate falls towards nothing, and such panels flicker or dim as it does (#60).
 With DXGI presenting, the presenter shows the last frame again while none comes (`StallRepeats`;
-Moono Tweaks' "Steady display during saves and loads", settings.json `"stallRepeats"`,
+Moono Tweaks' "No screen blinking when saving or loading", settings.json `"stallRepeats"`,
 `--stall-repeats on|off`, on by default).
 
 - **When.** The first repeat comes once no frame has been presented for three times the usual

@@ -23,17 +23,17 @@ The player's options come first, in two sections:
     integrated graphics Direct3D 11 comes first.
   - For laptops with two GPUs, the graphics card the game draws with (default, discrete or
     integrated; default does what the original does).
-  - On Windows, presenting through Direct3D as the original does (on by default), and a steady
-    display during saves and loads.
+  - On Windows, presenting through Direct3D as the original does (on by default).
   - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-  - [Garbage collection](#garbage-collection) (fast by default).
-- **Interface and logs**:
+- **System**:
   - Using the [Moono launcher](LAUNCHER.md) (off by default).
   - [Running in a sandbox](#the-sandbox), shown here and chosen in the launcher.
   - The Gassy Moo loading splash (on by default).
   - The [update check](#update-check) (on by default).
   - Frame stats in the log (off by default).
   - Hiding personal paths in the log (on by default).
+  - On Windows, no flicker on G-Sync and FreeSync monitors when saving or loading (on by default).
+  - [Garbage collection](#garbage-collection) (fast by default).
 
 Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks).
 

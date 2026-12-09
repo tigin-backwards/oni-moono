@@ -458,7 +458,7 @@ msgid "Lets Windows features and overlays made for Direct3D games, such as Auto 
 msgstr "Giúp các tính năng và overlay của Windows dành cho game Direct3D (như Auto HDR) hoạt động bình thường. Không có tác dụng trên Linux."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
-msgid "Steady display during saves and loads"
+msgid "No screen blinking when saving or loading"
 msgstr "Chống chớp màn hình khi lưu/tải game"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.EFFECT"
@@ -541,9 +541,9 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "ít RAM"
 
-msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
-msgid "Interface and logs"
-msgstr "Giao diện và nhật ký"
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
+msgid "System"
+msgstr "Hệ thống"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
 msgid "Use the Moono launcher"

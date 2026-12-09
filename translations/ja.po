@@ -459,8 +459,8 @@ msgid "Lets Windows features and overlays made for Direct3D games, such as Auto 
 msgstr "Auto HDRなど、Direct3Dのゲーム向けのWindowsの機能やオーバーレイが、オリジナルと同じように動きます。Linuxでは効果はありません。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
-msgid "Steady display during saves and loads"
-msgstr "セーブ・ロード中の安定した表示"
+msgid "No screen blinking when saving or loading"
+msgstr "セーブ・ロード中のちらつき防止"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.EFFECT"
 msgid "G-Sync and FreeSync monitors don't flicker while the game saves or loads."
@@ -542,9 +542,9 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "省メモリ"
 
-msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.INTERFACE"
-msgid "Interface and logs"
-msgstr "インターフェースとログ"
+msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
+msgid "System"
+msgstr "システム"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LAUNCHER.TITLE"
 msgid "Use the Moono launcher"

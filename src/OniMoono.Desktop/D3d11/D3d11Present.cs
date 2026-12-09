@@ -897,8 +897,8 @@ namespace OniMoono.Desktop.D3d11
             return GlLoadAnimation.WatchdogDue(shownScreen.DrawnFrame, overlay, idle);
         }
 
-        /// Repeats are on (StallRepeats: DxgiSwapChain.Repeats, Moono Tweaks' "Steady display
-        /// during saves and loads"), with a frame shown, the splash gone, and the swap chain not
+        /// Repeats are on (StallRepeats: DxgiSwapChain.Repeats, Moono Tweaks' "No screen blinking
+        /// when saving or loading"), with a frame shown, the splash gone, and the swap chain not
         /// resized since that frame.
         bool MayRepeat => DxgiSwapChain.Repeats && shownScreen != null && !resizedSinceShown && exclusive == null;
 

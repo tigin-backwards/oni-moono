@@ -113,7 +113,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// The player's options (IsTweak false), in two sections above the tweaks'.
         public static readonly TweakGroup OptionsGraphics = new("OPTIONS_GRAPHICS", "Graphics");
-        public static readonly TweakGroup Interface = new("INTERFACE", "Interface and logs");
+        public static readonly TweakGroup OptionsSystem = new("OPTIONS_SYSTEM", "System");
         public static readonly TweakGroup General = new("GENERAL", "General");
         public static readonly TweakGroup Saving = new("SAVING", "Saving", SaveGain);
         public static readonly TweakGroup Simulation = new("SIMULATION", "Simulation");
@@ -124,10 +124,10 @@ namespace OniMoono.Host.GameTweaks
         /// they are left out of `exact` as Changes gameplay's are; last, in the warning color.
         public static readonly TweakGroup BugFixes = new("BUG_FIXES", "Bug fixes", ChangesGameplay: true);
 
-        public static readonly TweakGroup[] Groups = [OptionsGraphics, Interface, General, Saving, Simulation, Graphics, ChangesGameplay, BugFixes];
+        public static readonly TweakGroup[] Groups = [OptionsGraphics, OptionsSystem, General, Saving, Simulation, Graphics, ChangesGameplay, BugFixes];
 
         /// The sections of the player's options (above the tweaks' sections on the screen).
-        public static bool IsOptions(TweakGroup group) => group == OptionsGraphics || group == Interface;
+        public static bool IsOptions(TweakGroup group) => group == OptionsGraphics || group == OptionsSystem;
 
         /// The rows in the screen's order (by group, then as listed).
         public static readonly TweakInfo[] Rows =
@@ -138,25 +138,25 @@ namespace OniMoono.Host.GameTweaks
                 "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this.", IsTweak: false, Choices: [OniMoono.Host.GpuChoice.Default, OniMoono.Host.GpuChoice.Discrete, OniMoono.Host.GpuChoice.Integrated]),
             new(DxgiRow, OptionsGraphics, "Present through Direct3D on Windows", "Shows frames through Direct3D, as the original game does. Needs a restart.",
                 "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux.", IsTweak: false),
-            new(StallRepeatsRow, OptionsGraphics, "Steady display during saves and loads", "G-Sync and FreeSync monitors don't flicker while the game saves or loads.",
-                "Windows only.", IsTweak: false),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
-            new(GcRow, OptionsGraphics, "Garbage collection", "How the game frees memory. Needs a restart.",
-                "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower.", IsTweak: false, Choices: [OniMoono.Host.GcMode.Fast, OniMoono.Host.GcMode.LowMemory]),
-            new(LauncherRow, Interface, "Use the Moono launcher", "A window before the game for mods, updates and the sandbox.",
+            new(LauncherRow, OptionsSystem, "Use the Moono launcher", "A window before the game for mods, updates and the sandbox.",
                 "Play in it starts the game. The sandbox needs it.", IsTweak: false),
-            new(SandboxRow, Interface, "Run in a sandbox ({0})", "Stops mods from downloading and running programs or reading your files outside the game's folders.",
+            new(SandboxRow, OptionsSystem, "Run in a sandbox ({0})", "Stops mods from downloading and running programs or reading your files outside the game's folders.",
                 "Relaxed lets mods reach any website. Standard lets them reach the game's sites, common mod sites and those in the sandbox's policy file. Strict leaves out the mod sites.",
                 IsTweak: false, Choices: OniMoono.Host.Sandbox.SandboxLevels.Names, OnlyOn: OniMoono.Host.Sandbox.SandboxEngine.Systems),
-            new(SplashRow, Interface, "Gassy Moo loading splash", "Gassy Moos rain over the window while the game starts.", IsTweak: false),
+            new(SplashRow, OptionsSystem, "Gassy Moo loading splash", "Gassy Moos rain over the window while the game starts.", IsTweak: false),
             // (Not "Check for updates": the title font draws a lowercase f as a capital.)
-            new(UpdateCheckRow, Interface, "Update check", "The main menu says when a newer Moono is out.",
+            new(UpdateCheckRow, OptionsSystem, "Update check", "The main menu says when a newer Moono is out.",
                 "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam.", IsTweak: false),
-            new(FrameStatsRow, Interface, "Frame stats in the log", "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead.",
+            new(FrameStatsRow, OptionsSystem, "Frame stats in the log", "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead.",
                 IsTweak: false),
-            new(LogPathsRow, Interface, "Hide personal paths in the log", "Player.log hides your user name, folders and account IDs.",
+            new(LogPathsRow, OptionsSystem, "Hide personal paths in the log", "Player.log hides your user name, folders and account IDs.",
                 "Mods still see the full text.", IsTweak: false),
+            new(StallRepeatsRow, OptionsSystem, "No screen blinking when saving or loading", "G-Sync and FreeSync monitors don't flicker while the game saves or loads.",
+                "Windows only.", IsTweak: false),
+            new(GcRow, OptionsSystem, "Garbage collection", "How the game frees memory. Needs a restart.",
+                "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower.", IsTweak: false, Choices: [OniMoono.Host.GcMode.Fast, OniMoono.Host.GcMode.LowMemory]),
 
             new("fast-load-screen", General, "Faster Load screen", "The Load screen opens faster with many saves.", "", LoadScreenGain),
             new(LoadingAnimation, General, "Moving loading screen", "The loading screen keeps moving while a colony loads.",

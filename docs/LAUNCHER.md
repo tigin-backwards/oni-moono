@@ -2,18 +2,18 @@
 
 The launcher is a window before the game: Play, the mods and their updates, the sandbox, and the
 same settings as Moono Tweaks. It is off by default. Turn it on with Moono Tweaks' **Use the
-Moono launcher** (Interface and logs), or for one start with `--launcher on`.
+Moono launcher** (System), or for one start with `--launcher on`.
 
 - **Off:** the game starts as before.
 - **On:** the launcher shows at every start. Play starts the game. Turn it off in the launcher's
-  Interface and logs, or in Moono Tweaks.
+  System, or in Moono Tweaks.
 - **The sandbox needs it.** The sandbox's level is chosen on the launcher's Sandbox page. While
   the policy file has a level, the launcher shows at every start whatever the settings file
   says, and Use the Moono launcher stays on.
 
 ## Pages
 
-The sidebar: Play, Mods (how many are on), Sandbox (its level), Graphics, Interface and logs,
+The sidebar: Play, Mods (how many are on), Sandbox (its level), Graphics, System,
 then the tweaks' sections under Tweaks. At the bottom, Moono's version (its release page) and
 the game's build.
 
@@ -34,7 +34,7 @@ the game's build.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
   week (Allow adds a refused website), and the allowed URLs (a host, a `*.` wildcard host or a
   URL prefix: Add, Remove).
-- **Graphics, Interface and logs, the tweaks' sections.** The rows of Moono Tweaks, written to the
+- **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
 

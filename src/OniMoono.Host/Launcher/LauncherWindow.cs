@@ -12,7 +12,7 @@ namespace OniMoono.Host.Launcher
 {
     /// The Moono launcher's window (docs/LAUNCHER.md): SDL 3's window and renderer, drawn whole
     /// each frame (Ui, Gfx) in the crash window's onimaxxing skin, light or dark as the system is.
-    /// A sidebar of pages (Play, Mods, Sandbox, Graphics, Interface and logs, then the tweaks'
+    /// A sidebar of pages (Play, Mods, Sandbox, Graphics, System, then the tweaks'
     /// sections) beside the page. Play closes it and the game starts.
     internal sealed unsafe partial class LauncherWindow : IDisposable
     {
