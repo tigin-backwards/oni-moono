@@ -5,19 +5,169 @@
 # layers (Physics2D.IgnoreLayerCollision), creates a TwitchVoteController with the saved
 # credentials (a toast warns when they are missing), and flags the Mods button for its new
 # settings; in a colony the pause menu gets Start Voting, which starts a vote over the chat.
-# How a player reaches it: the Mods screen's settings; the pause menu (Escape).
-# What changes: chat-driven events.
+# Its dev tool (the debug menu's Mods > Twitch Integration) fires any event without Twitch.
+# How a player reaches it: the Mods screen's settings; the pause menu (Escape); with debug mode
+# on, Ctrl+` and the dev tool's Events list (a search box, then the event's button).
+# What changes: chat-driven events, each with a toast at the top of the screen.
 #
-# With no credentials, the colony loads with the vote controller in place, and the pause menu
+# With no credentials, the colony loads with the vote controller in place. The dev tool (IMGUI,
+# clicked at screen points, as no UI path finds it) fires six events, each checked by its effect
+# and its toast: Spawn Pokeshell (a Crab more), Athletics Up (an effect on all three
+# Duplicants), Research Technology (a tech more complete), Reduce Oxygen (the base's air down
+# to a fifth), Water Flood (its toast) and Spawn Pocket Dimension (a world more). The pause menu
 # (dumped) offers Start Voting.
+#
+# Setup turns on debug mode and the dev tools, as Ctrl+` does with the warning accepted.
 from: early-base
 mods: [2983351482]
+setup:
+  - driver: {setup.call: {type: "DebugHandler", method: "SetDebugEnabled", args: [true]}}
+  - driver: {setup.set: {target: "DevToolManager.Instance", member: UserAcceptedWarning, value: true}}
+  - driver: {setup.set: {target: "DevToolManager.Instance", member: showImGui, value: true}}
 steps:
   - expect_state:
       "all:VoteController::Length": 1
       "UnityEngine.Physics2D.GetIgnoreLayerCollision(21, 0)": true
       "UnityEngine.Physics2D.GetIgnoreLayerCollision(21, 21)": false
+  - run: {seconds: 1}
+  # The dev tool: Mods > Twitch Integration; Debug Info collapsed, so the search results fit.
+  - click: {at: [154, 9]}
+  - click: {at: [177, 31]}
+  - run: {seconds: 0.5}
+  - click: {at: [112, 135]}
+  - run: {seconds: 0.5}
+  - shot: {name: panel}
+  # Spawn Pokeshell: a Crab more. Each event: clear the search (X), type its ID, click its button.
+  - expect_state:
+      "count:all:KPrefabID::[*] if .PrefabTag.Name == Crab": {save_as: crabs}
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: P}
+  - key: {code: O}
+  - key: {code: K}
+  - key: {code: E}
+  - key: {code: S}
+  - key: {code: H}
+  - key: {code: E}
+  - key: {code: L}
+  - key: {code: L}
+  - run: {seconds: 0.5}
+  - shot: {name: pokeshell-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
   - run: {seconds: 2}
-  - key: {code: Escape}
+  - expect_state:
+      "count:all:KPrefabID::[*] if .PrefabTag.Name == Crab": "== crabs + 1"
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Spawning Object'": ">= 1"
+  # Athletics Up: the effect on every Duplicant.
+  - expect_state:
+      "count:Components.LiveMinionIdentities.Items[*] if .GetComponent<Effects>.HasEffect(\"ONITwitch.AttributeAthleticsUp\") == true": 0
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: A}
+  - key: {code: T}
+  - key: {code: H}
+  - key: {code: L}
+  - key: {code: E}
+  - key: {code: T}
+  - key: {code: I}
+  - key: {code: C}
+  - key: {code: S}
+  - key: {code: U}
+  - key: {code: P}
+  - run: {seconds: 0.5}
+  - shot: {name: athletics-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
+  - run: {seconds: 2}
+  - expect_state:
+      "count:Components.LiveMinionIdentities.Items[*] if .GetComponent<Effects>.HasEffect(\"ONITwitch.AttributeAthleticsUp\") == true": 3
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Effect Applied'": ">= 1"
+  # Research Technology: one tech more complete.
+  - expect_state:
+      "count:Db.Get().Techs.resources[*] if .IsComplete() == true": {save_as: techs}
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: R}
+  - key: {code: E}
+  - key: {code: S}
+  - key: {code: E}
+  - key: {code: A}
+  - key: {code: R}
+  - key: {code: C}
+  - key: {code: H}
+  - key: {code: T}
+  - key: {code: E}
+  - key: {code: C}
+  - key: {code: H}
+  - run: {seconds: 0.5}
+  - shot: {name: research-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
+  - run: {seconds: 2}
+  - expect_state:
+      "count:Db.Get().Techs.resources[*] if .IsComplete() == true": "== techs + 1"
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Technology Researched'": ">= 1"
+  # Reduce Oxygen: breathable gas cut to a fifth (the base air, about 25 kg to 5.5).
+  - expect_state:
+      "cells:122,208..126,210::Grid.Mass.get_Item({cell})": [{save_as: air}, "> 1"]
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: R}
+  - key: {code: E}
+  - key: {code: D}
+  - key: {code: U}
+  - key: {code: C}
+  - key: {code: E}
+  - key: {code: O}
+  - key: {code: X}
+  - key: {code: Y}
+  - key: {code: G}
+  - key: {code: E}
+  - key: {code: N}
+  - run: {seconds: 0.5}
+  - shot: {name: oxygen-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
+  - run: {seconds: 2}
+  - expect_state:
+      "cells:122,208..126,210::Grid.Mass.get_Item({cell})": "< 0.5 * air"
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Oxygen Reduced'": ">= 1"
+  # Water Flood: water near the pointer, at a random spot; its toast.
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: F}
+  - key: {code: L}
+  - key: {code: O}
+  - key: {code: O}
+  - key: {code: D}
+  - key: {code: W}
+  - key: {code: A}
+  - key: {code: T}
+  - key: {code: E}
+  - key: {code: R}
+  - run: {seconds: 0.5}
+  - shot: {name: flood-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
+  - run: {seconds: 2}
+  - expect_state:
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Flood'": ">= 1"
+  # Spawn Pocket Dimension: a world more.
+  - expect_state:
+      "ClusterManager.Instance.WorldContainers.Count": {save_as: worlds}
+  - click: {at: [95, 320]}
+  - click: {at: [230, 320]}
+  - key: {code: P}
+  - key: {code: O}
+  - key: {code: C}
+  - key: {code: K}
+  - key: {code: E}
+  - key: {code: T}
+  - run: {seconds: 0.5}
+  - shot: {name: pocket-button, mask: [[430, 0, 850, 720], [0, 400, 430, 320], [0, 0, 430, 60]], threshold: 0.04}
+  - click: {at: [164, 377]}
+  - run: {seconds: 2}
+  - expect_state:
+      "ClusterManager.Instance.WorldContainers.Count": "== worlds + 1"
+      "count:all:OniTwitchToast::[*] if .Title.text == 'Pocket Dimension'": ">= 1"
+  # Close the dev tool, whose search box would take the Escape.
+  - click: {at: [419, 69]}
+  - key: {code: Escape, until: "**/PauseScreen"}
   - ui_wait: {path: "**/PauseScreen/**/Start VotingButton", cond: stable}
   - ui_dump: {name: pause, root: "**/PauseScreen"}

@@ -1,0 +1,79 @@
+{
+ "spec": "mods/2983351482-twitch-integration.yaml",
+ "mods": [
+  "2983351482"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "with no credentials, the colony loads with the vote controller in place; the mod's dev tool (debug mode, Mods > Twitch Integration) fires six events, each with its toast: Spawn Pokeshell (a Pokeshell more), Athletics Up (the effect on all three Duplicants), Research Technology (a tech more complete), Reduce Oxygen (the base's air down to a fifth), Water Flood and Spawn Pocket Dimension (a world more); the pause menu offers Start Voting (dumped)",
+ "updated": "2026-12-09",
+ "commit": "658e4c6cd",
+ "mod_dlls": {
+  "2983351482": {
+   "ONITwitch.dll": "f6d76dd6495d65da47ccbfaaad72522c1b2641a2da0266f79efd7e717d5e0caa"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-111552-ef9da34a",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T11:15:52",
+    "lane": 2,
+    "signatures": 2
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-112700-71c2fc68",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T11:27:00",
+    "lane": 1,
+    "reference_run": "20261209-111552-ef9da34a",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "pause": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "panel": 0.013523,
+     "pokeshell-button": 0.00028,
+     "athletics-button": 0.016142,
+     "research-button": 0.022804,
+     "oxygen-button": 0.024761,
+     "flood-button": 0.024603,
+     "pocket-button": 0.016949
+    }
+   },
+   {
+    "run": "20261209-112700-71c2fc68",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T11:27:01",
+    "lane": 2,
+    "reference_run": "20261209-111552-ef9da34a",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "pause": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "panel": 0.013648,
+     "pokeshell-button": 0.000321,
+     "athletics-button": 0.016142,
+     "research-button": 0.032237,
+     "oxygen-button": 0.034412,
+     "flood-button": 0.034152,
+     "pocket-button": 0.015759
+    }
+   }
+  ]
+ }
+}
