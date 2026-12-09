@@ -23,7 +23,7 @@ namespace OniMoono.GameTweaks
     ///
     /// With ONI_TWEAK_VERIFY=1 each remainder is also taken with `%` and compared bit for bit;
     /// the game's value is used, and the counts are logged every 2^20 remainders.
-    [GameMember(GameUse.Transpiler, "System.Int32 KAnim/Anim::GetFrameIdx(KAnim/PlayMode,System.Single)", "f1225a79599ed43a linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "935caccae1bc048b linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Int32 KAnim/Anim::GetFrameIdx(KAnim/PlayMode,System.Single)", "f1225a79599ed43a linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "935caccae1bc048b linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
     public static class FastAnimFrames
     {
         public const string Name = "fast-anim-frames";

@@ -25,7 +25,7 @@ namespace OniMoono.GameTweaks
     /// its auto-update) takes the service's clients, which leaves this patch with nothing to
     /// stop; Mod Manager patches other methods. A foreign patch of NeedsUpdate or another
     /// service is named in the log, and changes nothing.
-    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Boolean SteamUGCService::NeedsUpdate(Steamworks.SteamUGCDetails_t)", "76bc5b6cd1157166 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612 win-761211-nosim", "2a61dd9511af4d31 linux-763796 linux-764025 linux-764961 linux-766087 win-763796 win-764025 win-764961 win-766087")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Boolean SteamUGCService::NeedsUpdate(Steamworks.SteamUGCDetails_t)", "76bc5b6cd1157166 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612 win-761211-nosim", "2a61dd9511af4d31 linux-763796 linux-764025 linux-764961 linux-766087 linux-766861 win-763796 win-764025 win-764961 win-766087 win-766861")]
     public static class VerifiedModUpdates
     {
         public const string Name = "verified-mod-updates";

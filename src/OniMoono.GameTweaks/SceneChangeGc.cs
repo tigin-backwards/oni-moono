@@ -25,7 +25,7 @@ namespace OniMoono.GameTweaks
     /// or another owner's patch of App.LateUpdate or of UnloadUnusedAssets (that owner may have
     /// put work between the two or rely on the collection). Assets kept alive only by a
     /// finalizer are unloaded as before: the engine's two collections are unchanged.
-    [GameMember(GameUse.Transpiler, "System.Void App::LateUpdate()", "f554137a65fc1c00 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087", "23049f9b3ce00ef2 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void App::LateUpdate()", "f554137a65fc1c00 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "23049f9b3ce00ef2 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", Rewrites = 1)]
     public static class SceneChangeGc
     {
         public const string Name = "no-repeat-scene-gc";

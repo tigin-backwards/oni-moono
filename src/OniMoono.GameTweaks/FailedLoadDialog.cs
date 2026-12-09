@@ -49,7 +49,7 @@ namespace OniMoono.GameTweaks
     /// may use things from mods that aren't enabled. The text is Moono's translations', from the
     /// game's string table (MoonoTweaksMenu.Localize adds them), English when the menu is off.
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void SaveLoader::OnSpawn()")]
-    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void KCrashReporter::HandleLog(System.String,System.String,UnityEngine.LogType)", "813fbbe6a6653792 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025", "7574297529c7dc10 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "f0a6d6889c052e79 linux-764961 win-764961 linux-766087 win-766087")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void KCrashReporter::HandleLog(System.String,System.String,UnityEngine.LogType)", "813fbbe6a6653792 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025", "7574297529c7dc10 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "f0a6d6889c052e79 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Prefix, "System.Void DebugUtil::LogWarningArgs(System.Object[])")]
     [GameMember(GameUse.Postfix, "System.Void MainMenu::OnSpawn()")]
     [GameMember(GameUse.Uses, "System.Boolean SaveLoader::mustRestartOnFail")]
