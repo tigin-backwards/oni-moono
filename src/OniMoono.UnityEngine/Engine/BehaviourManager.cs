@@ -42,6 +42,7 @@ namespace OniMoono.Engine
             [typeof(UnityEngine.Video.VideoPlayer)] = () => new Video.VideoPlayerNative(),
             [typeof(UnityEngine.Playables.PlayableDirector)] = () => new Playables.PlayableDirectorNative(),
             [typeof(TextMesh)] = () => new Text.TextMeshNative(),
+            [typeof(AudioSource)] = () => new AudioSourceNative(),
         };
 
         /// The factory each component type resolved to (every Instantiate creates a record per
