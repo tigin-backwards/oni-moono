@@ -251,6 +251,67 @@ namespace OniMoono.Tests
             }
         }
 
+        /// Texture2D.ignoreMipmapLimit as the original reads and sets it (UnityProbe apigaps
+        /// "mipmap"): true for a script's texture, the file's for a loaded one, kept by LoadImage,
+        /// Reinitialize and Apply(makeNoLongerReadable); setting it needs a readable texture.
+        [Fact]
+        public void IgnoreMipmapLimitIsTheTexturesFlag()
+        {
+            Assert.True(new Texture2D(4, 4).ignoreMipmapLimit);
+            Assert.True(new Texture2D(4, 4, TextureFormat.RGBA32, false).ignoreMipmapLimit);
+            Assert.False(Asset(64, 64, TextureFormat.RGBA32, 7, readable: true).ignoreMipmapLimit);
+            Assert.True(Asset(64, 64, TextureFormat.RGBA32, 7, readable: true, ignoreLimit: true).ignoreMipmapLimit);
+            Assert.False(Asset(64, 64, TextureFormat.RGBA32, 7, readable: true, ignoreLimit: null).ignoreMipmapLimit);
+
+            var t = new Texture2D(4, 4, TextureFormat.RGBA32, true);
+            t.ignoreMipmapLimit = false;
+            Assert.False(t.ignoreMipmapLimit);
+            Assert.True(t.LoadImage(new Texture2D(4, 4, TextureFormat.RGBA32, true).EncodeToPNG()));
+            Assert.False(t.ignoreMipmapLimit);
+            Assert.True(t.Reinitialize(8, 8));
+            Assert.False(t.ignoreMipmapLimit);
+            t.Apply(false, true);
+            Assert.False(t.ignoreMipmapLimit);
+            // Not readable: refused, even for the value it has.
+            var e = Assert.Throws<UnityException>(() => t.ignoreMipmapLimit = false);
+            Assert.Equal("Failed to toggle ignoreMipmapLimit, Texture '' is not readable. You can make the texture readable in the Texture Import Settings.", e.Message);
+            UnityEngine.Object.DestroyImmediate(t);
+            Assert.False(t.ignoreMipmapLimit);
+            Assert.Throws<UnityException>(() => t.ignoreMipmapLimit = true);
+        }
+
+        /// A script's texture set not to ignore the limit still goes to the device whole (the
+        /// original draws its first level and reports activeMipmapLimit 0); a loaded texture set
+        /// to ignore it goes whole, and back to the limit when set false again.
+        [Fact]
+        public void IgnoreMipmapLimitDecidesForLoadedTexturesOnly()
+        {
+            At(1, TextureQuality.AnisoPerTexture, () =>
+            {
+                var script = new Texture2D(64, 64, TextureFormat.RGBA32, true) { ignoreMipmapLimit = false };
+                Assert.Equal(0, TextureQuality.SkippedLevels(Native(script)));
+                var loaded = Asset(64, 64, TextureFormat.RGBA32, 7, readable: true);
+                Native(loaded).Gpu = new object();
+                try
+                {
+                    int version = Native(loaded).ContentVersion;
+                    Assert.Equal(1, TextureQuality.SkippedLevels(Native(loaded)));
+                    loaded.ignoreMipmapLimit = true;
+                    Assert.Equal(0, TextureQuality.SkippedLevels(Native(loaded)));
+                    Assert.Equal(version + 1, Native(loaded).ContentVersion);
+                    loaded.ignoreMipmapLimit = true;
+                    Assert.Equal(version + 1, Native(loaded).ContentVersion);
+                    loaded.ignoreMipmapLimit = false;
+                    Assert.Equal(1, TextureQuality.SkippedLevels(Native(loaded)));
+                    Assert.Equal(version + 2, Native(loaded).ContentVersion);
+                }
+                finally
+                {
+                    Native(loaded).Gpu = null;
+                }
+            });
+        }
+
         [Fact]
         public void AnisotropicModes()
         {

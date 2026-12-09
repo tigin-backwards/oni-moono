@@ -181,11 +181,20 @@ namespace OniMoono.Engine.Rendering
 
         public override bool IsReadable => Readable;
 
-        /// The device copy follows QualitySettings' global mipmap limit (TextureQuality): a 2D
-        /// texture or array loaded from an asset file that does not ignore it. Textures made by
-        /// scripts ignore it, as Unity's do by default, and so does a loaded one whose texels a
-        /// script replaced (Allocate, Adopt) or made non-readable: the file no longer has them.
-        public bool FollowsMipmapLimit;
+        /// Texture2D.ignoreMipmapLimit: the asset file's m_IgnoreMipmapLimit for a loaded texture,
+        /// true for one made by a script. Instantiate, LoadImage, Reinitialize and making the
+        /// texture non-readable keep it (measured: UnityProbe apigaps "mipmap").
+        public bool IgnoreMipmapLimit = true;
+
+        /// The limit can apply to the device copy: a 2D texture or array whose texels come from an
+        /// asset file. Not for textures made by scripts, nor a loaded one whose texels a script
+        /// replaced (Allocate, Adopt) or that was made non-readable: the file no longer has them.
+        /// (In the original, a script texture whose ignoreMipmapLimit is set false still draws
+        /// its full levels and reports activeMipmapLimit 0.)
+        public bool LimitCanApply;
+
+        /// The device copy follows QualitySettings' global mipmap limit (TextureQuality).
+        public bool FollowsMipmapLimit => LimitCanApply && !IgnoreMipmapLimit;
 
         /// The texels are missing from a stripped copy (NoContent): the device draws a placeholder
         /// and a CPU read sees zeros of the declared size.
@@ -361,7 +370,7 @@ namespace OniMoono.Engine.Rendering
         public void Allocate(long size, byte fill)
         {
             // Texels a script made: full size on the device whatever the mipmap limit.
-            FollowsMipmapLimit = false;
+            LimitCanApply = false;
             AwaitCopy();
             memory?.Free();
             source = null;
@@ -376,7 +385,7 @@ namespace OniMoono.Engine.Rendering
         public void Adopt(PixelMemory texels)
         {
             // Texels a script made: full size on the device whatever the mipmap limit.
-            FollowsMipmapLimit = false;
+            LimitCanApply = false;
             AwaitCopy();
             memory?.Free();
             source = null;
@@ -415,7 +424,7 @@ namespace OniMoono.Engine.Rendering
         /// A loaded texture follows the global mipmap limit unless it ignores it. Bundles older
         /// than Unity 2022.2 have no m_IgnoreMipmapLimit: their textures followed the limit then
         /// (masterTextureLimit), and still do.
-        protected static bool FollowsLimit(Fields f) => !(f.Contains("m_IgnoreMipmapLimit") && f.Bool("m_IgnoreMipmapLimit"));
+        protected static bool IgnoresLimit(Fields f) => f.Contains("m_IgnoreMipmapLimit") && f.Bool("m_IgnoreMipmapLimit");
 
         public override void ReleaseResources()
         {
@@ -451,7 +460,8 @@ namespace OniMoono.Engine.Rendering
                 throw new System.IO.InvalidDataException($"Texture2D {Name}: {images} images.");
             // Older bundles (Unity 2019.4's) have no m_MipsStripped: none stripped.
             if (f.Contains("m_MipsStripped") && f.Int("m_MipsStripped") != 0) throw new System.IO.InvalidDataException($"Texture2D {Name}: stripped mips are not supported.");
-            FollowsMipmapLimit = FollowsLimit(f);
+            LimitCanApply = true;
+            IgnoreMipmapLimit = IgnoresLimit(f);
             SetSource(TexelSource.From(f));
         }
     }
@@ -478,7 +488,8 @@ namespace OniMoono.Engine.Rendering
             ReadSettings(f.Struct("m_TextureSettings"));
             // Older bundles (Unity 2019.4's) have no m_MipsStripped: none stripped.
             if (f.Contains("m_MipsStripped") && f.Int("m_MipsStripped") != 0) throw new System.IO.InvalidDataException($"Texture2DArray {Name}: stripped mips are not supported.");
-            FollowsMipmapLimit = FollowsLimit(f);
+            LimitCanApply = true;
+            IgnoreMipmapLimit = IgnoresLimit(f);
             SetSource(TexelSource.From(f));
         }
     }

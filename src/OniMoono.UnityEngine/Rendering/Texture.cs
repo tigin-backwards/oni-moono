@@ -204,6 +204,28 @@ namespace UnityEngine
 
         public override bool isReadable => Data.Readable;
 
+        /// Whether QualitySettings' global mipmap limit leaves this texture alone: the asset
+        /// file's setting for a loaded texture, true for one made by a script. Measured in the
+        /// original (UnityProbe apigaps "mipmap"): readable from any thread, false once the
+        /// texture is destroyed; setting it throws on a texture that is not readable (or
+        /// destroyed), even to its current value, and otherwise uploads nothing a script changed
+        /// without Apply. Setting it false never makes a script's texture follow the limit
+        /// (TexelTextureNative.LimitCanApply).
+        public bool ignoreMipmapLimit
+        {
+            get => Native is Texture2DNative t && t.IgnoreMipmapLimit;
+            set
+            {
+                if (Native is not Texture2DNative t || !t.Readable)
+                    throw new UnityException($"Failed to toggle ignoreMipmapLimit, Texture '{(Native is null ? "" : name)}' is not readable. You can make the texture readable in the Texture Import Settings.");
+                bool followed = t.FollowsMipmapLimit;
+                t.IgnoreMipmapLimit = value;
+                // A loaded texture the limit applies to goes to the device again at the size the
+                // flag now gives it.
+                if (t.FollowsMipmapLimit != followed && TextureQuality.MipmapLimit > 0) t.MipmapLimitChanged();
+            }
+        }
+
         static Texture2D s_White, s_Gray, s_Black;
 
         /// 4×4 opaque white, shared engine texture.
@@ -479,7 +501,7 @@ namespace UnityEngine
                 t.Readable = false;
                 // Unity's global mipmap limit leaves textures made non-readable at run time alone
                 // (TextureQuality): their texels exist nowhere else to upload again from.
-                t.FollowsMipmapLimit = false;
+                t.LimitCanApply = false;
             }
             if (!t.TexelsChanged && !makeNoLongerReadable)
             {
