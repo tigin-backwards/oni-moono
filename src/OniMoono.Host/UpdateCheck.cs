@@ -138,6 +138,9 @@ namespace OniMoono.Host
                 foreach (var raw in release.Body.ReplaceLineEndings("\n").Split('\n'))
                 {
                     var line = raw.TrimEnd();
+                    // release.yml's build line starts the footer: it and the install steps after it
+                    // are for the release page, not for what changed (as workshop-upload.py cuts it).
+                    if (line.StartsWith("Built by GitHub Actions", StringComparison.Ordinal)) break;
                     if (Heading.Match(line) is { Success: true } h)
                         all.Add(($"<b>{Inline(h.Groups["h"].Value.Trim(), out int length)}</b>", length));
                     else if (Bullet.Match(line) is { Success: true } b)

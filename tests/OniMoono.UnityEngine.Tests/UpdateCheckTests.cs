@@ -188,5 +188,16 @@ namespace OniMoono.Tests
                 + "<indent=1em>–<indent=2em>Labels <b>fit</b> in All Diagnostics.</indent></indent>\n"
                 + "•<indent=1em>A <noparse><</noparse>b>tag<noparse><</noparse>/b> shows as written.</indent>", notes);
         }
+
+        [Fact]
+        public void NotesStopAtTheBuildLine()
+        {
+            var release = new MoonoRelease("v2026.12.09.01", "2026.12.09.01", false, "https://example.invalid/r",
+                "**Fixes**\n\n- A fix.\n\nBuilt by GitHub Actions from commit abc and attested.\n\n"
+                + "Install or update: download the archive for your system and extract it.\n- Windows: run setup.\n- Linux: run setup.\n");
+            var notes = UpdateCheck.Notes([release], out bool truncated);
+            Assert.False(truncated);
+            Assert.Equal("<size=125%><b>2026.12.09.01</b></size>\n<b>Fixes</b>\n•<indent=1em>A fix.</indent>", notes);
+        }
     }
 }
