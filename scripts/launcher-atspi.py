@@ -313,6 +313,10 @@ def main():
                 dump(window, dump_path + '-load.txt')
             save = find(window, ('tree item',), timeout=10, where=lambda n, r, nm, st: nm.startswith('Autosave'))
             check('a save acts (loads it)', save is not None and save.act())
+            # The load is handled on the launcher's next frame: wait for its log line before this
+            # script ends and check-launcher.sh ends the launcher (a loaded machine lost the race).
+            log = os.path.join(gs, 'oni-moono', 'launcher.log')
+            wait(lambda: os.path.exists(log) and 'the game starts into' in open(log, encoding='utf-8', errors='replace').read(), timeout=20)
     return 1 if failed else 0
 
 
