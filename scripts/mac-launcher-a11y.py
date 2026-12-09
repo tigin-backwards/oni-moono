@@ -15,6 +15,7 @@ import argparse
 import importlib.util
 import json
 import os
+import signal
 import struct
 import subprocess
 import sys
@@ -96,6 +97,15 @@ def seed(gs):
             os.utime(path, (now - 3600 * (10 * n + k),) * 2)
 
 
+def family(pid):
+    """PID and its descendants (the player's native host runs the launcher in a child of its own)."""
+    found = [pid]
+    for p in found:
+        r = subprocess.run(['pgrep', '-P', str(p)], capture_output=True, text=True, check=False)
+        found += [int(c) for c in r.stdout.split()]
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     for a in ('--helper', '--player', '--game', '--out'):
@@ -119,12 +129,17 @@ def main():
     mi = mi_module.MacInput(args.helper, open(os.path.join(out, 'macinput.log'), 'w'))
     t = Tree(mi, launcher.pid, out)
     try:
+        # The window's process: the launcher's or a child's.
         window = None
         end = time.monotonic() + 60
         while time.monotonic() < end and window is None:
-            window = next((e for e in t.read() if e.get('role') == 'AXWindow'), None)
+            for pid in family(launcher.pid):
+                t.pid = pid
+                window = next((e for e in t.read() if e.get('role') == 'AXWindow'), None)
+                if window is not None:
+                    break
             time.sleep(0.5)
-        if not check(window is not None, 'the launcher window through Accessibility'):
+        if not check(window is not None, 'the launcher window through Accessibility', f'Accessibility trusted: {mi.call("access", check=False).get("ax")}'):
             return 1
         play = t.find(('AXButton',), 'Play', timeout=20)
         t.read('play')
@@ -169,7 +184,12 @@ def main():
             log = os.path.join(gs, 'oni-moono', 'launcher.log')
             check(wait(lambda: 'Alpha Base Cycle 5.sav' in open(log).read()), 'the save loads (the launcher log)')
     finally:
-        launcher.kill()
+        for pid in reversed(family(launcher.pid)):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        launcher.wait()
     return 1 if failed else 0
 
 

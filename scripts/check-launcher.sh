@@ -58,6 +58,8 @@ if [ -n "$mac" ]; then
             mkdir -p "$out/logs"
             screencapture -x "$out/logs/$runs-hung.png" 2> /dev/null || true
             for p in "$pid" $(pgrep -P "$pid" || true); do sample "$p" 3 -file "$out/logs/$runs-hung-$p.txt" > /dev/null 2>&1 || true; done
+            # (Its child first: the native host runs the launcher in one.)
+            for p in $(pgrep -P "$pid" || true); do kill -KILL "$p" 2> /dev/null || true; done
             kill -ALRM "$pid" 2> /dev/null || true
         fi
         wait "$pid" || ended $?
