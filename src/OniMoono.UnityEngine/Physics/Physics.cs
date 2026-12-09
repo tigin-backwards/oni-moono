@@ -20,6 +20,16 @@ namespace UnityEngine
             Threads.AssertMainThread("Raycast");
             return PhysicsWorld.Raycast(ray.origin, ray.direction, maxDistance, layerMask, out hitInfo);
         }
+
+        /// Applies Transform changes made since the last sync to the physics scene. This game's
+        /// PhysicsManager turns autoSyncTransforms on (m_AutoSyncTransforms 1), so Unity's
+        /// queries already see a collider moved, scaled or reparented the same frame, before any
+        /// sync (measured: UnityProbe apigaps "sync"). Queries here read each collider's Transform
+        /// when they run: no change is ever pending, so this has nothing to apply, from any
+        /// thread, as in the original.
+        public static void SyncTransforms()
+        {
+        }
     }
 
     public partial struct RaycastHit

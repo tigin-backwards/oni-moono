@@ -156,5 +156,33 @@ namespace OniMoono.Tests
             Near(-9.81f, Physics.gravity.y);
             Assert.True(PhysicsWorld.QueriesHitTriggers);
         }
+
+        /// The game's project syncs transforms before every query (autoSyncTransforms), so a
+        /// collider moved, scaled or reparented is hit at its new place before SyncTransforms, and
+        /// SyncTransforms changes nothing, from any thread (UnityProbe apigaps "sync").
+        [Fact]
+        public void QueriesSeeTransformChangesWithoutSyncTransforms()
+        {
+            var go = new GameObject("box") { layer = 30 };
+            go.transform.position = new Vector3(5000f, 5000f, 10f);
+            go.AddComponent<BoxCollider>();
+            float Hit(Vector3 origin) => Physics.Raycast(new Ray(origin, Vector3.forward), out var h, 1000f, 1 << 30) ? h.distance : -1f;
+            Near(9.5f, Hit(new Vector3(5000f, 5000f, 0f)));
+            go.transform.position = new Vector3(5010f, 5000f, 10f);
+            Assert.Equal(-1f, Hit(new Vector3(5000f, 5000f, 0f)));
+            Near(9.5f, Hit(new Vector3(5010f, 5000f, 0f)));
+            Physics.SyncTransforms();
+            Near(9.5f, Hit(new Vector3(5010f, 5000f, 0f)));
+            go.transform.localScale = new Vector3(1f, 1f, 4f);
+            Near(8f, Hit(new Vector3(5010f, 5000f, 0f)));
+            go.transform.parent = new GameObject("parent").transform;
+            go.transform.parent.position = new Vector3(0f, 100f, 0f);
+            Assert.Equal(-1f, Hit(new Vector3(5010f, 5000f, 0f)));
+            Near(8f, Hit(new Vector3(5010f, 5100f, 0f)));
+            var worker = new System.Threading.Thread(Physics.SyncTransforms);
+            worker.Start();
+            worker.Join();
+            Near(8f, Hit(new Vector3(5010f, 5100f, 0f)));
+        }
     }
 }
