@@ -1,0 +1,326 @@
+# scripts/mod-sweep.py u60-new-2026-12: 323 mods, batches of 12, the save 2minnow, 90 s of play; commit 50e6e0dc2, 2026-12-09
+# Batch 09 ran again on a 1280x1600 screen: with Panel Scale (3847957399) the MOD DIFFERENCES dialog's OK button fell below 1280x1024, and its first run failed every mod in both players
+id	rank	original	ours	note
+3837112063	291	-	-	not downloadable with SteamCMD
+3844537701	736	ok	ok	
+3839123854	1102	ok	ok	
+3836950960	1214	-	-	skipped by the mod gate: 3836950960: not reviewed by onimaxxing yet: upload 12635779885808231343 (version 2.0.0) is analyzed, not reviewed
+3842892974	1295	ok	ok	
+3832525855	1373	ok	ok	
+3840924846	1450	ok	ok	
+3842316155	1489	ok	ok	
+3845777362	1500	ok	ok	
+3836529420	1537	ok	colony	the crash screen opens while the save loads; MissingMethodException: Method not found: void UnityEngine.Physics.SyncTransforms() @ MultiCoreOptimizer.PhysicsQueryOnly.GetCursorPos_Sync.Prefix; System.MissingMethodException: Method not found: void UnityEngine.Physics.SyncTransforms() @ MultiCoreOptimizer.PhysicsQueryOnly.GetCursor
+3843629859	1569	ok	ok	
+3844717198	1584	colony	-	the player exits (-11) while loading (the player was killed by SIGSEGV); System.InvalidOperationException: KleiStringBuilder required N characters which exceeds the maximum capacity of N @ KleiStringBuilder.Grow; ~~~!System.InvalidOperationException: KleiStringBuilder required N characters which exceeds the maximum capacity of N @ KleiStringBuilder.Grow
+3845182280	1609	ok	ok	
+3839065943	1619	ok	ok	
+3846486294	1621	ok	ok	
+3843914778	1796	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) before OniMcp started (the player exited with code 1); HarmonyLib.HarmonyException: Patching exception in method virtual System.Void SelectToolHoverTextCard::UpdateHoverElements(System.Collections.Generic.List`N<KSelectable> hoverObjects) ---> System.InvalidProgramException: Invalid IL code in (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition:SelectToolHoverTextCard.UpdateHoverElements_PatchN (SelectToolHoverTextCard,System.Collections.Generic.List`
+3845602420	1856	ok	ok	
+3852178361	1931	ok	ok	
+3832034243	1959	-	-	a translation: installed disabled, as a subscription leaves it; not swept
+3846314036	1972	ok	ok	
+3849082410	1983	ok	ok	
+3848581898	2005	ok	ok	
+3849158229	2011	ok	ok	
+3851965190	2022	ok	ok	
+3844475167	2030	ok	ok	
+3844927883	2043	ok	ok	
+3838429868	2077	ok	ok	
+3833263315	2118	ok	ok	
+3833790547	2155	ok	ok	
+3842674033	2164	ok	ok	
+3847237795	2170	ok	ok	
+3842975253	2174	ok	ok	
+3838643971	2230	ok	ok	
+3843219337	2256	ok	ok	
+3845008455	2262	ok	ok	
+3846545330	2274	ok	ok	
+3842434609	2277	ok	ok	
+3833088984	2289	ok	ok	
+3837220097	2298	ok	ok	
+3847108824	2304	ok	ok	
+3848465161	2308	ok	ok	
+3840326604	2320	ok	ok	
+3840968426	2321	ok	ok	
+3848443531	2340	ok	ok	
+3843274778	2342	ok	ok	
+3840789648	2344	ok	ok	
+3844726984	2349	ok	ok	
+3840141495	2369	ok	ok	
+3850088523	2374	ok	ok	
+3833832574	2377	-	-	a translation: installed disabled, as a subscription leaves it; not swept
+3834556433	2422	ok	ok	
+3833548037	2423	ok	ok	
+3846784537	2430	-	-	not downloadable with SteamCMD
+3845614617	2431	ok	ok	
+3833737729	2440	-	-	a translation: installed disabled, as a subscription leaves it; not swept
+3847977828	2451	ok	ok	
+3843197291	2477	ok	ok	
+3844062164	2489	ok	ok	
+3835083839	2496	menu	-	the player hung (no log output or OniMcp/E2eDriver reply for 5 min); diagnostics in /home/nigit/projects/oni-brutal/out/wt-newmods/out/sweep/u60-new-2026-12-b04-0035/20261208-215410-f452f1d5/original-1/hang: hang-dump of 2866889 at 2026-12-09 00:09:47: the main thread is sleeping (futex_do_wait), 5% of a core over 4 s: waiting, a deadlock if it never wakes; step start: the player exited (0) before OniMcp started (the player exited with code 0)
+3847329243	2497	ok	ok	
+3844181594	2503	ok	ok	
+3844849154	2504	-	-	not downloadable with SteamCMD
+3843986345	2515	ok	ok	
+3849755971	2517	ok	ok	
+3834578389	2524	ok	colony	[ColonyCuisineVN] Initialization refused; own patches removed. HarmonyLib.HarmonyException: Patching exception in method null ---> System.ArgumentException: Undefined target method for patch method static System.Void ColonyCuisineVN.Runtime.FoodDescriptorPatch::Postfix(Edible __instance, System.Collections.Generic.List`N& __result) @ HarmonyLib.PatchClassProcessor.PatchWithAttributes
+3843287571	2546	ok	ok	
+3849319127	2548	ok	ok	
+3846732602	2557	ok	ok	
+3843384094	2558	ok	ok	
+3839924729	2563	ok	ok	
+3847869220	2564	ok	ok	
+3842718826	2565	ok	ok	
+3838793363	2568	ok	ok	
+3831849863	2569	ok	ok	
+3843503811	2586	ok	ok	
+3838417940	2587	ok	ok	
+3847805384	2591	ok	ok	
+3851133316	2595	ok	ok	
+3845292901	2608	ok	ok	
+3833129348	2610	ok	ok	
+3844276423	2615	-	-	not downloadable with SteamCMD
+3838040461	2617	ok	ok	
+3844626273	2621	ok	ok	
+3843365544	2627	ok	ok	
+3839803714	2632	ok	ok	
+3852341043	2650	ok	ok	
+3839042514	2655	ok	ok	
+3839508468	2675	ok	ok	
+3848327326	2680	ok	ok	
+3838420570	2681	ok	ok	
+3842990104	2695	ok	ok	
+3842568184	2716	ok	ok	
+3836857215	2724	ok	ok	
+3850475993	2736	ok	ok	
+3850507646	2750	ok	ok	
+3836475812	2752	ok	ok	
+3842664235	2772	ok	ok	
+3852312273	2784	ok	ok	
+3845657626	2786	ok	ok	
+3846180637	2791	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: HTTP Error 503: Service Unavailable; System.NullReferenceException: Object reference not set to an instance of an object @ Database.Personalities..ctor; System.Reflection.ReflectionTypeLoadException: Exception of type "System.Reflection.ReflectionTypeLoadException" was thrown
+3843441587	2798	ok	ok	
+3839009559	2801	ok	ok	
+3847843850	2814	ok	ok	
+3844523972	2817	ok	ok	
+3846824727	2818	ok	ok	
+3837922397	2838	ok	ok	
+3848170389	2842	ok	ok	
+3828669144	2850	ok	ok	
+3843364496	2855	ok	ok	
+3849960744	2859	ok	ok	
+3837558587	2860	ok	ok	
+3832218331	2870	ok	ok	
+3847724335	2885	ok	ok	
+3836174540	2886	ok	ok	
+3843414182	2893	ok	ok	
+3847408270	2894	ok	ok	
+3847408270	2894	ok	ok	
+3847957399	2901	ok	ok	
+3837558438	2902	ok	ok	
+3848547562	2907	ok	ok	
+3837311202	2908	ok	ok	
+3839486376	2909	ok	ok	
+3838440683	2915	ok	ok	
+3851643863	2920	ok	ok	
+3842047795	2924	ok	ok	
+3842967230	2925	-	-	not downloadable with SteamCMD
+3836771992	2926	ok	ok	
+3844881820	2929	ok	ok	
+3841798705	2940	ok	ok	
+3848587206	2949	ok	ok	
+3850711621	2955	ok	menu	the player exits (1) while loading (the player exited with code 1); AnimatedPod First anim file needs to be the build file but printing_pod_kanim doesn"t have an associated build; Batcher isnt finished setting up, controller [AnimatedPod] is registering too early @ UIDupeRandomizer.GetNewBody; Batcher isnt finished setting up, controller [anim_dupeN] is registering too early (and 20 more)
+3848834617	2956	ok	ok	
+3847075003	2957	ok	ok	
+3844590217	2958	ok	ok	
+3847674356	2965	ok	ok	
+3844974694	2966	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) before OniMcp started (the player exited with code 1); -[ERROR] [ONI_Together] [Unity] Error: Exception in RegisterBuilding for type RomenH.GermicideLamp.CeilingGermicideLampConfig from GermicidalLamps.UNLocal @ KAnimControllerBase.set_AnimFiles; -[ERROR] [ONI_Together] [Unity] Error: Exception in RegisterBuilding for type RomenH.GermicideLamp.GermicideLampConfig from GermicidalLamps.UNLocal @ KAnimControllerBase.set_AnimFiles
+3837558209	2967	ok	ok	
+3850596936	2975	ok	ok	
+3848999366	2977	-	-	not downloadable with SteamCMD
+3848958676	2983	ok	ok	
+3849934781	2984	-	-	not downloadable with SteamCMD
+3838937770	2985	ok	ok	
+3851406482	2987	ok	ok	
+3849724486	2988	ok	ok	
+3833978187	2989	ok	ok	
+3832223873	2990	ok	ok	
+3833156849	2995	ok	ok	
+3848492598	2998	ok	ok	
+3848037058	2999	-	-	not downloadable with SteamCMD
+3847884151	3000	ok	ok	
+3843073637	3001	ok	ok	
+3842805365	3002	ok	ok	
+3848415359	3006	ok	ok	
+3839485939	3007	ok	ok	
+3839321847	3011	ok	ok	
+3835992999	3012	ok	ok	
+3847953417	3015	ok	ok	
+3846802719	3016	ok	ok	
+3834004234	3017	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); System.IO.FileNotFoundException: Could not load file or assembly "PLib, Version=N.N, Culture=neutral, PublicKeyToken=null" or one of its dependencies @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad; null Exception while loading mod Local.FlatulenceBottlingFix at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad
+3850608124	3029	-	-	not downloadable with SteamCMD
+3852289601	3044	ok	ok	
+3844653206	3050	ok	ok	
+3850129192	3057	ok	ok	
+3844646981	3060	ok	ok	
+3845810470	3064	ok	ok	
+3850667617	3065	-	-	not downloadable with SteamCMD
+3840807611	3067	ok	ok	
+3850504146	3074	-	-	not downloadable with SteamCMD
+3851317876	3081	ok	ok	
+3850961955	3082	ok	ok	
+3849604174	3083	ok	ok	
+3847676291	3086	ok	ok	
+3847257327	3089	-	-	not downloadable with SteamCMD
+3850464980	3090	ok	ok	
+3844220507	3092	ok	ok	
+3842517529	3093	ok	ok	
+3836553978	3094	ok	ok	
+3843918871	3096	ok	ok	
+3832995465	3097	ok	ok	
+3835993950	3098	ok	ok	
+3850718945	3101	ok	ok	
+3849786744	3102	ok	ok	
+3846409345	3103	ok	ok	
+3844595727	3104	ok	ok	
+3844595727	3104	ok	ok	
+3847673454	3107	ok	ok	
+3847826509	3112	-	-	not downloadable with SteamCMD
+3843278253	3113	ok	ok	
+3849262108	3116	-	-	not downloadable with SteamCMD
+3844738560	3117	ok	ok	
+3847787786	3118	ok	ok	
+3840736307	3119	ok	ok	
+3835334051	3120	ok	ok	
+3851636360	3123	ok	ok	
+3846671196	3124	ok	ok	
+3845780126	3125	ok	ok	
+3833020372	3126	ok	ok	
+3851858500	3128	ok	ok	
+3849925409	3129	ok	ok	
+3849079295	3131	ok	ok	
+3851644386	3132	ok	ok	
+3847870918	3133	ok	ok	
+3847489830	3134	ok	ok	
+3844704834	3135	ok	ok	
+3852543615	3141	ok	ok	
+3851185633	3148	ok	ok	
+3851674409	3152	ok	ok	
+3845559490	3153	ok	ok	
+3849280489	3161	-	-	not downloadable with SteamCMD
+3851641514	3162	ok	ok	
+3844598826	3163	ok	ok	
+3852790476	3168	ok	ok	
+3851389576	3169	ok	ok	
+3850136988	3170	menu	-	step start: the player exited (1) before OniMcp started (the player exited with code 1); First anim file needs to be non-null. StorageNetworkCoreComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. StorageNetworkEnergySensorComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles
+3845724884	3171	ok	ok	
+3844831395	3172	ok	ok	
+3842425993	3173	ok	ok	
+3833568107	3174	ok	ok	
+3851644454	3177	ok	ok	
+3847239981	3178	ok	ok	
+3844926008	3179	ok	ok	
+3851654632	3187	ok	ok	
+3850333789	3188	-	-	not downloadable with SteamCMD
+3845411457	3189	ok	ok	
+3844109126	3190	ok	ok	
+3843965397	3195	ok	ok	
+3850011767	3196	ok	ok	
+3849484836	3198	ok	ok	
+3839532584	3199	ok	ok	
+3838609128	3200	ok	ok	
+3851849133	3201	ok	ok	
+3850355274	3202	ok	ok	
+3849474987	3203	ok	ok	
+3849150928	3204	ok	ok	
+3849141333	3205	ok	ok	
+3846081710	3206	ok	ok	
+3833055007	3207	-	-	not downloadable with SteamCMD
+3844696387	3212	-	-	not downloadable with SteamCMD
+3849606003	3214	ok	ok	
+3847861100	3215	ok	ok	
+3849262955	3219	-	-	not downloadable with SteamCMD
+3851007131	3220	ok	ok	
+3845800475	3221	-	-	not downloadable with SteamCMD
+3832221792	3222	ok	ok	
+3851414751	3225	ok	ok	
+3849609310	3226	ok	ok	
+3848091379	3227	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); System.IO.FileNotFoundException: Could not load file or assembly "PLib, Version=N.N, Culture=neutral, PublicKeyToken=null" or one of its dependencies @ KMod.DLLLoader.LoadDLLs; null Exception while loading mod aasyu.ONI.AutoDressUp at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ KMod.DLLLoader.LoadDLLs
+3847919620	3228	-	-	not downloadable with SteamCMD
+3844288377	3229	ok	ok	
+3843445766	3230	ok	ok	
+3851614451	3237	ok	ok	
+3850599021	3238	ok	ok	
+3835145552	3239	ok	colony	the player exits (1) while loading (the player exited with code 1); MissingMethodException: Method not found: "Void UnityEngine.AudioSource.set_volume(Single)" @ OniOnline.Runtime.OnlineVoice.Update
+3851609976	3240	ok	ok	
+3850275070	3241	ok	ok	
+3849593241	3242	ok	ok	
+3848022224	3243	ok	ok	
+3845552970	3244	ok	ok	
+3833459206	3245	ok	ok	
+3850255463	3253	ok	ok	
+3846513794	3254	ok	ok	
+3843557037	3255	ok	ok	
+3853070493	3258	ok	ok	
+3852993585	3259	-	-	skipped by the mod gate: 3852993585: onimaxxing flags it: obfuscated
+3851282229	3260	ok	ok	
+3850129780	3261	-	-	not downloadable with SteamCMD
+3849993136	3262	ok	ok	
+3849835105	3263	ok	ok	
+3846669079	3264	ok	ok	
+3839074987	3265	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); HarmonyLib.HarmonyException: Patching exception in method null ---> System.ArgumentException: Undefined target method for patch method static System.Boolean RevealStarMap.Patches.PropertyTextures_FogOfWar_Patch::Prefix(TextureRegion region, System.IntN xN, System.IntN yN, System.IntN xN, System.IntN yN) @ HarmonyLib.PatchClassProcessor.PatchWithAttributes; null Exception while loading mod liyux.RevealStarMap at RUN/
+3835338778	3271	-	-	not downloadable with SteamCMD
+3852403668	3273	ok	ok	
+3851711203	3274	-	-	not downloadable with SteamCMD
+3849608720	3275	ok	ok	
+3848090112	3276	ok	ok	
+3846623352	3277	ok	ok	
+3844586266	3278	ok	ok	
+3835972926	3279	ok	ok	
+3853150019	3290	-	-	not downloadable with SteamCMD
+3849293316	3291	-	-	not downloadable with SteamCMD
+3849033902	3292	ok	ok	
+3839437410	3293	ok	ok	
+3825015210	3294	-	-	not downloadable with SteamCMD
+3852954982	3295	ok	ok	
+3852276220	3296	ok	ok	
+3852237686	3297	ok	ok	
+3847307901	3298	ok	ok	
+3844199100	3299	ok	ok	
+3850627680	3305	ok	ok	
+3848888098	3306	ok	ok	
+3848640581	3307	ok	ok	
+3852992419	3312	ok	ok	
+3852236011	3313	ok	ok	
+3851479452	3314	ok	ok	
+3851017179	3315	ok	ok	
+3850836387	3316	ok	ok	
+3850475423	3317	ok	ok	
+3850120711	3318	-	-	not downloadable with SteamCMD
+3850101078	3319	ok	ok	
+3849273030	3320	menu	-	the player exits (1) while loading (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ Database.Personalities..ctor; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.NullReferenceException: Object reference not set to an instance of an object @ ElementAudioFileLoader..ctor
+3849056573	3321	ok	ok	
+3848643851	3322	ok	ok	
+3841110739	3323	ok	ok	
+3801215824	3327	-	-	not downloadable with SteamCMD
+3845187392	3328	ok	menu	step start: the player exited (1) before OniMcp started (the player exited with code 1); [RemoteWarpConduit] Save confirmation hook not installed; received cargo remains queued until a saved game is reloaded
+3853020170	3332	ok	ok	
+3852868861	3333	-	-	a translation: installed disabled, as a subscription leaves it; not swept
+3851065026	3334	ok	colony	System.NullReferenceException: Object reference not set to an instance of an object @ OniMulti.Ownership.OwnershipRules.ChoreConstructorPatch.Postfix
+3849942936	3335	ok	ok	
+3846662671	3336	ok	ok	
+3845101481	3337	ok	ok	
+3844595260	3338	ok	ok	
+3850790702	3347	ok	ok	
+3845401510	3348	ok	ok	
+3852865606	3351	ok	ok	
+3852245827	3352	ok	ok	
+3851267570	3353	ok	ok	
+3850609927	3354	ok	ok	
+3845292927	3355	ok	ok	
+3843636886	3356	-	-	a translation: installed disabled, as a subscription leaves it; not swept
+3853181494	3367	-	-	not downloadable with SteamCMD
+3852242354	3368	ok	ok	
+3846220062	3369	-	-	not downloadable with SteamCMD

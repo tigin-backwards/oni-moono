@@ -966,3 +966,329 @@
 3047	1467650989	0	notLoading	
 3049	3798890725	1	brokenByUpdate	질량 톤 단위 표시 (1000kg 이상) / Mass in Tonnes
 3056	3830647825	0		No Limit Timer Sensor
+291	3837112063	9287		Moono
+736	3844537701	2739		更多大型植物|MoreLargePlants
+1102	3839123854	1266		Self-sealing Airlocks (Continued)
+1214	3836950960	1008		New Skills
+1295	3842892974	876		Subby
+1302	3833397761	872		蓝图加农炮（BlueprintCannon）
+1373	3832525855	772		Oxygen Not Alone - Multiplayer coop
+1450	3840924846	674		急救室：复活小人 | Emergency Room — Revive Duplicants
+1489	3842316155	630		moreSkin
+1500	3845777362	615		模组汉化补译包（Mod Translation Pack）
+1537	3836529420	584		MultiCore Optimizer
+1569	3843629859	549		更好的信息显示（BetterCellInfoCards）
+1584	3844717198	535		统一度量衡 - Unified Measurements
+1609	3845182280	513		Wild Planting
+1619	3839065943	503		Peeing in the Shower
+1621	3846486294	500		Double Bed Rework
+1796	3843914778	379		Better Info Cards 更好的信息卡[AI FIX]
+1856	3845602420	351		中式家具皮肤 · Chinese Furniture Skins
+1931	3852178361	297		Schedule Clock Visualizer
+1959	3832034243	287		Polish Translation | Polski | Polish Language | ONI | All DLC | Putniol
+1972	3846314036	283		Unified Rate Formatting
+1983	3849082410	274		Vacuumer
+2005	3848581898	265		Critter Gaseous Feeder
+2011	3849158229	262		moono-personal use 特化自用（提高帧率 - Boost FPS）
+2022	3851965190	258		Smart Drone "Prism"
+2030	3844475167	256		Build Liquid
+2043	3844927883	253		Info Cards Next
+2077	3838429868	239		Replace Everything! Building Overhaul!
+2118	3833263315	226		Advanced Germ Overlay
+2155	3833790547	214		PrintPod - Next
+2164	3842674033	211		Shape Projector
+2170	3847237795	209		Care Package Picker
+2174	3842975253	207		人造植物 / Artificial Plants
+2230	3838643971	188		Lamps Are Included
+2256	3843219337	177		Classic Magma (U58 Style)
+2262	3845008455	176		更好的自动收获（BetterAutoHarvest）
+2274	3846545330	172		发光砖/GlowTile
+2277	3842434609	172		定额存储-AI更新
+2289	3833088984	168		Coolant Freezer
+2298	3837220097	165		Pinned Materials
+2304	3847108824	162		星骸方舟 (Starwreck Ark)
+2308	3848465161	160		AGC-Automatic Geyser Calculation
+2320	3840326604	156		更多复制人特质 / More Duplicant Traits
+2321	3840968426	156		More Resource List
+2340	3848443531	151		缺氧模组名称翻译（ONI Mod Name Translator）
+2342	3843274778	151		挖掘中子和砖块背后的自然背景[AI合并]
+2344	3840789648	150		TransitTubePerformance/管道性能/管道优化
+2349	3844726984	149		Readable Info Cards
+2369	3840141495	143		Debris Chiller
+2374	3850088523	141		Yardstick
+2377	3833832574	141		[FR] - ONI Traduction Intégrale
+2422	3834556433	127		Oxygen Not Included Türkçe Yama
+2423	3833548037	127		喜羊羊联机 · 缺氧 Steam 好友联机（by Ry1bw）
+2430	3846784537	125		No More Dispenser Loops
+2431	3845614617	125		Material Selection Properties-AI更新
+2440	3833737729	123		Traduction française complète (bêta) - DLC compris
+2451	3847977828	119		Better Neural Vacillator
+2477	3843197291	113		Atmo Suit Swimming
+2489	3844062164	110		大仓库 | Bigger Capacity Reborn
+2496	3835083839	107		Jlib
+2497	3847329243	107		ElecGrowsAll · 电生万物 — Batteries, Thermal Power & Fabricators
+2503	3844181594	105		生老病死/LifeCycle
+2504	3844849154	105		联机 Mod (Multiplayer)
+2515	3843986345	104		电线负荷 200／500 千瓦 / 200/500 kW Wire Capacity
+2517	3849755971	103		Incubator Plus
+2524	3834578389	101		Colony Cuisine: Guest Recipes | 殖民地食光·外来菜谱
+2546	3843287571	97		Calorie Cells
+2548	3849319127	97		RP-Rational Priority
+2557	3846732602	95		PowerWorks – Industrial Battery & Transformer
+2558	3843384094	95		泉体自由切换 | Geyser Type Switcher
+2563	3839924729	93		Honest Instant Build
+2564	3847869220	93		简易养殖 Simple Ranching
+2565	3842718826	93		高效发电机组Efficient Power Generation [AI Made]
+2568	3838793363	92		远程控制器 Plus / Remote Controller Plus
+2569	3831849863	92		Capybara Electrolyzer 水豚电解制氧机
+2586	3843503811	89		SlimeWorks – Industrial Slime Processor
+2587	3838417940	89		固体资源生成器 | Solid Resource Generator
+2591	3847805384	89		更好的食物分类 - Better Food Categories
+2595	3851133316	88		Build Inside Out
+2608	3845292901	86		真实黑暗/Realistic Darkness
+2610	3833129348	86		No more CLRR blowing up because of FPS lag!
+2615	3844276423	85		Yet Another Precision Pipette (YAPP)
+2617	3838040461	85		Insulated Self Sealing Airlock
+2618	3833211809	85	brokenByUpdate	Optional Fluid Ports
+2621	3844626273	84		自适应植物自动收获/Adaptive Auto-Harvest
+2627	3843365544	83		泉水无休眠 | No Dormant Geysers
+2632	3839803714	82		Honest Instant Deconstruction
+2650	3852341043	78		井道电梯｜elevator
+2655	3839042514	77		Ice Box
+2675	3839508468	72		人之常情（更好的士气系统）
+2680	3848327326	71		Buildable Dirt Tile Fixed
+2681	3838420570	71		液体资源生成器 | Liquid Resource Generator
+2695	3842990104	70		Ovagros Overhead
+2716	3842568184	68		Honest Instant Dig
+2724	3836857215	66		Fridge Thresholds Extended
+2729	3834693473	65	brokenByUpdate	黔味殖民地 · 贵州美食 | Guizhou Cuisine
+2736	3850475993	64		Customize Geyser Enhanced
+2750	3850507646	62		Proximity Matters
+2752	3836475812	62		FutureTech
+2772	3842664235	57		Print Blue Guys
+2784	3852312273	55		ONI 缺氧全功能规划器
+2786	3845657626	55		Item Checkpoints
+2791	3846180637	55		和平蟹鱿 / Peaceful Crab & Squid
+2798	3843441587	54		空闲踩轮子
+2801	3839009559	53		食物原料生成器 / Food Ingredient Generator
+2814	3847843850	51		自动收获（修复版）
+2817	3844523972	50		(Beta)传送服 Teleport Suit修复版
+2818	3846824727	50		自定义火山优化版  Customize Geyser Optimized
+2838	3837922397	48		Compact wall-mounted Smart Battery
+2842	3848170389	47		超级复制人 | super Duplicant
+2850	3828669144	45		乱纪 · Chaotic Eras
+2855	3843364496	45		干饭树-10倍摄入速率[AI Made]
+2859	3849960744	44		实用自动化扩展 (Smart Automation Suite)
+2860	3837558587	44		SUTISHOU
+2870	3832218331	43		SmarterAnimalSensor/更智能的小动物传感器
+2885	3847724335	41		Super Generators (10X Generators)
+2886	3836174540	41		Sorted Printerceptor
+2893	3843414182	41		Self-Sealing Airlocks Revived V2
+2894	3847408270	40		物资枢纽 / Resource Hub
+2901	3847957399	40		Panel Scale
+2902	3837558438	40		即时迁移 / Instant Relocation
+2907	3848547562	39		缺氧模组自动汉化 v0.4.5
+2908	3837311202	39		电解器：仅氧气 20°C · 永不超压（安装修复版）
+2909	3839486376	39		植物收获物生成器 / Plant Harvest Generator
+2915	3838440683	38		Storage Filter Icons
+2920	3851643863	38		变异农场实验室 U60修复版 (MutantFarmLab U60 Fix)
+2924	3842047795	37		Realistic Gas Physics
+2925	3842967230	37		Expiring Food First
+2926	3836771992	37		Critter Census
+2929	3844881820	37		材质属性显示详细信息 / Material Properties Detailed Info
+2940	3841798705	35		HysteresisStorage-AI更新
+2948	3848606348	34		自然土块/背景墙BuildableNaturalTileFix
+2949	3848587206	34		Sandbox Toolkit
+2955	3850711621	33		EarthCrops [Beta]
+2956	3848834617	33		Improved Trauma Recovery
+2957	3847075003	33		植物变异手动 (Plant Mutation )
+2958	3844590217	33		【材质选择属性信息 · U60 修复版 / Material Selection Properties · U60 Fix】
+2965	3847674356	32		ONI Together: Riptide Transport
+2966	3844974694	32		紫外线杀菌灯阵 / UVC Germicide Arrays
+2967	3837558209	32		清扫扩展 / Mop Expanded
+2975	3850596936	31		Violent Volcanoes Rework
+2977	3848999366	30		Element Brush | 元素笔刷
+2983	3848958676	29		先锋坠落
+2984	3849934781	29		Starting Supplies | 开局物资清单
+2985	3838937770	29		Plant Census
+2987	3851406482	29		Mini Pumps Upgrade
+2988	3849724486	29		AquaWorks – Industrial Water Treatment
+2989	3833978187	29		TempControl Plate
+2990	3832223873	29		动物调试器 / Critter Debugger
+2995	3833156849	28		Thermo-Nullifier Plus
+2998	3848492598	28		幽灵门回归 / Ghost Door Restored
+2999	3848037058	28		房间需求汉化补丁
+3000	3847884151	28		量子冰箱 Quantum Refrigerator
+3001	3843073637	28		MoraleBuffTimer
+3002	3842805365	28		过山车不呕吐 / No Coaster Vomit 
+3006	3848415359	27		自定义喷泉（喷口位置可调）| Custom Geyser
+3007	3839485939	27		Care Package Auto-Repeat (Duplicant Stat Selector [DSS] required)
+3011	3839321847	27		换衣衣架 / Clothes Rack
+3012	3835992999	27		My Building Blueprints
+3015	3847953417	26		MicroController: Programmable logic control
+3016	3846802719	26		更专注的保持工作 FocusedWork
+3017	3834004234	26		Flatulence Auto-Bottling — Fix + Accumulated Emission
+3029	3850608124	25		温度控制器 修改版 / Temperature Controller Plus
+3044	3852289601	24		Duplicants From Away Team
+3049	3849356040	23	crashesAtStartup	ONI: Co-op Squads Multiplayer (2-4 Players / Steam Online)
+3050	3844653206	23		运输温度限制 · U60 修复版 / Delivery Temperature Limit · U60 Fix
+3057	3850129192	22		专用气压服 v0.2.19 / Specialty Suits
+3060	3844646981	22		Store Food & Equipment: Storage, Not Supply!
+3064	3845810470	21		Natural Terrain Builder
+3065	3850667617	21		World Scout
+3067	3840807611	21		SmarterGroomingStation/SmarterRanchStation/精准照料站
+3074	3850504146	21		去除沙盒模式限制 / Remove Sandbox Lock Mode (Fixed)
+3081	3851317876	20		Super Geotuner
+3082	3850961955	20		专用太空服外观
+3083	3849604174	20		制冰机管道送水
+3086	3847676291	20		Dual-Lane Pipes
+3089	3847257327	19		泥浆间歇泉（污染水可调喷泉）| Mud Geyser
+3090	3850464980	19		Oxygen Food Does not Spoiled(缺氧食物不会腐烂)
+3092	3844220507	19		Dirty Lumb
+3093	3842517529	19		高温烹饪High-Temperature Cooking
+3094	3836553978	19		无线存储
+3096	3843918871	18		Build Hotkeys
+3097	3832995465	18		Y 缺氧小宠 Pet Pal 1.1
+3098	3835993950	18		Mass Sensor With Signal
+3101	3850718945	18		EarthApiary
+3102	3849786744	18		LightsOut Visual
+3103	3846409345	18		ExpressiveDupes
+3104	3844595727	18		运载管道概览
+3107	3847673454	17		ONI Together: Epic Online Services Transport
+3112	3847826509	17		复制人属性范围调节 (DupeStatTuner) - 兴趣属性 1~99 随机
+3113	3843278253	17		隐形动物栅栏 / Animal Fence
+3116	3849262108	16		No Accidental Uprooting
+3117	3844738560	16		范围迁移与倾倒 Range Move & Dump
+3118	3847787786	16		最大等级上升（修复版） Max Level Up Fix
+3119	3840736307	16		Pipe Census
+3120	3835334051	16		Project Ⅲ: Incremental Insight Initiative
+3123	3851636360	16		农业生物工程 U60修复版 (Agricultural Bio-Refinery U60 Fix)
+3124	3846671196	16		更好的喂食器
+3125	3845780126	16		温度调节器_修复版
+3126	3833020372	16		Deconstruct Rocket Walls 拆除火箭舱壁
+3128	3851858500	15		Craftable Ruins Ladder
+3129	3849925409	15		CritterCustomizer/小动物自定义
+3131	3849079295	15		掠夺者行星包
+3132	3851644386	15		变异重做：遗传与叠加 U60修复版 (Mutant Plus U60 Fix)
+3133	3847870918	15		蓝图材料替换 / Blueprint Material Replacer
+3134	3847489830	15		Branch Wire Load
+3135	3844704834	15		预设蓝图皮肤 / Preset Blueprint Skins
+3141	3852543615	14		空间站扩展 Space Station Extension
+3148	3851185633	13		离子科技1.2.0.0
+3152	3851674409	13		Bionic Maintenance Tweaks｜仿生保养调整
+3153	3845559490	13		区域化清扫器 - 性能优化版
+3161	3849280489	12		Duplicant Footprints
+3162	3851641514	12		Expanded Building
+3163	3844598826	12		Storage Temperature Limit Filter (Moono)
+3168	3852790476	12		建造菜单宽度可调 (BuildMenuWidth)
+3169	3851389576	12		Auto Sweeper Plus
+3170	3850136988	12		StorageNetworkTrading-储存网络交易
+3171	3845724884	12		食物发电器 / Food Power Generator
+3172	3844831395	12		调节阀无需操作（修复版）
+3173	3842425993	12		懒人debug模式 / 总是调试
+3174	3833568107	12		Cycle Hotkey – Next/Previous keys for build categories and overlays
+3177	3851644454	11		脱水机增加出水口（Add a water outlet to the dehydrator）
+3178	3847239981	11		华丽装饰雕像（装饰范围可调）| Real Decor Statue
+3179	3844926008	11		管道消失术（PipeVanisher）
+3187	3851654632	11		复制人方位/Duplicant Markers
+3188	3850333789	11		Fallout Shelter: Vault 111 Total Base Conversion
+3189	3845411457	11		Realistic Vaccum Space & Planetoid Orbits
+3190	3844109126	11		Cryo Pod 冬眠舱
+3195	3843965397	10		信息卡自定布局
+3196	3850011767	10		Chester
+3198	3849484836	10		Better Delecta Vole
+3199	3839532584	10		增加自动化存储接口 (Auto Storage Ports)
+3200	3838609128	10		霸王鹦优化
+3201	3851849133	10		复制人技能点修改 Oni Skill Plus
+3202	3850355274	10		Canvas Over Pixel Pack (Vanilla Bug Fix) / 画作盖住像素屏（修复原版 bug）
+3203	3849474987	10		RePrintFixed
+3204	3849150928	10		ColonyLink · 联机增强（ONI Together 扩展）
+3205	3849141333	10		Virtual Geotuner
+3206	3846081710	10		VacuumAirlockTR
+3207	3833055007	10		声音分类开关
+3212	3844696387	9		GPT的多功能建筑
+3214	3849606003	9		黑曜石耐热管道
+3215	3847861100	9		Sabatier Reactor | 萨巴蒂尔反应器
+3219	3849262955	8		Which Plant Died?
+3220	3851007131	8		simple casino
+3221	3845800475	8		Oxygen Trade
+3222	3832221792	8		VolatileOreSconce/可挥发矿石烛台/漂白石烛台
+3225	3851414751	8		Geyser Overpressure Tracker
+3226	3849609310	8		透明地堡门
+3227	3848091379	8		每日自动穿衣 Auto Dress Up 
+3228	3847919620	8		Bionic Gunk Auto Drain 粘渣油休息即排空
+3229	3844288377	8		花盆种植作物
+3230	3843445766	8		Final Countdown (终末到来之前)
+3237	3851614451	7		MoveThisHereMP
+3238	3850599021	7		BaltoTale
+3239	3835145552	7		OniOnline
+3240	3851609976	7		建筑预览建造优化 / Build Preview Improvements
+3241	3850275070	7		Automatic Geyser Calculation [RUS + Extra]
+3242	3849593241	7		耐高温电线
+3243	3848022224	7		成就面板解锁/Achievement Unlocker
+3244	3845552970	7		BuffCustomizer
+3245	3833459206	7		No X-Ray Vision
+3253	3850255463	6		强化药剂 | Fortifying Tonics
+3254	3846513794	6		一键退出重启 + 自动挖落土 (Moono)
+3255	3843557037	6		ONI AI Control
+3258	3853070493	6		Honest Instant Mop
+3259	3852993585	6		Overview Ring
+3260	3851282229	6		拼音/首字母搜索
+3261	3850129780	6		优先级预设 / Priority Presets
+3262	3849993136	6		SpaceStoreRebuilt
+3263	3849835105	6		Solar Panel Auto Clearing
+3264	3846669079	6		流星雨管理器
+3265	3839074987	6		Reveal everything! 显示全星图~
+3271	3835338778	5		【已废弃】增加自动化存储接口 (Auto Storage Ports)
+3273	3852403668	5		丰碑扩展
+3274	3851711203	5		Wire Load 1.5x 电路负载1.5倍
+3275	3849608720	5		彩色米虱木
+3276	3848090112	5		Advanced Power System - Kubota V5 TH 
+3277	3846623352	5		VariablePowerPumpsTR
+3278	3844586266	5		建造材料温度限制 · U60  /  Build Material Temperature Limit · U60
+3279	3835972926	5		自动火箭资源运输 | Auto Rocket Resource Transport
+3290	3853150019	4		Ranching Revolution
+3291	3849293316	4		Suit Networks
+3292	3849033902	4		智能立体库（自动化仓库）| Smart Warehouse
+3293	3839437410	4		Precision Readout
+3294	3825015210	4		乱纪 · Chaotic Eras（已迁移 / Moved）
+3295	3852954982	4		Smart Blueprints
+3296	3852276220	4		储水草 | Water Herb
+3297	3852237686	4		沙盒实体状态编辑器 | Sandbox Entity State Editor
+3298	3847307901	4		过滤介质选择 Filter Medium Selector
+3299	3844199100	4		Drop Tweaks - Reduce hauling jobs (10x📦 -> 1x📦)
+3305	3850627680	3		殖民地触控 | ONI Touch Controls
+3306	3848888098	3		Better burger-mod
+3307	3848640581	3		Rocket Platform 400kg (火箭平台 400kg)
+3312	3852992419	3		地图预览（Map preview）
+3313	3852236011	3		StoringWhat
+3314	3851479452	3		自用 轻松小人 EasyDupe
+3315	3851017179	3		顶部开放两格 | Top Two Rows
+3316	3850836387	3		Inverted Priority Hotkeys
+3317	3850475423	3		工具箱 | Toolbox
+3318	3850120711	3		默认关闭消毒 / No Auto Disinfect
+3319	3850101078	3		聚合物压塑器不排蒸汽
+3320	3849273030	3		Unity Explorer
+3321	3849056573	3		共线电话
+3322	3848643851	3		种植面板空白优化（Planter Panel Layout Fix）
+3323	3841110739	3		Strict Disallow
+3327	3801215824	2		ONI Real-time multiplayer (alpha)
+3328	3845187392	2		RemoteWarpConduit 远程供给传送器
+3332	3853020170	2		琥珀动物捕草 | Amber Critter Trap Plant
+3333	3852868861	2		Traduzione Italiana Completa (Base + Tutti i DLC)
+3334	3851065026	2		OniMulti - Multiplayer
+3335	3849942936	2		禁用殖民地诊断
+3336	3846662671	2		TEST-修复异常流星雨
+3337	3845101481	2		Bionic Classic Look 仿生人经典外观
+3338	3844595260	2		植物叠加层
+3347	3850790702	1		Lantern Depths
+3348	3845401510	1		Twitch Chaos Colony
+3351	3852865606	1		手动延迟摄影
+3352	3852245827	1		KeysNotIncluded
+3353	3851267570	1		Lazy Routines (Beta)
+3354	3850609927	1		干板墙标签
+3355	3845292927	1		可定制的液温散热器
+3356	3843636886	1		Azərbaycan dili (az-AZ)
+3367	3853181494	0		Flydo Upgrades
+3368	3852242354	0		TodoListClean
+3369	3846220062	0		联机test

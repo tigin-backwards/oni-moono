@@ -13,8 +13,8 @@ left out, down to the rank (2274) where the mods kept, ranks 1-750 counted too, 
 Every rank in the TSV is listed in the table (LAST_RANK is its highest). scripts/mod-catalog-u60.tsv
 (or ONI_CATALOG_U60; read beside a CATALOG argument only when that is set) adds, in the same format,
 the U60 catalog's mods the TSV lacks (less those flagged malware), with their U60 ranks (build
-761015's, then build 761211's for the mods onimaxxing added since), sorted in among its rows; a mod
-flagged brokenByUpdate has that flag, ahead of its others.
+761015's, then build 761211's, then build 766087's for the mods onimaxxing added since), sorted in
+among its rows; a mod flagged brokenByUpdate has that flag, ahead of its others.
 
 What our runs recorded:
 - the load sweeps of scripts/mod-sweep.py, tests/e2e/sweeps/*.tsv (or ONI_SWEEP_RESULTS): per mod
@@ -836,6 +836,7 @@ Workshop mods tried in this player, ranked by subscribers in
   (not run again on 763023, 763325, 763612, 763796, 764025, 764961 or 766087). Mods the
   catalog flags as malware are left out; those it flags as broken by the update are listed from
   its analysis, not run.
+- **Mods added to the catalog since:** by their rank on build 766087, tried on that build.
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`).{U60_NOTES}
 
