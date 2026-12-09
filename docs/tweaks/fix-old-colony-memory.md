@@ -34,7 +34,9 @@ in the Bug fixes group and left out of `exact`.
   (10,342 visible and 21,983 tinted against ours' 10,337 and 21,984, `fix-old-colony-memory.yaml`
   on Linux). The tweak's clear runs before the old colony's objects are destroyed, so on 766087
   it only does early what their clean-up does next. The effect request pool is unchanged (`Game`
-  changed only in its build number), so the tweak stays for it.
+  changed only in its build number), so the tweak stays for it. U60 766861 changes neither
+  `Game` (its build number again) nor `KMonoBehaviour`, `Game.SpawnFXParams` or the infrared
+  visualizers.
 - **After.** With the tweak the same four loads add +423, +26, +26 and +11 MB, the first load's
   being one-time caches (the Load screen's previews, textures the new colony makes). About 3,500
   destroyed objects stay referenced, as before the first load. Loads through the Load screen
