@@ -23,7 +23,10 @@ the gate's reason.
 Each run is scripts/e2e.py's (its Run, lanes, players' budget and perf lock): a spec with the
 batch as its mods, `from: SAVE` (default 2minnow, tests/e2e/fixtures/2minnow.sav, the Colony
 sweeps' save) and one step, `run: {seconds: S}` (default 90). Lanes FIRST-LAST (default 22-25),
-at most --players (default 2) players at once. Per batch:
+at most --players (default 2) players at once. Run as a runq job of kind e2e (`scripts/runq run
+--kind e2e --needs lane=N,players=N -- scripts/mod-sweep.py ...`), it plays on the job's lanes
+(RUNQ_LANES), one player per lane, and takes no perf lock or players' budget of its own: the
+grant stands in for them, as in e2e.py. Per batch:
   1. the original and ours run the batch side by side. Before the sweep's first batch both run
      the save without mods (the baseline): signatures ours logs there and the original does not
      are the engine's, not a mod's;
@@ -170,10 +173,21 @@ class Runner:
             'path': f'sweep/{self.name}',
         }
         log = lambda s: say(f'[{label} {kind}] {s}')
-        lane = e2e.allocate_lane(self.first, last=self.last, log=log)
+        granted = e2e.runq_lanes()
+        if granted:
+            # A runq job (kind e2e): its lanes, players and perf standing are runq's grant, as in
+            # e2e.py; the sweep takes no perf lock nor budget of its own.
+            lane = None
+            while not lane:
+                lane = next(filter(None, (e2e.allocate_lane(n, last=n, wait=False, log=log) for n in granted)), None) or time.sleep(5)
+        else:
+            lane = e2e.allocate_lane(self.first, last=self.last, log=log)
         try:
             log(f'{len(mods)} mod(s) on lane {lane.number}')
-            with e2e.machine_lock(log=log), self.budget.hold(e2e.player_gb(spec, e2e.fixture_of(spec)), f'sweep {label} {kind} lane {lane.number}', log):
+            with contextlib.ExitStack() as held:
+                if not granted:
+                    held.enter_context(e2e.machine_lock(log=log))
+                    held.enter_context(self.budget.hold(e2e.player_gb(spec, e2e.fixture_of(spec)), f'sweep {label} {kind} lane {lane.number}', log))
                 result = e2e.Run(spec, kind, 1, self.env, lane, log, run_id=self.run_id).execute()
         finally:
             lane.release()
@@ -534,7 +548,8 @@ def main(argv):
     os.environ.pop(e2e.OWNER_ENV, None)
     e2e.install_teardown()
     e2e.start_reaper()
-    runner = Runner(opts.name, env, opts.save, opts.seconds, opts.first_lane, opts.last_lane, opts.players)
+    players = min(opts.players, len(e2e.runq_lanes() or [0] * opts.players))
+    runner = Runner(opts.name, env, opts.save, opts.seconds, opts.first_lane, opts.last_lane, players)
     runner.requires = {r['id']: [q for q in info.get(r['id'], {}).get('requires', []) if q in info and not info[q]['malware']] for r in chosen}
     baseline_path = os.path.join(state_dir, 'baseline.json')
     if os.path.exists(baseline_path):
