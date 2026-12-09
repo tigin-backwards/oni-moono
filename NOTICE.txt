@@ -680,3 +680,174 @@ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ** FROM,OUT OF OR IN CONNECTION WITH THE MATERIALS OR THE USE OR OTHER DEALINGS
 ** IN THE MATERIALS.
 */
+
+---
+
+The Moono launcher's screen-reader support, accesskit.dll on Windows, libaccesskit.so on Linux and
+libaccesskit.dylib on macOS, is built from AccessKit's C bindings (github.com/AccessKit/accesskit-c,
+0.24.0, commit ce2ce6f; scripts/build-accesskit.sh, src/OniMoono.NativeLibs/sources.sh) and the
+Rust crates its Cargo.lock pins, linked into each library. Each crate is used under the MIT
+license where it offers a choice; foldhash is under the zlib license, and unicode-ident's data
+under the Unicode license, both below. The crates in the libraries (each platform links some of
+them):
+
+- accesskit 0.25.2 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit-c 0.24.0 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit_atspi_common 0.21.2 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit_consumer 0.39.3 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit_macos 0.27.3 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit_unix 0.24.2 (MIT OR Apache-2.0): © The AccessKit Authors
+- accesskit_windows 0.35.3 (MIT OR Apache-2.0): © The AccessKit Authors
+- async-broadcast 0.7.1 (MIT OR Apache-2.0): © 2020 Yoshua Wuyts
+- async-channel 2.3.1 (Apache-2.0 OR MIT): © the async-channel authors
+- async-executor 1.13.1 (Apache-2.0 OR MIT): © the async-executor authors
+- async-io 2.6.0 (Apache-2.0 OR MIT): © the async-io authors
+- async-lock 3.4.0 (Apache-2.0 OR MIT): © the async-lock authors
+- async-process 2.5.0 (Apache-2.0 OR MIT): © the async-process authors
+- async-signal 0.2.14 (Apache-2.0 OR MIT): © the async-signal authors
+- async-task 4.7.1 (Apache-2.0 OR MIT): © the async-task authors
+- atomic-waker 1.1.2 (Apache-2.0 OR MIT): © 2016 Alex Crichton; 2017 The Tokio Authors
+- atspi 0.29.0 (Apache-2.0 OR MIT): © 2022 Tait Hoyem <tait@tait.tech>
+- atspi-common 0.13.0 (Apache-2.0 OR MIT): © 2022 Tait Hoyem <tait@tait.tech>
+- atspi-proxies 0.13.0 (Apache-2.0 OR MIT): © 2022 Tait Hoyem <tait@tait.tech>
+- bitflags 2.6.0 (MIT OR Apache-2.0): © 2014 The Rust Project Developers
+- blocking 1.6.1 (Apache-2.0 OR MIT): © the blocking authors
+- cfg-if 1.0.0 (MIT/Apache-2.0): © 2014 Alex Crichton
+- concurrent-queue 2.5.0 (Apache-2.0 OR MIT): © the concurrent-queue authors
+- crossbeam-utils 0.8.15 (MIT OR Apache-2.0): © 2019 The Crossbeam Project Developers
+- endi 1.1.0 (MIT): © the endi authors
+- enumflags2 0.7.10 (MIT OR Apache-2.0): © 2017-2023 Maik Klein, Maja Kądziołka
+- event-listener 5.3.1 (Apache-2.0 OR MIT): © the event-listener authors
+- event-listener-strategy 0.5.2 (Apache-2.0 OR MIT): © the event-listener-strategy authors
+- fastrand 2.1.1 (Apache-2.0 OR MIT): © the fastrand authors
+- foldhash 0.2.0 (Zlib): © 2024 Orson Peters
+- futures-core 0.3.34 (MIT OR Apache-2.0): © 2016 Alex Crichton; 2017 The Tokio Authors
+- futures-io 0.3.31 (MIT OR Apache-2.0): © 2016 Alex Crichton; 2017 The Tokio Authors
+- futures-lite 2.6.0 (Apache-2.0 OR MIT): © 2016 Alex Crichton; 2017 The Tokio Authors
+- futures-task 0.3.34 (MIT OR Apache-2.0): © 2016 Alex Crichton; 2017 The Tokio Authors
+- futures-util 0.3.34 (MIT OR Apache-2.0): © 2016 Alex Crichton; 2017 The Tokio Authors
+- hashbrown 0.17.1 (MIT OR Apache-2.0): © 2016 Amanieu d'Antras
+- hex 0.4.3 (MIT OR Apache-2.0): © 2013-2014 The Rust Project Developers.; 2015-2020 The rust-hex
+  Developers
+- libc 0.2.189 (MIT OR Apache-2.0): © The Rust Project Developers
+- linux-raw-sys 0.12.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): © s in the `linux-raw-
+  sys` project are retained by their contributors.
+- objc-sys 0.3.5 (MIT): © the objc-sys authors
+- objc2 0.5.2 (MIT): © the objc2 authors
+- objc2-app-kit 0.2.2 (MIT): © the objc2-app-kit authors
+- objc2-encode 4.1.0 (MIT): © the objc2-encode authors
+- objc2-foundation 0.2.2 (MIT): © the objc2-foundation authors
+- once_cell 1.19.0 (MIT OR Apache-2.0): © the once_cell authors
+- ordered-stream 0.2.0 (MIT OR Apache-2.0): © the ordered-stream authors
+- parking 2.2.1 (Apache-2.0 OR MIT): © 2014-2020 The Rust Project Developers
+- phf 0.14.0 (MIT): © 2014-2022 Steven Fackler, Yuki Okushi
+- phf_shared 0.14.0 (MIT): © 2014-2022 Steven Fackler, Yuki Okushi
+- pin-project-lite 0.2.13 (Apache-2.0 OR MIT): © the pin-project-lite authors
+- piper 0.2.4 (MIT OR Apache-2.0): © the piper authors
+- polling 3.11.0 (Apache-2.0 OR MIT): © the polling authors
+- proc-macro2 1.0.106 (MIT OR Apache-2.0): © the proc-macro2 authors
+- quote 1.0.37 (MIT OR Apache-2.0): © the quote authors
+- rustix 1.1.5 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT): © s in the `rustix` project
+  are retained by their contributors.
+- serde 1.0.229 (MIT OR Apache-2.0): © the serde authors
+- serde_core 1.0.229 (MIT OR Apache-2.0): © the serde_core authors
+- signal-hook-registry 1.4.1 (Apache-2.0/MIT): © 2017 tokio-jsonrpc developers
+- siphasher 1.0.2 (MIT/Apache-2.0): © 2012-2016 The Rust Project Developers.; 2016-2026 Frank Denis.
+- slab 0.4.8 (MIT): © 2019 Carl Lerche
+- static_assertions 1.1.0 (MIT OR Apache-2.0): © 2017 Nikolai Vazquez
+- syn 3.0.6 (MIT OR Apache-2.0): © the syn authors
+- tracing 0.1.40 (MIT): © 2019 Tokio Contributors
+- tracing-core 0.1.32 (MIT): © 2019 Tokio Contributors
+- unicode-ident 1.0.8 ((MIT OR Apache-2.0) AND Unicode-DFS-2016): © 1991-2022 Unicode, Inc. All
+  rights reserved.
+- uuid 1.19.0 (Apache-2.0 OR MIT): © 2014 The Rust Project Developers; 2018 Ashley Mannix,
+  Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
+- windows 0.62.2 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-collections 0.3.2 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-core 0.62.2 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-future 0.3.2 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-link 0.2.1 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-numerics 0.3.1 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-result 0.4.1 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-strings 0.5.1 (MIT OR Apache-2.0): © Microsoft Corporation.
+- windows-threading 0.2.1 (MIT OR Apache-2.0): © Microsoft Corporation.
+- winnow 1.0.4 (MIT): © the winnow authors
+- zbus 5.19.0 (MIT): © 2024 Zeeshan Ali Khan & zbus contributors
+- zbus-lockstep 0.5.2 (MIT): © the zbus-lockstep authors
+- zbus_names 4.3.4 (MIT): © 2024 Zeeshan Ali Khan & zbus contributors
+- zbus_xml 5.2.0 (MIT): © 2024 Zeeshan Ali Khan & zbus contributors
+- zcheapstr 1.1.0 (MIT): © 2026 Zeeshan Ali Khan & zcheapstr contributors
+- zvariant 5.15.0 (MIT): © 2024 Zeeshan Ali Khan & zbus contributors
+- zvariant_utils 4.2.0 (MIT): © the zvariant_utils authors
+
+The MIT license, as each of the crates above under MIT grants it, with its copyright notice:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+foldhash:
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+unicode-ident (its Unicode data):
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2022 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.

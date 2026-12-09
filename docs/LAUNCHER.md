@@ -207,8 +207,46 @@ Local and dev mods are never touched.
 - **Scaling.** The window follows the display's scale (Windows' 125 % or 150 %, a Retina
   screen's 2): its logical size is its pixels over the scale, so text and controls keep their
   size; the smallest window is 900 × 600 units.
-- **Screen readers.** Not yet: SDL exposes no accessibility tree (the crash window's approach,
-  native proxies for UI Automation, AT-SPI and macOS accessibility, is the plan).
+- **Screen readers.** Every page reaches screen readers through each system's accessibility API
+  ([Screen readers](#screen-readers)).
+
+## Screen readers
+
+The launcher gives screen readers a tree of its window through AccessKit
+(github.com/AccessKit/accesskit-c, built from source by `scripts/build-accesskit.sh`): UI
+Automation on Windows (Narrator, NVDA), AT-SPI on Linux (Orca) and NSAccessibility on macOS
+(VoiceOver).
+
+- **What they read.** The sidebar's pages and tweak sections as tabs, the selected one marked;
+  buttons, links, check boxes, switches (on or off), the sandbox's levels and a setting's choices
+  as radio buttons, headings and text; the mod list as a list whose rows say their place
+  ("2 of 40"), are selected or not and hold the mod's check box; the sort's menu; the Load
+  picker's colonies as a tree whose items open to their saves, a save that can't be loaded
+  disabled with the reason; the toast as a polite live region. Text fields (the searches, the
+  Sandbox page's website) give their value, caret and selection, and the placeholder as their
+  name. Names are the drawn text, so they follow the launcher's language
+  ([Translations](#translations)). Each element's box follows the display's scale.
+- **What they do.** A screen reader's press, focus, open or close, scroll, and a field's value,
+  typed text or selection go the same way the keyboard and pointer do: a press is Enter on the
+  control. The tree's focus is the keyboard's. The What's new, lower-level and Load dialogs are
+  modal: the page under them is left out of the tree.
+- **Only while one listens.** The tree is built only while an assistive client is active
+  (Windows asks for it, AT-SPI's `IsEnabled` is on, VoiceOver asks); otherwise a frame does no
+  extra work. Building it adds about 0.1 ms to a frame's build (median 0.2 to 0.5 ms without it, 0.3 to 0.5 ms with it, per page, measured on Linux). `oni-moono/launcher.log` notes when a screen
+  reader turns it on and off.
+- **Without it.** A missing or broken library, or `ONI_LAUNCHER_A11Y=0`, leaves the launcher as
+  it was and logs "no screen-reader support" once. On Linux without a session bus or AT-SPI
+  nothing waits: AccessKit connects on its own thread.
+- **The sandbox.** The launcher runs outside the sandbox (the sandboxed game is its child), so
+  UI Automation reaches it as any other window: with the sandbox on, screen readers read the
+  launcher the same. The game's window, which the launcher presents in the sandbox, exposes no
+  tree; the game's UI has none of its own.
+- **Size.** `accesskit.dll` 0.45 MB (0.21 MB in the zip), `libaccesskit.so` 2.01 MB
+  (0.85 MB); `libaccesskit.dylib` is built on macOS runners (`.github/workflows/macos-launcher.yml` logs its size).
+
+- **Known gaps.** AccessKit's AT-SPI adapter has no expanded state yet: Orca hears a colony
+  open by its saves appearing. UI Automation reports the keyboard focus only while the window
+  has the system's focus.
 
 ## Copies without Steam
 
@@ -303,6 +341,13 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
   then the pages and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
+- Screen readers: `scripts/check-launcher.sh` also reads and drives the window through AT-SPI
+  on a private bus (`scripts/launcher-atspi.py`: the Play page, a mod's row and check box, the
+  site field's text and caret, a switch, the Load tree, each acted on through the API), and
+  starts once without any bus. `scripts/check-launcher-windows.sh` (a windows job, after
+  `scripts/build-windows.sh debug`) does the same through UI Automation
+  (`scripts/launcher-uia.ps1`), on the second monitor without the focus;
+  `.github/workflows/macos-launcher.yml` through Accessibility (`scripts/mac-launcher-a11y.py`).
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
@@ -328,5 +373,3 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 ## Not done yet
 
 - macOS: the window and the sandbox's launcher run on macOS too, untested there (no Mac here).
-- Screen readers: SDL has no accessibility tree; the crash window's native proxies aren't
-  shared with the launcher yet.

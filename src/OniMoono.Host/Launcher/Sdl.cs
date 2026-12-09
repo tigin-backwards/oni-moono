@@ -22,7 +22,7 @@ namespace OniMoono.Host.Launcher
         public const int SystemCursorDefault = 0, SystemCursorText = 1, SystemCursorPointer = 0xb;
         public const int ThemeLight = 1, ThemeDark = 2;
 
-        public const uint EventQuit = 0x100, EventThemeChanged = 0x108, EventWindowShown = 0x202, EventWindowExposed = 0x204,
+        public const uint EventQuit = 0x100, EventThemeChanged = 0x108, EventWindowShown = 0x202, EventWindowExposed = 0x204, EventWindowMoved = 0x205,
             EventWindowResized = 0x206, EventWindowPixelSizeChanged = 0x207, EventWindowMouseLeave = 0x20d, EventWindowFocusGained = 0x20e,
             EventWindowFocusLost = 0x20f, EventWindowCloseRequested = 0x210, EventWindowDisplayScaleChanged = 0x214,
             EventKeyDown = 0x300, EventKeyUp = 0x301, EventTextEditing = 0x302, EventTextInput = 0x303,
@@ -99,6 +99,11 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<void*, nuint, nint> IOFromConstMem;
         public static delegate* unmanaged<int*, uint*> GetDisplays;
         public static delegate* unmanaged<uint, Rect*, byte> GetDisplayUsableBounds;
+        public static delegate* unmanaged<nint, uint> GetWindowProperties;
+        public static delegate* unmanaged<uint, byte*, nint, nint> GetPointerProperty;
+        public static delegate* unmanaged<nint, int*, int*, byte> GetWindowPosition;
+        public static delegate* unmanaged<nint, int*, int*, int*, int*, byte> GetWindowBordersSize;
+        public static delegate* unmanaged<uint, uint> RegisterEvents;
 
         public static delegate* unmanaged<byte> TtfInit;
         public static delegate* unmanaged<void> TtfQuit;
@@ -189,6 +194,11 @@ namespace OniMoono.Host.Launcher
                 IOFromConstMem = (delegate* unmanaged<void*, nuint, nint>)S("SDL_IOFromConstMem");
                 GetDisplays = (delegate* unmanaged<int*, uint*>)S("SDL_GetDisplays");
                 GetDisplayUsableBounds = (delegate* unmanaged<uint, Rect*, byte>)S("SDL_GetDisplayUsableBounds");
+                GetWindowProperties = (delegate* unmanaged<nint, uint>)S("SDL_GetWindowProperties");
+                GetPointerProperty = (delegate* unmanaged<uint, byte*, nint, nint>)S("SDL_GetPointerProperty");
+                GetWindowPosition = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowPosition");
+                GetWindowBordersSize = (delegate* unmanaged<nint, int*, int*, int*, int*, byte>)S("SDL_GetWindowBordersSize");
+                RegisterEvents = (delegate* unmanaged<uint, uint>)S("SDL_RegisterEvents");
 
                 TtfInit = (delegate* unmanaged<byte>)T("TTF_Init");
                 TtfQuit = (delegate* unmanaged<void>)T("TTF_Quit");
@@ -218,6 +228,15 @@ namespace OniMoono.Host.Launcher
                 sdl = 0;
                 return false;
             }
+        }
+
+        /// One of the window's native handles by its property's name (SDL.window.win32.hwnd,
+        /// SDL.window.cocoa.window), 0 when it has none.
+        public static nint WindowPointer(nint window, string property)
+        {
+            uint props = GetWindowProperties(window);
+            if (props == 0) return 0;
+            fixed (byte* name = Utf8(property)) return GetPointerProperty(props, name, 0);
         }
 
         public static string Error() => GetError == null ? "" : Marshal.PtrToStringUTF8((nint)GetError()) ?? "";

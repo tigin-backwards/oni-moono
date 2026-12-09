@@ -200,5 +200,40 @@ page:play;wait:5;click:load;wait:10;click:*Alpha Base;wait:20;capture:$out/lang-
     check "$lang: every button's label fits" bash -c '! grep "label doesn.t fit" "$1"' _ "$log"
 done
 rm -f "$gs/kplayerprefs.yaml"
+# Screen readers (docs/LAUNCHER.md, "Screen readers"), Linux: the window read and driven through
+# AT-SPI on a private session bus and accessibility bus, as Orca does (scripts/launcher-atspi.py):
+# roles, names and states of the Play page, the Mods rows and their check boxes, the Sandbox site
+# field's text and caret, a tweak's switch and the Load picker's tree, each acted on through the
+# API. Then without any bus: the launcher starts as fast and builds no tree.
+if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-spi-bus-launcher ] && python3 -c 'import dbus' 2> /dev/null; then
+    : > "$log"
+    (
+        eval "$(dbus-launch --sh-syntax)"
+        trap 'kill "$DBUS_SESSION_BUS_PID" 2> /dev/null || true' EXIT
+        /usr/libexec/at-spi-bus-launcher --launch-immediately > "$out/atspi-bus.log" 2>&1 &
+        for _ in $(seq 50); do gdbus introspect --session --dest org.a11y.Bus --object-path /org/a11y/bus > /dev/null 2>&1 && break; sleep 0.1; done
+        gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' > /dev/null
+        run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_TRACE="${ONI_LAUNCHER_TRACE:-}" &
+        launcher=$!
+        rc=0
+        python3 -I "$root/scripts/launcher-atspi.py" "$gs" --dump "$out/atspi" > "$out/atspi.txt" 2>&1 || rc=$?
+        kill "$launcher" 2> /dev/null || true
+        wait "$launcher" 2> /dev/null || true
+        exit "$rc"
+    ) && atspi=0 || atspi=1
+    sed 's/^/  atspi: /' "$out/atspi.txt"
+    check "the window read and driven through AT-SPI" test "$atspi" = 0
+    check "a screen reader turns the tree on (logged)" grep -q "launcher: a screen reader is on" "$log"
+    check "a save loaded through AT-SPI" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 5.sav" "$log"
+    : > "$log"
+    start=$(date +%s%N)
+    run ONI_LAUNCHER_SCRIPT="quit" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/oni-no-bus AT_SPI_BUS_ADDRESS=
+    ms=$((($(date +%s%N) - start) / 1000000))
+    echo "  without a bus: start to quit in $ms ms"
+    check "no bus: the launcher runs" grep -q "launcher: Quit" "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "no bus: no tree, nothing logged about it" bash -c '! grep -q "screen reader" "$1"' _ "$log"
+    check "no bus: start-up not held up (under 20 s)" test "$ms" -lt 20000
+fi
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

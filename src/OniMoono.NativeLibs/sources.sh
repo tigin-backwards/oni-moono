@@ -30,3 +30,11 @@ sdl_sources=(
     # HarfBuzz 8.5.0, MIT: SDL_ttf 3.2.2's external/harfbuzz (libsdl-org's 8.5.0-SDL)
     "harfbuzz libsdl-org/harfbuzz 564bf9818a18709776856533829c0c04950773d6 a448dd6c22d8e1e1cf39438c662251c1f97f810b8780eed4a6d6ada948c99ddc"
 )
+# AccessKit's C bindings, the Moono launcher's screen-reader support (scripts/build-accesskit.sh,
+# docs/LAUNCHER.md "Screen readers"), built for each platform with the Rust toolchain below; its
+# Cargo.lock pins the crates and their checksums (cargo build --locked).
+accesskit_sources=(
+    # accesskit-c 0.24.0, MIT OR Apache-2.0
+    "accesskit-c AccessKit/accesskit-c ce2ce6f463609c61b96f4b35bb7d85b609c15f1c 412cb3f0ced03f54abb361422d6cfd221785e7c78137ed4d1d1201e4cda51ad4"
+)
+accesskit_rust=1.94.0

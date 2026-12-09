@@ -250,8 +250,12 @@ namespace OniMoono.Host.Launcher
             Sdl.RenderTexture(Renderer, texture, null, &r);
         }
 
+        /// The accessibility tree this frame builds (Ui.Ax), told of each text and clip.
+        public A11yTree? Ax;
+
         public void PushClip(Box b)
         {
+            Ax?.ClipPushed(b);
             if (clips.Count > 0)
             {
                 var o = clips.Peek();
@@ -264,6 +268,7 @@ namespace OniMoono.Host.Launcher
 
         public void PopClip()
         {
+            Ax?.ClipPopped();
             clips.Pop();
             if (clips.Count > 0) SetClip(clips.Peek());
             else Sdl.SetRenderClipRect(Renderer, null);
@@ -345,6 +350,7 @@ namespace OniMoono.Host.Launcher
                 Sdl.TtfSetTextColorFloat(e.Text, color.R, color.G, color.B, color.A);
                 Sdl.TtfDrawRendererText(e.Text, MathF.Round(x * Scale), MathF.Round(y * Scale));
             }
+            Ax?.Text(text, new Box(x, y, e.W / Scale, e.H / Scale), size);
             return (e.W / Scale, e.H / Scale);
         }
 

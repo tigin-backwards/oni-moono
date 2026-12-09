@@ -191,6 +191,7 @@ namespace OniMoono.Host.Launcher
                     var next = SettingsEditBefore(before);
                     if (next != null) Say(L("COULDNT_SAVE", next));
                 }
+                ui.Mark("update-before-play", label: beforeLabel);
                 if (model.CheckFailed)
                 {
                     string why = L("CHECK_FAILED");
@@ -210,6 +211,7 @@ namespace OniMoono.Host.Launcher
             // some, as badges; Update all, the page's primary action, at the right.
             int outdated = model.Rows.Count(r => r.Outdated), attention = model.Rows.Count(r => r.Broken);
             float cx = x - 8;
+            ui.Group("filters", AxRole.TabList, new Box(cx, y - 1, w + 8, 32));
             foreach (var (id, label, count) in new[] { ("all", L("FILTER_ALL"), 0), ("on", L("FILTER_ON"), 0), ("outdated", L("FILTER_OUTDATED"), outdated), ("attention", L("FILTER_ATTENTION"), attention) })
             {
                 if (id == "outdated" && !model.Workshop) continue;
@@ -220,6 +222,7 @@ namespace OniMoono.Host.Launcher
                 if (ui.Clicked("filter:" + id, tab, group: "filters", radius: 6)) { modFilter = id; ui.ResetScroll("mods"); }
                 var look = UiRules.LookFor(true, ui.Hot == "filter:" + id, ui.Held("filter:" + id));
                 bool chosen = modFilter == id;
+                ui.Mark("filter:" + id, AxRole.Tab, label: label, selected: chosen);
                 if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(tab, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 6);
                 g.Text(label, tab.X + 8, tab.Y + (tab.H - th) / 2, chosen ? Face.SemiBold : Face.Medium, 13, chosen ? t.Text : t.Text2);
                 if (badgeW > 0)
@@ -233,6 +236,7 @@ namespace OniMoono.Host.Launcher
                 if (chosen) g.Fill(new Box(tab.X + 8, tab.Bottom - 2, tab.W - 16, 2), t.Text, 1);
                 cx += tab.W + 4;
             }
+            ui.EndGroup();
             if (outdated > 0 && model.Workshop)
             {
                 // Right of the tabs, or under them when they reach it.
@@ -259,6 +263,7 @@ namespace OniMoono.Host.Launcher
             var sortBox = new Box(x + w - slw - 30, y - 6, slw + 30, slh + 12);
             if (statusX + 60 < sortBox.X) ui.SelectableText("sel:mods-head-status", L("COLUMN_STATUS"), statusX, y, Face.Medium, 12, t.Muted);
             if (ui.Clicked("sort", sortBox, radius: 6)) sortOpen = !sortOpen;
+            ui.Mark("sort", expanded: sortOpen);
             var sortLook = UiRules.LookFor(true, ui.Hot == "sort", ui.Held("sort"));
             if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
             g.Text(sortLabel, sortBox.X + 8, y, Face.Medium, 12, t.Text2);
@@ -281,12 +286,14 @@ namespace OniMoono.Host.Launcher
             float listH = shown.Count * rowH + 8, rowW = listH > view.H ? w - 10 : w;
             float scroll = ui.Scroll("mods", view, listH);
             g.PushClip(view);
+            ui.Group("mods-list", AxRole.List, view, L("MODS"));
             float ry = y - scroll;
-            foreach (var row in shown)
+            for (int i = 0; i < shown.Count; i++)
             {
-                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), row, statusX);
+                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), shown[i], statusX, i + 1, shown.Count);
                 ry += rowH;
             }
+            ui.EndGroup();
             if (shown.Count == 0)
                 ui.SelectableText("sel:mods-empty", !model.ListReady ? L("MODS_READING") : model.Problem != null ? L("MODS_UNREADABLE", model.Problem)
                     : model.Rows.Count == 0 ? L("MODS_NONE") : L("MODS_NO_MATCH"),
@@ -349,6 +356,7 @@ namespace OniMoono.Host.Launcher
             var menu = SortMenuBox();
             g.Fill(menu.Inset(-1), t.Control.With(0.5f), 9);
             g.Fill(menu, t.Window, 8);
+            ui.Group("sort-menu", AxRole.Menu, menu);
             bool chose = false;
             for (int i = 0; i < sorts.Length; i++)
             {
@@ -358,6 +366,7 @@ namespace OniMoono.Host.Launcher
                 var look = UiRules.LookFor(true, ui.Hot == id, ui.Held(id));
                 if (look != UiRules.Look.Normal) g.Fill(item, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 6);
                 bool current = model.Sort == sorts[i];
+                ui.Mark(id, AxRole.MenuItemRadio, on: current, pos: i + 1, size: sorts.Length);
                 g.Text(SortName(sorts[i]), item.X + 28, item.Y + (ih - g.LineHeight(Face.Regular, 13)) / 2, current ? Face.SemiBold : Face.Regular, 13, t.Text);
                 if (current)
                 {
@@ -365,12 +374,13 @@ namespace OniMoono.Host.Launcher
                     g.Stroke(tick, 1.6f, t.Text);
                 }
             }
+            ui.EndGroup();
             // A press outside the menu and its control closes it, as Escape does.
             bool pressedOutside = ui.Pressed && !menu.Contains(ui.MouseX, ui.MouseY) && !sortMenuAt.Contains(ui.MouseX, ui.MouseY);
             if (chose || pressedOutside || ui.Key(Sdl.KeyEscape)) sortOpen = false;
         }
 
-        void ModRowView(Box b, ModRow row, float statusX)
+        void ModRowView(Box b, ModRow row, float statusX, int pos, int count)
         {
             var t = g.T;
             bool selected = row.Entry.Key == selectedMod;
@@ -385,12 +395,16 @@ namespace OniMoono.Host.Launcher
             // Space on the row (the keyboard's) turns the mod on or off; Enter selects it.
             bool toggle = click && ui.ActivationKey == Sdl.KeySpace;
             if (toggle) click = false;
+            // For screen readers: a list item named by the mod (its line and status describe it),
+            // selected when the panel shows it, its check box and Update inside it.
+            ui.Mark(rid, AxRole.ListItem, label: row.Title, selected: selected, pos: pos, size: count);
             var look = UiRules.LookFor(true, ui.Hot == rid || ui.Hot?.StartsWith("modon:" + row.Entry.Key) == true, ui.Held(rid));
             if (selected || look == UiRules.Look.Pressed) g.Fill(b, t.Selected, 8);
             else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 8);
             bool on = row.On;
             // The check box: the pointer's (the keyboard reaches it through its row's Space).
             bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, focusable: false);
+            ui.Mark("modon:" + row.Entry.Key, label: row.Title);
             if (toggle) (on, changed) = (!on, true);
             if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
@@ -409,7 +423,9 @@ namespace OniMoono.Host.Launcher
                 g.Fill(thumb, t.Panel, 6);
                 var initials = Initials(row.Title);
                 var (iw, ih) = g.Measure(initials, Face.SemiBold, 12);
+                ui.Quiet(true);
                 g.Text(initials, thumb.X + (36 - iw) / 2, thumb.Y + (36 - ih) / 2, Face.SemiBold, 12, t.Muted);
+                ui.Quiet(false);
             }
             float nameW = statusX - (b.X + 88) - 12;
             g.Text(g.Fit(row.Title, Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);

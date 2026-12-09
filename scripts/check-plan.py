@@ -120,6 +120,7 @@ RULES = [
     (['scripts/build-native-host.sh'], SCRIPT | {'stub-lock', 'check-windows-host', 'com-check'}),
     (['scripts/com-check.sh'], SCRIPT | {'com-check'}),
     (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'check-native-crash'}),
+    (['scripts/build-accesskit.sh'], SCRIPT | {'build-native-host-linux'}),
     (['scripts/check-native-crash.sh', 'scripts/windows-run-home.sh'], SCRIPT | {'check-native-crash'}),
     (['scripts/*', 'build.sh', 'build.ps1', 'build.cmd', 'setup.sh', 'setup.ps1', 'setup.cmd'], SCRIPT),
     # The tools check.sh's steps build, with their step; the solution's others only build.

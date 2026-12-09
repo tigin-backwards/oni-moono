@@ -242,6 +242,8 @@ namespace OniMoono.Host.Launcher
             float scroll = ui.Scroll("load", view, content);
             float rw = content > view.H ? w - 10 : w;
             g.PushClip(view);
+            // A tree for screen readers: the colonies, their saves under them while open.
+            ui.Group("load-tree", AxRole.Tree, view);
             // The keyboard's row, when it is one of the picker's (drawn or not).
             (LoadColony C, int Save)? focus = ui.KeyFocus != null && list.Rows.TryGetValue(ui.KeyFocus, out var f) ? f : null;
             // The last focusable row above the view (registered before the first one drawn), and
@@ -254,6 +256,8 @@ namespace OniMoono.Host.Launcher
                 if (id == registered) return;
                 ui.Focusable(id, b, "load", radius: 8);
                 registered = id;
+                // (Undrawn, so named here: the keyboard's focus may be on it.)
+                if (list.Rows.TryGetValue(id, out var r)) MarkLoadRow(id, r.C, r.Save);
             }
             // An undrawn row: kept as `before` above the view, registered as the first one below
             // it, and the focused one wherever it is.
@@ -275,8 +279,10 @@ namespace OniMoono.Host.Launcher
             }
             (LoadColony C, int Save)? keyed = null;
             float ry = view.Y - scroll;
+            int position = 0;
             foreach (var c in loadShown)
             {
+                position++;
                 bool open = loadOpen.Contains(c.Folder);
                 var row = new Box(x, ry, rw, ColonyRowH - 6);
                 bool inView = ry + ColonyRowH > view.Y && ry < view.Bottom;
@@ -285,7 +291,7 @@ namespace OniMoono.Host.Launcher
                 {
                     Drawn();
                     p = ui.Animate("load-open:" + c.Folder, p, 180);
-                    if (ColonyRow(row, c, p))
+                    if (ColonyRow(row, c, p, position, loadShown.Count))
                     {
                         keyed = (c, -1);
                         if (open) loadOpen.Remove(c.Folder);
@@ -343,6 +349,7 @@ namespace OniMoono.Host.Launcher
                 }
                 ry += area + 6 * p;
             }
+            ui.EndGroup();
             g.PopClip();
             // Right opens the focused colony (on an open one: to its first save), Left closes it
             // (on a save: to its colony), as a tree's arrows do.
@@ -370,14 +377,33 @@ namespace OniMoono.Host.Launcher
 
         static Box SaveBox(LoadColony c, float top, int i, float x, float rw) => new(x + 32, top + i * SaveRowH, rw - 32, SaveRowH - 4);
 
+        /// A Load picker row for screen readers: a colony (open or closed, its place among those
+        /// shown) or one of its saves (under it; one the game wouldn't load disabled).
+        void MarkLoadRow(string id, LoadColony c, int save)
+        {
+            if (ui.Ax == null) return;
+            if (save < 0)
+            {
+                ui.Mark(id, AxRole.TreeItem, label: c.Name, expanded: loadOpen.Contains(c.Folder), level: 1, pos: loadShown.IndexOf(c) + 1, size: loadShown.Count);
+                return;
+            }
+            var s = c.Saves[save];
+            ui.Mark(id, AxRole.TreeItem, label: $"{(s.AutoSave ? L("AUTOSAVE") : Path.GetFileNameWithoutExtension(s.Path))} · {L("CYCLE", s.Cycle)} · {LastPlayed(s.Written)}",
+                parent: c.Id, level: 2, pos: save + 1, size: c.Saves.Count, description: c.Why[save],
+                // (Selected where the keyboard is: UI Automation then offers a save's Select, its
+                // press; a tree item has no Invoke there.)
+                selected: ui.KeyFocus == id);
+        }
+
         /// A colony's row: its newest save's picture, name, cycle, when it was last played, its
         /// DLC and how many saves it has, and a chevron that turns as it opens (`open`, 0 to 1).
         /// True when clicked (or Enter or Space).
-        bool ColonyRow(Box b, LoadColony c, float open)
+        bool ColonyRow(Box b, LoadColony c, float open, int pos, int count)
         {
             var t = g.T;
             var s = c.Saves[0];
             bool clicked = ui.Clicked(c.Id, b, group: "load", radius: 8);
+            ui.Mark(c.Id, AxRole.TreeItem, label: c.Name, expanded: loadOpen.Contains(c.Folder), level: 1, pos: pos, size: count);
             var look = UiRules.LookFor(true, ui.Hot == c.Id, ui.Held(c.Id));
             if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(b, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 8);
             // The chevron at the left: right (closed) turning down (open).
@@ -417,6 +443,12 @@ namespace OniMoono.Host.Launcher
             bool clicked = false;
             if (why == null && interactive) clicked = ui.Clicked(id, b, group: "load", radius: 8);
             else ui.Boxes[id] = b;
+            // (While a colony closes its saves go by undrawn for screen readers.)
+            if (interactive)
+            {
+                ui.Mark(id, AxRole.TreeItem, box: b, disabled: why != null);
+                MarkLoadRow(id, c, i);
+            }
             var look = UiRules.LookFor(why == null && interactive, ui.Hot == id, ui.Held(id));
             if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(b, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 8);
             // A loadable save shows what its click does: Load at its right, brighter when hovered.
@@ -427,7 +459,9 @@ namespace OniMoono.Host.Launcher
                 var chip = new Box(b.Right - lw - 28, b.Y + (b.H - 24) / 2, lw + 20, 24);
                 bool lit = look != UiRules.Look.Normal || ui.Focused(id);
                 g.Fill(chip, lit ? t.Selected : t.Hover, 6);
+                ui.Quiet(true);
                 g.Text(L("LOAD"), chip.X + 10, chip.Y + (chip.H - lh) / 2, Face.Medium, 13, lit ? t.Text : t.Text2);
+                ui.Quiet(false);
                 textW = chip.X - b.X - 16;
             }
             var label = $"{(s.AutoSave ? L("AUTOSAVE") : Path.GetFileNameWithoutExtension(s.Path))} · {L("CYCLE", s.Cycle)} · {LastPlayed(s.Written)}";

@@ -101,6 +101,7 @@ namespace OniMoono.Host.Launcher
             // One height for the four: the tallest line, wrapped, under each name.
             var levels = Levels;
             float cardH = 54 + levels.Max(l => g.Measure(l.Line, Face.Regular, 13, cw - 28).H);
+            ui.Group("levels", AxRole.RadioGroup, new Box(x, y, w, cardH));
             for (int i = 0; i < levels.Length; i++)
             {
                 var (level, name, line) = levels[i];
@@ -113,12 +114,14 @@ namespace OniMoono.Host.Launcher
                     if (changes.Length > 0) (lowerTo, lowerChanges) = (level, changes);
                     else if (m.SetSandboxLevel(level) is { } problem) Say(L("COULDNT_SAVE", problem));
                 }
+                ui.Mark("level:" + name, AxRole.RadioButton, on: chosen, pos: i + 1, size: levels.Length);
                 var look = UiRules.LookFor(true, ui.Hot == "level:" + name, ui.Held("level:" + name));
                 if (chosen) g.Frame(b, t.Text, t.Selected, 8, 1.5f);
                 else g.Frame(b, look == UiRules.Look.Normal ? t.Border : t.Control, look switch { UiRules.Look.Hover => t.Hover, UiRules.Look.Pressed => t.Selected, _ => t.Panel }, 8);
                 g.Text(g.Fit(LevelName(level), Face.SemiBold, 16, b.W - 28), b.X + 14, b.Y + 14, Face.SemiBold, 16, t.Text);
                 g.Text(line, b.X + 14, b.Y + 40, Face.Regular, 13, t.Muted, b.W - 28);
             }
+            ui.EndGroup();
             y += cardH + 28;
             float col = (w - 24) / 2;
             RefusedColumn(new Box(x, y, col, height - y - 24));

@@ -112,7 +112,8 @@
     <None Include="../../translations/*.po" Link="translations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Linux: SDL 3 and SDL3_ttf, which only the crash window (crash_window_linux.c) and the Moono launcher load, one file
-       each (no copies under their other names); and our executable (src/OniMoono.NativeHost,
+       each (no copies under their other names); the launcher's AccessKit (screen readers) once
+       scripts/build-accesskit.sh built it into out/native/accesskit (as on Windows and macOS); and our executable (src/OniMoono.NativeHost,
        scripts/build-native-host-linux.sh) over the SDK's apphost once it is built in
        out/native/linux (release.sh and check.sh build it). -->
   <ItemGroup>
@@ -123,12 +124,14 @@
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/linux-x64/native/libSDL3.so.0;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/linux-x64/native/libSDL3_ttf.so.0"
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/linux/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/linux/OniMoono')" />
+    <Copy SourceFiles="$(ArtifactsPath)/native/accesskit/linux/libaccesskit.so" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ArtifactsPath)/native/accesskit/linux/libaccesskit.so')" />
   </Target>
   <!-- Windows: SDL 3 and SDL3_ttf for the Moono launcher's window (Launcher/LauncherWindow), which
        loads them only when it opens. -->
   <Target Name="WindowsLauncherNatives" AfterTargets="Build" Condition="$(RuntimeIdentifier.StartsWith('win'))">
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ArtifactsPath)/native/accesskit/windows/accesskit.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ArtifactsPath)/native/accesskit/windows/accesskit.dll')" />
   </Target>
   <Target Name="WindowsLauncherNativesPublish" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('win'))">
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
@@ -146,6 +149,7 @@
     <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/osx-arm64/native/libSDL3.0.dylib;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/osx-arm64/native/libSDL3_ttf.0.dylib"
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/mac/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/mac/OniMoono')" />
+    <Copy SourceFiles="$(ArtifactsPath)/native/accesskit/macos-arm64/libaccesskit.dylib" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ArtifactsPath)/native/accesskit/macos-arm64/libaccesskit.dylib')" />
     <Copy SourceFiles="@(MacAppBundle)" DestinationFiles="@(MacAppBundle->'$(OutDir)OniMoono.app/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
   <Target Name="MacNativeHostPublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">

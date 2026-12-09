@@ -110,6 +110,8 @@ check=$($py -I "$root/scripts/check-windows-host.py" --no-test-hooks "$win/playe
 # vma.dll and shaderc_shared.dll built from source with the static C runtime, in place of the
 # packages', which need an MSVCP140.dll of 14.40 or later (#126).
 "$root/scripts/build-native-libs.sh" "$win/player"
+# The launcher's screen-reader support (AccessKit), built from source with the static C runtime.
+"$root/scripts/build-accesskit.sh" windows "$win/player"
 $py -I "$root/scripts/check-windows-natives.py" "$win/player"
 for po in zh ko ru de pt ja fr es; do [ -f "$win/player/translations/$po.po" ] || { echo "$win/player/translations/$po.po missing"; exit 1; }; done
 $py -I "$root/scripts/check-release-clean.py" "$win"
@@ -132,6 +134,8 @@ rm -f "$lin/player/"FacadeGen*
 # place of the SDK's apphost; built in the Steam Runtime's SDK container (Docker), its ELF file
 # checked (glibc 2.31 at most, its exports).
 "$root/scripts/build-native-host-linux.sh" "$lin/player/OniMoono"
+# The launcher's screen-reader support (AccessKit), built in the same container (glibc 2.31).
+"$root/scripts/build-accesskit.sh" linux "$lin/player"
 chmod +x "$lin/setup.sh" "$lin/oni-moono.desktop" "$lin/player/OniMoono" "$lin/player/Restarter"
 # The Moono Tweaks screen's translations (translations/*.po from the build).
 for po in zh ko ru de pt ja fr es; do [ -f "$lin/player/translations/$po.po" ] || { echo "$lin/player/translations/$po.po missing"; exit 1; }; done
@@ -152,6 +156,7 @@ stage "$mac" setup.sh
 cp -r "$root/out/bin/OniMoono.Host/release_osx-arm64/." "$mac/player/"
 rm -f "$mac/player/"FacadeGen*
 "$root/scripts/build-native-host-mac.sh" "$mac/player/OniMoono"
+"$root/scripts/build-accesskit.sh" macos "$mac/player"
 chmod +x "$mac/setup.sh" "$mac/player/OniMoono" "$mac/player/Restarter" "$mac/player/OniMoono.app/Contents/MacOS/"*
 for po in zh ko ru de pt ja fr es; do [ -f "$mac/player/translations/$po.po" ] || { echo "$mac/player/translations/$po.po missing"; exit 1; }; done
 $py -I "$root/scripts/check-release-clean.py" "$mac"

@@ -23,6 +23,8 @@ cp "$root/out/bin/OniMoono.Restarter/${config}_win-x64/Restarter."{exe,dll,runti
 check=$(python3 -I "$root/scripts/check-windows-host.py" "$out/host/OniMoono.exe") || { echo "$check"; exit 1; }
 # vma.dll and shaderc_shared.dll with the static C runtime, in place of the packages' (#126).
 "$root/scripts/build-native-libs.sh" "$out/host"
+# accesskit.dll, the launcher's screen-reader support (docs/LAUNCHER.md, "Screen readers").
+"$root/scripts/build-accesskit.sh" windows "$out/host"
 python3 -I "$root/scripts/check-windows-natives.py" "$out/host"
 python3 -I "$root/tools/SteamStub/gen.py" "$root/src/ThirdParty/Steamworks.NET/Runtime/autogen/NativeMethods.cs" "$out/steamstub/steam_api64.dll"
 echo "$out"

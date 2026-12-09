@@ -1,9 +1,11 @@
 # The Moono launcher on macOS (docs/LAUNCHER.md), on macos-latest (Apple Silicon): its pages
 # drawn dark and light, a script of clicks whose writes are checked, and the Mods page without
-# Steam (scripts/check-launcher.sh), then the launcher in front of the sandbox: Play goes on to the
-# sandbox's launcher, which presents the game's pictures (sandbox-check-mac.sh launcher). By hand
-# only: the runner has no Steam (the Steam double stands in). The setup is macos-e2e.yml's
-# (.github/actions/macos-player); the game stays on the runner, the screenshots are artifacts.
+# Steam (scripts/check-launcher.sh); the screen-reader library built for both architectures and
+# the launcher read and driven through Accessibility (scripts/mac-launcher-a11y.py); then the
+# launcher in front of the sandbox: Play goes on to the sandbox's launcher, which presents the
+# game's pictures (sandbox-check-mac.sh launcher). By hand only: the runner has no Steam (the
+# Steam double stands in). The setup is macos-e2e.yml's (.github/actions/macos-player); the game
+# stays on the runner, the screenshots are artifacts.
 name: macOS launcher
 
 on:
@@ -39,9 +41,23 @@ jobs:
       - name: The native host
         run: |
           scripts/build-native-host-mac.sh "$MAC_HOST"
+      # The screen-reader library (scripts/build-accesskit.sh) for both architectures, beside the
+      # player (the arm64 one), its size in the log.
+      - name: The screen-reader library (AccessKit)
+        run: |
+          ARCH=x86_64 scripts/build-accesskit.sh macos "$RUNNER_TEMP/accesskit-x86_64"
+          ARCH=arm64 scripts/build-accesskit.sh macos "$(dirname "$MAC_HOST")"
+          file "$(dirname "$MAC_HOST")/libaccesskit.dylib" "$RUNNER_TEMP/accesskit-x86_64/libaccesskit.dylib"
       - name: The launcher's pages and clicks
         run: |
           PLAYER="$MAC_HOST" ONI_GAME_DIR="$MAC_GAME" scripts/check-launcher.sh "$RUNNER_TEMP/launcher"
+      # The launcher as VoiceOver gets it: its elements through Accessibility (AXUIElement), its
+      # buttons, check boxes, text fields and the Load picker's tree driven with no key or click.
+      - if: ${{ !cancelled() }}
+        name: The launcher through Accessibility
+        run: |
+          swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
+          python3 -I -u scripts/mac-launcher-a11y.py --helper "$RUNNER_TEMP/macinput" --player "$MAC_HOST" --game "$MAC_GAME" --out "$RUNNER_TEMP/launcher-a11y"
       - if: ${{ !cancelled() }}
         name: The launcher in front of the sandbox
         run: |
@@ -56,6 +72,9 @@ jobs:
             ${{ runner.temp }}/launcher/after.png
             ${{ runner.temp }}/launcher/home/**/launcher.log
             ${{ runner.temp }}/launcher/stdout.txt
+            ${{ runner.temp }}/launcher-a11y/ax-*.json
+            ${{ runner.temp }}/launcher-a11y/stdout.txt
+            ${{ runner.temp }}/launcher-a11y/home/**/launcher.log
             ${{ runner.temp }}/sandbox/*.png
             ${{ runner.temp }}/sandbox/*/Player.log
             ${{ runner.temp }}/sandbox/*.out

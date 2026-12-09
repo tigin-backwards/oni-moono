@@ -2,7 +2,8 @@
 """Checks the macOS release archive (scripts/release.sh, MOONO_PLATFORMS=macos) from the zip
 alone: one oni-moono folder of plain files (no links, no AppleDouble ._ files); setup.sh,
 player/OniMoono and player/Restarter executable; player/OniMoono an arm64 Mach-O executable, Moono's own (src/OniMoono.NativeHost: it exports
-moono_crash_install), with SDL 3 and SDL3_ttf beside it for its crash window; and
+moono_crash_install), with SDL 3 and SDL3_ttf beside it for its crash window and the launcher's
+AccessKit (libaccesskit.dylib); and
 every Mach-O file arm64 (thin, or a universal file with an arm64 slice) with a code signature,
 which Apple Silicon requires of arm64 code (an ad-hoc one is enough; docs/research/macos-metal.md
 §6). And the app bundle player/OniMoono.app, which player/OniMoono hands over to so that Game Mode
@@ -35,6 +36,7 @@ PRESENT = (
     'player/libglfw.dylib',
     'player/libSDL3.0.dylib',
     'player/libSDL3_ttf.0.dylib',
+    'player/libaccesskit.dylib',
     BUNDLE + 'Info.plist',
     BUNDLE + '_CodeSignature/CodeResources',
 )

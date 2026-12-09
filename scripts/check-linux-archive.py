@@ -5,7 +5,8 @@ player/Restarter), the menu entry's icon player/Moo.png is there, and the launch
 entry that runs player/OniMoono beside itself (its Exec read as the Desktop Entry Specification
 says, with %k its own path) without a terminal (docs/INSTALL-MODES.md, Linux launcher); and
 player/OniMoono is Moono's own executable (src/OniMoono.NativeHost, scripts/build-native-host-linux.sh),
-not the SDK's apphost, with SDL 3 and SDL3_ttf beside it for its crash window.
+not the SDK's apphost, with SDL 3 and SDL3_ttf beside it for its crash window, and the launcher's
+AccessKit (libaccesskit.so, scripts/build-accesskit.sh).
 
     scripts/check-linux-archive.py out/release/oni-moono-VERSION-linux-x64.zip
 
@@ -19,7 +20,7 @@ import zipfile
 
 TOP = 'oni-moono'
 EXECUTABLE = ('setup.sh', 'oni-moono.desktop', 'player/OniMoono', 'player/Restarter')
-PRESENT = ('player/Moo.png', 'README.md', 'NOTICE.txt', 'player/libSDL3.so.0', 'player/libSDL3_ttf.so.0')
+PRESENT = ('player/Moo.png', 'README.md', 'NOTICE.txt', 'player/libSDL3.so.0', 'player/libSDL3_ttf.so.0', 'player/libaccesskit.so')
 
 
 def desktop_entry(text):

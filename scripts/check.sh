@@ -63,6 +63,10 @@ step build-native-host-linux
 if command -v docker > /dev/null; then
     "$root/scripts/build-native-host-linux.sh" "$root/out/native/linux/OniMoono" > "$root/out/build-native-host-linux.log" 2>&1 || native_failed=1
     echo "build-native-host-linux: $(tail -1 "$root/out/build-native-host-linux.log")"
+    # The launcher's AccessKit in the same container (built once per pin, then copied), which the
+    # host's build puts beside the player as it does OniMoono.
+    "$root/scripts/build-accesskit.sh" linux "$root/out/native/accesskit/linux" > "$root/out/build-accesskit.log" 2>&1 || native_failed=1
+    echo "build-accesskit: $(tail -1 "$root/out/build-accesskit.log")"
 else
     echo "build-native-host-linux skipped: no Docker (the Linux player stays the SDK's apphost)"
 fi

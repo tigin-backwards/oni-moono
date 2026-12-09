@@ -142,7 +142,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/native-libs
-          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/build.cmd', 'scripts/build-native-libs.sh', 'src/OniMoono.NativeHost/stub.lock') }}
+          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/build.cmd', 'scripts/build-native-libs.sh', 'scripts/build-accesskit.sh', 'src/OniMoono.NativeHost/stub.lock') }}
       # The MSVC toolset stub.lock pins (MOONO_MSVC_PIN below): the build fails when the image
       # lacks it (docs/RELEASES.md, "Reproducibility").
       - id: msvc

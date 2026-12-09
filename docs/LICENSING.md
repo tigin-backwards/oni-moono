@@ -126,6 +126,13 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   BRUTAL's packages name, each archive checked against its SHA-256
   (`src/OniMoono.NativeLibs/sources.sh`). Their notices are in `NOTICE.txt`. The packages'
   SPIRV-Tools-shared.dll is left out: shaderc_shared.dll has SPIRV-Tools linked in.
+- The launcher's screen-reader support (`accesskit.dll`, `libaccesskit.so`,
+  `libaccesskit.dylib`): AccessKit's C bindings (github.com/AccessKit/accesskit-c 0.24.0, commit
+  ce2ce6f, MIT OR Apache-2.0, used under MIT), built from source with the Rust crates its
+  `Cargo.lock` pins linked in (`scripts/build-accesskit.sh`; the archive checked against its
+  SHA-256 in `src/OniMoono.NativeLibs/sources.sh`). The crates are MIT, MIT OR Apache-2.0 (used
+  under MIT), foldhash (zlib) and unicode-ident (with the Unicode license for its data); each is
+  listed with its copyright in `NOTICE.txt`.
 
 ## Provenance of the bundled type trees
 

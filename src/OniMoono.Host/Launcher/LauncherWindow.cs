@@ -48,6 +48,33 @@ namespace OniMoono.Host.Launcher
             g = new Gfx(window, renderer);
             ui = new Ui(g);
             LoadLogo();
+            // Screen readers (AccessKit): set up while the window is hidden still.
+            access = AccessKitAdapter.Create(window, "Moono", Wake, m.C.Log);
+        }
+
+        /// The screen readers' view of the window (null without AccessKit), and the tree each
+        /// frame builds for it while one is active.
+        readonly AccessKitAdapter? access;
+        bool axLogged;
+        readonly A11yTree axTree = new();
+
+        /// Wakes the loop's wait (a screen reader's action or its first query, from any thread).
+        static void Wake()
+        {
+            Sdl.Event e = default;
+            e.Type = Sdl.EventUser;
+            Sdl.PushEvent(&e);
+        }
+
+        /// The window's place for AT-SPI (Linux; X11 only knows it).
+        void TellWindowBounds()
+        {
+            if (access == null || OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) return;
+            int x, y, w, h, top = 0, left = 0, bottom = 0, right = 0;
+            Sdl.GetWindowPosition(window, &x, &y);
+            Sdl.GetWindowSize(window, &w, &h);
+            Sdl.GetWindowBordersSize(window, &top, &left, &bottom, &right);
+            access.WindowBounds(x, y, w, h, top, left, bottom, right);
         }
 
         /// Shows the launcher until Play or its window closes. Failed (with a log line) when it
@@ -397,6 +424,12 @@ namespace OniMoono.Host.Launcher
                     case Sdl.EventWindowMouseLeave:
                         ui.MouseX = ui.MouseY = -1;
                         break;
+                    case Sdl.EventWindowFocusGained or Sdl.EventWindowFocusLost:
+                        access?.WindowFocus(e.Type == Sdl.EventWindowFocusGained);
+                        break;
+                    case Sdl.EventWindowShown or Sdl.EventWindowMoved or Sdl.EventWindowResized:
+                        TellWindowBounds();
+                        break;
                     case Sdl.EventKeyDown:
                         ui.Keys.Add((*(uint*)(b + 28), *(ushort*)(b + 32)));
                         break;
@@ -439,6 +472,23 @@ namespace OniMoono.Host.Launcher
             var theme = Environment.GetEnvironmentVariable("ONI_LAUNCHER_THEME");
             bool dark = theme == "light" ? false : theme == "dark" || Sdl.GetSystemTheme() != Sdl.ThemeLight;
             if (g.T.Dark != dark) g.T = Theme.For(dark);
+            // A screen reader's actions on the last tree, then this frame's tree while one is
+            // active (nothing is built otherwise).
+            if (access != null)
+            {
+                while (access.TryAction(out var action))
+                {
+                    if (LauncherTrace.On != null) m.C.Log($"launcher: trace screen-reader action {action.Action} on {action.Key}");
+                    ui.RunAction(action);
+                }
+                ui.Ax = access.Active ? axTree : null;
+                if (access.Active != axLogged)
+                {
+                    axLogged = access.Active;
+                    m.C.Log(axLogged ? "launcher: a screen reader is on (the window's tree is built)" : "launcher: the screen reader went (no tree)");
+                }
+                ui.Ax?.Begin(width, height, display);
+            }
             ui.BeginFrame();
             g.Clear(g.T.Window);
             // Under a dialog nothing takes the pointer or the keys.
@@ -467,9 +517,12 @@ namespace OniMoono.Host.Launcher
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (mx, my, pressed, released, wheel);
                 ui.Keys.AddRange(keys);
+                // Modal for screen readers too: the page is left out of the tree (Ui.Inert).
+                ui.Group("dialog", AxRole.Dialog, new Box(0, 0, width, height));
                 if (loadPicker) LoadDialog();
                 else if (whatsNew) WhatsNewDialog();
                 else LowerDialog();
+                ui.EndGroup();
             }
             if (status != null && Environment.TickCount64 < statusUntil) Toast(status);
             if (ui.Editing != textInput)
@@ -479,8 +532,11 @@ namespace OniMoono.Host.Launcher
             }
             SetCursor(ui.Cursor);
             LogTextProblems();
+            // The tree's focus is the keyboard's (the window when nothing has it).
+            string axFocus = ui.KeyFocus ?? ui.Focus ?? "";
             ui.EndFrame();
             g.EndFrame();
+            if (ui.Ax is { } tree) access!.Publish(tree.Nodes, tree.Finish(axFocus), display);
             if (!present) return;
             LauncherTrace.On?.Built();
             Sdl.RenderPresent(renderer);
@@ -510,6 +566,8 @@ namespace OniMoono.Host.Launcher
         {
             var (w, h) = g.Measure(text, Face.Regular, 13);
             var b = new Box(SidebarWidth + (width - SidebarWidth - w - 32) / 2, height - h - 40, w + 32, h + 16);
+            // Read out as it shows (a live status).
+            ui.Mark("toast", AxRole.Status, box: b);
             g.Fill(b, g.T.Primary, 8);
             g.Text(text, b.X + 16, b.Y + 8, Face.Regular, 13, g.T.PrimaryText);
             ui.Animating = true;
@@ -533,16 +591,21 @@ namespace OniMoono.Host.Launcher
             var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
             ui.SelectableText("sel:sidebar-name", "Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
             float y = 76;
+            // The pages as tabs for screen readers (the options' and the tweaks' sections).
+            ui.Group("nav", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60));
             y = Item(y, "play", L("PLAY"), null, 15, 36);
             y = Item(y, "mods", L("MODS"), ModsSummary(), 15, 36);
             y = Item(y, "sandbox", L("SANDBOX"), LevelName(m.SandboxLevel), 15, 36);
             foreach (var group in m.Groups.Where(GameTweakNames.IsOptions))
                 y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36);
+            ui.EndGroup();
             y += 10;
             ui.SelectableText("sel:sidebar-tweaks", L("TWEAKS"), 22, y, Face.SemiBold, 12, t.Muted);
             y += 22;
+            ui.Group("nav-tweaks", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60), L("TWEAKS"));
             foreach (var group in m.Groups.Where(gr => !GameTweakNames.IsOptions(gr)))
                 y = Item(y, "group:" + group.Key, GroupTitle(group), null, 14, 30);
+            ui.EndGroup();
             // The version (its release page) and the game's build, at the bottom.
             float by = height - 52;
             var version = m.Tag != null ? (UpdateCheck.Version(m.Tag) ?? m.Tag) : m.VersionLabel.Replace("Moono ", "");
@@ -560,6 +623,7 @@ namespace OniMoono.Host.Launcher
             var b = new Box(12, y, SidebarWidth - 24, h);
             bool selected = page == id;
             if (ui.Clicked("nav:" + id, b, group: "nav")) { page = id; ui.ResetScroll("page"); }
+            ui.Mark("nav:" + id, AxRole.Tab, label: label, selected: selected);
             var look = UiRules.LookFor(true, ui.Hot == "nav:" + id, ui.Held("nav:" + id));
             if (selected || look == UiRules.Look.Pressed) g.Fill(b, g.T.Selected, 6);
             else if (look == UiRules.Look.Hover) g.Fill(b, g.T.Hover, 6);
@@ -773,12 +837,14 @@ namespace OniMoono.Host.Launcher
                 float sw = ControlWidth(row);
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
                     Say(L("COULDNT_SAVE", problem));
+                ui.Mark("choice:" + row.Id, label: title);
             }
             else
             {
                 bool on = value != 0;
                 if (ui.Switch("switch:" + row.Id, b.Right - 36, cy + 4, ref on, !locked) && m.Set(row, on ? 1 : 0) is { } problem)
                     Say(L("COULDNT_SAVE", problem));
+                ui.Mark("switch:" + row.Id, label: title, description: locked && why.Length > 0 ? why : row.Effect);
             }
             if (hover && ui.Hot == "row:" + row.Id)
             {
@@ -817,11 +883,16 @@ namespace OniMoono.Host.Launcher
             var (w, h) = g.Measure(tipText, Face.Regular, 13, 340);
             float x = Math.Min(ui.MouseX + 14, width - w - 32), y = Math.Min(ui.MouseY + 18, height - h - 28);
             g.Frame(new Box(x, y, w + 24, h + 20), t.Border, t.Panel, 8);
+            // (The pointer's: not read.)
+            ui.Quiet(true);
             g.Text(tipText, x + 12, y + 10, Face.Regular, 13, t.Text2, 340);
+            ui.Quiet(false);
         }
 
         public void Dispose()
         {
+            // (Before SDL's window goes: the adapter gives its window procedure back.)
+            access?.Dispose();
             if (logo != 0) g.Destroy(logo);
             DisposeMods();
             foreach (var (tex, _, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);

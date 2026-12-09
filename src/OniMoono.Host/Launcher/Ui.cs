@@ -67,6 +67,12 @@ namespace OniMoono.Host.Launcher
             var (w, h) = G.Measure(text, face, size, wrap);
             var box = new Box(x, y, w, h);
             Boxes[id] = box;
+            // A label (a heading when large: a page's or a dialog's title) that reads its text.
+            if (Node(id, size >= 20 ? AxRole.Heading : AxRole.Label, box) is { } n)
+            {
+                if (n.Role == AxRole.Heading) { n.Label = text; n.Level = size >= 24 ? 1 : 2; }
+                else n.Value = text;
+            }
             bool over = Over(box) && (Active == null || Active == id);
             if (over && Hot == null) Cursor = UiRules.CursorFor(UiRules.Element.Text);
             if (over && Pressed && Active == null)
@@ -90,7 +96,10 @@ namespace OniMoono.Host.Launcher
                 if (selCaret != selAnchor)
                     G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
             }
-            return G.Text(text, x, y, face, size, color, wrap);
+            Quiet(true);
+            var drawn = G.Text(text, x, y, face, size, color, wrap);
+            Quiet(false);
+            return drawn;
         }
 
         /// The word (or, with `word` false, the paragraph) around a byte offset.
@@ -131,8 +140,14 @@ namespace OniMoono.Host.Launcher
 
         public string? KeyFocus;
         public bool KeyboardUsed;
-        /// Under a dialog: the page's widgets take no focus.
-        public bool Inert;
+        /// Under a dialog: the page's widgets take no focus (and are not in the accessibility tree:
+        /// the dialog is modal there too).
+        public bool Inert
+        {
+            get => inert;
+            set { inert = value; if (Ax != null) Ax.Inert = value; }
+        }
+        bool inert;
         string? activate;
         /// The key that pressed the widget this frame (Enter or Space; 0: the pointer).
         public uint ActivationKey;
@@ -255,6 +270,13 @@ namespace OniMoono.Host.Launcher
             if (Inert) return;
             order.Add((id, group, field));
             if (KeyFocus == id && KeyboardUsed) ring = (b, G.Clip, radius);
+            Reveal(id, b);
+            if (Node(id, field ? AxRole.TextInput : AxRole.Button, b) is { } n) n.Focusable = true;
+        }
+
+        /// The widget the keyboard (or a screen reader) moved to, scrolled into view where it shows.
+        void Reveal(string id, Box b)
+        {
             if (reveal == id && scrolling != null && G.Clip is { } clip)
             {
                 if (b.Bottom > clip.Bottom) scrollBy[scrolling] = b.Bottom - clip.Bottom + 8;
@@ -324,6 +346,7 @@ namespace OniMoono.Host.Launcher
         public bool Clicked(string id, Box b, bool hand = true, string group = "", float radius = 6, bool focusable = true)
         {
             if (focusable) Focusable(id, b, group, radius: radius);
+            if (Node(id, AxRole.Button, b) is { } n) n.Clickable = true;
             bool over = Hover(id, b);
             if (over) Cursor = UiRules.CursorFor(UiRules.Element.Clickable);
             if (over && Pressed)
@@ -343,6 +366,126 @@ namespace OniMoono.Host.Launcher
             foreach (var (k, m) in Keys)
                 if (k == key && (mod == 0 || (m & mod) != 0)) return true;
             return false;
+        }
+
+        // ----- The accessibility tree (A11yTree, AccessKitAdapter) -----
+
+        A11yTree? ax;
+        /// The accessibility tree this frame builds while a screen reader is active; else null and
+        /// every call below does nothing.
+        public A11yTree? Ax
+        {
+            get => ax;
+            set { ax = value; G.Ax = value; }
+        }
+
+        /// The widget's node (its box this frame), scrolled into view when a screen reader asked.
+        AxNode? Node(string id, AxRole role, Box b)
+        {
+            if (ax == null || Inert) return null;
+            Reveal(id, b);
+            return ax.Add(id, role, b);
+        }
+
+        /// Text drawn while quiet is not read (a widget's own label, decoration, a tooltip).
+        public void Quiet(bool on)
+        {
+            if (ax != null) ax.Mute += on ? 1 : -1;
+        }
+
+        /// What a screen reader should know of a widget that its drawing doesn't say: its role, its
+        /// name, its state, its place in a list (pos of size) or tree (level), its parent by id. A
+        /// widget not drawn as one (a row that takes no click) is added with `box`.
+        public void Mark(string id, AxRole? role = null, string? label = null, bool? selected = null, bool? expanded = null, bool? on = null,
+            string? parent = null, int pos = 0, int size = 0, int level = 0, Box? box = null, bool? disabled = null, string? description = null)
+        {
+            if (ax == null || Inert) return;
+            var n = ax.Find(id);
+            if (n == null && box is { } b) n = Node(id, role ?? AxRole.Label, b);
+            if (n == null) return;
+            if (role is { } r)
+            {
+                n.Role = r;
+                ax.BecameRow(n);
+            }
+            if (label != null) n.Label = label;
+            if (description != null) n.Description = description;
+            if (selected is { } s) n.Selected = (sbyte)(s ? 1 : 0);
+            if (expanded is { } e) n.Expanded = (sbyte)(e ? 1 : 0);
+            if (on is { } o) n.Toggled = (sbyte)(o ? 1 : 0);
+            if (disabled is { } d) n.Disabled = d;
+            if (parent != null) n.ParentKey = parent;
+            if (size > 0) (n.Pos, n.Size) = (pos, size);
+            if (level > 0) n.Level = level;
+        }
+
+        /// A group (the pages, a tab row, a menu, a dialog) holding the widgets drawn until EndGroup.
+        public void Group(string id, AxRole role, Box b, string? label = null)
+        {
+            if (ax == null) return;
+            ax.Begin(id, role, b, label);
+            if (role == AxRole.Dialog && ax.Find(id) is { } n) n.Modal = true;
+        }
+
+        public void EndGroup() => ax?.End();
+
+        /// A screen reader's value and selection for a text field, and its caret moved to the end
+        /// before its typing, waiting for the field's next draw.
+        (string Key, string Value)? axValue;
+        (string Key, int Anchor, int Caret)? axSelection;
+        string? axCaretToEnd;
+
+        /// A screen reader's action on last frame's tree, taken before this frame's widgets as the
+        /// keyboard's keys are (Navigate): a click presses the widget as Enter does (and moves the
+        /// keyboard's focus to it, as the pointer does), the focus moves as Tab does, a row opens
+        /// or closes as its click does, a field takes its text as typing does.
+        public void RunAction(AxAction a)
+        {
+            if (ax?.Find(a.Key) is not { } n || n.Disabled && a.Action != AccessKitAdapter.ScrollIntoView) return;
+            string key = a.Key;
+            switch (a.Action)
+            {
+                case AccessKitAdapter.Click when n.Role == AxRole.TextInput:
+                case AccessKitAdapter.Focus when n.Role == AxRole.TextInput:
+                    FocusTo(key);
+                    if (KeyFocus != key) FocusField(key);
+                    axCaretToEnd = key;
+                    break;
+                case AccessKitAdapter.Click when n.Clickable:
+                    if (n.Focusable) FocusTo(key);
+                    activate = key;
+                    ActivationKey = Sdl.KeyReturn;
+                    break;
+                case AccessKitAdapter.Focus when n.Focusable:
+                    FocusTo(key);
+                    break;
+                case AccessKitAdapter.Expand when n.Expanded == 0 && n.Clickable:
+                case AccessKitAdapter.Collapse when n.Expanded == 1 && n.Clickable:
+                    if (n.Focusable) FocusTo(key);
+                    activate = key;
+                    ActivationKey = Sdl.KeyReturn;
+                    break;
+                case AccessKitAdapter.ScrollIntoView:
+                    reveal = key;
+                    break;
+                case AccessKitAdapter.ScrollDown or AccessKitAdapter.ScrollUp when n.Role == AxRole.ScrollView && key.StartsWith("scroll:", StringComparison.Ordinal):
+                    scrollBy[key[7..]] = scrollBy.GetValueOrDefault(key[7..]) + (a.Action == AccessKitAdapter.ScrollDown ? 1 : -1) * n.Bounds.H * 0.8f;
+                    break;
+                case AccessKitAdapter.SetScrollOffset when n.Role == AxRole.ScrollView && key.StartsWith("scroll:", StringComparison.Ordinal):
+                    scrollBy[key[7..]] = (float)a.Y - n.ScrollY;
+                    break;
+                case AccessKitAdapter.SetValue when n.Role == AxRole.TextInput && a.Value != null:
+                    axValue = (key, a.Value);
+                    break;
+                case AccessKitAdapter.ReplaceSelectedText when n.Role == AxRole.TextInput && a.Value != null:
+                    if (Focus != key) { FocusTo(key); if (Focus != key) FocusField(key); axCaretToEnd = key; }
+                    Typed.Append(a.Value);
+                    break;
+                case AccessKitAdapter.SetTextSelection when n.Role == AxRole.TextInput && a.AnchorKey == key + "#run" && a.CaretKey == key + "#run":
+                    if (Focus != key) { FocusTo(key); if (Focus != key) FocusField(key); }
+                    axSelection = (key, a.Anchor, a.Caret);
+                    break;
+            }
         }
 
         // ----- Widgets -----
@@ -383,6 +526,11 @@ namespace OniMoono.Host.Launcher
                     G.Frame(b, look == UiRules.Look.Disabled ? T.Border : T.Control, look switch { UiRules.Look.Hover => T.Hover, UiRules.Look.Pressed => T.Selected, UiRules.Look.Disabled => T.Panel, _ => T.Window }, 6);
                     break;
             }
+            if (Ax?.Find(id) is { } n)
+            {
+                n.Role = AxRole.Button;
+                if (label.Length > 0) n.Label = label;
+            }
             var (w, h) = G.Measure(label, face, size);
             if (w > b.W - 12)
             {
@@ -390,7 +538,9 @@ namespace OniMoono.Host.Launcher
                 label = G.Fit(label, face, size, b.W - 12);
                 w = G.Measure(label, face, size).W;
             }
+            Quiet(true);
             G.Text(label, b.X + (b.W - w) / 2, b.Y + (b.H - h) / 2, face, size, fg);
+            Quiet(false);
             return clicked;
         }
 
@@ -399,6 +549,7 @@ namespace OniMoono.Host.Launcher
         bool Disabled(string id, Box b)
         {
             Boxes[id] = b;
+            if (Node(id, AxRole.Button, b) is { } n) n.Disabled = true;
             return false;
         }
 
@@ -409,10 +560,13 @@ namespace OniMoono.Host.Launcher
             var (w, h) = G.Measure(text, face, size);
             var b = new Box(x, y, w, h);
             bool clicked = Clicked(id, UiRules.Target(b), radius: 4);
+            if (Ax?.Find(id) is { } n) (n.Role, n.Label) = (AxRole.Link, text);
             var look = UiRules.LookFor(true, Hot == id, Held(id));
             var c = color ?? T.Text2;
             if (look != UiRules.Look.Normal) c = T.Text;
+            Quiet(true);
             G.Text(text, x, y, face, size, c);
+            Quiet(false);
             if (look != UiRules.Look.Normal || Focused(id)) G.Fill(new Box(x, y + h - 2, w, look == UiRules.Look.Pressed ? 2 : 1), c);
             return clicked;
         }
@@ -425,13 +579,20 @@ namespace OniMoono.Host.Launcher
             var b = new Box(x, y, 18 + (label.Length > 0 ? 8 + lw : 0), h);
             bool clicked = enabled ? Clicked(id, UiRules.Target(b), radius: 4, focusable: focusable) : Disabled(id, b);
             if (clicked) on = !on;
+            if (Ax?.Find(id) is { } an)
+            {
+                (an.Role, an.Toggled) = (AxRole.CheckBox, (sbyte)(on ? 1 : 0));
+                if (label.Length > 0) an.Label = label;
+            }
             var look = UiRules.LookFor(enabled, Hot == id, Held(id));
             var box = new Box(x, y + (h - 18) / 2, 18, 18);
             if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(box.Inset(-4), look == UiRules.Look.Pressed ? T.Selected : T.Hover, 6);
             if (on) G.Fill(box, enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted, 4);
             else G.Frame(box, look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2, look == UiRules.Look.Disabled ? T.Panel : T.Field, 4, 1.5f);
             if (on) CheckMark(box, T.PrimaryText);
+            Quiet(true);
             if (label.Length > 0) G.Text(label, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
+            Quiet(false);
             return clicked;
         }
 
@@ -473,6 +634,7 @@ namespace OniMoono.Host.Launcher
             var b = new Box(x, y, 36, 20);
             bool clicked = enabled ? Clicked(id, UiRules.Target(b), radius: 12) : Disabled(id, b);
             if (clicked) on = !on;
+            if (Ax?.Find(id) is { } n) (n.Role, n.Toggled) = (AxRole.Switch, (sbyte)(on ? 1 : 0));
             var look = UiRules.LookFor(enabled, Hot == id, Held(id));
             if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(b.Inset(-4), look == UiRules.Look.Pressed ? T.Selected : T.Hover, 14);
             var onTrack = enabled ? (look == UiRules.Look.Pressed ? T.Primary.With(0.8f).Over(T.Window) : T.Primary) : T.Muted;
@@ -488,6 +650,7 @@ namespace OniMoono.Host.Launcher
         public bool Segments(string id, Box b, string[] labels, ref int index, bool enabled = true)
         {
             bool changed = false;
+            Ax?.Begin(id, AxRole.RadioGroup, b);
             G.Frame(b, T.Border, T.Panel, 7);
             // Each segment as wide as its label.
             var widths = new float[labels.Length];
@@ -503,13 +666,17 @@ namespace OniMoono.Host.Launcher
                     index = i;
                     changed = true;
                 }
+                if (Ax?.Find(id + "/" + i) is { } n) (n.Role, n.Label, n.Toggled, n.Pos, n.Size) = (AxRole.RadioButton, labels[i], (sbyte)(i == index ? 1 : 0), i + 1, labels.Length);
                 var look = UiRules.LookFor(enabled, Hot == id + "/" + i, Held(id + "/" + i));
                 if (i == index) G.Fill(seg, T.Selected, 5);
                 else if (look is UiRules.Look.Hover or UiRules.Look.Pressed) G.Fill(seg, look == UiRules.Look.Pressed ? T.Selected : T.Hover, 5);
                 var (tw, th) = G.Measure(labels[i], Face.Medium, 13);
+                Quiet(true);
                 G.Text(G.Fit(labels[i], Face.Medium, 13, seg.W - 8), seg.X + Math.Max(4, (seg.W - tw) / 2), seg.Y + (seg.H - th) / 2, Face.Medium, 13,
                     i == index ? T.Text : enabled ? T.Text2 : T.Muted);
+                Quiet(false);
             }
+            Ax?.End();
             return changed;
         }
 
@@ -530,10 +697,25 @@ namespace OniMoono.Host.Launcher
             }
             else if (Pressed && focused && !over) { Focus = null; focused = false; }
             string before = text;
+            // A screen reader's value for it (as if typed over the whole text).
+            if (axValue is { } set && set.Key == id)
+            {
+                text = set.Value;
+                caret = anchor = text.Length;
+                axValue = null;
+            }
             if (focused)
             {
                 caret = Math.Clamp(caret, 0, text.Length);
                 anchor = Math.Clamp(anchor, 0, text.Length);
+                // A screen reader's selection (its characters), or its caret at the end.
+                if (axSelection is { } sel && sel.Key == id)
+                {
+                    (anchor, caret) = (A11yTree.CharToIndex(text, sel.Anchor), A11yTree.CharToIndex(text, sel.Caret));
+                    axSelection = null;
+                    CaretStart = Environment.TickCount64;
+                }
+                else if (axCaretToEnd == id) { caret = anchor = text.Length; axCaretToEnd = null; }
                 if (Typed.Length > 0)
                 {
                     DeleteSelection(ref text);
@@ -588,6 +770,8 @@ namespace OniMoono.Host.Launcher
                 tx = b.X + 34;
             }
             else G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
+            if (Ax?.Find(id) is { } node) FieldNode(node, id, text, placeholder, focused, tx, ty, lh, size);
+            Quiet(true);
             G.PushClip(new Box(tx - 4, b.Y, b.Right - 6 - (tx - 4), b.H));
             placeholder = G.Fit(placeholder, Face.Regular, size, b.Right - 10 - tx);
             if (text.Length == 0 && !focused) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
@@ -608,8 +792,35 @@ namespace OniMoono.Host.Launcher
                 }
             }
             G.PopClip();
+            Quiet(false);
             return text != before;
         }
+
+        /// A text field's node: named by its placeholder, its text as one run (each character's
+        /// place, for a screen reader's caret and word moves), the caret and selection while it
+        /// has the typing.
+        void FieldNode(AxNode node, string id, string text, string placeholder, bool focused, float tx, float ty, float lh, float size)
+        {
+            node.Role = AxRole.TextInput;
+            node.Label = placeholder;
+            node.Focusable = true;
+            node.Clickable = true;
+            float width = Math.Max(1, G.Advance(text, text.Length, Face.Regular, size));
+            if (Ax!.Add(id + "#run", AxRole.TextRun, new Box(tx, ty, width, lh)) is not { } run) return;
+            run.ParentKey = id;
+            if (!runs.TryGetValue(id, out var cached) || cached.Text != text || cached.Size != size || cached.Scale != G.Scale)
+            {
+                var fresh = new AxNode { Key = run.Key };
+                A11yTree.FillRun(fresh, text, n => G.Advance(text, n, Face.Regular, size));
+                runs[id] = cached = (text, size, G.Scale, fresh);
+            }
+            (run.Value, run.CharLengths, run.CharPositions, run.CharWidths, run.WordStarts) =
+                (cached.Run.Value, cached.Run.CharLengths, cached.Run.CharPositions, cached.Run.CharWidths, cached.Run.WordStarts);
+            if (focused) (node.Anchor, node.Caret) = (A11yTree.IndexToChar(text, Math.Min(anchor, text.Length)), A11yTree.IndexToChar(text, Math.Min(caret, text.Length)));
+        }
+
+        /// The text fields' runs as last measured (by the field's id).
+        readonly Dictionary<string, (string Text, float Size, float Scale, AxNode Run)> runs = new();
 
         public bool Editing => Focus != null;
 
@@ -682,6 +893,7 @@ namespace OniMoono.Host.Launcher
                 G.Fill(wide ? new Box(view.Right - 9, barY, 7, barH) : new Box(view.Right - 6, barY, 4, barH), T.Ring.With(wide ? 0.85f : 0.6f), wide ? 3.5f : 2);
             }
             scrolls[id] = y;
+            Ax?.Scroll(id, view, y, max);
             return y;
         }
 
