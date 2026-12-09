@@ -421,6 +421,9 @@ namespace OniMoono.Host
                 // Fields and properties are listed in Mono's order, which the game numbers state
                 // machines' parameters and adds components in (D39).
                 MonoReflectionOrder.Install();
+                // A rewritten assembly's types are listed in its file's order, which Harmony's
+                // PatchAll applies a mod's patch classes in (D72).
+                MonoTypeOrder.Install();
                 // Assembly.GetType takes '/' between nested types, as Mono's does (D44).
                 MonoNestedTypeNames.Install();
                 // Type.GetType in a patched method looks where Mono's does (D49).
@@ -2115,6 +2118,54 @@ namespace OniMoono.Host
                     var types = loaded.GetTypes();
                     var result = (int)loaded.GetType("Probe")!.GetMethod("Run")!.Invoke(null, null)!;
                     return result == 7 && types.Length == 3 ? "its types load and run, as on Mono" : throw new InvalidOperationException($"returned {result}, {types.Length} types");
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            });
+            Check("A rewritten mod's types, listed in its file's order (MonoTypeOrder)", () =>
+            {
+                ModAccess.Install();
+                MonoTypeOrder.Install();
+                var dir = Directory.CreateTempSubdirectory("oni-moono-check-").FullName;
+                try
+                {
+                    // As the C# compiler writes them: top-level A and B, then A's nested AN. B's
+                    // recursion has MonoStackOverflow rewrite the mod, and Cecil writes AN after A.
+                    var mod = new System.Reflection.Emit.PersistedAssemblyBuilder(new AssemblyName("OniMoonoCheckTypeOrder"), typeof(object).Assembly);
+                    var module = mod.DefineDynamicModule("OniMoonoCheckTypeOrder");
+                    const TypeAttributes holder = TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed;
+                    var a = module.DefineType("A", holder);
+                    var b = module.DefineType("B", holder);
+                    var an = a.DefineNestedType("AN", TypeAttributes.NestedPublic | TypeAttributes.Abstract | TypeAttributes.Sealed);
+                    var recurse = b.DefineMethod("Recurse", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(int)]);
+                    var il = recurse.GetILGenerator();
+                    il.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+                    il.Emit(System.Reflection.Emit.OpCodes.Ldc_I4_1);
+                    il.Emit(System.Reflection.Emit.OpCodes.Add);
+                    il.Emit(System.Reflection.Emit.OpCodes.Call, recurse);
+                    il.Emit(System.Reflection.Emit.OpCodes.Ldc_I4_1);
+                    il.Emit(System.Reflection.Emit.OpCodes.Add);
+                    il.Emit(System.Reflection.Emit.OpCodes.Ret);
+                    a.CreateType();
+                    b.CreateType();
+                    an.CreateType();
+                    var path = Path.Combine(dir, "OniMoonoCheckTypeOrder.dll");
+                    using (var file = File.Create(path)) mod.Save(file);
+                    var inFile = string.Join(" ", MonoTypeOrder.Names(File.ReadAllBytes(path)));
+                    if (inFile != "A B A+AN") throw new InvalidOperationException($"the file lists {inFile}");
+                    var loaded = ModAccess.LoadFrom(path);
+                    var bType = loaded.GetType("B")!;
+                    var anType = loaded.GetType("A+AN")!;
+                    if (anType.MetadataToken > bType.MetadataToken) throw new InvalidOperationException("the mod was not rewritten, or its rewrite kept the file's order");
+                    var lists = new[]
+                    {
+                        string.Join(" ", loaded.GetTypes().Select(t => t.FullName)),
+                        string.Join(" ", loaded.DefinedTypes.Select(t => t.FullName)),
+                        string.Join(" ", loaded.ManifestModule.GetTypes().Select(t => t.FullName)),
+                    };
+                    return lists.All(l => l == "A B A+AN") ? "A B A+AN, as the file and Mono list them" : throw new InvalidOperationException($"listed {string.Join("; ", lists)}");
                 }
                 finally
                 {

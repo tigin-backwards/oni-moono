@@ -131,6 +131,8 @@ namespace OniMoono.Host
             if (image == null) return context.LoadFromAssemblyPath(path);
             var assembly = context.LoadFromStream(new MemoryStream(image));
             ModAccess.RecordGameLocation(assembly, path);
+            // Its types are listed in its file's order, as on Mono (MonoTypeOrder).
+            MonoTypeOrder.Record(assembly, File.ReadAllBytes(path), image);
             return assembly;
         }
 

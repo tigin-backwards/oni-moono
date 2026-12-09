@@ -152,7 +152,7 @@ namespace OniMoono.Host
         /// frame reporting its owner type, with its string-keyed concurrent dictionaries in Mono's
         /// order, with a stack overflow in a method that can recurse thrown as an exception, with
         /// its conversions of floats to integers giving Mono's values, and with its directory
-        /// listings in Mono's order, as on Mono.
+        /// listings in Mono's order, and with its types listed in its file's order, as on Mono.
         internal static Assembly LoadFrom(string path)
         {
             path = Path.GetFullPath(path);
@@ -236,6 +236,8 @@ namespace OniMoono.Host
             }
             locations[assembly] = path;
             byPath[path] = assembly;
+            // Its types are listed in its file's order, as on Mono (MonoTypeOrder).
+            MonoTypeOrder.Record(assembly, File.ReadAllBytes(path), image);
             lock (directories)
                 if (!directories.Contains(Path.GetDirectoryName(path)!)) directories.Add(Path.GetDirectoryName(path)!);
             return Recorded(assembly);

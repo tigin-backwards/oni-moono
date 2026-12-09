@@ -2051,6 +2051,22 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   `--check-types` checks the rewrite and, on Windows, that the list read one by one holds
   clrjit.dll and only what .NET's holds. `PatchedTiering`, a tweak, also turns itself off with a
   log line when its patch throws, instead of ending start-up.
+- **D72 A rewritten assembly's types in its file's order.** `Assembly.GetTypes` lists an
+  assembly's types in TypeDef order on Mono and on CoreCLR (the C# compiler writes the top-level
+  types, then the nested ones). Cecil's `Write` numbers a type's nested types right after it, so
+  every assembly the host rewrites as it loads (a mod's for D28, D29 and the other passes, the
+  game's for exact-worldgen) listed its types in another order, and Harmony's `PatchAll`
+  applies a mod's patch classes in that order. Colony Cuisine (3799038247) at a U60 build it did
+  not support patched its nested `FoodPresentationV2+FoodDescriptorPatch` before
+  `FoodSelectionV2`, so it refused to start on another patch than in the original (its log
+  named another cause). **Resolved in** `MonoTypeOrder`: `ModAccess.LoadFrom` and
+  `AssemblyPolicy.Resolve` record a rewritten image's type names in its file's TypeDef order
+  (read with System.Reflection.Metadata, only when the rewrite moved them), and a postfix of
+  CoreLib's `RuntimeModule.GetTypes()` and `GetDefinedTypes()` (what `Assembly.GetTypes` and
+  `DefinedTypes` call) sorts such an assembly's types back into it; types the rewrite added come
+  last, and a `ReflectionTypeLoadException`'s `Types` are sorted the same way (a finalizer), its
+  nulls last. `--check-types` loads a mod whose nested type Cecil moves and checks all three
+  lists.
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.
