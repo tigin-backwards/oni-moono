@@ -62,7 +62,8 @@ namespace OniMoono.GameTweaks
         /// Why a row is locked beside the launch options (OniMoono.Host.TweakRowState.LockedBy):
         /// "launcher", "needs-launcher", "sandbox" or "".
         internal static string[] LockedBy;
-        /// The player's options (not tweaks): their sections come first, above TWEAKS.
+        /// The player's options (not tweaks): their sections come first, above TWEAKS. A tweaks'
+        /// section may end with options (General's), which Turn all off leaves alone.
         internal static bool[] Options;
         /// Each row's value: 0 or 1 for a toggle, else the index in its Choices.
         internal static int[] Running, Defaults, Saved;
@@ -551,7 +552,10 @@ namespace OniMoono.GameTweaks
             bool tweaksLabeled = false;
             for (int s = 0; s < sections.Count; s++)
             {
-                bool options = MoonoTweaksMenu.Options[sections[s].First];
+                // An options' section has no tweak (General ends with two options).
+                var (_, sectionFirst, sectionEnd) = sections[s];
+                bool options = true;
+                for (int i = sectionFirst; i < sectionEnd; i++) options &= MoonoTweaksMenu.Options[i];
                 if (!options && !tweaksLabeled)
                 {
                     tweaksLabeled = true;
@@ -1266,7 +1270,8 @@ namespace OniMoono.GameTweaks
         bool Changed(int i) => !MoonoTweaksMenu.Locked[i] && shown[i] != MoonoTweaksMenu.Defaults[i];
 
         /// What the section's button does now: Reset section while a row is off its default; else,
-        /// in a tweaks' section with a row on, Turn all off; else nothing (hidden).
+        /// with a tweak on, Turn all off (tweaks only: options in a tweaks' section keep their
+        /// values); else nothing (hidden).
         enum SectionDo { None, Reset, TurnAllOff }
 
         SectionDo ActionFor(int s)
@@ -1276,11 +1281,14 @@ namespace OniMoono.GameTweaks
             for (int i = first; i < end; i++)
             {
                 changed |= Changed(i);
-                anyOn |= !MoonoTweaksMenu.Locked[i] && MoonoTweaksMenu.Choices[i] == null && shown[i] != 0;
+                anyOn |= TweakToggle(i) && shown[i] != 0;
             }
             if (changed) return SectionDo.Reset;
-            return !MoonoTweaksMenu.Options[first] && anyOn ? SectionDo.TurnAllOff : SectionDo.None;
+            return anyOn ? SectionDo.TurnAllOff : SectionDo.None;
         }
+
+        /// A changeable tweak with an on and off (what Turn all off turns off).
+        static bool TweakToggle(int i) => !MoonoTweaksMenu.Options[i] && !MoonoTweaksMenu.Locked[i] && MoonoTweaksMenu.Choices[i] == null;
 
         void SectionAction()
         {
@@ -1291,7 +1299,7 @@ namespace OniMoono.GameTweaks
             {
                 if (MoonoTweaksMenu.Locked[i]) continue;
                 if (action == SectionDo.Reset) shown[i] = MoonoTweaksMenu.Defaults[i];
-                else if (action == SectionDo.TurnAllOff && MoonoTweaksMenu.Choices[i] == null) shown[i] = 0;
+                else if (action == SectionDo.TurnAllOff && TweakToggle(i)) shown[i] = 0;
                 else continue;
                 if (choiceButtons[i] != null) ShowChoice(i);
                 else toggles[i].ChangeState(shown[i]);

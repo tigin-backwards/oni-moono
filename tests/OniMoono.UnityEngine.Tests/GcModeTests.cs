@@ -87,7 +87,7 @@ namespace OniMoono.Tests
             Assert.Equal(["fast", "low-memory"], row.Choices);
             Assert.Equal("--gc fast|low-memory", row.LaunchOption);
             Assert.False(row.IsTweak);
-            Assert.Equal(GameTweakNames.OptionsGraphics, row.Group);
+            Assert.Equal(GameTweakNames.General, row.Group);
             // Players who read "server" may turn it off thinking it's not for them.
             foreach (var text in new[] { row.Title, row.Effect, row.Detail, row.LaunchOption })
             {

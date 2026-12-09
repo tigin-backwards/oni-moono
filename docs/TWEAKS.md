@@ -23,10 +23,8 @@ The player's options come first, in two sections:
     integrated graphics Direct3D 11 comes first.
   - For laptops with two GPUs, the graphics card the game draws with (default, discrete or
     integrated; default does what the original does).
-  - On Windows, presenting through Direct3D as the original does (on by default), and a steady
-    display during saves and loads.
+  - On Windows, presenting through Direct3D as the original does (on by default).
   - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
-  - [Garbage collection](#garbage-collection) (fast by default).
 - **Interface and logs**:
   - Using the [Moono launcher](LAUNCHER.md) (off by default).
   - [Running in a sandbox](#the-sandbox), shown here and chosen in the launcher.
@@ -35,14 +33,19 @@ The player's options come first, in two sections:
   - Frame stats in the log (off by default).
   - Hiding personal paths in the log (on by default).
 
-Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks).
+Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks). **General** ends with two
+more options:
+
+- On Windows, a steady display during saves and loads (on by default).
+- [Garbage collection](#garbage-collection) (fast by default).
 
 Using the screen:
 
 - **Sections.** A section in the sidebar shows its rows. Its count is its rows, with a dot when
   one of them is off its default. A row off its default says CHANGED beside its title.
-- **Turn all off, Reset section.** The section's button turns its tweaks off, or, while a row
-  of it is off its default, sets the section back to its defaults.
+- **Turn all off, Reset section.** The section's button turns its tweaks off (General's two
+  options stay as they are), or, while a row of it is off its default, sets the section back to
+  its defaults.
 - **Search.** The search box above the sidebar keeps the rows of every section whose title,
   line, tooltip or tweak name contain what you type, under their sections' headings, and the
   sidebar counts each section's matches. It matches in the game's language, in any case, each

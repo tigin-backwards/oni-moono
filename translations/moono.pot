@@ -515,21 +515,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
 msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
 msgstr ""
 
-#. Row title (stall-repeats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
-msgid "Steady display during saves and loads"
-msgstr ""
-
-#. The line under the title (stall-repeats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.EFFECT"
-msgid "G-Sync and FreeSync monitors don't flicker while the game saves or loads."
-msgstr ""
-
-#. Tooltip: how it works (stall-repeats)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
-msgid "Windows only."
-msgstr ""
-
 #. Row title (auto-hdr)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
 msgid "Auto HDR"
@@ -558,31 +543,6 @@ msgstr ""
 #. A choice on the row's button (shown in capitals) and in its tooltip (auto-hdr)
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
-msgstr ""
-
-#. Row title (gc)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
-msgid "Garbage collection"
-msgstr ""
-
-#. The line under the title (gc)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.EFFECT"
-msgid "How the game frees memory. Needs a restart."
-msgstr ""
-
-#. Tooltip: how it works (gc)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.DETAIL"
-msgid "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower."
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (gc)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.FAST"
-msgid "fast"
-msgstr ""
-
-#. A choice on the row's button (shown in capitals) and in its tooltip (gc)
-msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
-msgid "low memory"
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -753,6 +713,46 @@ msgstr ""
 #. Tooltip: how it works (exact-worldgen)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
+msgstr ""
+
+#. Row title (stall-repeats)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.TITLE"
+msgid "Steady display during saves and loads"
+msgstr ""
+
+#. The line under the title (stall-repeats)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.EFFECT"
+msgid "G-Sync and FreeSync monitors don't flicker while the game saves or loads."
+msgstr ""
+
+#. Tooltip: how it works (stall-repeats)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.STALL_REPEATS.DETAIL"
+msgid "Windows only."
+msgstr ""
+
+#. Row title (gc)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.TITLE"
+msgid "Garbage collection"
+msgstr ""
+
+#. The line under the title (gc)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.EFFECT"
+msgid "How the game frees memory. Needs a restart."
+msgstr ""
+
+#. Tooltip: how it works (gc)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC.DETAIL"
+msgid "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower."
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gc)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.FAST"
+msgid "fast"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gc)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
+msgid "low memory"
 msgstr ""
 
 #. Section heading (shown in capitals)
