@@ -49,28 +49,30 @@ jobs:
           ARCH=arm64 scripts/build-accesskit.sh macos "$(dirname "$MAC_HOST")"
           file "$(dirname "$MAC_HOST")/libaccesskit.dylib" "$RUNNER_TEMP/accesskit-x86_64/libaccesskit.dylib"
       - name: The launcher's pages and clicks
+        timeout-minutes: 20
         run: |
           PLAYER="$MAC_HOST" ONI_GAME_DIR="$MAC_GAME" scripts/check-launcher.sh "$RUNNER_TEMP/launcher"
       # The launcher as VoiceOver gets it: its elements through Accessibility (AXUIElement), its
       # buttons, check boxes, text fields and the Load picker's tree driven with no key or click.
       - if: ${{ !cancelled() }}
         name: The launcher through Accessibility
+        timeout-minutes: 10
         run: |
           swiftc -O tools/MacInput/MacInput.swift -o "$RUNNER_TEMP/macinput"
           python3 -I -u scripts/mac-launcher-a11y.py --helper "$RUNNER_TEMP/macinput" --player "$MAC_HOST" --game "$MAC_GAME" --out "$RUNNER_TEMP/launcher-a11y"
       - if: ${{ !cancelled() }}
         name: The launcher in front of the sandbox
+        timeout-minutes: 15
         run: |
           scripts/sandbox-check-mac.sh "$MAC_HOST" "$MAC_GAME" "$STEAM_DOUBLE" tests/e2e/fixtures/early-base.sav "$RUNNER_TEMP/sandbox" launcher
-      - if: ${{ !cancelled() }}
+      # (Always, a run cut short by the job's timeout too: the launcher's logs say where it was.)
+      - if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-mac
           path: |
-            ${{ runner.temp }}/launcher/pages/*.png
-            ${{ runner.temp }}/launcher/pages-light/*.png
-            ${{ runner.temp }}/launcher/after.png
-            ${{ runner.temp }}/launcher/home/**/launcher.log
+            ${{ runner.temp }}/launcher/**/*.png
+            ${{ runner.temp }}/launcher/logs/*.log
             ${{ runner.temp }}/launcher/stdout.txt
             ${{ runner.temp }}/launcher-a11y/ax-*.json
             ${{ runner.temp }}/launcher-a11y/stdout.txt

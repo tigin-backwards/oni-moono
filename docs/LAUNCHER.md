@@ -341,6 +341,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
   then the pages and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
+  Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
+  kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
 - Screen readers: `scripts/check-launcher.sh` also reads and drives the window through AT-SPI
   on a private bus (`scripts/launcher-atspi.py`: the Play page, a mod's row and check box, the
   site field's text and caret, a switch, the Load tree, each acted on through the API), and

@@ -35,11 +35,21 @@ JSON
 printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local/MyLocalMod/mod.yaml"
 printf 'version: 0.3.1\n' > "$gs/mods/Local/MyLocalMod/mod_info.yaml"
 printf '{"kind":"network","target":"updates.example.net","mod":"Mod Updater","time":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sb/blocked.jsonl"
+# Each launcher run ends after 120 s (coreutils' timeout; perl's alarm on macOS, which lacks it):
+# a run that hangs is a FAIL and the checks go on. Its log is kept in logs/ (the launcher writes
+# launcher.log anew each start). ended STATUS: the run's status, a timeout reported.
+runs=0
+ended() {
+    case $1 in
+        124 | 142) echo "FAIL a launcher run ended after 120 s (logs/$runs.log)"; fail=1; return 0 ;;
+        *) return "$1" ;;
+    esac
+}
 player="${PLAYER:-${ONI_PLAYER_DIR:-$root/out/bin/OniMoono.Host/${ONI_CONFIG:-debug}}/OniMoono}"
 if [ -n "$mac" ]; then
-    run() {
+    launch() {
         env ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
-            "$player" --game "$game" --run-home "$home" --launcher on >> "$out/stdout.txt" 2>&1
+            perl -e 'alarm shift; exec @ARGV or exit 127' 120 "$player" --game "$game" --run-home "$home" --launcher on >> "$out/stdout.txt" 2>&1 || ended $?
     }
 else
     disp=":$((240 + RANDOM % 40))"
@@ -47,12 +57,21 @@ else
     xvfb=$!
     trap 'kill $xvfb 2>/dev/null || true' EXIT
     sleep 1
-    run() {
+    launch() {
         env DISPLAY="$disp" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
             ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
-            timeout 120 "$root/scripts/contain.sh" "$player" --game "$game" --launcher on >> "$out/stdout.txt" 2>&1
+            timeout 120 "$root/scripts/contain.sh" "$player" --game "$game" --launcher on >> "$out/stdout.txt" 2>&1 || ended $?
     }
 fi
+# run VAR=VALUE...: the launcher with those variables, its log then kept.
+run() {
+    runs=$((runs + 1))
+    local rc=0
+    launch "$@" || rc=$?
+    mkdir -p "$out/logs"
+    cp "$gs/oni-moono/launcher.log" "$out/logs/$runs.log" 2> /dev/null || true
+    return "$rc"
+}
 fail=0
 # check NAME COMMAND...: the command's success as a pass.
 check() { local name=$1; shift; if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fail=1; fi; }
@@ -139,7 +158,9 @@ check "the rows under the open menu don't take its clicks" grep -q "script clipb
 python3 - "$gs/save_files" "$game" <<'PY'
 import json, os, struct, sys, time
 out, game = sys.argv[1], sys.argv[2]
-dlc = os.path.join(game, 'OxygenNotIncluded_Data', 'StreamingAssets', 'dlc')
+# (The game's data: OxygenNotIncluded_Data on Linux, inside the app on macOS.)
+data = os.path.join(game, 'OxygenNotIncluded.app', 'Contents', 'Resources', 'Data')
+dlc = os.path.join(data if os.path.isdir(data) else os.path.join(game, 'OxygenNotIncluded_Data'), 'StreamingAssets', 'dlc')
 ids = ['EXPANSION1_ID'] if os.path.isdir(os.path.join(dlc, 'expansion1')) else ['']
 now = time.time()
 for n, (name, files, major) in enumerate([('Alpha Base', ['Alpha Base.sav', 'auto_save/Alpha Base Cycle 5.sav', 'auto_save/Alpha Base Cycle 4.sav'], 7),
