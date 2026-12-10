@@ -622,7 +622,7 @@ namespace OniMoono.Desktop.Vulkan
                             {
                                 // Let the device thread hand over a real frame (or drain the presenter)
                                 // before another map redraw claims the last queue slot.
-                                if ((OperatingSystem.IsWindows() && dxgi?.NativeMap == true) || waitingProducers != 0 || !mapMotion.Moving) { Monitor.Wait(gate); continue; }
+                                if ((OperatingSystem.IsWindows() && dxgi?.NativeMap == true) || waitingProducers != 0 || !mapMotion.Moving || mapStale) { Monitor.Wait(gate); continue; }
                                 if (OperatingSystem.IsWindows() && !timerRaised) timerRaised = Dxgi.timeBeginPeriod(1) == 0;
                                 long due = nextMapPicture;
                                 int ms = (int)Math.Clamp(Math.Ceiling((due - GlTimings.Now) * 1000.0 / System.Diagnostics.Stopwatch.Frequency), 0, 100);
@@ -767,8 +767,10 @@ namespace OniMoono.Desktop.Vulkan
             lastWait = 0;
             if (OperatingSystem.IsWindows() && dxgiLost && RestartDxgi() is { } restarted) dxgi = restarted;
             drawingMap = false;
+            if (gameFrame) mapStale = false;
             if (map != null && b?.MapHud != null && b.MapFrame == b.DrawnFrame &&
-                AsyncCamera.Current(b.MapGeneration))
+                !AsyncCamera.Current(b.MapGeneration)) mapStale = true;
+            else if (map != null && b?.MapHud != null && b.MapFrame == b.DrawnFrame)
             {
                 long now = GlTimings.Now;
                 long frequency = System.Diagnostics.Stopwatch.Frequency;
@@ -785,6 +787,11 @@ namespace OniMoono.Desktop.Vulkan
             PresenterTimings.Add(ref PresenterTimings.Wait, lastWait);
             PresenterTimings.Shown(lastWait);
         }
+
+        /// The shown frame's map is of an older camera generation (a world switch, a resize): no
+        /// redraws until the next game frame. Its pose doesn't move with the new one, and the
+        /// redraw wait would not pace (nextMapPicture only moves with a current map).
+        bool mapStale;
 
         /// Time the last Show waited for its picture to be on its way (Stopwatch ticks).
         long lastWait;
